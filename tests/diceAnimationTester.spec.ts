@@ -612,8 +612,24 @@ test('scales tester dice independently and presents Tank banking before its payo
   await page.waitForTimeout(1_200);
 
   const fiveDieFace = await opaqueBounds(page.getByTestId('rive-die-0'));
-  expect(fiveDieFace.width).toBeGreaterThanOrEqual(58);
-  expect(fiveDieFace.width).toBeLessThanOrEqual(76);
+  expect(fiveDieFace.width).toBeGreaterThanOrEqual(86);
+  expect(fiveDieFace.width).toBeLessThanOrEqual(100);
+  const directDieChrome = await page.locator('.die-selection-target').nth(2).evaluate(element => {
+    const style = getComputedStyle(element);
+    const id = element.querySelector<HTMLElement>('.die-id');
+    return {
+      background: style.backgroundColor,
+      border: style.borderColor,
+      boxShadow: style.boxShadow,
+      idDisplay: id ? getComputedStyle(id).display : null,
+    };
+  });
+  expect(directDieChrome).toEqual({
+    background: 'rgba(0, 0, 0, 0)',
+    border: 'rgba(0, 0, 0, 0)',
+    boxShadow: 'none',
+    idDisplay: 'none',
+  });
   await page.screenshot({ path: testInfo.outputPath('five-dice-large-desktop.png'), fullPage: true });
 
   await page.getByTestId('edit-test-loadout').click();
@@ -643,7 +659,7 @@ test('scales tester dice independently and presents Tank banking before its payo
   const desktop = await geometry();
   expect(desktop.surface.width).toBeCloseTo(desktop.dock.width, 0);
   expect(desktop.surface.width).toBeGreaterThan(desktop.slot.width * 6);
-  expect(desktop.surface.height).toBeGreaterThanOrEqual(200);
+  expect(desktop.surface.height).toBeGreaterThanOrEqual(280);
   expect(desktop.buffer.width).toBeCloseTo(desktop.surface.width * desktop.dpr, 0);
   expect(desktop.buffer.height).toBeCloseTo(desktop.surface.height * desktop.dpr, 0);
   const forgedValues = await bindingValues(forged, true);
@@ -694,12 +710,12 @@ test('scales tester dice independently and presents Tank banking before its payo
   const mobile = await geometry();
   expect(mobile.surface.width).toBeCloseTo(mobile.dock.width, 0);
   expect(mobile.surface.width).toBeGreaterThan(mobile.slot.width * 6);
-  expect(mobile.surface.height).toBeGreaterThanOrEqual(176);
+  expect(mobile.surface.height).toBeGreaterThanOrEqual(220);
   expect(mobile.buffer.width).toBeCloseTo(mobile.surface.width * mobile.dpr, 0);
   expect(mobile.buffer.height).toBeCloseTo(mobile.surface.height * mobile.dpr, 0);
   const mobileArtboardSize = Number(await page.getByTestId('rive-die-0').getAttribute('data-rive-artboard-size'));
-  expect(mobileArtboardSize).toBeGreaterThanOrEqual(68);
-  expect(mobileArtboardSize).toBeLessThanOrEqual(70);
+  expect(mobileArtboardSize).toBeGreaterThanOrEqual(100);
+  expect(mobileArtboardSize).toBeLessThanOrEqual(110);
   await page.screenshot({ path: testInfo.outputPath('seven-dice-narrow-mobile.png'), fullPage: true });
 
   const dieButton = page.locator('.die-selection-target').nth(2);

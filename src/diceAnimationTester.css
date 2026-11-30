@@ -152,7 +152,33 @@
 
 .dice-tester-game .dice-dock .die {
   align-self: center;
+  padding: 0;
   overflow: visible;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* In the tester the authored die is the control. Keep the square button as an
+   accessible hit target, but do not draw a second, die-colored card around it. */
+.dice-tester-game .dice-dock .die.special-die,
+.dice-tester-game .dice-dock .die.scoring,
+.dice-tester-game .dice-dock .die.eligible,
+.dice-tester-game .dice-dock .die.warden-locked,
+.dice-tester-game .dice-dock .die.is-die-selected {
+  border-color: transparent;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.dice-tester-game .dice-dock .die.is-die-selected {
+  transform: none;
+}
+
+.dice-tester-game .dice-dock .die:focus-visible {
+  outline: 0;
+  filter: drop-shadow(0 0 7px rgba(34, 211, 238, .72));
 }
 
 .dice-tester-game .dice-dock .die .rive-die-visual {
@@ -177,12 +203,15 @@
   height: 100% !important;
 }
 
-.dice-tester-game .dice-dock .die-id,
 .dice-tester-game .dice-dock .die-lock-overlay,
 .dice-tester-game .dice-dock .boss-face-badge,
 .dice-tester-game .dice-dock .fetch-face-badge,
 .dice-tester-game .dice-dock .hot-potato-badge {
   z-index: 24;
+}
+
+.dice-tester-game .dice-dock .die-id {
+  display: none;
 }
 
 .dice-tester-game .dice-dock .die-face-details,

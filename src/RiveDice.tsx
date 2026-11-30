@@ -391,7 +391,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
       // Every die receives a transparent surface covering the complete row. Its
       // camera is offset so the authored die remains centered on its React hit
       // target while attachments and particles can paint across neighboring slots.
-      const surfaceHeight = Math.min(208, Math.max(176, window.innerWidth * 0.16));
+      const surfaceHeight = Math.min(288, Math.max(220, window.innerWidth * 0.20));
       const surfaceLeft = trayBounds.left - dieBounds.left;
       visual.style.setProperty('--rive-tray-width', `${trayBounds.width}px`);
       visual.style.setProperty('--rive-tray-height', `${surfaceHeight}px`);
@@ -399,9 +399,10 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
       visual.style.setProperty('--rive-tray-top', `${(dieBounds.height - surfaceHeight) / 2}px`);
 
       // Render scale is independent of the transparent drawing surface. A 90px
-      // desktop hit target gets a ~124px artboard frame (roughly a 65px visible
-      // face), while seven-die and narrow layouts scale down with their slots.
-      const artboardRenderSize = Math.min(124, Math.max(68, dieBounds.width * 1.38));
+      // desktop hit target gets a ~180px artboard frame, making the authored face
+      // fill the former slot card while the larger surface retains effect room.
+      // Seven-die and narrow layouts continue to scale with their hit targets.
+      const artboardRenderSize = Math.min(184, Math.max(88, dieBounds.width * 2));
       visual.dataset.riveArtboardSize = artboardRenderSize.toFixed(2);
       const dieCenterX = dieBounds.left + dieBounds.width / 2 - trayBounds.left;
       const dpr = window.devicePixelRatio || 1;
