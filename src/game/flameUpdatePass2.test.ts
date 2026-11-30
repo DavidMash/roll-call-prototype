@@ -153,20 +153,20 @@ describe('Pass 2 Charge Flames', () => {
 describe('Ultimate, Free Play, and face-condition Flames', () => {
   it('Casual buffs the three highest-ranked Hands and uses shared Manual Reroll accounting', () => {
     expect(casualMultiplier(100)).toBe(3);
-    expect(casualHands(initialHandLevels())).toEqual(['fiveKind', 'fourKind', 'fullHouse']);
+    expect(casualHands(initialHandLevels())).toEqual(['fiveKind', 'largeStraight', 'fourKind']);
     const clean = game([5, 5, 5, 5, 5]);
     own(clean, 'casual');
     new Resolver(clean, constant()).play('fiveKind', [0, 1, 2, 3, 4]);
     expect(flameFactor(clean, 'casual')).toBe(3);
 
-    const third = game([5, 5, 5, 2, 2]);
+    const third = game([5, 5, 5, 5, 2]);
     own(third, 'casual');
-    new Resolver(third, constant()).play('fullHouse', [0, 1, 2, 3, 4]);
+    new Resolver(third, constant()).play('fourKind', [0, 1, 2, 3]);
     expect(flameFactor(third, 'casual')).toBe(3);
 
-    const fourth = game([1, 2, 3, 4, 5]);
+    const fourth = game([5, 5, 5, 2, 2]);
     own(fourth, 'casual');
-    new Resolver(fourth, constant()).play('largeStraight', [0, 1, 2, 3, 4]);
+    new Resolver(fourth, constant()).play('fullHouse', [0, 1, 2, 3, 4]);
     expect(flameFactor(fourth, 'casual')).toBeUndefined();
 
     for (const carePackage of [false, true]) {

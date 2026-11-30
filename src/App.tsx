@@ -277,7 +277,7 @@ export default function App() {
   if (atLanding) return <Container size={1180} px={{ base: 6, sm: 'sm' }} py={8} className="landing-container">
     <LandingScreen resumableRun={resumableRun} resumableTutorial={resumableTutorial} onboarding={onboarding}
       onContinue={() => setRunMode('normal')} onTutorial={startTutorialFromLanding} onNewRun={startNewRunFromLanding}
-      onScenarios={openScenarios} />
+      onScenarios={openScenarios} onDiceAnimationTester={() => window.location.assign('/dice-animation-tester')} />
   </Container>;
   return <CurrencyTransferProvider controller={currencyTransfers}><RunActionRowContext.Provider value={actionRowTarget}><Container size={1180} px={{ base: 6, sm: 'sm' }} py={8}
     className={`app-container screen-theme ${board.phase === 'round' ? 'active-gameplay' : ''}`}

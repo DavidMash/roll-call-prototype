@@ -151,12 +151,8 @@ export function rankedHands(handLevels: HandLevels, hands: readonly HandId[] = H
   return [...hands].sort((a, b) => {
     const levelDifference = handLevels[b] - handLevels[a];
     if (levelDifference) return levelDifference;
-    const strengthDifference = trainedHandStrength(b, handLevels[b]) - trainedHandStrength(a, handLevels[a]);
-    if (strengthDifference) return strengthDifference;
-    const aRank = HANDS[a].rank;
-    const bRank = HANDS[b].rank;
-    if (aRank && bRank && aRank !== bRank) return bRank - aRank;
-    return hands.indexOf(a) - hands.indexOf(b);
+    // The input is canonical scorecard order. Lower Hands win equal-level ties.
+    return hands.indexOf(b) - hands.indexOf(a);
   });
 }
 export const ultimateHands = (handLevels: HandLevels, hands: readonly HandId[] = HAND_IDS): HandId[] =>

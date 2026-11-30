@@ -104,7 +104,7 @@ function ScorecardSection({ title, hands, board, selection, availability, active
               </span>
             </span>
             {(isUltimate || isDoubleOrNothingTarget || isBenchWarmer || magicianCalled) && <span className="scorecard-marker-badges">
-              {isUltimate && <Tooltip label="Your highest level hand." multiline maw={300} withArrow>
+              {isUltimate && <Tooltip label="Your highest-level Hand. Ties favor the Hand lower on the scorecard." multiline maw={300} withArrow>
                 <Badge className="ultimate-badge" size="xs" color="grape" variant="light" data-testid={`ultimate-badge-${hand}`}><span className="wide-label">ULTIMATE</span><span className="compact-label">U</span></Badge>
               </Tooltip>}
               {isDoubleOrNothingTarget && <Tooltip label="One of your three highest-level Possible Hands." multiline maw={300} withArrow>

@@ -7,7 +7,7 @@ import type { OnboardingMetadata, TutorialSession } from '../tutorial/types';
 
 const lifeDisplay = (lives: number) => '♥'.repeat(Math.max(0, lives));
 
-export function LandingScreen({ resumableRun, resumableTutorial, onboarding, onContinue, onTutorial, onNewRun, onScenarios }: {
+export function LandingScreen({ resumableRun, resumableTutorial, onboarding, onContinue, onTutorial, onNewRun, onScenarios, onDiceAnimationTester }: {
   resumableRun: GameState | null;
   resumableTutorial: TutorialSession | null;
   onboarding: OnboardingMetadata;
@@ -15,6 +15,7 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, onC
   onTutorial: () => void;
   onNewRun: () => void;
   onScenarios: () => void;
+  onDiceAnimationTester: () => void;
 }) {
   const [confirmingNewRun, setConfirmingNewRun] = useState(false);
   const newRunButton = useRef<HTMLButtonElement>(null);
@@ -60,6 +61,8 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, onC
               onClick={onTutorial}>{tutorialLabel}</Button>}
         </div>
         <Button variant="light" color="orange" size="md" className="scenarios-action" onClick={onScenarios}>SCENARIOS</Button>
+        <Button variant="subtle" color="cyan" size="sm" className="dice-animation-tester-action"
+          onClick={onDiceAnimationTester}>DICE ANIMATION TESTER</Button>
       </Stack>
     </main>
     <Modal opened={confirmingNewRun} onClose={() => setConfirmingNewRun(false)}

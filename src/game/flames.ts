@@ -26,7 +26,7 @@ const flameDefinition = (id: Flame, name: string, shortName: string, rarity: Rar
     verboseDescription, ...(shortDescription ? { shortDescription } : {}), bonfireDescription: GLOBAL_BONFIRE };
 };
 export const FLAMES: Record<Flame, FlameDefinition> = {
-  ultimate: flameDefinition('ultimate', 'Ultimate', 'ULT', 'uncommon', 'Your highest level hand gains up to ×5 XMult.'),
+  ultimate: flameDefinition('ultimate', 'Ultimate', 'ULT', 'uncommon', 'Your highest-level Hand gains up to ×5 XMult; ties favor the lower scorecard position.'),
   minigun: flameDefinition('minigun', 'Minigun', 'MINI', 'common', 'Consecutive Left Hands spin up to ×5 XMult.'),
   hailMary: flameDefinition('hailMary', 'Hail Mary', 'HAIL', 'common', 'Hands played with no Rerolls left gain up to ×5 XMult.'),
   fullOfGrace: flameDefinition('fullOfGrace', 'Full of Grace', 'GRACE', 'common', 'Last Plays and Plays that risk leaving no playable Hands gain up to ×5 XMult.'),

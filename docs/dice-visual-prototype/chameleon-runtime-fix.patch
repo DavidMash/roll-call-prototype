@@ -1,0 +1,33 @@
+--- a/RollCallDie.luau
++++ b/RollCallDie.luau
+@@
+     local function appendScaleCell(path: Path, vertices: {Point}, center: Point)
+         for i, point in ipairs(vertices) do
+             local previous = vertices[(i - 2) % #vertices + 1]
+             local following = vertices[i % #vertices + 1]
+-            -- Shrink each cell to leave a seam, then round its corners.
++            -- Shrink each cell to leave a seam, then round its corners. Use the
++            -- cubic equivalent of the quadratic curve for exported-runtime parity.
+             local x = center.x + (point.x - center.x) * 0.88
+             local y = center.y + (point.y - center.y) * 0.88
+-            local start = Vector.xy(x + (previous.x - point.x) * 0.20, y + (previous.y - point.y) * 0.20)
++            local entry = Vector.xy(x + (previous.x - point.x) * 0.20,
++                y + (previous.y - point.y) * 0.20)
++            local exit = Vector.xy(x + (following.x - point.x) * 0.20,
++                y + (following.y - point.y) * 0.20)
+             if i == 1 then
+-                path:moveTo(start)
++                path:moveTo(entry)
+             else
+-                path:lineTo(start)
++                path:lineTo(entry)
+             end
+-            path:quadTo(Vector.xy(x, y),
+-                Vector.xy(x + (following.x - point.x) * 0.20, y + (following.y - point.y) * 0.20))
++            path:cubicTo(
++                Vector.xy(entry.x + (x - entry.x) * 2 / 3, entry.y + (y - entry.y) * 2 / 3),
++                Vector.xy(exit.x + (x - exit.x) * 2 / 3, exit.y + (y - exit.y) * 2 / 3),
++                exit)
+         end
+         path:close()
+     end

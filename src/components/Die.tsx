@@ -1,13 +1,14 @@
 import { Paper, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { activeFace, scoringPips } from '../game/dice';
-import type { Die as PhysicalDie, DieRoundRuntime, DieType, Flame, Rank } from '../game/types';
+import type { Die as PhysicalDie, DieRoundRuntime, DieType, Flame, GameEvent, Rank } from '../game/types';
 import type { DiceDisplay } from '../uiSettings';
 import { PipFace } from './PipFace';
 import { formatPlayerNumber } from '../game/copy';
 import { DieEffectsLabel, diePresentationStyle } from './DieTypeLabel';
 import { SPECIAL_DICE } from '../game/specialDice';
 import { dieVisualPresentation } from '../game/specialDiePresentation';
+import { RiveDieVisual, useRiveDiceContext } from '../RiveDice';
 
 interface Props {
   die: PhysicalDie;
@@ -35,12 +36,14 @@ interface Props {
   pipsPop?: { eventId: number; amount: number };
   directActions?: ReactNode;
   roundRuntime?: DieRoundRuntime;
+  event?: GameEvent | null;
 }
 
 export function Die({ die, rosterSlot, display, selected, highlighted, rolling, resolving = false, ability, flameAbility, disabled,
   detailsDisabled = false, eligible, wardenLocked = false, wardenSelectable = false, ineligibleReason,
   lockedReason, allowIneligibleClick = false, onClick, onDetails, onDropOffer, fetchTarget, hotPotato = false, pipsPop,
-  directActions, roundRuntime }: Props) {
+  directActions, roundRuntime, event = null }: Props) {
+  const riveDice = useRiveDiceContext();
   const face = activeFace(die);
   const pips = scoringPips(face);
   const mutation = face.bossMutation;
@@ -90,9 +93,13 @@ export function Die({ die, rosterSlot, display, selected, highlighted, rolling, 
       {mutation?.kind === 'infected' && <span className="boss-face-badge infected" aria-hidden="true" title="Infected">!</span>}
       {isFetchTarget && <span className="fetch-face-badge" aria-hidden="true" title="Fetch target">FETCH</span>}
       {hotPotato && <span className="hot-potato-badge" aria-hidden="true" title="Hot Potato">HOT</span>}
-      {display === 'pips'
-        ? <PipFace value={face.rank} label={`${dieLabel} showing ${face.rank}`} />
-        : <Text component="span" className="die-number" role="img" aria-label={`${dieLabel} showing ${face.rank}`}>{face.rank}</Text>}
+      {riveDice?.riveFile && collectible
+        ? <RiveDieVisual die={collectible} runtime={roundRuntime} event={event} selected={selected}
+          locked={wardenLocked || !!lockedReason} fetchActive={isFetchTarget} hotPotatoActive={hotPotato}
+          poses={riveDice.activePoses[die.id] ?? []} label={`${dieLabel} showing ${face.rank}`} />
+        : display === 'pips'
+          ? <PipFace value={face.rank} label={`${dieLabel} showing ${face.rank}`} />
+          : <Text component="span" className="die-number" role="img" aria-label={`${dieLabel} showing ${face.rank}`}>{face.rank}</Text>}
     </Paper>
     {hasDetails ? <button type="button" className={`die-face-details${specialName ? ' special' : ' normal'}`} disabled={detailsDisabled}
       aria-label={`View details for ${die.owner === 'boss' ? 'Cursed Die' : specialName ?? playerLabel}`} onClick={onDetails}>

@@ -1101,6 +1101,7 @@ export class Resolver {
     const parentSeq = this.v2ParentSeq;
     this.v2ParentSeq = undefined;
     this.v2Roll = { effects: [] };
+    const openingEventId = this.state.nextPlaybackEventId;
     const openingEvent = { type: 'DICE_REROLL_STARTED' as const, dieIds: ids, rollReason: reasonId,
       message: `${reason}: ${ids.map(id => this.dieLabel(id)).join(', ')}` };
     if (reuseOpeningBoard) this.emitWithPreviousBoard(openingEvent); else this.emit(openingEvent);
@@ -1128,6 +1129,15 @@ export class Resolver {
     }
     for (const result of results) if (!result.intercepted)
       this.state.dice.find(item => item.id === result.dieId)!.value = result.physicalFace;
+    const openingPlaybackEvent = this.events.find(event => event.id === openingEventId);
+    if (openingPlaybackEvent) openingPlaybackEvent.rollResults = results.map(result => ({
+      dieId: result.dieId,
+      resultFace: activeFace(this.state.dice.find(item => item.id === result.dieId)!).rank,
+      controller: result.controller,
+      ...(result.controllerDieId === undefined ? {} : { controllerDieId: result.controllerDieId }),
+      weighted: !!result.weightedBias,
+      attracted: result.attracted,
+    }));
     this.applyPostRollReactions(batch, results);
     const effects = this.v2Roll.effects;
     this.v2Roll = null;

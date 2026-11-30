@@ -200,9 +200,9 @@ describe('Flame and Engulfment systems update', () => {
     state.targetPracticeHand = 'pair';
     const annotations = scorecardHandAnnotations(state);
     expect(annotations.fiveKind).toContainEqual(expect.objectContaining({ kind: 'ultimate' }));
-    for (const hand of ['fiveKind', 'fourKind', 'fullHouse'] as const)
+    for (const hand of ['fiveKind', 'largeStraight', 'fourKind'] as const)
       expect(annotations[hand]).toContainEqual(expect.objectContaining({ kind: 'casual', source: 'Casual' }));
-    expect(annotations.largeStraight ?? []).not.toContainEqual(expect.objectContaining({ kind: 'casual' }));
+    expect(annotations.fullHouse ?? []).not.toContainEqual(expect.objectContaining({ kind: 'casual' }));
     expect(annotations.pair).toContainEqual(expect.objectContaining({ kind: 'target', source: 'Target Practice' }));
     expect(annotations.ones).toContainEqual(expect.objectContaining({ kind: 'benchWarmer' }));
     expect(annotations.fiveKind?.filter(item => item.kind === 'ultimate')).toHaveLength(1);

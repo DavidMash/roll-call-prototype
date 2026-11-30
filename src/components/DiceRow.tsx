@@ -41,6 +41,7 @@ export function DiceRow({ dice, rosterSlotById = {}, display, selected = [], eve
     const resolvedPips = event?.type === 'DIE_PIPS_RESOLVED' && event.resolvedDiePips?.dieId === die.id
       ? event.resolvedDiePips : undefined;
     return <Die key={die.id} die={die} rosterSlot={rosterSlotById[die.id]} display={display}
+      event={event}
       roundRuntime={roundState?.[die.id]}
       fetchTarget={fetchTarget}
       pipsPop={resolvedPips && resolvedPips.totalPips > 0 ? { eventId: event!.id, amount: resolvedPips.totalPips } : undefined}

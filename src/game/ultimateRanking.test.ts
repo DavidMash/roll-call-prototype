@@ -8,11 +8,10 @@ import { renderRunHistoryV2Event } from './runHistoryV2Renderer';
 const constant = (value = .2) => ({ next: () => value });
 
 describe('Ultimate Hand ranking', () => {
-  it('returns exactly one hand and uses intrinsic Hand Mult strength at tied levels', () => {
+  it('returns exactly one hand and uses lower scorecard position at tied levels', () => {
     const levels = initialHandLevels();
     expect(ultimateHands(levels)).toEqual(['fiveKind']);
     expect(ultimateHands(levels)).toHaveLength(1);
-    expect(trainedHandStrength('fiveKind', 1)).toBeGreaterThan(trainedHandStrength('fullHouse', 1));
   });
 
   it('ranks level before strength even when the lower-level baseline is much stronger', () => {
@@ -22,18 +21,20 @@ describe('Ultimate Hand ranking', () => {
     expect(rankedHands(levels)[0]).toBe('ones');
   });
 
-  it('prefers Sixes through Ones for otherwise-identical Left hands', () => {
+  it('lets Chance beat Sixes when both share the highest level', () => {
     const levels = initialHandLevels();
-    for (const hand of ['ones', 'twos', 'threes', 'fours', 'fives', 'sixes'] as const) levels[hand] = 2;
-    expect(ultimateHands(levels)).toEqual(['sixes']);
+    levels.sixes = 2;
+    levels.chance = 2;
+    expect(trainedHandStrength('sixes', 2)).toBeGreaterThan(trainedHandStrength('chance', 2));
+    expect(ultimateHands(levels)).toEqual(['chance']);
   });
 
-  it('uses canonical hand order as the stable final tie-break', () => {
+  it('ranks equal-level Hands from the bottom of canonical scorecard order upward', () => {
     const levels = initialHandLevels();
     const ranked = rankedHands(levels);
-    expect(ranked.indexOf('fourKind')).toBeLessThan(ranked.indexOf('largeStraight'));
+    expect(ranked.indexOf('largeStraight')).toBeLessThan(ranked.indexOf('fourKind'));
     expect(ranked.indexOf('smallStraight')).toBeLessThan(ranked.indexOf('threeKind'));
-    expect(ranked.indexOf('twoPair')).toBeLessThan(ranked.indexOf('pair'));
+    expect(ranked.indexOf('chance')).toBeLessThan(ranked.indexOf('sixes'));
   });
 
   it('lets training move a hand into the top rank and another out', () => {

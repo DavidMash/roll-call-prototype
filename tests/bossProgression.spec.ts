@@ -348,7 +348,7 @@ test('scorecard Ultimate badges require the Flame or Bonfire and match the domai
   await expect(page.locator('[data-testid^="ultimate-badge-"]')).toHaveCount(1);
   for (const hand of HAND_IDS) await expect(page.getByTestId(`ultimate-badge-${hand}`)).toHaveCount(expected.includes(hand) ? 1 : 0);
   await page.getByTestId('ultimate-badge-ones').hover();
-  await expect(page.getByText('Your highest level hand.')).toBeVisible();
+  await expect(page.getByText('Your highest-level Hand. Ties favor the Hand lower on the scorecard.')).toBeVisible();
 
   game.flameSlots[0] = { ...ultimate, investedGold: 100, stage: 'bonfire' };
   await installRunState(page, game);

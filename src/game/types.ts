@@ -1055,6 +1055,15 @@ export interface EventRecord {
   previousFace?: Rank;
   resultFace?: Rank;
   sameFaceExcluded?: boolean;
+  /** Resolved controller provenance for the simultaneous roll presentation beat. */
+  rollResults?: Array<{
+    dieId: number;
+    resultFace: Rank;
+    controller: 'tank' | 'clockworkDie' | 'magicDie' | 'magneticDie' | 'hexerWeighted' | 'hexerClockwork' | 'rng';
+    controllerDieId?: number;
+    weighted: boolean;
+    attracted: boolean;
+  }>;
   roundSummary?: RoundSummary;
   encounterType?: 'normal' | 'boss';
   goldBefore?: number;

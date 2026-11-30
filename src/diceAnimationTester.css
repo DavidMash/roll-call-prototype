@@ -1,0 +1,262 @@
+.dice-tester-page {
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 82% 8%, rgba(34, 184, 207, .12), transparent 32rem),
+    linear-gradient(180deg, #11151a, #0c0f12);
+}
+
+.dice-tester-kicker {
+  color: var(--mantine-color-cyan-4);
+  font-size: .68rem;
+  font-weight: 900;
+  letter-spacing: .14em;
+}
+
+.dice-tester-heading h1 {
+  margin-top: .15rem;
+  font-size: clamp(2rem, 5vw, 3.5rem);
+  letter-spacing: -.045em;
+}
+
+.dice-tester-toolbar {
+  background: rgba(22, 27, 32, .86);
+}
+
+.dice-tester-seed {
+  width: min(28rem, 100%);
+  flex: 1;
+}
+
+.dice-tester-roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(245px, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.dice-tester-card {
+  min-width: 0;
+  background: linear-gradient(150deg, rgba(32, 38, 44, .98), rgba(19, 23, 28, .98));
+}
+
+.dice-tester-preview {
+  width: 100%;
+  aspect-ratio: 1.35;
+  display: grid;
+  place-items: center;
+  margin: .75rem 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, .06);
+  border-radius: var(--mantine-radius-md);
+  background: radial-gradient(circle, rgba(255, 255, 255, .035), transparent 65%);
+}
+
+.dice-tester-preview .rive-die-visual {
+  width: min(100%, 190px);
+  height: min(100%, 190px);
+}
+
+.dice-tester-effects {
+  min-height: 7rem;
+}
+
+.dice-tester-effect-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5rem 2rem;
+  align-items: center;
+  gap: .4rem;
+}
+
+.dice-tester-effect-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--effect-color);
+  font-size: .78rem;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dice-tester-effects select {
+  min-width: 0;
+  height: 2rem;
+  flex: 1;
+  padding: 0 .55rem;
+  border: 1px solid var(--mantine-color-dark-4);
+  border-radius: var(--mantine-radius-sm);
+  color: var(--mantine-color-gray-1);
+  background: var(--mantine-color-dark-7);
+}
+
+.rive-die-visual {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: inline-grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.rive-die-visual canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  pointer-events: none;
+}
+
+.rive-die-visual:not([data-rive-initialized="true"]) canvas {
+  opacity: 0;
+}
+
+.rive-die-visual[data-rive-expanded-tray="true"]:not([data-rive-surface-ready="true"]) canvas {
+  opacity: 0;
+}
+
+.die .rive-die-visual {
+  width: 100%;
+  height: 3.65rem;
+  margin: -.15rem 0 -.2rem;
+}
+
+.dice-tester-round-shell {
+  min-height: 100vh;
+  background: #111318;
+}
+
+/* The tester gets a deliberately taller animation tray while the production
+   renderer and its compact dock remain untouched. */
+.dice-tester-game .dice-dock {
+  min-height: 250px;
+  overflow: visible;
+  isolation: isolate;
+}
+
+.dice-tester-game .dice-dock .dice-row {
+  position: relative;
+  z-index: 0;
+  overflow: visible;
+}
+
+.dice-tester-game .dice-dock .die-slot {
+  position: relative;
+  grid-template-rows: 76px 140px 28px;
+  overflow: visible;
+}
+
+.dice-tester-game .dice-dock .die-direct-action-slot {
+  position: relative;
+  z-index: 20;
+  min-height: 76px;
+}
+
+.dice-tester-game .dice-dock .die {
+  align-self: center;
+  overflow: visible;
+}
+
+.dice-tester-game .dice-dock .die .rive-die-visual {
+  position: absolute;
+  top: var(--rive-tray-top, -4rem);
+  left: var(--rive-tray-left, -4rem);
+  z-index: 8;
+  width: var(--rive-tray-width, 12rem);
+  height: var(--rive-tray-height, 11rem);
+  margin: 0;
+  overflow: visible;
+}
+
+.dice-tester-game .dice-dock .die .rive-die-visual > div,
+.dice-tester-game .dice-dock .die .rive-die-visual canvas {
+  min-width: 0;
+  min-height: 0;
+}
+
+.dice-tester-game .dice-dock .die .rive-die-visual > div {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.dice-tester-game .dice-dock .die-id,
+.dice-tester-game .dice-dock .die-lock-overlay,
+.dice-tester-game .dice-dock .boss-face-badge,
+.dice-tester-game .dice-dock .fetch-face-badge,
+.dice-tester-game .dice-dock .hot-potato-badge {
+  z-index: 24;
+}
+
+.dice-tester-game .dice-dock .die-face-details,
+.dice-tester-game .dice-dock .die-details-placeholder {
+  position: relative;
+  z-index: 20;
+  min-height: 28px;
+}
+
+.dice-tester-game .dice-dock .die-selection-target {
+  isolation: auto;
+}
+
+@media (min-width: 801px) {
+  .dice-tester-game .scorecard-panel {
+    padding: 3px !important;
+  }
+
+  .dice-tester-game .scorecard-section-title {
+    height: 18px;
+  }
+
+  .dice-tester-game .scorecard-row {
+    height: 29px;
+    padding-inline: 7px;
+  }
+}
+
+.dice-tester-round-header {
+  min-height: 3.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: .5rem;
+  padding: .55rem .75rem;
+  border: 1px solid var(--mantine-color-dark-4);
+  border-radius: var(--mantine-radius-md);
+  background: rgba(25, 29, 34, .96);
+}
+
+@media (max-width: 720px) {
+  .dice-tester-heading,
+  .dice-tester-round-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .dice-tester-heading > .mantine-Group-root,
+  .dice-tester-round-header > .mantine-Group-root {
+    justify-content: flex-start;
+  }
+
+  .dice-tester-roster {
+    grid-template-columns: 1fr;
+  }
+
+  .dice-tester-game .dice-dock {
+    min-height: 250px;
+    margin-inline: 0;
+    overflow: visible;
+  }
+
+  .dice-tester-game .dice-dock .die-slot {
+    grid-template-rows: 76px 140px 28px;
+  }
+}
+.dice-tester-rive-warning {
+  position: relative;
+  z-index: 20;
+  padding: 0.55rem 1rem;
+  border-bottom: 1px solid rgba(255, 183, 77, 0.45);
+  background: rgba(92, 55, 8, 0.96);
+  color: #ffe0a8;
+  font-size: 0.82rem;
+  text-align: center;
+}
