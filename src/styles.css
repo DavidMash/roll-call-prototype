@@ -222,7 +222,7 @@ button { font: inherit; }
 .pip-bottom-left { grid-column: 1; grid-row: 3; }
 .pip-bottom-right { grid-column: 3; grid-row: 3; }
 .warden-die-choice { display: inline-flex; align-items: center; gap: 5px; }
-.die.special-die { color: color-mix(in srgb, var(--die-accent) 76%, white); border-color: color-mix(in srgb, var(--die-accent) 62%, var(--mantine-color-dark-4)); background: var(--die-background); box-shadow: inset 0 0 20px var(--die-tint); }
+.die.special-die { color: var(--die-pip-color, #000); border-color: color-mix(in srgb, var(--die-accent) 62%, var(--mantine-color-dark-4)); background: var(--die-background); box-shadow: inset 0 0 20px var(--die-tint); }
 .die-selection-target.is-die-selected { z-index: 5; transform: translateY(-4px) scale(1.025); border-color: color-mix(in srgb, var(--mantine-color-cyan-2) 80%, white); outline: 1px solid rgba(255,255,255,.36); outline-offset: 1px; box-shadow: 0 8px 18px rgba(0,0,0,.48), 0 0 0 3px rgba(34,211,238,.18), 0 0 18px rgba(34,211,238,.22), inset 0 0 14px rgba(255,255,255,.035); }
 .die.scoring { background: rgba(250, 176, 5, .12); border-color: var(--mantine-color-yellow-6); }
 .die.eligible { border-color: var(--mantine-color-teal-4); box-shadow: 0 0 0 1px var(--mantine-color-teal-6); }
@@ -332,11 +332,11 @@ button { font: inherit; }
 .dice-offer.purchased { opacity: .5; }
 .collectible-die-visual {
   position: relative; width: 58px; aspect-ratio: 1; display: grid; place-items: center; flex: none;
-  border: 1px solid rgba(255,255,255,.18); border-radius: 9px; color: var(--mantine-color-gray-2); background: #161a1e;
+  border: 1px solid rgba(255,255,255,.18); border-radius: 9px; color: var(--die-pip-color, #000); background: var(--die-background, #F8EDD5);
   box-shadow: inset 0 0 18px rgba(255,255,255,.025), 0 4px 12px rgba(0,0,0,.24);
 }
 .collectible-die-visual .pip-face { width: 62%; }
-.collectible-die-visual.special { color: color-mix(in srgb, var(--die-accent) 78%, white); border-color: color-mix(in srgb, var(--die-accent) 66%, rgba(255,255,255,.16)); background: var(--die-background); box-shadow: inset 0 0 18px var(--die-tint), 0 4px 12px rgba(0,0,0,.24), 0 0 10px color-mix(in srgb, var(--die-accent) 12%, transparent); }
+.collectible-die-visual.special { color: var(--die-pip-color, #000); border-color: color-mix(in srgb, var(--die-accent) 66%, rgba(255,255,255,.16)); background: var(--die-background); box-shadow: inset 0 0 18px var(--die-tint), 0 4px 12px rgba(0,0,0,.24), 0 0 10px color-mix(in srgb, var(--die-accent) 12%, transparent); }
 .collectible-die-visual.compact { width: 49px; border-radius: 8px; }
 .collectible-die-visual.rolling { animation: shake 170ms ease-in-out 2; }
 .app-container[data-playback-speed="fast"] .collectible-die-visual.rolling { animation-duration: 45ms; }

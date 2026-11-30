@@ -72,15 +72,15 @@ describe('collectible Dice presentation', () => {
     expect(wrap(<Die die={state.dice[0]} {...props} selected={false} />)).not.toContain('is-die-selected');
   });
 
-  it('uses round runtime to neutralize exhausted live dice while retaining effect identity', () => {
+  it('keeps the permanent finish when round uses are exhausted', () => {
     const die = rosterDice(newRun('exhausted-die-color', fixed).state)[0];
     die.effects = [createDieEffect(die.id, 'magic', 2)];
     const runtime = initialDieRoundRuntime(die);
     runtime.effects[die.effects[0].id].invocationsRemaining = 0;
     const html = wrap(<DiceRow dice={[die]} display="pips" event={null} disabled={false}
       roundState={{ [die.id]: runtime }} onClick={() => {}} onDetails={() => {}} />);
-    expect(html).toContain('data-effect-color-active="false"');
-    expect(html).not.toMatch(/class="[^"]*die-selection-target[^"]*special-die/);
+    expect(html).toContain('data-effect-color-active="true"');
+    expect(html).toMatch(/class="[^"]*die-selection-target[^"]*special-die/);
     expect(html).toContain('aria-label="Magic II"');
 
     runtime.effects[die.effects[0].id].invocationsRemaining = 1;
@@ -88,7 +88,8 @@ describe('collectible Dice presentation', () => {
       roundState={{ [die.id]: runtime }} onClick={() => {}} onDetails={() => {}} />);
     expect(partialHtml).toContain('data-effect-color-active="true"');
     expect(partialHtml).toContain('special-die');
-    expect(partialHtml).toContain('color-mix(in srgb');
+    expect(partialHtml).toContain('--die-background:#BC91E8');
+    expect(partialHtml).toContain('--die-foil-strength:0');
   });
 
   it('renders three die-first offers plus aligned five-slot Storage and Roster rows', () => {

@@ -298,6 +298,25 @@ test('edits one-to-seven dice and preserves a forged multi-effect loadout', asyn
   await expect(page.locator('[data-rive-view-model="DieVM"]')).toHaveCount(5);
   const propertyTypes = JSON.parse(await page.getByTestId('rive-die-0').getAttribute('data-rive-property-types') ?? '{}');
   expect(propertyTypes.chameleonTargetPips).toBe('number');
+  for (const name of ['dieColor', 'pipColor', 'gradientColor2', 'gradientColor3', 'gradientColor4'])
+    expect(propertyTypes[name]).toBe('color');
+  for (const name of ['gradientColorCount', 'gradientMode', 'foilStrength'])
+    expect(propertyTypes[name]).toBe('number');
+  const asset = await page.evaluate(async () => {
+    const urls = performance.getEntriesByType('resource').map(entry => entry.name)
+      .filter(name => name.includes('roll_call_dice.riv'));
+    const candidates = await Promise.all(urls.map(async url => ({ url, bytes: await (await fetch(url)).arrayBuffer() })));
+    const selected = candidates.sort((left, right) => right.bytes.byteLength - left.bytes.byteLength)[0];
+    if (!selected) return null;
+    const { url, bytes } = selected;
+    const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+      .map(byte => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
+    return { url, size: bytes.byteLength, digest };
+  });
+  expect(asset).toMatchObject({
+    size: 180680,
+    digest: '34490F2131AA637DA73FAFCACC30F598FDFBE842041FBEAB19EC844C1DAE6D7F',
+  });
   await expect(page.getByTestId('tester-roster-die-2').locator('.dice-tester-effect-row')).toHaveCount(3);
 
   await page.getByTestId('add-tester-die').click();
@@ -311,6 +330,82 @@ test('edits one-to-seven dice and preserves a forged multi-effect loadout', asyn
   await expect(page.getByTestId('tester-roster-die-0')).toContainText('Bonus');
 });
 
+test('renders solid, priority gradient, and rainbow finishes through the real Rive canvas', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/dice-animation-tester');
+  await expect(page.locator('[data-rive-initialized="true"]')).toHaveCount(5);
+
+  const normal = page.getByTestId('rive-die-0');
+  const solid = page.getByTestId('rive-die-1');
+  const custom = page.getByTestId('rive-die-2');
+  expect(await bindingValues(normal, true)).toMatchObject({
+    dieColor: { hex: '#F8EDD5', red: 248, green: 237, blue: 213, alpha: 255 },
+    pipColor: { hex: '#000000', red: 0, green: 0, blue: 0, alpha: 255 },
+    gradientColorCount: 1, gradientMode: 0, foilStrength: 0,
+  });
+  expect(await bindingValues(solid, true)).toMatchObject({
+    dieColor: { hex: '#DBB779' }, gradientColorCount: 1, gradientMode: 0, foilStrength: 0,
+  });
+  const customValues = await bindingValues(custom, true);
+  expect(customValues).toMatchObject({
+    gradientColorCount: 3,
+    gradientMode: 4,
+  });
+  expect(customValues.dieColor).toMatchObject({ alpha: 255 });
+  expect(customValues.dieColor).not.toMatchObject({ hex: '#A6C85E' });
+  expect(customValues.gradientColor2).toMatchObject({ alpha: 255 });
+  expect(customValues.gradientColor2).not.toMatchObject({ hex: '#7AC6D8' });
+  expect(customValues.gradientColor3).toMatchObject({ hex: '#ED9561' });
+  expect(customValues.foilStrength as number).toBeCloseTo(0.30 + 0.60 * (1 - Math.exp(-0.24 * 2)), 10);
+  await page.waitForTimeout(700);
+  await page.getByTestId('tester-roster-die-1').screenshot({ path: testInfo.outputPath('solid-finish.png') });
+  await page.getByTestId('tester-roster-die-2').screenshot({ path: testInfo.outputPath('custom-gradient-finish.png') });
+
+  await page.getByTestId('effect-select-2').selectOption('vintage');
+  await page.getByTestId('add-effect-2').click();
+  await page.getByTestId('effect-select-2').selectOption('bonus');
+  await page.getByTestId('add-effect-2').click();
+  await expect.poll(async () => (await bindingValues(custom, true)).gradientMode).toBe(5);
+  const rainbow = await bindingValues(custom, true);
+  expect(rainbow).toMatchObject({
+    dieColor: { hex: '#F4B2D0' },
+    gradientColor2: { hex: '#F4DD9E' },
+    gradientColor3: { hex: '#91DDDA' },
+    gradientColor4: { hex: '#B9A8EF' },
+    gradientColorCount: 4,
+    gradientMode: 5,
+  });
+  await page.waitForTimeout(700);
+  await page.getByTestId('tester-roster-die-2').screenshot({ path: testInfo.outputPath('rainbow-foil-finish.png') });
+
+  const previewFinish = await custom.getAttribute('data-rive-applied-values');
+  await page.getByTestId('start-test-round').click();
+  await expect(page.getByTestId('dice-animation-test-round')).toBeVisible();
+  await expect(page.locator('[data-rive-initialized="true"]')).toHaveCount(5);
+  const roundDie = page.getByTestId('rive-die-2');
+  const roundFinish = await bindingValues(roundDie, true);
+  expect(roundFinish).toMatchObject({
+    dieColor: rainbow.dieColor,
+    gradientColor2: rainbow.gradientColor2,
+    gradientColor3: rainbow.gradientColor3,
+    gradientColor4: rainbow.gradientColor4,
+    gradientColorCount: 4,
+    gradientMode: 5,
+    foilStrength: rainbow.foilStrength,
+  });
+  expect(previewFinish).not.toBeNull();
+
+  await setInstant(page);
+  await page.waitForTimeout(500);
+  const beforeRoll = await canvasData(roundDie);
+  await page.locator('.die-selection-target').nth(2).click();
+  await page.getByTestId('manual-reroll').click();
+  await expect(page.getByTestId('restart-test-round')).toBeEnabled({ timeout: 10_000 });
+  await expect.poll(() => canvasData(roundDie)).not.toBe(beforeRoll);
+  expect(await bindingValues(roundDie, true)).toMatchObject({ gradientMode: 5, foilStrength: rainbow.foilStrength });
+  await page.screenshot({ path: testInfo.outputPath('rainbow-finish-gameplay.png'), fullPage: true });
+});
+
 test('renders a level-one Chameleon evenly around the idle face', async ({ page }) => {
   await page.goto('/dice-animation-tester');
   await page.getByTestId('effect-select-0').selectOption('chameleon');
@@ -321,7 +416,9 @@ test('renders a level-one Chameleon evenly around the idle face', async ({ page 
   await page.waitForTimeout(1_200);
 
   const diversity = await chameleonBorderColorDiversity(die);
-  expect(Math.min(...diversity)).toBeGreaterThan(60);
+  // The solid signature face reduces the old cream/green quantized palette,
+  // while a continuous scale border still produces rich color on every edge.
+  expect(Math.min(...diversity)).toBeGreaterThan(45);
   expect(Math.max(...diversity) - Math.min(...diversity)).toBeLessThanOrEqual(25);
 });
 

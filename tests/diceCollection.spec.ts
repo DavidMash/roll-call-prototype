@@ -144,6 +144,72 @@ test('Normal dice forge into Basic II through direct result dragging', async ({ 
   await expect(page.getByTestId('stat-temper')).toContainText('8');
 });
 
+test('Forge preview, placed result, and next-round die share one permanent finish', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const state = shopState('forge-finish-parity');
+  setEffect(state, 0, 'vintage', 1);
+  state.diceInventory.instances[0].effects.push(createDieEffect(0, 'golden', 1));
+  setEffect(state, 1, 'clockwork', 1);
+  state.diceInventory.instances[1].effects.push(createDieEffect(1, 'hitchhiker', 1));
+  syncActiveDiceProjection(state);
+  state.dieRoundState = resetDieRoundState(rosterDice(state));
+  state.temper = 10_000;
+  state.forgeUnlocked = true;
+  await installRunState(page, state);
+  await enterRun(page);
+  await goToShopStage(page, 'forge');
+  await page.getByTestId('collection-slot-roster-0').locator('.collection-slot-main').click();
+  await page.getByTestId('forge-socket-a').click();
+  await page.getByTestId('collection-slot-roster-1').locator('.collection-slot-main').click();
+  await page.getByTestId('forge-socket-b').click();
+
+  const preview = page.getByTestId('forge-result-preview').locator('.collectible-die-visual');
+  await expect(preview).toHaveAttribute('data-finish-mode', '1');
+  await expect(preview).toHaveAttribute('data-finish-stops', '4');
+  const previewStyle = await preview.evaluate(element => ({
+    background: getComputedStyle(element).backgroundImage,
+    color: getComputedStyle(element).color,
+    foil: element.getAttribute('data-foil-strength'),
+  }));
+  expect(previewStyle.background).toContain('linear-gradient');
+  await page.screenshot({ path: testInfo.outputPath('forge-custom-gradient-preview.png'), fullPage: true });
+
+  await page.getByTestId('forge-result-preview').dragTo(page.getByTestId('collection-slot-roster-0'));
+  const result = page.getByTestId('collection-slot-roster-0').locator('.collectible-die-visual');
+  await expect(result).toHaveAttribute('data-finish-mode', '1');
+  await expect(result).toHaveAttribute('data-finish-stops', '4', { timeout: 15_000 });
+  expect(await result.evaluate(element => ({
+    background: getComputedStyle(element).backgroundImage,
+    color: getComputedStyle(element).color,
+    foil: element.getAttribute('data-foil-strength'),
+  }))).toEqual(previewStyle);
+  const resultId = await page.getByTestId('collection-slot-roster-0').getAttribute('data-die-id');
+  expect(resultId).not.toBeNull();
+  await page.screenshot({ path: testInfo.outputPath('forge-custom-gradient-result.png'), fullPage: true });
+
+  await goToShopStage(page, 'train');
+  await page.getByTestId('shop-progression-action').click();
+  await page.getByRole('button', { name: 'START ROUND' }).click();
+  await expect(page.getByTestId('dice-dock')).toBeVisible({ timeout: 20_000 });
+  if (await page.getByTestId('run-map-transition').count()) {
+    // The map also auto-continues; tolerate it disappearing between the count
+    // and click when this spec shares a busy browser worker.
+    await page.getByTestId('run-map-transition').getByRole('button', { name: 'Continue' })
+      .click({ timeout: 2_000 }).catch(() => undefined);
+  }
+  await expect(page.getByTestId('run-map-transition')).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.getByTestId('chapter-splash')).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.getByTestId('scorecard-row-chance')).toBeVisible();
+  const roundDie = page.getByTestId(`flame-die-${resultId}`).locator('.die');
+  const roundStyle = await roundDie.evaluate(element => ({
+    background: getComputedStyle(element).backgroundImage,
+    color: getComputedStyle(element).color,
+  }));
+  expect(roundStyle.background).toBe(previewStyle.background);
+  expect(roundStyle.color).toBe(previewStyle.color);
+  await page.screenshot({ path: testInfo.outputPath('forge-custom-gradient-gameplay.png'), fullPage: true });
+});
+
 test('special icons are labels outside the pip field and multi-effect gradients remain readable', async ({ page }) => {
   const state = shopState('effect-visuals');
   setEffect(state, 0, 'magic', 2);

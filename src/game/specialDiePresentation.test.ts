@@ -15,8 +15,8 @@ describe('special-die presentation', () => {
   it('derives every special color from the authoritative registry and effect level', () => {
     for (const type of SPECIAL_DIE_TYPES) {
       const die = createCollectibleDie(1, type, 1);
-      expect(effectColor(die.effects[0])).toMatch(/^hsl\(/);
-      expect(dieVisualPresentation(die).background).toContain('linear-gradient');
+      expect(effectColor(die.effects[0])).toMatch(/^#[0-9A-F]{6}$/);
+      expect(dieVisualPresentation(die).background).toBe(effectColor(die.effects[0]));
       expect(SPECIAL_DICE[type].icon).toBeTruthy();
     }
     expect(saturationFactor(1)).toBe(.8);
@@ -24,14 +24,14 @@ describe('special-die presentation', () => {
     expect(saturationFactor(100)).toBe(1);
   });
 
-  it('builds a deterministic multi-effect gradient in stored effect order', () => {
+  it('builds a deterministic multi-effect gradient in finish priority order', () => {
     const die = createCollectibleDie(4, 'magnetic');
     die.effects.push(createDieEffect(4, 'golden', 2));
     const first = dieVisualPresentation(die);
     die.effects.reverse();
     const reversed = dieVisualPresentation(die);
-    expect(first.background).not.toBe(reversed.background);
-    expect(first.background).toContain('color-mix');
+    expect(first.background).toBe(reversed.background);
+    expect(first.background).toContain('gradient');
   });
 
   it('blends invocation-backed colors by the fraction of Uses remaining', () => {
@@ -46,8 +46,8 @@ describe('special-die presentation', () => {
     runtime.effects[effect.id].invocationsRemaining = 0;
     expect(availableEffectColor(effect, runtime)).toBe(NORMAL_DIE_COLOR);
     expect(dieVisualPresentation(die, runtime)).toMatchObject({
-      accent: NORMAL_DIE_COLOR,
-      activeEffectColor: false,
+      accent: effectColor(effect),
+      activeEffectColor: true,
     });
   });
 
@@ -66,16 +66,16 @@ describe('special-die presentation', () => {
     expect(availableEffectColor(golden.effects[0], goldenRuntime)).toBe(effectColor(golden.effects[0]));
   });
 
-  it('neutralizes only the exhausted part of a multi-effect gradient', () => {
+  it('keeps the permanent finish stable when an effect is exhausted', () => {
     const die = createCollectibleDie(7, 'magic', 2);
     die.effects.push(createDieEffect(7, 'golden', 2));
     const runtime = initialDieRoundRuntime(die);
     runtime.effects[die.effects[0].id].invocationsRemaining = 0;
     const presentation = dieVisualPresentation(die, runtime);
     expect(presentation.activeEffectColor).toBe(true);
-    expect(presentation.background).toContain(NORMAL_DIE_COLOR);
+    expect(presentation.background).not.toContain(NORMAL_DIE_COLOR);
     expect(presentation.background).toContain(effectColor(die.effects[1]));
-    expect(presentation.background).not.toContain(effectColor(die.effects[0]));
+    expect(presentation.background).toContain(effectColor(die.effects[0]));
   });
 
   it('reports status from the matching effect runtime rather than whole-die state', () => {

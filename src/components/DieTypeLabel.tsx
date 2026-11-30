@@ -5,8 +5,15 @@ import { SPECIAL_DICE } from '../game/specialDice';
 import type { CollectibleDie, DieEffectInstance, DieRoundRuntime, SpecialDieType } from '../game/types';
 
 export function diePresentationStyle(die: Pick<CollectibleDie, 'effects'>, dieRuntime?: DieRoundRuntime): CSSProperties {
-  const { accent, tint, background } = dieVisualPresentation(die, dieRuntime);
-  return { '--die-accent': accent, '--die-tint': tint, '--die-background': background } as CSSProperties;
+  const { accent, tint, background, pipColor, foilStrength, gradientMode } = dieVisualPresentation(die, dieRuntime);
+  return {
+    '--die-accent': accent,
+    '--die-tint': tint,
+    '--die-background': background,
+    '--die-pip-color': pipColor,
+    '--die-foil-strength': foilStrength,
+    '--die-gradient-mode': gradientMode,
+  } as CSSProperties;
 }
 
 export function DieTypeIcon({ type, size = 15 }: { type: SpecialDieType; size?: number }) {

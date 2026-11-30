@@ -4,12 +4,18 @@ import { dieSellBreakdown } from './forge';
 import { SPECIAL_DICE, effectRuntime, invocationCapacity } from './specialDice';
 import type { CollectibleDie, DieEffectInstance, DieEffectRoundRuntime, DieRoundRuntime, SpecialDieType } from './types';
 import { CONFIG } from './config';
+import {
+  DIE_FINISH_PRIORITY, dieFinishCssBackground, enrichFinishColor, resolveDieFinish,
+} from './dieFinish';
 
 export const NORMAL_DIE_COLOR = '#adb5bd';
 const NORMAL_DIE_PRESENTATION = {
   accent: NORMAL_DIE_COLOR,
   tint: 'rgba(173, 181, 189, .035)',
-  background: 'rgba(173, 181, 189, .035)',
+  background: '#F8EDD5',
+  pipColor: '#000000',
+  foilStrength: 0,
+  gradientMode: 0,
   activeEffectColor: false,
 } as const;
 
@@ -35,7 +41,11 @@ function adjustedColor(hex: string, level: number): string {
   return `hsl(${h.toFixed(1)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%)`;
 }
 
-export const effectColor = (effect: DieEffectInstance): string => adjustedColor(SPECIAL_DICE[effect.type].color, effect.level);
+export const effectColor = (effect: DieEffectInstance): string => {
+  const definition = DIE_FINISH_PRIORITY.find(candidate => candidate.type === effect.type);
+  return definition ? enrichFinishColor(definition.hex, effect.level).hex
+    : adjustedColor(SPECIAL_DICE[effect.type].color, effect.level);
+};
 
 const clampUnit = (value: number): number => Math.max(0, Math.min(1, value));
 
@@ -63,25 +73,24 @@ export interface DieVisualPresentation {
   accent: string;
   tint: string;
   background: string;
+  pipColor: string;
+  foilStrength: number;
+  gradientMode: number;
   activeEffectColor: boolean;
 }
 
 export function dieVisualPresentation(die: Pick<CollectibleDie, 'effects'>,
-  dieRuntime?: DieRoundRuntime): DieVisualPresentation {
+  _dieRuntime?: DieRoundRuntime): DieVisualPresentation {
   if (!die.effects.length) return NORMAL_DIE_PRESENTATION;
-  const availability = die.effects.map(effect => effectColorAvailability(effect, dieRuntime));
-  const activeEffectColor = availability.some(value => value > 0);
-  if (!activeEffectColor) return NORMAL_DIE_PRESENTATION;
-  const colors = die.effects.map(effect => availableEffectColor(effect, dieRuntime));
-  const stops = colors.map((color, index) =>
-    `color-mix(in srgb, ${color} 24%, #17191f) ${Math.round(index * 100 / (colors.length - 1))}%`);
+  const finish = resolveDieFinish(die);
   return {
-    accent: colors[0],
-    tint: `color-mix(in srgb, ${colors[0]} 12%, transparent)`,
-    background: colors.length === 1
-      ? `linear-gradient(145deg, color-mix(in srgb, ${colors[0]} 15%, #17191f), #17191f 72%)`
-      : `linear-gradient(135deg, ${stops.join(', ')})`,
-    activeEffectColor,
+    accent: finish.dieColor.hex,
+    tint: `color-mix(in srgb, ${finish.dieColor.hex} 18%, transparent)`,
+    background: dieFinishCssBackground(finish),
+    pipColor: finish.pipColor.hex,
+    foilStrength: finish.foilStrength,
+    gradientMode: finish.gradientMode,
+    activeEffectColor: true,
   };
 }
 

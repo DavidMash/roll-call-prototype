@@ -5,6 +5,7 @@ import {
 } from '@rive-app/react-canvas';
 import diceRiveUrl from './assets/roll_call_dice.riv?url';
 import { activeFace } from './game/dice';
+import { resolveDieFinish, type DieFinishColor } from './game/dieFinish';
 import { effectOf, effectRuntime, invocationCapacity } from './game/specialDice';
 import type {
   CollectibleDie, DieRoundRuntime, GameEvent, SpecialDieType,
@@ -16,6 +17,7 @@ export const RIVE_DIE_VIEW_MODEL = 'DieVM';
 
 const RIVE_NUMBER_PROPERTIES = [
   'initialFace', 'targetFace', 'rollId', 'size',
+  'gradientColorCount', 'gradientMode', 'foilStrength',
   'basicLevel', 'bonusLevel', 'workoutLevel', 'workoutBonusAmount', 'vintageLevel',
   'goldenUsesRemaining', 'weightedLevel', 'clockworkUsesRemaining', 'hitchhikerUsesRemaining',
   'magneticUsesRemaining', 'jackpotLevel', 'chameleonUsesRemaining', 'chameleonTargetPips', 'flywheelUsesRemaining',
@@ -23,6 +25,10 @@ const RIVE_NUMBER_PROPERTIES = [
   'mirrorUsesRemaining', 'missingLinkUsesRemaining', 'jumpingBeanUsesRemaining', 'furnaceLevel',
   'furnaceFuel', 'sustainableUsesRemaining', 'doubleTimeUsesRemaining', 'magicUsesRemaining',
   'conjoinedUsesRemaining',
+] as const;
+
+const RIVE_COLOR_PROPERTIES = [
+  'dieColor', 'pipColor', 'gradientColor2', 'gradientColor3', 'gradientColor4',
 ] as const;
 
 const RIVE_BOOLEAN_PROPERTIES = [
@@ -40,8 +46,12 @@ const RIVE_TRIGGER_PROPERTIES = [
   'triggerThirdRail', 'triggerFetch',
 ] as const;
 
-export const RIVE_DIE_EXPECTED_CONTRACT: Readonly<Record<string, 'number' | 'boolean' | 'trigger'>> = {
+type RivePropertyType = 'number' | 'boolean' | 'trigger' | 'color';
+type RiveBindingValue = number | boolean | DieFinishColor;
+
+export const RIVE_DIE_EXPECTED_CONTRACT: Readonly<Record<string, RivePropertyType>> = {
   ...Object.fromEntries(RIVE_NUMBER_PROPERTIES.map(name => [name, 'number' as const])),
+  ...Object.fromEntries(RIVE_COLOR_PROPERTIES.map(name => [name, 'color' as const])),
   ...Object.fromEntries(RIVE_BOOLEAN_PROPERTIES.map(name => [name, 'boolean' as const])),
   ...Object.fromEntries(RIVE_TRIGGER_PROPERTIES.map(name => [name, 'trigger' as const])),
 };
@@ -154,8 +164,9 @@ export function riveDieBindings({ die, runtime, selected, locked, fetchActive, h
   hotPotatoActive: boolean;
   poses: readonly RiveActivePose[];
   preview: boolean;
-}): Record<string, number | boolean> {
+}): Record<string, RiveBindingValue> {
   const pose = new Set(poses);
+  const finish = resolveDieFinish(die);
   const workout = effectRuntime(runtime, effectOf(die, 'workout'));
   const tank = effectRuntime(runtime, effectOf(die, 'tank'));
   const furnace = effectRuntime(runtime, effectOf(die, 'furnace'));
@@ -164,6 +175,14 @@ export function riveDieBindings({ die, runtime, selected, locked, fetchActive, h
     initialFace: activeFace(die).rank,
     targetFace: activeFace(die).rank,
     size: 100,
+    dieColor: finish.dieColor,
+    pipColor: finish.pipColor,
+    gradientColor2: finish.gradientColor2,
+    gradientColor3: finish.gradientColor3,
+    gradientColor4: finish.gradientColor4,
+    gradientColorCount: finish.gradientColorCount,
+    gradientMode: finish.gradientMode,
+    foilStrength: finish.foilStrength,
     selected,
     cursedActive: false,
     infectedActive: mutation?.kind === 'infected',
@@ -257,11 +276,17 @@ function delayedFieldsForEvent(dieId: number, event: GameEvent | null | undefine
   return new Set(EFFECT_DELAYED_FIELDS[event.dieType] ?? []);
 }
 
-function setBinding(instance: ViewModelInstance, name: string, value: number | boolean): boolean {
+function setBinding(instance: ViewModelInstance, name: string, value: RiveBindingValue): boolean {
   if (typeof value === 'boolean') {
     const property = instance.boolean(name);
     if (!property) return false;
     property.value = value;
+    return true;
+  }
+  if (typeof value === 'object') {
+    const property = instance.color(name);
+    if (!property) return false;
+    property.rgba(value.red, value.green, value.blue, value.alpha);
     return true;
   }
   const property = instance.number(name);
@@ -331,8 +356,8 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
   const bindingSignature = JSON.stringify(bindings);
   const cues = cuesForEvent(die.id, event);
   const beatKey = event ? `${event.id}:${event.type}` : 'idle';
-  const applied = useRef<Record<string, number | boolean>>({});
-  const pending = useRef<Record<string, number | boolean>>({});
+  const applied = useRef<Record<string, RiveBindingValue>>({});
+  const pending = useRef<Record<string, RiveBindingValue>>({});
   const previousBeat = useRef<string | null>(null);
   const lastTriggeredBeat = useRef<string | null>(null);
   const rollId = useRef(0);
