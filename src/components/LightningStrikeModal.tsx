@@ -9,7 +9,7 @@ import type { Action, Board, DieOutcomeIdentity, LightningStrikePrediction, Magi
 import type { DiceDisplay } from '../uiSettings';
 import { Die } from './Die';
 
-export function LightningStrikeModal({ board, dieIds, display, opened, onClose, onBack, magicChoices = [], submit }: {
+export function LightningStrikeModal({ board, dieIds, display, opened, onClose, onBack, magicChoices = [], animatedDice = false, submit }: {
   board: Board;
   dieIds: number[];
   display: DiceDisplay;
@@ -17,6 +17,7 @@ export function LightningStrikeModal({ board, dieIds, display, opened, onClose, 
   onClose: () => void;
   onBack?: () => void;
   magicChoices?: MagicRerollChoice[];
+  animatedDice?: boolean;
   submit: (action: Action) => void;
 }) {
   const dice = useMemo(() => dieIds.flatMap(id => {
@@ -103,10 +104,12 @@ export function LightningStrikeModal({ board, dieIds, display, opened, onClose, 
           const preview = { ...die, value: (physicalIndex >= 0 ? physicalIndex + 1 : die.value) as Rank };
           const slot = die.owner === 'player' ? roster.findIndex(candidate => candidate.id === die.id) : undefined;
           const label = die.owner === 'boss' ? 'Cursed Die' : `Die ${Number(slot) + 1}`;
+          const previewKey = outcome ? outcomeIdentityKey(outcome) : 'unselected';
           return <div className="lightning-prediction-die" key={die.id} data-testid={`lightning-prediction-${die.id}`}>
             <ActionIcon className="lightning-prediction-arrow" size={44} variant="subtle" color="orange" aria-label={`Next prediction for ${label}`}
               onClick={() => cycle(die.id, 1)}><IconChevronUp size={18} /></ActionIcon>
-            <Die die={preview} rosterSlot={slot} display={display} selected={false} highlighted={false} rolling={false}
+            <Die key={`lightning-${die.id}-${previewKey}`} die={preview} rosterSlot={slot} display={display} selected={false} highlighted={false} rolling={false}
+              animated={animatedDice} riveSurface="contained" presentationId={`lightning-choice-${die.id}-${previewKey}`}
               roundRuntime={board.dieRoundState[die.id]}
               disabled detailsDisabled onClick={() => undefined} onDetails={() => undefined} />
             <ActionIcon className="lightning-prediction-arrow" size={44} variant="subtle" color="orange" aria-label={`Previous prediction for ${label}`}

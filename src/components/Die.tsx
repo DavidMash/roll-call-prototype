@@ -8,7 +8,7 @@ import { formatPlayerNumber } from '../game/copy';
 import { DieEffectsLabel, diePresentationStyle } from './DieTypeLabel';
 import { SPECIAL_DICE } from '../game/specialDice';
 import { dieVisualPresentation } from '../game/specialDiePresentation';
-import { RiveDieVisual, useRiveDiceContext } from '../RiveDice';
+import { RiveDieVisual, useRiveDiceContext, type RiveDieSurface } from '../RiveDice';
 
 interface Props {
   die: PhysicalDie;
@@ -38,12 +38,14 @@ interface Props {
   directActions?: ReactNode;
   roundRuntime?: DieRoundRuntime;
   event?: GameEvent | null;
+  riveSurface?: RiveDieSurface;
+  presentationId?: string;
 }
 
 export function Die({ die, animated = false, rosterSlot, display, selected, highlighted, rolling, resolving = false, ability, flameAbility, disabled,
   detailsDisabled = false, eligible, wardenLocked = false, wardenSelectable = false, ineligibleReason,
   lockedReason, allowIneligibleClick = false, onClick, onDetails, onDropOffer, fetchTarget, hotPotato = false, pipsPop,
-  directActions, roundRuntime, event = null }: Props) {
+  directActions, roundRuntime, event = null, riveSurface, presentationId }: Props) {
   const riveDice = useRiveDiceContext();
   const face = activeFace(die);
   const pips = scoringPips(face);
@@ -66,8 +68,9 @@ export function Die({ die, animated = false, rosterSlot, display, selected, high
     ? `${dieDetails}, locked${wardenSelectable ? ', selectable as the initial active die' : '; the next manual Hand Play releases one locked die'}`
     : `${dieDetails}${hotPotato ? ', Hot Potato' : ''}${lockedReason ? `, required: ${lockedReason}` : ineligibleReason ? `, unavailable: ${ineligibleReason}` : ''}`;
   const triggered = ability || flameAbility;
+  const animatedReady = animated && !!riveDice?.riveFile;
 
-  return <div className={`die-wrap die-slot${detailsDisabled ? ' details-disabled' : ''}${effectSuppressed ? ' effect-suppressed' : ''}`} data-die-id={die.id}
+  return <div className={`die-wrap die-slot${detailsDisabled ? ' details-disabled' : ''}${effectSuppressed ? ' effect-suppressed' : ''}${animatedReady && riveSurface === 'contained' ? ' rive-contained-die' : ''}`} data-die-id={die.id}
     data-tutorial={die.owner === 'player' ? `die-${(rosterSlot ?? 0) + 1}` : undefined}
     data-testid={die.owner === 'player' ? `flame-die-${die.id}` : 'cursed-die-slot'}>
     <div className="die-direct-action-slot">{directActions}</div>
@@ -94,10 +97,11 @@ export function Die({ die, animated = false, rosterSlot, display, selected, high
       {mutation?.kind === 'infected' && <span className="boss-face-badge infected" aria-hidden="true" title="Infected">!</span>}
       {isFetchTarget && <span className="fetch-face-badge" aria-hidden="true" title="Fetch target">FETCH</span>}
       {hotPotato && <span className="hot-potato-badge" aria-hidden="true" title="Hot Potato">HOT</span>}
-      {animated && riveDice?.riveFile
+      {animatedReady
         ? <RiveDieVisual die={die} runtime={roundRuntime} event={event} selected={selected}
           locked={wardenLocked || !!lockedReason} fetchActive={isFetchTarget} hotPotatoActive={hotPotato}
-          poses={riveDice.activePoses[die.id] ?? []} label={`${dieLabel} showing ${face.rank}`} />
+          poses={riveDice!.activePoses[die.id] ?? []} surface={riveSurface} presentationId={presentationId}
+          label={`${dieLabel} showing ${face.rank}`} />
         : display === 'pips'
           ? <PipFace value={face.rank} label={`${dieLabel} showing ${face.rank}`} />
           : <Text component="span" className="die-number" role="img" aria-label={`${dieLabel} showing ${face.rank}`}>{face.rank}</Text>}

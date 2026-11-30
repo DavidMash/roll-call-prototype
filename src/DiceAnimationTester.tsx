@@ -204,6 +204,7 @@ export default function DiceAnimationTester() {
             </header>
             <main className="main-content">
               {board.phase === 'round' ? <RoundScreen board={board} event={game.event} busy={game.busy} inputBlocked={game.busy}
+                animatedDice
                 selection={selection} setSelection={setSelection} submit={submit} skip={game.skip}
                 diceDisplay="pips" decisionTimer={decisionTimer} />
                 : <Paper withBorder p="xl" ta="center"><Title order={2}>Test round complete</Title>
@@ -214,7 +215,7 @@ export default function DiceAnimationTester() {
               cinematic={false} display="pips" selection={selection} setSelection={setSelection}
               selectedFlameOffer={null} submit={submit} openFaceDetails={setFaceDetails} openFlameDetails={() => undefined} />
             <RunActionRow setTarget={setActionTarget} />
-            <FaceDetailsModal board={board} target={faceDetails} diceDisplay="pips" busy={game.busy}
+            <FaceDetailsModal board={board} target={faceDetails} diceDisplay="pips" busy={game.busy} animatedDice
               actionsEnabled={!game.busy} onClose={() => setFaceDetails(null)} submit={submit} />
           </Container>
         </div>

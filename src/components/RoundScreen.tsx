@@ -39,12 +39,14 @@ interface PendingReroll {
   magicChoices: MagicRerollChoice[];
 }
 
-export function RoundScreen({ board, event, busy, inputBlocked, selection, setSelection, submit, skip, diceDisplay, decisionTimer, onFlamePresentationChange }: {
+export function RoundScreen({ board, event, busy, inputBlocked, selection, setSelection, submit, skip, diceDisplay, animatedDice = false,
+  decisionTimer, onFlamePresentationChange }: {
   board: Board; event: GameEvent | null; busy: boolean; inputBlocked: boolean;
   selection: Selection; setSelection: (selection: Selection) => void; submit: (action: Action) => void; skip: () => void;
   onFlamePresentationChange?: (presentation: FlamePresentation[]) => void;
   decisionTimer: DecisionTimer;
   diceDisplay: DiceDisplay;
+  animatedDice?: boolean;
 }) {
   const encounterDice = activeEncounterDice(board);
   const wardenBoss = !board.bossSilenced && board.boss?.type === 'warden' ? board.boss : null;
@@ -328,10 +330,12 @@ export function RoundScreen({ board, event, busy, inputBlocked, selection, setSe
     </Paper></RunActionPortal>
     <MagicRerollModal board={board} dieIds={pendingReroll?.dieIds ?? []} display={diceDisplay}
       opened={pendingReroll?.stage === 'magic'} selections={pendingReroll?.magicSelections ?? {}}
+      animatedDice={animatedDice}
       onSelectionsChange={magicSelections => setPendingReroll(current => current ? { ...current, magicSelections } : current)}
       onClose={cancelPendingReroll} onContinue={continueMagicReroll} continuesToLightning={lightningEligible} />
     <LightningStrikeModal board={board} dieIds={pendingReroll?.dieIds ?? []} display={diceDisplay}
       opened={pendingReroll?.stage === 'lightning'} magicChoices={pendingReroll?.magicChoices ?? []}
+      animatedDice={animatedDice}
       onBack={pendingReroll && Object.keys(pendingReroll.magicSelections).length
         ? () => setPendingReroll(current => current ? { ...current, stage: 'magic' } : current) : undefined}
       onClose={cancelPendingReroll} submit={submit} />

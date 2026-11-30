@@ -4,12 +4,13 @@ import { BOSSES } from '../game/bosses';
 import { chapterLabel, chapterRoundForRound } from '../game/chapters';
 import { offerRerollCost } from '../game/config';
 import { formatPlayerNumber } from '../game/copy';
+import { createCollectibleDie } from '../game/dice';
 import { firstPurchaseSlot, slotValue } from '../game/diceEconomy';
 import { availableShopStages } from '../game/engine';
 import { chameleonTieDetail } from '../game/effectDescriptions';
 import { flameEffectText, flameInstances, flameStokeLimits, FLAMES, FLAME_SLOT_COUNT } from '../game/flames';
 import { dieForgeRating, dieSellBreakdown, formatForgeValue, previewForge } from '../game/forge';
-import { createDieEffect, SPECIAL_DICE } from '../game/specialDice';
+import { SPECIAL_DICE } from '../game/specialDice';
 import { dicePurchaseIsFree } from '../game/specialOffers';
 import type { Action, Board, CollectibleDie, DiceInventory, DiceSlotRef, GameEvent } from '../game/types';
 import { BossPreview } from './BossPanel';
@@ -27,10 +28,10 @@ const hearts = (lives: number, maximum: number) => Array.from({ length: maximum 
 const slotKey = (slot: DiceSlotRef) => `${slot.area}:${slot.index}`;
 const slotName = (slot: DiceSlotRef) => `${slot.area === 'roster' ? 'Roster' : 'Storage'} ${slot.index + 1}`;
 
-function CollectionDieCard({ die, slot, selected, dragging, dropTarget, staged, arriving, rolling, busy, allowSell, onSelect, onDetails, onSell,
+function CollectionDieCard({ die, slot, selected, dragging, dropTarget, staged, arriving, rolling, busy, allowSell, animatedDice, onSelect, onDetails, onSell,
   placementActive, onDragStart, onDragEnd, onDragEnter, onDrop }: {
   die: CollectibleDie | null; slot: DiceSlotRef; selected: boolean; dragging: boolean; dropTarget: boolean;
-  staged: boolean; arriving: boolean; rolling: boolean; busy: boolean; allowSell: boolean;
+  staged: boolean; arriving: boolean; rolling: boolean; busy: boolean; allowSell: boolean; animatedDice: boolean;
   placementActive: boolean;
   onSelect: () => void; onDetails: () => void; onSell: () => void;
   onDragStart: (event: React.DragEvent) => void; onDragEnd: () => void; onDragEnter: () => void; onDrop: (event: React.DragEvent) => void;
@@ -42,13 +43,15 @@ function CollectionDieCard({ die, slot, selected, dragging, dropTarget, staged, 
     className={`collection-slot die-selection-target ${slot.area}${selected ? ' selected is-die-selected' : ''}${dragging ? ' is-die-dragging' : ''}${dropTarget ? ' valid-drop-target' : ''}${staged ? ' forge-staged' : ''}${arriving ? ' arriving' : ''} ${die ? 'occupied' : 'empty'}`}
     style={die ? diePresentationStyle(die) : undefined} data-testid={`collection-slot-${slot.area}-${slot.index}`}
     data-die-id={die?.id ?? undefined} data-effect-count={die?.effects.length ?? undefined}
+    data-slot-area={slot.area} data-slot-index={slot.index}
     data-selected={selected || undefined} data-dragging={dragging || undefined} data-drop-target={dropTarget || undefined}
     draggable={!!die && !busy && !staged} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragEnter={onDragEnter}
     onDragOver={event => { if (!busy) { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; } }} onDrop={onDrop}>
     <button type="button" className="collection-slot-main" disabled={busy || (staged && !placementActive)} onClick={onSelect}
       aria-label={die ? `${slotName(slot)}, ${identity}` : `${slotName(slot)}, empty`}>
-      {die ? <><CollectibleDieVisual effects={die.effects} face={die.value as 1 | 2 | 3 | 4 | 5 | 6}
-        slotLabel={slotCode} compact={slot.area === 'storage'} rolling={rolling} />
+      {die ? <><CollectibleDieVisual die={die} slotLabel={slotCode} variant={slot.area === 'storage' ? 'compact' : 'card'}
+        rolling={rolling} animated={animatedDice} selected={selected} preview
+        presentationId={`collection-${slot.area}-${slot.index}-${die.id}`} />
         {!!die.effects.length && <Text className="collection-die-name" fw={850}><DieEffectsLabel effects={die.effects} compact /></Text>}
         <Text size="xs" className="collection-die-meta">Sell <CurrencyAmount currency="gold" value={sale!.total} /></Text></>
         : <><span className="empty-collection-die" aria-hidden="true">+</span><Text size="xs" c="dimmed" fw={700}>{slotCode}</Text></>}
@@ -71,9 +74,10 @@ function EffectDetails({ effects }: { effects: CollectibleDie['effects'] }) {
   </Paper>)}</Stack>;
 }
 
-export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory, event: resolvedEvent, busy, submit, openFlameDetails, tutorialProgressNudgeEligible = false }: {
+export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory, event: resolvedEvent, busy, submit, openFlameDetails,
+  tutorialProgressNudgeEligible = false, animatedDice = false }: {
   board: Board; inventory: DiceInventory; event: GameEvent | null; busy: boolean; submit: (action: Action) => void;
-  tutorialProgressNudgeEligible?: boolean; openFlameDetails: (target: FlameDetailsTarget) => void;
+  tutorialProgressNudgeEligible?: boolean; animatedDice?: boolean; openFlameDetails: (target: FlameDetailsTarget) => void;
 }) {
   const pendingSpend = usePendingSpendPresentation();
   const frozen = pendingSpend?.before.phase === 'shop' ? pendingSpend.before : null;
@@ -97,6 +101,8 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
   const [startWarning, setStartWarning] = useState(false);
   const [resultPlacementArmed, setResultPlacementArmed] = useState(false);
   const [draggingResult, setDraggingResult] = useState(false);
+  const forgePointerDrag = useRef<{ pointerId: number; startX: number; startY: number; moved: boolean } | null>(null);
+  const suppressForgeClick = useRef(false);
   const exitLockStartedAt = useRef(Date.now());
   const knownDieIds = useRef(new Set(Object.keys(inventory.instances).map(Number)));
   const rosterCount = inventory.roster.filter(id => id !== null).length;
@@ -166,11 +172,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
   function drop(event: React.DragEvent, destination: DiceSlotRef) {
     event.preventDefault();
     if (event.dataTransfer.getData('application/x-roll-call-forge-result') === 'preview') {
-      if (forgeDestinationValid(destination)) {
-        revealCurrencySpendTarget(currencySpendTarget.forge);
-        submit({ type: 'CONFIRM_FORGE', destination });
-      }
-      setResultPlacementArmed(false); setDraggingResult(false); finishDrag(); return;
+      placeForgeResult(destination); return;
     }
     try { const source = JSON.parse(event.dataTransfer.getData('application/x-roll-call-die-slot')) as DiceSlotRef;
       if ((source.area === 'roster' || source.area === 'storage') && Number.isInteger(source.index)) submitMove(source, destination);
@@ -185,6 +187,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
     const slot = { area, index } satisfies DiceSlotRef;
     const die = dieAt(slot);
     return <CollectionDieCard key={slotKey(slot)} die={die} slot={slot} busy={actionBusy} arriving={die?.id === arrivalId}
+      animatedDice={animatedDice}
       rolling={!!dieAt(slot) && event?.type === 'DICE_REROLL_STARTED' && !!event.dieIds?.includes(dieAt(slot)!.id)}
       staged={die ? stagedIds.has(die.id) : false} allowSell={stage === 'shop'} placementActive={resultPlacementArmed}
       selected={selectedSlot !== null && slotKey(selectedSlot) === slotKey(slot)} onSelect={() => chooseSlot(slot)}
@@ -207,6 +210,13 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
     if (!forgePreview || !forgeAffordable || actionBusy) return false;
     const occupant = slotValue(inventory, slot);
     return occupant === null || occupant === dieA?.id || occupant === dieB?.id;
+  }
+  function placeForgeResult(destination: DiceSlotRef) {
+    if (forgeDestinationValid(destination)) {
+      revealCurrencySpendTarget(currencySpendTarget.forge);
+      submit({ type: 'CONFIRM_FORGE', destination });
+    }
+    setResultPlacementArmed(false); setDraggingResult(false); finishDrag();
   }
   useEffect(() => { setResultPlacementArmed(false); }, [selection.dieAId, selection.dieBId]);
   function stageSelected(socket: 'A' | 'B') {
@@ -253,12 +263,15 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
           aria-label={freeOfferReroll ? 'Reroll offers for free' : `Reroll offers for ${rerollCost} Gold`}
           onClick={() => submit({ type: 'REROLL_OFFERS' })}><span className="button-currency-label">REROLL OFFERS {freeOfferReroll ? 'FREE' : <CurrencyAmount currency="gold" value={rerollCost} accessible={false} />}</span></Button></Group>
       <div className="dice-offer-grid">{shop.offers.map(offer => {
-        const effect = createDieEffect(-offer.id - 1, offer.dieType); const effects = [effect]; const free = dicePurchaseIsFree(shop);
+        const offerDie = createCollectibleDie(-offer.id - 1, offer.dieType);
+        offerDie.value = ((offer.id % 6) + 1) as 1 | 2 | 3 | 4 | 5 | 6;
+        const effects = offerDie.effects; const free = dicePurchaseIsFree(shop);
         const affordable = free || board.gold >= offer.price; const available = !offer.purchased;
         return <Card key={offer.id} withBorder p="xs" className={`dice-offer ${offer.purchased ? 'purchased' : ''}`} style={diePresentationStyle({ effects })}
           data-die-type={offer.dieType} data-testid={`dice-offer-${offer.id}`}><ActionIcon className="dice-offer-info" variant="subtle" color="gray" size="sm"
-            aria-label={`View ${SPECIAL_DICE[offer.dieType].name} details`} onClick={() => setDetailDie({ id: effect.id.length * -1, lineage: [], owner: 'player', value: 1, faces: [], effects })}>ⓘ</ActionIcon>
-          <CollectibleDieVisual effects={effects} face={((offer.id % 6) + 1) as 1 | 2 | 3 | 4 | 5 | 6} />
+            aria-label={`View ${SPECIAL_DICE[offer.dieType].name} details`} onClick={() => setDetailDie(offerDie)}>ⓘ</ActionIcon>
+          <CollectibleDieVisual die={offerDie} animated={animatedDice} preview variant="card"
+            presentationId={`shop-offer-${offer.id}`} />
           <Text className="dice-offer-name" fw={850}><DieTypeLabel type={offer.dieType} /></Text><RarityBadge rarity={offer.rarity} compact />
           <CurrencySpendButton targetId={currencySpendTarget.buyDie(offer.id)} data-testid={`buy-die-${offer.id}`}
             className="dice-offer-buy" size="compact-xs" fullWidth disabled={actionBusy || !available || !affordable || collectionFull}
@@ -278,7 +291,8 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
       <div className="forge-workspace" data-testid="forge-workspace"><div className="forge-equation"><Card role="button" tabIndex={0} withBorder p="xs" className="forge-socket" data-testid="forge-socket-a"
         onClick={() => stageSelected('A')} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') stageSelected('A'); }}
         onDragOver={event => event.preventDefault()} onDrop={event => dropOnForge(event, 'A')}>
-        {dieA ? <><CollectibleDieVisual effects={dieA.effects} face={dieA.value as 1|2|3|4|5|6} />
+        {dieA ? <><CollectibleDieVisual die={dieA} animated={animatedDice} preview variant="forge"
+          presentationId={`forge-socket-a-${dieA.id}`} />
           <Text size="xs" fw={850}>{dieA.effects.length ? <DieEffectsLabel effects={dieA.effects} compact /> : 'Normal'}</Text>
           <Button size="compact-xs" variant="subtle" disabled={actionBusy} onClick={event => { event.stopPropagation(); submit({ type: 'SET_FORGE_INGREDIENT', socket: 'A', dieId: null }); }}>REMOVE</Button></>
           : <Text size="xs" c="dimmed">Select or drag a die here</Text>}</Card>
@@ -286,19 +300,52 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
         <Card role="button" tabIndex={0} withBorder p="xs" className="forge-socket" data-testid="forge-socket-b"
           onClick={() => stageSelected('B')} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') stageSelected('B'); }}
           onDragOver={event => event.preventDefault()} onDrop={event => dropOnForge(event, 'B')}>
-        {dieB ? <><CollectibleDieVisual effects={dieB.effects} face={dieB.value as 1|2|3|4|5|6} />
+        {dieB ? <><CollectibleDieVisual die={dieB} animated={animatedDice} preview variant="forge"
+          presentationId={`forge-socket-b-${dieB.id}`} />
           <Text size="xs" fw={850}>{dieB.effects.length ? <DieEffectsLabel effects={dieB.effects} compact /> : 'Normal'}</Text>
           <Button size="compact-xs" variant="subtle" disabled={actionBusy} onClick={event => { event.stopPropagation(); submit({ type: 'SET_FORGE_INGREDIENT', socket: 'B', dieId: null }); }}>REMOVE</Button></>
           : <Text size="xs" c="dimmed">Select or drag a die here</Text>}</Card>
         <Text fw={900} aria-hidden="true">→</Text>
-        {forgeResult ? <Card component="button" type="button" withBorder p="xs"
+        {forgeResult ? <Card component="div" role="button" tabIndex={forgeAffordable && !actionBusy ? 0 : -1} withBorder p="xs"
           className={`forge-result die-selection-target${resultPlacementArmed ? ' selected is-die-selected' : ''}`}
           style={diePresentationStyle(forgeResult)} data-testid="forge-result-preview" draggable={forgeAffordable && !actionBusy}
-          aria-pressed={resultPlacementArmed} aria-label="Select forged result for placement"
-          onClick={() => { if (forgeAffordable && !actionBusy) setResultPlacementArmed(value => !value); }}
+          aria-disabled={!forgeAffordable || actionBusy} aria-pressed={resultPlacementArmed} aria-label="Select forged result for placement"
+          onClick={() => {
+            if (suppressForgeClick.current) { suppressForgeClick.current = false; return; }
+            if (forgeAffordable && !actionBusy) setResultPlacementArmed(value => !value);
+          }}
+          onKeyDown={event => {
+            if ((event.key === 'Enter' || event.key === ' ') && forgeAffordable && !actionBusy) {
+              event.preventDefault(); setResultPlacementArmed(value => !value);
+            }
+          }}
           onDragStart={event => { event.dataTransfer.setData('application/x-roll-call-forge-result', 'preview'); event.dataTransfer.effectAllowed = 'move'; setDraggingResult(true); }}
-          onDragEnd={() => { setDraggingResult(false); finishDrag(); }}>
-          <CollectibleDieVisual effects={forgeResult.effects} face={forgeResult.value as 1|2|3|4|5|6} />
+          onDragEnd={() => { setDraggingResult(false); finishDrag(); }}
+          onPointerDown={event => {
+            if (event.button !== 0 || !forgeAffordable || actionBusy) return;
+            forgePointerDrag.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, moved: false };
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={event => {
+            const drag = forgePointerDrag.current;
+            if (!drag || drag.pointerId !== event.pointerId) return;
+            if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) >= 6) {
+              drag.moved = true; setDraggingResult(true);
+            }
+          }}
+          onPointerUp={event => {
+            const drag = forgePointerDrag.current;
+            forgePointerDrag.current = null;
+            if (!drag || drag.pointerId !== event.pointerId || !drag.moved) return;
+            suppressForgeClick.current = true;
+            window.setTimeout(() => { suppressForgeClick.current = false; }, 0);
+            const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-slot-area][data-slot-index]');
+            if (target) placeForgeResult({ area: target.dataset.slotArea as DiceSlotRef['area'], index: Number(target.dataset.slotIndex) });
+            else { setDraggingResult(false); finishDrag(); }
+          }}
+          onPointerCancel={() => { forgePointerDrag.current = null; }}>
+          <CollectibleDieVisual die={forgeResult} animated={animatedDice} preview variant="forge"
+            selected={resultPlacementArmed} presentationId={`forge-result-${forgeResult.id}`} />
           <Text size="xs" fw={850}><DieEffectsLabel effects={forgeResult.effects} compact /></Text>
           <Text size="xs" c="dimmed">Rating {formatForgeValue(forgePreview!.rating)} · Sell <CurrencyAmount currency="gold" value={forgePreview!.sellValue} /></Text>
         </Card> : <Card withBorder p="xs" className="forge-result empty" data-testid="forge-result-placeholder"><Text size="xs" c="dimmed">Result</Text></Card>}</div>
@@ -376,7 +423,10 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
         onClick={() => { submit({ type: 'SELL_DIE', slot: saleSlot, expectedDieId: saleDie.id }); setSaleSlot(null); setSelectedSlot(null); }}>SELL</Button></Group></Stack>}</Modal>
 
     <Modal opened={detailDie !== null} onClose={() => setDetailDie(null)} title="DIE DETAILS" centered size="lg">{detailDie && <Stack>
-      <Group justify="space-between"><Text fw={900} size="lg">{detailDie.effects.length ? <DieEffectsLabel effects={detailDie.effects} /> : 'Normal'}</Text>
+      <Group justify="space-between" align="center" wrap="nowrap" className="shop-die-details-identity">
+        <CollectibleDieVisual die={detailDie} animated={animatedDice} preview variant="detail"
+          presentationId={`shop-detail-${detailDie.id}`} />
+        <Text fw={900} size="lg">{detailDie.effects.length ? <DieEffectsLabel effects={detailDie.effects} /> : 'Normal'}</Text>
         <Stack gap={0} align="flex-end"><Text size="sm" c="dimmed">Current sell value: <CurrencyAmount currency="gold" value={dieSellBreakdown(detailDie).total} /></Text>
           {!!detailDie.effects.length && <Text size="sm" c="dimmed">Rating {formatForgeValue(dieForgeRating(detailDie))}</Text>}</Stack></Group><EffectDetails effects={detailDie.effects} />
       {!detailDie.effects.length && <Text c="dimmed">Normal dice have no special effects.</Text>}<Button variant="default" onClick={() => setDetailDie(null)}>CLOSE</Button></Stack>}</Modal>

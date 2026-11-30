@@ -88,7 +88,9 @@ const TRANSFER_TIMING = {
   minStaggerMs: 7,
   maxStaggerMs: 70,
   largeTransferThreshold: 40,
-  fillSettleMs: 100,
+  // Keep the completed fill visible for a full observable beat. Secondary Rive
+  // canvases can make a 100ms settle window collapse into the same busy frame.
+  fillSettleMs: 240,
 } as const;
 
 const navigationActions = new Set<Action['type']>([

@@ -12,6 +12,7 @@ import { DieEffectsLabel, DieTypeLabel } from './DieTypeLabel';
 import { PipFace } from './PipFace';
 import { RichDescription } from './RichDescription';
 import { CurrencyAmount } from './CurrencyAmount';
+import { RiveDieVisual, useRiveDiceContext } from '../RiveDice';
 
 export interface FaceDetailsTarget { dieId: number; face: Rank }
 
@@ -33,8 +34,8 @@ function EffectPanel({ board, die, effect }: {
   </Paper>;
 }
 
-function CollectibleDetails({ board, die, onClose }: {
-  board: Board; die: CollectibleDie; onClose: () => void;
+function CollectibleDetails({ board, die, animatedDice, liveRuntime, onClose }: {
+  board: Board; die: CollectibleDie; animatedDice: boolean; liveRuntime: boolean; onClose: () => void;
 }) {
   const face = activeFace(die);
   const mutation = face.bossMutation;
@@ -43,7 +44,8 @@ function CollectibleDetails({ board, die, onClose }: {
     size="lg" centered transitionProps={{ duration: 0 }} data-testid="die-details-modal" classNames={{ content: 'die-details-modal' }}>
     <Stack gap="sm">
       <Group align="center" wrap="nowrap" className="die-details-identity">
-        <CollectibleDieVisual effects={die.effects} face={die.value as Exclude<Rank, 7>} />
+        <CollectibleDieVisual die={die} animated={animatedDice} variant="detail" preview={!liveRuntime}
+          runtime={liveRuntime ? board.dieRoundState[die.id] : undefined} presentationId={`face-detail-${die.id}`} />
         <Stack gap={4} className="die-details-heading"><Text fw={900}>{die.effects.length ? <DieEffectsLabel effects={die.effects} /> : 'Normal'}</Text>
           <Text size="sm" c="dimmed">Current sell value: <CurrencyAmount currency="gold" value={sale.total} /></Text></Stack>
       </Group>
@@ -58,17 +60,24 @@ function CollectibleDetails({ board, die, onClose }: {
   </Modal>;
 }
 
-function CursedDieDetails({ board, dieId, initialFace, diceDisplay, onClose }: {
-  board: Board; dieId: number; initialFace: Rank; diceDisplay: DiceDisplay; onClose: () => void;
+function CursedDieDetails({ board, dieId, initialFace, diceDisplay, animatedDice, onClose }: {
+  board: Board; dieId: number; initialFace: Rank; diceDisplay: DiceDisplay; animatedDice: boolean; onClose: () => void;
 }) {
+  const riveDice = useRiveDiceContext();
   const [focusedFace, setFocusedFace] = useState<Rank>(initialFace);
   const die = board.dice.find(item => item.id === dieId && item.owner === 'boss');
   useEffect(() => setFocusedFace(initialFace), [dieId, initialFace]);
   if (!die) return null;
   const face = die.faces[focusedFace - 1];
   if (!face) return null;
+  const previewDie = { ...die, value: focusedFace };
+  const animatedReady = animatedDice && riveDice?.status === 'success' && !!riveDice.riveFile;
   return <Modal opened onClose={onClose} title="CURSED DIE · FACES" size="lg" centered transitionProps={{ duration: 0 }} data-testid="cursed-die-details-modal">
-    <Stack gap="sm"><SimpleGrid cols={{ base: 3, sm: 7 }} spacing="xs" className="manage-face-grid" aria-label="Cursed Die faces">
+    <Stack gap="sm">{animatedReady && <div className="cursed-detail-rive" aria-hidden="true">
+      <RiveDieVisual key={`cursed-detail-${die.id}-${focusedFace}`} die={previewDie} runtime={board.dieRoundState[die.id]}
+        surface="contained" presentationId={`cursed-detail-${die.id}-${focusedFace}`}
+        label={`Cursed Die showing ${face.rank}`} />
+    </div>}<SimpleGrid cols={{ base: 3, sm: 7 }} spacing="xs" className="manage-face-grid" aria-label="Cursed Die faces">
       {die.faces.map((candidate, index) => { const physicalFace = index + 1 as Rank; return <Paper component="button" type="button" key={physicalFace} withBorder p="xs"
         className={`manage-face-tile ${focusedFace === physicalFace ? 'focused' : ''} ${die.value === physicalFace ? 'exposed-face' : ''}`}
         aria-label={`Cursed Die face ${physicalFace}`} aria-pressed={focusedFace === physicalFace} onClick={() => setFocusedFace(physicalFace)}>
@@ -80,12 +89,13 @@ function CursedDieDetails({ board, dieId, initialFace, diceDisplay, onClose }: {
   </Modal>;
 }
 
-export function FaceDetailsModal({ board, target, diceDisplay, busy: _busy, actionsEnabled: _actionsEnabled, onClose, submit: _submit }: {
+export function FaceDetailsModal({ board, target, diceDisplay, busy: _busy, actionsEnabled, animatedDice = false, onClose, submit: _submit }: {
   board: Board; target: FaceDetailsTarget | null; diceDisplay: DiceDisplay; busy: boolean; actionsEnabled: boolean;
-  onClose: () => void; submit: (action: Action) => void;
+  animatedDice?: boolean; onClose: () => void; submit: (action: Action) => void;
 }) {
   const die = target ? board.dice.find(item => item.id === target.dieId) ?? null : null;
   if (!target || !die) return null;
-  return die.owner === 'boss' ? <CursedDieDetails board={board} dieId={die.id} initialFace={target.face} diceDisplay={diceDisplay} onClose={onClose} />
-    : <CollectibleDetails board={board} die={die} onClose={onClose} />;
+  return die.owner === 'boss' ? <CursedDieDetails board={board} dieId={die.id} initialFace={target.face} diceDisplay={diceDisplay}
+    animatedDice={animatedDice} onClose={onClose} />
+    : <CollectibleDetails board={board} die={die} animatedDice={animatedDice} liveRuntime={actionsEnabled} onClose={onClose} />;
 }

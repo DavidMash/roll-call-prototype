@@ -58,6 +58,8 @@ test('full collection curated die Make Room can cancel or replace without sale G
   const investor = page.getByRole('heading', { name: 'New Die: The Investor', exact: true }).locator('..').locator('..');
   await investor.getByRole('button', { name: 'CLAIM', exact: true }).click();
   await expect(page.getByTestId('inferno-make-room')).toBeVisible();
+  await expect(page.getByTestId('inferno-make-room').locator('.rive-die-visual')).toHaveCount(10);
+  await expect(page.getByTestId('inferno-make-room').locator('[data-rive-initialized="true"]')).toHaveCount(10);
   await page.getByRole('button', { name: 'CANCEL · BACK TO REWARDS', exact: true }).click();
   await expect(page.getByTestId('inferno-reward-screen')).toBeVisible();
   await investor.getByRole('button', { name: 'CLAIM', exact: true }).click();

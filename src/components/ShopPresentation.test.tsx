@@ -2,6 +2,7 @@ import { MantineProvider } from '@mantine/core';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { newRun } from '../game/engine';
+import { createCollectibleDie } from '../game/dice';
 import { Resolver } from '../game/effects';
 import { rosterDice } from '../game/inventory';
 import { placeFlameInstance } from '../game/flames';
@@ -9,7 +10,7 @@ import type { GameState } from '../game/types';
 import { Die } from './Die';
 import { DiceRow } from './DiceRow';
 import { ShopScreen } from './ShopScreen';
-import { CollectibleDieVisual } from './CollectibleDieVisual';
+import { CollectibleDieVisual, collectibleDiePresentationSignature } from './CollectibleDieVisual';
 import { createDieEffect, initialDieRoundRuntime, SPECIAL_DICE } from '../game/specialDice';
 import { DieEffectsLabel, DieTypeLabel } from './DieTypeLabel';
 
@@ -30,6 +31,22 @@ function shopMarkup(state: GameState): string {
 }
 
 describe('collectible Dice presentation', () => {
+  it('keys static Rive instances by permanent presentation data rather than round Uses', () => {
+    const first = createCollectibleDie(12, 'magnetic', 2);
+    first.effects.push(createDieEffect(12, 'golden', 3));
+    const reordered = { ...first, effects: [...first.effects].reverse() };
+    expect(collectibleDiePresentationSignature(first, 'collection-roster-0'))
+      .toBe(collectibleDiePresentationSignature(reordered, 'collection-roster-0'));
+    expect(collectibleDiePresentationSignature(first, 'collection-roster-0'))
+      .not.toBe(collectibleDiePresentationSignature(first, 'forge-socket-a'));
+    expect(collectibleDiePresentationSignature(first, 'collection-roster-0'))
+      .not.toBe(collectibleDiePresentationSignature({ ...first, value: 2 }, 'collection-roster-0'));
+    const leveled = structuredClone(first);
+    leveled.effects[0].level++;
+    expect(collectibleDiePresentationSignature(first, 'collection-roster-0'))
+      .not.toBe(collectibleDiePresentationSignature(leveled, 'collection-roster-0'));
+  });
+
   it('omits level I, removes the separator at II+, and compacts multi-effect labels to icons', () => {
     expect(wrap(<DieTypeLabel type="weighted" level={1} />)).toContain('>Weighted<');
     expect(wrap(<DieTypeLabel type="weighted" level={1} />)).not.toContain('·');
@@ -59,7 +76,9 @@ describe('collectible Dice presentation', () => {
   });
 
   it('keeps special identity outside the pip field and uses the shared selected primitive', () => {
-    const specialVisual = wrap(<CollectibleDieVisual effects={[createDieEffect(5, 'magnetic')]} face={5} />);
+    const magnetic = createCollectibleDie(5, 'magnetic');
+    magnetic.value = 5;
+    const specialVisual = wrap(<CollectibleDieVisual die={magnetic} />);
     expect(specialVisual).toContain('data-effect-count="1"');
     expect(specialVisual).not.toContain('collectible-die-mark');
     expect(specialVisual.match(/class="pip pip-/g)).toHaveLength(5);

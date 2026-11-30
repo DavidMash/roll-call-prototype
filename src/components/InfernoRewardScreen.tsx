@@ -6,10 +6,11 @@ import { CollectibleDieVisual } from './CollectibleDieVisual';
 import { DieEffectsLabel } from './DieTypeLabel';
 import { RarityBadge } from './RarityBadge';
 
-export function InfernoRewardScreen({ board, inventory, busy, submit }: {
+export function InfernoRewardScreen({ board, inventory, busy, animatedDice = false, submit }: {
   board: Board;
   inventory: DiceInventory;
   busy: boolean;
+  animatedDice?: boolean;
   submit: (action: Action) => void;
 }) {
   const selection = board.infernoRewards.pending!;
@@ -26,7 +27,8 @@ export function InfernoRewardScreen({ board, inventory, busy, submit }: {
       const destination = { area, index } satisfies DiceSlotRef;
       return <Paper key={`${area}:${index}`} withBorder p="sm" className="inferno-make-room-die">
         <Stack gap="xs" align="center">
-          <CollectibleDieVisual effects={die.effects} face={die.value as 1 | 2 | 3 | 4 | 5 | 6} compact />
+          <CollectibleDieVisual die={die} animated={animatedDice} preview variant="compact"
+            presentationId={`inferno-make-room-${area}-${index}-${die.id}`} />
           <Text size="xs" fw={800}>{area === 'roster' ? 'Roster' : 'Storage'} {index + 1} · Die {id}</Text>
           <Text size="xs" c="dimmed" ta="center">{die.effects.length ? <DieEffectsLabel effects={die.effects} compact /> : 'Normal'}</Text>
           <Button color="red" variant="light" size="xs" disabled={busy}

@@ -32,6 +32,8 @@ for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: '
       state.diceInventory.instances[die.id] = die; state.diceInventory.storage[index] = die.id;
     }
     await installRunState(page, state); await enterRun(page);
+    await expect(page.locator('.collectible-die-visual.animated .rive-die-visual')).toHaveCount(11);
+    await expect(page.locator('.collectible-die-visual.animated [data-rive-initialized="true"]')).toHaveCount(11);
     const storage = page.locator('.storage-grid .collection-slot');
     const roster = page.locator('.roster-grid .collection-slot');
     await expect(storage).toHaveCount(5); await expect(roster).toHaveCount(5);
@@ -83,6 +85,12 @@ test('Shop uses clickable tabs, local Back history, global currency, and no dupl
   await expect(page.getByTestId('shop-stage-gold')).toHaveCount(0);
   await expect(page.getByTestId('shop-stage-temper')).toHaveCount(0);
   await expect(page.getByTestId('dice-dock')).toHaveCount(0);
+  const firstOffer = page.locator('.dice-offer').first();
+  await expect(firstOffer.locator('.rive-die-visual')).toHaveAttribute('data-rive-initialized', 'true');
+  await firstOffer.locator('.dice-offer-info').click();
+  const offerDetails = page.getByRole('dialog', { name: 'DIE DETAILS' });
+  await expect(offerDetails.locator('.rive-die-visual')).toHaveAttribute('data-rive-initialized', 'true');
+  await offerDetails.getByRole('button', { name: 'CLOSE' }).click();
   await goToShopStage(page, 'forge'); await expect(page.getByTestId('forge-shop')).toBeVisible();
   await expect(page.getByTestId('shop-back')).toHaveText('BACK');
   await expect(page.getByTestId('dice-dock')).toHaveCount(0);
@@ -104,6 +112,8 @@ test('Forge uses the compact equation and click-placement without committing inv
   state.temper = 20; state.forgeUnlocked = true;
   await installRunState(page, state); await enterRun(page); await goToShopStage(page, 'forge');
   await page.getByTestId('collection-slot-roster-0').locator('.collection-slot-main').click();
+  await expect.poll(async () => JSON.parse(await page.getByTestId('rive-die-collection-roster-0-0')
+    .getAttribute('data-rive-values') ?? '{}').selected).toBe(true);
   await page.getByTestId('forge-socket-a').click();
   await page.getByTestId('collection-slot-roster-1').locator('.collection-slot-main').click();
   await page.getByTestId('forge-socket-b').click();
@@ -112,6 +122,9 @@ test('Forge uses the compact equation and click-placement without committing inv
   await expect(page.getByTestId('forge-shop')).not.toContainText('INGREDIENT 1');
   await expect(page.getByTestId('forge-shop')).not.toContainText('TRUE FORGE');
   await expect(page.getByTestId('forge-result-preview')).toBeVisible();
+  await expect(page.getByTestId('forge-socket-a').locator('.rive-die-visual')).toHaveAttribute('data-rive-initialized', 'true');
+  await expect(page.getByTestId('forge-socket-b').locator('.rive-die-visual')).toHaveAttribute('data-rive-initialized', 'true');
+  await expect(page.getByTestId('forge-result-preview').locator('.rive-die-visual')).toHaveAttribute('data-rive-initialized', 'true');
   await expect(page.getByTestId('forge-preview')).toContainText('3T');
   await page.screenshot({ path: test.info().outputPath('forge-preview-mobile.png'), fullPage: true });
   await page.getByTestId('forge-result-preview').click();
@@ -172,23 +185,31 @@ test('Forge preview, placed result, and next-round die share one permanent finis
   const preview = page.getByTestId('forge-result-preview').locator('.collectible-die-visual');
   await expect(preview).toHaveAttribute('data-finish-mode', '1');
   await expect(preview).toHaveAttribute('data-finish-stops', '4');
-  const previewStyle = await preview.evaluate(element => ({
-    background: getComputedStyle(element).backgroundImage,
-    color: getComputedStyle(element).color,
-    foil: element.getAttribute('data-foil-strength'),
-  }));
-  expect(previewStyle.background).toContain('linear-gradient');
+  const previewRive = preview.locator('.rive-die-visual');
+  await expect(previewRive).toHaveAttribute('data-rive-initialized', 'true');
+  await expect(previewRive).toHaveAttribute('data-rive-surface', 'contained');
+  const previewFinish = JSON.parse(await previewRive.getAttribute('data-rive-values') ?? '{}');
+  expect(previewFinish).toMatchObject({
+    dieColor: expectedFinish.dieColor,
+    pipColor: expectedFinish.pipColor,
+    gradientColor2: expectedFinish.gradientColor2,
+    gradientColor3: expectedFinish.gradientColor3,
+    gradientColor4: expectedFinish.gradientColor4,
+    gradientColorCount: expectedFinish.gradientColorCount,
+    gradientMode: expectedFinish.gradientMode,
+    foilStrength: expectedFinish.foilStrength,
+  });
   await page.screenshot({ path: testInfo.outputPath('forge-custom-gradient-preview.png'), fullPage: true });
 
   await page.getByTestId('forge-result-preview').dragTo(page.getByTestId('collection-slot-roster-0'));
   const result = page.getByTestId('collection-slot-roster-0').locator('.collectible-die-visual');
   await expect(result).toHaveAttribute('data-finish-mode', '1');
   await expect(result).toHaveAttribute('data-finish-stops', '4', { timeout: 15_000 });
-  expect(await result.evaluate(element => ({
-    background: getComputedStyle(element).backgroundImage,
-    color: getComputedStyle(element).color,
-    foil: element.getAttribute('data-foil-strength'),
-  }))).toEqual(previewStyle);
+  const resultRive = result.locator('.rive-die-visual');
+  await expect(resultRive).toHaveAttribute('data-rive-initialized', 'true');
+  const resultFinish = JSON.parse(await resultRive.getAttribute('data-rive-values') ?? '{}');
+  for (const key of ['dieColor', 'pipColor', 'gradientColor2', 'gradientColor3', 'gradientColor4',
+    'gradientColorCount', 'gradientMode', 'foilStrength']) expect(resultFinish[key]).toEqual(previewFinish[key]);
   const resultId = await page.getByTestId('collection-slot-roster-0').getAttribute('data-die-id');
   expect(resultId).not.toBeNull();
   await page.screenshot({ path: testInfo.outputPath('forge-custom-gradient-result.png'), fullPage: true });
@@ -232,9 +253,10 @@ test('special icons are labels outside the pip field and multi-effect gradients 
   const card = page.getByTestId('collection-slot-roster-0');
   await expect(card.locator('.die-type-icon')).toHaveCount(3);
   await expect(card.locator('.collectible-die-visual .die-type-icon')).toHaveCount(0);
-  const pipFace = card.locator('.collectible-die-visual .pip-face');
-  const faceValue = Number(await pipFace.getAttribute('data-value'));
-  await expect(card.locator('.collectible-die-visual .pip')).toHaveCount(faceValue);
-  expect(await card.locator('.collectible-die-visual').evaluate(element => getComputedStyle(element).backgroundImage)).toContain('linear-gradient');
+  const rive = card.locator('.collectible-die-visual .rive-die-visual');
+  await expect(rive).toHaveAttribute('data-rive-initialized', 'true');
+  const values = JSON.parse(await rive.getAttribute('data-rive-values') ?? '{}');
+  expect(values).toMatchObject({ gradientColorCount: 3, gradientMode: 3, magicUsesRemaining: 2 });
+  await expect(card.locator('.collectible-die-visual')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await page.screenshot({ path: test.info().outputPath('multi-effect-collection.png'), fullPage: true });
 });

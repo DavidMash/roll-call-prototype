@@ -73,6 +73,7 @@ export default function App() {
     ? inspectRiveDiceContract(riveFile.riveFile) : null, [riveFile.riveFile, riveFile.status]);
   const riveContractReady = !!riveContract?.viewModelName && riveContract.missing.length === 0
     && riveContract.mismatched.length === 0;
+  const animatedDiceRequested = diceRenderer === 'animated';
   const riveEnabled = diceRenderer === 'animated' && riveFile.status === 'success' && riveContractReady;
   const riveUnavailable = diceRenderer === 'animated' && (riveFile.status === 'failed'
     || (riveFile.status === 'success' && !riveContractReady));
@@ -250,19 +251,23 @@ export default function App() {
     tutorialGame.clearStored();
     setRunMode(null);
   }
-  if (runMode === 'scenario' && scenarioView === 'browser') return <Container size={1180} px={{ base: 8, sm: 'sm' }} py="md"
-    className="scenario-page-container">
-    <ScenarioBrowser progress={scenarioProgress} onOpen={scenario => { setSelectedScenario(scenario); setScenarioView('details'); }}
+  if (runMode === 'scenario' && scenarioView === 'browser') return <RiveDiceProvider
+    riveFile={riveEnabled ? riveFile.riveFile : null} status={riveUnavailable ? 'failed' : riveFile.status}>
+    <Container size={1180} px={{ base: 8, sm: 'sm' }} py="md" className="scenario-page-container">
+    <ScenarioBrowser progress={scenarioProgress} animatedDice={animatedDiceRequested}
+      onOpen={scenario => { setSelectedScenario(scenario); setScenarioView('details'); }}
       activeScenario={scenarioGame.hasStoredRun && isResumableRun(scenarioGame.state) && scenarioGame.state.scenario
         ? { name: scenarioGame.state.scenario.name, round: scenarioGame.state.round } : null}
       onResume={() => { const definition = scenarioById(scenarioGame.state.scenario?.id); if (definition) setSelectedScenario(definition); setScenarioView('playing'); }}
       onBack={() => setRunMode(null)} />
-  </Container>;
-  if (runMode === 'scenario' && scenarioView === 'details') return <Container size={1050} px={{ base: 8, sm: 'sm' }} py="md"
-    className="scenario-page-container">
+  </Container></RiveDiceProvider>;
+  if (runMode === 'scenario' && scenarioView === 'details') return <RiveDiceProvider
+    riveFile={riveEnabled ? riveFile.riveFile : null} status={riveUnavailable ? 'failed' : riveFile.status}>
+    <Container size={1050} px={{ base: 8, sm: 'sm' }} py="md" className="scenario-page-container">
     <ScenarioDetails scenario={selectedScenario} completed={scenarioProgress.completions[selectedScenario.id]?.completed === true}
+      animatedDice={animatedDiceRequested}
       onBack={() => setScenarioView('browser')} onStart={() => startScenario(selectedScenario)} />
-  </Container>;
+  </Container></RiveDiceProvider>;
   function openFlameDetails(target: FlameDetailsTarget) {
     if ((target.kind === 'ember' || target.kind === 'info') && target.flameInstanceId === state.flameTutorial.pendingFlameInstanceId && !state.flameTutorial.completed) {
       submit({ type: 'DISMISS_FLAME_TUTORIAL' });
@@ -327,7 +332,7 @@ export default function App() {
         : board.phase === 'infernoMeter' && board.infernoMeter.current ? <InfernoMeterScreen board={board} submit={submit} />
         : board.phase === 'inferno' && board.infernoEvaluation ? <InfernoEvaluationScreen board={board} inventory={state.diceInventory} submit={submit} />
         : board.phase === 'infernoReward' && board.infernoRewards.pending ? <InfernoRewardScreen board={board}
-          inventory={state.diceInventory} busy={busy} submit={submit} />
+          inventory={state.diceInventory} busy={busy} animatedDice={animatedDiceRequested} submit={submit} />
         : board.phase === 'scenarioComplete' && board.scenario ? <ScenarioCompleteScreen board={board}
           onScenarios={() => continueScenarioCompletion('scenarios')}
           onHome={() => continueScenarioCompletion('home')} />
@@ -335,6 +340,7 @@ export default function App() {
         selectedOffer={selectedFlameOffer} setSelectedOffer={setSelectedFlameOffer} submit={submit} skip={game.skip} openFlameDetails={openFlameDetails} />
         : board.phase === 'specialOffer' && board.specialOffer ? <SpecialOfferScreen board={board} busy={busy} submit={submit} />
         : board.phase === 'shop' && board.shop ? <ShopScreen board={board} inventory={state.diceInventory} event={event} busy={busy}
+        animatedDice={animatedDiceRequested}
         submit={submit} openFlameDetails={openFlameDetails}
         tutorialProgressNudgeEligible={tutorialProgressNudgeEligible} />
       : (board.phase === 'bust' || (board.phase === 'lost' && board.bust)) ? <BustScreen board={board}
@@ -354,6 +360,7 @@ export default function App() {
         </Stack>
         : <RoundScreen board={board} event={event} busy={busy} inputBlocked={busy || gameMenuOpen || runInfoOpen || helpOpen || restoreLivesOpen || faceDetails !== null || flameDetails !== null}
           selection={selection} setSelection={setSelection} submit={submit} skip={game.skip} diceDisplay={diceDisplay} decisionTimer={decisionTimer}
+          animatedDice={animatedDiceRequested}
           onFlamePresentationChange={updateFlamePresentation} />}
     </main>
     {(board.phase === 'round' || board.phase === 'flameSelection') && <DiceDock board={diceBoard} event={event} busy={busy} actionsEnabled={dockActionsEnabled} cinematic={showingChapterSplash}
@@ -369,7 +376,7 @@ export default function App() {
     <HelpModal opened={helpOpen} onClose={() => setHelpOpen(false)} />
     <RestoreLivesModal board={board} opened={restoreLivesOpen && board.phase === 'shop'} busy={busy}
       onClose={() => setRestoreLivesOpen(false)} submit={submit} />
-    <FaceDetailsModal board={board} target={faceDetails} diceDisplay={diceDisplay}
+    <FaceDetailsModal board={board} target={faceDetails} diceDisplay={diceDisplay} animatedDice={animatedDiceRequested}
       busy={busy} actionsEnabled={!busy && !showingChapterSplash && !showingMap}
       onClose={() => setFaceDetails(null)} submit={submit} />
     <FlameDetailsModal board={board} inventory={state.diceInventory} target={flameDetails} busy={busy} actionsEnabled={!busy && !showingChapterSplash && !showingMap}

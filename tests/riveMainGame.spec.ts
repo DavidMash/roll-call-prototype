@@ -140,6 +140,11 @@ test('main round defaults to direct animated dice and preserves the Classic fall
   await expect.poll(() => visiblePipCount(forged), { timeout: 5_000 }).toBe(applied.targetFace);
   await page.screenshot({ path: testInfo.outputPath('main-animated-round.png'), fullPage: true });
 
+  await page.getByTestId('flame-die-2').getByRole('button', { name: /View details/ }).click();
+  const animatedDetails = page.getByTestId('die-details-modal');
+  await expect(animatedDetails.getByTestId('rive-die-face-detail-2')).toHaveAttribute('data-rive-initialized', 'true');
+  await animatedDetails.getByRole('button', { name: 'Close', exact: true }).click();
+
   const beforeToggle = await readRunState(page);
   let menu = await openGameMenu(page);
   await menu.getByText('CLASSIC', { exact: true }).click();
@@ -217,6 +222,11 @@ test('the authored cursed state renders face seven in an eight-die mobile dock',
   await expect.poll(() => visiblePipCount(cursed)).toBe(7);
   await page.getByRole('button', { name: /^Cursed Die, face 7,/ }).click();
   await expect.poll(async () => JSON.parse(await cursed.getAttribute('data-rive-values') ?? '{}').selected).toBe(true);
+  await page.getByTestId('cursed-die-slot').getByRole('button', { name: 'View details for Cursed Die' }).click();
+  const cursedDetails = page.getByTestId('cursed-die-details-modal');
+  await expect(cursedDetails.getByTestId('rive-die-cursed-detail--1-7')).toHaveAttribute('data-rive-initialized', 'true');
+  await cursedDetails.getByRole('button', { name: 'Cursed Die face 1' }).click();
+  await expect(cursedDetails.getByTestId('rive-die-cursed-detail--1-1')).toHaveAttribute('data-rive-initialized', 'true');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('main-cursed-face-seven-mobile.png'), fullPage: true });
 });

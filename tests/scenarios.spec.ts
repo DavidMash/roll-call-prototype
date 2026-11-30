@@ -34,6 +34,7 @@ test.describe('Scenarios mode', () => {
     await page.getByRole('button', { name: 'SCENARIOS', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'SCENARIOS', exact: true })).toBeVisible();
     await expect(page.locator('[data-testid^="scenario-card-"]')).toHaveCount(6);
+    await expect(page.locator('.scenario-card .rive-die-visual').first()).toHaveAttribute('data-rive-initialized', 'true');
     await expect(page.locator('body')).not.toHaveCSS('overflow-x', 'scroll');
     const scenarioPage = page.locator('.scenario-page-container');
     await expect.poll(() => scenarioPage.evaluate(element => ({
@@ -49,9 +50,12 @@ test.describe('Scenarios mode', () => {
     await scenarioPage.evaluate(element => { element.scrollTop = element.scrollHeight; });
     await expect(page.getByRole('button', { name: 'Start Extra Die!' })).toBeVisible();
     await expect(page.locator('.scenario-loadout-die')).toHaveCount(6);
+    await expect(page.locator('.scenario-loadout-die .rive-die-visual')).toHaveCount(6);
+    await expect(page.locator('.scenario-loadout-die [data-rive-initialized="true"]')).toHaveCount(6);
     await expect(page.getByText('No starting Flames.')).toBeVisible();
     await page.getByRole('button', { name: /Inspect starting die 1/ }).click();
     const details = page.getByTestId('die-details-modal');
+    await expect(details.locator('.rive-die-visual')).toHaveAttribute('data-rive-initialized', 'true');
     await expect(details).toContainText('Basic');
     await expect(details).not.toContainText('Clockwork');
     await expect(details).not.toContainText('Bonus');

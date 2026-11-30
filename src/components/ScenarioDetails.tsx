@@ -14,8 +14,8 @@ import { DieEffectsLabel } from './DieTypeLabel';
 import { CurrencyAmount } from './CurrencyAmount';
 import type { HandId } from '../game/types';
 
-export function ScenarioDetails({ scenario, completed, onBack, onStart }: {
-  scenario: ScenarioDefinition; completed: boolean; onBack: () => void; onStart: () => void;
+export function ScenarioDetails({ scenario, completed, animatedDice = false, onBack, onStart }: {
+  scenario: ScenarioDefinition; completed: boolean; animatedDice?: boolean; onBack: () => void; onStart: () => void;
 }) {
   const preview = useMemo(() => newRun(`scenario-preview-${scenario.id}`, { next: () => .314159 }, { scenario }).state, [scenario]);
   const levels = preview.handLevels;
@@ -42,7 +42,8 @@ export function ScenarioDetails({ scenario, completed, onBack, onStart }: {
         <div className="scenario-starting-dice">{preview.dice.filter(die => die.owner === 'player').map((die, index) => <button type="button"
           key={die.id} className="scenario-loadout-die" aria-label={`Inspect starting die ${index + 1}, ${die.effects.map(effect => `${effect.type} level ${effect.level}`).join(', ')}`}
           onClick={() => setDieTarget({ dieId: die.id, face: die.value })}>
-          <CollectibleDieVisual effects={die.effects} face={die.value as 1 | 2 | 3 | 4 | 5 | 6} slotLabel={`D${index + 1}`} />
+          <CollectibleDieVisual die={die} animated={animatedDice} preview variant="card" slotLabel={`D${index + 1}`}
+            presentationId={`scenario-detail-${scenario.id}-${index}-${die.id}`} />
           <DieEffectsLabel effects={die.effects} />
         </button>)}</div>
       </Paper>
@@ -75,7 +76,7 @@ export function ScenarioDetails({ scenario, completed, onBack, onStart }: {
     </SimpleGrid>
     <Group justify="center" mt="xl"><Button size="lg" color="orange" onClick={onStart}
       aria-label={`${completed ? 'Play again' : 'Start'} ${scenario.name}`}>{completed ? 'PLAY AGAIN' : 'START SCENARIO'}</Button></Group>
-    <FaceDetailsModal board={preview} target={dieTarget} diceDisplay="numerals" busy actionsEnabled={false}
+    <FaceDetailsModal board={preview} target={dieTarget} diceDisplay="numerals" busy actionsEnabled={false} animatedDice={animatedDice}
       onClose={() => setDieTarget(null)} submit={() => {}} />
     <FlameDetailsModal board={preview} inventory={preview.diceInventory} target={flameTarget} busy actionsEnabled={false}
       onClose={() => setFlameTarget(null)} submit={() => {}} />

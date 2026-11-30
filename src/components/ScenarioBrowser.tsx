@@ -7,7 +7,9 @@ import { CollectibleDieVisual } from './CollectibleDieVisual';
 import { DieEffectsLabel } from './DieTypeLabel';
 import { CurrencyAmount } from './CurrencyAmount';
 
-function ScenarioCard({ scenario, completed, onOpen }: { scenario: ScenarioDefinition; completed: boolean; onOpen: () => void }) {
+function ScenarioCard({ scenario, completed, animatedDice, onOpen }: {
+  scenario: ScenarioDefinition; completed: boolean; animatedDice: boolean; onOpen: () => void;
+}) {
   const inventory = inventoryForScenario(scenario);
   const dice = scenario.roster.map(item => inventory.instances[item.rosterSlot]);
   return <Paper component="article" withBorder p="md" className="scenario-card" data-testid={`scenario-card-${scenario.id}`}>
@@ -18,7 +20,8 @@ function ScenarioCard({ scenario, completed, onOpen }: { scenario: ScenarioDefin
       </Group>
       <div className="scenario-dice-preview" aria-label={`${scenario.roster.length} starting dice`}>
         {dice.map((die, index) => <div className="scenario-die-preview" key={die.id}>
-          <CollectibleDieVisual effects={die.effects} face={1} compact slotLabel={`D${index + 1}`} />
+          <CollectibleDieVisual die={{ ...die, value: 1 }} animated={animatedDice} preview variant="compact"
+            slotLabel={`D${index + 1}`} presentationId={`scenario-card-${scenario.id}-${index}-${die.id}`} />
           <DieEffectsLabel effects={die.effects} compact />
         </div>)}
       </div>
@@ -38,9 +41,9 @@ function ScenarioCard({ scenario, completed, onOpen }: { scenario: ScenarioDefin
   </Paper>;
 }
 
-export function ScenarioBrowser({ progress, activeScenario, onResume, onOpen, onBack }: {
+export function ScenarioBrowser({ progress, activeScenario, animatedDice = false, onResume, onOpen, onBack }: {
   progress: ScenarioProgress; activeScenario?: { name: string; round: number } | null; onResume?: () => void;
-  onOpen: (scenario: ScenarioDefinition) => void; onBack: () => void;
+  animatedDice?: boolean; onOpen: (scenario: ScenarioDefinition) => void; onBack: () => void;
 }) {
   return <main className="scenario-browser" aria-labelledby="scenario-browser-title">
     <Group justify="space-between" mb="md"><div><Text className="landing-kicker">CURATED CHALLENGES</Text>
@@ -53,7 +56,7 @@ export function ScenarioBrowser({ progress, activeScenario, onResume, onOpen, on
     </Paper>}
     <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="md">
       {SCENARIOS.map(scenario => <ScenarioCard key={scenario.id} scenario={scenario}
-        completed={progress.completions[scenario.id]?.completed === true} onOpen={() => onOpen(scenario)} />)}
+        completed={progress.completions[scenario.id]?.completed === true} animatedDice={animatedDice} onOpen={() => onOpen(scenario)} />)}
     </SimpleGrid>
   </main>;
 }

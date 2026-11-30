@@ -168,8 +168,12 @@ test('Magic and Lightning use sequential cancellable modals and preserve selecti
 
   const magic = page.getByRole('dialog', { name: /Magic/ });
   await expect(magic).toBeVisible();
+  await expect(magic.getByTestId('rive-die-magic-choice-0-normal')).toHaveAttribute('data-rive-initialized', 'true');
   await magic.getByRole('button', { name: 'Force die 1 to 6' }).click();
   await magic.getByRole('button', { name: 'Force die 2 to 5' }).click();
+  const magicSix = magic.getByTestId('rive-die-magic-choice-0-rank:6');
+  await expect(magicSix).toHaveAttribute('data-rive-initialized', 'true');
+  expect(JSON.parse(await magicSix.getAttribute('data-rive-values') ?? '{}').initialFace).toBe(6);
   await page.screenshot({ path: path.join(screenshotDir, '768-magic-multiple-dice.png'), fullPage: true });
   await magic.getByRole('button', { name: 'CONTINUE TO LIGHTNING' }).click();
 
@@ -177,6 +181,9 @@ test('Magic and Lightning use sequential cancellable modals and preserve selecti
   await expect(lightning).toBeVisible();
   await expect(page.getByTestId('lightning-prediction-0').locator('.die')).toHaveAttribute('aria-label', /face 6/);
   await expect(page.getByTestId('lightning-prediction-1').locator('.die')).toHaveAttribute('aria-label', /face 5/);
+  const lightningSix = page.getByTestId('rive-die-lightning-choice-0-rank:6');
+  await expect(lightningSix).toHaveAttribute('data-rive-initialized', 'true');
+  expect(JSON.parse(await lightningSix.getAttribute('data-rive-values') ?? '{}').initialFace).toBe(6);
   await page.screenshot({ path: path.join(screenshotDir, '768-magic-then-lightning.png'), fullPage: true });
   await lightning.getByRole('button', { name: 'BACK' }).click();
   await expect(magic.getByRole('button', { name: 'Force die 1 to 6' })).toHaveAttribute('aria-pressed', 'true');

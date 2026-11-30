@@ -24,7 +24,7 @@ export function magicChoicesFromSelections(dice: readonly CollectibleDie[], sele
 }
 
 export function MagicRerollModal({ board, dieIds, display, opened, selections, onSelectionsChange, onClose,
-  onContinue, continuesToLightning }: {
+  onContinue, continuesToLightning, animatedDice = false }: {
   board: Board;
   dieIds: number[];
   display: DiceDisplay;
@@ -34,6 +34,7 @@ export function MagicRerollModal({ board, dieIds, display, opened, selections, o
   onClose: () => void;
   onContinue: (choices: MagicRerollChoice[]) => void;
   continuesToLightning: boolean;
+  animatedDice?: boolean;
 }) {
   const dice = eligibleMagicDice(board, dieIds);
   const choices = magicChoicesFromSelections(dice, selections);
@@ -55,8 +56,10 @@ export function MagicRerollModal({ board, dieIds, display, opened, selections, o
           const physicalIndex = outcome?.kind === 'rank' ? die.faces.findIndex(face => face.rank === outcome.rank) : -1;
           const preview = { ...die, value: (physicalIndex >= 0 ? physicalIndex + 1 : die.value) as Rank };
           const slot = roster.findIndex(candidate => candidate.id === die.id);
+          const previewKey = outcome ? outcomeIdentityKey(outcome) : 'normal';
           return <Paper withBorder p="xs" className="magic-die-choice" key={die.id} data-testid={`magic-choice-${die.id}`}>
-            <div className="magic-die-art"><Die die={preview} rosterSlot={slot} display={display} selected={false}
+            <div className="magic-die-art"><Die key={`magic-${die.id}-${previewKey}`} die={preview} rosterSlot={slot} display={display} selected={false}
+              animated={animatedDice} riveSurface="contained" presentationId={`magic-choice-${die.id}-${previewKey}`}
               roundRuntime={board.dieRoundState[die.id]}
               highlighted={false} rolling={false} disabled detailsDisabled onClick={() => undefined} onDetails={() => undefined} /></div>
             <Stack gap={5} className="magic-choice-controls">

@@ -314,6 +314,8 @@ export function initializeAndBindRiveDieInstance(rive: RiveViewModelHost, instan
   return initialized;
 }
 
+export type RiveDieSurface = 'tray' | 'contained';
+
 interface RiveDieVisualProps {
   die: Die;
   runtime?: DieRoundRuntime;
@@ -324,19 +326,23 @@ interface RiveDieVisualProps {
   hotPotatoActive?: boolean;
   poses?: readonly RiveActivePose[];
   preview?: boolean;
+  surface?: RiveDieSurface;
+  presentationId?: string;
   label: string;
 }
 
 export function RiveDieVisual(props: RiveDieVisualProps) {
   const shared = useRiveDiceContext();
   if (!shared?.riveFile || shared.status !== 'success') return <span className="rive-die-visual" role="img" aria-label={props.label}
-    data-testid={`rive-die-${props.die.id}`} data-rive-file-status={shared?.status ?? 'idle'} data-rive-instance="loading" />;
+    data-testid={`rive-die-${props.presentationId ?? props.die.id}`} data-rive-file-status={shared?.status ?? 'idle'} data-rive-instance="loading" />;
+  const expandedTray = props.surface === 'tray'
+    || (props.surface === undefined && shared.expandedTray && !props.preview);
   return <LoadedRiveDieVisual {...props} riveFile={shared.riveFile} status={shared.status}
-    expandedTray={shared.expandedTray && !props.preview} />;
+    expandedTray={expandedTray} />;
 }
 
 function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, locked = false, fetchActive = false,
-  hotPotatoActive = false, poses = [], preview = false, label, riveFile, status, expandedTray }: RiveDieVisualProps & {
+  hotPotatoActive = false, poses = [], preview = false, surface, presentationId, label, riveFile, status, expandedTray }: RiveDieVisualProps & {
   riveFile: RiveFile;
   status: RiveDiceContextValue['status'];
   expandedTray: boolean;
@@ -542,7 +548,9 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
   }, [instance, startedInstance]);
 
   return <span className="rive-die-visual" role="img" aria-label={label}
-    data-testid={`rive-die-${die.id}`}
+    data-testid={`rive-die-${presentationId ?? die.id}`}
+    data-rive-presentation-id={presentationId}
+    data-rive-surface={surface ?? (expandedTray ? 'tray' : 'contained')}
     data-rive-file-status={status}
     data-rive-instance={instance ? 'ready' : 'loading'}
     data-rive-view-model={instance?.viewModelName}
