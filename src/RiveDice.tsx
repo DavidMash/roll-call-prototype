@@ -8,8 +8,9 @@ import { activeFace } from './game/dice';
 import { resolveDieFinish, type DieFinishColor } from './game/dieFinish';
 import { effectOf, effectRuntime, invocationCapacity } from './game/specialDice';
 import type {
-  CollectibleDie, DieRoundRuntime, GameEvent, SpecialDieType,
+  CollectibleDie, Die, DieRoundRuntime, GameEvent, SpecialDieType,
 } from './game/types';
+import type { RiveActivePose } from './game/riveDicePresentation';
 
 export const RIVE_DIE_ARTBOARD = 'Die';
 export const RIVE_DIE_STATE_MACHINE = 'State Machine 1';
@@ -49,6 +50,11 @@ const RIVE_TRIGGER_PROPERTIES = [
 type RivePropertyType = 'number' | 'boolean' | 'trigger' | 'color';
 type RiveBindingValue = number | boolean | DieFinishColor;
 
+interface RiveViewModelHost {
+  setViewModelInstance(instance: ViewModelInstance | null): void;
+  bind(): void;
+}
+
 export const RIVE_DIE_EXPECTED_CONTRACT: Readonly<Record<string, RivePropertyType>> = {
   ...Object.fromEntries(RIVE_NUMBER_PROPERTIES.map(name => [name, 'number' as const])),
   ...Object.fromEntries(RIVE_COLOR_PROPERTIES.map(name => [name, 'color' as const])),
@@ -66,8 +72,6 @@ export function inspectRiveDiceContract(riveFile: RiveFile) {
   const unused = Object.keys(properties).filter(name => RIVE_DIE_EXPECTED_CONTRACT[name] === undefined);
   return { viewModelName: viewModel?.name ?? null, properties, missing, mismatched, unused };
 }
-
-export type RiveActivePose = 'magnetic' | 'missingLink' | 'conjoined' | 'mirror';
 
 interface RiveDiceContextValue {
   riveFile: RiveFile | null;
@@ -156,7 +160,7 @@ function effectLevel(die: CollectibleDie, type: SpecialDieType): number {
 }
 
 export function riveDieBindings({ die, runtime, selected, locked, fetchActive, hotPotatoActive, poses, preview }: {
-  die: CollectibleDie;
+  die: Die;
   runtime?: DieRoundRuntime;
   selected: boolean;
   locked: boolean;
@@ -166,10 +170,11 @@ export function riveDieBindings({ die, runtime, selected, locked, fetchActive, h
   preview: boolean;
 }): Record<string, RiveBindingValue> {
   const pose = new Set(poses);
-  const finish = resolveDieFinish(die);
-  const workout = effectRuntime(runtime, effectOf(die, 'workout'));
-  const tank = effectRuntime(runtime, effectOf(die, 'tank'));
-  const furnace = effectRuntime(runtime, effectOf(die, 'furnace'));
+  const collectible = die.owner === 'player' ? die : null;
+  const finish = resolveDieFinish(collectible ?? { effects: [] });
+  const workout = collectible ? effectRuntime(runtime, effectOf(collectible, 'workout')) : undefined;
+  const tank = collectible ? effectRuntime(runtime, effectOf(collectible, 'tank')) : undefined;
+  const furnace = collectible ? effectRuntime(runtime, effectOf(collectible, 'furnace')) : undefined;
   const mutation = activeFace(die).bossMutation;
   return {
     initialFace: activeFace(die).rank,
@@ -184,44 +189,44 @@ export function riveDieBindings({ die, runtime, selected, locked, fetchActive, h
     gradientMode: finish.gradientMode,
     foilStrength: finish.foilStrength,
     selected,
-    cursedActive: false,
+    cursedActive: die.owner === 'boss',
     infectedActive: mutation?.kind === 'infected',
     snakeEyesActive: mutation?.kind === 'snakeEyes',
     lockedActive: locked,
     fetchActive,
     hotPotatoActive,
-    mirrorActive: (preview && !!effectOf(die, 'mirror')) || pose.has('mirror'),
-    missingLinkActive: (preview && !!effectOf(die, 'missingLink')) || pose.has('missingLink'),
-    conjoinedActive: (preview && !!effectOf(die, 'conjoined')) || pose.has('conjoined'),
-    magneticActive: (preview && !!effectOf(die, 'magnetic')) || pose.has('magnetic'),
-    basicLevel: effectLevel(die, 'basic'),
-    bonusLevel: effectLevel(die, 'bonus'),
-    workoutLevel: effectLevel(die, 'workout'),
+    mirrorActive: (preview && !!collectible && !!effectOf(collectible, 'mirror')) || pose.has('mirror'),
+    missingLinkActive: (preview && !!collectible && !!effectOf(collectible, 'missingLink')) || pose.has('missingLink'),
+    conjoinedActive: (preview && !!collectible && !!effectOf(collectible, 'conjoined')) || pose.has('conjoined'),
+    magneticActive: (preview && !!collectible && !!effectOf(collectible, 'magnetic')) || pose.has('magnetic'),
+    basicLevel: collectible ? effectLevel(collectible, 'basic') : 0,
+    bonusLevel: collectible ? effectLevel(collectible, 'bonus') : 0,
+    workoutLevel: collectible ? effectLevel(collectible, 'workout') : 0,
     workoutBonusAmount: workout?.temporaryPips ?? 0,
-    vintageLevel: effectLevel(die, 'vintage'),
-    goldenUsesRemaining: remainingUses(die, runtime, 'golden'),
-    weightedLevel: effectLevel(die, 'weighted'),
-    clockworkUsesRemaining: remainingUses(die, runtime, 'clockwork'),
-    hitchhikerUsesRemaining: remainingUses(die, runtime, 'hitchhiker'),
-    magneticUsesRemaining: remainingUses(die, runtime, 'magnetic'),
-    jackpotLevel: effectLevel(die, 'jackpot'),
-    chameleonUsesRemaining: remainingUses(die, runtime, 'chameleon'),
+    vintageLevel: collectible ? effectLevel(collectible, 'vintage') : 0,
+    goldenUsesRemaining: collectible ? remainingUses(collectible, runtime, 'golden') : 0,
+    weightedLevel: collectible ? effectLevel(collectible, 'weighted') : 0,
+    clockworkUsesRemaining: collectible ? remainingUses(collectible, runtime, 'clockwork') : 0,
+    hitchhikerUsesRemaining: collectible ? remainingUses(collectible, runtime, 'hitchhiker') : 0,
+    magneticUsesRemaining: collectible ? remainingUses(collectible, runtime, 'magnetic') : 0,
+    jackpotLevel: collectible ? effectLevel(collectible, 'jackpot') : 0,
+    chameleonUsesRemaining: collectible ? remainingUses(collectible, runtime, 'chameleon') : 0,
     chameleonTargetPips: 0,
-    flywheelUsesRemaining: remainingUses(die, runtime, 'flywheel'),
-    teamPlayerLevel: effectLevel(die, 'teamPlayer'),
-    loneWolfLevel: effectLevel(die, 'loneWolf'),
-    curtainCallLevel: effectLevel(die, 'freePlay'),
-    tankLevel: effectLevel(die, 'tank'),
+    flywheelUsesRemaining: collectible ? remainingUses(collectible, runtime, 'flywheel') : 0,
+    teamPlayerLevel: collectible ? effectLevel(collectible, 'teamPlayer') : 0,
+    loneWolfLevel: collectible ? effectLevel(collectible, 'loneWolf') : 0,
+    curtainCallLevel: collectible ? effectLevel(collectible, 'freePlay') : 0,
+    tankLevel: collectible ? effectLevel(collectible, 'tank') : 0,
     tankBonusAmount: tank?.temporaryPips ?? 0,
-    mirrorUsesRemaining: remainingUses(die, runtime, 'mirror'),
-    missingLinkUsesRemaining: remainingUses(die, runtime, 'missingLink'),
-    jumpingBeanUsesRemaining: remainingUses(die, runtime, 'jumpingBean'),
-    furnaceLevel: effectLevel(die, 'furnace'),
+    mirrorUsesRemaining: collectible ? remainingUses(collectible, runtime, 'mirror') : 0,
+    missingLinkUsesRemaining: collectible ? remainingUses(collectible, runtime, 'missingLink') : 0,
+    jumpingBeanUsesRemaining: collectible ? remainingUses(collectible, runtime, 'jumpingBean') : 0,
+    furnaceLevel: collectible ? effectLevel(collectible, 'furnace') : 0,
     furnaceFuel: furnace?.furnacePips ?? 0,
-    sustainableUsesRemaining: remainingUses(die, runtime, 'sustainable'),
-    doubleTimeUsesRemaining: remainingUses(die, runtime, 'doubleTime'),
-    magicUsesRemaining: remainingUses(die, runtime, 'magic'),
-    conjoinedUsesRemaining: remainingUses(die, runtime, 'conjoined'),
+    sustainableUsesRemaining: collectible ? remainingUses(collectible, runtime, 'sustainable') : 0,
+    doubleTimeUsesRemaining: collectible ? remainingUses(collectible, runtime, 'doubleTime') : 0,
+    magicUsesRemaining: collectible ? remainingUses(collectible, runtime, 'magic') : 0,
+    conjoinedUsesRemaining: collectible ? remainingUses(collectible, runtime, 'conjoined') : 0,
   };
 }
 
@@ -295,8 +300,22 @@ function setBinding(instance: ViewModelInstance, name: string, value: RiveBindin
   return true;
 }
 
+export function initializeAndBindRiveDieInstance(rive: RiveViewModelHost, instance: ViewModelInstance,
+  bindings: Record<string, RiveBindingValue>, rollId: number): Record<string, RiveBindingValue> {
+  const initialized: Record<string, RiveBindingValue> = {};
+  for (const [name, value] of Object.entries(bindings)) {
+    setBinding(instance, name, value);
+    initialized[name] = value;
+  }
+  setBinding(instance, 'rollId', rollId);
+  initialized.rollId = rollId;
+  rive.setViewModelInstance(instance);
+  rive.bind();
+  return initialized;
+}
+
 interface RiveDieVisualProps {
-  die: CollectibleDie;
+  die: Die;
   runtime?: DieRoundRuntime;
   event?: GameEvent | null;
   selected?: boolean;
@@ -330,7 +349,9 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
     riveFile,
     artboard: RIVE_DIE_ARTBOARD,
     stateMachine: RIVE_DIE_STATE_MACHINE,
-    autoplay: true,
+    // The state machine must not advance until this die's fresh View Model
+    // instance has its initial face, finish, and effect values.
+    autoplay: false,
     autoBind: false,
     layout: initialLayout,
   }, {
@@ -342,7 +363,11 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
     useDevicePixelRatio: !expandedTray,
   });
   const viewModel = useViewModel(riveState.rive, { name: RIVE_DIE_VIEW_MODEL });
-  const instance = useViewModelInstance(viewModel, { useNew: true, rive: riveState.rive });
+  // Do not pass `rive` to this hook. The hook's automatic binding attaches the
+  // fresh instance before React has populated it, which lets authored or blank
+  // View Model defaults reach the state machine for a frame. We initialize the
+  // detached instance below, then attach and bind it explicitly.
+  const instance = useViewModelInstance(viewModel, { useNew: true });
   const bindings = useMemo(() => {
     const values = riveDieBindings({ die, runtime, selected, locked, fetchActive, hotPotatoActive, poses, preview });
     const rollResult = event?.type === 'DICE_REROLL_STARTED'
@@ -363,8 +388,12 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
   const rollId = useRef(0);
   const [appliedSignature, setAppliedSignature] = useState('{}');
   const [readyInstance, setReadyInstance] = useState<ViewModelInstance | null>(null);
+  const [startedInstance, setStartedInstance] = useState<ViewModelInstance | null>(null);
   const [traySurfaceReady, setTraySurfaceReady] = useState(!expandedTray);
   const initializedInstance = useRef<ViewModelInstance | null>(null);
+  const boundInstance = useRef<ViewModelInstance | null>(null);
+  const boundRive = useRef<typeof riveState.rive>(null);
+  const startedRive = useRef<typeof riveState.rive>(null);
   const instanceProperties = Object.fromEntries((instance?.properties ?? []).map(property => [property.name, property.type]));
   const instanceContractReady = !!instance && Object.entries(RIVE_DIE_EXPECTED_CONTRACT)
     .every(([name, type]) => instanceProperties[name] === type);
@@ -451,6 +480,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
       lastTriggeredBeat.current = null;
       rollId.current = 0;
     }
+    const needsInitialBind = boundInstance.current !== instance || boundRive.current !== riveState.rive;
     const newBeat = previousBeat.current !== beatKey;
     if (newBeat) {
       for (const [name, value] of Object.entries(pending.current)) {
@@ -461,31 +491,55 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
       previousBeat.current = beatKey;
     }
     const delayed = delayedFieldsForEvent(die.id, event);
-    for (const [name, value] of Object.entries(bindings)) {
-      if (newBeat && delayed.has(name) && Object.hasOwn(applied.current, name) && applied.current[name] !== value) {
-        pending.current[name] = value;
-        continue;
+    if (!needsInitialBind) {
+      for (const [name, value] of Object.entries(bindings)) {
+        if (newBeat && delayed.has(name) && Object.hasOwn(applied.current, name) && applied.current[name] !== value) {
+          pending.current[name] = value;
+          continue;
+        }
+        if (applied.current[name] === value) continue;
+        setBinding(instance, name, value);
+        applied.current[name] = value;
       }
-      if (applied.current[name] === value) continue;
-      setBinding(instance, name, value);
-      applied.current[name] = value;
     }
     if (newBeat && event?.type === 'DICE_REROLL_STARTED' && event.dieIds?.includes(die.id)) {
       rollId.current++;
-      setBinding(instance, 'rollId', rollId.current);
-      applied.current.rollId = rollId.current;
+      if (!needsInitialBind) {
+        setBinding(instance, 'rollId', rollId.current);
+        applied.current.rollId = rollId.current;
+      }
+    }
+    // The instance is still detached while every initial binding above is
+    // written. Attach and bind only after it contains the complete first-frame
+    // state so converters and scripts initialize from the intended values.
+    if (needsInitialBind && riveState.rive) {
+      applied.current = initializeAndBindRiveDieInstance(riveState.rive, instance, bindings, rollId.current);
+      pending.current = {};
+      boundInstance.current = instance;
+      boundRive.current = riveState.rive;
     }
     if (lastTriggeredBeat.current !== beatKey) {
       for (const cue of cues) instance.trigger(cue)?.trigger();
       lastTriggeredBeat.current = beatKey;
     }
-    if (readyInstance !== instance) {
+    if (startedRive.current !== riveState.rive && riveState.rive) {
       setBinding(instance, 'rollId', rollId.current);
       applied.current.rollId = rollId.current;
-      setReadyInstance(instance);
+      startedRive.current = riveState.rive;
+      riveState.rive.play(RIVE_DIE_STATE_MACHINE);
     }
+    if (boundInstance.current === instance && boundRive.current === riveState.rive
+      && startedRive.current === riveState.rive) setStartedInstance(instance);
     setAppliedSignature(JSON.stringify(applied.current));
-  }, [instance, readyInstance, beatKey, bindingSignature, event, die.id, cues.join('|')]);
+  }, [instance, riveState.rive, beatKey, bindingSignature, event, die.id, cues.join('|')]);
+
+  useLayoutEffect(() => {
+    if (!instance || startedInstance !== instance) return;
+    // Keep the canvas hidden until the first authored frame has advanced with
+    // the initialized instance. This also avoids a flash of the export defaults.
+    const frame = window.requestAnimationFrame(() => setReadyInstance(instance));
+    return () => window.cancelAnimationFrame(frame);
+  }, [instance, startedInstance]);
 
   return <span className="rive-die-visual" role="img" aria-label={label}
     data-testid={`rive-die-${die.id}`}

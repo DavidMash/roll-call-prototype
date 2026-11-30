@@ -315,7 +315,7 @@ test('edits one-to-seven dice and preserves a forged multi-effect loadout', asyn
   });
   expect(asset).toMatchObject({
     size: 180680,
-    digest: '34490F2131AA637DA73FAFCACC30F598FDFBE842041FBEAB19EC844C1DAE6D7F',
+    digest: '870995979EA3082727FC23C9398B181E1304EFFB3E351FA1A52D8D1C3117272C',
   });
   await expect(page.getByTestId('tester-roster-die-2').locator('.dice-tester-effect-row')).toHaveCount(3);
 

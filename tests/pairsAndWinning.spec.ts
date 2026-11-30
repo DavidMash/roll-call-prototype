@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { HANDS } from '../src/game/hands';
-import { firstPresentedEventIndex, nextPresentedEventIndex, playbackTickMs } from '../src/game/playback';
+import { firstPresentedEventIndex, nextPresentedEventIndex } from '../src/game/playback';
+import { projectRiveDicePlayback, rivePlaybackDelay } from '../src/game/riveDicePresentation';
 import { handScore } from '../src/game/scoring';
 import { pairSelectionRun, winningSettleRun } from './handFixtures';
 import { enterRun, installRunState, setPlaybackSpeed } from './uiHelpers';
@@ -28,7 +29,7 @@ for (const hand of ['pair', 'twoPair'] as const) {
   test(`${HANDS[hand].name}: stable default, physical replacement, scoring and consumed display`, async ({ page }) => {
     const fixture = pairSelectionRun(hand);
     const { game, initial, action, result } = fixture;
-    await page.goto(`/?seed=${game.seed}&speed=instant`);
+    await installRunState(page, game, 'instant');
     await ready(page);
     const handButton = page.getByRole('button', { name: new RegExp(`^${HANDS[hand].name} `) });
     await handButton.click();
@@ -79,11 +80,12 @@ test('winning hand shows its final award, physical settle, and ROUND CLEARED in 
   await page.clock.pauseAt(new Date('2026-09-17T12:00:01Z'));
   await setPlaybackSpeed(page, 'NORMAL');
   await page.getByRole('button', { name: 'PLAY', exact: true }).click();
+  const presentedEvents = projectRiveDicePlayback(fixture.result).events;
   const observed: string[] = [];
   let rollBeats = 0;
-  for (let index = firstPresentedEventIndex(fixture.result.events); index < fixture.result.events.length;
-    index = nextPresentedEventIndex(fixture.result.events, index)) {
-    const event = fixture.result.events[index];
+  for (let index = firstPresentedEventIndex(presentedEvents); index < presentedEvents.length;
+    index = nextPresentedEventIndex(presentedEvents, index)) {
+    const event = presentedEvents[index];
     await expect(page.getByTestId('round-score-progress')).toHaveText(
       `${event.board.score.toLocaleString('en-US')} / ${event.board.target.toLocaleString('en-US')}`,
     );
@@ -105,13 +107,13 @@ test('winning hand shows its final award, physical settle, and ROUND CLEARED in 
       observed.push(event.type);
       break;
     }
-    await page.clock.runFor(playbackTickMs(event, 'normal'));
+    await page.clock.runFor(rivePlaybackDelay(event, 'normal', false));
   }
   expect(observed).toEqual(['HAND_SCORE_FINALIZED', 'SCORE_ADDED', 'ROUND_CLEARED']);
   expect(rollBeats).toBe(1);
-  await page.clock.runFor(playbackTickMs(fixture.result.events.find(event => event.type === 'ROUND_CLEARED'), 'normal'));
+  await page.clock.runFor(rivePlaybackDelay(presentedEvents.find(event => event.type === 'ROUND_CLEARED'), 'normal', false));
   await expect(page.getByTestId('round-summary')).toBeVisible();
-  await page.clock.runFor(500);
+  await page.clock.runFor(rivePlaybackDelay(presentedEvents.at(-1), 'normal', false) + 50);
   await ready(page);
   await expect(page.getByTestId('summary-score')).toContainText(`${fixture.result.state.score}`);
   await page.clock.resume();

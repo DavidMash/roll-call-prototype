@@ -31,6 +31,8 @@ describe('Flame playback presentation', () => {
       setSpeed={() => {}}
       diceDisplay="numerals"
       setDiceDisplay={() => {}}
+      diceRenderer="classic"
+      setDiceRenderer={() => {}}
       openRunInfo={() => {}}
       openHelp={() => {}}
       openRestoreLives={() => {}}

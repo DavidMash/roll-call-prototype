@@ -12,7 +12,7 @@ import { specialOfferName } from '../src/game/specialOffers';
 import { chapterLabel } from '../src/game/chapters';
 import { createDieEffect, effectOf, resetDieRoundState, runtimeFor } from '../src/game/specialDice';
 import { rosterDice, syncActiveDiceProjection } from '../src/game/inventory';
-import { playbackTickMs } from '../src/game/playback';
+import { rivePlaybackDelay } from '../src/game/riveDicePresentation';
 
 function dieUiLabel(dice: GameState['dice'], die: GameState['dice'][number]): string {
   if (die.owner === 'boss') return 'Cursed Die';
@@ -398,7 +398,8 @@ test('compact HUD, Run Info and Help keep secondary information off the gameplay
   await expect(page.getByRole('button', { name: 'Open menu' })).toBeVisible();
   const menu = await openGameMenu(page);
   await expect(menu.getByLabel('Playback speed')).toBeVisible();
-  await expect(menu.getByLabel('Dice display')).toBeVisible();
+  await expect(menu.getByLabel('Dice renderer')).toBeVisible();
+  await expect(menu.getByLabel('Dice display')).toHaveCount(0);
   await expect(menu.getByRole('button', { name: 'Run Info' })).toBeVisible();
   await expect(menu.getByRole('button', { name: 'How to Play' })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -491,11 +492,12 @@ test('header omits redundant phase labels and always reserves the menu on narrow
   }
 });
 
-test('physical dice default to numerals and persist the Pips preference across gameplay, Shop, and face details', async ({ page }) => {
+test('physical dice default to Animated and persist the Classic Pips preference across gameplay, Shop, and face details', async ({ page }) => {
   const game = newRun('pip-browser').state;
   await page.goto('/?seed=pip-browser&speed=instant');
   await matchBoard(page, game);
-  await expect(page.locator('.die-number')).toHaveCount(5);
+  await expect(page.locator('[data-rive-instance="ready"]')).toHaveCount(5);
+  await expect(page.locator('.die-number')).toHaveCount(0);
   await expect(page.locator('.pip-face')).toHaveCount(0);
   await setDiceDisplay(page, 'PIPS');
   for (const physical of game.dice) {
@@ -586,7 +588,7 @@ test('live scoring panel updates inside the fixed mobile gameplay viewport', asy
   const resolution = dispatch(game, { type: 'PLAY', hand: choice.hand, dieIds: choice.dieIds });
   const updateIndex = resolution.events.findIndex(event => event.type === 'DIE_PIPS_RESOLVED');
   const elapsedToUpdate = resolution.events.slice(0, updateIndex).reduce(
-    (elapsed, event) => elapsed + playbackTickMs(event, 'normal'), 0,
+    (elapsed, event) => elapsed + rivePlaybackDelay(event, 'normal', false), 0,
   );
   await page.clock.runFor(elapsedToUpdate);
   const update = resolution.events[updateIndex];

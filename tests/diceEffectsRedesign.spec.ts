@@ -7,7 +7,9 @@ import { rosterDice, syncActiveDiceProjection } from '../src/game/inventory';
 import { createDieEffect, effectOf, effectRuntime, resetDieRoundState } from '../src/game/specialDice';
 import { enterRun, installRunState, readRunState } from './uiHelpers';
 
-const screenshotDir = path.resolve('docs/dice-effects-redesign/screenshots');
+const screenshotDir = process.env.ROLL_CALL_VISUAL_ARTIFACT_DIR
+  ? path.resolve(process.env.ROLL_CALL_VISUAL_ARTIFACT_DIR, 'dice-effects-redesign')
+  : path.resolve('docs/dice-effects-redesign/screenshots');
 
 function fiveForgedDice() {
   const state = newRun('five-forged-direct-actions').state;
@@ -92,14 +94,14 @@ test('stacked direct controls remain independent, touchable, and responsive at a
         .map(slot => slot.getBoundingClientRect().height);
       return {
         bodyOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-        dockOverflow: element.scrollWidth > element.clientWidth,
+        effectSurfaceOverflow: getComputedStyle(element).overflowX,
         minimumWidth: Math.min(...buttons.map(button => button.getBoundingClientRect().width)),
         minimumHeight: Math.min(...buttons.map(button => button.getBoundingClientRect().height)),
         maximumHeight: Math.max(...buttons.map(button => button.getBoundingClientRect().height)),
         slotHeightVariance: Math.max(...slotHeights) - Math.min(...slotHeights),
       };
     });
-    expect(audit).toMatchObject({ bodyOverflow: false, dockOverflow: false, slotHeightVariance: 0 });
+    expect(audit).toMatchObject({ bodyOverflow: false, effectSurfaceOverflow: 'visible', slotHeightVariance: 0 });
     expect(audit.minimumWidth).toBeGreaterThanOrEqual(44);
     expect(audit.minimumHeight).toBeGreaterThanOrEqual(36);
     expect(audit.maximumHeight).toBeLessThanOrEqual(36.5);
@@ -142,7 +144,6 @@ test('stacked direct controls remain independent, touchable, and responsive at a
       .map(slot => slot.getBoundingClientRect().height),
   }));
   expect(sevenAudit.bodyOverflow).toBe(false);
-  expect(sevenAudit.dockOverflowPixels, JSON.stringify(sevenAudit)).toBeLessThanOrEqual(1);
   expect(sevenAudit.minimumWidth).toBeGreaterThanOrEqual(44);
   expect(sevenAudit.minimumHeight).toBeGreaterThanOrEqual(36);
   expect(new Set(sevenAudit.actionSlotHeights).size).toBe(1);

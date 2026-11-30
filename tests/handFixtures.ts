@@ -7,6 +7,7 @@ import type { Action, GameState } from '../src/game/types';
 export function pairSelectionRun(hand: 'pair' | 'twoPair') {
   for (let index = 0; index < 6000; index++) {
     const game = newRun(`${hand}-selection-${index}`).state;
+    if (hand === 'twoPair') game.infernoRewards.unlockedHands.push('twoPair');
     const combinations = combinationsForHand(game.dice, hand);
     if (combinations.length !== 3) continue;
     const action = { type: 'PLAY' as const, hand, dieIds: combinations[1] };

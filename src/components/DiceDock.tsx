@@ -14,13 +14,14 @@ import { DisabledActionReason } from './DisabledActionReason';
 import { DieDirectActions, directActionCount } from './DieDirectActions';
 
 export function DiceDock({ board, event, busy, actionsEnabled, cinematic, display, selection, setSelection,
-  selectedFlameOffer: _selectedFlameOffer, submit, openFaceDetails, openFlameDetails: _openFlameDetails }: {
+  selectedFlameOffer: _selectedFlameOffer, submit, openFaceDetails, openFlameDetails: _openFlameDetails, animated = false }: {
   board: Board;
   event: GameEvent | null;
   busy: boolean;
   actionsEnabled: boolean;
   cinematic: boolean;
   display: DiceDisplay;
+  animated?: boolean;
   selection: Selection;
   setSelection: (selection: Selection) => void;
   selectedOffer?: number | null;
@@ -104,7 +105,7 @@ export function DiceDock({ board, event, busy, actionsEnabled, cinematic, displa
           </Button>
         </Group>
       </Group>}
-      <DiceRow dice={dice} display={display} event={event} disabled={busy || !actionsEnabled}
+      <DiceRow dice={dice} animated={animated} display={display} event={event} disabled={busy || !actionsEnabled}
         roundState={board.dieRoundState}
         rosterSlotById={rosterSlotById}
         fetchTarget={board.fetchTarget}

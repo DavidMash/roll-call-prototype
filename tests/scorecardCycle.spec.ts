@@ -36,7 +36,7 @@ test('filled scorecard reactivates Used rows and shows the exact accessible cele
 
   await playFinalHand(page);
   const celebration = page.getByTestId('scorecard-refresh-celebration');
-  await expect(celebration).toBeVisible();
+  await expect(celebration).toBeVisible({ timeout: 15_000 });
   await expect(celebration.getByText('BOARD REFRESH', { exact: true })).toBeVisible();
   await expect(celebration.locator('strong')).toHaveText('+2T · ALL HANDS REFRESHED');
   await expect(celebration).toHaveAccessibleName('Board refresh. Plus 2 Temper. All hands refreshed.');

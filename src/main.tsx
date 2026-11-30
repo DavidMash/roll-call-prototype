@@ -21,4 +21,4 @@ const provider = (children: React.ReactNode) => <MantineProvider theme={theme} d
 // teardown/remount destroys that shared handle before the sibling canvases finish loading.
 root.render(window.location.pathname === '/dice-animation-tester'
   ? provider(<DiceAnimationTester />)
-  : <React.StrictMode>{provider(<App />)}</React.StrictMode>);
+  : provider(<App />));

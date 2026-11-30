@@ -5,6 +5,7 @@ import type { DiceDisplay } from '../uiSettings';
 
 interface Props {
   dice: PhysicalDie[];
+  animated?: boolean;
   rosterSlotById?: Record<number, number>;
   display: DiceDisplay;
   selected?: number[];
@@ -29,7 +30,7 @@ interface Props {
   renderDirectActions?: (die: PhysicalDie) => ReactNode;
   roundState?: DieRoundState;
 }
-export function DiceRow({ dice, rosterSlotById = {}, display, selected = [], event, disabled, eligibleIds, restrictToEligible = false,
+export function DiceRow({ dice, animated = false, rosterSlotById = {}, display, selected = [], event, disabled, eligibleIds, restrictToEligible = false,
   ineligibleReasons = {}, actionableIneligibleIds = [], lockedIds = [], lockedReasons = {}, detailsDisabled = false,
   wardenLockedIds = [], wardenSelectableIds = [], wardenChoiceMode = false,
   onClick, onDetails, onDropOffer, fetchTarget, hotPotatoDieId, directActionRows = 0, renderDirectActions, roundState }: Props) {
@@ -40,7 +41,7 @@ export function DiceRow({ dice, rosterSlotById = {}, display, selected = [], eve
       || event?.type === 'HAND_XMULT_CHANGED' || event?.type === 'SPECIAL_DIE_EFFECT');
     const resolvedPips = event?.type === 'DIE_PIPS_RESOLVED' && event.resolvedDiePips?.dieId === die.id
       ? event.resolvedDiePips : undefined;
-    return <Die key={die.id} die={die} rosterSlot={rosterSlotById[die.id]} display={display}
+    return <Die key={die.id} die={die} animated={animated} rosterSlot={rosterSlotById[die.id]} display={display}
       event={event}
       roundRuntime={roundState?.[die.id]}
       fetchTarget={fetchTarget}

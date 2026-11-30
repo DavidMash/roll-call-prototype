@@ -6,6 +6,7 @@ import type { Board, CollectibleDie } from './types';
 import {
   createDiceTesterRound, expandDiceTesterPlayback, magneticPreviewAnchorIds, type DiceTesterDie,
 } from './diceAnimationTester';
+import { projectRiveDicePlayback } from './riveDicePresentation';
 
 function tankAmount(event: { board: Board }, dieId: number) {
   const die = event.board.dice.find(candidate => candidate.owner === 'player' && candidate.id === dieId);
@@ -104,6 +105,8 @@ describe('dice animation tester engine bridge', () => {
     expect(initial.map(die => die.value)).toEqual([3, 4, 6, 3, 3]);
 
     const canonical = dispatch(opening.state, { type: 'INVOKE_CHAMELEON', dieId: 2 });
+    const canonicalTypes = canonical.events.map(event => event.type);
+    const canonicalLedger = canonical.ledgerChunk;
     expect(canonical.events.some(event => event.type === 'SPECIAL_DIE_EFFECT'
       && event.dieType === 'chameleon')).toBe(true);
     const playback = expandDiceTesterPlayback(canonical);
@@ -116,5 +119,8 @@ describe('dice animation tester engine bridge', () => {
       .find((die): die is CollectibleDie => die.owner === 'player' && die.id === 2)!;
     expect(changed.value).toBe(6);
     expect(changed.faces.map(face => face.rank)).toEqual([1, 2, 3, 4, 5, 3]);
+    expect(canonical.events.map(event => event.type)).toEqual(canonicalTypes);
+    expect(canonical.ledgerChunk).toBe(canonicalLedger);
+    expect(projectRiveDicePlayback(canonical).ledgerChunk).toBe(canonicalLedger);
   });
 });

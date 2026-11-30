@@ -12,6 +12,7 @@ import { RiveDieVisual, useRiveDiceContext } from '../RiveDice';
 
 interface Props {
   die: PhysicalDie;
+  animated?: boolean;
   rosterSlot?: number;
   display: DiceDisplay;
   selected: boolean;
@@ -39,7 +40,7 @@ interface Props {
   event?: GameEvent | null;
 }
 
-export function Die({ die, rosterSlot, display, selected, highlighted, rolling, resolving = false, ability, flameAbility, disabled,
+export function Die({ die, animated = false, rosterSlot, display, selected, highlighted, rolling, resolving = false, ability, flameAbility, disabled,
   detailsDisabled = false, eligible, wardenLocked = false, wardenSelectable = false, ineligibleReason,
   lockedReason, allowIneligibleClick = false, onClick, onDetails, onDropOffer, fetchTarget, hotPotato = false, pipsPop,
   directActions, roundRuntime, event = null }: Props) {
@@ -93,8 +94,8 @@ export function Die({ die, rosterSlot, display, selected, highlighted, rolling, 
       {mutation?.kind === 'infected' && <span className="boss-face-badge infected" aria-hidden="true" title="Infected">!</span>}
       {isFetchTarget && <span className="fetch-face-badge" aria-hidden="true" title="Fetch target">FETCH</span>}
       {hotPotato && <span className="hot-potato-badge" aria-hidden="true" title="Hot Potato">HOT</span>}
-      {riveDice?.riveFile && collectible
-        ? <RiveDieVisual die={collectible} runtime={roundRuntime} event={event} selected={selected}
+      {animated && riveDice?.riveFile
+        ? <RiveDieVisual die={die} runtime={roundRuntime} event={event} selected={selected}
           locked={wardenLocked || !!lockedReason} fetchActive={isFetchTarget} hotPotatoActive={hotPotato}
           poses={riveDice.activePoses[die.id] ?? []} label={`${dieLabel} showing ${face.rank}`} />
         : display === 'pips'

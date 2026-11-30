@@ -379,12 +379,8 @@ test('Warden rolls all dice locked and lets the player choose the first die with
     await expect(die).toBeEnabled();
     await expect(die).toHaveAttribute('aria-pressed', 'false');
     await expect(die.locator('.die-lock-overlay')).toContainText('SELECT');
-    await expect(die.locator('.die-number')).toBeVisible();
-    expect(await die.evaluate(element => {
-      const lock = element.querySelector('.die-lock-overlay')!.getBoundingClientRect();
-      const value = element.querySelector('.die-number')!.getBoundingClientRect();
-      return lock.right <= value.left || lock.left >= value.right || lock.bottom <= value.top || lock.top >= value.bottom;
-    })).toBe(true);
+    await expect(die.locator('.rive-die-visual')).toHaveAttribute('data-rive-initialized', 'true');
+    await expect.poll(async () => JSON.parse(await die.locator('.rive-die-visual').getAttribute('data-rive-values') ?? '{}').lockedActive).toBe(true);
     await expect(die.locator('..').locator('.die-flame-zone')).toHaveCount(0);
     await expect(die.locator('..').locator('.die-enhancement-strip')).toHaveCount(0);
   }

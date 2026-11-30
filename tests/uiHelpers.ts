@@ -120,6 +120,7 @@ export async function setPlaybackSpeed(page: Page, speed: 'NORMAL' | 'FAST' | 'I
 
 export async function setDiceDisplay(page: Page, display: 'NUMERALS' | 'PIPS') {
   const menu = await openGameMenu(page);
+  await menu.getByText('CLASSIC', { exact: true }).click();
   await menu.getByText(display, { exact: true }).click();
   await page.keyboard.press('Escape');
 }

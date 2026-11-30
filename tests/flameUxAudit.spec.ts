@@ -8,7 +8,9 @@ import { createDieEffect, resetDieRoundState } from '../src/game/specialDice';
 import type { Flame, GameState } from '../src/game/types';
 import { enterRun, installRunState } from './uiHelpers';
 
-const SCREENSHOT_DIR = path.resolve('docs/flame-ux-audit/screenshots');
+const SCREENSHOT_DIR = process.env.ROLL_CALL_VISUAL_ARTIFACT_DIR
+  ? path.resolve(process.env.ROLL_CALL_VISUAL_ARTIFACT_DIR, 'flame-ux-audit')
+  : path.resolve('docs/flame-ux-audit/screenshots');
 const BREAKPOINTS = [
   { name: '375-mobile', width: 375, height: 812 },
   { name: '430-mobile', width: 430, height: 932 },

@@ -5,6 +5,7 @@ import { createCollectibleDie } from '../src/game/dice';
 import { createDieEffect, resetDieRoundState } from '../src/game/specialDice';
 import { rosterDice, syncActiveDiceProjection } from '../src/game/inventory';
 import { placeFlameInstance } from '../src/game/flames';
+import { resolveDieFinish } from '../src/game/dieFinish';
 import type { GameState, SpecialDieType } from '../src/game/types';
 import { enterRun, goToShopStage, installRunState } from './uiHelpers';
 
@@ -54,12 +55,13 @@ for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: '
     await expect(page.getByTestId('dice-dock')).toBeVisible();
     for (const id of [0, 1]) {
       const die = page.getByTestId(`flame-die-${id}`).locator('.die');
+      const rive = page.getByTestId(`rive-die-${id}`);
       await die.click(); await expect(die).toHaveClass(/is-die-selected/);
-      const visual = await die.evaluate(element => ({ transform: getComputedStyle(element).transform, shadow: getComputedStyle(element).boxShadow }));
-      expect(visual.transform).not.toBe('none'); expect(visual.shadow).not.toBe('none');
+      await expect.poll(async () => JSON.parse(await rive.getAttribute('data-rive-values') ?? '{}').selected).toBe(true);
       if (viewport.name === 'desktop' && id === 1)
         await page.screenshot({ path: test.info().outputPath('selected-multi-effect-round.png'), fullPage: true });
       await die.click(); await expect(die).not.toHaveClass(/is-die-selected/);
+      await expect.poll(async () => JSON.parse(await rive.getAttribute('data-rive-values') ?? '{}').selected).toBe(false);
     }
   });
 }
@@ -151,6 +153,10 @@ test('Forge preview, placed result, and next-round die share one permanent finis
   state.diceInventory.instances[0].effects.push(createDieEffect(0, 'golden', 1));
   setEffect(state, 1, 'clockwork', 1);
   state.diceInventory.instances[1].effects.push(createDieEffect(1, 'hitchhiker', 1));
+  const expectedFinish = resolveDieFinish({ effects: [
+    ...state.diceInventory.instances[0].effects,
+    ...state.diceInventory.instances[1].effects,
+  ] });
   syncActiveDiceProjection(state);
   state.dieRoundState = resetDieRoundState(rosterDice(state));
   state.temper = 10_000;
@@ -201,12 +207,19 @@ test('Forge preview, placed result, and next-round die share one permanent finis
   await expect(page.getByTestId('chapter-splash')).toHaveCount(0, { timeout: 10_000 });
   await expect(page.getByTestId('scorecard-row-chance')).toBeVisible();
   const roundDie = page.getByTestId(`flame-die-${resultId}`).locator('.die');
-  const roundStyle = await roundDie.evaluate(element => ({
-    background: getComputedStyle(element).backgroundImage,
-    color: getComputedStyle(element).color,
-  }));
-  expect(roundStyle.background).toBe(previewStyle.background);
-  expect(roundStyle.color).toBe(previewStyle.color);
+  const roundRive = roundDie.getByTestId(`rive-die-${resultId}`);
+  await expect(roundRive).toHaveAttribute('data-rive-initialized', 'true');
+  const roundFinish = JSON.parse(await roundRive.getAttribute('data-rive-values') ?? '{}');
+  expect(roundFinish).toMatchObject({
+    dieColor: expectedFinish.dieColor,
+    pipColor: expectedFinish.pipColor,
+    gradientColor2: expectedFinish.gradientColor2,
+    gradientColor3: expectedFinish.gradientColor3,
+    gradientColor4: expectedFinish.gradientColor4,
+    gradientColorCount: expectedFinish.gradientColorCount,
+    gradientMode: expectedFinish.gradientMode,
+    foilStrength: expectedFinish.foilStrength,
+  });
   await page.screenshot({ path: testInfo.outputPath('forge-custom-gradient-gameplay.png'), fullPage: true });
 });
 

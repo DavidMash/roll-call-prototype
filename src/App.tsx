@@ -1,5 +1,5 @@
 import { Alert, Button, Container, Group, Paper, Stack, Text, Title } from '@mantine/core';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { RunInfoModal } from './components/DebugPanel';
 import { DiceDock } from './components/DiceDock';
 import { BustScreen } from './components/BustScreen';
@@ -18,7 +18,7 @@ import { emptySelection } from './game/selection';
 import type { Action } from './game/types';
 import { useGame } from './useGame';
 import type { PlaybackSpeed } from './useGame';
-import { loadDiceDisplay, saveDiceDisplay } from './uiSettings';
+import { loadDiceDisplay, loadDiceRenderer, saveDiceDisplay, saveDiceRenderer } from './uiSettings';
 import { formatScoreProgress } from './game/copy';
 import { chapterLabel, chapterNumberForRound } from './game/chapters';
 import { FaceDetailsModal } from './components/FaceDetailsModal';
@@ -46,6 +46,8 @@ import { emptyScenarioProgress, loadScenarioProgress, recordScenarioCompletion }
 import { newRun } from './game/engine';
 import { DecisionTimer } from './game/decisionTimer';
 import { CurrencyTransferController, CurrencyTransferLayer, CurrencyTransferProvider } from './components/CurrencyTransfers';
+import { inspectRiveDiceContract, RiveDiceProvider, useSharedRiveDiceFile } from './RiveDice';
+import { riveActivePoses } from './game/riveDicePresentation';
 
 const freshSeed = () => `roll-${Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(36)).join('-')}`;
 const query = new URLSearchParams(window.location.search);
@@ -65,6 +67,15 @@ export default function App() {
   const [seedInput, setSeedInput] = useState(initialSeed);
   const [speed, setSpeed] = useState<PlaybackSpeed>(initialSpeed);
   const [diceDisplay, setDiceDisplay] = useState(loadDiceDisplay);
+  const [diceRenderer, setDiceRenderer] = useState(loadDiceRenderer);
+  const riveFile = useSharedRiveDiceFile();
+  const riveContract = useMemo(() => riveFile.status === 'success' && riveFile.riveFile
+    ? inspectRiveDiceContract(riveFile.riveFile) : null, [riveFile.riveFile, riveFile.status]);
+  const riveContractReady = !!riveContract?.viewModelName && riveContract.missing.length === 0
+    && riveContract.mismatched.length === 0;
+  const riveEnabled = diceRenderer === 'animated' && riveFile.status === 'success' && riveContractReady;
+  const riveUnavailable = diceRenderer === 'animated' && (riveFile.status === 'failed'
+    || (riveFile.status === 'success' && !riveContractReady));
   const [selection, setSelection] = useState(emptySelection);
   const [selectedOffer, setSelectedOffer] = useState<number | null>(null);
   const [selectedFlameOffer, setSelectedFlameOffer] = useState<number | null>(null);
@@ -80,10 +91,11 @@ export default function App() {
   const updateFlamePresentation = useCallback((next: FlamePresentation[]) => {
     setFlamePresentation(current => JSON.stringify(current) === JSON.stringify(next) ? current : next);
   }, []);
-  const normalGame = useGame(requestedSeed, initialSeed, speed, runMode === 'normal', initialDebugTraceMode);
-  const tutorialGame = useTutorialGame(speed, runMode === 'tutorial');
+  const normalGame = useGame(requestedSeed, initialSeed, speed, runMode === 'normal', initialDebugTraceMode,
+    undefined, 'normal', riveEnabled);
+  const tutorialGame = useTutorialGame(speed, runMode === 'tutorial', undefined, riveEnabled);
   const scenarioGame = useGame(null, `scenario-${initialSeed}`, speed,
-    runMode === 'scenario' && scenarioView === 'playing', initialDebugTraceMode, undefined, 'scenario');
+    runMode === 'scenario' && scenarioView === 'playing', initialDebugTraceMode, undefined, 'scenario', riveEnabled);
   const game = runMode === 'tutorial' ? tutorialGame : runMode === 'scenario' ? scenarioGame : normalGame;
   const [currencyTransfers] = useState(() => new CurrencyTransferController(game.state.gold, game.state.temper));
   const [onboarding, setOnboarding] = useState<OnboardingMetadata>(() => {
@@ -95,6 +107,7 @@ export default function App() {
   const resumableTutorial = tutorialGame.hasStoredRun && isResumableTutorial(tutorialGame.session) ? tutorialGame.session : null;
   const theme = screenTheme(board);
   const diceBoard = board.bustPresentationDice ? { ...board, dice: board.bustPresentationDice } : board;
+  const activeRivePoses = useMemo(() => riveActivePoses(diceBoard, selection), [diceBoard, selection]);
   const showingChapterSplash = event?.type === 'CHAPTER_STARTED';
   const showingMap = isChapterMapTransition(event);
   const dockActionsEnabled = !busy && !showingChapterSplash && !showingMap && !gameMenuOpen && !runInfoOpen && !helpOpen
@@ -139,6 +152,7 @@ export default function App() {
   }, [board.gold, board.phase, board.roundSummary, board.shop?.stage, board.temper, currencyTransfers, visibleCurrencyScene]);
   useLayoutEffect(() => setSeedInput(state.seed), [state.seed]);
   useEffect(() => saveDiceDisplay(diceDisplay), [diceDisplay]);
+  useEffect(() => saveDiceRenderer(diceRenderer), [diceRenderer]);
   useEffect(() => { saveOnboardingMetadata(window.localStorage, onboarding); }, [onboarding]);
   useEffect(() => {
     if (normalGame.hasStoredRun && normalGame.state.phase === 'lost' && !onboarding.normalRunFinishedOnce) {
@@ -279,11 +293,16 @@ export default function App() {
       onContinue={() => setRunMode('normal')} onTutorial={startTutorialFromLanding} onNewRun={startNewRunFromLanding}
       onScenarios={openScenarios} onDiceAnimationTester={() => window.location.assign('/dice-animation-tester')} />
   </Container>;
-  return <CurrencyTransferProvider controller={currencyTransfers}><RunActionRowContext.Provider value={actionRowTarget}><Container size={1180} px={{ base: 6, sm: 'sm' }} py={8}
-    className={`app-container screen-theme ${board.phase === 'round' ? 'active-gameplay' : ''}`}
+  return <RiveDiceProvider riveFile={riveEnabled ? riveFile.riveFile : null}
+    status={riveUnavailable ? 'failed' : riveFile.status} activePoses={activeRivePoses}
+    expandedTray={board.phase === 'round' || board.phase === 'flameSelection'}>
+    <CurrencyTransferProvider controller={currencyTransfers}><RunActionRowContext.Provider value={actionRowTarget}><Container size={1180} px={{ base: 6, sm: 'sm' }} py={8}
+    className={`app-container screen-theme ${board.phase === 'round' ? 'active-gameplay' : ''}${riveEnabled ? ' rive-dice-game' : ''}`}
     data-screen-theme={theme.id} data-playback-speed={speed}
     style={{ '--screen-primary': theme.accent, '--screen-secondary': theme.accentStrong } as React.CSSProperties}>
     {!showingChapterSplash && <TopHud board={board} event={event} flamePresentation={board.phase === 'round' ? flamePresentation : []} decisionTimer={decisionTimer} speed={speed} setSpeed={setSpeed} diceDisplay={diceDisplay} setDiceDisplay={setDiceDisplay}
+      diceRenderer={diceRenderer} setDiceRenderer={setDiceRenderer} rendererSwitchDisabled={busy}
+      animatedDiceUnavailable={riveUnavailable}
       openRunInfo={() => setRunInfoOpen(true)} openHelp={() => setHelpOpen(true)}
       openRestoreLives={() => setRestoreLivesOpen(true)} openFlameDetails={openFlameDetails} onMenuOpenChange={setGameMenuOpen}
       returnToTitle={returnToTitle} />}
@@ -338,6 +357,7 @@ export default function App() {
           onFlamePresentationChange={updateFlamePresentation} />}
     </main>
     {(board.phase === 'round' || board.phase === 'flameSelection') && <DiceDock board={diceBoard} event={event} busy={busy} actionsEnabled={dockActionsEnabled} cinematic={showingChapterSplash}
+      animated={riveEnabled}
       display={diceDisplay} selection={selection} setSelection={setSelection}
       selectedFlameOffer={selectedFlameOffer}
       submit={submit} openFaceDetails={setFaceDetails} openFlameDetails={openFlameDetails} />}
@@ -365,5 +385,5 @@ export default function App() {
       onAcknowledge={() => submit({ type: 'DISMISS_FLAME_TUTORIAL' })}
       onRecover={() => submit({ type: 'DISMISS_FLAME_TUTORIAL' })} onFinish={() => undefined} />}
     <CurrencyTransferLayer />
-  </Container></RunActionRowContext.Provider></CurrencyTransferProvider>;
+  </Container></RunActionRowContext.Provider></CurrencyTransferProvider></RiveDiceProvider>;
 }

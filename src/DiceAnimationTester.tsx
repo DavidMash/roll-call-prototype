@@ -210,7 +210,7 @@ export default function DiceAnimationTester() {
                   <Group justify="center" mt="md"><Button onClick={() => startRound(activeLoadout, activeSeed)}>RESTART ROUND</Button>
                     <Button variant="default" onClick={() => setView('editor')}>EDIT LOADOUT</Button></Group></Paper>}
             </main>
-            <DiceDock board={board} event={game.event} busy={game.busy} actionsEnabled={!game.busy}
+            <DiceDock board={board} event={game.event} busy={game.busy} actionsEnabled={!game.busy} animated
               cinematic={false} display="pips" selection={selection} setSelection={setSelection}
               selectedFlameOffer={null} submit={submit} openFaceDetails={setFaceDetails} openFlameDetails={() => undefined} />
             <RunActionRow setTarget={setActionTarget} />

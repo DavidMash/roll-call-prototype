@@ -11,13 +11,16 @@ import { browserRunRepository, type PersistenceStatus, type RunRepository } from
 import { chunkForResolution, compactRuntimeLedger } from '../game/ledger';
 import { appendCriticalDiagnostic } from '../game/debugTrace';
 import { stringifyExactJson } from '../game/scoreMath';
+import { nextRiveInstantEventIndex, projectRiveDicePlayback, rivePlaybackDelay } from '../game/riveDicePresentation';
 
-export function useTutorialGame(speed: PlaybackSpeed, active = true, suppliedRepository?: RunRepository) {
+export function useTutorialGame(speed: PlaybackSpeed, active = true, suppliedRepository?: RunRepository,
+  rivePresentation = false) {
   const reducedMotion = useReducedMotion();
   const [repository] = useState(() => suppliedRepository ?? browserRunRepository());
   const [initial] = useState(newTutorialSession);
   const [session, setSession] = useState<TutorialSession>(initial.session);
-  const [result, setResult] = useState<Resolution>(initial.resolution);
+  const [result, setResult] = useState<Resolution>(() => rivePresentation
+    ? projectRiveDicePlayback(initial.resolution) : initial.resolution);
   const [hasStoredRun, setHasStoredRun] = useState(false);
   const [persistenceStatus, setPersistenceStatus] = useState<PersistenceStatus>({ kind: 'loading' });
   const [saving, setSaving] = useState(false);
@@ -98,6 +101,11 @@ export function useTutorialGame(speed: PlaybackSpeed, active = true, suppliedRep
       return () => window.clearTimeout(timeout);
     }
     if (isPlaybackBarrier(currentEvent)) return;
+    if (speed === 'instant' && rivePresentation) {
+      const frame = window.requestAnimationFrame(() =>
+        setIndex(current => nextRiveInstantEventIndex(result.events, current)));
+      return () => window.cancelAnimationFrame(frame);
+    }
     if (speed === 'instant') {
       const jump = scoreSummaryJump(result.events, index);
       if (jump && jump.summaryIndex >= index) { setSummaryJump(jump); setIndex(jump.summaryIndex); }
@@ -107,16 +115,19 @@ export function useTutorialGame(speed: PlaybackSpeed, active = true, suppliedRep
       }
       return;
     }
-    const baseDelay = playbackTickMs(currentEvent, speed);
+    const baseDelay = rivePresentation
+      ? rivePlaybackDelay(currentEvent, speed, reducedMotion)
+      : playbackTickMs(currentEvent, speed);
     const delay = !reducedMotion && currentEvent?.type === 'ROUND_BUST' ? Math.max(baseDelay, 1200) : baseDelay;
     const timeout = window.setTimeout(() => setIndex(current => nextPresentedEventIndex(result.events, current)), delay);
     return () => window.clearTimeout(timeout);
-  }, [active, index, playbackBusy, reducedMotion, result, speed, summaryJump]);
+  }, [active, index, playbackBusy, reducedMotion, result, speed, summaryJump, rivePresentation]);
 
   function publish(nextSession: TutorialSession, nextResult: Resolution) {
     setSession(nextSession);
-    setResult(nextResult);
-    setIndex(firstPresentedEventIndex(nextResult.events));
+    const presented = rivePresentation ? projectRiveDicePlayback(nextResult) : nextResult;
+    setResult(presented);
+    setIndex(firstPresentedEventIndex(presented.events));
     setSummaryJump(null);
     setError(null);
   }

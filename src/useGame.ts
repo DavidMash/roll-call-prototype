@@ -12,6 +12,7 @@ import { firstPresentedEventIndex, isChapterMapTransition, isPlaybackBarrier, is
   nextPresentedEventIndex, nextScorecardRefreshIndex, playbackBoard, playbackTickMs,
   SCORECARD_REFRESH_HOLD_MS, SCORE_SUMMARY_HOLD_MS, scoreSummaryJump,
   type ScoreSummaryJump } from './game/playback';
+import { nextRiveInstantEventIndex, projectRiveDicePlayback, rivePlaybackDelay } from './game/riveDicePresentation';
 
 export type PlaybackSpeed = keyof typeof CONFIG.tickMs;
 
@@ -24,11 +25,12 @@ export function persistResolvedRun(storage: Parameters<typeof savePersistedRun>[
 }
 
 export function useGame(requestedSeed: string | null, fallbackSeed: string, speed: PlaybackSpeed, active = true,
-  debugTraceMode: DebugTraceMode = 'bounded', suppliedRepository?: RunRepository, slot: RunSlot = 'normal') {
+  debugTraceMode: DebugTraceMode = 'bounded', suppliedRepository?: RunRepository, slot: RunSlot = 'normal',
+  rivePresentation = false) {
   const reducedMotion = useReducedMotion();
   const [repository] = useState(() => suppliedRepository ?? browserRunRepository());
   const [initial] = useState(() => newRun(requestedSeed ?? fallbackSeed, undefined, { debugTraceMode }));
-  const [result, setResult] = useState<Resolution>(initial);
+  const [result, setResult] = useState<Resolution>(() => rivePresentation ? projectRiveDicePlayback(initial) : initial);
   const [hasStoredRun, setHasStoredRun] = useState(false);
   const [persistenceStatus, setPersistenceStatus] = useState<PersistenceStatus>({ kind: 'loading' });
   const [saving, setSaving] = useState(false);
@@ -106,6 +108,11 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
       return () => window.clearTimeout(timeout);
     }
     if (isPlaybackBarrier(currentEvent)) return;
+    if (speed === 'instant' && rivePresentation) {
+      const frame = window.requestAnimationFrame(() =>
+        setIndex(current => nextRiveInstantEventIndex(result.events, current)));
+      return () => window.cancelAnimationFrame(frame);
+    }
     if (speed === 'instant') {
       const jump = scoreSummaryJump(result.events, index);
       if (jump && jump.summaryIndex >= index) {
@@ -117,17 +124,20 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
       }
       return;
     }
-    const baseDelay = playbackTickMs(currentEvent, speed);
+    const baseDelay = rivePresentation
+      ? rivePlaybackDelay(currentEvent, speed, reducedMotion)
+      : playbackTickMs(currentEvent, speed);
     const delay = !reducedMotion && currentEvent?.type === 'ROUND_BUST'
       ? Math.max(baseDelay, 1200) : baseDelay;
     const timeout = window.setTimeout(() => setIndex(current => nextPresentedEventIndex(result.events, current)), delay);
     return () => window.clearTimeout(timeout);
-  }, [result, index, speed, playbackBusy, reducedMotion, active, summaryJump]);
+  }, [result, index, speed, playbackBusy, reducedMotion, active, summaryJump, rivePresentation]);
 
   function publish(next: Resolution) {
     setError(null);
-    setResult(next);
-    setIndex(firstPresentedEventIndex(next.events));
+    const presented = rivePresentation ? projectRiveDicePlayback(next) : next;
+    setResult(presented);
+    setIndex(firstPresentedEventIndex(presented.events));
     setSummaryJump(null);
   }
 

@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react';
 import type { Board, FlameInstance, GameEvent } from '../game/types';
 import { flameInstances, FLAMES, FLAME_SLOT_COUNT } from '../game/flames';
 import type { PlaybackSpeed } from '../useGame';
-import type { DiceDisplay } from '../uiSettings';
+import type { DiceDisplay, DiceRenderer } from '../uiSettings';
 import { formatExactScore, formatPlayerNumber } from '../game/copy';
 import { activeSpecialOfferStatusItems } from '../game/specialOffers';
 import { chapterPosition } from '../game/chapters';
@@ -75,7 +75,10 @@ function SpeedDemonFlameBadge({ flame, presentation, resolved, openFlameDetails,
     resolved={resolved} openFlameDetails={openFlameDetails} />;
 }
 
-export function TopHud({ board: resolvedBoard, event, flamePresentation = [], decisionTimer, speed, setSpeed, diceDisplay, setDiceDisplay, openRunInfo, openHelp, openRestoreLives, openFlameDetails, returnToTitle, onMenuOpenChange }: {
+export function TopHud({ board: resolvedBoard, event, flamePresentation = [], decisionTimer, speed, setSpeed,
+  diceDisplay, setDiceDisplay, diceRenderer, setDiceRenderer, rendererSwitchDisabled = false,
+  animatedDiceUnavailable = false, openRunInfo, openHelp, openRestoreLives, openFlameDetails,
+  returnToTitle, onMenuOpenChange }: {
   board: Board;
   event?: GameEvent | null;
   flamePresentation?: FlamePresentation[];
@@ -84,6 +87,10 @@ export function TopHud({ board: resolvedBoard, event, flamePresentation = [], de
   setSpeed: (speed: PlaybackSpeed) => void;
   diceDisplay: DiceDisplay;
   setDiceDisplay: (display: DiceDisplay) => void;
+  diceRenderer: DiceRenderer;
+  setDiceRenderer: (renderer: DiceRenderer) => void;
+  rendererSwitchDisabled?: boolean;
+  animatedDiceUnavailable?: boolean;
   openRunInfo: () => void;
   openHelp: () => void;
   openRestoreLives: () => void;
@@ -197,11 +204,20 @@ export function TopHud({ board: resolvedBoard, event, flamePresentation = [], de
           onChange={value => setSpeed(value as PlaybackSpeed)}
           data={[{ label: 'NORMAL', value: 'normal' }, { label: 'FAST', value: 'fast' }, { label: 'INSTANT', value: 'instant' }]} />
       </div>
-      <div><Text size="xs" fw={800} tt="uppercase" mb={6}>Dice display</Text>
+      <div><Text size="xs" fw={800} tt="uppercase" mb={6}>Dice renderer</Text>
+        <SegmentedControl fullWidth aria-label="Dice renderer" value={diceRenderer} disabled={rendererSwitchDisabled}
+          onChange={value => setDiceRenderer(value as DiceRenderer)}
+          data={[{ label: 'ANIMATED', value: 'animated' }, { label: 'CLASSIC', value: 'classic' }]} />
+        {rendererSwitchDisabled && <Text size="xs" c="dimmed" mt={4}>Renderer can be changed after playback finishes.</Text>}
+        {animatedDiceUnavailable && <Text size="xs" c="orange" mt={4} role="status">
+          Animated dice unavailable; using Classic dice.
+        </Text>}
+      </div>
+      {diceRenderer === 'classic' && <div><Text size="xs" fw={800} tt="uppercase" mb={6}>Classic face style</Text>
         <SegmentedControl fullWidth aria-label="Dice display" value={diceDisplay}
           onChange={value => setDiceDisplay(value as DiceDisplay)}
           data={[{ label: 'NUMERALS', value: 'numerals' }, { label: 'PIPS', value: 'pips' }]} />
-      </div>
+      </div>}
       <Divider />
       <Button variant="default" fullWidth onClick={() => launch(openRunInfo)}>Run Info</Button>
       <Button variant="default" fullWidth onClick={() => launch(openHelp)}>How to Play</Button>

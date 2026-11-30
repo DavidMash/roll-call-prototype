@@ -3,17 +3,15 @@ import { useReducedMotion } from '@mantine/hooks';
 import { dispatch } from './game/engine';
 import { createDiceTesterRound, expandDiceTesterPlayback, type DiceTesterDie } from './game/diceAnimationTester';
 import {
-  firstPresentedEventIndex, isPlaybackBarrier, nextPresentedEventIndex, playbackBoard, playbackTickMs,
+  firstPresentedEventIndex, isPlaybackBarrier, nextPresentedEventIndex, playbackBoard,
 } from './game/playback';
 import type { Action, GameEvent, Resolution } from './game/types';
 import type { PlaybackSpeed } from './useGame';
+import { rivePlaybackDelay } from './game/riveDicePresentation';
 
 export function diceTesterPlaybackDelay(event: GameEvent | null | undefined,
   speed: PlaybackSpeed, reducedMotion: boolean): number {
-  const normalScale = speed === 'normal' ? 2 : 1;
-  const tick = playbackTickMs(event, speed) * normalScale;
-  if (!reducedMotion) return tick;
-  return Math.min(speed === 'normal' ? 160 : 80, tick);
+  return rivePlaybackDelay(event, speed, reducedMotion);
 }
 
 export function useDiceTesterGame(speed: PlaybackSpeed, active: boolean) {
