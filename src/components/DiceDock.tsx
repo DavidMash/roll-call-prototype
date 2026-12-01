@@ -12,9 +12,11 @@ import type { FlameDetailsTarget } from './FlameDetailsModal';
 import { formatPlayerNumber } from '../game/copy';
 import { DisabledActionReason } from './DisabledActionReason';
 import { DieDirectActions, directActionCount } from './DieDirectActions';
+import type { OpeningThrowPresentation } from '../game/openingThrow';
 
 export function DiceDock({ board, event, busy, actionsEnabled, cinematic, display, selection, setSelection,
-  selectedFlameOffer: _selectedFlameOffer, submit, openFaceDetails, openFlameDetails: _openFlameDetails, animated = false }: {
+  selectedFlameOffer: _selectedFlameOffer, submit, openFaceDetails, openFlameDetails: _openFlameDetails, animated = false,
+  openingThrow = null, openingThrowPending = false, beginOpeningThrow, completeOpeningThrow, cancelOpeningThrow }: {
   board: Board;
   event: GameEvent | null;
   busy: boolean;
@@ -22,6 +24,11 @@ export function DiceDock({ board, event, busy, actionsEnabled, cinematic, displa
   cinematic: boolean;
   display: DiceDisplay;
   animated?: boolean;
+  openingThrow?: OpeningThrowPresentation | null;
+  openingThrowPending?: boolean;
+  beginOpeningThrow?: (key: string) => boolean;
+  completeOpeningThrow?: (key: string) => void;
+  cancelOpeningThrow?: (key: string) => void;
   selection: Selection;
   setSelection: (selection: Selection) => void;
   selectedOffer?: number | null;
@@ -106,6 +113,8 @@ export function DiceDock({ board, event, busy, actionsEnabled, cinematic, displa
         </Group>
       </Group>}
       <DiceRow dice={dice} animated={animated} display={display} event={event} disabled={busy || !actionsEnabled}
+        openingThrow={openingThrow} openingThrowPending={openingThrowPending} beginOpeningThrow={beginOpeningThrow}
+        completeOpeningThrow={completeOpeningThrow} cancelOpeningThrow={cancelOpeningThrow}
         roundState={board.dieRoundState}
         rosterSlotById={rosterSlotById}
         fetchTarget={board.fetchTarget}

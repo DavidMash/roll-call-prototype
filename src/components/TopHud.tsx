@@ -213,11 +213,11 @@ export function TopHud({ board: resolvedBoard, event, flamePresentation = [], de
           Animated dice unavailable; using Classic dice.
         </Text>}
       </div>
-      {diceRenderer === 'classic' && <div><Text size="xs" fw={800} tt="uppercase" mb={6}>Classic face style</Text>
+      <div><Text size="xs" fw={800} tt="uppercase" mb={6}>Dice face style</Text>
         <SegmentedControl fullWidth aria-label="Dice display" value={diceDisplay}
           onChange={value => setDiceDisplay(value as DiceDisplay)}
           data={[{ label: 'NUMERALS', value: 'numerals' }, { label: 'PIPS', value: 'pips' }]} />
-      </div>}
+      </div>
       <Divider />
       <Button variant="default" fullWidth onClick={() => launch(openRunInfo)}>Run Info</Button>
       <Button variant="default" fullWidth onClick={() => launch(openHelp)}>How to Play</Button>

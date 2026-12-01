@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from './types';
-import { diceTesterPlaybackDelay } from '../useDiceTesterGame';
+import { diceTesterPlaybackDelay, firstDiceTesterPlaybackIndex } from '../useDiceTesterGame';
 import { nextRiveInstantEventIndex } from './riveDicePresentation';
 
 const event = (type: GameEvent['type']) => ({ type } as GameEvent);
@@ -17,6 +17,13 @@ describe('dice tester playback scheduler', () => {
   it('retains the reduced-motion cap without changing beat order', () => {
     expect(diceTesterPlaybackDelay(event('SPECIAL_DIE_EFFECT'), 'normal', true)).toBe(160);
     expect(diceTesterPlaybackDelay(event('SPECIAL_DIE_EFFECT'), 'fast', true)).toBe(80);
+  });
+
+  it('initializes the tester after the opening roll instead of replaying its cue', () => {
+    const events = [event('ROUND_STARTED'), event('DICE_REROLL_STARTED'), event('DIE_ROLLED'),
+      event('DIE_ROLLED'), event('SPECIAL_DIE_EFFECT')];
+    (events[1] as GameEvent).rollReason = 'initial_round';
+    expect(firstDiceTesterPlaybackIndex(events)).toBe(4);
   });
 
   it('skips non-dice Instant events but preserves a Rive beat and its following update', () => {

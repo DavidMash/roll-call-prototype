@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from '@mantine/hooks';
 import { CONFIG } from './game/config';
 import { dispatch, newRun } from './game/engine';
@@ -13,6 +13,8 @@ import { firstPresentedEventIndex, isChapterMapTransition, isPlaybackBarrier, is
   SCORECARD_REFRESH_HOLD_MS, SCORE_SUMMARY_HOLD_MS, scoreSummaryJump,
   type ScoreSummaryJump } from './game/playback';
 import { nextRiveInstantEventIndex, projectRiveDicePlayback, rivePlaybackDelay } from './game/riveDicePresentation';
+import { settledOpeningRollBoard } from './game/openingThrow';
+import { useOpeningThrowPlayback } from './useOpeningThrowPlayback';
 
 export type PlaybackSpeed = keyof typeof CONFIG.tickMs;
 
@@ -43,6 +45,18 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
   const initialSaveStarted = useRef(false);
   const playbackBusy = index < result.events.length;
   const busy = persistenceStatus.kind === 'loading' || saving || playbackBusy;
+  const resultRef = useRef(result);
+  resultRef.current = result;
+  const advanceOpeningThrow = useCallback((eventId: number) => {
+    setIndex(current => {
+      const events = resultRef.current.events;
+      return events[current]?.id === eventId ? nextPresentedEventIndex(events, current) : current;
+    });
+  }, []);
+  const currentEvent = playbackBusy ? result.events[index] : null;
+  const openingPlayback = useOpeningThrowPlayback({ active, enabled: rivePresentation, reducedMotion,
+    event: currentEvent, events: result.events, eventIndex: index,
+    runId: result.session.ledger.runId, state: result.state, advance: advanceOpeningThrow });
 
   useEffect(() => {
     let cancelled = false;
@@ -107,6 +121,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
       const timeout = window.setTimeout(() => setIndex(current => nextPresentedEventIndex(result.events, current)), SCORECARD_REFRESH_HOLD_MS[speed]);
       return () => window.clearTimeout(timeout);
     }
+    if (openingPlayback.openingThrow) return;
     if (isPlaybackBarrier(currentEvent)) return;
     if (speed === 'instant' && rivePresentation) {
       const frame = window.requestAnimationFrame(() =>
@@ -131,7 +146,8 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
       ? Math.max(baseDelay, 1200) : baseDelay;
     const timeout = window.setTimeout(() => setIndex(current => nextPresentedEventIndex(result.events, current)), delay);
     return () => window.clearTimeout(timeout);
-  }, [result, index, speed, playbackBusy, reducedMotion, active, summaryJump, rivePresentation]);
+  }, [result, index, speed, playbackBusy, reducedMotion, active, summaryJump, rivePresentation,
+    openingPlayback.openingThrow?.key]);
 
   function publish(next: Resolution) {
     setError(null);
@@ -202,7 +218,11 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
   }
   return {
     state: result.state,
-    board: playbackBusy ? playbackBoard(result.events, index, result.state) : result.state,
+    board: playbackBusy
+      ? openingPlayback.openingThrow
+        ? playbackBoard(result.events, index, result.state)
+        : settledOpeningRollBoard(result.events, index, result.state)
+      : result.state,
     event: playbackBusy ? result.events[index] : null,
     busy, error,
     hasStoredRun, persistenceStatus, retryPersistence, repository, session: result.session, runSession: result.session,
@@ -246,6 +266,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
       }
     },
     continuePlayback: () => setIndex(current => nextPresentedEventIndex(result.events, current)),
+    ...openingPlayback,
     clearError: () => setError(null),
   };
 }

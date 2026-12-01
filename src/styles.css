@@ -206,12 +206,50 @@ button { font: inherit; }
 .mobile-score-total { display: none; }
 .dice-row { display: grid; grid-template-columns: repeat(var(--dice-columns, 5), minmax(74px, 104px)); justify-content: center; gap: 8px; min-width: 0; }
 .die-wrap { min-width: 0; position: relative; }
+.die-wrap[data-opening-hidden="true"] { opacity: 0; pointer-events: none; }
 .die { width: 100%; aspect-ratio: 1; min-height: 88px; max-height: 104px; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 5px 4px; color: var(--mantine-color-gray-1); background: var(--mantine-color-dark-8); cursor: pointer; border: 1px solid var(--mantine-color-dark-4); transition: border-color 150ms, background 150ms, transform 150ms ease, box-shadow 150ms ease; }
+.die-flight-visual {
+  position: absolute; inset: 0; z-index: 1; overflow: visible; pointer-events: none;
+  transform: translate3d(0, 0, 0);
+}
+.die-flight-arc {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; overflow: visible; pointer-events: none;
+  transform: translate3d(0, 0, 0);
+}
+.die-flight-visual[data-opening-flight="queued"] {
+  transform: translate3d(var(--opening-throw-x, calc(100vw + 160px)), 0, 0);
+}
+.die-flight-visual[data-opening-flight="launch"],
+.die-flight-visual[data-opening-flight="flying"] {
+  z-index: 12; animation: opening-die-flight var(--opening-throw-duration, 600ms) linear both;
+  will-change: transform;
+}
+.die-flight-visual[data-opening-flight="launch"] .die-flight-arc,
+.die-flight-visual[data-opening-flight="flying"] .die-flight-arc {
+  animation: opening-die-arc var(--opening-throw-duration, 600ms) linear both;
+  will-change: transform;
+}
+@keyframes opening-die-flight {
+  0% { transform: translate3d(var(--opening-throw-x, calc(100vw + 160px)), 0, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+@keyframes opening-die-arc {
+  0% {
+    transform: translate3d(0, 0, 0);
+    animation-timing-function: cubic-bezier(.22, 1, .36, 1);
+  }
+  50% {
+    transform: translate3d(0, calc(-1 * var(--opening-throw-rise, 72px)), 0);
+    animation-timing-function: cubic-bezier(.64, 0, .78, 0);
+  }
+  100% { transform: translate3d(0, 0, 0); }
+}
 .die:disabled { cursor: default; }
 .die-id { position: absolute; top: 4px; left: 6px; font-size: .57rem; font-weight: 700; letter-spacing: .05em; }
 .pip-face { width: min(64%, 64px); aspect-ratio: 1; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); flex: none; }
-.die > .pip-face { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
-.die > .die-number { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: clamp(1.65rem, 5vw, 2.4rem); font-weight: 850; line-height: 1; }
+.die .die-flight-arc > .pip-face { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.die .die-flight-arc > .die-number { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: clamp(1.65rem, 5vw, 2.4rem); font-weight: 850; line-height: 1; }
 .pip-face.compact { width: 28px; }
 .pip { width: clamp(5px, 58%, 12px); aspect-ratio: 1; place-self: center; border-radius: 50%; background: currentColor; box-shadow: 0 1px 1px rgba(0,0,0,.45); }
 .pip-top-left { grid-column: 1; grid-row: 1; }
@@ -232,7 +270,7 @@ button { font: inherit; }
 .die.warden-locked { cursor: not-allowed; border-color: color-mix(in srgb, var(--screen-primary) 45%, var(--mantine-color-dark-4)); }
 .die.warden-locked:not(:disabled) { cursor: pointer; }
 .die.warden-locked:disabled { opacity: 1; }
-.die.warden-locked > :not(.die-lock-overlay):not(.die-id) { opacity: .52; filter: saturate(.65); }
+.die.warden-locked .die-flight-arc > :not(.die-lock-overlay):not(.die-id) { opacity: .52; filter: saturate(.65); }
 .die.warden-locked.selected { border-color: var(--mantine-color-cyan-3); box-shadow: 0 8px 18px rgba(0,0,0,.48), 0 0 0 3px rgba(34,211,238,.18), 0 0 18px rgba(34,211,238,.22), inset 0 0 0 2px var(--mantine-color-cyan-6); }
 .die.warden-locked .die-id { z-index: 3; color: var(--mantine-color-gray-4); }
 .die-lock-overlay {
@@ -1137,6 +1175,7 @@ body, #root { overflow: hidden; }
 /* The animated dock keeps React controls as hit targets while the authored die
    owns all visible face, selection, finish, attachment, and particle artwork. */
 .rive-dice-game .dice-dock { min-height: 250px; overflow: visible; isolation: isolate; }
+.app-container.active-gameplay.rive-dice-game { overflow-x: clip; }
 .rive-dice-game .dice-dock .dice-row { position: relative; z-index: 0; overflow: visible; }
 .rive-dice-game .dice-dock .die-slot {
   position: relative; grid-template-rows: 76px 140px 28px; overflow: visible;
@@ -1245,8 +1284,8 @@ body, #root { overflow: hidden; }
   width: min(100%, 90px); min-height: 64px; max-height: 90px; justify-self: center; padding: 4px;
   aspect-ratio: 1; overflow: visible;
 }
-.die-slot .die > .die-number { z-index: 1; font-size: clamp(1.7rem, 5vw, 2.55rem); }
-.die-slot .die > .pip-face { z-index: 1; width: min(66%, 58px); }
+.die-slot .die .die-flight-arc > .die-number { z-index: 1; font-size: clamp(1.7rem, 5vw, 2.55rem); }
+.die-slot .die .die-flight-arc > .pip-face { z-index: 1; width: min(66%, 58px); }
 .die-slot .die-id { z-index: 3; top: 4px; left: 5px; }
 .die-face-details {
   width: 100%; min-height: 24px; height: auto; min-width: 0; display: grid; align-content: center; justify-content: center;
@@ -1270,7 +1309,7 @@ body, #root { overflow: hidden; }
   padding: 1px 4px; gap: 2px; border: 1px solid rgba(34,211,238,.55); border-radius: 6px;
   color: var(--mantine-color-cyan-1); background: #102027; font-size: .48rem; white-space: nowrap;
 }
-.die.warden-locked > :not(.die-lock-overlay):not(.die-id) { opacity: .72; filter: saturate(.72); }
+.die.warden-locked .die-flight-arc > :not(.die-lock-overlay):not(.die-id) { opacity: .72; filter: saturate(.72); }
 .boss-face-badge {
   top: auto; right: -4px; bottom: -5px; width: 18px; height: 18px; display: grid; place-items: center;
   padding: 0; border: 1px solid #22c55e; border-radius: 50%; color: #dcfce7; background: #14532d;
@@ -1365,6 +1404,8 @@ body, #root { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .resolution-pop { animation: contribution-pop-reduced 650ms linear both; }
   .flame-detail-trigger, .flame-detail-trigger::after { transition: none; }
+  .die-flight-visual[data-opening-flight],
+  .die-flight-visual[data-opening-flight] .die-flight-arc { animation: none; transform: none; }
 }
 @keyframes contribution-pop-reduced { 0%, 12% { opacity: 0; } 20%, 72% { opacity: 1; } 100% { opacity: 0; } }
 .face-detail-list { max-height: min(42vh, 360px); overflow: auto; }
@@ -1394,8 +1435,8 @@ body, #root { overflow: hidden; }
   .dice-dock .dice-row { gap: 3px; }
   .die-slot { grid-template-rows: auto auto minmax(22px, auto); }
   .die-slot .die { width: 100%; min-height: 50px; max-height: 62px; padding: 2px; }
-  .die-slot .die > .die-number { font-size: clamp(1.55rem, 8vw, 2rem); }
-  .die-slot .die > .pip-face { width: min(62%, 38px); }
+  .die-slot .die .die-flight-arc > .die-number { font-size: clamp(1.55rem, 8vw, 2rem); }
+  .die-slot .die .die-flight-arc > .pip-face { width: min(62%, 38px); }
   .die-slot .die-id { top: 3px; left: 4px; font-size: .46rem; }
   .rive-dice-game .dice-dock { min-height: 250px; margin-inline: 0; overflow: visible; }
   .rive-dice-game .dice-dock .die-slot { grid-template-rows: 76px 140px 28px; }
@@ -1434,7 +1475,7 @@ body, #root { overflow: hidden; }
   .run-action-row .play-action { flex: .85 1 0; }
   .dice-dock .dice-row { gap: 2px; }
   .die-slot .die { min-height: 46px; max-height: 55px; }
-  .die-slot .die > .die-number { font-size: 1.45rem; }
+  .die-slot .die .die-flight-arc > .die-number { font-size: 1.45rem; }
   .die-direct-action.mantine-Button-root { padding-inline: 1px; font-size: .48rem; }
   .dice-dock:has(.dice-row[data-dice-count="7"]) { margin-inline: -6px; padding-inline: 0 !important; overflow-x: clip; }
   .dice-dock .dice-row[data-dice-count="7"] { width: calc(100% - 1px); gap: 1px; }

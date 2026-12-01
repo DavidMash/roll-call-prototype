@@ -252,7 +252,8 @@ export default function App() {
     setRunMode(null);
   }
   if (runMode === 'scenario' && scenarioView === 'browser') return <RiveDiceProvider
-    riveFile={riveEnabled ? riveFile.riveFile : null} status={riveUnavailable ? 'failed' : riveFile.status}>
+    riveFile={riveEnabled ? riveFile.riveFile : null} status={riveUnavailable ? 'failed' : riveFile.status}
+    showNumbers={diceDisplay === 'numerals'}>
     <Container size={1180} px={{ base: 8, sm: 'sm' }} py="md" className="scenario-page-container">
     <ScenarioBrowser progress={scenarioProgress} animatedDice={animatedDiceRequested}
       onOpen={scenario => { setSelectedScenario(scenario); setScenarioView('details'); }}
@@ -262,7 +263,8 @@ export default function App() {
       onBack={() => setRunMode(null)} />
   </Container></RiveDiceProvider>;
   if (runMode === 'scenario' && scenarioView === 'details') return <RiveDiceProvider
-    riveFile={riveEnabled ? riveFile.riveFile : null} status={riveUnavailable ? 'failed' : riveFile.status}>
+    riveFile={riveEnabled ? riveFile.riveFile : null} status={riveUnavailable ? 'failed' : riveFile.status}
+    showNumbers={diceDisplay === 'numerals'}>
     <Container size={1050} px={{ base: 8, sm: 'sm' }} py="md" className="scenario-page-container">
     <ScenarioDetails scenario={selectedScenario} completed={scenarioProgress.completions[selectedScenario.id]?.completed === true}
       animatedDice={animatedDiceRequested}
@@ -300,7 +302,8 @@ export default function App() {
   </Container>;
   return <RiveDiceProvider riveFile={riveEnabled ? riveFile.riveFile : null}
     status={riveUnavailable ? 'failed' : riveFile.status} activePoses={activeRivePoses}
-    expandedTray={board.phase === 'round' || board.phase === 'flameSelection'}>
+    expandedTray={board.phase === 'round' || board.phase === 'flameSelection'}
+    showNumbers={diceDisplay === 'numerals'}>
     <CurrencyTransferProvider controller={currencyTransfers}><RunActionRowContext.Provider value={actionRowTarget}><Container size={1180} px={{ base: 6, sm: 'sm' }} py={8}
     className={`app-container screen-theme ${board.phase === 'round' ? 'active-gameplay' : ''}${riveEnabled ? ' rive-dice-game' : ''}`}
     data-screen-theme={theme.id} data-playback-speed={speed}
@@ -365,6 +368,9 @@ export default function App() {
     </main>
     {(board.phase === 'round' || board.phase === 'flameSelection') && <DiceDock board={diceBoard} event={event} busy={busy} actionsEnabled={dockActionsEnabled} cinematic={showingChapterSplash}
       animated={riveEnabled}
+      openingThrow={game.openingThrow} beginOpeningThrow={game.beginOpeningThrow}
+      completeOpeningThrow={game.completeOpeningThrow} cancelOpeningThrow={game.cancelOpeningThrow}
+      openingThrowPending={game.openingThrowPending}
       display={diceDisplay} selection={selection} setSelection={setSelection}
       selectedFlameOffer={selectedFlameOffer}
       submit={submit} openFaceDetails={setFaceDetails} openFlameDetails={openFlameDetails} />}

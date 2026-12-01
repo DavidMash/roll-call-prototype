@@ -298,6 +298,9 @@ test('edits one-to-seven dice and preserves a forged multi-effect loadout', asyn
   await expect(page.locator('[data-rive-view-model="DieVM"]')).toHaveCount(5);
   const propertyTypes = JSON.parse(await page.getByTestId('rive-die-0').getAttribute('data-rive-property-types') ?? '{}');
   expect(propertyTypes.chameleonTargetPips).toBe('number');
+  expect(propertyTypes.showNumbers).toBe('boolean');
+  expect(JSON.parse(await page.getByTestId('rive-die-0').getAttribute('data-rive-applied-values') ?? '{}').showNumbers)
+    .toBe(false);
   for (const name of ['dieColor', 'pipColor', 'gradientColor2', 'gradientColor3', 'gradientColor4'])
     expect(propertyTypes[name]).toBe('color');
   for (const name of ['gradientColorCount', 'gradientMode', 'foilStrength'])
@@ -314,8 +317,8 @@ test('edits one-to-seven dice and preserves a forged multi-effect loadout', asyn
     return { url, size: bytes.byteLength, digest };
   });
   expect(asset).toMatchObject({
-    size: 180680,
-    digest: '870995979EA3082727FC23C9398B181E1304EFFB3E351FA1A52D8D1C3117272C',
+    size: 187451,
+    digest: '766F5E61E659C40BCF9EC8E660A8A53046A5DD99AF976F413D3BDB2B8F1A40EA',
   });
   await expect(page.getByTestId('tester-roster-die-2').locator('.dice-tester-effect-row')).toHaveCount(3);
 

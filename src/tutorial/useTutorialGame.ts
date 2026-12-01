@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from '@mantine/hooks';
 import type { Action, Resolution, RunLedgerChunk } from '../game/types';
 import type { PlaybackSpeed } from '../useGame';
@@ -12,6 +12,8 @@ import { chunkForResolution, compactRuntimeLedger } from '../game/ledger';
 import { appendCriticalDiagnostic } from '../game/debugTrace';
 import { stringifyExactJson } from '../game/scoreMath';
 import { nextRiveInstantEventIndex, projectRiveDicePlayback, rivePlaybackDelay } from '../game/riveDicePresentation';
+import { settledOpeningRollBoard } from '../game/openingThrow';
+import { useOpeningThrowPlayback } from '../useOpeningThrowPlayback';
 
 export function useTutorialGame(speed: PlaybackSpeed, active = true, suppliedRepository?: RunRepository,
   rivePresentation = false) {
@@ -33,6 +35,18 @@ export function useTutorialGame(speed: PlaybackSpeed, active = true, suppliedRep
   const initialSaveStarted = useRef(false);
   const playbackBusy = index < result.events.length;
   const busy = persistenceStatus.kind === 'loading' || saving || playbackBusy;
+  const resultRef = useRef(result);
+  resultRef.current = result;
+  const advanceOpeningThrow = useCallback((eventId: number) => {
+    setIndex(current => {
+      const events = resultRef.current.events;
+      return events[current]?.id === eventId ? nextPresentedEventIndex(events, current) : current;
+    });
+  }, []);
+  const currentEvent = playbackBusy ? result.events[index] : null;
+  const openingPlayback = useOpeningThrowPlayback({ active, enabled: rivePresentation, reducedMotion,
+    event: currentEvent, events: result.events, eventIndex: index,
+    runId: result.session.ledger.runId, state: result.state, advance: advanceOpeningThrow });
 
   useEffect(() => {
     let cancelled = false;
@@ -100,6 +114,7 @@ export function useTutorialGame(speed: PlaybackSpeed, active = true, suppliedRep
       const timeout = window.setTimeout(() => setIndex(current => nextPresentedEventIndex(result.events, current)), SCORECARD_REFRESH_HOLD_MS[speed]);
       return () => window.clearTimeout(timeout);
     }
+    if (openingPlayback.openingThrow) return;
     if (isPlaybackBarrier(currentEvent)) return;
     if (speed === 'instant' && rivePresentation) {
       const frame = window.requestAnimationFrame(() =>
@@ -121,7 +136,8 @@ export function useTutorialGame(speed: PlaybackSpeed, active = true, suppliedRep
     const delay = !reducedMotion && currentEvent?.type === 'ROUND_BUST' ? Math.max(baseDelay, 1200) : baseDelay;
     const timeout = window.setTimeout(() => setIndex(current => nextPresentedEventIndex(result.events, current)), delay);
     return () => window.clearTimeout(timeout);
-  }, [active, index, playbackBusy, reducedMotion, result, speed, summaryJump, rivePresentation]);
+  }, [active, index, playbackBusy, reducedMotion, result, speed, summaryJump, rivePresentation,
+    openingPlayback.openingThrow?.key]);
 
   function publish(nextSession: TutorialSession, nextResult: Resolution) {
     setSession(nextSession);
@@ -202,7 +218,11 @@ export function useTutorialGame(speed: PlaybackSpeed, active = true, suppliedRep
   return {
     session,
     state: session.game,
-    board: playbackBusy ? playbackBoard(result.events, index, session.game) : session.game,
+    board: playbackBusy
+      ? openingPlayback.openingThrow
+        ? playbackBoard(result.events, index, session.game)
+        : settledOpeningRollBoard(result.events, index, session.game)
+      : session.game,
     event: playbackBusy ? result.events[index] : null,
     busy, error, hasStoredRun, persistenceStatus, retryPersistence, repository, runSession: result.session,
     progress: { current: Math.min(index + 1, result.events.length), total: result.events.length },
@@ -235,6 +255,7 @@ export function useTutorialGame(speed: PlaybackSpeed, active = true, suppliedRep
       }
     },
     continuePlayback: () => setIndex(current => nextPresentedEventIndex(result.events, current)),
+    ...openingPlayback,
     clearError: () => setError(null),
   };
 }

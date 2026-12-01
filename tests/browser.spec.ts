@@ -399,7 +399,7 @@ test('compact HUD, Run Info and Help keep secondary information off the gameplay
   const menu = await openGameMenu(page);
   await expect(menu.getByLabel('Playback speed')).toBeVisible();
   await expect(menu.getByLabel('Dice renderer')).toBeVisible();
-  await expect(menu.getByLabel('Dice display')).toHaveCount(0);
+  await expect(menu.getByLabel('Dice display')).toBeVisible();
   await expect(menu.getByRole('button', { name: 'Run Info' })).toBeVisible();
   await expect(menu.getByRole('button', { name: 'How to Play' })).toBeVisible();
   await page.keyboard.press('Escape');

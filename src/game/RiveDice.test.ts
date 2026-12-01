@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ViewModelInstance } from '@rive-app/react-canvas';
-import { initializeAndBindRiveDieInstance, riveDieBindings } from '../RiveDice';
+import { initializeAndBindRiveDieInstance, RIVE_DIE_EXPECTED_CONTRACT, riveCuesForEvent, riveDieBindings } from '../RiveDice';
 import { createCursedDie } from './bosses';
 import { createCollectibleDie } from './dice';
 
@@ -15,6 +15,22 @@ const presentation = {
 } as const;
 
 describe('Rive die bindings', () => {
+  it('requires the authored opening-roll toggle', () => {
+    expect(RIVE_DIE_EXPECTED_CONTRACT.initialRoll).toBe('boolean');
+    expect(RIVE_DIE_EXPECTED_CONTRACT.showNumbers).toBe('boolean');
+    expect(RIVE_DIE_EXPECTED_CONTRACT.triggerInitialRoll).toBeUndefined();
+  });
+
+  it('retains an existing roll-controller cue on the opening launch beat', () => {
+    const event = {
+      type: 'DICE_REROLL_STARTED', rollReason: 'initial_round', dieIds: [4],
+      rollResults: [{ dieId: 4, resultFace: 3, controller: 'clockworkDie', weighted: false, attracted: false }],
+    } as never;
+    expect(riveCuesForEvent(4, event, { key: 'opening', targetFace: 3, phase: 'launch' }))
+      .toEqual(['triggerClockwork']);
+    expect(riveCuesForEvent(4, event, { key: 'opening', targetFace: 3, phase: 'flying' })).toEqual([]);
+  });
+
   it('populates a fresh instance before attaching and binding it', () => {
     const values = new Map<string, number | boolean>();
     const order: string[] = [];
@@ -49,10 +65,18 @@ describe('Rive die bindings', () => {
   });
 
   it('keeps collectible dice on the normal finish/effect path', () => {
-    expect(riveDieBindings({ die: createCollectibleDie(1), ...presentation })).toMatchObject({
-      initialFace: 1, targetFace: 1, cursedActive: false,
+    const bindings = riveDieBindings({ die: createCollectibleDie(1), ...presentation });
+    expect(bindings).toMatchObject({
+      initialFace: 1, targetFace: 1, initialRoll: true, showNumbers: false, cursedActive: false,
       gradientColorCount: 1, gradientMode: 0, foilStrength: 0,
     });
+    expect(Object.keys(bindings).indexOf('targetFace'))
+      .toBeLessThan(Object.keys(bindings).indexOf('initialRoll'));
+  });
+
+  it('projects the requested Rive face style without changing the die face', () => {
+    expect(riveDieBindings({ die: createCollectibleDie(1), ...presentation, showNumbers: true }))
+      .toMatchObject({ initialFace: 1, targetFace: 1, showNumbers: true });
   });
 
   it('binds the cursed seventh face without collectible effects', () => {

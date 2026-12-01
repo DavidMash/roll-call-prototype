@@ -8,10 +8,17 @@ import {
 import type { Action, GameEvent, Resolution } from './game/types';
 import type { PlaybackSpeed } from './useGame';
 import { rivePlaybackDelay } from './game/riveDicePresentation';
+import { isRoundOpeningRoll } from './game/openingThrow';
 
 export function diceTesterPlaybackDelay(event: GameEvent | null | undefined,
   speed: PlaybackSpeed, reducedMotion: boolean): number {
   return rivePlaybackDelay(event, speed, reducedMotion);
+}
+
+/** The tester starts on the first post-opening beat so its Rive instances initialize on resolved faces. */
+export function firstDiceTesterPlaybackIndex(events: GameEvent[]): number {
+  const openingIndex = events.findIndex(isRoundOpeningRoll);
+  return openingIndex === -1 ? firstPresentedEventIndex(events) : nextPresentedEventIndex(events, openingIndex);
 }
 
 export function useDiceTesterGame(speed: PlaybackSpeed, active: boolean) {
@@ -41,7 +48,7 @@ export function useDiceTesterGame(speed: PlaybackSpeed, active: boolean) {
 
   function publish(next: Resolution) {
     setResult(next);
-    setIndex(firstPresentedEventIndex(next.events));
+    setIndex(firstDiceTesterPlaybackIndex(next.events));
   }
 
   return {

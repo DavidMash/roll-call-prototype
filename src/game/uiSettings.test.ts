@@ -15,9 +15,9 @@ describe('dice presentation preferences', () => {
     } });
   });
 
-  it('defaults the renderer to Animated without changing the Classic face default', () => {
+  it('defaults the renderer to Animated with pip faces', () => {
     expect(loadDiceRenderer()).toBe('animated');
-    expect(loadDiceDisplay()).toBe('numerals');
+    expect(loadDiceDisplay()).toBe('pips');
   });
 
   it('persists the renderer and Classic face style independently', () => {

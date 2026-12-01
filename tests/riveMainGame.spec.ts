@@ -122,6 +122,23 @@ test('main round defaults to direct animated dice and preserves the Classic fall
 
   const forged = page.getByTestId('rive-die-2');
   await expect(forged).toHaveAttribute('data-rive-initialized', 'true');
+  const propertyTypes = JSON.parse(await forged.getAttribute('data-rive-property-types') ?? '{}');
+  expect(propertyTypes.showNumbers).toBe('boolean');
+  expect(JSON.parse(await forged.getAttribute('data-rive-applied-values') ?? '{}').showNumbers).toBe(false);
+  const pipsFrame = await forged.locator('canvas').evaluate(canvas => (canvas as HTMLCanvasElement).toDataURL());
+  let menu = await openGameMenu(page);
+  await menu.getByText('NUMERALS', { exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => JSON.parse(await forged.getAttribute('data-rive-applied-values') ?? '{}').showNumbers)
+    .toBe(true);
+  await page.waitForTimeout(100);
+  const numeralFrame = await forged.locator('canvas').evaluate(canvas => (canvas as HTMLCanvasElement).toDataURL());
+  expect(numeralFrame).not.toBe(pipsFrame);
+  menu = await openGameMenu(page);
+  await menu.getByText('PIPS', { exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => JSON.parse(await forged.getAttribute('data-rive-applied-values') ?? '{}').showNumbers)
+    .toBe(false);
   const chrome = await page.locator('.die-selection-target').nth(2).evaluate(element => {
     const style = getComputedStyle(element);
     return { background: style.backgroundColor, border: style.borderColor, shadow: style.boxShadow };
@@ -142,11 +159,16 @@ test('main round defaults to direct animated dice and preserves the Classic fall
 
   await page.getByTestId('flame-die-2').getByRole('button', { name: /View details/ }).click();
   const animatedDetails = page.getByTestId('die-details-modal');
-  await expect(animatedDetails.getByTestId('rive-die-face-detail-2')).toHaveAttribute('data-rive-initialized', 'true');
+  const detailRive = animatedDetails.getByTestId('rive-die-face-detail-2');
+  await expect(detailRive).toHaveAttribute('data-rive-initialized', 'true');
+  expect(JSON.parse(await detailRive.getAttribute('data-rive-applied-values') ?? '{}').showNumbers).toBe(false);
   await animatedDetails.getByRole('button', { name: 'Close', exact: true }).click();
 
   const beforeToggle = await readRunState(page);
-  let menu = await openGameMenu(page);
+  menu = await openGameMenu(page);
+  await menu.getByText('NUMERALS', { exact: true }).click();
+  await expect.poll(async () => JSON.parse(await forged.getAttribute('data-rive-applied-values') ?? '{}').showNumbers)
+    .toBe(true);
   await menu.getByText('CLASSIC', { exact: true }).click();
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-testid^="rive-die-"]')).toHaveCount(0);
@@ -218,7 +240,7 @@ test('the authored cursed state renders face seven in an eight-die mobile dock',
   const cursed = page.getByTestId('rive-die--1');
   await expect(cursed).toHaveAttribute('data-rive-contract', 'ready');
   const values = JSON.parse(await cursed.getAttribute('data-rive-values') ?? '{}');
-  expect(values).toMatchObject({ initialFace: 7, targetFace: 7, cursedActive: true });
+  expect(values).toMatchObject({ initialFace: 7, targetFace: 7, showNumbers: false, cursedActive: true });
   await expect.poll(() => visiblePipCount(cursed)).toBe(7);
   await page.getByRole('button', { name: /^Cursed Die, face 7,/ }).click();
   await expect.poll(async () => JSON.parse(await cursed.getAttribute('data-rive-values') ?? '{}').selected).toBe(true);
@@ -236,7 +258,7 @@ test('a failed Rive load reports the fallback and leaves the Classic dock usable
   await installRunState(page, newRun('main-rive-fallback').state, 'instant');
   await enterRun(page);
   await expect(page.locator('[data-testid^="rive-die-"]')).toHaveCount(0);
-  await expect(page.locator('.dice-dock .die-number')).toHaveCount(5);
+  await expect(page.locator('.dice-dock .pip-face')).toHaveCount(5);
   const menu = await openGameMenu(page);
   await expect(menu.getByText('Animated dice unavailable; using Classic dice.')).toBeVisible();
   await page.keyboard.press('Escape');

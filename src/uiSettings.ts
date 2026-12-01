@@ -7,9 +7,9 @@ export const DICE_RENDERER_STORAGE_KEY = 'roll-call:dice-renderer';
 export function loadDiceDisplay(): DiceDisplay {
   try {
     const value = window.localStorage.getItem(DICE_DISPLAY_STORAGE_KEY);
-    return value === 'pips' || value === 'numerals' ? value : 'numerals';
+    return value === 'pips' || value === 'numerals' ? value : 'pips';
   } catch {
-    return 'numerals';
+    return 'pips';
   }
 }
 

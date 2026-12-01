@@ -9,6 +9,7 @@ import { DieEffectsLabel, diePresentationStyle } from './DieTypeLabel';
 import { SPECIAL_DICE } from '../game/specialDice';
 import { dieVisualPresentation } from '../game/specialDiePresentation';
 import { RiveDieVisual, useRiveDiceContext, type RiveDieSurface } from '../RiveDice';
+import type { DieOpeningThrowPresentation } from '../game/openingThrow';
 
 interface Props {
   die: PhysicalDie;
@@ -40,17 +41,22 @@ interface Props {
   event?: GameEvent | null;
   riveSurface?: RiveDieSurface;
   presentationId?: string;
+  openingThrow?: DieOpeningThrowPresentation;
+  hiddenUntilOpening?: boolean;
+  onOpeningThrowReady?: (key: string, dieId: number) => void;
+  onOpeningThrowEnded?: (key: string, dieId: number) => void;
 }
 
 export function Die({ die, animated = false, rosterSlot, display, selected, highlighted, rolling, resolving = false, ability, flameAbility, disabled,
   detailsDisabled = false, eligible, wardenLocked = false, wardenSelectable = false, ineligibleReason,
   lockedReason, allowIneligibleClick = false, onClick, onDetails, onDropOffer, fetchTarget, hotPotato = false, pipsPop,
-  directActions, roundRuntime, event = null, riveSurface, presentationId }: Props) {
+  directActions, roundRuntime, event = null, riveSurface, presentationId, openingThrow, hiddenUntilOpening = false,
+  onOpeningThrowReady, onOpeningThrowEnded }: Props) {
   const riveDice = useRiveDiceContext();
   const face = activeFace(die);
   const pips = scoringPips(face);
   const mutation = face.bossMutation;
-  const interactionDisabled = disabled || (wardenLocked && !wardenSelectable) || !!lockedReason
+  const interactionDisabled = hiddenUntilOpening || disabled || (wardenLocked && !wardenSelectable) || !!lockedReason
     || (!!ineligibleReason && !allowIneligibleClick);
   const playerLabel = `D${(rosterSlot ?? 0) + 1}`;
   const dieLabel = die.owner === 'boss' ? 'Cursed Die' : `Die ${(rosterSlot ?? 0) + 1}`;
@@ -71,6 +77,7 @@ export function Die({ die, animated = false, rosterSlot, display, selected, high
   const animatedReady = animated && !!riveDice?.riveFile;
 
   return <div className={`die-wrap die-slot${detailsDisabled ? ' details-disabled' : ''}${effectSuppressed ? ' effect-suppressed' : ''}${animatedReady && riveSurface === 'contained' ? ' rive-contained-die' : ''}`} data-die-id={die.id}
+    data-opening-hidden={hiddenUntilOpening || undefined} aria-hidden={hiddenUntilOpening || undefined}
     data-tutorial={die.owner === 'player' ? `die-${(rosterSlot ?? 0) + 1}` : undefined}
     data-testid={die.owner === 'player' ? `flame-die-${die.id}` : 'cursed-die-slot'}>
     <div className="die-direct-action-slot">{directActions}</div>
@@ -91,6 +98,13 @@ export function Die({ die, animated = false, rosterSlot, display, selected, high
         const raw = event.dataTransfer.getData('application/x-roll-call-offer');
         if (raw !== '' && Number.isInteger(Number(raw))) onDropOffer(Number(raw));
       }}>
+      <div className="die-flight-visual" data-opening-flight={openingThrow?.phase}
+        data-opening-throw-key={openingThrow?.key}
+        onAnimationEnd={animation => {
+          if (animation.animationName === 'opening-die-flight' && openingThrow)
+            onOpeningThrowEnded?.(openingThrow.key, die.id);
+        }}>
+      <div className="die-flight-arc">
       <Text size="xs" c="dimmed" className="die-id">{die.owner === 'boss' ? 'CURSED' : playerLabel}</Text>
       {wardenLocked && <div className="die-lock-overlay" aria-hidden="true"><span>🔒</span><span>{wardenSelectable ? 'SELECT' : 'LOCKED'}</span></div>}
       {mutation?.kind === 'snakeEyes' && <span className="boss-face-badge" aria-hidden="true" title="Snake Eyes">S</span>}
@@ -101,12 +115,18 @@ export function Die({ die, animated = false, rosterSlot, display, selected, high
         ? <RiveDieVisual die={die} runtime={roundRuntime} event={event} selected={selected}
           locked={wardenLocked || !!lockedReason} fetchActive={isFetchTarget} hotPotatoActive={hotPotato}
           poses={riveDice!.activePoses[die.id] ?? []} surface={riveSurface} presentationId={presentationId}
+          openingThrow={openingThrow}
+          initialRoll={!hiddenUntilOpening && openingThrow?.phase !== 'queued'}
+          showNumbers={display === 'numerals'}
+          onOpeningThrowReady={onOpeningThrowReady}
           label={`${dieLabel} showing ${face.rank}`} />
         : display === 'pips'
           ? <PipFace value={face.rank} label={`${dieLabel} showing ${face.rank}`} />
           : <Text component="span" className="die-number" role="img" aria-label={`${dieLabel} showing ${face.rank}`}>{face.rank}</Text>}
+      </div>
+      </div>
     </Paper>
-    {hasDetails ? <button type="button" className={`die-face-details${specialName ? ' special' : ' normal'}`} disabled={detailsDisabled}
+    {hasDetails ? <button type="button" className={`die-face-details${specialName ? ' special' : ' normal'}`} disabled={detailsDisabled || hiddenUntilOpening}
       aria-label={`View details for ${die.owner === 'boss' ? 'Cursed Die' : specialName ?? playerLabel}`} onClick={onDetails}>
       {die.owner === 'boss' ? 'CURSED' : collectible && collectible.effects.length
         ? <DieEffectsLabel effects={collectible.effects} compact /> : <span className="normal-die-details-mark" aria-hidden="true">!</span>}

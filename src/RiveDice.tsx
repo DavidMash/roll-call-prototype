@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Alignment, Fit, Layout, useRive, useRiveFile, useViewModel, useViewModelInstance,
   type RiveFile, type ViewModelInstance,
@@ -11,6 +11,7 @@ import type {
   CollectibleDie, Die, DieRoundRuntime, GameEvent, SpecialDieType,
 } from './game/types';
 import type { RiveActivePose } from './game/riveDicePresentation';
+import { isRoundOpeningRoll, type DieOpeningThrowPresentation } from './game/openingThrow';
 
 export const RIVE_DIE_ARTBOARD = 'Die';
 export const RIVE_DIE_STATE_MACHINE = 'State Machine 1';
@@ -33,7 +34,7 @@ const RIVE_COLOR_PROPERTIES = [
 ] as const;
 
 const RIVE_BOOLEAN_PROPERTIES = [
-  'selected', 'cursedActive', 'infectedActive', 'snakeEyesActive', 'lockedActive', 'fetchActive',
+  'initialRoll', 'showNumbers', 'selected', 'cursedActive', 'infectedActive', 'snakeEyesActive', 'lockedActive', 'fetchActive',
   'hotPotatoActive', 'mirrorActive', 'missingLinkActive', 'conjoinedActive', 'magneticActive',
 ] as const;
 
@@ -78,6 +79,7 @@ interface RiveDiceContextValue {
   status: 'idle' | 'loading' | 'failed' | 'success';
   activePoses: Record<number, RiveActivePose[]>;
   expandedTray: boolean;
+  showNumbers: boolean;
 }
 
 const RiveDiceContext = createContext<RiveDiceContextValue | null>(null);
@@ -86,15 +88,16 @@ export function useSharedRiveDiceFile() {
   return useRiveFile({ src: diceRiveUrl });
 }
 
-export function RiveDiceProvider({ riveFile, status, activePoses = {}, expandedTray = false, children }: {
+export function RiveDiceProvider({ riveFile, status, activePoses = {}, expandedTray = false, showNumbers = false, children }: {
   riveFile: RiveFile | null;
   status: RiveDiceContextValue['status'];
   activePoses?: Record<number, RiveActivePose[]>;
   expandedTray?: boolean;
+  showNumbers?: boolean;
   children: ReactNode;
 }) {
-  const value = useMemo(() => ({ riveFile, status, activePoses, expandedTray }),
-    [riveFile, status, activePoses, expandedTray]);
+  const value = useMemo(() => ({ riveFile, status, activePoses, expandedTray, showNumbers }),
+    [riveFile, status, activePoses, expandedTray, showNumbers]);
   return <RiveDiceContext.Provider value={value}>{children}</RiveDiceContext.Provider>;
 }
 
@@ -159,7 +162,8 @@ function effectLevel(die: CollectibleDie, type: SpecialDieType): number {
   return effectOf(die, type)?.level ?? 0;
 }
 
-export function riveDieBindings({ die, runtime, selected, locked, fetchActive, hotPotatoActive, poses, preview }: {
+export function riveDieBindings({ die, runtime, selected, locked, fetchActive, hotPotatoActive, poses, preview,
+  showNumbers = false }: {
   die: Die;
   runtime?: DieRoundRuntime;
   selected: boolean;
@@ -168,6 +172,7 @@ export function riveDieBindings({ die, runtime, selected, locked, fetchActive, h
   hotPotatoActive: boolean;
   poses: readonly RiveActivePose[];
   preview: boolean;
+  showNumbers?: boolean;
 }): Record<string, RiveBindingValue> {
   const pose = new Set(poses);
   const collectible = die.owner === 'player' ? die : null;
@@ -179,6 +184,8 @@ export function riveDieBindings({ die, runtime, selected, locked, fetchActive, h
   return {
     initialFace: activeFace(die).rank,
     targetFace: activeFace(die).rank,
+    initialRoll: true,
+    showNumbers,
     size: 100,
     dieColor: finish.dieColor,
     pipColor: finish.pipColor,
@@ -230,9 +237,13 @@ export function riveDieBindings({ die, runtime, selected, locked, fetchActive, h
   };
 }
 
-function cuesForEvent(dieId: number, event: GameEvent | null | undefined): string[] {
+export function riveCuesForEvent(dieId: number, event: GameEvent | null | undefined,
+  openingThrow?: DieOpeningThrowPresentation): string[] {
   if (!event) return [];
   const cues = new Set<string>();
+  if (isRoundOpeningRoll(event)) {
+    if (openingThrow?.phase !== 'launch') return [];
+  }
   if (event.type === 'DICE_REROLL_STARTED') {
     const own = event.rollResults?.find(result => result.dieId === dieId);
     const anchored = event.rollResults?.some(result => result.attracted && result.controllerDieId === dieId);
@@ -328,6 +339,10 @@ interface RiveDieVisualProps {
   preview?: boolean;
   surface?: RiveDieSurface;
   presentationId?: string;
+  openingThrow?: DieOpeningThrowPresentation;
+  initialRoll?: boolean;
+  showNumbers?: boolean;
+  onOpeningThrowReady?: (key: string, dieId: number) => void;
   label: string;
 }
 
@@ -337,12 +352,14 @@ export function RiveDieVisual(props: RiveDieVisualProps) {
     data-testid={`rive-die-${props.presentationId ?? props.die.id}`} data-rive-file-status={shared?.status ?? 'idle'} data-rive-instance="loading" />;
   const expandedTray = props.surface === 'tray'
     || (props.surface === undefined && shared.expandedTray && !props.preview);
-  return <LoadedRiveDieVisual {...props} riveFile={shared.riveFile} status={shared.status}
+  return <LoadedRiveDieVisual {...props} showNumbers={props.showNumbers ?? shared.showNumbers}
+    riveFile={shared.riveFile} status={shared.status}
     expandedTray={expandedTray} />;
 }
 
 function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, locked = false, fetchActive = false,
-  hotPotatoActive = false, poses = [], preview = false, surface, presentationId, label, riveFile, status, expandedTray }: RiveDieVisualProps & {
+  hotPotatoActive = false, poses = [], preview = false, surface, presentationId, openingThrow, initialRoll = true,
+  showNumbers = false, onOpeningThrowReady, label, riveFile, status, expandedTray }: RiveDieVisualProps & {
   riveFile: RiveFile;
   status: RiveDiceContextValue['status'];
   expandedTray: boolean;
@@ -375,18 +392,23 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
   // detached instance below, then attach and bind it explicitly.
   const instance = useViewModelInstance(viewModel, { useNew: true });
   const bindings = useMemo(() => {
-    const values = riveDieBindings({ die, runtime, selected, locked, fetchActive, hotPotatoActive, poses, preview });
+    const values = riveDieBindings({ die, runtime, selected, locked, fetchActive, hotPotatoActive, poses, preview,
+      showNumbers });
+    values.initialRoll = initialRoll;
     const rollResult = event?.type === 'DICE_REROLL_STARTED'
       ? event.rollResults?.find(result => result.dieId === die.id) : undefined;
-    if (rollResult) values.targetFace = rollResult.resultFace;
+    if (rollResult && !isRoundOpeningRoll(event)) values.targetFace = rollResult.resultFace;
+    if (openingThrow && openingThrow.phase !== 'queued') values.targetFace = openingThrow.targetFace;
     if (event?.type === 'DIE_FLIPPED' && event.dieIds?.includes(die.id) && event.resultFace !== undefined) {
       values.chameleonTargetPips = event.resultFace;
     }
     return values;
-  }, [die, runtime, event, selected, locked, fetchActive, hotPotatoActive, poses, preview]);
+  }, [die, runtime, event, selected, locked, fetchActive, hotPotatoActive, poses, preview, openingThrow, initialRoll,
+    showNumbers]);
   const bindingSignature = JSON.stringify(bindings);
-  const cues = cuesForEvent(die.id, event);
-  const beatKey = event ? `${event.id}:${event.type}` : 'idle';
+  const cues = riveCuesForEvent(die.id, event, openingThrow);
+  const beatKey = event ? `${event.id}:${event.type}${isRoundOpeningRoll(event)
+    ? `:${openingThrow?.phase ?? 'settled'}` : ''}` : 'idle';
   const applied = useRef<Record<string, RiveBindingValue>>({});
   const pending = useRef<Record<string, RiveBindingValue>>({});
   const previousBeat = useRef<string | null>(null);
@@ -400,6 +422,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
   const boundInstance = useRef<ViewModelInstance | null>(null);
   const boundRive = useRef<typeof riveState.rive>(null);
   const startedRive = useRef<typeof riveState.rive>(null);
+  const reportedOpeningReady = useRef<string | null>(null);
   const instanceProperties = Object.fromEntries((instance?.properties ?? []).map(property => [property.name, property.type]));
   const instanceContractReady = !!instance && Object.entries(RIVE_DIE_EXPECTED_CONTRACT)
     .every(([name, type]) => instanceProperties[name] === type);
@@ -508,7 +531,8 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
         applied.current[name] = value;
       }
     }
-    if (newBeat && event?.type === 'DICE_REROLL_STARTED' && event.dieIds?.includes(die.id)) {
+    if (newBeat && event?.type === 'DICE_REROLL_STARTED' && !isRoundOpeningRoll(event)
+      && event.dieIds?.includes(die.id)) {
       rollId.current++;
       if (!needsInitialBind) {
         setBinding(instance, 'rollId', rollId.current);
@@ -547,6 +571,13 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
     return () => window.cancelAnimationFrame(frame);
   }, [instance, startedInstance]);
 
+  useEffect(() => {
+    if (!openingThrow || !instance || readyInstance !== instance || !traySurfaceReady || !instanceContractReady
+      || reportedOpeningReady.current === openingThrow.key) return;
+    reportedOpeningReady.current = openingThrow.key;
+    onOpeningThrowReady?.(openingThrow.key, die.id);
+  }, [die.id, instance, instanceContractReady, onOpeningThrowReady, openingThrow, readyInstance, traySurfaceReady]);
+
   return <span className="rive-die-visual" role="img" aria-label={label}
     data-testid={`rive-die-${presentationId ?? die.id}`}
     data-rive-presentation-id={presentationId}
@@ -562,6 +593,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
     data-rive-values={bindingSignature}
     data-rive-applied-values={appliedSignature}
     data-rive-beat={beatKey}
+    data-rive-opening-phase={openingThrow?.phase}
     data-rive-cues={cues.join(',')}>
     <riveState.RiveComponent aria-hidden="true" />
   </span>;
