@@ -48,7 +48,6 @@ interface PlaybackTraceEntry {
   at: number;
   beat: string;
   cues: string;
-  tankBonusAmount?: number;
   tankDeployed?: boolean;
   rollId?: number;
   chameleonUsesRemaining?: number;
@@ -70,14 +69,12 @@ async function beginPlaybackTrace(page: Page, testId: string) {
         at: performance.now(),
         beat: element.getAttribute('data-rive-beat') ?? '',
         cues: element.getAttribute('data-rive-cues') ?? '',
-        tankBonusAmount: applied.tankBonusAmount as number | undefined,
         tankDeployed: applied.tankDeployed as boolean | undefined,
         rollId: applied.rollId as number | undefined,
         chameleonUsesRemaining: applied.chameleonUsesRemaining as number | undefined,
       };
       const previous = target.__diceTesterPlaybackTrace!.at(-1);
       if (!previous || previous.beat !== entry.beat || previous.cues !== entry.cues
-        || previous.tankBonusAmount !== entry.tankBonusAmount
         || previous.tankDeployed !== entry.tankDeployed || previous.rollId !== entry.rollId
         || previous.chameleonUsesRemaining !== entry.chameleonUsesRemaining)
         target.__diceTesterPlaybackTrace!.push(entry);
@@ -305,6 +302,7 @@ test('edits one-to-seven dice and preserves a forged multi-effect loadout', asyn
   await expect(page.locator('[data-rive-view-model="DieVM"]')).toHaveCount(5);
   const propertyTypes = JSON.parse(await page.getByTestId('rive-die-0').getAttribute('data-rive-property-types') ?? '{}');
   expect(propertyTypes.chameleonTargetPips).toBe('number');
+  expect(propertyTypes.attachmentPresenceMask).toBe('number');
   expect(propertyTypes.showNumbers).toBe('boolean');
   expect(propertyTypes.tankDeployed).toBe('boolean');
   expect(propertyTypes.triggerTankBudget).toBe('trigger');
@@ -326,9 +324,15 @@ test('edits one-to-seven dice and preserves a forged multi-effect loadout', asyn
     return { url, size: bytes.byteLength, digest };
   });
   expect(asset).toMatchObject({
-    size: 193461,
-    digest: '7541CD4EEC2BA2101E0E3637C3B48C1BA6F05F61CAFB7BB53BCDD8588553EDA4',
+    size: 198500,
+    digest: '028B349266AD5D2CE2DB11D620048B3A13BB075C25796ACBEB55E14CBC0211ED',
   });
+  expect(JSON.parse(await page.getByTestId('rive-die-0').getAttribute('data-rive-applied-values') ?? '{}')
+    .attachmentPresenceMask).toBe(0);
+  expect(JSON.parse(await page.getByTestId('rive-die-1').getAttribute('data-rive-applied-values') ?? '{}')
+    .attachmentPresenceMask).toBe(2);
+  expect(JSON.parse(await page.getByTestId('rive-die-2').getAttribute('data-rive-applied-values') ?? '{}')
+    .attachmentPresenceMask).toBe(1);
   await expect(page.getByTestId('tester-roster-die-2').locator('.dice-tester-effect-row')).toHaveCount(3);
 
   await page.getByTestId('add-tester-die').click();
@@ -718,7 +722,7 @@ test('scales tester dice independently and presents Tank deployment, budge, and 
   expect(desktop.buffer.height).toBeCloseTo(desktop.surface.height * desktop.dpr, 0);
   const forgedValues = await bindingValues(forged, true);
   expect(forgedValues).toMatchObject({ chameleonUsesRemaining: 1, magneticUsesRemaining: 2,
-    tankLevel: 1, tankDeployed: true, tankBonusAmount: 0 });
+    tankLevel: 1, tankDeployed: true });
 
   await expect(page.getByTestId('restart-test-round')).toBeEnabled();
   await beginPlaybackTrace(page, 'rive-die-2');
@@ -731,7 +735,6 @@ test('scales tester dice independently and presents Tank deployment, budge, and 
   expect(new Set(budgeTrace.filter(entry => hasCue(entry, 'triggerTankBudge')).map(entry => entry.beat)).size).toBe(1);
   expect(budgeTrace.some(entry => hasCue(entry, 'triggerTank'))).toBe(false);
   expect((await bindingValues(forged, true)).rollId).toBe(rollIdBeforeBudge);
-  await expect.poll(async () => (await bindingValues(forged, true)).tankBonusAmount).toBe(0);
   await page.screenshot({ path: testInfo.outputPath('tank-blocked-roll-budge.png'), fullPage: true });
 
   await beginPlaybackTrace(page, 'rive-die-2');
@@ -760,7 +763,6 @@ test('scales tester dice independently and presents Tank deployment, budge, and 
   const tankCues = scoreTrace.filter(entry => hasCue(entry, 'triggerTank'));
   expect(normalScore).toBeDefined();
   expect(new Set(tankCues.map(entry => entry.beat)).size).toBe(1);
-  expect(tankCues[0].tankBonusAmount).toBe(0);
   expect(tankCues[0].tankDeployed).toBe(true);
   expect(tankCues[0].at - normalScore!.at).toBeGreaterThanOrEqual(340);
 

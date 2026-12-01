@@ -21,7 +21,7 @@ export function collectibleDiePresentationSignature(die: CollectibleDie, present
 }
 
 export function CollectibleDieVisual({ die, slotLabel, variant = 'card', rolling = false, animated = false,
-  runtime, selected = false, preview = true, presentationId = `collectible-${die.id}` }: {
+  runtime, selected = false, preview = true, presentationId = `collectible-${die.id}`, riveSize }: {
   die: CollectibleDie;
   slotLabel?: string;
   variant?: CollectibleDieVisualVariant;
@@ -31,6 +31,7 @@ export function CollectibleDieVisual({ die, slotLabel, variant = 'card', rolling
   selected?: boolean;
   preview?: boolean;
   presentationId?: string;
+  riveSize?: number;
 }) {
   const shared = useRiveDiceContext();
   const finish = resolveDieFinish(die);
@@ -48,6 +49,6 @@ export function CollectibleDieVisual({ die, slotLabel, variant = 'card', rolling
     <PipFace value={face} label={`${names} die showing ${face}`} />
     {animatedReady && <RiveDieVisual key={signature} die={die} runtime={runtime} selected={selected} preview={preview}
       poses={preview ? [] : shared.activePoses[die.id] ?? []} surface="contained" presentationId={presentationId}
-      label={`${names} die showing ${face}`} />}
+      riveSize={riveSize} label={`${names} die showing ${face}`} />}
   </div>;
 }

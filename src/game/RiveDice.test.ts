@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ViewModelInstance } from '@rive-app/react-canvas';
-import { initializeAndBindRiveDieInstance, RIVE_DIE_EXPECTED_CONTRACT, riveCuesForEvent, riveDieBindings } from '../RiveDice';
+import {
+  initializeAndBindRiveDieInstance, RIVE_DIE_EXPECTED_CONTRACT, riveAttachmentPresenceMask,
+  riveCuesForEvent, riveDieBindings,
+} from '../RiveDice';
 import { createCursedDie } from './bosses';
 import { createCollectibleDie } from './dice';
 import { createDieEffect, effectOf, effectRuntime, initialDieRoundRuntime } from './specialDice';
@@ -19,6 +22,7 @@ describe('Rive die bindings', () => {
   it('requires the authored opening-roll toggle', () => {
     expect(RIVE_DIE_EXPECTED_CONTRACT.initialRoll).toBe('boolean');
     expect(RIVE_DIE_EXPECTED_CONTRACT.showNumbers).toBe('boolean');
+    expect(RIVE_DIE_EXPECTED_CONTRACT.attachmentPresenceMask).toBe('number');
     expect(RIVE_DIE_EXPECTED_CONTRACT.tankDeployed).toBe('boolean');
     expect(RIVE_DIE_EXPECTED_CONTRACT.triggerTankBudge).toBe('trigger');
     expect(RIVE_DIE_EXPECTED_CONTRACT.triggerInitialRoll).toBeUndefined();
@@ -92,6 +96,37 @@ describe('Rive die bindings', () => {
       .toBeLessThan(Object.keys(bindings).indexOf('initialRoll'));
   });
 
+  it('allows presentation surfaces to enlarge only the authored Rive die', () => {
+    const die = createCollectibleDie(1);
+    expect(riveDieBindings({ die, ...presentation }).size).toBe(100);
+    expect(riveDieBindings({ die, ...presentation, riveSize: 200 }).size).toBe(200);
+  });
+
+  it('derives attachment presence from permanent forged effects even after Uses are spent', () => {
+    const die = createCollectibleDie(9);
+    die.effects = (['magnetic', 'clockwork', 'flywheel', 'hitchhiker', 'conjoined'] as const)
+      .map(type => createDieEffect(die.id, type, 1));
+    const runtime = initialDieRoundRuntime(die);
+    for (const effect of die.effects) {
+      const effectState = effectRuntime(runtime, effect)!;
+      effectState.invocationsRemaining = 0;
+      effectState.clockworkRolls = 3;
+    }
+
+    expect(riveAttachmentPresenceMask(die)).toBe(31);
+    expect(riveDieBindings({ die, ...presentation, runtime })).toMatchObject({
+      attachmentPresenceMask: 31,
+      magneticUsesRemaining: 0,
+      clockworkUsesRemaining: 0,
+      flywheelUsesRemaining: 0,
+      hitchhikerUsesRemaining: 0,
+      conjoinedUsesRemaining: 0,
+    });
+    expect(riveDieBindings({ die, ...presentation, preview: true }).attachmentPresenceMask).toBe(31);
+    expect(riveDieBindings({ die: createCollectibleDie(10), ...presentation }).attachmentPresenceMask).toBe(0);
+    expect(riveAttachmentPresenceMask(createCursedDie())).toBe(0);
+  });
+
   it('projects the requested Rive face style without changing the die face', () => {
     expect(riveDieBindings({ die: createCollectibleDie(1), ...presentation, showNumbers: true }))
       .toMatchObject({ initialFace: 1, targetFace: 1, showNumbers: true });
@@ -102,7 +137,7 @@ describe('Rive die bindings', () => {
     die.value = 7;
     expect(riveDieBindings({ die, ...presentation })).toMatchObject({
       initialFace: 7, targetFace: 7, cursedActive: true,
-      basicLevel: 0, chameleonUsesRemaining: 0, magneticUsesRemaining: 0,
+      attachmentPresenceMask: 0, basicLevel: 0, chameleonUsesRemaining: 0, magneticUsesRemaining: 0,
     });
   });
 });

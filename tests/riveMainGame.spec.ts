@@ -127,11 +127,13 @@ test('main round defaults to direct animated dice and preserves the Classic fall
   await expect(forged).toHaveAttribute('data-rive-initialized', 'true');
   const propertyTypes = JSON.parse(await forged.getAttribute('data-rive-property-types') ?? '{}');
   expect(propertyTypes.showNumbers).toBe('boolean');
+  expect(propertyTypes.attachmentPresenceMask).toBe('number');
   expect(propertyTypes.tankDeployed).toBe('boolean');
   // The deployed export currently carries this exact authoring typo; the app
   // aliases its semantic triggerTankBudge cue to it.
   expect(propertyTypes.triggerTankBudget).toBe('trigger');
   expect(JSON.parse(await forged.getAttribute('data-rive-applied-values') ?? '{}').showNumbers).toBe(false);
+  expect(JSON.parse(await forged.getAttribute('data-rive-applied-values') ?? '{}').attachmentPresenceMask).toBe(1);
   const pipsFrame = await forged.locator('canvas').evaluate(canvas => (canvas as HTMLCanvasElement).toDataURL());
   let menu = await openGameMenu(page);
   await menu.getByText('NUMERALS', { exact: true }).click();
@@ -207,6 +209,10 @@ test('main playback targets scoring, Magnetic, Chameleon, and Tank cues on indep
   expect(anchor).toBeDefined();
   expect(subject).toBeDefined();
   expect(anchor!.beat).toBe(subject!.beat);
+  await expect.poll(async () => {
+    const applied = JSON.parse(await page.getByTestId('rive-die-2').getAttribute('data-rive-applied-values') ?? '{}');
+    return { mask: applied.attachmentPresenceMask, uses: applied.magneticUsesRemaining };
+  }).toEqual({ mask: 1, uses: 0 });
 
   await beginRiveTrace(page, ['rive-die-2']);
   await page.getByTestId('chameleon-action-2').click();
@@ -228,7 +234,7 @@ test('main playback targets scoring, Magnetic, Chameleon, and Tank cues on indep
   expect(new Set(budge.filter(entry => hasCue(entry, 'triggerTankBudge')).map(entry => entry.beat)).size).toBe(1);
   expect(budge.some(entry => hasCue(entry, 'triggerTank'))).toBe(false);
   expect(Number(budge.at(-1)?.applied.rollId ?? 0)).toBe(rollIdBeforeBudge);
-  expect(budge.at(-1)?.applied).toMatchObject({ tankDeployed: true, tankBonusAmount: 0 });
+  expect(budge.at(-1)?.applied).toMatchObject({ tankDeployed: true });
 
   await beginRiveTrace(page, ['rive-die-3']);
   await page.getByTestId('scorecard-row-chance').click();
@@ -237,7 +243,7 @@ test('main playback targets scoring, Magnetic, Chameleon, and Tank cues on indep
   const payout = await riveTrace(page);
   const tankCues = payout.filter(entry => hasCue(entry, 'triggerTank'));
   expect(new Set(tankCues.map(entry => entry.beat)).size).toBe(1);
-  expect(tankCues[0].applied).toMatchObject({ tankDeployed: true, tankBonusAmount: 0 });
+  expect(tankCues[0].applied).toMatchObject({ tankDeployed: true });
 });
 
 test('the authored cursed state renders face seven in an eight-die mobile dock', async ({ page }, testInfo) => {

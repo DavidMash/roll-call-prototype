@@ -19,11 +19,12 @@ export const RIVE_DIE_VIEW_MODEL = 'DieVM';
 
 const RIVE_NUMBER_PROPERTIES = [
   'initialFace', 'targetFace', 'rollId', 'size',
+  'attachmentPresenceMask',
   'gradientColorCount', 'gradientMode', 'foilStrength',
   'basicLevel', 'bonusLevel', 'workoutLevel', 'workoutBonusAmount', 'vintageLevel',
   'goldenUsesRemaining', 'weightedLevel', 'clockworkUsesRemaining', 'hitchhikerUsesRemaining',
   'magneticUsesRemaining', 'jackpotLevel', 'chameleonUsesRemaining', 'chameleonTargetPips', 'flywheelUsesRemaining',
-  'teamPlayerLevel', 'loneWolfLevel', 'curtainCallLevel', 'tankLevel', 'tankBonusAmount',
+  'teamPlayerLevel', 'loneWolfLevel', 'curtainCallLevel', 'tankLevel',
   'mirrorUsesRemaining', 'missingLinkUsesRemaining', 'jumpingBeanUsesRemaining', 'furnaceLevel',
   'furnaceFuel', 'sustainableUsesRemaining', 'doubleTimeUsesRemaining', 'magicUsesRemaining',
   'conjoinedUsesRemaining',
@@ -181,8 +182,24 @@ function effectLevel(die: CollectibleDie, type: SpecialDieType): number {
   return effectOf(die, type)?.level ?? 0;
 }
 
+const RIVE_ATTACHMENT_PRESENCE_FLAGS: Partial<Record<SpecialDieType, number>> = {
+  // Rive owns attachment slots, orientation, and retraction. In the authored
+  // layout Magnetic is fixed to outer-top and Conjoined to outer-bottom.
+  magnetic: 1,
+  clockwork: 2,
+  flywheel: 4,
+  hitchhiker: 8,
+  conjoined: 16,
+};
+
+/** Permanent forged identity; round Uses intentionally do not affect attachment placement. */
+export function riveAttachmentPresenceMask(die: Die): number {
+  if (die.owner !== 'player') return 0;
+  return die.effects.reduce((mask, effect) => mask | (RIVE_ATTACHMENT_PRESENCE_FLAGS[effect.type] ?? 0), 0);
+}
+
 export function riveDieBindings({ die, runtime, selected, locked, fetchActive, hotPotatoActive, poses, preview,
-  showNumbers = false }: {
+  showNumbers = false, riveSize = 100 }: {
   die: Die;
   runtime?: DieRoundRuntime;
   selected: boolean;
@@ -192,6 +209,7 @@ export function riveDieBindings({ die, runtime, selected, locked, fetchActive, h
   poses: readonly RiveActivePose[];
   preview: boolean;
   showNumbers?: boolean;
+  riveSize?: number;
 }): Record<string, RiveBindingValue> {
   const pose = new Set(poses);
   const collectible = die.owner === 'player' ? die : null;
@@ -206,7 +224,8 @@ export function riveDieBindings({ die, runtime, selected, locked, fetchActive, h
     targetFace: activeFace(die).rank,
     initialRoll: true,
     showNumbers,
-    size: 100,
+    size: riveSize,
+    attachmentPresenceMask: riveAttachmentPresenceMask(die),
     dieColor: finish.dieColor,
     pipColor: finish.pipColor,
     gradientColor2: finish.gradientColor2,
@@ -245,9 +264,6 @@ export function riveDieBindings({ die, runtime, selected, locked, fetchActive, h
     loneWolfLevel: collectible ? effectLevel(collectible, 'loneWolf') : 0,
     curtainCallLevel: collectible ? effectLevel(collectible, 'freePlay') : 0,
     tankLevel: collectible ? effectLevel(collectible, 'tank') : 0,
-    // Retained for compatibility with the current export; deployment now owns
-    // the authored charge gauge and gameplay no longer banks Tank Pips.
-    tankBonusAmount: 0,
     mirrorUsesRemaining: collectible ? remainingUses(collectible, runtime, 'mirror') : 0,
     missingLinkUsesRemaining: collectible ? remainingUses(collectible, runtime, 'missingLink') : 0,
     jumpingBeanUsesRemaining: collectible ? remainingUses(collectible, runtime, 'jumpingBean') : 0,
@@ -366,6 +382,7 @@ interface RiveDieVisualProps {
   openingThrow?: DieOpeningThrowPresentation;
   initialRoll?: boolean;
   showNumbers?: boolean;
+  riveSize?: number;
   onOpeningThrowReady?: (key: string, dieId: number) => void;
   label: string;
 }
@@ -383,7 +400,7 @@ export function RiveDieVisual(props: RiveDieVisualProps) {
 
 function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, locked = false, fetchActive = false,
   hotPotatoActive = false, poses = [], preview = false, surface, presentationId, openingThrow, initialRoll = true,
-  showNumbers = false, onOpeningThrowReady, label, riveFile, status, expandedTray }: RiveDieVisualProps & {
+  showNumbers = false, riveSize = 100, onOpeningThrowReady, label, riveFile, status, expandedTray }: RiveDieVisualProps & {
   riveFile: RiveFile;
   status: RiveDiceContextValue['status'];
   expandedTray: boolean;
@@ -417,7 +434,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
   const instance = useViewModelInstance(viewModel, { useNew: true });
   const bindings = useMemo(() => {
     const values = riveDieBindings({ die, runtime, selected, locked, fetchActive, hotPotatoActive, poses, preview,
-      showNumbers });
+      showNumbers, riveSize });
     values.initialRoll = initialRoll;
     const rollResult = event?.type === 'DICE_REROLL_STARTED'
       ? event.rollResults?.find(result => result.dieId === die.id) : undefined;
@@ -428,7 +445,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
     }
     return values;
   }, [die, runtime, event, selected, locked, fetchActive, hotPotatoActive, poses, preview, openingThrow, initialRoll,
-    showNumbers]);
+    showNumbers, riveSize]);
   const bindingSignature = JSON.stringify(bindings);
   const cues = riveCuesForEvent(die.id, event, openingThrow);
   const beatKey = event ? `${event.id}:${event.type}${isRoundOpeningRoll(event)

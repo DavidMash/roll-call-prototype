@@ -87,9 +87,11 @@ test('Shop uses clickable tabs, local Back history, global currency, and no dupl
   await expect(page.getByTestId('dice-dock')).toHaveCount(0);
   const firstOffer = page.locator('.dice-offer').first();
   await expect(firstOffer.locator('.rive-die-visual')).toHaveAttribute('data-rive-initialized', 'true');
+  expect(JSON.parse(await firstOffer.locator('.rive-die-visual').getAttribute('data-rive-values') ?? '{}').size).toBe(200);
   await firstOffer.locator('.dice-offer-info').click();
   const offerDetails = page.getByRole('dialog', { name: 'DIE DETAILS' });
   await expect(offerDetails.locator('.rive-die-visual')).toHaveAttribute('data-rive-initialized', 'true');
+  expect(JSON.parse(await offerDetails.locator('.rive-die-visual').getAttribute('data-rive-values') ?? '{}').size).toBe(100);
   await offerDetails.getByRole('button', { name: 'CLOSE' }).click();
   await goToShopStage(page, 'forge'); await expect(page.getByTestId('forge-shop')).toBeVisible();
   await expect(page.getByTestId('shop-back')).toHaveText('BACK');
@@ -125,6 +127,12 @@ test('Forge uses the compact equation and click-placement without committing inv
   await expect(page.getByTestId('forge-socket-a').locator('.rive-die-visual')).toHaveAttribute('data-rive-initialized', 'true');
   await expect(page.getByTestId('forge-socket-b').locator('.rive-die-visual')).toHaveAttribute('data-rive-initialized', 'true');
   await expect(page.getByTestId('forge-result-preview').locator('.rive-die-visual')).toHaveAttribute('data-rive-initialized', 'true');
+  for (const socket of ['forge-socket-a', 'forge-socket-b']) {
+    expect(JSON.parse(await page.getByTestId(socket).locator('.rive-die-visual')
+      .getAttribute('data-rive-values') ?? '{}').size).toBe(200);
+  }
+  expect(JSON.parse(await page.getByTestId('forge-result-preview').locator('.rive-die-visual')
+    .getAttribute('data-rive-values') ?? '{}').size).toBe(100);
   await expect(page.getByTestId('forge-preview')).toContainText('3T');
   await page.screenshot({ path: test.info().outputPath('forge-preview-mobile.png'), fullPage: true });
   await page.getByTestId('forge-result-preview').click();
