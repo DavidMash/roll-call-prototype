@@ -324,8 +324,8 @@ test('edits one-to-seven dice and preserves a forged multi-effect loadout', asyn
     return { url, size: bytes.byteLength, digest };
   });
   expect(asset).toMatchObject({
-    size: 198500,
-    digest: '028B349266AD5D2CE2DB11D620048B3A13BB075C25796ACBEB55E14CBC0211ED',
+    size: 241867,
+    digest: '4F529268F19A756902455F86D8F38FF697CEDF4F131EC702CF50BEEA3909A584',
   });
   expect(JSON.parse(await page.getByTestId('rive-die-0').getAttribute('data-rive-applied-values') ?? '{}')
     .attachmentPresenceMask).toBe(0);

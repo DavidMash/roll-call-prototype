@@ -1,0 +1,291 @@
+import { HEXER_CONFIG } from './config';
+import { availableRanks, createCollectibleDie, reconcileDieRankPool } from './dice';
+import { dieValuationBreakdown } from './forge';
+import { assertDiceInventory, rosterDice, syncActiveDiceProjection } from './inventory';
+import { probabilityCheck, randomIndex } from './rng';
+import {
+  createDieEffect, effectMaximumLevel, effectOf, initialDieRoundRuntime, isCollectibleCursed,
+  normalizeDieRoundRuntime, SPECIAL_DICE,
+} from './specialDice';
+import type {
+  CollectibleDie, GameState, HexerCurseType, HexerEncounter, HexerEventRecord, HexerState, RandomSource,
+} from './types';
+
+export const HEXER_CURSES: readonly HexerCurseType[] = [
+  'jealous', 'brittle', 'greedy', 'hollow', 'pandora', 'diminished',
+];
+
+export const initialHexerState = (): HexerState => ({
+  activated: false,
+  cooldownRemaining: 0,
+  accumulatedBaseChanceBps: 0,
+  encounterCount: 0,
+  curseBag: [],
+  lastInflictedCurse: null,
+  pendingEncounter: null,
+  lastProcessedRoundKey: null,
+  nextEncounterId: 1,
+});
+
+const isHexerCurse = (value: unknown): value is HexerCurseType =>
+  typeof value === 'string' && HEXER_CURSES.includes(value as HexerCurseType);
+
+export function normalizeHexerState(value: HexerState | undefined): HexerState {
+  const fallback = initialHexerState();
+  if (!value) return fallback;
+  const bag = Array.isArray(value.curseBag) ? value.curseBag.filter(isHexerCurse) : [];
+  return {
+    activated: value.activated === true,
+    cooldownRemaining: Math.max(0, Math.floor(value.cooldownRemaining ?? 0)),
+    accumulatedBaseChanceBps: Math.max(0, Math.min(HEXER_CONFIG.maximumChanceBps,
+      Math.floor(value.accumulatedBaseChanceBps ?? 0))),
+    encounterCount: Math.max(0, Math.floor(value.encounterCount ?? 0)),
+    curseBag: [...new Set(bag)],
+    lastInflictedCurse: isHexerCurse(value.lastInflictedCurse) ? value.lastInflictedCurse : null,
+    pendingEncounter: value.pendingEncounter ?? null,
+    lastProcessedRoundKey: typeof value.lastProcessedRoundKey === 'string' ? value.lastProcessedRoundKey : null,
+    nextEncounterId: Math.max(1, Math.floor(value.nextEncounterId ?? 1)),
+  };
+}
+
+export const hexerRoundKey = (state: Pick<GameState, 'round' | 'roundAttemptNumber' | 'historyV2TimelineId'>): string =>
+  `${state.historyV2TimelineId}:${state.round}:${state.roundAttemptNumber}`;
+
+function shuffledCurses(rng: RandomSource, avoidFirst: HexerCurseType | null): HexerCurseType[] {
+  const bag = [...HEXER_CURSES];
+  for (let index = bag.length - 1; index > 0; index--) {
+    const other = randomIndex(rng, index + 1);
+    [bag[index], bag[other]] = [bag[other], bag[index]];
+  }
+  if (avoidFirst && bag[0] === avoidFirst) {
+    const replacement = bag.findIndex(item => item !== avoidFirst);
+    [bag[0], bag[replacement]] = [bag[replacement], bag[0]];
+  }
+  return bag;
+}
+
+function record(state: GameState, event: Omit<HexerEventRecord, 'round' | 'attempt' | 'roundKey'>): void {
+  state.stats.hexerEvents.push({ round: state.round, attempt: state.roundAttemptNumber,
+    roundKey: hexerRoundKey(state), ...event });
+}
+
+/** Activates only when an actual Inferno Deal is first presented. The activating round is consumed. */
+export function activateHexer(state: GameState, rng: RandomSource): boolean {
+  if (state.hexer.activated) return false;
+  state.hexer.activated = true;
+  state.hexer.cooldownRemaining = HEXER_CONFIG.protectedRounds;
+  state.hexer.accumulatedBaseChanceBps = 0;
+  state.hexer.curseBag = shuffledCurses(rng, null);
+  state.hexer.lastProcessedRoundKey = hexerRoundKey(state);
+  record(state, { kind: 'activated', cooldownBefore: 0, cooldownAfter: HEXER_CONFIG.protectedRounds,
+    baseChanceBps: 0, bagAfter: [...state.hexer.curseBag] });
+  return true;
+}
+
+const manifestationDestination = (state: GameState): { rosterSlot: number; storageSlot: number | null;
+  displaced: CollectibleDie | null } | null => {
+  const emptyRoster = state.diceInventory.roster.indexOf(null);
+  if (emptyRoster >= 0) return { rosterSlot: emptyRoster, storageSlot: null, displaced: null };
+  const storageSlot = state.diceInventory.storage.indexOf(null);
+  if (storageSlot < 0) return null;
+  for (let slot = state.diceInventory.roster.length - 1; slot >= 0; slot--) {
+    const id = state.diceInventory.roster[slot];
+    const die = id === null ? null : state.diceInventory.instances[id];
+    if (die && !isCollectibleCursed(die)) return { rosterSlot: slot, storageSlot, displaced: die };
+  }
+  return null;
+};
+
+const afflictionCandidates = (state: GameState, curse: HexerCurseType): CollectibleDie[] =>
+  rosterDice(state).filter(die => {
+    const current = effectOf(die, curse)?.level ?? 0;
+    const maximum = effectMaximumLevel(curse);
+    return maximum === null || current < maximum;
+  });
+
+function consumeCurse(state: GameState, rng: RandomSource, curse: HexerCurseType): void {
+  const index = state.hexer.curseBag.indexOf(curse);
+  if (index < 0) throw new Error(`Hexer Curse bag does not contain ${curse}.`);
+  state.hexer.curseBag.splice(index, 1);
+  state.hexer.lastInflictedCurse = curse;
+  if (!state.hexer.curseBag.length) state.hexer.curseBag = shuffledCurses(rng, curse);
+}
+
+const MANIFESTATION_DIALOGUE: readonly (readonly [string, string])[] = [
+  ['I have been sent to stop you from going further.', "Here's a little gift..."],
+  ["You're still here?", 'Perhaps another gift will do the trick.'],
+  ["You're proving rather difficult to get rid of.", "Let's try this one..."],
+  ["Surely you've had enough by now.", 'No? Very well.'],
+  ['How are you still managing?', 'Here. Deal with this.'],
+  ['This is becoming rather embarrassing.', 'Another one, then.'],
+  ["You weren't supposed to make it this far.", 'I can keep this up, you know.'],
+  ["I'm beginning to take this personally.", 'Have another.'],
+  ['What is it going to take?', 'Try this.'],
+  ['You are an extraordinarily irritating individual.', 'Here.'],
+];
+const REPEAT_DIALOGUE: readonly (readonly [string, string])[] = [
+  ['You are testing the limits of my patience.', 'Take this.'],
+  ['This should have ended several encounters ago.', 'Another gift.'],
+  ['I refuse to be outlasted.', 'Try again.'],
+];
+const AFFLICTION_LINES = [
+  "I'll just improve one of yours...", 'Allow me to make a small adjustment.', "I'll make do.",
+  "Let's change that.", 'This one will do nicely...',
+] as const;
+
+export function hexerDialogue(encounterCount: number, kind: 'manifestation' | 'affliction'): {
+  id: string; firstLine: string; secondLine: string;
+} {
+  const index = Math.max(0, encounterCount - 1);
+  const pair = index < MANIFESTATION_DIALOGUE.length
+    ? MANIFESTATION_DIALOGUE[index]
+    : REPEAT_DIALOGUE[(index - MANIFESTATION_DIALOGUE.length) % REPEAT_DIALOGUE.length];
+  return { id: `${kind}:${encounterCount}`, firstLine: pair[0],
+    secondLine: kind === 'affliction' ? AFFLICTION_LINES[index % AFFLICTION_LINES.length] : pair[1] };
+}
+
+function commitEncounter(state: GameState, rng: RandomSource): HexerEncounter | null {
+  if (!state.hexer.curseBag.length)
+    state.hexer.curseBag = shuffledCurses(rng, state.hexer.lastInflictedCurse);
+  const manifestation = manifestationDestination(state);
+  let curse: HexerCurseType;
+  let die: CollectibleDie;
+  let displacedDieId: number | null = null;
+  let previousLevel = 0;
+  let kind: HexerEncounter['kind'];
+
+  if (manifestation) {
+    curse = state.hexer.curseBag[0];
+    die = createCollectibleDie(state.diceInventory.nextDieId++, curse, 1);
+    state.diceInventory.instances[die.id] = die;
+    if (manifestation.displaced && manifestation.storageSlot !== null) {
+      displacedDieId = manifestation.displaced.id;
+      state.diceInventory.storage[manifestation.storageSlot] = displacedDieId;
+    }
+    state.diceInventory.roster[manifestation.rosterSlot] = die.id;
+    state.dieRoundState[die.id] = initialDieRoundRuntime(die);
+    kind = 'manifestation';
+  } else {
+    const selection = state.hexer.curseBag.map(item => ({ curse: item, candidates: afflictionCandidates(state, item) }))
+      .find(item => item.candidates.length > 0);
+    if (!selection) return null;
+    curse = selection.curse;
+    die = selection.candidates[randomIndex(rng, selection.candidates.length)];
+    const existing = effectOf(die, curse);
+    previousLevel = existing?.level ?? 0;
+    if (existing) existing.level++;
+    else die.effects.push(createDieEffect(die.id, curse, 1));
+    reconcileDieRankPool(die);
+    state.dieRoundState[die.id] = normalizeDieRoundRuntime(die, state.dieRoundState[die.id]);
+    kind = 'affliction';
+  }
+
+  consumeCurse(state, rng, curse);
+  syncActiveDiceProjection(state);
+  assertDiceInventory(state.diceInventory, state.encounterDice);
+  const resultingLevel = effectOf(die, curse)!.level;
+  const encounterCount = state.hexer.encounterCount + 1;
+  const baseChanceBeforeReset = state.hexer.accumulatedBaseChanceBps;
+  const dialogue = hexerDialogue(encounterCount, kind);
+  const encounter: HexerEncounter = {
+    id: `hexer:${state.hexer.nextEncounterId++}`,
+    round: state.round,
+    attempt: state.roundAttemptNumber,
+    encounterCount,
+    kind,
+    curse,
+    dieId: die.id,
+    targetDieId: kind === 'affliction' ? die.id : null,
+    displacedDieId,
+    previousLevel,
+    resultingLevel,
+    valuation: dieValuationBreakdown(die).total,
+    firstLine: dialogue.firstLine,
+    secondLine: dialogue.secondLine,
+    dialogueId: dialogue.id,
+    presentationPending: true,
+  };
+  state.hexer.encounterCount = encounterCount;
+  state.hexer.pendingEncounter = encounter;
+  state.hexer.accumulatedBaseChanceBps = 0;
+  state.hexer.cooldownRemaining = HEXER_CONFIG.protectedRounds;
+  record(state, { kind, curse, targetDieId: die.id, displacedDieId: displacedDieId ?? undefined,
+    bagAfter: [...state.hexer.curseBag], encounterCount, baseChanceBps: baseChanceBeforeReset,
+    cooldownBefore: 0, cooldownAfter: HEXER_CONFIG.protectedRounds });
+  return encounter;
+}
+
+export interface HexerRoundResult {
+  processed: boolean;
+  encounter: HexerEncounter | null;
+  reason: 'inactive' | 'duplicate' | 'cooldown' | 'inferno_deferred' | 'chance_miss' | 'no_legal_target' | 'encounter';
+}
+
+/** Processes one successfully cleared Round after Inferno and before the next post-Round destination. */
+export function processHexerRound(state: GameState, rng: RandomSource, actualInfernoDeal: boolean): HexerRoundResult {
+  if (!state.hexer.activated) return { processed: false, encounter: null, reason: 'inactive' };
+  const roundKey = hexerRoundKey(state);
+  if (state.hexer.lastProcessedRoundKey === roundKey)
+    return { processed: false, encounter: state.hexer.pendingEncounter, reason: 'duplicate' };
+  state.hexer.lastProcessedRoundKey = roundKey;
+
+  if (state.hexer.cooldownRemaining > 0) {
+    const before = state.hexer.cooldownRemaining;
+    state.hexer.cooldownRemaining--;
+    record(state, { kind: 'cooldown_advanced', cooldownBefore: before,
+      cooldownAfter: state.hexer.cooldownRemaining, reason: actualInfernoDeal ? 'inferno_deal' : 'protected_round' });
+    return { processed: true, encounter: null, reason: 'cooldown' };
+  }
+  if (actualInfernoDeal) {
+    record(state, { kind: 'deferred', reason: 'inferno_deal', baseChanceBps: state.hexer.accumulatedBaseChanceBps });
+    return { processed: true, encounter: null, reason: 'inferno_deferred' };
+  }
+
+  const performanceBonusBps = Math.max(0, HEXER_CONFIG.performanceHandThreshold - state.roundPlayCount)
+    * HEXER_CONFIG.performanceBonusPerMissingHandBps;
+  const finalChanceBps = Math.min(HEXER_CONFIG.maximumChanceBps,
+    state.hexer.accumulatedBaseChanceBps + performanceBonusBps);
+  const success = probabilityCheck(rng, finalChanceBps / HEXER_CONFIG.maximumChanceBps);
+  record(state, { kind: 'check', baseChanceBps: state.hexer.accumulatedBaseChanceBps,
+    performanceBonusBps, finalChanceBps, success });
+  if (!success) {
+    state.hexer.accumulatedBaseChanceBps = Math.min(HEXER_CONFIG.maximumChanceBps,
+      state.hexer.accumulatedBaseChanceBps + HEXER_CONFIG.baseChanceIncrementBps);
+    return { processed: true, encounter: null, reason: 'chance_miss' };
+  }
+  const encounter = commitEncounter(state, rng);
+  if (!encounter) {
+    record(state, { kind: 'deferred', reason: 'no_legal_target', baseChanceBps: state.hexer.accumulatedBaseChanceBps,
+      bagAfter: [...state.hexer.curseBag] });
+    return { processed: true, encounter: null, reason: 'no_legal_target' };
+  }
+  return { processed: true, encounter, reason: 'encounter' };
+}
+
+export function hexerCurseName(curse: HexerCurseType): string {
+  return SPECIAL_DICE[curse].name;
+}
+
+/** Reveal-only copy: drawbacks remain accurate while secret benefits stay in ordinary details. */
+export function hexerDrawbackDescription(die: CollectibleDie): string {
+  const effects = die.effects.filter(effect => HEXER_CURSES.includes(effect.type as HexerCurseType));
+  const lines: string[] = [];
+  for (const effect of effects) {
+    if (effect.type === 'jealous') lines.push('Must be included in every played Hand.');
+    else if (effect.type === 'brittle')
+      lines.push('Breaks after being played once, rendering it unusable until the end of the Round.');
+    else if (effect.type === 'greedy')
+      lines.push(`Consumes ${effect.level} Gold whenever played, if available.`);
+    else if (effect.type === 'hollow') lines.push('Contributes no natural scoring pips.');
+  }
+  const pandora = effectOf(die, 'pandora');
+  const diminished = effectOf(die, 'diminished');
+  if (pandora || diminished) {
+    const ranks = availableRanks(die);
+    const contiguous = ranks.every((rank, index) => index === 0 || rank === ranks[index - 1] + 1);
+    const range = contiguous && ranks.length > 1 ? `ranks ${ranks[0]} through ${ranks.at(-1)}`
+      : ranks.length === 1 ? `rank ${ranks[0]}` : `ranks ${ranks.join(', ')}`;
+    lines.push(`${diminished ? 'Can only roll' : 'Can roll any of'} ${range}.`);
+  }
+  return `${lines.join('\n\n')}\n\nThis die cannot be removed from the Roster.`;
+}

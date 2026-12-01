@@ -1,5 +1,5 @@
 import type { CollectibleDie, DiceInventory, Die, DieId, EncounterDie, GameState, RosterSlots, StorageSlots } from './types';
-import { assertCollectibleDie } from './specialDice';
+import { assertCollectibleDie, isCollectibleCursed } from './specialDice';
 
 export const ROSTER_SLOT_COUNT = 5;
 export const MAX_ROSTER_SLOT_COUNT = 7;
@@ -97,6 +97,8 @@ export function assertDiceInventory(inventory: DiceInventory, encounter: readonl
     if (die.id !== id) throw new Error(`Collectible die record ${id} contains mismatched ID ${die.id}.`);
     if (!seen.has(id)) throw new Error(`Owned collectible die ${id} does not occupy a Roster or Storage slot.`);
     if (die.owner !== 'player') throw new Error(`Collectible die ${id} has invalid ownership data.`);
+    if (isCollectibleCursed(die) && inventory.storage.includes(id))
+      throw new Error(`Cursed collectible die ${id} cannot occupy Storage.`);
     assertCollectibleDie(die);
   }
   const maximumId = instanceIds.length ? Math.max(...instanceIds) : -1;

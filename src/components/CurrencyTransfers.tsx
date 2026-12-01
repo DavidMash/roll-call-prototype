@@ -21,7 +21,7 @@ interface TransferPlan {
 }
 
 export interface PendingSpendPresentation {
-  actionType: 'BUY_DIE' | 'CONFIRM_FORGE' | 'RESTORE_LIFE';
+  actionType: 'BUY_DIE' | 'CONFIRM_FORGE' | 'RESTORE_LIFE' | 'SELL_DIE';
   before: GameState;
   currency: TransferCurrency;
   targetId: string;
@@ -51,6 +51,7 @@ export const currencySpendTarget = {
   buyDie: (offerId: number) => `buy-die-${offerId}`,
   forge: 'forge-confirm',
   restoreLife: 'restore-life',
+  disposeDie: 'dispose-die-confirm',
 } as const;
 
 export function revealCurrencySpendTarget(targetId: string) {
@@ -72,12 +73,14 @@ function delayedSpendTarget(action: Action): DelayedSpendTarget | null {
       ? { actionType: action.type, currency: 'temper' as const, id: currencySpendTarget.forge }
       : action.type === 'RESTORE_LIFE'
         ? { actionType: action.type, currency: 'gold' as const, id: currencySpendTarget.restoreLife }
+        : action.type === 'SELL_DIE'
+          ? { actionType: action.type, currency: 'gold' as const, id: currencySpendTarget.disposeDie }
         : null;
   return target ? { ...target, selector: `[data-currency-spend-target="${target.id}"]` } : null;
 }
 
 const GOLD_SOURCES: GoldSource[] = ['golden', 'jackpot', 'diceSale', 'roundBase', 'unusedRerolls', 'interest', 'bossReward', 'specialOffer', 'infernoReward'];
-const GOLD_SPEND_SOURCES: GoldSpendSource[] = ['dicePurchase', 'diceOfferReroll', 'handTraining', 'flameInvestment', 'lifeRestore', 'furnace', 'greaseTheEngine', 'bribery'];
+const GOLD_SPEND_SOURCES: GoldSpendSource[] = ['dicePurchase', 'diceOfferReroll', 'handTraining', 'flameInvestment', 'lifeRestore', 'furnace', 'greaseTheEngine', 'bribery', 'diceRemoval'];
 const TEMPER_SOURCES: TemperSource[] = ['overkill', 'boardRefresh', 'miniBoss', 'boss', 'bonfire', 'engulfment', 'infernoReward'];
 const TEMPER_SPEND_SOURCES: TemperSpendSource[] = ['fusion', 'forge'];
 
@@ -90,7 +93,9 @@ const TRANSFER_TIMING = {
   largeTransferThreshold: 40,
   // Keep the completed fill visible for a full observable beat. Secondary Rive
   // canvases can make a 100ms settle window collapse into the same busy frame.
-  fillSettleMs: 240,
+  // Keep the completed fill visible across at least one slower browser/test polling
+  // interval before the committed scene replaces its target control.
+  fillSettleMs: 600,
 } as const;
 
 const navigationActions = new Set<Action['type']>([

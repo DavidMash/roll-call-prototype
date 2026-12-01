@@ -12,6 +12,10 @@ export interface PlayIntent {
   hand: HandId;
   source: HandPlaySource;
   cause: PlayCause;
+  /** True when a rank-specific Free Play has no corresponding encounter Scorecard hand. */
+  virtualRankHand: boolean;
+  /** Generated one-die effects do not inherit unrelated Jealous participation requirements. */
+  automaticSingleDie: boolean;
   /** Dice committed to the hand before Hitchhiker or any future additional scorer is considered. */
   selectedDieIds: number[];
   /** The original committed selection, retained even if later effects add scorers. */
@@ -24,7 +28,7 @@ export interface PlayIntent {
   doubleOrNothingRedemption: boolean;
 }
 
-export type QualificationEffect = 'mirror' | 'missingLink' | 'conjoined' | 'hexerWild';
+export type QualificationEffect = 'mirror' | 'missingLink' | 'conjoined';
 
 export interface QualificationEffectParticipation {
   dieId: number;
@@ -38,7 +42,7 @@ export interface QualificationEffectParticipation {
 /** Reserved for future Invocation-backed wildcards. Legacy qualification effects make no claims. */
 export interface QualificationResourceClaim {
   dieId: number;
-  effect: Exclude<QualificationEffect, 'hexerWild'>;
+  effect: QualificationEffect;
   effectInstanceId: string;
   resource: 'invocation';
   amount: number;
@@ -56,7 +60,7 @@ export interface QualificationPlan {
   ambiguousClaims: boolean;
 }
 
-export type ScoreOccurrenceCause = 'play_selection' | 'hitchhiker' | 'double_time' | 'lone_wolf' | 'conjoined';
+export type ScoreOccurrenceCause = 'play_selection' | 'hitchhiker' | 'double_time' | 'lone_wolf' | 'conjoined' | 'jealous';
 export type ScoreEffectSuppression = 'wholeDieDoubleTime';
 
 /** One genuine scoring activation by one die within a Play. */
@@ -79,7 +83,7 @@ export interface ScoreOccurrence {
 
 export type RollContext = 'gameplay' | 'settle' | 'wardenSetup' | 'shop' | 'flameSelection';
 export type RollController = 'tank' | 'clockworkDie' | 'magicDie' | 'magneticDie'
-  | 'hexerWeighted' | 'hexerClockwork' | 'rng';
+  | 'rng';
 
 export interface RollBatchIntent {
   id: string;
@@ -138,7 +142,8 @@ export function createPlayIntent(
   decisionMs: number | null,
   qualificationClaims: QualificationResourceClaim[] = [],
   lineage?: { scorePackageId: string; rootPlayId: string; parentPlayId: string | null;
-    allIn?: boolean; doubleOrNothingRedemption?: boolean },
+    allIn?: boolean; doubleOrNothingRedemption?: boolean;
+    virtualRankHand?: boolean; automaticSingleDie?: boolean },
 ): PlayIntent {
   const selectedDieIds = [...dieIds];
   return {
@@ -149,6 +154,8 @@ export function createPlayIntent(
     hand,
     source,
     cause: source === 'manual' ? 'player' : source === 'jumpingBean' ? 'jumping_bean' : 'free_play_effect',
+    virtualRankHand: lineage?.virtualRankHand === true,
+    automaticSingleDie: lineage?.automaticSingleDie === true,
     selectedDieIds,
     originalSelectedDieIds: [...selectedDieIds],
     playerSelectedDieIds: source === 'manual' ? [...selectedDieIds] : [],

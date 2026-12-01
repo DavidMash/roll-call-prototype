@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { activeFace } from './dice';
-import { createBossRuntime, createCursedDie, currentlyPlayableManualHands } from './bosses';
+import { createBossRuntime, currentlyPlayableManualHands } from './bosses';
 import { dispatch, newRun, validateAction } from './engine';
 import { Resolver } from './effects';
 import { placeFlameInstance, recalculateMaxCharge } from './flames';
@@ -71,13 +71,13 @@ describe('Flywheel per-die Manual Reroll pricing', () => {
     activeFace(rosterDice(infected)[0]).bossMutation = { kind: 'infected' };
     expect(resolveManualRerollCost(infected, [0, 1])).toMatchObject({ resourceCost: 2, flywheelDieIds: [] });
 
-    const hexer = game('cursed-flywheel');
-    equip(hexer, 0, [['flywheel', 1]]);
-    const cursed = createCursedDie();
-    hexer.encounterDice = [cursed];
-    hexer.boss = { type: 'hexer', cursedDieId: cursed.id };
-    syncActiveDiceProjection(hexer);
-    expect(resolveManualRerollCost(hexer, [0, cursed.id])).toMatchObject({ resourceCost: 1, flywheelDieIds: [0] });
+    const encounter = game('encounter-flywheel');
+    equip(encounter, 0, [['flywheel', 1]]);
+    const bossDie = { id: -1, owner: 'boss' as const, encounterId: 'test:boss', value: 1 as Rank,
+      faces: [1, 2, 3, 4, 5, 6].map(rank => ({ rank: rank as Rank })) };
+    encounter.encounterDice = [bossDie];
+    syncActiveDiceProjection(encounter);
+    expect(resolveManualRerollCost(encounter, [0, bossDie.id])).toMatchObject({ resourceCost: 1, flywheelDieIds: [0] });
   });
 
   it('spends normal resources before Care Package and records per-die coverage once', () => {

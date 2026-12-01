@@ -2,7 +2,8 @@ import { CONFIG } from './config';
 import { hashSeed, SeededRng } from './rng';
 import { encounterHandIds, handIsStructurallyImpossible, handOptions, HAND_IDS,
   rightHand, RIGHT_HAND_IDS, leftHand, LEFT_HAND_IDS } from './hands';
-import type { BigBossType, Board, BossRuntimeState, BossType, Die, HandId, MiniBossType, Rank } from './types';
+import { effectOf, isBrittleBroken } from './specialDice';
+import type { BigBossType, Board, BossRuntimeState, BossType, Die, DieRoundState, HandId, MiniBossType, Rank } from './types';
 
 export interface BossDefinition {
   name: string;
@@ -66,12 +67,6 @@ export const BOSSES: Record<BossType, BossDefinition> = {
     primary: '#06B6D4',
     secondary: '#14B8A6',
   },
-  hexer: {
-    name: 'THE HEXER',
-    shortRule: 'A Cursed Die joins you and must be used in every hand.',
-    primary: '#84CC16',
-    secondary: '#D9F99D',
-  },
   marathon: {
     name: 'THE MARATHON',
     shortRule: 'Extra large Goal. Played hands return after 6 other hands are played.',
@@ -110,7 +105,7 @@ export const BOSSES: Record<BossType, BossDefinition> = {
   },
 };
 
-export const BOSS_TYPES: BigBossType[] = ['magician', 'juggler', 'caller', 'warden', 'hexer', 'marathon', 'fly', 'snakeEyes', 'infected'];
+export const BOSS_TYPES: BigBossType[] = ['magician', 'juggler', 'caller', 'warden', 'marathon', 'fly', 'snakeEyes', 'infected'];
 export const MINI_BOSS_TYPES: MiniBossType[] = [
   'capitalReturn', 'neglected', 'tightrope', 'crawler', 'quickdraw', 'pendulum',
 ];
@@ -119,9 +114,6 @@ export const CALLER_HAND_POOL: HandId[] = [
   'ones', 'twos', 'threes', 'fours', 'fives', 'sixes',
   'pair', 'twoPair', 'threeKind', 'smallStraight', 'fullHouse',
 ];
-/** Encounter-managed IDs use a negative namespace and can never collide with collectible IDs. */
-export const CURSED_DIE_ID = -1;
-
 export const isMiniBossRound = (round: number) => round > 0 && round % 6 === 3;
 export const isBigBossRound = (round: number) => round > 0 && round % 6 === 0;
 export const isBossRound = (round: number) => isMiniBossRound(round) || isBigBossRound(round);
@@ -132,9 +124,9 @@ const miniBossesUnlockedIn = (chapter: number): readonly MiniBossType[] => chapt
   ? ['capitalReturn', 'crawler', 'quickdraw', 'pendulum']
   : MINI_BOSS_TYPES;
 const bossesUnlockedIn = (chapter: number): readonly BigBossType[] => chapter < 2
-  ? ['magician', 'hexer', 'snakeEyes']
+  ? ['magician', 'snakeEyes']
   : chapter < 3
-    ? ['magician', 'hexer', 'snakeEyes', 'juggler', 'warden', 'caller', 'fly', 'infected']
+    ? ['magician', 'snakeEyes', 'juggler', 'warden', 'caller', 'fly', 'infected']
     : BOSS_TYPES;
 
 function encounterForChapter<T extends BossType>(seed: string, tier: 'mini' | 'big', throughChapter: number,
@@ -257,7 +249,6 @@ export function createBossRuntime(seed: string, round: number, type: BossType, c
       activeDieIds: [],
       startingDieId: null,
     };
-    case 'hexer': return { type, cursedDieId: CURSED_DIE_ID };
     case 'marathon': return { type, cooldowns: {} };
     case 'quickdraw': return { type, rightShotUsed: false, playedRightHand: null };
     case 'fly': {
@@ -272,31 +263,26 @@ export function createBossRuntime(seed: string, round: number, type: BossType, c
   }
 }
 
-export function createCursedDie(): import('./types').EncounterDie {
-  return {
-    id: CURSED_DIE_ID,
-    owner: 'boss',
-    encounterId: 'hexer:cursed',
-    value: 1,
-    faces: [1, 2, 3, 4, 5, 6, 7].map(rank => ({ rank: rank as Rank })),
-  };
-}
-
-export function activeEncounterDice(state: { dice: Die[]; boss: BossRuntimeState | null; bossSilenced?: boolean }): Die[] {
-  if (state.bossSilenced || !state.boss) return state.dice;
+export function activeEncounterDice(state: { dice: Die[]; boss: BossRuntimeState | null; bossSilenced?: boolean;
+  dieRoundState?: DieRoundState }): Die[] {
+  const available = state.dice.filter(die => die.owner !== 'player' || !isBrittleBroken(die, state.dieRoundState?.[die.id]));
+  if (state.bossSilenced || !state.boss) return available;
   if (state.boss.type === 'warden') {
     const active = new Set(state.boss.activeDieIds);
-    return state.dice.filter(die => active.has(die.id));
+    return available.filter(die => active.has(die.id));
   }
   if (state.boss.type === 'magician' && !state.boss.returned) {
     const missingDieId = state.boss.missingDieId;
-    return state.dice.filter(die => die.id !== missingDieId);
+    return available.filter(die => die.id !== missingDieId);
   }
-  return state.dice;
+  return available;
 }
 
-export function requiredEncounterDieIds(state: { boss: BossRuntimeState | null; bossSilenced?: boolean }): number[] {
-  return !state.bossSilenced && state.boss?.type === 'hexer' ? [state.boss.cursedDieId] : [];
+export function requiredEncounterDieIds(state: { dice: Die[]; boss: BossRuntimeState | null; bossSilenced?: boolean;
+  dieRoundState?: DieRoundState }): number[] {
+  const required = activeEncounterDice(state).filter(die => die.owner === 'player' && !!effectOf(die, 'jealous'))
+    .map(die => die.id);
+  return required;
 }
 
 export function unavailableEncounterHands(state: Pick<Board, 'boss' | 'consumed'> & { bossSilenced?: boolean }): HandId[] {
@@ -330,7 +316,7 @@ export function currentlyPlayableManualHands(state: Pick<Board, 'boss' | 'consum
 export const availablePlayableDice = activeEncounterDice;
 
 /** The exact Hand set used by ordinary scorecard-cycle refresh eligibility. */
-export function scorecardCycleRelevantHands(state: Pick<Board, 'boss' | 'bossSilenced' | 'dice'>): HandId[] {
+export function scorecardCycleRelevantHands(state: Pick<Board, 'boss' | 'bossSilenced' | 'dice' | 'dieRoundState'>): HandId[] {
   const encounterLocks = !state.bossSilenced && state.boss?.type === 'neglected' && !state.boss.restored
     ? state.boss.neglectedHands : [];
   const activeDice = activeEncounterDice(state);
@@ -339,7 +325,7 @@ export function scorecardCycleRelevantHands(state: Pick<Board, 'boss' | 'bossSil
 }
 
 export function wouldCompleteScorecardCycle(
-  state: Pick<Board, 'boss' | 'bossSilenced' | 'dice' | 'scorecardCycleConsumed'>,
+  state: Pick<Board, 'boss' | 'bossSilenced' | 'dice' | 'dieRoundState' | 'scorecardCycleConsumed'>,
   hand: HandId,
   consumesHand: boolean,
 ): boolean {

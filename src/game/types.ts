@@ -2,9 +2,10 @@ import type { RollReason, RunHistoryV2Coverage, RunHistoryV2Event } from './runH
 import type { DebugTraceState } from './debugTrace';
 import type { ExactDecimal, ExactScore } from './scoreMath';
 
-export type Rank = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type Rank = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export type StandardRank = 1 | 2 | 3 | 4 | 5 | 6;
 export type Rarity = 'common' | 'uncommon' | 'rare';
-export type BigBossType = 'magician' | 'juggler' | 'caller' | 'warden' | 'hexer' | 'marathon' | 'fly' | 'snakeEyes' | 'infected';
+export type BigBossType = 'magician' | 'juggler' | 'caller' | 'warden' | 'marathon' | 'fly' | 'snakeEyes' | 'infected';
 export type MiniBossType = 'capitalReturn' | 'neglected'
   | 'tightrope' | 'crawler' | 'quickdraw' | 'pendulum';
 /** Retained only so old history/save payloads can still be inspected. New runs never schedule Mugger. */
@@ -45,21 +46,22 @@ export type SpecialDieType =
   | 'hitchhiker' | 'weighted' | 'clockwork' | 'magnetic' | 'jackpot'
   | 'teamPlayer' | 'loneWolf' | 'tank' | 'freePlay'
   | 'mirror' | 'missingLink' | 'doubleTime' | 'jumpingBean'
-  | 'chameleon' | 'flywheel' | 'magic' | 'conjoined' | 'furnace' | 'sustainable';
+  | 'chameleon' | 'flywheel' | 'magic' | 'conjoined' | 'furnace' | 'sustainable'
+  | 'jealous' | 'brittle' | 'greedy' | 'hollow' | 'pandora' | 'diminished';
 export type DieType = 'normal' | SpecialDieType;
 export type DieEffectInstanceId = string;
 export type DiceRarity = 'common' | 'uncommon' | 'rare' | 'legendary';
 export type HandId =
-  | 'ones' | 'twos' | 'threes' | 'fours' | 'fives' | 'sixes' | 'sevens'
+  | 'ones' | 'twos' | 'threes' | 'fours' | 'fives' | 'sixes' | 'sevens' | 'eights' | 'nines'
   | 'odds' | 'evens' | 'chance'
   | 'pair' | 'twoPair' | 'miniStraight' | 'threeKind' | 'oddStraight' | 'evenStraight'
   | 'smallStraight' | 'threePair' | 'fullHouse' | 'fourKind' | 'wideStraight'
   | 'doubleTriple' | 'largeStraight' | 'fullerHouse' | 'fiveKind' | 'xlStraight' | 'sixKind';
-export type LeftHandId = 'ones' | 'twos' | 'threes' | 'fours' | 'fives' | 'sixes' | 'sevens'
+export type LeftHandId = 'ones' | 'twos' | 'threes' | 'fours' | 'fives' | 'sixes' | 'sevens' | 'eights' | 'nines'
   | 'odds' | 'evens' | 'chance';
 export type RightHandId = Exclude<HandId, LeftHandId>;
 export type HandSection = 'left' | 'right';
-export type Phase = 'round' | 'roundSummary' | 'infernoMeter' | 'inferno' | 'infernoReward' | 'scenarioComplete' | 'bust' | 'flameSelection' | 'specialOffer' | 'shop' | 'lost' | 'error';
+export type Phase = 'round' | 'roundSummary' | 'infernoMeter' | 'inferno' | 'infernoReward' | 'hexer' | 'scenarioComplete' | 'bust' | 'flameSelection' | 'specialOffer' | 'shop' | 'lost' | 'error';
 export type ScoreSource = 'hand' | 'curtainCall' | 'jumpingBean' | 'hitchhiker' | 'boss';
 export type HandPlaySource = 'manual' | 'jumpingBean' | 'freePlay';
 export type RunMode = 'normal' | 'tutorial' | 'scenario';
@@ -73,7 +75,8 @@ export interface ScenarioRunState {
   completionAcknowledged: boolean;
 }
 export type GoldSource = 'golden' | 'jackpot' | 'diceSale' | 'roundBase' | 'unusedRerolls' | 'interest' | 'bossReward' | 'specialOffer' | 'infernoReward';
-export type GoldSpendSource = 'dicePurchase' | 'diceOfferReroll' | 'handTraining' | 'flameInvestment' | 'lifeRestore' | 'furnace' | 'greaseTheEngine' | 'bribery';
+export type GoldSpendSource = 'dicePurchase' | 'diceOfferReroll' | 'handTraining' | 'flameInvestment' | 'lifeRestore'
+  | 'furnace' | 'greaseTheEngine' | 'bribery' | 'greedy' | 'diceRemoval';
 export type TemperSource = 'overkill' | 'boardRefresh' | 'miniBoss' | 'boss' | 'bonfire' | 'engulfment' | 'infernoReward';
 export type TemperSpendSource = 'fusion' | 'forge';
 export type RoundTemperState = { overkill: number; boardRefresh: number; miniBoss: number; boss: number };
@@ -109,7 +112,6 @@ export interface WardenBossState {
   activeDieIds: number[];
   startingDieId: number | null;
 }
-export interface HexerBossState { type: 'hexer'; cursedDieId: number }
 export interface MarathonBossState { type: 'marathon'; cooldowns: Partial<Record<HandId, number>> }
 export interface QuickdrawBossState { type: 'quickdraw'; rightShotUsed: boolean; playedRightHand: HandId | null }
 export interface PendulumBossState { type: 'pendulum'; requestedSection: HandSection; switches: number }
@@ -134,7 +136,7 @@ export interface MagicianBossState {
   returned: boolean;
 }
 export interface MuggerBossState { type: 'mugger'; hiddenHand: HandId; revealedHand: HandId | null; spent: boolean }
-export type BossRuntimeState = CallerBossState | WardenBossState | HexerBossState | MarathonBossState
+export type BossRuntimeState = CallerBossState | WardenBossState | MarathonBossState
   | QuickdrawBossState | FlyBossState | SnakeEyesBossState | InfectedBossState
   | JugglerBossState | CapitalReturnBossState | NeglectedBossState
   | TightropeBossState | CrawlerBossState | MagicianBossState | MuggerBossState | PendulumBossState;
@@ -335,6 +337,8 @@ export type BossFaceMutation =
 
 export interface PhysicalFace {
   rank: Rank;
+  /** The authored rank slot before persistent Chameleon rewrites. */
+  baseRank?: Rank;
   bossMutation?: BossFaceMutation;
 }
 
@@ -350,20 +354,7 @@ export interface MagicRerollChoice {
   outcome: DieOutcomeIdentity;
 }
 
-/** Hexer-only authored face rules, separate from collectible whole-die effects. */
-export type HexerFaceEffect =
-  | { kind: 'goldenWeighted'; target: Exclude<Rank, 7> }
-  | { kind: 'wild' }
-  | { kind: 'wildWorkout'; growthPips: number }
-  | { kind: 'workoutClockwork'; growthPips: number }
-  | { kind: 'wildBonus'; bonusPips: number };
-
-export interface HexerFace extends PhysicalFace {
-  hexerEffect: HexerFaceEffect;
-  temporaryPips: number;
-}
-
-export type Face = PhysicalFace | HexerFace;
+export type Face = PhysicalFace;
 export interface StandaloneScoreRecord {
   round: number;
   dieId: number;
@@ -387,10 +378,12 @@ export interface CollectibleDie {
 export interface DieEffectPersistentState {
   /** Persistent value added to this die's future sale price by Vintage. */
   vintageAppreciation: number;
+  /** Persistent Vintage value funded by Greedy expenditures. */
+  greedyVintageInvestment: number;
   /** Legacy save field. Weighted now derives its target from the die's current faces. */
-  weightedFace: Exclude<Rank, 7>;
+  weightedFace: StandardRank;
   /** Legacy save field. Jumping Bean now derives its trigger from the die's current faces. */
-  jumpingBeanNumber: Exclude<Rank, 7>;
+  jumpingBeanNumber: StandardRank;
 }
 export interface DieEffectInstance {
   id: DieEffectInstanceId;
@@ -423,13 +416,15 @@ export interface DieEffectRoundRuntime {
   temporaryPips: number;
   /** Tank becomes deployed after its first resolved Roll of the Round. */
   tankDeployed: boolean;
+  /** Brittle is unavailable after completing its first Hand participation. */
+  brittleBroken: boolean;
   clockworkRolls: number;
   furnaceGoldFed: number;
   furnacePips: number;
   /** Legacy save field. New Magic choices exist only inside a committed Manual Reroll action. */
-  magicArmedFace: Exclude<Rank, 7> | null;
-  weightedFace: Exclude<Rank, 7>;
-  jumpingBeanNumber: Exclude<Rank, 7>;
+  magicArmedFace: StandardRank | null;
+  weightedFace: StandardRank;
+  jumpingBeanNumber: StandardRank;
 }
 export interface DieRoundRuntime {
   dieId: DieId;
@@ -733,6 +728,8 @@ export interface Board {
   /** Allocates stable identities for individual Flame lifecycles. */
   nextFlameInstanceId: number;
   roundAttemptNumber: number;
+  /** Persistent antagonist lifecycle. Hidden probability values are never player-facing. */
+  hexer: HexerState;
   bossSchedule: Partial<Record<number, BossType>>;
   chapterPlans: Partial<Record<number, ChapterPlan>>;
   presentedChapters: number[];
@@ -801,6 +798,39 @@ export interface Board {
   shop: Shop | null;
   flameSelection: FlameSelection | null;
   specialOffer: SpecialOfferSelection | null;
+}
+
+export type HexerCurseType = 'jealous' | 'brittle' | 'greedy' | 'hollow' | 'pandora' | 'diminished';
+export type HexerEncounterKind = 'manifestation' | 'affliction';
+export interface HexerEncounter {
+  id: string;
+  round: number;
+  attempt: number;
+  encounterCount: number;
+  kind: HexerEncounterKind;
+  curse: HexerCurseType;
+  dieId: DieId;
+  targetDieId: DieId | null;
+  displacedDieId: DieId | null;
+  previousLevel: number;
+  resultingLevel: number;
+  valuation: number;
+  firstLine: string;
+  secondLine: string;
+  dialogueId: string;
+  /** True only until the first presentation mount commits its started state. */
+  presentationPending: boolean;
+}
+export interface HexerState {
+  activated: boolean;
+  cooldownRemaining: number;
+  accumulatedBaseChanceBps: number;
+  encounterCount: number;
+  curseBag: HexerCurseType[];
+  lastInflictedCurse: HexerCurseType | null;
+  pendingEncounter: HexerEncounter | null;
+  lastProcessedRoundKey: string | null;
+  nextEncounterId: number;
 }
 export interface RoundStats {
   round: number;
@@ -875,8 +905,20 @@ export interface WardenEventRecord {
 }
 export interface HexerEventRecord {
   round: number; attempt: number;
-  kind: 'roll' | 'manual_reroll' | 'hand' | 'jumping_bean' | 'workout' | 'seven';
-  face?: Rank; hand?: HandId; amount?: number;
+  kind: 'activated' | 'cooldown_advanced' | 'check' | 'deferred' | 'manifestation' | 'affliction';
+  roundKey: string;
+  cooldownBefore?: number;
+  cooldownAfter?: number;
+  baseChanceBps?: number;
+  performanceBonusBps?: number;
+  finalChanceBps?: number;
+  success?: boolean;
+  reason?: string;
+  curse?: HexerCurseType;
+  targetDieId?: DieId;
+  displacedDieId?: DieId;
+  bagAfter?: HexerCurseType[];
+  encounterCount?: number;
 }
 export interface LifeRestorePurchase {
   round: number; purchaseNumber: number; cost: number; goldBefore: number; goldAfter: number;
@@ -1006,11 +1048,11 @@ export type EventType =
   | 'FETCH_TARGET_CHANGED'
   | 'JUMPING_BEAN_FREE_PLAY' | 'JUMPING_BEAN_FOLLOWUP'
   | 'ROUND_BUST' | 'SHOP_REOPENED_AFTER_BUST' | 'ROUND_RETRY_STARTED' | 'LIFE_RESTORED' | 'FLAME_TUTORIAL_COMPLETED'
-  | 'CALLER_CALLED' | 'CALLER_CHANGED' | 'WARDEN_UNLOCK_TARGET' | 'WARDEN_REINFORCEMENT' | 'WARDEN_DIE_RELEASED' | 'CURSED_DIE_ROLLED'
+  | 'CALLER_CALLED' | 'CALLER_CHANGED' | 'WARDEN_UNLOCK_TARGET' | 'WARDEN_REINFORCEMENT' | 'WARDEN_DIE_RELEASED'
   | 'BOSS_HAND_CHANGED' | 'BOSS_FACE_CHANGED'
   | 'RUN_LOST' | 'RESOLUTION_ERROR' | 'MANUAL_REROLL_STARTED' | 'DEAD_BOARD' | 'DEAD_BOARD_RESCUED'
   | 'TUTORIAL_SAFEGUARD' | 'INFERNO_EVALUATED' | 'INFERNO_REWARD_OFFERED' | 'INFERNO_REWARD_CLAIMED'
-  | 'SPECIAL_DIE_EFFECT' | 'TEMPER_CHANGED' | 'DICE_FORGED';
+  | 'SPECIAL_DIE_EFFECT' | 'BRITTLE_BROKEN' | 'BRITTLE_REPAIRED' | 'TEMPER_CHANGED' | 'DICE_FORGED';
 export interface EventRecord {
   id: number;
   round: number;
@@ -1061,7 +1103,7 @@ export interface EventRecord {
   rollResults?: Array<{
     dieId: number;
     resultFace: Rank;
-    controller: 'tank' | 'clockworkDie' | 'magicDie' | 'magneticDie' | 'hexerWeighted' | 'hexerClockwork' | 'rng';
+    controller: 'tank' | 'clockworkDie' | 'magicDie' | 'magneticDie' | 'rng';
     controllerDieId?: number;
     weighted: boolean;
     attracted: boolean;
@@ -1141,10 +1183,10 @@ export type Action =
       qualificationClaims?: { dieId: DieId; effect: 'mirror' | 'missingLink' | 'conjoined'; effectInstanceId?: string }[] }
   | { type: 'MANUAL_REROLL'; dieIds: number[]; magicChoices?: MagicRerollChoice[] }
   | { type: 'INVOKE_CHAMELEON'; dieId: DieId }
-  | { type: 'ARM_MAGIC'; dieId: DieId; face: Exclude<Rank, 7> }
+  | { type: 'ARM_MAGIC'; dieId: DieId; face: StandardRank }
   | { type: 'DISARM_MAGIC'; dieId: DieId }
   | { type: 'FEED_FURNACE'; dieId: DieId; amount: number }
-  | { type: 'SET_DIE_EFFECT_NUMBER'; dieId: DieId; effect: 'weighted' | 'jumpingBean'; number: Exclude<Rank, 7> }
+  | { type: 'SET_DIE_EFFECT_NUMBER'; dieId: DieId; effect: 'weighted' | 'jumpingBean'; number: StandardRank }
   | { type: 'UNLOCK_WARDEN_DIE'; dieId: number }
   | { type: 'TOGGLE_CHARGE'; hand?: HandId | null; dieIds?: number[] }
   | { type: 'ACTIVATE_BURN_IT_DOWN' }
@@ -1167,6 +1209,8 @@ export type Action =
   | { type: 'CONTINUE_ROUND_SUMMARY' }
   | { type: 'CONTINUE_INFERNO_METER' }
   | { type: 'CONTINUE_INFERNO_EVALUATION' }
+  | { type: 'START_HEXER_PRESENTATION' }
+  | { type: 'CONTINUE_HEXER_ENCOUNTER' }
   | { type: 'CONTINUE_SCENARIO_RUN' }
   | { type: 'ENGULF_NOW' }
   | { type: 'NOT_YET' }

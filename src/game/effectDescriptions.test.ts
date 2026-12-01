@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GLOSSARY, GLOSSARY_TERM_IDS } from './glossary';
 import { glossaryReferences } from './richText';
-import { flameVerboseDescription, plainDescription, specialDieVerboseDescription, specialOfferVerboseDescription } from './effectDescriptions';
+import { completeDieEffectDescription, CURSED_ROSTER_RESTRICTION_SENTENCE, flameVerboseDescription, plainDescription, specialDieVerboseDescription, specialOfferVerboseDescription } from './effectDescriptions';
 import { SPECIAL_DICE, SPECIAL_DIE_TYPES } from './specialDice';
 import { FLAMES, FLAME_IDS } from './flames';
 import { SPECIAL_OFFERS, SPECIAL_OFFER_IDS } from './specialOffers';
@@ -59,7 +59,7 @@ describe('structured beginner-facing effect copy', () => {
       expect(plainDescription(specialDieVerboseDescription(type, 1)), type).toContain(`${first} ${first === 1 ? 'time' : 'times'} per Round`);
       expect(plainDescription(specialDieVerboseDescription(type, 2)), type).toContain(`${second} times per Round`);
     }
-    expect(plainDescription(specialDieVerboseDescription('freePlay', 3))).toBe("Before you Manually Reroll this die, it Free Plays the Left Hand matching its current Exposed Face. During that Free Play, this die's Pips are multiplied by its Curtain Call level.");
+    expect(plainDescription(specialDieVerboseDescription('freePlay', 3))).toBe("Before you Manually Reroll this die, it Free Plays the Left Hand matching its current Exposed Face. During that Free Play, this die's Pips are multiplied by its Curtain Call level. Ranks without a Scorecard Left Hand use an unmodified virtual rank Hand without creating or consuming a Scorecard entry.");
     expect(plainDescription(flameVerboseDescription('targetPractice'))).toContain('Target Hand');
     expect(plainDescription(flameVerboseDescription('lowball'))).toContain('1, 2, or 3');
     expect(plainDescription(flameVerboseDescription('hotStreak'))).toContain('top to bottom');
@@ -75,6 +75,16 @@ describe('structured beginner-facing effect copy', () => {
     expect(plainDescription(specialDieVerboseDescription('jackpot', 2))).toContain('6 Gold');
     expect(plainDescription(specialDieVerboseDescription('jackpot', 2))).toContain('Round Target');
     expect(plainDescription(specialOfferVerboseDescription('focus'))).toContain('[HAND]');
+  });
+
+  it('ends complete Cursed descriptions with one exact Roster restriction', () => {
+    const copy = plainDescription(completeDieEffectDescription([
+      { type: 'jealous', level: 2 }, { type: 'hollow', level: 3 }, { type: 'bonus', level: 1 },
+    ]));
+    expect(copy.endsWith(CURSED_ROSTER_RESTRICTION_SENTENCE)).toBe(true);
+    expect(copy.match(new RegExp(CURSED_ROSTER_RESTRICTION_SENTENCE.replace('.', '\\.').replace('Roster', 'Roster'), 'g'))).toHaveLength(1);
+    expect(copy).toContain('Automatic single-die Free Plays are exempt.');
+    expect(copy).toContain('minimum of 1 Temper.');
   });
 
   it('keeps deprecated Invocation wording out of all player descriptions', () => {

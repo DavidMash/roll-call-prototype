@@ -253,11 +253,13 @@ button { font: inherit; }
 .pip-face.compact { width: 28px; }
 .pip { width: clamp(5px, 58%, 12px); aspect-ratio: 1; place-self: center; border-radius: 50%; background: currentColor; box-shadow: 0 1px 1px rgba(0,0,0,.45); }
 .pip-top-left { grid-column: 1; grid-row: 1; }
+.pip-top-center { grid-column: 2; grid-row: 1; }
 .pip-top-right { grid-column: 3; grid-row: 1; }
 .pip-middle-left { grid-column: 1; grid-row: 2; }
 .pip-center { grid-column: 2; grid-row: 2; }
 .pip-middle-right { grid-column: 3; grid-row: 2; }
 .pip-bottom-left { grid-column: 1; grid-row: 3; }
+.pip-bottom-center { grid-column: 2; grid-row: 3; }
 .pip-bottom-right { grid-column: 3; grid-row: 3; }
 .warden-die-choice { display: inline-flex; align-items: center; gap: 5px; }
 .die.special-die { color: var(--die-pip-color, #000); border-color: color-mix(in srgb, var(--die-accent) 62%, var(--mantine-color-dark-4)); background: var(--die-background); box-shadow: inset 0 0 20px var(--die-tint); }
@@ -384,12 +386,17 @@ button { font: inherit; }
 .collection-slot.occupied { border-color: color-mix(in srgb, var(--die-accent, var(--mantine-color-dark-4)) 32%, var(--mantine-color-dark-4)); }
 .collection-slot.is-die-dragging { z-index: 7; opacity: .82; transform: translateY(-7px) scale(1.035); box-shadow: 0 12px 24px rgba(0,0,0,.56), 0 0 22px rgba(34,211,238,.28); }
 .collection-slot.valid-drop-target { border-color: var(--mantine-color-teal-3); outline: 1px dashed color-mix(in srgb, var(--mantine-color-teal-3) 78%, transparent); outline-offset: -4px; box-shadow: inset 0 0 18px rgba(18,184,134,.10); }
+.collection-slot.invalid-drop-target { border-color: color-mix(in srgb, var(--mantine-color-red-6) 58%, var(--mantine-color-dark-4)); cursor: not-allowed; }
 .collection-slot.arriving { animation: collection-arrival 850ms ease-out; }
 .collection-slot.empty { border-style: dashed; opacity: .72; }
 .collection-slot-main { width: 100%; min-height: 83px; display: flex; flex-direction: column; align-items: center; gap: 2px; border: 0; background: transparent; color: inherit; padding: 5px 3px 2px; cursor: pointer; }
 .collection-slot-main:disabled { cursor: default; }
 .collection-die-name { width: 100%; overflow: hidden; font-size: .64rem; line-height: 1; text-overflow: ellipsis; white-space: nowrap; }
 .collection-die-meta { color: var(--mantine-color-gray-5); font-size: .54rem !important; line-height: 1; white-space: nowrap; }
+.collection-disposal-shortage { color: var(--mantine-color-red-4); font-size: .5rem !important; line-height: 1; white-space: nowrap; }
+.collection-move-notice { padding: 4px 7px; border: 1px solid rgba(255,146,43,.3); border-radius: 6px; background: rgba(230,119,0,.08); }
+.cursed-roster-lock { flex: none; letter-spacing: .035em; }
+.collection-slot-main > .cursed-roster-lock { position: relative; z-index: 11; max-width: calc(100% - 4px); }
 .die-type-label { min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 4px; color: var(--die-accent); line-height: 1.05; vertical-align: middle; }
 .die-type-label > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .die-type-icon { flex: none; }
@@ -415,6 +422,14 @@ button { font: inherit; }
 .forge-result.empty { border-style: dashed; opacity: .66; }
 .forge-result .collectible-die-visual, .forge-socket .collectible-die-visual { width: min(62px, 88%); }
 .forge-commit { display: grid; gap: 4px; margin-top: 7px; }
+.hollow-forge-discount { border-color: rgba(255,146,43,.34); background: rgba(230,119,0,.06); }
+.die-valuation-breakdown { background: rgba(255,255,255,.025); }
+.die-valuation-total { margin-top: 2px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,.1); }
+.die-rank-pool { display: grid; gap: 4px; background: rgba(255,255,255,.025); }
+.rank-pool-row { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 3px; }
+.rank-pool-rank { min-width: 0; aspect-ratio: 1; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.08); border-radius: 4px; color: var(--mantine-color-gray-7); font-size: .68rem; font-weight: 850; }
+.rank-pool-rank.available { border-color: rgba(34,211,238,.5); color: var(--mantine-color-cyan-2); background: rgba(34,211,238,.1); }
+.paid-removal-confirmation { border-color: rgba(250,82,82,.34); background: rgba(201,42,42,.07); }
 .collection-slot.forge-staged { opacity: .58; outline: 1px dashed var(--mantine-color-orange-5); }
 .forge-staged-label { color: var(--mantine-color-orange-3); letter-spacing: .08em; }
 .forge-die-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 5px; }
@@ -609,7 +624,6 @@ button { font: inherit; }
 .boss-info-button { flex: none; justify-self: end; }
 .boss-info-modal { z-index: var(--layer-modal); }
 .boss-info-current { border: 1px solid color-mix(in srgb, var(--screen-primary) 32%, transparent); background: var(--mantine-color-dark-7); }
-.hexer-rule { margin-top: 6px; padding: 6px 8px; border-radius: 6px; background: rgba(132,204,22,.08); }
 .die.cursed-die { border-color: #84cc16; color: #ecfccb; background: linear-gradient(145deg, rgba(77,124,15,.24), var(--mantine-color-dark-8)); box-shadow: inset 0 0 18px rgba(132,204,22,.08); }
 .die.cursed-die .die-id { color: #a3e635 !important; }
 .die.snake-eyed-face { border-color: #22c55e; background: radial-gradient(circle, rgba(34,197,94,.2), var(--mantine-color-dark-8) 66%); }
@@ -1455,7 +1469,7 @@ body, #root { overflow: hidden; }
   }
   .rive-dice-game .dice-dock .die-direct-action-slot { min-height: 38px; }
 }
-.die-details-modal { max-height: min(92dvh, 700px); }
+.die-details-modal, .management-modal-scroll { max-height: min(92dvh, 760px); overflow-y: auto; overscroll-behavior: contain; }
 .die-details-identity { padding: 2px 4px; }
 .die-details-identity .collectible-die-visual { flex: 0 0 74px; width: 74px; }
 .die-details-heading { min-width: 0; align-items: flex-start; }
@@ -1703,3 +1717,24 @@ body, #root { overflow: hidden; }
   color: var(--mantine-color-violet-2);
 }
 .glossary-term:hover, .glossary-term:focus-visible { filter: brightness(1.2); outline: 1px solid currentColor; }
+
+/* Phase 3 Hexer presentation deliberately covers the ordinary game chrome. */
+.hexer-encounter-screen {
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center;
+  min-height: 100dvh; padding: clamp(20px, 5vw, 64px); overflow: auto;
+  color: #f2f0ec; background: #020202; animation: hexer-black-arrival .6s ease both;
+}
+.hexer-encounter-content { width: min(100%, 680px); display: grid; place-items: center; }
+.hexer-dialogue { max-width: 620px; font-size: clamp(1.25rem, 3.8vw, 2.15rem); line-height: 1.4; text-align: center;
+  letter-spacing: .015em; animation: hexer-line-arrival .4s ease both; }
+.hexer-skip { position: fixed; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); color: #929292; }
+.hexer-reveal { width: min(100%, 560px); animation: hexer-reveal-arrival .6s ease both; }
+.hexer-reveal .collectible-die-visual.variant-detail { width: clamp(150px, 28vw, 210px); height: clamp(150px, 28vw, 210px); }
+.hexer-drawback { max-width: 520px; white-space: pre-line; line-height: 1.55; color: #d5d2ce; }
+.hexer-negative-value { color: #ff8c8c; }
+@keyframes hexer-black-arrival { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hexer-line-arrival { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes hexer-reveal-arrival { from { opacity: 0; transform: scale(.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .hexer-encounter-screen, .hexer-dialogue, .hexer-reveal { animation-duration: 1ms !important; }
+}

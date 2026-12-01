@@ -1,4 +1,4 @@
-import type { Flame, SpecialDieType, SpecialOffer, SpecialOfferType } from './types';
+import type { DieEffectInstance, Flame, SpecialDieType, SpecialOffer, SpecialOfferType } from './types';
 import type { RichText } from './richText';
 import { effect, richTextToPlain, term, text } from './richText';
 import { GLOSSARY } from './glossary';
@@ -31,7 +31,7 @@ export function specialDieVerboseDescription(type: SpecialDieType, level: number
     jackpot: [text(`If this die `), term('score', 'Scores'), text(` in the `), term('play'), text(` that reaches the `), term('roundTarget'), text(`, you earn ${3 * count} Gold.`)],
     freePlay: [text('Before you '), term('manualReroll', 'Manually Reroll'), text(' this die, it '), term('freePlay'), text('s the '),
       term('leftHand'), text(' matching its current '), term('exposedFace'), text('. During that Free Play, this die\'s '),
-      term('pips'), text(' are multiplied by its Curtain Call level.')],
+      term('pips'), text(' are multiplied by its Curtain Call level. Ranks without a Scorecard Left Hand use an unmodified virtual rank Hand without creating or consuming a Scorecard entry.')],
     chameleon: sentenceWithUses([term('onCommand'), text(', permanently change this die\'s '), term('exposedFace'), text(' to match the face currently shown by most of your other dice.')], count),
     flywheel: sentenceWithUses([text('When selected for a '), term('manualReroll'), text(', this die covers only its own one-die Reroll cost. Every uncovered selected die still costs one Manual Reroll. If every selected die is covered, the whole action is free.')], count),
     tank: [text('After this die\'s first '), term('roll'), text(' of the '), term('round'), text(', it deploys and holds its current '),
@@ -40,7 +40,7 @@ export function specialDieVerboseDescription(type: SpecialDieType, level: number
     mirror: sentenceWithUses([text('During '), term('handQualification'), text(' for a matching '), term('hand'), text(', this die can act as any face value you need. Its actual '), term('exposedFace'), text(' does not change.')], count),
     missingLink: sentenceWithUses([text('During '), term('handQualification'), text(' for a Straight, this die can act as any face value you need. Its actual '), term('exposedFace'), text(' does not change.')], count),
     doubleTime: doubleTimeCopy,
-    jumpingBean: sentenceWithUses([text('Whenever this die '), term('roll', 'Rolls'), text(' the lowest rank currently available on this die, it automatically '), term('freePlay'), text(' the matching '), term('leftHand'), text(', then Rolls again.')], count * 3),
+    jumpingBean: sentenceWithUses([text('Whenever this die '), term('roll', 'Rolls'), text(' the lowest rank currently available on this die, it automatically '), term('freePlay'), text(' the matching '), term('leftHand'), text(', then Rolls again. Ranks without a Scorecard Left Hand use an unmodified virtual rank Hand without creating or consuming a Scorecard entry.')], count * 3),
     furnace: [text(`Feed Furnace up to ${CONFIG.furnaceMaxGoldPerRound} Gold each Round. Each Gold adds `),
       text(`${CONFIG.furnacePipsPerGoldPerLevel * count} `), term('pips'), text(' to its reserve. The reserve is added whenever this die '),
       term('score', 'Scores'), text(' and loses 1 Pip after every Play.')],
@@ -48,8 +48,36 @@ export function specialDieVerboseDescription(type: SpecialDieType, level: number
       term('score', 'Scores'), text(', that Hand remains available and can be Played again later in the '), term('round'), text('.')], count),
     magic: sentenceWithUses([text('Before a player-initiated '), term('manualReroll', 'Manual Reroll'), text(', you may choose which available outcome this die will show. Skipping Magic does not spend a Use.')], count),
     conjoined: sentenceWithUses([text('This die acts like two dice showing the same face. For example, this die can be '), term('play', 'Played'), text(' by itself as a Pair, or '), term('score'), text(' in an '), term('leftHand'), text(' as if two dice were Played.')], count),
+    jealous: [text(count === 1
+      ? 'While available, must be included in every player-selected Hand. Automatic single-die Free Plays are exempt. Scores twice.'
+      : `While available, must be included in every player-selected Hand. Automatic single-die Free Plays are exempt. Scores ${count + 1} times.`)],
+    brittle: [text(count === 1
+      ? 'Breaks after being played once, rendering it unusable until the end of the Round. Doubles its bonus scoring pips.'
+      : `Breaks after being played once, rendering it unusable until the end of the Round. Multiplies its bonus scoring Pips by ${count + 1}.`)],
+    greedy: [text(count === 1
+      ? 'Consumes 1 Gold whenever played, if available. This gold will feed into Furnace, Bribery, and other relevant gold-based effects, as well as Vintage sell value.'
+      : `Consumes up to ${count} Gold whenever played, if available. This Gold feeds Furnace, deliberately pending Bribery, and other relevant Gold-based effects, as well as Vintage Sell Value.`)],
+    hollow: [text(count === 1
+      ? 'Contributes no natural scoring pips. Halves the Temper cost of any Forge operation involving this Die, to a minimum of 1 Temper.'
+      : `Contributes no natural scoring Pips. Divides the Temper cost of any Forge operation involving this die by ${count < 53 ? 2 ** count : `2^${count}`}, rounding up, to a minimum of 1 Temper.`)],
+    pandora: [text(`Expands the available rank pool to include ranks 1 through ${6 + count}. When combined with Diminished, the highest available ranks are retained.`)],
+    diminished: [text(count === 1
+      ? "Reduces the number of available ranks to five. When combined with Pandora's, retains the highest available ranks."
+      : `Reduces the number of available ranks to ${6 - count}. When combined with Pandora's, retains the highest available ranks.`)],
   };
   return descriptions[type];
+}
+
+export const CURSED_ROSTER_RESTRICTION_SENTENCE = 'This die cannot be removed from the Roster.';
+
+/** Complete mechanics copy; the whole-die Roster restriction is appended exactly once. */
+export function completeDieEffectDescription(effects: readonly Pick<DieEffectInstance, 'type' | 'level'>[]): RichText {
+  const copy = effects.flatMap((effect, index) => [
+    ...(index ? [text(' ')] : []),
+    ...specialDieVerboseDescription(effect.type, effect.level),
+  ]);
+  return effects.some(effect => ['jealous', 'brittle', 'greedy', 'hollow', 'pandora', 'diminished'].includes(effect.type))
+    ? [...copy, ...(copy.length ? [text(' ')] : []), text(CURSED_ROSTER_RESTRICTION_SENTENCE)] : copy;
 }
 
 export const chameleonTieDetail: RichText = [text('If multiple faces are tied for most common, one of those tied faces is chosen at random.')];

@@ -1,7 +1,7 @@
-import { activeFace, highestAvailableRank, lowestAvailableRank, weightedNumberProbability } from './dice';
+import { activeFace, availableRanks, highestAvailableRank, lowestAvailableRank, weightedNumberProbability } from './dice';
 import { dieEffectDescription, fusionEffectSummary } from './diceEconomy';
 import { dieSellBreakdown } from './forge';
-import { SPECIAL_DICE, effectRuntime, invocationCapacity } from './specialDice';
+import { SPECIAL_DICE, effectOf, effectRuntime, invocationCapacity } from './specialDice';
 import type { CollectibleDie, DieEffectInstance, DieEffectRoundRuntime, DieRoundRuntime, SpecialDieType } from './types';
 import { CONFIG } from './config';
 import {
@@ -115,8 +115,9 @@ export function effectDetails(die: CollectibleDie, effect: DieEffectInstance,
       { label: 'Gains per Score', value: `+${CONFIG.workoutPipsPerScore * level} Pips` }); break;
     case 'vintage': {
       const sale = dieSellBreakdown(die);
-      status.push({ label: 'Current sell value', value: `${sale.total} Gold` },
-        { label: 'Appreciation', value: `+${effect.persistent.vintageAppreciation} Gold` }); break;
+      status.push({ label: 'Current die value', value: `${sale.total} Gold` },
+        { label: 'Appreciation', value: `+${effect.persistent.vintageAppreciation} Gold` },
+        { label: 'Greedy-funded value', value: `+${effect.persistent.greedyVintageInvestment} Gold` }); break;
     }
     case 'golden': status.push({ label: 'Gold earned this Round', value: `${runtime?.goldenGoldEarned ?? 0} / ${3 * level}` }); break;
     case 'hitchhiker': case 'mirror': case 'missingLink': case 'chameleon':
@@ -133,7 +134,13 @@ export function effectDetails(die: CollectibleDie, effect: DieEffectInstance,
     case 'clockwork': {
       const capacity = 3 * level, used = runtime?.clockworkRolls ?? 0;
       status.push({ label: 'Controlled Rolls remaining', value: `${Math.max(0, capacity - used)} / ${capacity}` });
-      if (used < capacity) status.push({ label: 'Next face', value: String(activeFace(die).rank % 6 + 1) });
+      if (used < capacity) {
+        const current = activeFace(die).rank;
+        const curseDefinedPool = !!effectOf(die, 'pandora') || !!effectOf(die, 'diminished');
+        const next = curseDefinedPool ? die.faces[die.value >= die.faces.length ? 0 : die.value].rank
+          : current === 6 ? 1 : current + 1;
+        status.push({ label: 'Next face', value: String(next) });
+      }
       break;
     }
     case 'magnetic': status.push({ label: 'Matching Face', value: String(activeFace(die).rank) },
@@ -154,6 +161,13 @@ export function effectDetails(die: CollectibleDie, effect: DieEffectInstance,
         { label: 'Furnace reserve', value: `+${runtime?.furnacePips ?? 0} Pips` });
       break;
     }
+    case 'jealous': status.push({ label: 'Scores per participation', value: `×${level + 1}` }); break;
+    case 'brittle': status.push({ label: 'Availability', value: runtime?.brittleBroken ? 'Broken' : 'Ready' },
+      { label: 'Bonus Pips multiplier', value: `×${level + 1}` }); break;
+    case 'greedy': status.push({ label: 'Gold consumed per Hand', value: `Up to ${level}` }); break;
+    case 'hollow': status.push({ label: 'Natural Pips', value: '0' },
+      { label: 'Forge divisor', value: level < 53 ? `÷${2 ** level}` : `÷2^${level}` }); break;
+    case 'pandora': case 'diminished': status.push({ label: 'Available ranks', value: availableRanks(die).join(', ') }); break;
   }
   return { description: dieEffectDescription(effect.type, level), status };
 }

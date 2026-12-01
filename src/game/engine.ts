@@ -1,5 +1,5 @@
 import { CONFIG, lifeRestoreCost, offerRerollCost } from './config';
-import { createDiceInventory, distinctDieOutcomes, sameOutcomeIdentity, wholeDieEffectSuppressed } from './dice';
+import { createDiceInventory, distinctDieOutcomes, reconcileDieRankPool, sameOutcomeIdentity, wholeDieEffectSuppressed } from './dice';
 import { Resolver } from './effects';
 import type { ResolverOptions } from './effects';
 import {
@@ -11,17 +11,17 @@ import {
 import { ALL_HAND_IDS, availableHandIds, HANDS, initialHandLevels, initialHandPlayCounts, planQualification, ultimateHands } from './hands';
 import { hashSeed, SeededRng } from './rng';
 import { boardSnapshot, createStats } from './telemetry';
-import { activeEncounterDice, bossSchedule, currentlyPlayableManualHands, isBigBossRound, unavailableEncounterHands } from './bosses';
+import { activeEncounterDice, bossSchedule, currentlyPlayableManualHands, isBigBossRound, requiredEncounterDieIds, unavailableEncounterHands } from './bosses';
 import { chapterNumberForRound, ensureChapterPlan } from './chapters';
 import { formatPlayerNumber } from './copy';
 import { appendCriticalDiagnostic, appendDebugTrace, createDebugTrace, normalizeDebugTrace, type DebugTraceMode } from './debugTrace';
 import { isRollbackState } from './rollback';
 import { assertDiceInventory, collectibleDieById, ownedDice, rosterDice, rosterDieLabel, syncActiveDiceProjection } from './inventory';
-import { effectInstanceId, effectOf, effectRuntime, normalizeDieRoundRuntime, requireEffect, resetDieRoundState, SPECIAL_DICE } from './specialDice';
+import { effectInstanceId, effectOf, effectRuntime, isBrittleBroken, isCollectibleCursed, normalizeDieRoundRuntime, requireEffect, resetDieRoundState, SPECIAL_DICE } from './specialDice';
 import { dicePurchaseIsFree, initialSpecialOfferEffects } from './specialOffers';
 import { createTrainingSession, quoteTraining } from './training';
 import { firstPurchaseSlot, purchaseDie, setSlotValue, slotExists, slotValue } from './diceEconomy';
-import { dieForgeRating, dieSellBreakdown, forgeRevealEligible, formatForgeValue, mergedEffects, previewForge } from './forge';
+import { dieForgeRating, dieSellBreakdown, forgeCompatibilityError, forgeRevealEligible, formatForgeValue, previewForge } from './forge';
 import { formatEffectLevel } from './effectLevel';
 import { Decimal, exactInferno, scoreFromUnknown, type ExactScore } from './scoreMath';
 import { attachLedger, chunkForResolution, cloneGameState, createRunLedger, sessionForState } from './ledger';
@@ -32,6 +32,7 @@ import { canAffordManualReroll } from './manualRerolls';
 import { eligibleFetchTargets, fetchTargetIsEligible } from './fetchTarget';
 import { createInfernoEvaluation, evaluateEngulfmentOffering, infernoDieInterest, infernoEvidenceInsights, ownedEngulfmentAssets } from './engulfment';
 import { initialInfernoMeterPresentation, normalizeInfernoMeterPresentation } from './infernoMeter';
+import { initialHexerState, normalizeHexerState } from './hexer';
 import type { Action, Board, DiceInventory, FlameSlotIndex, GameState, MagicRerollChoice, RandomSource, Resolution, ScenarioRunState, Shop, ShopStage } from './types';
 
 const exact = (value: unknown, fallback: ExactScore = 0n): ExactScore => value === undefined || value === null
@@ -419,13 +420,15 @@ export function normalizeGameState(state: GameState): GameState {
   for (const die of Object.values(next.diceInventory.instances)) {
     die.lineage = [...new Set((die.lineage?.length ? die.lineage : [die.id]).filter(Number.isSafeInteger))];
     for (const effect of die.effects) {
-      effect.persistent ??= { vintageAppreciation: 0, weightedFace: 6, jumpingBeanNumber: 1 };
+      effect.persistent ??= { vintageAppreciation: 0, greedyVintageInvestment: 0, weightedFace: 6, jumpingBeanNumber: 1 };
       effect.persistent.vintageAppreciation ??= 0;
+      effect.persistent.greedyVintageInvestment ??= 0;
       effect.persistent.weightedFace = [1, 2, 3, 4, 5, 6].includes(effect.persistent.weightedFace as number)
         ? effect.persistent.weightedFace : 6;
       effect.persistent.jumpingBeanNumber = [1, 2, 3, 4, 5, 6].includes(effect.persistent.jumpingBeanNumber as number)
         ? effect.persistent.jumpingBeanNumber : 1;
     }
+    reconcileDieRankPool(die);
   }
   assertDiceInventory(next.diceInventory, next.encounterDice);
   syncActiveDiceProjection(next);
@@ -476,6 +479,7 @@ export function normalizeGameState(state: GameState): GameState {
     }
   }
   next.nextShopVisitId = Math.max(1, Math.floor(next.nextShopVisitId ?? 1));
+  next.hexer = normalizeHexerState(next.hexer);
   next.nextFlameInstanceId = Math.max(1, Math.floor(next.nextFlameInstanceId ?? 1));
   normalizeFlameInstanceRuntime(next);
   next.nextPlaybackEventId = Math.max(0, Math.floor(next.nextPlaybackEventId
@@ -530,6 +534,7 @@ export function normalizeGameState(state: GameState): GameState {
     checkpoint.infernoMeter = normalizeInfernoMeterPresentation(checkpoint.infernoMeter ?? next.infernoMeter);
     checkpoint.bustPresentationDice ??= null;
     checkpoint.nextShopVisitId = Math.max(1, Math.floor(checkpoint.nextShopVisitId ?? 1));
+    checkpoint.hexer = normalizeHexerState(checkpoint.hexer);
     checkpoint.nextFlameInstanceId = Math.max(1, Math.floor(checkpoint.nextFlameInstanceId ?? next.nextFlameInstanceId));
     checkpoint.chargeEvents ??= [];
     normalizeFlameInstanceRuntime(checkpoint);
@@ -619,6 +624,8 @@ export function normalizeGameState(state: GameState): GameState {
   next.stats.goldSpentBySource.diceOfferReroll ??= 0;
   next.stats.goldSpentBySource.greaseTheEngine ??= 0;
   next.stats.goldSpentBySource.bribery ??= 0;
+  next.stats.goldSpentBySource.greedy ??= 0;
+  next.stats.goldSpentBySource.diceRemoval ??= 0;
   next.stats.diceOfferRerolls ??= 0;
   next.stats.temperEarned ??= 0;
   next.stats.temperSpent ??= 0;
@@ -717,6 +724,11 @@ export function validateAction(state: Board | GameState, action: Action): string
   if (action.type === 'CONTINUE_INFERNO_EVALUATION') return state.phase === 'inferno' && !!state.infernoEvaluation
     && (!state.infernoEvaluation.success || state.infernoEvaluation.engulfed)
     ? null : 'A completed or insufficient Inferno evaluation is required.';
+  if (action.type === 'START_HEXER_PRESENTATION') return state.phase === 'hexer'
+    && !!state.hexer.pendingEncounter && state.hexer.pendingEncounter.presentationPending
+    ? null : 'A pending Hexer presentation is required.';
+  if (action.type === 'CONTINUE_HEXER_ENCOUNTER') return state.phase === 'hexer' && !!state.hexer.pendingEncounter
+    ? null : 'A committed Hexer encounter is required.';
   if (action.type === 'CONTINUE_SCENARIO_RUN') return state.phase === 'scenarioComplete'
     && !!state.scenario?.completionPending
     ? null : 'A completed Scenario is required.';
@@ -738,6 +750,8 @@ export function validateAction(state: Board | GameState, action: Action): string
       return 'A curated Inferno die must be waiting for placement.';
     if (!('diceInventory' in state) || !slotExists(state.diceInventory, action.destination)) return 'Choose a valid occupied slot.';
     if (slotValue(state.diceInventory, action.destination) !== action.expectedDieId) return 'The selected replacement die changed.';
+    const replaced = collectibleDieById(state, action.expectedDieId);
+    if (replaced && isCollectibleCursed(replaced)) return 'A Cursed Die cannot bypass its removal liability through Make Room.';
     return null;
   }
   if (action.type === 'CANCEL_INFERNO_MAKE_ROOM') return state.phase === 'infernoReward'
@@ -816,6 +830,7 @@ export function validateAction(state: Board | GameState, action: Action): string
     if (!effect) return `That die cannot perform ${action.type}.`;
     const runtime = effectRuntime(state.dieRoundState[die.id], effect);
     if (!runtime) return 'That die has no active Round state.';
+    if (isBrittleBroken(die, state.dieRoundState[die.id])) return 'A broken Brittle die is unavailable until Round end.';
     if (wholeDieEffectSuppressed(die))
       return "That die's special effect is suppressed while its infected face is exposed.";
     if (action.type !== 'FEED_FURNACE' && runtime.invocationsRemaining <= 0) return 'That die has no Uses remaining.';
@@ -836,7 +851,9 @@ export function validateAction(state: Board | GameState, action: Action): string
     if (action.decisionMs !== undefined && (!Number.isFinite(action.decisionMs) || action.decisionMs < 0)) return 'Decision time must be a nonnegative number.';
     if (unavailableEncounterHands(state).includes(action.hand)) return state.boss?.type === 'marathon'
       ? 'That hand is still cooling down.' : 'That hand has already been consumed or is unavailable.';
-    if (!state.bossSilenced && state.boss?.type === 'hexer' && !action.dieIds.includes(state.boss.cursedDieId)) return 'The Cursed Die must participate in every hand.';
+    const requiredDice = requiredEncounterDieIds(state);
+    if (!requiredDice.every(id => action.dieIds.includes(id)))
+      return 'Every available required die must participate in the Hand.';
     const qualification = planQualification(activeEncounterDice(state), action.hand, action.dieIds,
       { roundState: state.dieRoundState, claims: action.qualificationClaims });
     if (!qualification.legal) return 'Select a complete valid set of participating dice.';
@@ -960,6 +977,9 @@ export function validateAction(state: Board | GameState, action: Action): string
     if (action.source.area === 'roster') rosterAfter[action.source.index] = destinationId ?? null;
     if (action.destination.area === 'roster') rosterAfter[action.destination.index] = sourceId;
     if (!rosterAfter.some(id => id !== null)) return 'At least one die must remain equipped.';
+    const rosterSet = new Set(rosterAfter.filter((id): id is number => id !== null));
+    if (Object.values(state.diceInventory.instances).some(die => isCollectibleCursed(die) && !rosterSet.has(die.id)))
+      return 'A Cursed Die cannot be moved out of the Roster.';
     return null;
   }
   if (action.type === 'SET_FORGE_INGREDIENT' || action.type === 'CONFIRM_FORGE') {
@@ -978,6 +998,8 @@ export function validateAction(state: Board | GameState, action: Action): string
     const dieA = collectibleDieById(state, selection.dieAId);
     const dieB = collectibleDieById(state, selection.dieBId);
     if (!dieA || !dieB || dieA.id === dieB.id) return 'Choose two eligible dice.';
+    const incompatibility = forgeCompatibilityError(dieA, dieB);
+    if (incompatibility) return incompatibility;
     if (action.type === 'CONFIRM_FORGE') {
       const preview = previewForge(dieA, dieB);
       if (preview.cost > BigInt(state.temper)) return `Not enough Temper; ${formatForgeValue(preview.cost)} required.`;
@@ -986,6 +1008,8 @@ export function validateAction(state: Board | GameState, action: Action): string
         const occupant = slotValue(state.diceInventory, action.destination);
         if (occupant !== null && occupant !== dieA.id && occupant !== dieB.id)
           return 'Place the Forge result in an empty or ingredient slot.';
+        if ((isCollectibleCursed(dieA) || isCollectibleCursed(dieB)) && action.destination.area !== 'roster')
+          return 'A Cursed Forge result must remain in the Roster.';
       }
     }
     return null;
@@ -998,6 +1022,8 @@ export function validateAction(state: Board | GameState, action: Action): string
     const die = collectibleDieById(state, action.expectedDieId);
     if (!die) return 'Choose an owned die.';
     if (action.slot.area === 'roster' && rosterDice(state).length <= 1) return 'The final equipped die cannot be sold.';
+    const value = dieSellBreakdown(die).total;
+    if (value < 0 && state.gold < -value) return `Not enough Gold; ${-value} required to remove this die.`;
     return null;
   }
   if (action.type === 'RESTORE_LIFE') {
@@ -1101,6 +1127,7 @@ export function newRun(seed: string, random?: RandomSource, options?: NewRunOpti
     roundTemper: { overkill: 0, boardRefresh: 0, miniBoss: 0, boss: 0 },
     lives: CONFIG.maxLives, engulfmentLevel: 0, infernoMultiplier: 1n, nextShopVisitId: 1,
     nextFlameInstanceId: 1, roundAttemptNumber: 1,
+    hexer: initialHexerState(),
     bossSchedule: {}, chapterPlans: {}, presentedChapters: [], chapterLifecycle: {}, boss: null, bossSilenced: false, currentNodeId: '',
     bust: null, bustPresentationDice: null, flameTutorial: { pendingFlameInstanceId: null, completed: false },
     diceInventory, encounterDice: [], dice: [], dieRoundState: resetDieRoundState(Object.values(diceInventory.instances)), flameSlots: emptyFlameSlots(),
@@ -1244,10 +1271,11 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
           ? ingredientA : ingredientB;
         resolver.spendTemper(cost, preview.kind);
         const resultId = next.diceInventory.nextDieId++;
-        const result = structuredClone(ingredients[0]);
+        const result = structuredClone(preview.result);
         result.id = resultId;
-        result.effects = mergedEffects(ingredientA, ingredientB).map(effect => ({ ...effect,
+        result.effects = preview.effects.map(effect => ({ ...effect,
           id: effectInstanceId(resultId, effect.type) }));
+        reconcileDieRankPool(result);
         result.lineage = [...(parent.lineage?.length ? parent.lineage : [parent.id]), resultId];
         for (const ingredient of ingredients) {
           const rosterIndex = next.diceInventory.roster.indexOf(ingredient.id);
@@ -1285,7 +1313,10 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         syncActiveDiceProjection(next);
         resolver.revalidateFetchTarget('die_removed');
         const label = die.effects.length ? die.effects.map(effect => `${SPECIAL_DICE[effect.type].name}${effect.level > 1 ? ` ${formatEffectLevel(effect.level)}` : ''}`).join(' + ') : 'Normal';
-        resolver.addGold(sale.total, `Sold ${label}: +${sale.total} Gold`, 'diceSale', die.id);
+        if (sale.total > 0) resolver.addGold(sale.total, `Sold ${label}: +${sale.total} Gold`, 'diceSale', die.id);
+        else if (sale.total < 0) resolver.spendGold(-sale.total, `Removed ${label}: −${-sale.total} Gold`, 'diceRemoval');
+        else resolver.emit({ type: 'GOLD_SPENT', amount: 0, goldSpendSource: 'diceRemoval',
+          message: `Removed ${label} for free` });
         next.stats.mostValuableDieSold = Math.max(next.stats.mostValuableDieSold, sale.total);
         resolver.emitV2({ kind: 'shop_transaction', transaction: { type: 'dice_sold', dieId: die.id,
           effects: structuredClone(die.effects), source: action.slot, componentSalvage: sale.componentSalvage,
@@ -1353,6 +1384,8 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
       case 'CONTINUE_ROUND_SUMMARY': resolver.continueRoundSummary(); break;
       case 'CONTINUE_INFERNO_METER': resolver.continueInfernoMeter(); break;
       case 'CONTINUE_INFERNO_EVALUATION': resolver.continueInfernoEvaluation(); break;
+      case 'START_HEXER_PRESENTATION': resolver.startHexerPresentation(); break;
+      case 'CONTINUE_HEXER_ENCOUNTER': resolver.continueHexerEncounter(); break;
       case 'CONTINUE_SCENARIO_RUN': resolver.continueScenarioRun(); break;
       case 'ENGULF_NOW': resolver.engulfNow(); break;
       case 'NOT_YET': resolver.deferEngulfment(); break;

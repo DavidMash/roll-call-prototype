@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { createCursedDie } from './bosses';
 import { newRun } from './engine';
 import {
   boardHandAvailable, emptySelection, hasLegalCombination, legalHandCombinations, normalizeBoardSelection,
@@ -162,18 +161,6 @@ describe('manual dice -> hand selection', () => {
 });
 
 describe('encounter-aware combinations', () => {
-  it('requires the Hexer Cursed Die in every offered combination', () => {
-    const state = game([4, 4, 1, 2, 3]);
-    const cursed = createCursedDie();
-    cursed.value = 4;
-    state.dice.push(cursed);
-    state.boss = { type: 'hexer', cursedDieId: cursed.id };
-    expect(legalHandCombinations(state, 'pair').every(ids => ids.includes(cursed.id))).toBe(true);
-    expect(boardHandAvailable(state, 'pair')).toBe(true);
-    expect(hasLegalCombination(state, 'pair', [0, 1])).toBe(false);
-    expect(hasLegalCombination(state, 'pair', [0, cursed.id])).toBe(true);
-  });
-
   it('excludes Warden-locked dice and preserves Neglected, Marathon, and Quickdraw restrictions', () => {
     const warden = game([4, 4, 4, 2, 6]);
     warden.boss = { type: 'warden', encounterDieIds: [0, 1, 2, 3, 4], activeDieIds: [0, 1], startingDieId: 0 };

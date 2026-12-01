@@ -1,12 +1,14 @@
 import { expect, test } from '@playwright/test';
 import path from 'node:path';
-import { createCursedDie } from '../src/game/bosses';
 import { newRun } from '../src/game/engine';
 import { BRIBERY_ROUND_GOLD_CAP, placeFlameInstance, recalculateMaxCharge } from '../src/game/flames';
 import { rosterDice, syncActiveDiceProjection } from '../src/game/inventory';
 import { createDieEffect, resetDieRoundState } from '../src/game/specialDice';
-import type { Flame, GameState } from '../src/game/types';
+import type { EncounterDie, Flame, GameState } from '../src/game/types';
 import { enterRun, installRunState } from './uiHelpers';
+
+const encounterDie = (): EncounterDie => ({ id: -1, owner: 'boss', encounterId: 'test:flame-audit', value: 1,
+  faces: [1, 2, 3, 4, 5, 6, 7].map(rank => ({ rank: rank as EncounterDie['faces'][number]['rank'] })) });
 
 const SCREENSHOT_DIR = process.env.ROLL_CALL_VISUAL_ARTIFACT_DIR
   ? path.resolve(process.env.ROLL_CALL_VISUAL_ARTIFACT_DIR, 'flame-ux-audit')
@@ -61,10 +63,9 @@ function lightningState(): { state: GameState; selectedIds: number[] } {
   players[1]!.effects = [createDieEffect(players[1]!.id, 'clockwork', 1)];
   players[2]!.effects = [createDieEffect(players[2]!.id, 'weighted', 1)];
   players[3]!.effects = [createDieEffect(players[3]!.id, 'flywheel', 1)];
-  const cursed = createCursedDie();
+  const cursed = encounterDie();
   cursed.value = 7;
   state.encounterDice = [cursed];
-  state.boss = { type: 'hexer', cursedDieId: cursed.id };
   syncActiveDiceProjection(state);
   state.dieRoundState = resetDieRoundState(rosterDice(state));
   state.manualRerollsRemaining = 5;

@@ -37,7 +37,6 @@ function bestHand(game: GameState) {
   return handOptions(dice, unavailableEncounterHands(game)).filter(option => !option.consumed)
     .flatMap(option => option.combinations.map(dieIds => ({ hand: option.id, dieIds,
       score: handScore(dice, option.id, dieIds, game.handLevels[option.id]).score })))
-    .filter(choice => game.boss?.type !== 'hexer' || choice.dieIds.includes(game.boss.cursedDieId))
     .sort((a, b) => (callerHand ? Number(b.hand === callerHand) - Number(a.hand === callerHand) : 0)
       || (b.score > a.score ? 1 : b.score < a.score ? -1 : 0))[0];
 }

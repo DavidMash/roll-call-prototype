@@ -1,13 +1,26 @@
+import { reconcileDieRankPool } from './dice';
 import type { CollectibleDie, DiceInventory, DieEffectInstance, SpecialDieType } from './types';
-import { SPECIAL_DICE, createDieEffect, effectOf } from './specialDice';
+import { SPECIAL_DICE, createDieEffect, effectMaximumLevel, effectOf, isCursedEffect } from './specialDice';
 
 export type ForgeOperationKind = 'fusion' | 'forge';
 export interface ForgePreview {
   kind: ForgeOperationKind;
   effects: DieEffectInstance[];
+  result: CollectibleDie;
   rating: bigint;
+  normalCost: bigint;
   cost: bigint;
+  combinedHollowLevel: number;
   sellValue: number;
+}
+
+export function forgeCompatibilityError(a: CollectibleDie, b: CollectibleDie): string | null {
+  for (const type of ['pandora', 'diminished'] as const) {
+    const combined = (effectOf(a, type)?.level ?? 0) + (effectOf(b, type)?.level ?? 0);
+    const maximum = effectMaximumLevel(type)!;
+    if (combined > maximum) return `${SPECIAL_DICE[type].name} cannot be forged above level ${maximum}.`;
+  }
+  return null;
 }
 
 export const forgeRevealEligible = (inventory: DiceInventory, temper: number): boolean => temper > 0
@@ -43,6 +56,8 @@ export function classifyForge(a: CollectibleDie, b: CollectibleDie): ForgeOperat
 
 /** Ingredient order is player-facing irrelevant; the lower stable die ID supplies deterministic presentation/configuration. */
 export function mergedEffects(a: CollectibleDie, b: CollectibleDie): DieEffectInstance[] {
+  const incompatible = forgeCompatibilityError(a, b);
+  if (incompatible) throw new Error(incompatible);
   const [destination, source] = a.id <= b.id ? [a, b] : [b, a];
   const result = forgeEffects(destination).map(effect => structuredClone(effect));
   for (const incoming of forgeEffects(source)) {
@@ -55,6 +70,7 @@ export function mergedEffects(a: CollectibleDie, b: CollectibleDie): DieEffectIn
     if (existing.type === 'vintage') {
       existing.persistent.vintageAppreciation = Math.min(90 * existing.level,
         existing.persistent.vintageAppreciation + incoming.persistent.vintageAppreciation);
+      existing.persistent.greedyVintageInvestment += incoming.persistent.greedyVintageInvestment;
     }
     // The lower stable die ID supplies any matching effect configuration.
   }
@@ -69,6 +85,20 @@ export function trueForgeCost(a: CollectibleDie, b: CollectibleDie): bigint {
   return dieForgeRating(a) * dieForgeRating(b);
 }
 
+export function hollowDiscountedCost(normalCost: bigint, combinedHollowLevel: number): bigint {
+  if (normalCost <= 1n || combinedHollowLevel <= 0) return normalCost < 1n ? 1n : normalCost;
+  const bitLength = normalCost.toString(2).length;
+  if (combinedHollowLevel >= bitLength) return 1n;
+  const divisor = 1n << BigInt(combinedHollowLevel);
+  return (normalCost + divisor - 1n) / divisor;
+}
+
+export function forgeCost(a: CollectibleDie, b: CollectibleDie, kind = classifyForge(a, b)): bigint {
+  const normalCost = kind === 'fusion' ? fusionCost(mergedEffects(a, b)) : trueForgeCost(a, b);
+  const hollowLevel = (effectOf(a, 'hollow')?.level ?? 0) + (effectOf(b, 'hollow')?.level ?? 0);
+  return hollowDiscountedCost(normalCost, hollowLevel);
+}
+
 function integerSqrt(value: bigint): bigint {
   if (value < 0n) throw new Error('Cannot take the square root of a negative Forge Rating.');
   if (value < 2n) return value;
@@ -78,7 +108,37 @@ function integerSqrt(value: bigint): bigint {
   return x;
 }
 
-const safeNumber = (value: bigint): number => value > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(value);
+const safeNumber = (value: bigint): number => value > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER
+  : value < BigInt(Number.MIN_SAFE_INTEGER) ? Number.MIN_SAFE_INTEGER : Number(value);
+const cursedValueLiabilityBigInt = (die: Pick<CollectibleDie, 'effects'>): bigint =>
+  die.effects.filter(effect => isCursedEffect(effect.type)).reduce((sum, effect) => sum + 40n * BigInt(effect.level), 0n);
+
+export function dieValuationBreakdown(die: CollectibleDie): {
+  componentSalvage: number;
+  complexityPremium: number;
+  vintageAppreciation: number;
+  cursedLiability: number;
+  total: number;
+} {
+  if (!die.effects.length) return { componentSalvage: 1, complexityPremium: 0, vintageAppreciation: 0,
+    cursedLiability: 0, total: 1 };
+  const component = die.effects.reduce((sum, effect) =>
+    sum + BigInt(SPECIAL_DICE[effect.type].componentSalvage * effect.level), 0n);
+  // floor(4 * sqrt(rating)) is exactly floor(sqrt(16 * rating)); computing it
+  // this way avoids losing the fractional portion before multiplication.
+  const premium = die.effects.length < 2 ? 0n : integerSqrt(16n * dieForgeRating(die));
+  const vintageEffect = effectOf(die, 'vintage');
+  const vintage = BigInt((vintageEffect?.persistent.vintageAppreciation ?? 0)
+    + (vintageEffect?.persistent.greedyVintageInvestment ?? 0));
+  const cursedLiability = cursedValueLiabilityBigInt(die);
+  return {
+    componentSalvage: safeNumber(component),
+    complexityPremium: safeNumber(premium),
+    vintageAppreciation: safeNumber(vintage),
+    cursedLiability: safeNumber(cursedLiability),
+    total: safeNumber(component + premium + vintage - cursedLiability),
+  };
+}
 
 export function dieSellBreakdown(die: CollectibleDie): {
   componentSalvage: number;
@@ -86,27 +146,30 @@ export function dieSellBreakdown(die: CollectibleDie): {
   vintageAppreciation: number;
   total: number;
 } {
-  if (!die.effects.length) return { componentSalvage: 1, complexityPremium: 0, vintageAppreciation: 0, total: 1 };
-  const component = die.effects.reduce((sum, effect) =>
-    sum + BigInt(SPECIAL_DICE[effect.type].componentSalvage * effect.level), 0n);
-  // floor(4 * sqrt(rating)) is exactly floor(sqrt(16 * rating)); computing it
-  // this way avoids losing the fractional portion before multiplication.
-  const premium = die.effects.length < 2 ? 0n : integerSqrt(16n * dieForgeRating(die));
-  const vintage = BigInt(effectOf(die, 'vintage')?.persistent.vintageAppreciation ?? 0);
-  return {
-    componentSalvage: safeNumber(component),
-    complexityPremium: safeNumber(premium),
-    vintageAppreciation: safeNumber(vintage),
-    total: safeNumber(component + premium + vintage),
-  };
+  const { cursedLiability: _cursedLiability, ...sale } = dieValuationBreakdown(die);
+  return sale;
 }
+
+export const cursedValueLiability = (die: Pick<CollectibleDie, 'effects'>): number =>
+  safeNumber(cursedValueLiabilityBigInt(die));
 
 export function previewForge(a: CollectibleDie, b: CollectibleDie): ForgePreview {
   const effects = mergedEffects(a, b);
   const kind = classifyForge(a, b);
-  const cost = kind === 'fusion' ? fusionCost(effects) : trueForgeCost(a, b);
+  const normalCost = kind === 'fusion' ? fusionCost(effects) : trueForgeCost(a, b);
+  const hollowLevel = (effectOf(a, 'hollow')?.level ?? 0) + (effectOf(b, 'hollow')?.level ?? 0);
+  const cost = hollowDiscountedCost(normalCost, hollowLevel);
   const result = { ...structuredClone(a.id <= b.id ? a : b), effects };
-  return { kind, effects, rating: dieForgeRatingFromEffects(effects), cost, sellValue: dieSellBreakdown(result).total };
+  reconcileDieRankPool(result);
+  return { kind, effects, result, rating: dieForgeRatingFromEffects(effects), normalCost, cost,
+    combinedHollowLevel: hollowLevel, sellValue: dieSellBreakdown(result).total };
+}
+
+export function hollowDiscountLabel(combinedHollowLevel: number): string {
+  if (combinedHollowLevel <= 0) return '0%';
+  if (combinedHollowLevel >= 11) return '>99.9%';
+  const percentage = (1 - 2 ** -combinedHollowLevel) * 100;
+  return `${Number.isInteger(percentage) ? percentage.toFixed(0) : percentage.toFixed(1)}%`;
 }
 
 export const formatForgeValue = (value: bigint): string => value.toLocaleString('en-US');

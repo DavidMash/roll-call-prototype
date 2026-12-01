@@ -37,7 +37,6 @@ export const SCREEN_THEMES: Record<ScreenThemeId, ScreenTheme> = {
   mugger: theme('mugger', 'THE MUGGER', '◇', '#BE123C', '#FDA4AF'),
   caller: theme('caller', 'THE CALLER', '◉', '#A855F7', '#D946EF'),
   warden: theme('warden', 'THE WARDEN', '🔒', '#06B6D4', '#14B8A6'),
-  hexer: theme('hexer', 'THE HEXER', '⦿', '#84CC16', '#D9F99D'),
   marathon: theme('marathon', 'THE MARATHON', '↻', '#F97316', '#FDBA74'),
   quickdraw: theme('quickdraw', 'QUICKDRAW', '✦', '#EAB308', '#FDE047'),
   pendulum: theme('pendulum', 'THE PENDULUM', '↔', '#38BDF8', '#F0ABFC'),

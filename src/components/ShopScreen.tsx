@@ -5,12 +5,13 @@ import { chapterLabel, chapterRoundForRound } from '../game/chapters';
 import { offerRerollCost } from '../game/config';
 import { formatPlayerNumber } from '../game/copy';
 import { createCollectibleDie } from '../game/dice';
+import { quoteDieDisposal } from '../game/dieManagement';
 import { firstPurchaseSlot, slotValue } from '../game/diceEconomy';
-import { availableShopStages } from '../game/engine';
-import { chameleonTieDetail } from '../game/effectDescriptions';
+import { availableShopStages, validateAction } from '../game/engine';
+import { chameleonTieDetail, CURSED_ROSTER_RESTRICTION_SENTENCE } from '../game/effectDescriptions';
 import { flameEffectText, flameInstances, flameStokeLimits, FLAMES, FLAME_SLOT_COUNT } from '../game/flames';
-import { dieForgeRating, dieSellBreakdown, formatForgeValue, previewForge } from '../game/forge';
-import { SPECIAL_DICE } from '../game/specialDice';
+import { dieForgeRating, dieSellBreakdown, forgeCompatibilityError, formatForgeValue, hollowDiscountLabel, previewForge } from '../game/forge';
+import { isCollectibleCursed, SPECIAL_DICE } from '../game/specialDice';
 import { dicePurchaseIsFree } from '../game/specialOffers';
 import type { Action, Board, CollectibleDie, DiceInventory, DiceSlotRef, GameEvent } from '../game/types';
 import { BossPreview } from './BossPanel';
@@ -23,55 +24,69 @@ import { RunActionLayout, RunActionPortal } from './RunActionRow';
 import { TrainingScorecard } from './TrainingScorecard';
 import { CurrencyAmount } from './CurrencyAmount';
 import { CurrencySpendButton, currencySpendTarget, revealCurrencySpendTarget, usePendingSpendPresentation } from './CurrencyTransfers';
+import { CursedEffectsSummary, CursedRosterLock, DieRankPool, DieValuationBreakdown, DisposalLabel } from './DieManagementPresentation';
 
 const hearts = (lives: number, maximum: number) => Array.from({ length: maximum }, (_, index) => index < lives ? '♥' : '♡').join(' ');
 const slotKey = (slot: DiceSlotRef) => `${slot.area}:${slot.index}`;
 const slotName = (slot: DiceSlotRef) => `${slot.area === 'roster' ? 'Roster' : 'Storage'} ${slot.index + 1}`;
 
-function CollectionDieCard({ die, slot, selected, dragging, dropTarget, staged, arriving, rolling, busy, allowSell, animatedDice, onSelect, onDetails, onSell,
+function CollectionDieCard({ die, slot, selected, dragging, dropTarget, invalidDropTarget, dropAllowed, staged, arriving, rolling, busy,
+  allowDispose, spendableGold, finalRosterDie, animatedDice, onSelect, onDetails, onDispose,
   placementActive, onDragStart, onDragEnd, onDragEnter, onDrop }: {
   die: CollectibleDie | null; slot: DiceSlotRef; selected: boolean; dragging: boolean; dropTarget: boolean;
-  staged: boolean; arriving: boolean; rolling: boolean; busy: boolean; allowSell: boolean; animatedDice: boolean;
+  invalidDropTarget: boolean; dropAllowed: boolean; staged: boolean; arriving: boolean; rolling: boolean; busy: boolean;
+  allowDispose: boolean; spendableGold: number; finalRosterDie: boolean; animatedDice: boolean;
   placementActive: boolean;
-  onSelect: () => void; onDetails: () => void; onSell: () => void;
+  onSelect: () => void; onDetails: () => void; onDispose: () => void;
   onDragStart: (event: React.DragEvent) => void; onDragEnd: () => void; onDragEnter: () => void; onDrop: (event: React.DragEvent) => void;
 }) {
   const sale = die ? dieSellBreakdown(die) : null;
+  const disposal = die ? quoteDieDisposal(die, spendableGold) : null;
+  const disposalUnavailable = finalRosterDie || !!disposal?.shortage;
   const slotCode = `${slot.area === 'roster' ? 'D' : 'S'}${slot.index + 1}`;
   const identity = die?.effects.map(effect => `${SPECIAL_DICE[effect.type].name} ${effect.level}`).join(', ') || 'Normal';
   return <Card withBorder p="xs"
-    className={`collection-slot die-selection-target ${slot.area}${selected ? ' selected is-die-selected' : ''}${dragging ? ' is-die-dragging' : ''}${dropTarget ? ' valid-drop-target' : ''}${staged ? ' forge-staged' : ''}${arriving ? ' arriving' : ''} ${die ? 'occupied' : 'empty'}`}
+    className={`collection-slot die-selection-target ${slot.area}${selected ? ' selected is-die-selected' : ''}${dragging ? ' is-die-dragging' : ''}${dropTarget ? ' valid-drop-target' : ''}${invalidDropTarget ? ' invalid-drop-target' : ''}${staged ? ' forge-staged' : ''}${arriving ? ' arriving' : ''} ${die ? 'occupied' : 'empty'}`}
     style={die ? diePresentationStyle(die) : undefined} data-testid={`collection-slot-${slot.area}-${slot.index}`}
     data-die-id={die?.id ?? undefined} data-effect-count={die?.effects.length ?? undefined}
     data-slot-area={slot.area} data-slot-index={slot.index}
     data-selected={selected || undefined} data-dragging={dragging || undefined} data-drop-target={dropTarget || undefined}
     draggable={!!die && !busy && !staged} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragEnter={onDragEnter}
-    onDragOver={event => { if (!busy) { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; } }} onDrop={onDrop}>
+    onDragOver={event => { if (!busy && dropAllowed) { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; } }} onDrop={onDrop}>
     <button type="button" className="collection-slot-main" disabled={busy || (staged && !placementActive)} onClick={onSelect}
       aria-label={die ? `${slotName(slot)}, ${identity}` : `${slotName(slot)}, empty`}>
       {die ? <><CollectibleDieVisual die={die} slotLabel={slotCode} variant={slot.area === 'storage' ? 'compact' : 'card'}
         rolling={rolling} animated={animatedDice} selected={selected} preview
         presentationId={`collection-${slot.area}-${slot.index}-${die.id}`} />
+        <CursedRosterLock die={die} compact />
         {!!die.effects.length && <Text className="collection-die-name" fw={850}><DieEffectsLabel effects={die.effects} compact /></Text>}
-        <Text size="xs" className="collection-die-meta">Sell <CurrencyAmount currency="gold" value={sale!.total} /></Text></>
+        <Text size="xs" className="collection-die-meta">{disposal!.actionLabel === 'SELL' ? 'Sell' : 'Remove'}{' '}
+          {disposal!.kind === 'remove-free' ? 'free' : <CurrencyAmount currency="gold" value={Math.abs(sale!.total)} />}</Text>
+        {disposal!.shortage > 0 && <Text size="xs" className="collection-disposal-shortage" role="status">Need <CurrencyAmount currency="gold" value={disposal!.shortage} /> more</Text>}</>
         : <><span className="empty-collection-die" aria-hidden="true">+</span><Text size="xs" c="dimmed" fw={700}>{slotCode}</Text></>}
     </button>
     {staged && <Text className="forge-staged-label" size="xs" fw={900}>STAGED</Text>}
     {die && <Group gap={2} justify="center" className="collection-slot-actions"><Button size="compact-xs" variant="subtle" onClick={onDetails} disabled={busy}>INFO</Button>
-      {allowSell && <Button size="compact-xs" variant="subtle" color="yellow" onClick={onSell} disabled={busy}>SELL</Button>}</Group>}
+      {allowDispose && disposal && <Button size="compact-xs" variant="subtle" color={disposal.kind === 'sell' ? 'yellow' : 'red'}
+        onClick={onDispose} disabled={busy || disposalUnavailable}
+        title={finalRosterDie ? 'The final equipped die cannot be removed.' : disposal.shortage > 0
+          ? `You need ${disposal.shortage} more Gold to remove this die.` : undefined}
+        aria-label={`${disposal.actionLabel}${disposal.kind === 'sell' ? ` for ${disposal.proceeds} Gold` : disposal.kind === 'remove-paid' ? ` for ${disposal.cost} Gold` : ''}${disposalUnavailable ? ', unavailable' : ''}`}>
+        {disposal.actionLabel}</Button>}</Group>}
   </Card>;
 }
 
-function EffectDetails({ effects }: { effects: CollectibleDie['effects'] }) {
-  return <Stack gap="sm">{effects.map(effect => <Paper key={effect.id} withBorder p="sm" className="forge-effect-summary">
+function EffectDetails({ die }: { die: CollectibleDie }) {
+  return <Stack gap="sm">{die.effects.map(effect => <Paper key={effect.id} withBorder p="sm" className="forge-effect-summary">
     <Group justify="space-between"><Text fw={900}><DieTypeLabel type={effect.type} level={effect.level} /></Text>
       <RarityBadge rarity={SPECIAL_DICE[effect.type].rarity} compact /></Group>
     <RichDescription copy={SPECIAL_DICE[effect.type].verboseDescription(effect.level)} />
     {effect.type === 'chameleon' && <RichDescription copy={chameleonTieDetail} size="xs" />}
-    {effect.type === 'vintage' && <Text size="xs">Appreciation: <CurrencyAmount currency="gold" value={effect.persistent.vintageAppreciation} sign="+" /></Text>}
+    {effect.type === 'vintage' && <><Text size="xs">Appreciation: <CurrencyAmount currency="gold" value={effect.persistent.vintageAppreciation} sign="+" /></Text>
+      {effect.persistent.greedyVintageInvestment > 0 && <Text size="xs">Greedy-funded value: <CurrencyAmount currency="gold" value={effect.persistent.greedyVintageInvestment} sign="+" /></Text>}</>}
     {effect.type === 'weighted' && <Text size="xs">Weighted Number: {effect.persistent.weightedFace}</Text>}
     {effect.type === 'jumpingBean' && <Text size="xs">Jumping Bean Number: {effect.persistent.jumpingBeanNumber}</Text>}
-  </Paper>)}</Stack>;
+  </Paper>)}{isCollectibleCursed(die) && <Text fw={700}>{CURSED_ROSTER_RESTRICTION_SENTENCE}</Text>}</Stack>;
 }
 
 export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory, event: resolvedEvent, busy, submit, openFlameDetails,
@@ -96,10 +111,12 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
   const [draggingSlot, setDraggingSlot] = useState<DiceSlotRef | null>(null);
   const [dragTargetSlot, setDragTargetSlot] = useState<DiceSlotRef | null>(null);
   const [saleSlot, setSaleSlot] = useState<DiceSlotRef | null>(null);
+  const [collectionNotice, setCollectionNotice] = useState<string | null>(null);
   const [detailDie, setDetailDie] = useState<CollectibleDie | null>(null);
   const [arrivalId, setArrivalId] = useState<number | null>(null);
   const [startWarning, setStartWarning] = useState(false);
   const [resultPlacementArmed, setResultPlacementArmed] = useState(false);
+  const [forgeDetailsOpen, setForgeDetailsOpen] = useState(false);
   const [draggingResult, setDraggingResult] = useState(false);
   const forgePointerDrag = useRef<{ pointerId: number; startX: number; startY: number; moved: boolean } | null>(null);
   const suppressForgeClick = useRef(false);
@@ -130,7 +147,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
   }, [tutorialProgressNudgeEligible]);
   useEffect(() => {
     if (stage !== 'shop') { setSelectedSlot(null); setSaleSlot(null); setDetailDie(null); }
-    if (stage !== 'forge') { setResultPlacementArmed(false); setDraggingResult(false); }
+    if (stage !== 'forge') { setResultPlacementArmed(false); setDraggingResult(false); setForgeDetailsOpen(false); }
   }, [stage]);
   useEffect(() => {
     const current = new Set(Object.keys(inventory.instances).map(Number));
@@ -143,11 +160,24 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
   }, [inventory.instances]);
 
   const dieAt = (slot: DiceSlotRef) => { const id = slotValue(inventory, slot); return id == null ? null : inventory.instances[id] ?? null; };
+  function moveAction(source: DiceSlotRef, destination: DiceSlotRef): Action | null {
+    const sourceId = slotValue(inventory, source); const destinationId = slotValue(inventory, destination) ?? null;
+    return sourceId == null ? null : { type: 'MOVE_DIE', source, destination,
+      expectedSourceDieId: sourceId, expectedDestinationDieId: destinationId };
+  }
+  function moveReason(source: DiceSlotRef, destination: DiceSlotRef): string | null {
+    if (slotKey(source) === slotKey(destination)) return null;
+    const action = moveAction(source, destination);
+    return action ? validateAction(board, action) : 'Choose a die to move.';
+  }
   function submitMove(source: DiceSlotRef, destination: DiceSlotRef) {
     if (actionBusy) return;
-    const sourceId = slotValue(inventory, source); const destinationId = slotValue(inventory, destination) ?? null;
-    if (sourceId == null) return;
-    submit({ type: 'MOVE_DIE', source, destination, expectedSourceDieId: sourceId, expectedDestinationDieId: destinationId }); setSelectedSlot(null);
+    const action = moveAction(source, destination);
+    if (!action) return;
+    const reason = validateAction(board, action);
+    if (reason) { setCollectionNotice(reason); return; }
+    setCollectionNotice(null);
+    submit(action); setSelectedSlot(null);
   }
   function chooseSlot(destination: DiceSlotRef) {
     if (actionBusy) return;
@@ -160,13 +190,13 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
       }
       return;
     }
-    if (!selectedSlot) { if (dieAt(destination)) setSelectedSlot(destination); return; }
+    if (!selectedSlot) { if (dieAt(destination)) { setSelectedSlot(destination); setCollectionNotice(null); } return; }
     if (slotKey(selectedSlot) === slotKey(destination)) { setSelectedSlot(null); return; }
     submitMove(selectedSlot, destination);
   }
   function beginDrag(event: React.DragEvent, slot: DiceSlotRef) {
     event.dataTransfer.setData('application/x-roll-call-die-slot', JSON.stringify(slot)); event.dataTransfer.effectAllowed = 'move';
-    setSelectedSlot(slot); setDraggingSlot(slot);
+    setSelectedSlot(slot); setDraggingSlot(slot); setCollectionNotice(null);
   }
   function finishDrag() { setDraggingSlot(null); setDragTargetSlot(null); }
   function drop(event: React.DragEvent, destination: DiceSlotRef) {
@@ -182,32 +212,40 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
   const progressionAction: Action = returnedFromBust ? { type: 'RETRY_ROUND' } : nextChapter ? { type: 'NEXT_CHAPTER' } : { type: 'NEXT_ROUND' };
   function requestProgression() { if (rosterCount < 5) setStartWarning(true); else submit(progressionAction); }
   const saleDie = saleSlot ? dieAt(saleSlot) : null;
+  useEffect(() => {
+    if (saleSlot && pendingSpend === null && !dieAt(saleSlot)) setSaleSlot(null);
+  }, [inventory.instances, inventory.roster, inventory.storage, pendingSpend, saleSlot]);
   const stagedIds = new Set([shop.forgeSelection?.dieAId, shop.forgeSelection?.dieBId].filter((id): id is number => id !== null && id !== undefined));
   const slots = (area: 'roster' | 'storage', values: Array<number | null>) => values.map((_id, index) => {
     const slot = { area, index } satisfies DiceSlotRef;
     const die = dieAt(slot);
+    const movementSource = draggingSlot ?? selectedSlot;
+    const movementReason = movementSource && slotKey(movementSource) !== slotKey(slot) ? moveReason(movementSource, slot) : null;
     return <CollectionDieCard key={slotKey(slot)} die={die} slot={slot} busy={actionBusy} arriving={die?.id === arrivalId}
       animatedDice={animatedDice}
       rolling={!!dieAt(slot) && event?.type === 'DICE_REROLL_STARTED' && !!event.dieIds?.includes(dieAt(slot)!.id)}
-      staged={die ? stagedIds.has(die.id) : false} allowSell={stage === 'shop'} placementActive={resultPlacementArmed}
+      staged={die ? stagedIds.has(die.id) : false} allowDispose={stage === 'shop'} spendableGold={board.gold}
+      finalRosterDie={slot.area === 'roster' && rosterCount <= 1} placementActive={resultPlacementArmed}
       selected={selectedSlot !== null && slotKey(selectedSlot) === slotKey(slot)} onSelect={() => chooseSlot(slot)}
       dragging={draggingSlot !== null && slotKey(draggingSlot) === slotKey(slot)}
       dropTarget={(resultPlacementArmed && forgeDestinationValid(slot)) || (dragTargetSlot !== null && slotKey(dragTargetSlot) === slotKey(slot))}
-      onDetails={() => setDetailDie(dieAt(slot))} onSell={() => setSaleSlot(slot)} onDragStart={event => beginDrag(event, slot)} onDragEnd={finishDrag}
+      invalidDropTarget={!!movementSource && !!movementReason} dropAllowed={!movementReason}
+      onDetails={() => setDetailDie(dieAt(slot))} onDispose={() => setSaleSlot(slot)} onDragStart={event => beginDrag(event, slot)} onDragEnd={finishDrag}
       onDragEnter={() => {
         if (draggingResult && forgeDestinationValid(slot)) setDragTargetSlot(slot);
-        else if (draggingSlot && slotKey(draggingSlot) !== slotKey(slot)) setDragTargetSlot(slot);
+        else if (draggingSlot && slotKey(draggingSlot) !== slotKey(slot) && !moveReason(draggingSlot, slot)) setDragTargetSlot(slot);
       }} onDrop={event => drop(event, slot)} />;
   });
   const selection = shop.forgeSelection ?? { dieAId: null, dieBId: null };
   const dieA = selection.dieAId == null ? null : inventory.instances[selection.dieAId] ?? null;
   const dieB = selection.dieBId == null ? null : inventory.instances[selection.dieBId] ?? null;
-  const forgePreview = dieA && dieB ? previewForge(dieA, dieB) : null;
+  const forgeError = dieA && dieB ? forgeCompatibilityError(dieA, dieB) : null;
+  const forgePreview = dieA && dieB && !forgeError ? previewForge(dieA, dieB) : null;
   const forgeAffordable = !!forgePreview && forgePreview.cost <= BigInt(board.temper);
-  const forgeBase = dieA && dieB ? (dieA.id <= dieB.id ? dieA : dieB) : null;
-  const forgeResult: CollectibleDie | null = forgePreview && forgeBase ? { ...forgeBase, effects: forgePreview.effects } : null;
+  const forgeResult: CollectibleDie | null = forgePreview?.result ?? null;
   function forgeDestinationValid(slot: DiceSlotRef): boolean {
     if (!forgePreview || !forgeAffordable || actionBusy) return false;
+    if (forgeResult && isCollectibleCursed(forgeResult) && slot.area !== 'roster') return false;
     const occupant = slotValue(inventory, slot);
     return occupant === null || occupant === dieA?.id || occupant === dieB?.id;
   }
@@ -218,7 +256,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
     }
     setResultPlacementArmed(false); setDraggingResult(false); finishDrag();
   }
-  useEffect(() => { setResultPlacementArmed(false); }, [selection.dieAId, selection.dieBId]);
+  useEffect(() => { setResultPlacementArmed(false); setForgeDetailsOpen(false); }, [selection.dieAId, selection.dieBId]);
   function stageSelected(socket: 'A' | 'B') {
     if (actionBusy || !selectedSlot) return;
     const die = dieAt(selectedSlot);
@@ -281,18 +319,22 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
         </Card>;
       })}</div>
       <Stack gap={5} mt="xs" className="dice-collection"><Group justify="space-between"><Text size="xs" fw={850} tt="uppercase">Storage</Text><Text size="xs" c="dimmed">{inventory.storage.filter(Boolean).length} / {inventory.storage.length}</Text></Group>
+        {collectionNotice && <Text className="collection-move-notice" size="xs" c="orange" role="status">{collectionNotice}</Text>}
         <div className="collection-grid storage-grid" data-testid="storage-strip">{slots('storage', inventory.storage)}</div>
         <div className="roster-collection-dock" data-testid="shop-roster-dock"><Group justify="space-between" className="collection-heading"><Text size="xs" fw={850} tt="uppercase">Roster</Text><Text size="xs" c="dimmed">{rosterCount} / {inventory.roster.length} equipped</Text></Group>
           <div className="collection-grid roster-grid">{slots('roster', inventory.roster)}</div></div></Stack>
     </Paper>}
 
     {stage === 'forge' && <Paper p="sm" className="shop-section forge-shop-section" data-testid="forge-shop">
-      <Group justify="space-between" className="section-heading"><div><Text fw={800}>FORGE</Text><Text size="xs" c="dimmed">Choose two dice to combine</Text></div></Group>
+      <Group justify="space-between" className="section-heading"><div><Text fw={800}>FORGE</Text><Text size="xs" c="dimmed">Choose two dice to combine</Text></div>
+        {forgePreview && <Button size="compact-xs" variant="subtle" onClick={() => setForgeDetailsOpen(true)}>RESULT DETAILS</Button>}</Group>
+      {forgeError && <Text size="sm" c="red" role="alert">{forgeError}</Text>}
       <div className="forge-workspace" data-testid="forge-workspace"><div className="forge-equation"><Card role="button" tabIndex={0} withBorder p="xs" className="forge-socket" data-testid="forge-socket-a"
         onClick={() => stageSelected('A')} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') stageSelected('A'); }}
         onDragOver={event => event.preventDefault()} onDrop={event => dropOnForge(event, 'A')}>
         {dieA ? <><CollectibleDieVisual die={dieA} animated={animatedDice} preview variant="forge"
           presentationId={`forge-socket-a-${dieA.id}`} riveSize={200} />
+          <CursedRosterLock die={dieA} compact />
           <Text size="xs" fw={850}>{dieA.effects.length ? <DieEffectsLabel effects={dieA.effects} compact /> : 'Normal'}</Text>
           <Button size="compact-xs" variant="subtle" disabled={actionBusy} onClick={event => { event.stopPropagation(); submit({ type: 'SET_FORGE_INGREDIENT', socket: 'A', dieId: null }); }}>REMOVE</Button></>
           : <Text size="xs" c="dimmed">Select or drag a die here</Text>}</Card>
@@ -302,6 +344,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
           onDragOver={event => event.preventDefault()} onDrop={event => dropOnForge(event, 'B')}>
         {dieB ? <><CollectibleDieVisual die={dieB} animated={animatedDice} preview variant="forge"
           presentationId={`forge-socket-b-${dieB.id}`} riveSize={200} />
+          <CursedRosterLock die={dieB} compact />
           <Text size="xs" fw={850}>{dieB.effects.length ? <DieEffectsLabel effects={dieB.effects} compact /> : 'Normal'}</Text>
           <Button size="compact-xs" variant="subtle" disabled={actionBusy} onClick={event => { event.stopPropagation(); submit({ type: 'SET_FORGE_INGREDIENT', socket: 'B', dieId: null }); }}>REMOVE</Button></>
           : <Text size="xs" c="dimmed">Select or drag a die here</Text>}</Card>
@@ -346,8 +389,10 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
           onPointerCancel={() => { forgePointerDrag.current = null; }}>
           <CollectibleDieVisual die={forgeResult} animated={animatedDice} preview variant="forge"
             selected={resultPlacementArmed} presentationId={`forge-result-${forgeResult.id}`} />
+          <CursedRosterLock die={forgeResult} compact />
+          {isCollectibleCursed(forgeResult) && <Text size="xs" fw={850} c="violet">Remains in Roster</Text>}
           <Text size="xs" fw={850}><DieEffectsLabel effects={forgeResult.effects} compact /></Text>
-          <Text size="xs" c="dimmed">Rating {formatForgeValue(forgePreview!.rating)} · Sell <CurrencyAmount currency="gold" value={forgePreview!.sellValue} /></Text>
+          <Text size="xs" c="dimmed">Rating {formatForgeValue(forgePreview!.rating)} · Value <CurrencyAmount currency="gold" value={forgePreview!.sellValue} /></Text>
         </Card> : <Card withBorder p="xs" className="forge-result empty" data-testid="forge-result-placeholder"><Text size="xs" c="dimmed">Result</Text></Card>}</div>
       {forgePreview && <div className="forge-commit" data-testid="forge-preview">
         {resultPlacementArmed && <Text size="xs" c="teal">Choose an empty or ingredient slot for the result.</Text>}
@@ -356,6 +401,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
           <span aria-label={`Forge for ${forgePreview.cost} Temper${forgeAffordable ? '' : ', unavailable'}`}>FORGE <CurrencyAmount currency="temper" value={forgePreview.cost} accessible={false} /></span>
         </CurrencySpendButton></div>}</div>
       <Stack gap={5} mt="xs" className="dice-collection forge-collection"><Group justify="space-between"><Text size="xs" fw={850} tt="uppercase">Storage</Text><Text size="xs" c="dimmed">Select a die, then choose an ingredient slot.</Text></Group>
+        {collectionNotice && <Text className="collection-move-notice" size="xs" c="orange" role="status">{collectionNotice}</Text>}
         <div className="collection-grid storage-grid" data-testid="forge-storage-grid">{slots('storage', inventory.storage)}</div>
         <div className="roster-collection-dock" data-testid="forge-roster-grid"><Group justify="space-between" className="collection-heading"><Text size="xs" fw={850} tt="uppercase">Roster</Text><Text size="xs" c="dimmed">Staged source slots are reserved.</Text></Group>
           <div className="collection-grid roster-grid">{slots('roster', inventory.roster)}</div></div></Stack>
@@ -415,20 +461,73 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
         color={returnedFromBust ? 'red' : undefined} onClick={requestProgression}>
         {returnedFromBust ? `RETRY ROUND ${formatPlayerNumber(retryRound)}` : nextChapter ? 'NEXT CHAPTER' : 'NEXT ROUND'} →</Button>} /></RunActionPortal>
 
-    <Modal opened={saleSlot !== null} onClose={() => setSaleSlot(null)} title="SELL DIE?" centered>{saleSlot && saleDie && <Stack>
-      <Text fw={850}>{saleDie.effects.length ? <DieEffectsLabel effects={saleDie.effects} /> : 'Normal'}</Text>{(() => { const sale = dieSellBreakdown(saleDie); return <Paper withBorder p="sm">
-        <Text size="sm">Components: <CurrencyAmount currency="gold" value={sale.componentSalvage} /></Text>{sale.complexityPremium > 0 && <Text size="sm">Complexity: <CurrencyAmount currency="gold" value={sale.complexityPremium} sign="+" /></Text>}
-        {sale.vintageAppreciation > 0 && <Text size="sm">Vintage: <CurrencyAmount currency="gold" value={sale.vintageAppreciation} sign="+" /></Text>}<Text size="xl" fw={900}>Total: <CurrencyAmount currency="gold" value={sale.total} /></Text></Paper>; })()}
-      <Group justify="flex-end"><Button variant="default" onClick={() => setSaleSlot(null)}>CANCEL</Button><Button color="yellow" disabled={actionBusy || (saleSlot.area === 'roster' && rosterCount <= 1)}
-        onClick={() => { submit({ type: 'SELL_DIE', slot: saleSlot, expectedDieId: saleDie.id }); setSaleSlot(null); setSelectedSlot(null); }}>SELL</Button></Group></Stack>}</Modal>
+    <Modal opened={forgeDetailsOpen && !!forgePreview} onClose={() => setForgeDetailsOpen(false)} title="FORGE RESULT DETAILS" centered size="lg"
+      classNames={{ content: 'management-modal-scroll' }}>
+      {forgePreview && <Stack gap="sm">
+        <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs"><Stack gap={2}>
+          <Text size="xs" fw={900}>RESULT EFFECTS</Text>
+          <Text size="sm"><DieEffectsLabel effects={forgePreview.effects} /></Text>
+          <CursedEffectsSummary die={forgePreview.result} />
+        </Stack>{isCollectibleCursed(forgePreview.result) && <Stack gap={2} align="flex-end"><CursedRosterLock die={forgePreview.result} />
+          <Text size="xs" fw={850} c="violet">Remains in Roster</Text></Stack>}</Group>
+        <DieRankPool die={forgePreview.result} />
+        <DieValuationBreakdown die={forgePreview.result} />
+        {forgePreview.combinedHollowLevel > 0 && <Paper withBorder p="xs" className="hollow-forge-discount" data-testid="hollow-forge-discount">
+          <Group justify="space-between"><Text size="xs">Original cost</Text><Text size="xs" td="line-through"><CurrencyAmount currency="temper" value={forgePreview.normalCost} /></Text></Group>
+          <Group justify="space-between"><Text size="xs" fw={850}>Hollow {forgePreview.combinedHollowLevel} · {hollowDiscountLabel(forgePreview.combinedHollowLevel)} discount</Text>
+            <Text size="xs" c="orange">Minimum 1 Temper</Text></Group>
+          <Group justify="space-between"><Text size="sm" fw={900}>Final cost</Text><Text size="sm" fw={950}><CurrencyAmount currency="temper" value={forgePreview.cost} /></Text></Group>
+        </Paper>}
+        {!forgeAffordable && <Text size="xs" c="red" role="status">You need <CurrencyAmount currency="temper" value={forgePreview.cost - BigInt(board.temper)} /> more to Forge.</Text>}
+        <Button variant="default" onClick={() => setForgeDetailsOpen(false)}>CLOSE</Button>
+      </Stack>}
+    </Modal>
 
-    <Modal opened={detailDie !== null} onClose={() => setDetailDie(null)} title="DIE DETAILS" centered size="lg">{detailDie && <Stack>
+    <Modal opened={saleSlot !== null} onClose={() => setSaleSlot(null)} classNames={{ content: 'management-modal-scroll' }}
+      title={saleDie && quoteDieDisposal(saleDie, board.gold).actionLabel === 'SELL' ? 'SELL DIE?' : 'REMOVE DIE?'} centered>
+      {saleSlot && saleDie && (() => {
+        const quote = quoteDieDisposal(saleDie, board.gold);
+        const finalRosterDie = saleSlot.area === 'roster' && rosterCount <= 1;
+        const unavailable = actionBusy || finalRosterDie || !quote.affordable;
+        return <Stack>
+          <Group justify="space-between"><Text fw={850}>{saleDie.effects.length ? <DieEffectsLabel effects={saleDie.effects} /> : 'Normal'}</Text>
+            <CursedRosterLock die={saleDie} /></Group>
+          <DieValuationBreakdown die={saleDie} />
+          {quote.kind === 'sell' && <Text size="sm">You will receive <CurrencyAmount currency="gold" value={quote.proceeds} />.</Text>}
+          {quote.kind === 'remove-free' && <Text size="sm">This die can be permanently removed for free.</Text>}
+          {quote.kind === 'remove-paid' && <Paper withBorder p="sm" className="paid-removal-confirmation" data-testid="paid-removal-confirmation">
+            <Text size="sm">Removing this die costs <CurrencyAmount currency="gold" value={quote.cost} />.</Text>
+            <Group justify="space-between"><Text size="xs">Available Gold</Text><Text size="xs" fw={850}><CurrencyAmount currency="gold" value={board.gold} /></Text></Group>
+            <Group justify="space-between"><Text size="xs">Gold after removal</Text><Text size="xs" fw={850}><CurrencyAmount currency="gold" value={Math.max(0, board.gold - quote.cost)} /></Text></Group>
+            {!quote.affordable && <Text size="sm" c="red" role="status">You need {quote.shortage} more Gold to remove this die.</Text>}
+          </Paper>}
+          {quote.actionLabel === 'REMOVE' && <Text size="sm" fw={700} c="red">The die and all of its Effects will be permanently lost.</Text>}
+          {finalRosterDie && <Text size="sm" c="red" role="status">The final equipped die cannot be removed.</Text>}
+          <Group justify="flex-end"><Button variant="default" onClick={() => setSaleSlot(null)}>CANCEL</Button>
+            <CurrencySpendButton targetId={currencySpendTarget.disposeDie} color={quote.kind === 'sell' ? 'yellow' : 'red'}
+              data-testid="confirm-die-disposal" disabled={unavailable}
+              aria-label={`${quote.actionLabel}${quote.kind === 'sell' ? ` for ${quote.proceeds} Gold` : quote.kind === 'remove-paid' ? ` for ${quote.cost} Gold` : ''}${unavailable ? ', unavailable' : ''}`}
+              onClick={() => {
+                if (quote.kind === 'remove-paid') revealCurrencySpendTarget(currencySpendTarget.disposeDie);
+                submit({ type: 'SELL_DIE', slot: saleSlot, expectedDieId: saleDie.id });
+                if (quote.kind !== 'remove-paid') setSaleSlot(null);
+                setSelectedSlot(null);
+              }}><DisposalLabel quote={quote} /></CurrencySpendButton></Group>
+        </Stack>;
+      })()}
+    </Modal>
+
+    <Modal opened={detailDie !== null} onClose={() => setDetailDie(null)} title="DIE DETAILS" centered size="lg"
+      classNames={{ content: 'management-modal-scroll' }}>{detailDie && <Stack>
       <Group justify="space-between" align="center" wrap="nowrap" className="shop-die-details-identity">
         <CollectibleDieVisual die={detailDie} animated={animatedDice} preview variant="detail"
           presentationId={`shop-detail-${detailDie.id}`} />
         <Text fw={900} size="lg">{detailDie.effects.length ? <DieEffectsLabel effects={detailDie.effects} /> : 'Normal'}</Text>
-        <Stack gap={0} align="flex-end"><Text size="sm" c="dimmed">Current sell value: <CurrencyAmount currency="gold" value={dieSellBreakdown(detailDie).total} /></Text>
-          {!!detailDie.effects.length && <Text size="sm" c="dimmed">Rating {formatForgeValue(dieForgeRating(detailDie))}</Text>}</Stack></Group><EffectDetails effects={detailDie.effects} />
+        <Stack gap={4} align="flex-end"><Text size="sm" c="dimmed">Current {dieSellBreakdown(detailDie).total > 0 ? 'sell' : 'removal'} value: <CurrencyAmount currency="gold" value={dieSellBreakdown(detailDie).total} /></Text>
+          <CursedRosterLock die={detailDie} />
+          {!!detailDie.effects.length && <Text size="sm" c="dimmed">Rating {formatForgeValue(dieForgeRating(detailDie))}</Text>}</Stack></Group><EffectDetails die={detailDie} />
+      <DieRankPool die={detailDie} showEffective />
+      <DieValuationBreakdown die={detailDie} />
       {!detailDie.effects.length && <Text c="dimmed">Normal dice have no special effects.</Text>}<Button variant="default" onClick={() => setDetailDie(null)}>CLOSE</Button></Stack>}</Modal>
 
     <Modal opened={startWarning} onClose={() => setStartWarning(false)} title={`ONLY ${rosterCount} OF 5 DICE EQUIPPED`} centered><Text>Some hands may be impossible to Play with this Roster.</Text>

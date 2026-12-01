@@ -9,7 +9,7 @@ import {
   createTesterCollectibleDie, riveActivePoses, type DiceTesterDie,
 } from './game/diceAnimationTester';
 import { emptySelection, type Selection } from './game/selection';
-import { initialDieRoundRuntime, SPECIAL_DICE, SPECIAL_DIE_TYPES } from './game/specialDice';
+import { effectMaximumLevel, initialDieRoundRuntime, SPECIAL_DICE, SPECIAL_DIE_TYPES } from './game/specialDice';
 import type { Action, SpecialDieType } from './game/types';
 import {
   inspectRiveDiceContract, RIVE_DIE_VIEW_MODEL, RiveDiceProvider, RiveDieVisual, useSharedRiveDiceFile,
@@ -108,12 +108,14 @@ function RosterEditor({ loadout, setLoadout, seed, setSeed, start, fileStatus }:
                 <span className="dice-tester-effect-name" style={{ '--effect-color': SPECIAL_DICE[effect.type].color } as React.CSSProperties}>
                   {SPECIAL_DICE[effect.type].name}
                 </span>
-                <NumberInput value={effect.level} min={1} max={99} allowDecimal={false} allowNegative={false}
+                <NumberInput value={effect.level} min={1} max={effectMaximumLevel(effect.type) ?? undefined}
+                  allowDecimal={false} allowNegative={false}
                   aria-label={`${SPECIAL_DICE[effect.type].name} level for D${slot + 1}`}
                   data-testid={`effect-level-${slot}-${effect.type}`}
                   onChange={value => updateDie(definition.editorId, current => ({ ...current,
                     effects: current.effects.map(item => item.type === effect.type
-                      ? { ...item, level: Math.max(1, Math.floor(Number(value) || 1)) } : item) }))} />
+                      ? { ...item, level: Math.min(effectMaximumLevel(item.type) ?? Number.MAX_SAFE_INTEGER,
+                        Math.max(1, Math.floor(Number(value) || 1))) } : item) }))} />
                 <Button size="compact-xs" variant="subtle" color="gray" aria-label={`Remove ${SPECIAL_DICE[effect.type].name} from D${slot + 1}`}
                   onClick={() => updateDie(definition.editorId, current => ({ ...current,
                     effects: current.effects.filter(item => item.type !== effect.type) }))}>×</Button>

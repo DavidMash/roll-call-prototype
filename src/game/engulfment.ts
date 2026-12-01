@@ -16,7 +16,7 @@ import { canonicalRunHistoryV2Events } from './runHistoryV2Timeline';
 import { finalizeScore, infernoMultiplier, INFERNO_BASE, scoreWeightedMultiplier } from './scoring';
 import { exactRatioNumber, type ExactScore } from './scoreMath';
 import { formatPlayerNumber } from './copy';
-import { SPECIAL_DICE } from './specialDice';
+import { isCollectibleCursed, SPECIAL_DICE } from './specialDice';
 import type { EngulfmentEvidenceRoundTelemetry, EngulfmentOfferingTelemetry, HandScoredEvent, RoundAttemptFinishedEvent, RunHistoryV2Event } from './runHistoryV2';
 import type {
   Board, CollectibleDie, DiceSlotRef, EngulfmentAssetRef, Flame, GameState, HandId, HandLevels, InfernoEvaluationState,
@@ -288,7 +288,8 @@ export function intrinsicDiePower(die: Pick<CollectibleDie, 'effects'>): number 
 }
 
 export const infernoDieEligible = (die: Pick<CollectibleDie, 'effects'>): boolean =>
-  intrinsicDiePower(die) > 1 || die.effects.some(effect => effect.type !== 'basic');
+  !isCollectibleCursed(die as CollectibleDie)
+  && (intrinsicDiePower(die) > 1 || die.effects.some(effect => effect.type !== 'basic'));
 
 export interface DieRelevance {
   activityRate: number;

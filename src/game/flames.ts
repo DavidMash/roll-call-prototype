@@ -549,7 +549,7 @@ export function captureHandStart(state: Pick<GameState, 'score' | 'target' | 'in
     briberyPendingGold: state.interactiveFlames.briberyPendingGold,
     allIn: wager.allIn === true,
     doubleOrNothingRedemption: wager.doubleOrNothingRedemption === true,
-    previousPlays: state.handPlayCounts[hand],
+    previousPlays: state.handPlayCounts[hand] ?? 0,
     ultimateHands: ultimate,
     casualHands: casualHands(state.handLevels, hands),
     ultimatePlayable: ultimate.some(target => currentlyPlayableManualHands(state).includes(target)),

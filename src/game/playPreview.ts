@@ -1,9 +1,11 @@
 import { activeEncounterDice } from './bosses';
 import { activeFace, wholeDieEffectSuppressed } from './dice';
-import { captureHandStart, composeXMult, countScoringDiceEnhancementComponents, handXMultContributions } from './flames';
+import { BRIBERY_ROUND_GOLD_CAP, captureHandStart, composeXMult, countScoringDiceEnhancementComponents,
+  flameByType, handXMultContributions } from './flames';
 import { handStats, planQualification } from './hands';
 import { finalizeScore, resolvedDiePipsContributions, type ScoringParticipant } from './scoring';
-import { effectOf, effectRuntime } from './specialDice';
+import { effectOf, effectRuntime, isCursedEffect } from './specialDice';
+import { CONFIG } from './config';
 import type { Board, CollectibleDie, HandId, XMultFactor } from './types';
 
 export interface CanonicalPlayPreview {
@@ -37,29 +39,64 @@ export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds:
   }
   const pipsByDie = new Map<number, { pips: number; role: 'selected' | 'hitchhiker' }>();
   const qualification = planQualification(dice, hand, selectedDieIds, { roundState: board.dieRoundState });
+  const previewRuntime = new Map(dice.filter((die): die is CollectibleDie => die.owner === 'player')
+    .map(die => [die.id, structuredClone(board.dieRoundState[die.id])]));
+  let spendableGold = board.gold;
+  let greedyBriberyGold = 0;
+  let briberyRoom = Math.max(0, BRIBERY_ROUND_GOLD_CAP - board.interactiveFlames.briberyGoldSpentThisRound);
+  for (const participant of participants) {
+    const die = dice.find((item): item is CollectibleDie => item.id === participant.id && item.owner === 'player');
+    const greedy = die ? effectOf(die, 'greedy') : undefined;
+    if (!die || !greedy) continue;
+    const spent = Math.min(greedy.level, spendableGold);
+    spendableGold -= spent;
+    const furnace = !wholeDieEffectSuppressed(die) ? effectOf(die, 'furnace') : undefined;
+    const runtime = furnace ? effectRuntime(previewRuntime.get(die.id), furnace) : undefined;
+    if (furnace && runtime) {
+      const fed = Math.min(spent, Math.max(0, CONFIG.furnaceMaxGoldPerRound - runtime.furnaceGoldFed));
+      runtime.furnaceGoldFed += fed;
+      runtime.furnacePips += fed * CONFIG.furnacePipsPerGoldPerLevel * furnace.level;
+    }
+    if (board.interactiveFlames.briberyPendingGold > 0 && flameByType(board, 'bribery')) {
+      const shared = Math.min(spent, briberyRoom);
+      greedyBriberyGold += shared;
+      briberyRoom -= shared;
+    }
+  }
   for (const participant of participants) {
     const die = dice.find(item => item.id === participant.id);
-    const collectible = die?.owner === 'player' && !wholeDieEffectSuppressed(die) ? die : undefined;
+    const rawCollectible = die?.owner === 'player' ? die : undefined;
+    const collectible = rawCollectible && !wholeDieEffectSuppressed(rawCollectible) ? rawCollectible
+      : rawCollectible?.effects.some(effect => isCursedEffect(effect.type))
+        ? { ...rawCollectible, effects: rawCollectible.effects.filter(effect => isCursedEffect(effect.type)) } : undefined;
     const contributionContext = {
-      die: collectible, runtime: collectible ? board.dieRoundState[collectible.id] : undefined,
+      die: collectible, runtime: collectible ? previewRuntime.get(collectible.id) : undefined,
       selectedDice, playSource: 'manual',
     } as const;
-    const contributions = resolvedDiePipsContributions(participant, participants.length, contributionContext);
-    let occurrences = 1;
-    if (qualification.effects.some(effect => effect.dieId === participant.id && effect.effect === 'conjoined')) occurrences++;
+    let occurrences = qualification.effects.some(effect => effect.dieId === participant.id && effect.effect === 'conjoined') ? 2 : 1;
     if (collectible) {
       const doubleTime = effectOf(collectible, 'doubleTime');
-      if (doubleTime) occurrences += Math.floor(doubleTime.level / 4);
+      if (doubleTime) occurrences *= 1 + Math.floor(doubleTime.level / 4);
       const loneWolf = effectOf(collectible, 'loneWolf');
-      if (loneWolf && selectedDieIds.length === 1 && participant.role === 'selected') occurrences += loneWolf.level;
+      if (loneWolf && selectedDieIds.length === 1 && participant.role === 'selected') occurrences *= loneWolf.level + 1;
+      const jealous = effectOf(collectible, 'jealous');
+      if (jealous) occurrences *= jealous.level + 1;
     }
-    // Additional Score occurrences repeat ordinary/effect Pips, but Tank's
-    // deployed +20 belongs to the contributing die once per scored hand.
-    const repeatedContributions = occurrences > 1
-      ? resolvedDiePipsContributions(participant, participants.length,
-        { ...contributionContext, includeTankBonus: false }) : [];
-    const amount = contributions.reduce((sum, contribution) => sum + contribution.amount, 0)
-      + repeatedContributions.reduce((sum, contribution) => sum + contribution.amount, 0) * (occurrences - 1);
+    let amount = 0;
+    for (let occurrence = 0; occurrence < occurrences; occurrence++) {
+      // Tank belongs to the contributing die once per Hand. Workout grows
+      // after every Score, so mutate only the cloned preview runtime between
+      // occurrences to preserve the resolver's stateful retrigger semantics.
+      const contributions = resolvedDiePipsContributions(participant, participants.length,
+        { ...contributionContext, runtime: collectible ? previewRuntime.get(collectible.id) : undefined,
+          includeTankBonus: occurrence === 0 });
+      amount += contributions.reduce((sum, contribution) => sum + contribution.amount, 0);
+      if (collectible) {
+        const workout = effectOf(collectible, 'workout');
+        const workoutRuntime = workout ? effectRuntime(previewRuntime.get(collectible.id), workout) : undefined;
+        if (workout && workoutRuntime) workoutRuntime.temporaryPips += CONFIG.workoutPipsPerScore * workout.level;
+      }
+    }
     pipsByDie.set(participant.id, { pips: amount, role: participant.role });
   }
   const stats = handStats(hand, board.handLevels[hand]);
@@ -68,6 +105,7 @@ export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds:
     allIn: board.scoreWagers.allInArmed,
     doubleOrNothingRedemption: board.scoreWagers.doubleOrNothing?.hand === hand,
   });
+  snapshot.briberyPendingGold += greedyBriberyGold;
   snapshot.playedDiceScoringPips = [...pipsByDie.entries()].filter(([id]) => selectedSet.has(id))
     .reduce((sum, [, item]) => sum + item.pips, 0);
   snapshot.scoringDiceEnhancementCount = countScoringDiceEnhancementComponents(snapshot, participants.map(item => item.id));

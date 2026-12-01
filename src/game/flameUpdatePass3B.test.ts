@@ -124,10 +124,6 @@ describe('Double or Nothing', () => {
     state.dice = state.dice.slice(0, 4);
     expect(doubleOrNothingEligibleHands(state)).toEqual(['fourKind', 'pair', 'smallStraight']);
 
-    state.boss = { type: 'hexer', cursedDieId: -1 };
-    state.handLevels.sevens = 101;
-    expect(doubleOrNothingEligibleHands(state)[0]).toBe('sevens');
-
     state.dice = [];
     expect(doubleOrNothingEligibleHands(state)).toEqual([]);
   });

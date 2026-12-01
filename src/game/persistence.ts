@@ -7,7 +7,7 @@ import type { BadDreamCheckpoint, GameState } from './types';
 import { cloneGameState } from './ledger';
 
 export const RUN_STORAGE_KEY = 'roll-call:active-run';
-export const RUN_STORAGE_VERSION = 33;
+export const RUN_STORAGE_VERSION = 35;
 const MIGRATABLE_RUN_STORAGE_VERSIONS = new Set([RUN_STORAGE_VERSION]);
 
 type RunStorage = Pick<Storage, 'getItem' | 'setItem'>;
@@ -17,7 +17,7 @@ interface PersistedRun {
   state: GameState;
 }
 
-const PHASES = new Set(['round', 'roundSummary', 'infernoMeter', 'inferno', 'infernoReward', 'scenarioComplete', 'bust', 'flameSelection', 'specialOffer', 'shop', 'lost', 'error']);
+const PHASES = new Set(['round', 'roundSummary', 'infernoMeter', 'inferno', 'infernoReward', 'hexer', 'scenarioComplete', 'bust', 'flameSelection', 'specialOffer', 'shop', 'lost', 'error']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

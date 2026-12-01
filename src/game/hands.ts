@@ -1,7 +1,7 @@
 import { activeFace, HAND_RANKS, wholeDieEffectSuppressed } from './dice';
 import type { QualificationEffect, QualificationPlan } from './resolution';
 import { effectOf, effectRuntime } from './specialDice';
-import type { Die, DieRoundState, HandId, HandLevels, HandOption, HandSection, Rank } from './types';
+import type { Die, DieRoundState, HandId, HandLevels, HandOption, HandSection, LeftHandId, Rank } from './types';
 
 export interface HandDefinition {
   name: string;
@@ -20,6 +20,8 @@ export const HANDS: Record<HandId, HandDefinition> = {
   fives: { name: 'Fives', rank: 5, startingMultiplier: 1 },
   sixes: { name: 'Sixes', rank: 6, startingMultiplier: 1 },
   sevens: { name: 'Sevens', rank: 7, startingMultiplier: 1 },
+  eights: { name: 'Eights', rank: 8, startingMultiplier: 1 },
+  nines: { name: 'Nines', rank: 9, startingMultiplier: 1 },
   odds: { name: 'Odds', size: 3, startingMultiplier: 2 },
   evens: { name: 'Evens', size: 3, startingMultiplier: 2 },
   chance: { name: 'Chance', size: 1, startingMultiplier: 1 },
@@ -41,11 +43,10 @@ export const HANDS: Record<HandId, HandDefinition> = {
   xlStraight: { name: 'XL Straight', size: 6, startingMultiplier: 10 },
   sixKind: { name: 'Six of a Kind', size: 6, groups: [6], startingMultiplier: 12 },
 };
-/** Normal scorecard hands. Sevens is encounter-scoped and never leaks into Shops or other Rounds. */
+/** Normal scorecard hands. Rank seven through nine remain virtual Free-Play definitions. */
 export const HAND_IDS: HandId[] = ['ones', 'twos', 'threes', 'fours', 'fives', 'sixes',
   'chance', 'pair', 'threeKind', 'smallStraight', 'fullHouse', 'fourKind', 'largeStraight', 'fiveKind'];
 export const LEFT_HAND_IDS = HAND_IDS.filter(id => HANDS[id].rank || id === 'chance') as HandId[];
-export const HEXER_HAND_IDS: HandId[] = [...HAND_IDS.slice(0, LEFT_HAND_IDS.length), 'sevens', ...HAND_IDS.slice(LEFT_HAND_IDS.length)];
 export const RIGHT_HAND_IDS = HAND_IDS.filter(id => !LEFT_HAND_IDS.includes(id)) as HandId[];
 export const BONUS_LEFT_HAND_IDS: HandId[] = ['odds', 'evens'];
 export const BONUS_RIGHT_HAND_IDS: HandId[] = ['twoPair', 'miniStraight', 'oddStraight', 'evenStraight', 'threePair',
@@ -63,9 +64,29 @@ export const availableLeftHandIds = (state: Parameters<typeof availableHandIds>[
   availableHandIds(state).filter(hand => FINAL_LEFT_HAND_ORDER.includes(hand));
 export const availableRightHandIds = (state: Parameters<typeof availableHandIds>[0]) =>
   availableHandIds(state).filter(hand => FINAL_RIGHT_HAND_ORDER.includes(hand));
-export const leftHand = (hand: HandId) => FINAL_LEFT_HAND_ORDER.includes(hand) || hand === 'sevens';
+export const leftHand = (hand: HandId) => FINAL_LEFT_HAND_ORDER.includes(hand)
+  || hand === 'sevens' || hand === 'eights' || hand === 'nines';
 export const rightHand = (hand: HandId) => FINAL_RIGHT_HAND_ORDER.includes(hand);
 export const handSection = (hand: HandId): HandSection => leftHand(hand) ? 'left' : 'right';
+
+const RANK_HAND_BY_RANK: Record<Rank, LeftHandId> = {
+  1: 'ones', 2: 'twos', 3: 'threes', 4: 'fours', 5: 'fives',
+  6: 'sixes', 7: 'sevens', 8: 'eights', 9: 'nines',
+};
+
+/**
+ * Rank scoring for generated single-die Free Plays. Eights and Nines are
+ * deliberately definitions, not scorecard entries.
+ */
+export function freePlayRankScoringDefinition(rank: Rank, scorecardHands: readonly HandId[]): {
+  hand: LeftHandId;
+  rank: Rank;
+  virtual: boolean;
+  handLevel: 1;
+} {
+  const hand = RANK_HAND_BY_RANK[rank];
+  return { hand, rank, virtual: !scorecardHands.includes(hand), handLevel: 1 };
+}
 export const ULTIMATE_HAND_COUNT = 1;
 export const CASUAL_HAND_COUNT = 3;
 
@@ -189,9 +210,7 @@ export const rightBaselineLevel = (levels: HandLevels, unlockedHands: readonly H
 
 export const encounterHandIds = (state: { boss?: { type: string } | null; bossSilenced?: boolean;
   infernoRewards?: { unlockedHands: readonly HandId[] } }): HandId[] => {
-  const hands = availableHandIds(state);
-  return !state.bossSilenced && state.boss?.type === 'hexer'
-    ? [...hands.slice(0, availableLeftHandIds(state).length), 'sevens', ...hands.slice(availableLeftHandIds(state).length)] : hands;
+  return availableHandIds(state);
 };
 
 export const handIsStructurallyImpossible = (hand: HandId, activeDieCount: number): boolean => {
@@ -218,7 +237,7 @@ function someSubset<T>(items: readonly T[], size: number, predicate: (subset: T[
   return false;
 }
 
-type QualificationClaim = { dieId: number; effect: Exclude<QualificationEffect, 'hexerWild'>; effectInstanceId: string };
+type QualificationClaim = { dieId: number; effect: QualificationEffect; effectInstanceId: string };
 const claimed = (claims: readonly QualificationClaim[], dieId: number, effect: QualificationEffect) =>
   claims.some(claim => claim.dieId === dieId && claim.effect === effect);
 
@@ -357,8 +376,7 @@ export function isValidSelection(dice: Die[], hand: HandId, selected: number[], 
 }
 
 /**
- * Purely plans qualification. Hexer face rules do not spend resources, so their participation
- * is recorded without mutating state. Whole-die claims are consumed only after commit.
+ * Purely plans qualification. Whole-die claims are consumed only after commit.
  */
 export interface QualificationPlanningOptions {
   roundState?: DieRoundState;

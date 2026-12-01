@@ -50,6 +50,7 @@ export function resolvedDiePipsContributions(participant: ScoringParticipant, sc
   const contributions = ordinaryFaceContributions(participant, scoringDice);
   const { die, runtime } = context;
   if (die) {
+    if (effectOf(die, 'hollow')) contributions[0].amount = 0;
     const basic = effectOf(die, 'basic');
     const bonus = effectOf(die, 'bonus');
     const furnace = effectOf(die, 'furnace');
@@ -79,6 +80,10 @@ export function resolvedDiePipsContributions(participant: ScoringParticipant, sc
       contributions.push({ kind: 'teamPlayer', role: participant.role, dieId: participant.id,
         face: participant.face, amount: subtotal * (teamFactor - 1), sourceDieIds: teamPlayers.map(item => item.id) });
     }
+  }
+  const brittle = die ? effectOf(die, 'brittle') : undefined;
+  if (brittle) for (const contribution of contributions) {
+    if (contribution.kind !== 'base') contribution.amount *= brittle.level + 1;
   }
   return contributions;
 }

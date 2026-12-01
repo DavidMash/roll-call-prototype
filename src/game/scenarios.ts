@@ -1,9 +1,9 @@
-import { createCollectibleDie } from './dice';
+import { createCollectibleDie, reconcileDieRankPool } from './dice';
 import { createFlameInstance, emptyFlameSlots, FLAMES, recalculateMaxCharge } from './flames';
 import { HAND_IDS, RIGHT_HAND_IDS, LEFT_HAND_IDS, initialHandLevels } from './hands';
 import { rosterTuple, storageTuple, STORAGE_SLOT_COUNT } from './inventory';
 import { applyStructuralInfernoReward, infernoRewardEligible, INFERNO_REWARD_OFFERS } from './infernoRewards';
-import { createDieEffect, SPECIAL_DICE } from './specialDice';
+import { createDieEffect, effectMaximumLevel, SPECIAL_DICE } from './specialDice';
 import type { DiceInventory, Flame, GameState, HandId, HandLevels, InfernoRewardOfferId, SpecialDieType } from './types';
 
 export type ScenarioId = 'scared-straight' | 'short-circuit' | 'popcorn' | 'money-bags'
@@ -123,6 +123,7 @@ export function inventoryForScenario(definition: ScenarioDefinition): DiceInvent
   for (const item of definition.roster) {
     const die = createCollectibleDie(item.rosterSlot);
     die.effects = item.effects.map(effect => createDieEffect(die.id, effect.key, effect.level));
+    reconcileDieRankPool(die);
     instances[die.id] = die;
     roster[item.rosterSlot] = die.id;
   }
@@ -187,8 +188,13 @@ export function validateScenarioDefinition(definition: ScenarioDefinition): stri
       errors.push(`${id} is not a structural Scenario reward.`);
   }
   for (const die of definition.roster) for (const effect of die.effects) {
-    if (!Object.hasOwn(SPECIAL_DICE, effect.key)) errors.push(`Unknown die effect ${String(effect.key)}.`);
+    if (!Object.hasOwn(SPECIAL_DICE, effect.key)) {
+      errors.push(`Unknown die effect ${String(effect.key)}.`);
+      continue;
+    }
     if (!Number.isSafeInteger(effect.level) || effect.level < 1) errors.push(`Invalid ${effect.key} level.`);
+    const maximum = effectMaximumLevel(effect.key);
+    if (maximum !== null && effect.level > maximum) errors.push(`${SPECIAL_DICE[effect.key].name} cannot exceed level ${maximum}.`);
   }
   if (definition.flames.length > 5) errors.push('A Scenario cannot start with more than five Flames.');
   for (const flame of definition.flames) {

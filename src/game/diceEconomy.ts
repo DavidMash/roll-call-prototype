@@ -104,6 +104,12 @@ export function fusionEffectSummary(type: SpecialDieType, fromLevel: number, toL
         return guaranteed && remainder ? `${base} + ${remainder * 25}% chance to Score ${guaranteed + 2} times` : base;
       }
       case 'furnace': return `+${CONFIG.furnacePipsPerGoldPerLevel * level} Pips/Gold, max +${CONFIG.furnaceMaxGoldPerRound * CONFIG.furnacePipsPerGoldPerLevel * level}`;
+      case 'jealous': return `${level + 1} Scores`;
+      case 'brittle': return `×${level + 1} bonus Pips`;
+      case 'greedy': return `Up to ${level} Gold/Hand`;
+      case 'hollow': return level < 53 ? `Forge cost ÷${2 ** level}` : `Forge cost ÷2^${level}`;
+      case 'pandora': return `Ranks 1–${6 + level}`;
+      case 'diminished': return `${6 - level} available ranks`;
       default: return `${level} Use${level === 1 ? '' : 's'} per Round`;
     }
   };

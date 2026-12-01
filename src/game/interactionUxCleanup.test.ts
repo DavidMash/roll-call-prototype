@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { dispatch, newRun, normalizeGameState, usesImmediateMutationPresentation, validateAction } from './engine';
 import { Resolver } from './effects';
-import { createCursedDie } from './bosses';
 import { placeFlameInstance } from './flames';
 import { eligibleFetchTargets } from './fetchTarget';
 import { rosterDice, syncActiveDiceProjection } from './inventory';
 import { effectOf, effectRuntime, createDieEffect, resetDieRoundState, SPECIAL_DICE } from './specialDice';
+import type { EncounterDie } from './types';
+
+const encounterDie = (): EncounterDie => ({ id: -7, owner: 'boss', encounterId: 'test:fetch', value: 1,
+  faces: [1, 2, 3, 4, 5, 6].map(rank => ({ rank: rank as EncounterDie['faces'][number]['rank'] })) });
 import { renderRunHistoryV2Event } from './runHistoryV2Renderer';
 import type { GameState, RandomSource, ShopStage } from './types';
 
@@ -169,7 +172,7 @@ function fetchState(seed = 'fetch-targeting'): GameState {
 describe('authoritative Fetch targeting', () => {
   it('initially targets only active roster player dice and never temporary boss dice', () => {
     const state = fetchState();
-    state.encounterDice.push(createCursedDie()); syncActiveDiceProjection(state);
+    state.encounterDice.push(encounterDie()); syncActiveDiceProjection(state);
     new Resolver(state, constant(.99)).setFetchTarget(state.fetchTarget, 'target_scored');
     expect(state.fetchTarget).not.toBeNull();
     expect(state.diceInventory.roster).toContain(state.fetchTarget!.dieId);

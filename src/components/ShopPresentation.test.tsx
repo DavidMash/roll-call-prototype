@@ -13,6 +13,8 @@ import { ShopScreen } from './ShopScreen';
 import { CollectibleDieVisual, collectibleDiePresentationSignature } from './CollectibleDieVisual';
 import { createDieEffect, initialDieRoundRuntime, SPECIAL_DICE } from '../game/specialDice';
 import { DieEffectsLabel, DieTypeLabel } from './DieTypeLabel';
+import { cursesPhase2Fixture } from '../game/cursesPhase2Fixtures';
+import { CursedRosterLock, DieRankPool, DieValuationBreakdown } from './DieManagementPresentation';
 
 const fixed = { next: () => .2 };
 const wrap = (node: React.ReactNode) => renderToStaticMarkup(<MantineProvider>{node}</MantineProvider>);
@@ -153,6 +155,38 @@ describe('collectible Dice presentation', () => {
 });
 
 describe('responsive Shop-stage presentation', () => {
+  it('presents signed disposal labels, Cursed locks, shortages, and valuation penalties', () => {
+    const negative = cursesPhase2Fixture('negative-removal');
+    negative.gold = 0;
+    const negativeHtml = shopMarkup(negative);
+    expect(negativeHtml).toContain('aria-label="Cursed Dice cannot be moved into Storage."');
+    expect(negativeHtml).toContain('aria-label="REMOVE for 40 Gold, unavailable"');
+    expect(negativeHtml).toContain('Need <span class="currency-amount currency-gold"');
+
+    const positive = cursesPhase2Fixture('positive-cursed');
+    const positiveHtml = shopMarkup(positive);
+    expect(positiveHtml).toContain('aria-label="SELL for 25 Gold"');
+    expect(positiveHtml).toContain('>LOCK<');
+
+    const details = wrap(<><CursedRosterLock die={positive.diceInventory.instances[0]} />
+      <DieValuationBreakdown die={positive.diceInventory.instances[0]} />
+      <DieRankPool die={cursesPhase2Fixture('specialized-ranks').diceInventory.instances[0]} /></>);
+    expect(details).toContain('Jealous');
+    expect(details).toContain('Final value');
+    expect(details).toContain('Ordinary rolls have one available outcome: rank 9');
+  });
+
+  it('shows authoritative Hollow discount, Cursed result placement, and specialized ranks in Forge', () => {
+    const hollow = shopMarkup(cursesPhase2Fixture('hollow-forge'));
+    expect(hollow).toContain('RESULT DETAILS');
+    expect(hollow).toContain('aria-label="Forge for');
+
+    const cursed = shopMarkup(cursesPhase2Fixture('cursed-consolidation'));
+    expect(cursed).toContain('Remains in Roster');
+    expect(cursed).toContain('>LOCK<');
+    expect(cursed).toContain('aria-label="Jealous II + Brittle"');
+  });
+
   it('uses the compact unordered Forge equation and history-based Back copy', () => {
     const state = openShop('forge-presentation');
     state.temper = 10; state.forgeUnlocked = true; state.shop!.stage = 'forge';

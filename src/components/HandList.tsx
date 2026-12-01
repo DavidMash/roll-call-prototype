@@ -174,7 +174,7 @@ export function HandScorecardView({ board, selection, busy, canSubmit, submitPre
       <ScorecardSection title="Right" hands={rightHands} {...{ board, selection, availability, activeDiceCount, currentlyUnavailable, busy, canSubmit, submitPreview, onSelect, onSubmit, onAcceptDoubleOrNothing }} />
     </div>
     {selection.intent === 'manual' && selection.dieIds.length > 0 && !availability.hasExactHand && <Text size="xs" c="orange" className="scorecard-hint">
-      {board.boss?.type === 'hexer' ? 'This selection does not form a hand with the Cursed Die.' : 'Selected dice do not form one complete available hand.'}
+      Selected dice do not form one complete available hand.
     </Text>}
   </div>;
 }

@@ -1,10 +1,13 @@
 import { expect, test } from '@playwright/test';
-import { createCursedDie } from '../src/game/bosses';
 import { createCollectibleDie } from '../src/game/dice';
 import { newRun } from '../src/game/engine';
 import { rosterDice, syncActiveDiceProjection } from '../src/game/inventory';
 import { createDieEffect, effectOf, effectRuntime, resetDieRoundState } from '../src/game/specialDice';
+import type { EncounterDie } from '../src/game/types';
 import { enterRun, installRunState, openGameMenu, readRunState } from './uiHelpers';
+
+const encounterDie = (): EncounterDie => ({ id: -1, owner: 'boss', encounterId: 'test:rive', value: 1,
+  faces: [1, 2, 3, 4, 5, 6, 7].map(rank => ({ rank: rank as EncounterDie['faces'][number]['rank'] })) });
 
 interface RiveTraceEntry {
   id: string;
@@ -104,10 +107,9 @@ function cursedEightDiceState() {
     state.diceInventory.roster.push(id);
   }
   state.diceInventory.nextDieId = 7;
-  const cursed = createCursedDie();
+  const cursed = encounterDie();
   cursed.value = 7;
   state.encounterDice = [cursed];
-  state.boss = { type: 'hexer', cursedDieId: cursed.id };
   syncActiveDiceProjection(state);
   state.dieRoundState = resetDieRoundState(rosterDice(state));
   return state;

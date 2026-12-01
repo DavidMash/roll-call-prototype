@@ -4,9 +4,12 @@ import {
   initializeAndBindRiveDieInstance, RIVE_DIE_EXPECTED_CONTRACT, riveAttachmentPresenceMask,
   riveCuesForEvent, riveDieBindings,
 } from '../RiveDice';
-import { createCursedDie } from './bosses';
 import { createCollectibleDie } from './dice';
 import { createDieEffect, effectOf, effectRuntime, initialDieRoundRuntime } from './specialDice';
+import type { EncounterDie } from './types';
+
+const encounterDie = (): EncounterDie => ({ id: -1, owner: 'boss', encounterId: 'test:encounter', value: 1,
+  faces: [1, 2, 3, 4, 5, 6, 7].map(rank => ({ rank: rank as EncounterDie['faces'][number]['rank'] })) });
 
 const presentation = {
   runtime: undefined,
@@ -124,7 +127,7 @@ describe('Rive die bindings', () => {
     });
     expect(riveDieBindings({ die, ...presentation, preview: true }).attachmentPresenceMask).toBe(31);
     expect(riveDieBindings({ die: createCollectibleDie(10), ...presentation }).attachmentPresenceMask).toBe(0);
-    expect(riveAttachmentPresenceMask(createCursedDie())).toBe(0);
+    expect(riveAttachmentPresenceMask(encounterDie())).toBe(0);
   });
 
   it('projects the requested Rive face style without changing the die face', () => {
@@ -133,7 +136,7 @@ describe('Rive die bindings', () => {
   });
 
   it('binds the cursed seventh face without collectible effects', () => {
-    const die = createCursedDie();
+    const die = encounterDie();
     die.value = 7;
     expect(riveDieBindings({ die, ...presentation })).toMatchObject({
       initialFace: 7, targetFace: 7, cursedActive: true,

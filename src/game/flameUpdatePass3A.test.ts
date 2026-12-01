@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeFace, distinctDieOutcomes } from './dice';
-import { createCursedDie } from './bosses';
+import { activeFace, distinctDieOutcomes, reconcileDieRankPool } from './dice';
 import { Resolver } from './effects';
 import { dispatch, newRun, validateAction } from './engine';
 import {
@@ -240,7 +239,7 @@ describe('Lightning Strike', () => {
         combinedFactorApplied: 5, chargeBefore: 1, chargeAfter: 5, chargeGained: 4 } });
   });
 
-  it('derives distinct outcomes from duplicate Chameleon faces and supports the Hexer seven', () => {
+  it('derives distinct outcomes from duplicate Chameleon faces and supports Pandora rank seven', () => {
     const chameleon = game(); own(chameleon, 'lightningStrike'); effects(chameleon, 0, [['chameleon', 1]]);
     rosterDice(chameleon)[0].faces.forEach((face, index) => { face.rank = ([2, 2, 3, 3, 4, 4] as Rank[])[index]; });
     syncActiveDiceProjection(chameleon);
@@ -248,14 +247,14 @@ describe('Lightning Strike', () => {
     new Resolver(chameleon, constant()).lightningStrike(prediction(0, 2));
     expect(chameleon.chargeXMult).toBe(3);
 
-    const hexer = game(); own(hexer, 'lightningStrike');
-    const cursed = createCursedDie(); cursed.value = 1;
-    hexer.encounterDice = [cursed]; syncActiveDiceProjection(hexer);
-    hexer.boss = { type: 'hexer', cursedDieId: cursed.id };
-    expect(distinctDieOutcomes(cursed).map(outcome => outcome.rank)).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    new Resolver(hexer, constant(.99)).lightningStrike(prediction(cursed.id, 7));
-    expect(activeFace(hexer.dice.find(die => die.id === cursed.id)!).rank).toBe(7);
-    expect(hexer.chargeXMult).toBe(3);
+    const expanded = game(); own(expanded, 'lightningStrike');
+    const pandora = rosterDice(expanded)[0];
+    pandora.effects = [createDieEffect(pandora.id, 'pandora', 1)];
+    reconcileDieRankPool(pandora); syncActiveDiceProjection(expanded);
+    expect(distinctDieOutcomes(pandora).map(outcome => outcome.rank)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    new Resolver(expanded, constant(.99)).lightningStrike(prediction(pandora.id, 7));
+    expect(activeFace(expanded.dice.find(die => die.id === pandora.id)!).rank).toBe(7);
+    expect(expanded.chargeXMult).toBe(3);
   });
 
 });

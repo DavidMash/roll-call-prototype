@@ -1,6 +1,6 @@
 import type {
   BossFaceMutation, BossType, ChallengeId, DiceRarity, DiceSlotRef, DieType, EngulfmentAssetRef, Flame, FlameInstanceId, GoldSource, GoldSpendSource, HandId, HandLevels, HandPlaySource,
-  FlameSlotIndex, FlameStage, HexerFaceEffect, InfernoEvaluationState, InfernoRewardCategory, InfernoRewardOfferId,
+  FlameSlotIndex, FlameStage, InfernoEvaluationState, InfernoRewardCategory, InfernoRewardOfferId,
   InfernoRewardRarity, Rarity, Rank, RunNodeType, ShopStage, SpecialOfferType,
   SpecialDieType, TemperSource, TemperSpendSource, ChargeGrowthRecord,
 } from './types';
@@ -41,7 +41,6 @@ export interface HistoryDieState {
   face: Rank;
   pips: number;
   bossMutation: BossFaceMutation | null;
-  encounterFaceEffect?: HexerFaceEffect;
   specialRuntime?: import('./types').DieRoundRuntime;
 }
 

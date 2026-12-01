@@ -43,9 +43,11 @@ describe('composable special-die registry', () => {
       loneWolf: [30, 15, 5], freePlay: [30, 15, 5], tank: [30, 15, 5], mirror: [20, 15, 5],
       missingLink: [20, 15, 5], jumpingBean: [30, 15, 5], furnace: [30, 15, 5],
       sustainable: [30, 15, 5], doubleTime: [40, 20, 8], magic: [40, 20, 8], conjoined: [40, 20, 8],
+      jealous: [0, 0, 3], brittle: [0, 0, 3], greedy: [0, 0, 3], hollow: [0, 0, 3],
+      pandora: [0, 0, 4], diminished: [0, 0, 4],
     };
-    expect(SPECIAL_DIE_TYPES).toHaveLength(24);
-    expect(new Set(SPECIAL_DIE_TYPES)).toHaveLength(24);
+    expect(SPECIAL_DIE_TYPES).toHaveLength(30);
+    expect(new Set(SPECIAL_DIE_TYPES)).toHaveLength(30);
     for (const type of SPECIAL_DIE_TYPES) {
       const definition = SPECIAL_DICE[type];
       expect(definition.type).toBe(type);
@@ -55,8 +57,8 @@ describe('composable special-die registry', () => {
       expect([definition.purchasePrice, definition.componentSalvage, definition.forgeBaseWeight]).toEqual(economy[type]);
       expect(definition.verboseDescription(1).length).toBeGreaterThan(0);
     }
-    expect(new Set(SPECIAL_DIE_TYPES.map(type => SPECIAL_DICE[type].icon))).toHaveLength(24);
-    expect(new Set(SPECIAL_DIE_TYPES.map(type => SPECIAL_DICE[type].color))).toHaveLength(24);
+    expect(new Set(SPECIAL_DIE_TYPES.map(type => SPECIAL_DICE[type].icon))).toHaveLength(30);
+    expect(new Set(SPECIAL_DIE_TYPES.map(type => SPECIAL_DICE[type].color))).toHaveLength(30);
     expect(SHOP_SPECIAL_DIE_TYPES).not.toContain('basic');
     expect(SPECIAL_DICE.basic).toMatchObject({ componentSalvage: 1, forgeBaseWeight: 1 });
     expect(SPECIAL_DICE.bonus.color).toBe('#12b886');

@@ -23,7 +23,6 @@ export function BossPanel({ board }: { board: Board }) {
         : boss.activeDieIds.length === boss.encounterDieIds.length
           ? `All ${formatPlayerNumber(boss.encounterDieIds.length)} dice active`
           : `${formatPlayerNumber(boss.activeDieIds.length)} of ${formatPlayerNumber(boss.encounterDieIds.length)} dice active · Next Play frees one`;
-      case 'hexer': return 'Cursed Die required';
       case 'marathon': return 'Hands return after 6 plays';
       case 'quickdraw': return boss.rightShotUsed ? 'Later Right Plays ×0.25' : 'First Right Play scores normally';
       case 'pendulum': return `${boss.requestedSection.toUpperCase()} requested`;

@@ -91,6 +91,8 @@ export function RoundScreen({ board, event, busy, inputBlocked, selection, setSe
     ? validateAction(board, { type: 'PLAY', hand: effectiveSelection.hand, dieIds: effectiveSelection.dieIds }) : null;
   const valid = canPlay(encounterDice, unavailableHands, effectiveSelection, requiredDieIds)
     && !!qualification?.legal && (validationError === null || validationError === 'Choose which qualification die should spend its Use.');
+  const playUnavailableReason = effectiveSelection.hand && !valid && validationError
+    && validationError !== 'Choose which qualification die should spend its Use.' ? validationError : null;
   const preview = valid ? (() => {
     const hand = effectiveSelection.hand!;
     const canonical = canonicalPlayPreview(board, hand, effectiveSelection.dieIds, decisionMs);
@@ -320,11 +322,14 @@ export function RoundScreen({ board, event, busy, inputBlocked, selection, setSe
                     {briberyReason && <DisabledActionReason action="Bribery" reason={briberyReason} testId="bribery-unavailable-reason" />}
                   </div>}
                 </div>}
-                <Button className="play-action" size="sm" aria-label={preview ? playActionLabel(preview.danger, preview.guaranteedWin) : 'PLAY'} disabled={roundBusy || !valid}
+                <Button className="play-action" size="sm"
+                  aria-label={preview ? playActionLabel(preview.danger, preview.guaranteedWin) : `PLAY${playUnavailableReason ? `. Unavailable: ${playUnavailableReason}` : ''}`}
+                  title={playUnavailableReason ?? undefined} disabled={roundBusy || !valid}
                   data-testid="play-action" data-tutorial="play-action" onClick={submitPlay}>
                   {speedEquation ?? (preview ? `${formatScoreEquation(preview.pips, preview.multiplier, preview.effectiveXMult,
                     preview.score, preview.infernoMultiplier)} • ${playActionLabel(preview.danger, preview.guaranteedWin)}` : 'PLAY')}
                 </Button>
+                {playUnavailableReason && <DisabledActionReason action="Play" reason={playUnavailableReason} testId="play-unavailable-reason" />}
               </div>} />
         </div>
     </Paper></RunActionPortal>

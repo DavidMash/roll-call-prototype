@@ -1,10 +1,10 @@
 import { Badge, Button, Group, Modal, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import { activeFace, scoringPips } from '../game/dice';
-import { chameleonTieDetail } from '../game/effectDescriptions';
+import { chameleonTieDetail, CURSED_ROSTER_RESTRICTION_SENTENCE } from '../game/effectDescriptions';
 import { dieSellBreakdown } from '../game/forge';
 import { effectDetails } from '../game/specialDiePresentation';
-import { SPECIAL_DICE } from '../game/specialDice';
+import { isCollectibleCursed, SPECIAL_DICE } from '../game/specialDice';
 import type { Action, Board, CollectibleDie, DieEffectInstance, Rank } from '../game/types';
 import type { DiceDisplay } from '../uiSettings';
 import { CollectibleDieVisual } from './CollectibleDieVisual';
@@ -13,6 +13,7 @@ import { PipFace } from './PipFace';
 import { RichDescription } from './RichDescription';
 import { CurrencyAmount } from './CurrencyAmount';
 import { RiveDieVisual, useRiveDiceContext } from '../RiveDice';
+import { CursedRosterLock, DieRankPool, DieValuationBreakdown } from './DieManagementPresentation';
 
 export interface FaceDetailsTarget { dieId: number; face: Rank }
 
@@ -34,11 +35,15 @@ function EffectPanel({ board, die, effect }: {
   </Paper>;
 }
 
-function CollectibleDetails({ board, die, animatedDice, liveRuntime, onClose }: {
-  board: Board; die: CollectibleDie; animatedDice: boolean; liveRuntime: boolean; onClose: () => void;
+function CollectibleDetails({ board, die, displayedFace, animatedDice, liveRuntime, onClose }: {
+  board: Board; die: CollectibleDie; displayedFace: Rank; animatedDice: boolean; liveRuntime: boolean; onClose: () => void;
 }) {
-  const face = activeFace(die);
-  const mutation = face.bossMutation;
+  const face = die.faces[displayedFace - 1] ?? activeFace(die);
+  // Restoring a specialized-rank die can remap the exposed physical slot while the
+  // encounter mutation remains attached to its original face. Details are whole-die
+  // scoped, so retain that die-local context instead of silently losing the warning.
+  const mutation = face.bossMutation ?? activeFace(die).bossMutation
+    ?? die.faces.find(candidate => candidate.bossMutation)?.bossMutation;
   const sale = dieSellBreakdown(die);
   return <Modal opened onClose={onClose} title={die.effects.length ? <DieEffectsLabel effects={die.effects} uppercase /> : 'DIE DETAILS'}
     size="lg" centered transitionProps={{ duration: 0 }} data-testid="die-details-modal" classNames={{ content: 'die-details-modal' }}>
@@ -47,9 +52,13 @@ function CollectibleDetails({ board, die, animatedDice, liveRuntime, onClose }: 
         <CollectibleDieVisual die={die} animated={animatedDice} variant="detail" preview={!liveRuntime}
           runtime={liveRuntime ? board.dieRoundState[die.id] : undefined} presentationId={`face-detail-${die.id}`} />
         <Stack gap={4} className="die-details-heading"><Text fw={900}>{die.effects.length ? <DieEffectsLabel effects={die.effects} /> : 'Normal'}</Text>
-          <Text size="sm" c="dimmed">Current sell value: <CurrencyAmount currency="gold" value={sale.total} /></Text></Stack>
+          <Text size="sm" c="dimmed">Current {sale.total > 0 ? 'sell' : 'removal'} value: <CurrencyAmount currency="gold" value={sale.total} /></Text>
+          <CursedRosterLock die={die} /></Stack>
       </Group>
       {die.effects.map(effect => <EffectPanel key={effect.id} board={board} die={die} effect={effect} />)}
+      {isCollectibleCursed(die) && <Text fw={700}>{CURSED_ROSTER_RESTRICTION_SENTENCE}</Text>}
+      <DieRankPool die={die} showEffective />
+      <DieValuationBreakdown die={die} />
       {!die.effects.length && <Text c="dimmed">Normal dice have no special effects.</Text>}
       {mutation?.kind === 'infected' && <Paper className="die-mutation-warning infected" p="xs" role="status"><Text size="xs" fw={900}>INFECTED FACE</Text>
         <Text size="sm">−3 Pips while exposed.{die.effects.length ? " This die's effects are suppressed." : ''}</Text></Paper>}
@@ -97,5 +106,6 @@ export function FaceDetailsModal({ board, target, diceDisplay, busy: _busy, acti
   if (!target || !die) return null;
   return die.owner === 'boss' ? <CursedDieDetails board={board} dieId={die.id} initialFace={target.face} diceDisplay={diceDisplay}
     animatedDice={animatedDice} onClose={onClose} />
-    : <CollectibleDetails board={board} die={die} animatedDice={animatedDice} liveRuntime={actionsEnabled} onClose={onClose} />;
+    : <CollectibleDetails board={board} die={die} displayedFace={target.face} animatedDice={animatedDice}
+      liveRuntime={actionsEnabled} onClose={onClose} />;
 }

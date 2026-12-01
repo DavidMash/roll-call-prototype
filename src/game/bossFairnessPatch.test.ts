@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { cloneGameState } from './ledger';
 import {
-  activeEncounterDice, bossTypeForRound, BOSSES, BOSS_TYPES, callerHandForRound, createBossRuntime, createCursedDie,
+  activeEncounterDice, bossTypeForRound, BOSSES, BOSS_TYPES, callerHandForRound, createBossRuntime,
   currentlyPlayableManualHands, isBigBossType, isMiniBossType, MINI_BOSS_TYPES,
 } from './bosses';
 import { dispatch, newRun, validateAction } from './engine';
 import { Resolver } from './effects';
-import { handIsStructurallyImpossible, HANDS, HAND_IDS, leftBaselineLevel } from './hands';
+import { handIsStructurallyImpossible, HANDS, HAND_IDS } from './hands';
 import { createDieEffect, effectOf, effectRuntime, resetDieRoundState } from './specialDice';
 import { renderRunHistoryV2Event } from './runHistoryV2Renderer';
 import type { BossType, GameState, RandomSource, Rank } from './types';
@@ -34,10 +34,10 @@ describe('boss fairness roster and structural availability', () => {
   });
   it('uses the final active tier rosters and chapter unlock bands', () => {
     expect(MINI_BOSS_TYPES).toEqual(['capitalReturn', 'neglected', 'tightrope', 'crawler', 'quickdraw', 'pendulum']);
-    expect(BOSS_TYPES).toEqual(['magician', 'juggler', 'caller', 'warden', 'hexer', 'marathon', 'fly', 'snakeEyes', 'infected']);
+    expect(BOSS_TYPES).toEqual(['magician', 'juggler', 'caller', 'warden', 'marathon', 'fly', 'snakeEyes', 'infected']);
     for (let index = 0; index < 30; index++) {
       expect(['capitalReturn', 'crawler', 'quickdraw', 'pendulum']).toContain(bossTypeForRound(`unlock-${index}`, 3));
-      expect(['magician', 'hexer', 'snakeEyes']).toContain(bossTypeForRound(`unlock-${index}`, 6));
+      expect(['magician', 'snakeEyes']).toContain(bossTypeForRound(`unlock-${index}`, 6));
     }
     expect(isMiniBossType('quickdraw')).toBe(true);
     expect(isBigBossType('magician')).toBe(true);
@@ -61,18 +61,6 @@ describe('boss fairness roster and structural availability', () => {
 });
 
 describe('revised encounter mechanics', () => {
-  it('uses a plain seven-faced Cursed Die and a temporary baseline-level Sevens hand', () => {
-    const die = createCursedDie();
-    expect(die.faces.map(face => face.rank)).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    expect(die.faces.every(face => !('hexerEffect' in face))).toBe(true);
-    const state = encounter('hexer');
-    state.bossSchedule[state.round] = 'hexer';
-    state.handLevels.ones = 2; state.handLevels.twos = 2; state.handLevels.threes = 3;
-    new Resolver(state, constant()).startRound();
-    expect(state.handLevels.sevens).toBe(leftBaselineLevel(state.handLevels));
-    expect(activeEncounterDice(state)).toHaveLength(6);
-  });
-
   it('applies Quickdraw and Pendulum through the shared final boss factor', () => {
     const quickdraw = encounter('quickdraw', [2, 2, 3, 3, 4]);
     new Resolver(quickdraw, constant()).play('pair', [0, 1]);
@@ -230,7 +218,7 @@ describe('revised encounter mechanics', () => {
     expect(effectRuntime(result.state.dieRoundState[1], effectOf(flywheel, 'flywheel'))?.invocationsRemaining).toBe(1);
   });
 
-  it('routes Free Plays through Warden and Hexer legality while retaining encounter score rules', () => {
+  it('routes Free Plays through Warden legality while retaining encounter score rules', () => {
     const warden = encounter('warden', [1, 1, 2, 3, 4]);
     if (warden.boss?.type !== 'warden') throw new Error('Expected Warden.');
     warden.boss.activeDieIds = [0];
@@ -238,16 +226,6 @@ describe('revised encounter mechanics', () => {
     new Resolver(warden, constant()).play('ones', [1], 'freePlay');
     expect(warden.score).toBe(before);
 
-    const hexer = encounter('hexer', [1, 2, 3, 4, 5]);
-    if (hexer.boss?.type !== 'hexer') throw new Error('Expected Hexer.');
-    hexer.encounterDice = [createCursedDie()];
-    hexer.dice.push(hexer.encounterDice[0]);
-    hexer.encounterDice[0].value = 2;
-    new Resolver(hexer, constant()).play('ones', [0], 'freePlay');
-    expect(hexer.score).toBe(0n);
-    hexer.encounterDice[0].value = 1;
-    new Resolver(hexer, constant()).play('ones', [0], 'freePlay');
-    expect(hexer.score).toBeGreaterThan(0n);
   });
 });
 

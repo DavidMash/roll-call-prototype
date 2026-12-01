@@ -1,5 +1,6 @@
 import { bossRewardForEncounter, CONFIG, interestForGoldAtCap, roundReward } from './config';
-import { activeFace, createCollectibleDie, faceOutcomeIdentity, highestAvailableRank, lowestAvailableRank, rollPhysicalDie, sameOutcomeIdentity, scoringPips, weightedSelectedFaceWeight, wholeDieEffectSuppressed } from './dice';
+import { activeFace, availableRanks, createCollectibleDie, faceOutcomeIdentity, highestAvailableRank, lowestAvailableRank,
+  reconcileDieRankPool, rollPhysicalDie, sameOutcomeIdentity, scoringPips, weightedSelectedFaceWeight, wholeDieEffectSuppressed } from './dice';
 import {
   captureHandStart, currentFlameInstanceId, eligibleFlameIds, flameBaseMultiplier, flameByType, flameInstances, flameSlotOf, FLAMES, handXMultContributions,
   allHandsOnDeckChargeGain, countScoringDiceEnhancementComponents, fluxCapacitorChargeMultiplier, HAND_FAMILY_FLAME_IDS, HAND_FAMILY_FLAMES, HOT_STREAK_SEQUENCE,
@@ -9,18 +10,18 @@ import {
   burnItDownChargeGain, dareDevilMultiplier, FLAME_SCALING, greaseTheEngineChargeGain, greaseTheEngineCost,
   hotPotatoClockChargeGain, lightningStrikeChargeGain, allInMultiplier, doubleOrNothingMultiplier, hotStreakMultiplier,
   doubleOrNothingEligibleHands, PROGRESSIVE_FLAME_SEQUENCES, progressiveSequenceMultiplier, type ProgressiveSequenceFlame,
-  briberyFactor, briberyXMultPerGold,
+  briberyFactor, briberyXMultPerGold, BRIBERY_ROUND_GOLD_CAP,
   powerSurgeChargeMultiplier,
   isChargeFlame,
 } from './flames';
-import { availableHandIds, availableRightHandIds, availableLeftHandIds, benchWarmerHand, encounterHandIds, handIsStructurallyImpossible, handOptions, hasPlayableHand, HANDS, rightHand, planQualification, ultimateHands, leftBaselineLevel, leftHand } from './hands';
+import { availableHandIds, availableRightHandIds, availableLeftHandIds, benchWarmerHand, encounterHandIds, freePlayRankScoringDefinition, handIsStructurallyImpossible, handOptions, hasPlayableHand, HANDS, rightHand, planQualification, ultimateHands, leftHand } from './hands';
 import { probabilityCheck, randomIndex } from './rng';
 import { OFFER_RARITY_WEIGHTS, rarityFirstSelection, rarityLabel } from './rarity';
 import { createDiceOffers, firstPurchaseSlot, setSlotValue } from './diceEconomy';
 import { applyHandContribution, applyXMult, createHandAccumulator, finalizeHandScore, resolvedDiePipsContributions, type HandScoreContribution, type ScoringParticipant } from './scoring';
 import { boardSnapshot } from './telemetry';
-import { activeEncounterDice, bossTypeForRound, CALLER_HAND_POOL, cleanupTemporaryBossFaces, createBossRuntime, createCursedDie, currentlyPlayableManualHands, handIsPhysicallyAttainable,
-  isBigBossRound, isCursedDie, isMiniBossType, requiredEncounterDieIds, scorecardCycleRelevantHands, unavailableEncounterHands,
+import { activeEncounterDice, bossTypeForRound, CALLER_HAND_POOL, cleanupTemporaryBossFaces, createBossRuntime, currentlyPlayableManualHands, handIsPhysicallyAttainable,
+  isBigBossRound, isMiniBossType, requiredEncounterDieIds, scorecardCycleRelevantHands, unavailableEncounterHands,
   wouldCompleteScorecardCycle } from './bosses';
 import { getEncounterGoalBreakdown, startingTargetForScenario } from './goals';
 import { encounterNode, flameNodeAfter, postBossShopNodeAfter, shopNodeBefore, specialOfferNodeAfter, timeTravelDestinationRound } from './progression';
@@ -55,13 +56,15 @@ import { Decimal, exactRatioNumber, roundPositiveScoreHalf, stringifyExactJson, 
 import { createPlayIntent, createRollBatchIntent, createRollIntent } from './resolution';
 import { activeDieLabel, orderDieIdsByEncounter, rosterDice, rosterSlotOf, syncActiveDiceProjection } from './inventory';
 import type { PlayIntent, QualificationPlan, RollBatchIntent, RollContext, RollIntent, RollResolution, ScoreOccurrence } from './resolution';
-import { createDieEffect, effectOf, effectRuntime, hasEffect, requireEffect, resetDieRoundState, runtimeFor, SPECIAL_DICE } from './specialDice';
+import { createDieEffect, effectOf, effectRuntime, hasEffect, isBrittleBroken, isCollectibleCursed, isCursedEffect,
+  requireEffect, resetDieRoundState, runtimeFor, SPECIAL_DICE } from './specialDice';
 import {
   applyStructuralInfernoReward, createCuratedRewardDie, CURATED_DIE_BUILDS, generateInfernoRewardSelection,
   INFERNO_HAND_BY_OFFER, INFERNO_REWARD_OFFERS, placeCuratedRewardDie,
 } from './infernoRewards';
 import { hasLegalManualReroll, resolveManualRerollCost } from './manualRerolls';
 import { eligibleFetchTargets, fetchTargetIsEligible, type FetchRetargetReason } from './fetchTarget';
+import { activateHexer, processHexerRound } from './hexer';
 
 type RollTrigger = { dieId: number; face: Face; kind: 'jumpingBean'; rerollEventId: string; selectedNumber: Rank };
 type CurtainCallContext = { dieId: number; multiplier: number; manualRerollEventId: string };
@@ -102,12 +105,8 @@ export interface ResolverOptions {
   verifySnapshotReuse?: boolean;
 }
 const NORMAL_SHOP_SPEND = new Set<GoldSpendSource>([
-  'dicePurchase', 'diceOfferReroll', 'handTraining', 'lifeRestore',
+  'dicePurchase', 'diceOfferReroll', 'handTraining', 'lifeRestore', 'diceRemoval',
 ]);
-const LEFT_HAND_BY_FACE: Partial<Record<import('./types').Rank, HandId>> = {
-  1: 'ones', 2: 'twos', 3: 'threes', 4: 'fours', 5: 'fives', 6: 'sixes',
-};
-
 export function selectFlameRewardTypes(pool: readonly Flame[], rng: RandomSource): Flame[] {
   const low = pool.filter(id => flameBaseMultiplier(id) <= 5);
   const high = pool.filter(id => flameBaseMultiplier(id) >= 5);
@@ -309,7 +308,7 @@ export class Resolver {
           origin: this.flameOrigin(record.flame), dieIds: record.dieIds ?? [] });
         this.emitV2FlameActivation(record.flame, record.xMult, record.flameDiagnostics);
       }
-      else if ((record.type === 'BOSS_FACE_CHANGED' || record.type === 'CURSED_DIE_ROLLED') && record.boss)
+      else if (record.type === 'BOSS_FACE_CHANGED' && record.boss)
         this.v2Roll.effects.push({ type: 'boss', boss: record.boss, change: record.type, dieIds: record.dieIds ?? [] });
       else if (record.type === 'SPECIAL_DIE_EFFECT' && record.dieType && record.dieIds?.[0] !== undefined)
         this.v2Roll.effects.push({ type: 'special_die', dieId: record.dieIds[0], dieType: record.dieType as SpecialDieType,
@@ -600,7 +599,7 @@ export class Resolver {
     this.emit({ type: 'TEMPER_CHANGED', amount, temperSpendSource: source, temperBalance: this.state.temper,
       message: `Forge spent ${amount} Temper` });
   }
-  private spendRoundGold(amount: number, message: string, goldSpendSource: 'furnace' | 'greaseTheEngine' | 'bribery'): void {
+  private spendRoundGold(amount: number, message: string, goldSpendSource: 'furnace' | 'greaseTheEngine' | 'bribery' | 'greedy'): void {
     if (this.state.phase !== 'round') throw new Error('This Gold may only be spent during an active Round.');
     this.state.gold -= amount;
     this.state.stats.goldSpent += amount;
@@ -628,10 +627,7 @@ export class Resolver {
     this.emit({ type: 'SCORE_ADDED', amount, source, hand, dieIds, message });
   }
   whenScored(dieId: number, snapshot: Face, hand: HandId, playSource: HandPlaySource, participation: 'selected' | 'hitchhiker'): void {
-    if (!this.state.bossSilenced && this.state.boss?.type === 'hexer' && dieId === this.state.boss.cursedDieId) {
-      this.state.stats.hexerEvents.push({ round: this.state.round, attempt: this.state.roundAttemptNumber,
-        kind: playSource === 'jumpingBean' ? 'jumping_bean' : 'hand', face: snapshot.rank, hand });
-    }
+    void dieId; void snapshot; void hand; void playSource;
     void participation;
   }
   private applyScoringContribution(contribution: HandScoreContribution, occurrenceId: string): void {
@@ -648,7 +644,10 @@ export class Resolver {
   private scoringContributions(participant: ScoringParticipant, scoringDice: number,
     intent?: PlayIntent, includeTankBonus = true): HandScoreContribution[] {
     const die = this.collectible(participant.id);
-    const activeDie = die && !wholeDieEffectSuppressed(die) ? die : undefined;
+    // Infected continues suppressing ordinary whole-die effects, but permanent
+    // Cursed mechanics cannot be bypassed by exposing an infected face.
+    const activeDie = die && !wholeDieEffectSuppressed(die) ? die : die?.effects.some(effect => isCursedEffect(effect.type))
+      ? { ...die, effects: die.effects.filter(effect => isCursedEffect(effect.type)) } : undefined;
     const curtainCall = intent?.source === 'freePlay' && this.curtainCallContext?.dieId === participant.id
       ? this.curtainCallContext : null;
     const selectedDice = intent?.playerSelectedDieIds.map(id => this.collectible(id))
@@ -671,6 +670,9 @@ export class Resolver {
     void participants;
     this.whenScored(participant.id, participant.face, hand, playSource, participant.role);
     const collectible = this.collectible(participant.id);
+    const hollow = collectible ? effectOf(collectible, 'hollow') : undefined;
+    if (collectible && hollow) this.emitSpecial(collectible, hollow,
+      `Hollow suppressed ${participant.face.rank} natural scoring Pips`, 'score');
     if (collectible && !wholeDieEffectSuppressed(collectible)) {
       const golden = effectOf(collectible, 'golden');
       const goldenRuntime = this.specialRuntime(collectible, 'golden');
@@ -709,6 +711,58 @@ export class Resolver {
       const runtime = furnace ? this.specialRuntime(die, 'furnace') : undefined;
       if (!runtime || runtime.furnacePips <= 0) continue;
       runtime.furnacePips = Math.max(0, runtime.furnacePips - 1);
+    }
+  }
+
+  /** Greedy commits once per participating die, in encounter order, before any Score occurrence. */
+  private resolveGreedyBeforeScoring(participants: readonly ScoringParticipant[], playSource: HandPlaySource): void {
+    for (const participant of participants) {
+      const die = this.collectible(participant.id);
+      const greedy = die ? effectOf(die, 'greedy') : undefined;
+      if (!die || !greedy) continue;
+      const amount = Math.min(greedy.level, this.state.gold);
+      if (amount <= 0) continue;
+      const goldBefore = this.state.gold;
+      this.spendRoundGold(amount, `${this.dieLabel(die.id)} Greedy consumed ${amount} Gold`, 'greedy');
+      if (!wholeDieEffectSuppressed(die)) {
+        const furnace = effectOf(die, 'furnace');
+        const furnaceRuntime = furnace ? this.specialRuntime(die, 'furnace') : undefined;
+        if (furnace && furnaceRuntime) {
+          const fed = Math.min(amount, Math.max(0, CONFIG.furnaceMaxGoldPerRound - furnaceRuntime.furnaceGoldFed));
+          if (fed > 0) {
+            const before = furnaceRuntime.furnacePips;
+            furnaceRuntime.furnaceGoldFed += fed;
+            furnaceRuntime.furnacePips += fed * CONFIG.furnacePipsPerGoldPerLevel * furnace.level;
+            this.emitSpecial(die, furnace, `Greedy fed Furnace ${fed} Gold; reserve ${before} → ${furnaceRuntime.furnacePips} Pips`,
+              'greedy_shared_spend', undefined, undefined, { amount: fed });
+          }
+        }
+        const vintage = effectOf(die, 'vintage');
+        if (vintage) {
+          const before = vintage.persistent.greedyVintageInvestment;
+          vintage.persistent.greedyVintageInvestment += amount;
+          this.emitSpecial(die, vintage,
+            `Greedy-funded Vintage value ${before} → ${vintage.persistent.greedyVintageInvestment} Gold`,
+            'greedy_shared_spend', undefined, undefined, { amount });
+        }
+      }
+      if (playSource === 'manual' && this.state.interactiveFlames.briberyPendingGold > 0
+        && flameByType(this.state, 'bribery')) {
+        const room = Math.max(0, BRIBERY_ROUND_GOLD_CAP - this.state.interactiveFlames.briberyGoldSpentThisRound);
+        const shared = Math.min(amount, room);
+        if (shared > 0) {
+          this.state.interactiveFlames.briberyGoldSpentThisRound += shared;
+          this.state.interactiveFlames.briberyPendingGold += shared;
+          this.emitV2({ kind: 'flame_action', flame: 'bribery', action: { type: 'bribery_invested', amount: shared,
+            xMultPerGold: briberyXMultPerGold(flameByType(this.state, 'bribery')!.investedGold),
+            goldSpentThisRound: this.state.interactiveFlames.briberyGoldSpentThisRound,
+            pendingGold: this.state.interactiveFlames.briberyPendingGold,
+            pendingFactor: briberyFactor(flameByType(this.state, 'bribery')!.investedGold,
+              this.state.interactiveFlames.briberyPendingGold), goldBefore, goldAfter: this.state.gold } });
+        }
+      }
+      this.emitSpecial(die, greedy, `Greedy consumed ${amount} Gold`, 'play', undefined, undefined,
+        { amount, goldBefore, goldAfter: this.state.gold });
     }
   }
 
@@ -754,8 +808,14 @@ export class Resolver {
         && intent.playerSelectedDieIds[0] === participant.id) branches = branches.flatMap((branch, branchIndex) =>
           [branch, ...Array.from({ length: loneWolf.level }, (_, index) => ({ ...branch,
             id: `${rootId}:lone-wolf:${branchIndex + 1}:${index + 1}`, cause: 'lone_wolf' as const, additional: true }))]);
+      const jealous = collectible ? effectOf(collectible, 'jealous') : undefined;
+      if (jealous) branches = branches.flatMap((branch, branchIndex) => [branch,
+        ...Array.from({ length: jealous.level }, (_, index) => ({ ...branch,
+          id: `${rootId}:jealous:${branchIndex + 1}:${index + 1}`, cause: 'jealous' as const, additional: true }))]);
       const components: ResolvedDiePips['components'] = [];
       for (const [occurrenceIndex, occurrence] of branches.entries()) {
+        if (occurrence.cause === 'jealous' && collectible && jealous)
+          this.emitSpecial(collectible, jealous, 'Jealous created an additional Score', 'score_retrigger');
         resolution.scoreOccurrences.push(occurrence);
         const scoreParticipant: ScoringParticipant = { id: occurrence.dieId, face: occurrence.face, role: occurrence.role };
         for (const contribution of this.scoringContributions(scoreParticipant, scoringDice, intent, occurrenceIndex === 0)) {
@@ -783,6 +843,14 @@ export class Resolver {
         amount: resolved.totalPips, pips: resolved.runningPipsAfter, multiplier: this.handAccumulator!.currentMultiplier,
         playSource: intent.source, resolvedDiePips: structuredClone(resolved),
         message: `${this.dieLabel(participant.id)}${participant.role === 'hitchhiker' ? ' Hitchhiker' : ''} contributed ${this.format(resolved.totalPips)} Pips` });
+      const brittle = collectible ? effectOf(collectible, 'brittle') : undefined;
+      const brittleRuntime = collectible && brittle ? this.specialRuntime(collectible, 'brittle') : undefined;
+      if (collectible && brittle && brittleRuntime && !brittleRuntime.brittleBroken) {
+        brittleRuntime.brittleBroken = true;
+        this.emitSpecial(collectible, brittle, 'Brittle broke after completing Hand participation', 'break');
+        this.emit({ type: 'BRITTLE_BROKEN', dieIds: [collectible.id], dieType: 'brittle', dieLevel: brittle.level,
+          effectInstanceId: brittle.id, message: `${this.dieLabel(collectible.id)} Brittle broke until Round end` });
+      }
     }
     return [];
   }
@@ -962,6 +1030,7 @@ export class Resolver {
   }
   private resolveRoll(intent: RollIntent, rolling: ReadonlySet<number>): RollResolution {
     const die = this.state.dice.find(item => item.id === intent.dieId)!;
+    if (die.owner === 'player') reconcileDieRankPool(die);
     const beforePhysical = die.value;
     const before = activeFace(die).rank;
     const origin = structuredClone(activeFace(die));
@@ -994,7 +1063,7 @@ export class Resolver {
       const magnetic = activeEncounterDice(this.state).find((candidate): candidate is CollectibleDie => candidate.owner === 'player'
         && hasEffect(candidate, 'magnetic') && !rolling.has(candidate.id) && !wholeDieEffectSuppressed(candidate)
         && (this.specialRuntime(candidate, 'magnetic')?.invocationsRemaining ?? 0) > 0
-        && die.faces.some(face => face.rank === activeFace(candidate).rank));
+        && availableRanks(die).includes(activeFace(candidate).rank));
       if (magnetic) {
         const magneticEffect = requireEffect(magnetic, 'magnetic');
         const target = activeFace(magnetic).rank;
@@ -1007,7 +1076,10 @@ export class Resolver {
     const clockworkRuntime = collectible ? this.specialRuntime(collectible, 'clockwork') : undefined;
     if (specialAllowed && collectible && clockwork && clockworkRuntime && intent.reroll
       && clockworkRuntime.clockworkRolls < 3 * clockwork.level) {
-      const target = (before === 6 ? 1 : before + 1) as Rank;
+      const curseDefinedPool = !!effectOf(collectible, 'pandora') || !!effectOf(collectible, 'diminished');
+      const target = curseDefinedPool
+        ? die.faces[die.value >= die.faces.length ? 0 : die.value].rank
+        : (before === 6 ? 1 : before + 1) as Rank;
       const result = forced('clockworkDie', target, die.id);
       if (result) {
         clockworkRuntime.clockworkRolls++;
@@ -1052,15 +1124,19 @@ export class Resolver {
         message: `${this.dieLabel(die.id)} rolled: ${result.before} → ${face.rank}${result.controller === 'rng' && result.previousFaceExcluded ? ' · previous face excluded' : ''}` };
       if (rollEventEmitted) this.emitWithPreviousBoard(event); else this.emit(event);
       rollEventEmitted = true;
+      if (die.owner === 'player') {
+        const pandora = effectOf(die, 'pandora');
+        if (pandora && face.rank > 6)
+          this.emitSpecial(die, pandora, `Pandora's resolved rank ${face.rank}`, 'post_roll', undefined, undefined,
+            { face: face.rank }, true);
+        const diminished = effectOf(die, 'diminished');
+        if (diminished)
+          this.emitSpecial(die, diminished, `Diminished completed Roll on ${face.rank}`, 'post_roll', undefined, undefined,
+            { face: face.rank }, true);
+      }
       if ((batch.context === 'gameplay' || batch.context === 'wardenSetup') && face.rank === 3) {
         const source = this.chargeFlameSource('thirdRail');
         if (source) this.growCharge('thirdRail', thirdRailChargeGain(source.investment), `${this.dieLabel(die.id)} rolled a 3`, [die.id]);
-      }
-      if (isCursedDie(die)) {
-        this.state.stats.hexerEvents.push({ round: this.state.round, attempt: this.state.roundAttemptNumber,
-          kind: batch.reasonText.startsWith('Manual') ? 'manual_reroll' : face.rank === 7 ? 'seven' : 'roll', face: face.rank });
-        this.emit({ type: 'CURSED_DIE_ROLLED', boss: 'hexer', dieIds: [die.id], face: face.rank,
-          message: `Cursed Die rolled ${face.rank}` });
       }
       const jumpingBean = die.owner === 'player' ? effectOf(die, 'jumpingBean') : undefined;
       const jumpingBeanNumber = die.owner === 'player' ? lowestAvailableRank(die) : undefined;
@@ -1087,13 +1163,28 @@ export class Resolver {
 
   rollBatch(dieIds: number[], reason: string, context: RollContext, _excludeStartingFace = false,
     reasonId: RollReason = 'other', reuseOpeningBoard = false, magicChoices: readonly MagicRerollChoice[] = []): RollBatchEvent | null {
-    const ids = orderDieIdsByEncounter(this.state, [...new Set(dieIds)]);
+    const requestedIds = orderDieIdsByEncounter(this.state, [...new Set(dieIds)]);
+    const available = new Set(activeEncounterDice(this.state).map(die => die.id));
+    let ids = (context === 'gameplay' || context === 'settle' || context === 'wardenSetup')
+      ? requestedIds.filter(id => available.has(id)) : requestedIds;
     if (!ids.length) return null;
     const batchId = `${this.state.historyV2TimelineId}:${this.state.round}:${this.state.nextActionId}:${this.state.nextHistorySeq}`;
     const batch = createRollBatchIntent(batchId, ids, reason, context, reasonId, magicChoices);
     if (batch.manual) this.resolveCurtainCallsBeforeManualReroll(batch);
+    if (batch.manual) {
+      const stillAvailable = new Set(activeEncounterDice(this.state).map(die => die.id));
+      ids = ids.filter(id => stillAvailable.has(id));
+      batch.dieIds = [...ids];
+    }
     const parentSeq = this.v2ParentSeq;
     this.v2ParentSeq = undefined;
+    if (!ids.length) {
+      const skipped = this.emitV2({ kind: 'roll_batch', parentSeq, reason: reasonId,
+        context: context === 'wardenSetup' ? 'warden_setup' : context === 'flameSelection' ? 'flame_selection' : context,
+        dieIds: [], heldDieIds: [], spend: this.v2ManualSpend, effects: [], results: [] });
+      this.v2ManualSpend = null;
+      return skipped.kind === 'roll_batch' ? skipped : null;
+    }
     this.v2Roll = { effects: [] };
     const openingEventId = this.state.nextPlaybackEventId;
     const openingEvent = { type: 'DICE_REROLL_STARTED' as const, dieIds: ids, rollReason: reasonId,
@@ -1196,14 +1287,16 @@ export class Resolver {
     while (cursor < this.queue.length) {
       const item = this.queue[cursor++];
       if (item.kind === 'jumpingBean') {
-        const hand = LEFT_HAND_BY_FACE[item.selectedNumber];
-        if (!hand) continue;
+        const { hand } = freePlayRankScoringDefinition(item.selectedNumber, encounterHandIds(this.state));
         this.v2ParentSeq = this.lastV2RollSeq;
-        this.play(hand, [item.dieId], 'jumpingBean');
+        const result = this.play(hand, [item.dieId], 'jumpingBean');
         this.emit({ type: 'JUMPING_BEAN_FREE_PLAY', dieType: 'jumpingBean', hand, dieIds: [item.dieId],
           playSource: 'jumpingBean', handConsumed: false,
           message: `Jumping Bean ${item.selectedNumber}: Free Played ${HANDS[hand].name}; automatic follow-up Roll` });
-        this.rollBatch([item.dieId], 'Jumping Bean automatic follow-up Roll', 'gameplay', false, 'jumping_bean_followup', true);
+        const followup = this.rollBatch([item.dieId], 'Jumping Bean automatic follow-up Roll', 'gameplay', false,
+          'jumping_bean_followup', true);
+        if (result.beanRecordIndex !== null && followup)
+          this.state.stats.jumpingBeanFreePlays[result.beanRecordIndex].followupRerolled = true;
       }
     }
     this.queue = [];
@@ -1213,10 +1306,9 @@ export class Resolver {
     for (const dieId of batch.dieIds) {
       const die = this.collectible(dieId);
       const curtainCall = die ? effectOf(die, 'freePlay') : undefined;
-      if (!die || !curtainCall || wholeDieEffectSuppressed(die)) continue;
+      if (!die || !curtainCall || wholeDieEffectSuppressed(die) || isBrittleBroken(die, this.state.dieRoundState[die.id])) continue;
       const face = structuredClone(activeFace(die));
-      const hand = LEFT_HAND_BY_FACE[face.rank];
-      if (!hand) continue;
+      const { hand } = freePlayRankScoringDefinition(face.rank, encounterHandIds(this.state));
       const detail = `Curtain Call before Manual Reroll · Free Played ${HANDS[hand].name} · ×${curtainCall.level} die Pips`;
       this.emitSpecial(die, curtainCall, detail, 'manual_reroll', undefined, undefined, { face: face.rank });
       this.curtainCallContext = { dieId, multiplier: curtainCall.level, manualRerollEventId: batch.id };
@@ -1499,7 +1591,8 @@ export class Resolver {
     alreadyRolling: ReadonlySet<number>): number | null {
     if (source !== 'manual' || this.state.bossSilenced
       || this.state.boss?.type !== 'juggler' || !leftHand(hand)) return null;
-    const eligible = rosterDice(this.state).map(die => die.id).filter(id => !alreadyRolling.has(id));
+    const eligible = activeEncounterDice(this.state).filter(die => die.owner === 'player')
+      .map(die => die.id).filter(id => !alreadyRolling.has(id));
     if (!eligible.length) return null;
     const dieId = eligible[randomIndex(this.rng, eligible.length)];
     this.emit({ type: 'BOSS_HAND_CHANGED', boss: 'juggler', hand, dieIds: [dieId], bossState: 'triggered',
@@ -1809,13 +1902,21 @@ export class Resolver {
     if (root && playSource === 'manual' && this.state.scoreWagers.pendingDoubleOrNothing)
       this.dismissDoubleOrNothing('ignored');
     let legalDieIds = dieIds;
+    const automaticSingleDie = playSource !== 'manual' && dieIds.length === 1;
+    const virtualRankHand = playSource !== 'manual' && HANDS[hand].rank !== undefined
+      && !encounterHandIds(this.state).includes(hand);
     if (playSource !== 'manual') {
       const dice = activeEncounterDice(this.state);
-      const required = requiredEncounterDieIds(this.state);
-      const option = !handIsStructurallyImpossible(hand, dice.length)
+      const required = requiredEncounterDieIds(this.state).filter(id => !automaticSingleDie
+        || !this.collectible(id) || !effectOf(this.collectible(id)!, 'jealous'));
+      const virtualQualification = virtualRankHand
+        ? planQualification(dice, hand, dieIds, { roundState: this.state.dieRoundState }) : null;
+      const option = !virtualRankHand && !handIsStructurallyImpossible(hand, dice.length)
         ? handOptions(dice, unavailableEncounterHands(this.state), dieIds, this.state.dieRoundState, encounterHandIds(this.state))
           .find(candidate => candidate.id === hand && !candidate.consumed) : undefined;
-      const combination = option?.combinations.find(ids => required.every(id => ids.includes(id)));
+      const combination = virtualRankHand
+        ? virtualQualification?.legal && !virtualQualification.ambiguousClaims ? [...dieIds] : undefined
+        : option?.combinations.find(ids => required.every(id => ids.includes(id)));
       if (!combination) {
         this.log({ type: 'ABILITY_EVALUATED', hand, dieIds, playSource,
           message: `${playSource === 'jumpingBean' ? 'Jumping Bean' : 'Curtain Call'} Free Play blocked by encounter Hand legality` });
@@ -1831,7 +1932,8 @@ export class Resolver {
     const intent = createPlayIntent(playId, hand, orderDieIdsByEncounter(this.state, legalDieIds), playSource, decisionMs,
       qualificationClaims, { scorePackageId: scorePackage.id, rootPlayId: scorePackage.rootPlayId, parentPlayId,
         allIn: isRootPlay && scorePackage.allIn,
-        doubleOrNothingRedemption: isRootPlay && scorePackage.doubleOrNothingRedemption });
+        doubleOrNothingRedemption: isRootPlay && scorePackage.doubleOrNothingRedemption,
+        virtualRankHand, automaticSingleDie });
     this.playStack.push(playId);
     let result: { winning: boolean; beanRecordIndex: number | null };
     try {
@@ -1849,7 +1951,12 @@ export class Resolver {
 
   private resolvePlay(intent: PlayIntent): { winning: boolean; beanRecordIndex: number | null } {
     const { hand, source: playSource, selectedDieIds: ids } = intent;
-    const qualification = planQualification(activeEncounterDice(this.state), hand, ids,
+    const playableDice = activeEncounterDice(this.state);
+    const required = requiredEncounterDieIds(this.state).filter(id => !intent.automaticSingleDie
+      || !this.collectible(id) || !effectOf(this.collectible(id)!, 'jealous'));
+    if (!required.every(id => ids.includes(id)))
+      throw new Error('Committed Play omitted a required available die.');
+    const qualification = planQualification(playableDice, hand, ids,
       { roundState: this.state.dieRoundState, claims: intent.qualificationClaims });
     if (!qualification.legal || qualification.ambiguousClaims)
       throw new Error('Committed Play has no unambiguous Qualification plan.');
@@ -1858,7 +1965,7 @@ export class Resolver {
     const hotPotatoBefore = this.ensureHotPotatoTarget();
     const wouldConsumeHand = !freePlay && (this.state.bossSilenced || this.state.boss?.type !== 'marathon');
     const consumesHand = wouldConsumeHand;
-    const handLevel = this.state.handLevels[hand];
+    const handLevel = intent.virtualRankHand ? 1 : this.state.handLevels[hand] ?? 1;
     const currentInfernoMultiplier = this.state.infernoMultiplier;
     const handStart = captureHandStart(this.state, hand, ids, playSource === 'manual' ? intent.decisionMs : null, playSource,
       { allIn: intent.allIn, doubleOrNothingRedemption: intent.doubleOrNothingRedemption });
@@ -1901,6 +2008,8 @@ export class Resolver {
     }
     const scoringParticipants = [...shapeParticipants, ...hitchhikers];
     const scoringIds = scoringParticipants.map(item => item.id);
+    this.resolveGreedyBeforeScoring(scoringParticipants, playSource);
+    handStart.briberyPendingGold = this.state.interactiveFlames.briberyPendingGold;
     const resolution: HandResolution = {
       intent,
       qualification,
@@ -1945,9 +2054,6 @@ export class Resolver {
     for (const participation of resolution.qualification.effects) {
       if (participation.effect === 'conjoined') {
         this.v2Hand.sideEffects.push({ type: 'conjoined', dieId: participation.dieId, hand });
-      } else if (participation.effect === 'hexerWild') {
-        this.emit({ type: 'SPECIAL_EFFECT_TRIGGERED', boss: 'hexer', hand, dieIds: [participation.dieId],
-          face: participation.face, message: 'Cursed Die supplied wild Qualification; printed Pips still scored' });
       }
     }
     this.resolveScoreOccurrences(resolution);
@@ -1978,7 +2084,8 @@ export class Resolver {
     this.emitWithPreviousBoard({ type: 'HAND_SCORE_FINALIZED', hand, dieIds: scoringIds, pips, multiplier, xMult, rawScore, amount: score,
       resolvedDicePips: structuredClone(resolution.resolvedDicePips),
       source: scoreSource, playSource, handConsumed: resolution.consumesHand, message: `Final awarded hand score: ${this.format(score)}` });
-    this.addScore(score, scoreSource, `${freePlay ? 'Free play: ' : ''}${HANDS[hand].name}: round score +${this.format(score)}`, scoringIds, hand);
+    this.addScore(score, scoreSource, `${freePlay ? 'Free play: ' : ''}${HANDS[hand].name}: round score +${this.format(score)}`,
+      scoringIds, intent.virtualRankHand ? undefined : hand);
     const roundScoreAfterAward = this.state.score;
     if (playSource === 'manual' && handStart.briberyPendingGold > 0) {
       const flame = flameByType(this.state, 'bribery');
@@ -2019,10 +2126,14 @@ export class Resolver {
     }
     this.advanceHotStreak(hand, scoringIds);
     this.advanceProgressiveFlames(hand, playSource);
-    this.state.handPlayCounts[hand]++;
+    const handPlayCountAfter = intent.virtualRankHand
+      ? handStart.previousPlays
+      : this.state.handPlayCounts[hand] = (this.state.handPlayCounts[hand] ?? 0) + 1;
     this.state.roundPlayCount++;
     this.log({ type: 'ABILITY_EVALUATED', dieType: freeBean ? 'jumpingBean' : undefined, hand, dieIds: scoringIds, playSource,
-      message: `${HANDS[hand].name} hand history incremented: ${this.format(handStart.previousPlays)} → ${this.format(this.state.handPlayCounts[hand])}` });
+      message: intent.virtualRankHand
+        ? `${HANDS[hand].name} used its virtual rank definition; Scorecard history unchanged`
+        : `${HANDS[hand].name} hand history incremented: ${this.format(handStart.previousPlays)} → ${this.format(handPlayCountAfter)}` });
     this.handAccumulator = null;
     if (resolution.consumesHand) {
       if (!this.state.consumed.includes(hand)) this.state.consumed.push(hand);
@@ -2048,7 +2159,7 @@ export class Resolver {
       round: this.state.round, dieId: ids[0], face: shapeParticipants[0].face.rank, hand, handLevel,
       handMultiplier: this.state.stats.handScores.at(-1)!.handMultiplier,
       score, xMultFactors: structuredClone(this.state.stats.handScores.at(-1)!.xMultFactors),
-      previousPlayCount: handStart.previousPlays, handPlayCountAfter: this.state.handPlayCounts[hand], consumedHand: false,
+      previousPlayCount: handStart.previousPlays, handPlayCountAfter, consumedHand: false,
       followupRerolled: false, roundCleared: winning, jackpotPayout,
     }) - 1 : null;
     if (bossFactor !== 1) this.v2Hand!.xMultContributions.push({ sourceId: this.state.boss?.type ?? 'other',
@@ -2084,8 +2195,9 @@ export class Resolver {
     const die = this.collectible(dieId);
     if (!die || !hasEffect(die, 'chameleon')) throw new Error('Chameleon command requires its equipped die.');
     const effect = requireEffect(die, 'chameleon');
+    if (isBrittleBroken(die, this.state.dieRoundState[die.id])) throw new Error('A broken Brittle die is unavailable.');
     if (wholeDieEffectSuppressed(die)) throw new Error('Chameleon is suppressed while its infected face is exposed.');
-    const others = rosterDice(this.state).filter(item => item.id !== die.id);
+    const others = activeEncounterDice(this.state).filter((item): item is CollectibleDie => item.owner === 'player' && item.id !== die.id);
     if (!others.length) throw new Error('Chameleon requires another equipped die.');
     const values = others.map(item => activeFace(item).rank);
     const counts = new Map<Rank, number>();
@@ -2104,7 +2216,7 @@ export class Resolver {
     this.evaluate();
   }
 
-  armMagic(dieId: number, face: Exclude<Rank, 7>): void {
+  armMagic(dieId: number, face: import('./types').StandardRank): void {
     const die = this.collectible(dieId);
     if (!die || !hasEffect(die, 'magic')) throw new Error('Magic command requires its equipped die.');
     const effect = requireEffect(die, 'magic');
@@ -2119,6 +2231,7 @@ export class Resolver {
     const die = this.collectible(dieId);
     if (!die || !hasEffect(die, 'furnace')) throw new Error('Furnace command requires its equipped die.');
     const effect = requireEffect(die, 'furnace');
+    if (isBrittleBroken(die, this.state.dieRoundState[die.id])) throw new Error('A broken Brittle die is unavailable.');
     if (wholeDieEffectSuppressed(die)) throw new Error('Furnace is suppressed while its infected face is exposed.');
     const runtime = this.specialRuntime(die, 'furnace')!;
     this.spendRoundGold(amount, `Fed ${this.dieLabel(die.id)} Furnace: -${amount} Gold`, 'furnace');
@@ -2371,6 +2484,18 @@ export class Resolver {
     checkpoint.encounterDice = [];
     this.state.roundCheckpoint = checkpoint;
   }
+  private repairBrokenBrittleDice(): void {
+    const repaired: number[] = [];
+    for (const die of rosterDice(this.state)) {
+      const brittle = effectOf(die, 'brittle');
+      const runtime = brittle ? this.specialRuntime(die, 'brittle') : undefined;
+      if (!runtime?.brittleBroken) continue;
+      runtime.brittleBroken = false;
+      repaired.push(die.id);
+    }
+    if (repaired.length) this.emit({ type: 'BRITTLE_REPAIRED', dieIds: repaired, dieType: 'brittle',
+      message: `${repaired.map(id => this.dieLabel(id)).join(', ')} repaired Brittle simultaneously at Round end` });
+  }
   retreat(): void {
     this.resolveBust('retreat');
   }
@@ -2384,6 +2509,10 @@ export class Resolver {
       shortfall: this.state.target > this.state.score ? this.state.target - this.state.score : 0n, livesBefore: this.state.lives,
       livesAfter: Math.max(0, this.state.lives - 1),
     };
+    const badDreamContinues = failure.livesAfter === 0 && this.state.specialOfferEffects.badDreamRounds > 0
+      && !!this.state.badDreamCheckpoint;
+    if (failure.livesAfter > 0 || badDreamContinues || this.options.tutorialFinalLifeSafeguard)
+      this.repairBrokenBrittleDice();
     const terminalDice = structuredClone(this.state.dice);
     const terminalDiceTelemetry = terminalDice.map(die => ({ dieId: die.id, physicalFace: die.value,
       face: activeFace(die).rank, pips: scoringPips(activeFace(die)) }));
@@ -2491,7 +2620,7 @@ export class Resolver {
     }
   }
 
-  private continuePostRoundFlow(): void {
+  private continuePostRoundDestination(): void {
     const localRound = chapterRoundForRound(this.state.round);
     const bossReward = this.state.roundSummary?.encounterType === 'boss';
     if (!bossReward) this.openShop();
@@ -2501,6 +2630,29 @@ export class Resolver {
       else this.openSpecialOffer();
     } else if (localRound === 6) this.openFlameSelection();
     else this.openShop();
+  }
+
+  private continuePostRoundFlow(actualInfernoDeal = false): void {
+    if (this.state.runMode === 'normal') {
+      const result = processHexerRound(this.state, this.rng, actualInfernoDeal);
+      if (result.encounter) {
+        this.state.phase = 'hexer';
+        return;
+      }
+    }
+    this.continuePostRoundDestination();
+  }
+
+  startHexerPresentation(): void {
+    const encounter = this.state.hexer.pendingEncounter;
+    if (!encounter || !encounter.presentationPending) throw new Error('A pending Hexer presentation is required.');
+    encounter.presentationPending = false;
+  }
+
+  continueHexerEncounter(): void {
+    if (!this.state.hexer.pendingEncounter) throw new Error('A committed Hexer encounter is required.');
+    this.state.hexer.pendingEncounter = null;
+    this.continuePostRoundDestination();
   }
 
   startRound(retry = false, direction: 'forward' | 'backward' = 'forward'): void {
@@ -2623,11 +2775,6 @@ export class Resolver {
     if (!this.state.boss) this.emit({ type: retry ? 'ROUND_RETRY_STARTED' : 'ROUND_STARTED',
       message: `Round ${this.format(this.state.round)} — Attempt ${this.format(this.state.roundAttemptNumber)} — goal ${this.format(this.state.target)}; Charge reset to ×1` });
     this.selectTargetPractice();
-    if (!this.state.bossSilenced && this.state.boss?.type === 'hexer') {
-      this.state.handLevels.sevens = leftBaselineLevel(this.state.handLevels, this.state.infernoRewards.unlockedHands);
-      this.state.encounterDice.push(createCursedDie());
-      syncActiveDiceProjection(this.state);
-    }
     this.revalidateFetchTarget('round_start_repair');
     this.ensureHotPotatoTarget();
     this.v2ParentSeq = v2RoundStarted.seq;
@@ -2736,6 +2883,8 @@ export class Resolver {
       : this.state.diceInventory.instances[evaluation.requestedDieId];
     if (evaluation.requestedDieId !== null && !requestedDie)
       throw new Error('The frozen Inferno die request no longer matches the current build.');
+    if (requestedDie && isCollectibleCursed(requestedDie))
+      throw new Error('A Cursed Die cannot be consumed by Inferno Engulfment.');
     const requestedRosterIndex = evaluation.requestedDieId === null ? -1
       : this.state.diceInventory.roster.indexOf(evaluation.requestedDieId);
     const requestedStorageIndex = evaluation.requestedDieId === null ? -1
@@ -2896,7 +3045,7 @@ export class Resolver {
   private finishInfernoReward(): void {
     this.state.infernoEvaluation = null;
     if (this.state.runMode === 'scenario' && this.state.scenario?.completionPending) this.state.phase = 'scenarioComplete';
-    else this.continuePostRoundFlow();
+    else this.continuePostRoundFlow(true);
   }
   deferEngulfment(): void {
     const evaluation = this.state.infernoEvaluation;
@@ -2907,7 +3056,7 @@ export class Resolver {
     this.state.infernoDealCooldownRounds = 3;
     this.state.infernoMeter = freezeInfernoMeter(this.state.infernoMeter);
     this.state.infernoEvaluation = null;
-    this.continuePostRoundFlow();
+    this.continuePostRoundFlow(true);
   }
   private clearEncounterDice(): void {
     cleanupTemporaryBossFaces(this.state.dice);
@@ -3061,7 +3210,10 @@ export class Resolver {
   continueInfernoMeter(): void {
     const meter = this.state.infernoMeter.current;
     if (!meter) throw new Error('Inferno meter is not available.');
-    if (this.state.infernoEvaluation) this.state.phase = 'inferno';
+    if (this.state.infernoEvaluation) {
+      if (this.state.runMode === 'normal') activateHexer(this.state, this.rng);
+      this.state.phase = 'inferno';
+    }
     else this.continuePostRoundFlow();
   }
   continueInfernoEvaluation(): void {
@@ -3085,7 +3237,7 @@ export class Resolver {
       this.emitV2({ kind: 'inferno_suspension_changed', suspended: true, reason: 'collection_insufficient' });
     }
     this.state.infernoEvaluation = null;
-    this.continuePostRoundFlow();
+    this.continuePostRoundFlow(true);
   }
   continueScenarioRun(): void {
     if (this.state.phase !== 'scenarioComplete' || !this.state.scenario?.completionPending)
@@ -3124,6 +3276,7 @@ export class Resolver {
         this.emit({ type: 'BOSS_CLEARED', boss: this.state.boss.type,
           message: `${this.state.boss.type.toUpperCase()} cleared with ${this.format(this.state.score)} / ${this.format(this.state.target)}` });
       }
+      this.repairBrokenBrittleDice();
       this.emit({ type: 'ROUND_CLEARED', message: `Round ${this.format(this.state.round)} cleared with ${this.format(this.state.score)} / ${this.format(this.state.target)}` });
       const bossType = this.state.boss?.type ?? null;
       const bossRewardLabel = bossType && isMiniBossType(bossType) ? 'Mini-Boss Reward' : 'Boss Reward';

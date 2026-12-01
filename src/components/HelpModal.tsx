@@ -6,6 +6,7 @@ import { BOSSES, BOSS_TYPES, MINI_BOSS_TYPES } from '../game/bosses';
 import type { HandId } from '../game/types';
 import { SPECIAL_OFFERS, SPECIAL_OFFER_IDS } from '../game/specialOffers';
 import { SPECIAL_DICE, SPECIAL_DIE_TYPES } from '../game/specialDice';
+import { completeDieEffectDescription } from '../game/effectDescriptions';
 import { RarityBadge } from './RarityBadge';
 import { DieTypeLabel } from './DieTypeLabel';
 import { RichDescription } from './RichDescription';
@@ -57,7 +58,7 @@ export function HelpModal({ opened, onClose }: { opened: boolean; onClose: () =>
         </div>)}</SimpleGrid></div>
       </Stack></Tabs.Panel>
       <Tabs.Panel value="dice" pt="md"><Stack gap="sm"><Text size="sm">Your collection begins with five Roster slots and five Storage slots. Inferno Rewards can expand the active Roster to six or seven; Storage dice stay out of the Round. Each special effect has a unique rule plus a consistent color and icon identity.</Text><Text size="sm">The Forge appears once you have Temper and at least two special dice. Choose two unordered dice to combine: shared effects gain levels, while different effects are carried into the forged result. After the Forge is revealed, Normal dice can contribute Basic levels.</Text><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">{SPECIAL_DIE_TYPES.map(id => <div key={id} className="help-item" data-testid={`help-die-${id}`}>
-        <Text size="sm" fw={700}><DieTypeLabel type={id} /> <RarityBadge rarity={SPECIAL_DICE[id].rarity!} compact /></Text><RichDescription copy={SPECIAL_DICE[id].verboseDescription(1)} size="xs" />
+        <Text size="sm" fw={700}><DieTypeLabel type={id} /> <RarityBadge rarity={SPECIAL_DICE[id].rarity!} compact /></Text><RichDescription copy={completeDieEffectDescription([{ type: id, level: 1 }])} size="xs" />
       </div>)}</SimpleGrid></Stack></Tabs.Panel>
       <Tabs.Panel value="flames" pt="md"><Stack gap="sm">
         <Text size="sm">You can keep up to five Flames. Feed Gold to an Ember in Fire Keeping to strengthen it; at 100 Gold, it becomes a Bonfire.</Text>

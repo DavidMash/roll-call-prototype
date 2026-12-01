@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { activeEncounterDice, BOSSES, createBossRuntime, createCursedDie, unavailableEncounterHands } from '../src/game/bosses';
+import { activeEncounterDice, BOSSES, createBossRuntime, unavailableEncounterHands } from '../src/game/bosses';
 import { dispatch, newRun } from '../src/game/engine';
 import { handOptions, HANDS, HAND_IDS, ultimateHands } from '../src/game/hands';
 import { handScore } from '../src/game/scoring';
 import type { BigBossType, GameState } from '../src/game/types';
-import { enterRun, goToShopStage, installRunState, setDiceDisplay, setPlaybackSpeed } from './uiHelpers';
+import { enterRun, goToShopStage, installRunState, setPlaybackSpeed } from './uiHelpers';
 import { placeFlameInstance } from '../src/game/flames';
 
 function dieUiLabel(game: GameState, die: GameState['dice'][number]): string {
@@ -35,7 +35,6 @@ function best(game: GameState) {
   return handOptions(dice, unavailableEncounterHands(game)).filter(option => !option.consumed)
     .flatMap(option => option.combinations.map(dieIds => ({ hand: option.id, dieIds,
       score: handScore(dice, option.id, dieIds, game.handLevels[option.id]).score })))
-    .filter(choice => game.boss?.type !== 'hexer' || choice.dieIds.includes(game.boss.cursedDieId))
     .sort((a, b) => (callerHand ? Number(b.hand === callerHand) - Number(a.hand === callerHand) : 0)
       || (b.score > a.score ? 1 : b.score < a.score ? -1 : 0))[0];
 }
@@ -197,7 +196,6 @@ test('every boss uses a readable compact mobile status without displacing core g
     ['fly', 'Catch:'],
     ['marathon', 'Hands return after 6 plays'],
     ['quickdraw', 'Later Right Plays ×0.25'],
-    ['hexer', 'Cursed Die required'],
     ['snakeEyes', 'Scored faces become 1s'],
     ['infected', '2 infected faces'],
   ] as const) {
@@ -210,7 +208,6 @@ test('every boss uses a readable compact mobile status without displacing core g
     if (game.boss.type === 'quickdraw') Object.assign(game.boss, { rightShotUsed: true, playedRightHand: 'fullHouse' });
     if (game.boss.type === 'snakeEyes') game.boss.mutatedFaces = [{ dieId: 0, physicalFace: 1 }, { dieId: 1, physicalFace: 2 }];
     if (game.boss.type === 'infected') game.boss.infectedFaces = [{ dieId: 0, physicalFace: 1 }, { dieId: 1, physicalFace: 2 }];
-    if (type === 'hexer') game.dice.push(createCursedDie());
     await installRunState(page, game);
     await page.reload();
     await ready(page);
@@ -224,7 +221,7 @@ test('every boss uses a readable compact mobile status without displacing core g
       const rows = [...document.querySelectorAll<HTMLElement>('[data-testid^="scorecard-row-"]')];
       const dock = document.querySelector<HTMLElement>('.gameplay-dock')!.getBoundingClientRect();
       return root.scrollWidth <= innerWidth && root.scrollHeight <= innerHeight
-        && rows.length === (document.querySelector('[data-screen-theme="hexer"]') ? 15 : 14)
+        && rows.length === 14
         && rows.every(row => row.getBoundingClientRect().bottom <= innerHeight)
         && dock.bottom <= innerHeight;
     });
@@ -424,80 +421,8 @@ test('each Warden manual Hand Play releases one die in stable Roster order', asy
   await expect(page.getByTestId('boss-status-warden')).toContainText('3 of 5 dice active');
 });
 
-test('Hexer preview keeps its faces secret and encounter fits all six dice on one row', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 700 });
-  let game = await reachBossShop(page, 'hexer');
-  const preview = page.getByTestId('boss-preview');
-  await expect(preview).toContainText('THE HEXER');
-  await expect(preview).toContainText('A Cursed Die joins you and must be used in every hand.');
-  await expect(preview).not.toContainText('Weighted');
-  await expect(preview).not.toContainText('Jackpot');
-  await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
-  game = dispatch(game, { type: 'NEXT_ROUND' }).state;
-  await ready(page);
-  const cursed = game.dice.find(die => die.owner === 'boss')!;
-  const cursedButton = page.getByRole('button', { name: /^Cursed Die, face/ });
-  await expect(cursedButton).toBeVisible();
-  await expect(cursedButton).toHaveAttribute('aria-pressed', 'false');
-  await expect(cursedButton).toHaveAttribute('aria-disabled', 'false');
-  await expect(page.getByRole('button', { name: 'Clear selection' })).toHaveCount(0);
-
-  const legalHands = new Set(handOptions(activeEncounterDice(game), game.consumed, [cursed.id]).map(option => option.id));
-  for (const hand of HAND_IDS) {
-    await expect(page.getByTestId(`scorecard-row-${hand}`)).toHaveAttribute('data-state', legalHands.has(hand) ? 'playable' : 'unavailable');
-    await expect(page.getByTestId(`scorecard-row-${hand}`)).toHaveAttribute('data-strength-tier', /normal|elevated|strongest/);
-  }
-
-  const playerButton = page.getByRole('button', { name: /^Die 1,/ });
-  await playerButton.click();
-  await playerButton.click();
-  await expect(cursedButton).toHaveAttribute('aria-pressed', 'false');
-  await expect(playerButton).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.locator('.die.cursed-die')).toHaveCount(1);
-  await expect(page.getByTestId('boss-status-hexer')).toHaveText('· Cursed Die required');
-  const dice = page.locator('.gameplay-dock .die');
-  await expect(dice).toHaveCount(6);
-  const boxes = await page.locator('.gameplay-dock .die-slot').evaluateAll(elements => elements.map(element => element.getBoundingClientRect().top));
-  expect(Math.max(...boxes) - Math.min(...boxes)).toBeLessThan(3);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  expect(game.dice).toHaveLength(6);
-});
-
-test('Hexer face 7 renders seven ordinary pips with no legacy face power and remains freely selectable', async ({ page }) => {
-  let game = await reachBossShop(page, 'hexer');
-  await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
-  game = dispatch(game, { type: 'NEXT_ROUND' }).state;
-  await ready(page);
-  let cursed = game.dice.find(die => die.owner === 'boss')!;
-  cursed.value = 7;
-  await installRunState(page, game);
-  await page.reload();
-  await ready(page);
-  await setDiceDisplay(page, 'PIPS');
-  game = structuredClone(game);
-  cursed = game.dice.find(die => die.owner === 'boss')!;
-  expect(cursed.value).toBe(7);
-  const button = page.getByRole('button', { name: /^Cursed Die, face 7,/ });
-  const slot = page.getByTestId('cursed-die-slot');
-  await expect(button.locator('.pip-face')).toHaveAttribute('aria-label', 'Cursed Die showing 7');
-  await expect(button.locator('.pip')).toHaveCount(7);
-  await slot.getByRole('button', { name: 'View details for Cursed Die' }).click();
-  const faces = page.getByRole('dialog', { name: /CURSED DIE .* FACES/ });
-  await expect(faces).toContainText('Face 7 · 7 Pips');
-  await expect(faces).toContainText('Cursed Die');
-  await expect(faces).not.toContainText('Wild');
-  await expect(faces).not.toContainText('+50');
-  await faces.getByRole('button', { name: 'Close' }).click();
-  await expect(button).toHaveAttribute('aria-pressed', 'false');
-  await expect(button).toHaveAttribute('aria-disabled', 'false');
-  await button.click();
-  await expect(button).toHaveAttribute('aria-pressed', 'true');
-  await button.click();
-  await expect(button).toHaveAttribute('aria-pressed', 'false');
-});
-
 test('Boss clear shows its Boss Reward summary and transitions directly to Flame Selection', async ({ page }) => {
-  let game = await reachBossShop(page, 'hexer');
+  let game = await reachBossShop(page, 'snakeEyes');
   // This fixture verifies the post-Boss reward flow, not whether an untrained natural
   // roster can clear the round after the intentional scoring-model power reduction.
   for (const hand of HAND_IDS) game.handLevels[hand] = 5;
@@ -526,7 +451,7 @@ test('Boss clear shows its Boss Reward summary and transitions directly to Flame
   await expect(page.getByTestId('summary-gold-breakdown')).toContainText('Boss Reward');
   await expect(page.getByTestId('summary-gold-breakdown')).toContainText('+20');
   await expect(page.getByText('Flame Bonus')).toHaveCount(0);
-  await expect(page.locator('[data-screen-theme="hexer"]')).toBeVisible();
+  await expect(page.locator('[data-screen-theme="snakeEyes"]')).toBeVisible();
 
   await setPlaybackSpeed(page, 'NORMAL');
   await page.getByRole('button', { name: 'CONTINUE', exact: false }).click();

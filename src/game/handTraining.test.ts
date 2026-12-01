@@ -12,7 +12,7 @@ import type { GameState, HandId, HandLevels, Rank } from './types';
 
 const constant = (value = 0.99) => ({ next: () => value });
 const expectedLevelOne: Record<HandId, number> = {
-  ones: 1, twos: 1, threes: 1, fours: 1, fives: 1, sixes: 1, sevens: 1,
+  ones: 1, twos: 1, threes: 1, fours: 1, fives: 1, sixes: 1, sevens: 1, eights: 1, nines: 1,
   pair: 2, twoPair: 2, threeKind: 3, smallStraight: 4,
   fullHouse: 5, fourKind: 6, largeStraight: 7, fiveKind: 8,
   odds: 2, evens: 2, chance: 1, miniStraight: 2.5, oddStraight: 3, evenStraight: 3,

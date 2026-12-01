@@ -46,7 +46,7 @@ export const GLOSSARY: Record<GlossaryTermId, GlossaryDefinition> = {
   targetHand: { label: 'Target Hand', definition: [text('Your Target Hand is the specific '), term('hand'),
     text(' currently selected by Target Practice. Playing that Hand activates Target Practice\'s bonus.')] },
   weightedFace: { label: 'Weighted Number', definition: [text('The number a Weighted die currently makes more likely during a randomized Roll.')] },
-  sellValue: { label: 'Sell Value', definition: [text('Sell Value is the amount of Gold you receive when you sell a die in the Shop.')] },
+  sellValue: { label: 'Die Value', definition: [text('A positive Die Value is Gold received when sold. A zero-value die can be removed for free, while a negative value is the Gold cost to remove it.')] },
   bossEffect: { label: 'Boss Effect', definition: [text('A Boss Effect is the special rule imposed by a Boss encounter.')] },
   possibleHand: { label: 'Possible Hand', definition: [text('A Possible Hand is any '), term('hand'),
     text(' that is not currently marked IMPOSSIBLE on the scorecard. It may still be unavailable because it was used, is on cooldown, or does not match the '),

@@ -68,6 +68,12 @@ export const DIE_FINISH_PRIORITY: readonly FinishDefinition[] = [
   { type: 'hitchhiker', hex: '#DCC274', mode: DIE_FINISH_MODE.horizontal },
   { type: 'jumpingBean', hex: '#DA8EA0', mode: DIE_FINISH_MODE.vertical },
   { type: 'missingLink', hex: '#A499D4', mode: DIE_FINISH_MODE.diagonal },
+  { type: 'jealous', hex: '#9B5DE5', mode: DIE_FINISH_MODE.radial },
+  { type: 'brittle', hex: '#8D99AE', mode: DIE_FINISH_MODE.diagonal },
+  { type: 'greedy', hex: '#6A994E', mode: DIE_FINISH_MODE.horizontal },
+  { type: 'hollow', hex: '#495057', mode: DIE_FINISH_MODE.radial },
+  { type: 'pandora', hex: '#EF476F', mode: DIE_FINISH_MODE.diagonal },
+  { type: 'diminished', hex: '#577590', mode: DIE_FINISH_MODE.vertical },
   { type: 'basic', hex: '#F8EDD5', mode: DIE_FINISH_MODE.horizontal },
 ] as const;
 

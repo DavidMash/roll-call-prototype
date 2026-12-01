@@ -23,6 +23,15 @@ export const CONFIG = {
   scoringDieTickMs: { normal: 200, fast: 80, instant: 0 },
   resolutionEventCap: 1000,
 } as const;
+
+/** Hidden Hexer lifecycle tuning. Probabilities use basis points in persisted state. */
+export const HEXER_CONFIG = {
+  protectedRounds: 6,
+  baseChanceIncrementBps: 200,
+  performanceHandThreshold: 5,
+  performanceBonusPerMissingHandBps: 500,
+  maximumChanceBps: 10_000,
+} as const;
 export const roundReward = (_round?: number) => CONFIG.roundRewardBase;
 export const MINI_BOSS_REWARD_GOLD = 15;
 export const BOSS_REWARD_GOLD = 20;

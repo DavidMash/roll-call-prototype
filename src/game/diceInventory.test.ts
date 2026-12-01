@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { activeEncounterDice, ALL_BOSS_TYPES, createCursedDie, handIsPhysicallyAttainable } from './bosses';
+import { activeEncounterDice, ALL_BOSS_TYPES, handIsPhysicallyAttainable } from './bosses';
 import { createCollectibleDie } from './dice';
 import { dispatch, newRun } from './engine';
 import { Resolver } from './effects';
 import { HAND_IDS, handOptions, hasPlayableHand } from './hands';
 import { legalHandCombinations } from './selection';
 import {
-  activeDieLabel, assertDiceInventory, collectibleDieById, encounterDice, ownedDice, rosterDice, rosterDieLabel, rosterSlotOf,
+  activeDieLabel, assertDiceInventory, collectibleDieById, ownedDice, rosterDice, rosterDieLabel, rosterSlotOf,
   rosterTuple, storageTuple, syncActiveDiceProjection,
 } from './inventory';
 import { loadPersistedRun, RUN_STORAGE_KEY, savePersistedRun } from './persistence';
@@ -81,8 +81,8 @@ describe('collectible dice inventory', () => {
     const malformedStorage = structuredClone(state.diceInventory);
     malformedStorage.storage.pop();
     expect(() => assertDiceInventory(malformedStorage)).toThrow(/exactly 5 Storage/);
-    expect(() => assertDiceInventory(state.diceInventory, [{ ...createCursedDie(), id: 0,
-      encounterId: 'test' }])).toThrow(/collides/);
+    expect(() => assertDiceInventory(state.diceInventory, [{ id: 0, owner: 'boss', encounterId: 'test', value: 1,
+      faces: [{ rank: 1 }] }])).toThrow(/collides/);
   });
 
   it('resolves non-contiguous IDs by identity while retaining independent Roster order', () => {
@@ -210,20 +210,6 @@ describe('Storage isolation and encounter-managed dice', () => {
     expect(result.state.dice.map(die => die.id)).not.toContain(storedId);
   });
 
-  it('places Hexer dice in a collision-proof encounter namespace without changing ownership', () => {
-    const { state } = startBoss('hexer', 3);
-    expect(state.encounterDice).toHaveLength(1);
-    expect(state.encounterDice[0]).toMatchObject({ id: -1, owner: 'boss', encounterId: 'hexer:cursed' });
-    expect(encounterDice(state)).toHaveLength(4);
-    expect(ownedDice(state)).toHaveLength(5);
-    expect(state.diceInventory.roster).toHaveLength(5);
-    expect(state.diceInventory.storage).not.toContain(-1);
-    expect(Object.hasOwn(state.diceInventory.instances, -1)).toBe(false);
-    const started = [...state.historyV2].reverse().find(event => event.kind === 'round_attempt_started');
-    if (started?.kind !== 'round_attempt_started') throw new Error('Expected round history.');
-    expect(started.dice.at(-1)).toMatchObject({ dieId: -1, owner: 'boss', rosterSlot: null,
-      encounterId: 'hexer:cursed' });
-  });
 });
 
 describe('reduced-Roster boss safety', () => {
@@ -232,8 +218,7 @@ describe('reduced-Roster boss safety', () => {
       const { state } = startBoss(type, count);
       const storedIds = new Set(state.diceInventory.storage.filter((id): id is number => id !== null));
       expect(state.dice.some(die => storedIds.has(die.id))).toBe(false);
-      const expectedActive = type === 'warden' ? 0 : type === 'hexer' ? count + 1
-        : type === 'magician' && count > 1 ? count - 1 : count;
+      const expectedActive = type === 'warden' ? 0 : type === 'magician' && count > 1 ? count - 1 : count;
       expect(activeEncounterDice(state)).toHaveLength(expectedActive);
     }
   });

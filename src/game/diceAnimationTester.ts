@@ -1,4 +1,4 @@
-import { createCollectibleDie } from './dice';
+import { createCollectibleDie, reconcileDieRankPool } from './dice';
 import { newRun } from './engine';
 import { projectRiveDicePlayback } from './riveDicePresentation';
 import type { ScenarioDefinition } from './scenarios';
@@ -20,6 +20,7 @@ export interface DiceTesterDie {
 export function createTesterCollectibleDie(definition: DiceTesterDie, dieId: number): CollectibleDie {
   const die = createCollectibleDie(dieId);
   die.effects = definition.effects.map(effect => createDieEffect(dieId, effect.type, effect.level));
+  reconcileDieRankPool(die);
   return die;
 }
 

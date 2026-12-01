@@ -41,6 +41,7 @@ import type { FlamePresentation } from './game/flamePresentation';
 import { ScenarioBrowser } from './components/ScenarioBrowser';
 import { ScenarioDetails } from './components/ScenarioDetails';
 import { ScenarioCompleteScreen } from './components/ScenarioCompleteScreen';
+import { HexerEncounterScreen } from './components/HexerEncounterScreen';
 import { SCENARIOS, scenarioById, type ScenarioDefinition } from './game/scenarios';
 import { emptyScenarioProgress, loadScenarioProgress, recordScenarioCompletion } from './game/scenarioProgress';
 import { newRun } from './game/engine';
@@ -336,6 +337,8 @@ export default function App() {
         : board.phase === 'inferno' && board.infernoEvaluation ? <InfernoEvaluationScreen board={board} inventory={state.diceInventory} submit={submit} />
         : board.phase === 'infernoReward' && board.infernoRewards.pending ? <InfernoRewardScreen board={board}
           inventory={state.diceInventory} busy={busy} animatedDice={animatedDiceRequested} submit={submit} />
+        : board.phase === 'hexer' && state.hexer.pendingEncounter ? <HexerEncounterScreen state={state}
+          animatedDice={animatedDiceRequested} submit={submit} />
         : board.phase === 'scenarioComplete' && board.scenario ? <ScenarioCompleteScreen board={board}
           onScenarios={() => continueScenarioCompletion('scenarios')}
           onHome={() => continueScenarioCompletion('home')} />
