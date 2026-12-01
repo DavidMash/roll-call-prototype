@@ -421,6 +421,8 @@ export interface DieEffectRoundRuntime {
   invocationsRemaining: number;
   goldenGoldEarned: number;
   temporaryPips: number;
+  /** Tank becomes deployed after its first resolved Roll of the Round. */
+  tankDeployed: boolean;
   clockworkRolls: number;
   furnaceGoldFed: number;
   furnacePips: number;
@@ -1063,6 +1065,8 @@ export interface EventRecord {
     controllerDieId?: number;
     weighted: boolean;
     attracted: boolean;
+    /** A deployed Tank held its face instead of accepting this ordinary Roll. */
+    intercepted?: boolean;
   }>;
   roundSummary?: RoundSummary;
   encounterType?: 'normal' | 'boss';

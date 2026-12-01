@@ -3,6 +3,7 @@ import type { ViewModelInstance } from '@rive-app/react-canvas';
 import { initializeAndBindRiveDieInstance, RIVE_DIE_EXPECTED_CONTRACT, riveCuesForEvent, riveDieBindings } from '../RiveDice';
 import { createCursedDie } from './bosses';
 import { createCollectibleDie } from './dice';
+import { createDieEffect, effectOf, effectRuntime, initialDieRoundRuntime } from './specialDice';
 
 const presentation = {
   runtime: undefined,
@@ -18,7 +19,24 @@ describe('Rive die bindings', () => {
   it('requires the authored opening-roll toggle', () => {
     expect(RIVE_DIE_EXPECTED_CONTRACT.initialRoll).toBe('boolean');
     expect(RIVE_DIE_EXPECTED_CONTRACT.showNumbers).toBe('boolean');
+    expect(RIVE_DIE_EXPECTED_CONTRACT.tankDeployed).toBe('boolean');
+    expect(RIVE_DIE_EXPECTED_CONTRACT.triggerTankBudge).toBe('trigger');
     expect(RIVE_DIE_EXPECTED_CONTRACT.triggerInitialRoll).toBeUndefined();
+  });
+
+  it('binds authoritative Tank deployment and cues only a blocked ordinary Roll', () => {
+    const die = createCollectibleDie(4);
+    die.effects = [createDieEffect(die.id, 'tank', 6)];
+    const runtime = initialDieRoundRuntime(die);
+    expect(riveDieBindings({ die, ...presentation, runtime })).toMatchObject({ tankLevel: 6, tankDeployed: false });
+    effectRuntime(runtime, effectOf(die, 'tank'))!.tankDeployed = true;
+    expect(riveDieBindings({ die, ...presentation, runtime })).toMatchObject({ tankLevel: 6, tankDeployed: true });
+    const blocked = { type: 'DICE_REROLL_STARTED', dieIds: [4], rollResults: [{ dieId: 4, resultFace: 1,
+      controller: 'tank', weighted: false, attracted: false, intercepted: true }] } as never;
+    expect(riveCuesForEvent(4, blocked)).toEqual(['triggerTankBudge']);
+    const allowed = { type: 'DICE_REROLL_STARTED', dieIds: [4], rollResults: [{ dieId: 4, resultFace: 2,
+      controller: 'clockworkDie', weighted: false, attracted: false }] } as never;
+    expect(riveCuesForEvent(4, allowed)).toEqual(['triggerClockwork']);
   });
 
   it('retains an existing roll-controller cue on the opening launch beat', () => {

@@ -286,6 +286,7 @@ describe('forced controller missing-rank safety', () => {
     die.faces.forEach((face, index) => { face.rank = ([1, 2, 3, 4, 4, 6] as Rank[])[index]; });
     die.value = 4;
     const clockwork = effectRuntime(state.dieRoundState[die.id], effectOf(die, 'clockwork'))!;
+    effectRuntime(state.dieRoundState[die.id], effectOf(die, 'tank'))!.tankDeployed = true;
 
     new Resolver(state, constant()).manualReroll([die.id]);
     expect(manualBatch(state)?.results[0]).toMatchObject({ controller: 'tank', afterFace: 4, intercepted: true });

@@ -3,7 +3,7 @@ import { createCursedDie } from '../src/game/bosses';
 import { createCollectibleDie } from '../src/game/dice';
 import { newRun } from '../src/game/engine';
 import { rosterDice, syncActiveDiceProjection } from '../src/game/inventory';
-import { createDieEffect, resetDieRoundState } from '../src/game/specialDice';
+import { createDieEffect, effectOf, effectRuntime, resetDieRoundState } from '../src/game/specialDice';
 import { enterRun, installRunState, openGameMenu, readRunState } from './uiHelpers';
 
 interface RiveTraceEntry {
@@ -45,6 +45,8 @@ async function beginRiveTrace(page: import('@playwright/test').Page, ids: string
 async function riveTrace(page: import('@playwright/test').Page): Promise<RiveTraceEntry[]> {
   return page.evaluate(() => (window as typeof window & { __mainRiveTrace?: RiveTraceEntry[] }).__mainRiveTrace ?? []);
 }
+
+const hasCue = (entry: Pick<RiveTraceEntry, 'cues'>, cue: string) => entry.cues.split(',').includes(cue);
 
 async function visiblePipCount(die: import('@playwright/test').Locator) {
   return die.locator('canvas').evaluate(canvas => {
@@ -91,6 +93,7 @@ function animatedState() {
   state.diceInventory.instances[3].effects = [createDieEffect(3, 'tank', 1)];
   syncActiveDiceProjection(state);
   state.dieRoundState = resetDieRoundState(rosterDice(state));
+  effectRuntime(state.dieRoundState[3], effectOf(state.diceInventory.instances[3], 'tank'))!.tankDeployed = true;
   return state;
 }
 
@@ -124,6 +127,10 @@ test('main round defaults to direct animated dice and preserves the Classic fall
   await expect(forged).toHaveAttribute('data-rive-initialized', 'true');
   const propertyTypes = JSON.parse(await forged.getAttribute('data-rive-property-types') ?? '{}');
   expect(propertyTypes.showNumbers).toBe('boolean');
+  expect(propertyTypes.tankDeployed).toBe('boolean');
+  // The deployed export currently carries this exact authoring typo; the app
+  // aliases its semantic triggerTankBudge cue to it.
+  expect(propertyTypes.triggerTankBudget).toBe('trigger');
   expect(JSON.parse(await forged.getAttribute('data-rive-applied-values') ?? '{}').showNumbers).toBe(false);
   const pipsFrame = await forged.locator('canvas').evaluate(canvas => (canvas as HTMLCanvasElement).toDataURL());
   let menu = await openGameMenu(page);
@@ -212,24 +219,25 @@ test('main playback targets scoring, Magnetic, Chameleon, and Tank cues on indep
     && entry.applied.chameleonUsesRemaining === 0)).toBe(true);
 
   await beginRiveTrace(page, ['rive-die-3']);
+  const rollIdBeforeBudge = Number(JSON.parse(await page.getByTestId('rive-die-3')
+    .getAttribute('data-rive-applied-values') ?? '{}').rollId ?? 0);
   await page.getByTestId('flame-die-3').locator('.die-selection-target').click();
   await page.getByTestId('manual-reroll').click();
   await expect(page.getByText(/^EVENT \d+ \/ \d+$/)).toHaveCount(0, { timeout: 20_000 });
-  const bank = await riveTrace(page);
-  expect(bank.some(entry => entry.cues.includes('triggerTank'))).toBe(false);
-  const banked = Number(bank.at(-1)?.applied.tankBonusAmount ?? 0);
-  expect(banked).toBeGreaterThan(0);
+  const budge = await riveTrace(page);
+  expect(new Set(budge.filter(entry => hasCue(entry, 'triggerTankBudge')).map(entry => entry.beat)).size).toBe(1);
+  expect(budge.some(entry => hasCue(entry, 'triggerTank'))).toBe(false);
+  expect(Number(budge.at(-1)?.applied.rollId ?? 0)).toBe(rollIdBeforeBudge);
+  expect(budge.at(-1)?.applied).toMatchObject({ tankDeployed: true, tankBonusAmount: 0 });
 
   await beginRiveTrace(page, ['rive-die-3']);
   await page.getByTestId('scorecard-row-chance').click();
   await page.getByTestId('play-action').click();
   await expect(page.getByText(/^EVENT \d+ \/ \d+$/)).toHaveCount(0, { timeout: 20_000 });
   const payout = await riveTrace(page);
-  const tankCues = payout.filter(entry => entry.cues.includes('triggerTank'));
+  const tankCues = payout.filter(entry => hasCue(entry, 'triggerTank'));
   expect(new Set(tankCues.map(entry => entry.beat)).size).toBe(1);
-  expect(tankCues[0].applied.tankBonusAmount).toBe(banked);
-  expect(payout.some(entry => entry.beat !== tankCues[0].beat
-    && Number(entry.applied.tankBonusAmount ?? 0) > banked)).toBe(true);
+  expect(tankCues[0].applied).toMatchObject({ tankDeployed: true, tankBonusAmount: 0 });
 });
 
 test('the authored cursed state renders face seven in an eight-die mobile dock', async ({ page }, testInfo) => {

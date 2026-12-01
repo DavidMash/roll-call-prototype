@@ -121,20 +121,18 @@ describe('Curtain Call Pips multiplier', () => {
     const die = state.diceInventory.instances[0];
     effectRuntime(state.dieRoundState[0], effectOf(die, 'furnace'))!.furnacePips = 12;
     effectRuntime(state.dieRoundState[0], effectOf(die, 'workout'))!.temporaryPips = 7;
-    effectRuntime(state.dieRoundState[0], effectOf(die, 'tank'))!.temporaryPips = 11;
+    effectRuntime(state.dieRoundState[0], effectOf(die, 'tank'))!.tankDeployed = true;
 
     new Resolver(state, constant(0)).manualReroll([0]);
     const hand = curtainHands(state)[0];
-    // (Face 5 + Bonus 20 + Furnace 12 + Workout 7 + Tank 11) × 3.
-    expect(hand?.kind === 'hand_scored' ? hand.score.finalPips : null).toBe(129);
+    // (Face 5 + Bonus 8 + Furnace 12 + Workout 7 + deployed Tank 20) × 3.
+    expect(hand?.kind === 'hand_scored' ? hand.score.finalPips : null).toBe(156);
     expect(hand?.kind === 'hand_scored' ? hand.scoreOccurrences : []).toHaveLength(1);
     expect(state.stats.scoreBySource.curtainCall).toBe(hand?.kind === 'hand_scored' ? hand.score.awarded : 0n);
     expect(state.stats.scoreBySource.jumpingBean).toBe(0n);
     expect(effectRuntime(state.dieRoundState[0], effectOf(die, 'furnace'))!.furnacePips).toBe(11);
     expect(effectRuntime(state.dieRoundState[0], effectOf(die, 'workout'))!.temporaryPips).toBe(9);
-    // Curtain Call's one Score grows Tank 11→21; the requested Manual Reroll then
-    // proceeds and Tank's normal interception adds another 10 (21→31).
-    expect(effectRuntime(state.dieRoundState[0], effectOf(die, 'tank'))!.temporaryPips).toBe(21);
+    expect(effectRuntime(state.dieRoundState[0], effectOf(die, 'tank'))!.tankDeployed).toBe(true);
     expect(effectRuntime(state.dieRoundState[0], effectOf(die, 'golden'))!.goldenGoldEarned).toBe(1);
     expect(effectOf(die, 'vintage')!.persistent.vintageAppreciation).toBe(1);
   });

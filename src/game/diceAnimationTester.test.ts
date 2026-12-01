@@ -8,10 +8,10 @@ import {
 } from './diceAnimationTester';
 import { projectRiveDicePlayback } from './riveDicePresentation';
 
-function tankAmount(event: { board: Board }, dieId: number) {
+function tankDeployed(event: { board: Board }, dieId: number) {
   const die = event.board.dice.find(candidate => candidate.owner === 'player' && candidate.id === dieId);
   const tank = die && die.owner === 'player' ? effectOf(die, 'tank') : undefined;
-  return tank ? effectRuntime(event.board.dieRoundState[dieId], tank)?.temporaryPips : undefined;
+  return tank ? effectRuntime(event.board.dieRoundState[dieId], tank)?.tankDeployed : undefined;
 }
 
 describe('dice animation tester engine bridge', () => {
@@ -58,7 +58,7 @@ describe('dice animation tester engine bridge', () => {
     expect(effectRuntime(reroll.state.dieRoundState[anchor.id], magnetic)?.invocationsRemaining).toBe(0);
   });
 
-  it('presents Tank banking silently and keeps the pre-payout gauge through its score cue', () => {
+  it('presents a deployed Tank hold and fires its flat scoring contribution after base Pips', () => {
     const opening = createDiceTesterRound([
       { editorId: 1, effects: [] },
       { editorId: 2, effects: [{ type: 'tank', level: 1 }] },
@@ -67,12 +67,14 @@ describe('dice animation tester engine bridge', () => {
     const bankEvent = banked.events.find(event => event.type === 'SPECIAL_DIE_EFFECT'
       && event.dieType === 'tank' && event.effectCause === 'reroll_intercept');
     expect(bankEvent).toBeDefined();
-    expect(tankAmount(bankEvent!, 1)).toBe(5);
+    expect(tankDeployed(bankEvent!, 1)).toBe(true);
+    expect(banked.events.find(event => event.type === 'DICE_REROLL_STARTED')?.rollResults?.[0])
+      .toMatchObject({ controller: 'tank', intercepted: true });
 
     const scored = expandDiceTesterPlayback(dispatch(banked.state, {
       type: 'PLAY', hand: 'chance', dieIds: [0, 1],
     }));
-    const scoreBankIndex = scored.events.findIndex(event => event.type === 'SPECIAL_DIE_EFFECT'
+    const scoreEventIndex = scored.events.findIndex(event => event.type === 'SPECIAL_DIE_EFFECT'
       && event.dieType === 'tank' && event.effectCause === 'score');
     const tankCueIndex = scored.events.findIndex(event => event.type === 'DIE_PIPS_RESOLVED'
       && event.resolvedDiePips?.dieId === 1
@@ -81,13 +83,11 @@ describe('dice animation tester engine bridge', () => {
       && event.resolvedDiePips?.dieId === 1
       && event.resolvedDiePips.components[0]?.kind === 'base');
 
-    expect(scoreBankIndex).toBeGreaterThanOrEqual(0);
-    expect(normalPipsIndex).toBeGreaterThan(scoreBankIndex);
+    expect(scoreEventIndex).toBeGreaterThanOrEqual(0);
+    expect(normalPipsIndex).toBeGreaterThan(scoreEventIndex);
     expect(tankCueIndex).toBeGreaterThan(normalPipsIndex);
-    expect(tankAmount(scored.events[scoreBankIndex], 1)).toBe(5);
-    expect(tankAmount(scored.events[normalPipsIndex], 1)).toBe(5);
-    expect(tankAmount(scored.events[tankCueIndex], 1)).toBe(5);
-    expect(tankAmount(scored.events[tankCueIndex + 1], 1)).toBe(10);
+    expect(scored.events[tankCueIndex].resolvedDiePips?.components[0]).toMatchObject({ effectType: 'tank', amount: 20 });
+    expect(tankDeployed(scored.events[tankCueIndex], 1)).toBe(true);
   });
 
   it('uses the resolved DIE_FLIPPED event as the single Chameleon playback beat', () => {

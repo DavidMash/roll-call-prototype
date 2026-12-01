@@ -13,7 +13,7 @@ export const CONFIG = {
   rerollCostGrowth: 2,
   bonusPips: 4,
   workoutPipsPerScore: 2,
-  tankPipsPerTrigger: 5,
+  tankScoringPips: 20,
   furnacePipsPerGoldPerLevel: 3,
   furnaceMaxGoldPerRound: 5,
   standaloneMultiplier: 1,

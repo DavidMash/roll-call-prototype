@@ -10,40 +10,13 @@ import type { PlaybackSpeed } from '../useGame';
 
 export type RiveActivePose = 'magnetic' | 'missingLink' | 'conjoined' | 'mirror';
 
-function boardWithTankBonus(board: Board, dieId: number, amount: number): Board {
-  const projected = structuredClone(board);
-  const die = projected.dice.find(candidate => candidate.owner === 'player' && candidate.id === dieId);
-  const tank = die?.owner === 'player' ? effectOf(die, 'tank') : undefined;
-  const runtime = tank ? effectRuntime(projected.dieRoundState[dieId], tank) : undefined;
-  if (runtime) runtime.temporaryPips = amount;
-  return projected;
-}
-
-function nextTankPayout(events: readonly GameEvent[], fromIndex: number, dieId: number): number | null {
-  for (let index = fromIndex + 1; index < events.length; index++) {
-    const resolved = events[index].resolvedDiePips;
-    if (events[index].type !== 'DIE_PIPS_RESOLVED' || resolved?.dieId !== dieId) continue;
-    const tank = resolved.components.find(component => component.kind === 'special' && component.effectType === 'tank');
-    if (tank) return tank.amount;
-  }
-  return null;
-}
-
 /** Builds presentation-only Rive beats. State, session, ledger, and canonical history remain untouched. */
 export function projectRiveDicePlayback(resolution: Resolution): Resolution {
   const events: GameEvent[] = [];
-  for (const [eventIndex, event] of resolution.events.entries()) {
+  for (const event of resolution.events) {
     // DIE_FLIPPED is the single authored Chameleon beat and owns the resolved target.
     if (event.type === 'SPECIAL_DIE_EFFECT' && event.dieType === 'chameleon'
       && event.effectCause === 'on_command') continue;
-    if (event.type === 'SPECIAL_DIE_EFFECT' && event.dieType === 'tank' && event.effectCause === 'score'
-      && event.dieIds?.[0] !== undefined) {
-      const dieId = event.dieIds[0];
-      const payout = nextTankPayout(resolution.events, eventIndex, dieId);
-      events.push({ ...event, id: event.id * 100,
-        ...(payout === null ? {} : { board: boardWithTankBonus(event.board, dieId, payout) }) });
-      continue;
-    }
     if (event.type !== 'DIE_PIPS_RESOLVED' || !event.resolvedDiePips || event.resolvedDiePips.components.length <= 1) {
       events.push({ ...event, id: event.id * 100 });
       continue;
@@ -52,8 +25,6 @@ export function projectRiveDicePlayback(resolution: Resolution): Resolution {
     event.resolvedDiePips.components.forEach((component, index) => {
       const before = running;
       running += component.amount;
-      const nextTank = event.resolvedDiePips!.components.slice(index)
-        .find(candidate => candidate.kind === 'special' && candidate.effectType === 'tank');
       const resolvedDiePips = {
         ...structuredClone(event.resolvedDiePips!),
         occurrenceIds: [component.occurrenceId],
@@ -65,7 +36,6 @@ export function projectRiveDicePlayback(resolution: Resolution): Resolution {
       events.push({
         ...event,
         id: event.id * 100 + index,
-        ...(nextTank ? { board: boardWithTankBonus(event.board, event.resolvedDiePips!.dieId, nextTank.amount) } : {}),
         amount: component.amount,
         pips: running,
         resolvedDiePips,

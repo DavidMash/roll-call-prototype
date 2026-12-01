@@ -36,6 +36,7 @@ const RIVE_COLOR_PROPERTIES = [
 const RIVE_BOOLEAN_PROPERTIES = [
   'initialRoll', 'showNumbers', 'selected', 'cursedActive', 'infectedActive', 'snakeEyesActive', 'lockedActive', 'fetchActive',
   'hotPotatoActive', 'mirrorActive', 'missingLinkActive', 'conjoinedActive', 'magneticActive',
+  'tankDeployed',
 ] as const;
 
 const RIVE_TRIGGER_PROPERTIES = [
@@ -43,6 +44,7 @@ const RIVE_TRIGGER_PROPERTIES = [
   'triggerWeighted', 'triggerClockwork', 'triggerHitchhiker', 'triggerMagnetic',
   'triggerMagneticSubject', 'triggerJackpot', 'triggerChameleon', 'triggerFlyWheel',
   'triggerTeamPlayer', 'triggerLoneWolf', 'triggerCurtainCall', 'triggerTank',
+  'triggerTankBudge',
   'triggerMissingLink', 'triggerDoubleTime', 'triggerJumpingBean', 'triggerFurnace',
   'triggerSustainable', 'triggerMagic', 'triggerConjoined', 'triggerLightningStrike',
   'triggerThirdRail', 'triggerFetch',
@@ -63,14 +65,31 @@ export const RIVE_DIE_EXPECTED_CONTRACT: Readonly<Record<string, RivePropertyTyp
   ...Object.fromEntries(RIVE_TRIGGER_PROPERTIES.map(name => [name, 'trigger' as const])),
 };
 
+// The deployed Tank export currently contains this authoring typo. Keep the
+// semantic app contract/cue as `triggerTankBudge`, but accept and invoke the
+// shipped property until the editor binding is renamed and re-exported.
+const RIVE_PROPERTY_ALIASES: Readonly<Record<string, string>> = {
+  triggerTankBudge: 'triggerTankBudget',
+};
+
+function contractPropertyType(properties: Readonly<Record<string, string>>, name: string): string | undefined {
+  return properties[name] ?? properties[RIVE_PROPERTY_ALIASES[name]];
+}
+
+function riveDieContractReady(properties: Readonly<Record<string, string>>): boolean {
+  return Object.entries(RIVE_DIE_EXPECTED_CONTRACT)
+    .every(([name, type]) => contractPropertyType(properties, name) === type);
+}
+
 export function inspectRiveDiceContract(riveFile: RiveFile) {
   const viewModel = riveFile.viewModelByName(RIVE_DIE_VIEW_MODEL);
   const properties = Object.fromEntries((viewModel?.properties ?? []).map(property => [property.name, property.type]));
-  const missing = Object.keys(RIVE_DIE_EXPECTED_CONTRACT).filter(name => properties[name] === undefined);
+  const missing = Object.keys(RIVE_DIE_EXPECTED_CONTRACT).filter(name => contractPropertyType(properties, name) === undefined);
   const mismatched = Object.entries(RIVE_DIE_EXPECTED_CONTRACT).flatMap(([name, expected]) =>
-    properties[name] !== undefined && properties[name] !== expected
-      ? [{ name, expected, actual: properties[name] }] : []);
-  const unused = Object.keys(properties).filter(name => RIVE_DIE_EXPECTED_CONTRACT[name] === undefined);
+    contractPropertyType(properties, name) !== undefined && contractPropertyType(properties, name) !== expected
+      ? [{ name, expected, actual: contractPropertyType(properties, name)! }] : []);
+  const aliasNames = new Set(Object.values(RIVE_PROPERTY_ALIASES));
+  const unused = Object.keys(properties).filter(name => RIVE_DIE_EXPECTED_CONTRACT[name] === undefined && !aliasNames.has(name));
   return { viewModelName: viewModel?.name ?? null, properties, missing, mismatched, unused };
 }
 
@@ -179,6 +198,7 @@ export function riveDieBindings({ die, runtime, selected, locked, fetchActive, h
   const finish = resolveDieFinish(collectible ?? { effects: [] });
   const workout = collectible ? effectRuntime(runtime, effectOf(collectible, 'workout')) : undefined;
   const tank = collectible ? effectRuntime(runtime, effectOf(collectible, 'tank')) : undefined;
+  const tankEffect = collectible ? effectOf(collectible, 'tank') : undefined;
   const furnace = collectible ? effectRuntime(runtime, effectOf(collectible, 'furnace')) : undefined;
   const mutation = activeFace(die).bossMutation;
   return {
@@ -206,6 +226,7 @@ export function riveDieBindings({ die, runtime, selected, locked, fetchActive, h
     missingLinkActive: (preview && !!collectible && !!effectOf(collectible, 'missingLink')) || pose.has('missingLink'),
     conjoinedActive: (preview && !!collectible && !!effectOf(collectible, 'conjoined')) || pose.has('conjoined'),
     magneticActive: (preview && !!collectible && !!effectOf(collectible, 'magnetic')) || pose.has('magnetic'),
+    tankDeployed: preview ? !!tankEffect : tank?.tankDeployed === true,
     basicLevel: collectible ? effectLevel(collectible, 'basic') : 0,
     bonusLevel: collectible ? effectLevel(collectible, 'bonus') : 0,
     workoutLevel: collectible ? effectLevel(collectible, 'workout') : 0,
@@ -224,7 +245,9 @@ export function riveDieBindings({ die, runtime, selected, locked, fetchActive, h
     loneWolfLevel: collectible ? effectLevel(collectible, 'loneWolf') : 0,
     curtainCallLevel: collectible ? effectLevel(collectible, 'freePlay') : 0,
     tankLevel: collectible ? effectLevel(collectible, 'tank') : 0,
-    tankBonusAmount: tank?.temporaryPips ?? 0,
+    // Retained for compatibility with the current export; deployment now owns
+    // the authored charge gauge and gameplay no longer banks Tank Pips.
+    tankBonusAmount: 0,
     mirrorUsesRemaining: collectible ? remainingUses(collectible, runtime, 'mirror') : 0,
     missingLinkUsesRemaining: collectible ? remainingUses(collectible, runtime, 'missingLink') : 0,
     jumpingBeanUsesRemaining: collectible ? remainingUses(collectible, runtime, 'jumpingBean') : 0,
@@ -251,6 +274,7 @@ export function riveCuesForEvent(dieId: number, event: GameEvent | null | undefi
     if (own?.attracted) cues.add('triggerMagneticSubject');
     if (own?.controller === 'magicDie') cues.add('triggerMagic');
     if (own?.controller === 'clockworkDie') cues.add('triggerClockwork');
+    if (own?.controller === 'tank' && own.intercepted) cues.add('triggerTankBudge');
     if (own?.weighted) cues.add('triggerWeighted');
   }
   if (event.type === 'SPECIAL_DIE_EFFECT' && event.dieIds?.includes(dieId) && event.dieType && event.dieType !== 'normal') {
@@ -424,8 +448,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
   const startedRive = useRef<typeof riveState.rive>(null);
   const reportedOpeningReady = useRef<string | null>(null);
   const instanceProperties = Object.fromEntries((instance?.properties ?? []).map(property => [property.name, property.type]));
-  const instanceContractReady = !!instance && Object.entries(RIVE_DIE_EXPECTED_CONTRACT)
-    .every(([name, type]) => instanceProperties[name] === type);
+  const instanceContractReady = !!instance && riveDieContractReady(instanceProperties);
 
   useLayoutEffect(() => {
     if (!expandedTray) {
@@ -534,8 +557,10 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
         applied.current[name] = value;
       }
     }
+    const ownRollResult = event?.type === 'DICE_REROLL_STARTED'
+      ? event.rollResults?.find(result => result.dieId === die.id) : undefined;
     if (newBeat && event?.type === 'DICE_REROLL_STARTED' && !isRoundOpeningRoll(event)
-      && event.dieIds?.includes(die.id)) {
+      && event.dieIds?.includes(die.id) && !ownRollResult?.intercepted) {
       rollId.current++;
       if (!needsInitialBind) {
         setBinding(instance, 'rollId', rollId.current);
@@ -552,7 +577,10 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
       boundRive.current = riveState.rive;
     }
     if (lastTriggeredBeat.current !== beatKey) {
-      for (const cue of cues) instance.trigger(cue)?.trigger();
+      for (const cue of cues) {
+        const alias = RIVE_PROPERTY_ALIASES[cue];
+        (instance.trigger(cue) ?? (alias ? instance.trigger(alias) : undefined))?.trigger();
+      }
       lastTriggeredBeat.current = beatKey;
     }
     if (startedRive.current !== riveState.rive && riveState.rive) {

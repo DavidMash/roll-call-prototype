@@ -76,32 +76,35 @@ describe('post-Base-Pips Pips balance', () => {
     expect(bonusPips).toBe(10);
   });
 
-  it('grows Tank by 5 Pips per level after Scores and qualifying reroll attempts', () => {
+  it('gives a deployed Tank a flat +20 Pips independent of level without banking reroll attempts', () => {
     const state = game([6, 2, 3, 4, 5]);
     const tank = setEffects(state, 0, [['tank', 2]]);
     const runtime = effectRuntime(state.dieRoundState[0], effectOf(tank, 'tank'))!;
+    runtime.tankDeployed = true;
     new Resolver(state, constant()).play('sixes', [0]);
-    // One Score and the canonical post-Play attempted Roll each add +10; the current Score used the pre-growth value.
-    expect(pips(state)).toBe(6);
-    expect(runtime.temporaryPips).toBe(20);
+    expect(pips(state)).toBe(26);
+    expect(runtime.temporaryPips).toBe(0);
     new Resolver(state, constant()).manualReroll([0]);
-    expect(runtime.temporaryPips).toBe(30);
+    expect(runtime.temporaryPips).toBe(0);
   });
 
-  it('advances Tank once per duplicate Score occurrence without adding a cap', () => {
+  it('applies Tank once per contributing die even when Conjoined creates another Score occurrence', () => {
     const state = game([4, 2, 3, 5, 6]);
     const tank = setEffects(state, 0, [['tank', 1], ['conjoined', 1]]);
+    effectRuntime(state.dieRoundState[0], effectOf(tank, 'tank'))!.tankDeployed = true;
     const plan = planQualification(rosterDice(state), 'pair', [0], { roundState: state.dieRoundState });
     new Resolver(state, constant()).play('pair', [0], 'manual', null, plan.resourceClaims);
-    // Two Score occurrences plus the post-Play attempted Roll.
-    expect(effectRuntime(state.dieRoundState[0], effectOf(tank, 'tank'))!.temporaryPips).toBe(15);
+    expect(pips(state)).toBe(28);
+    const scored = [...state.historyV2].reverse().find(item => item.kind === 'hand_scored');
+    expect(scored?.kind === 'hand_scored' ? scored.pipsContributions
+      .filter(item => item.effectType === 'tank').map(item => item.amount) : []).toEqual([20]);
   });
 
-  it('resets accumulated Tank Pips at Round reset', () => {
+  it('resets Tank deployment at Round reset', () => {
     const state = game([6, 2, 3, 4, 5]);
     const tank = setEffects(state, 0, [['tank', 3]]);
-    effectRuntime(state.dieRoundState[0], effectOf(tank, 'tank'))!.temporaryPips = 75;
-    expect(effectRuntime(resetDieRoundState(rosterDice(state))[0], effectOf(tank, 'tank'))!.temporaryPips).toBe(0);
+    effectRuntime(state.dieRoundState[0], effectOf(tank, 'tank'))!.tankDeployed = true;
+    expect(effectRuntime(resetDieRoundState(rosterDice(state))[0], effectOf(tank, 'tank'))!.tankDeployed).toBe(false);
   });
 });
 

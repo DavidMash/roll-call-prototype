@@ -174,7 +174,8 @@ export function DiceRow({ dice, animated = false, rosterSlotById = {}, display, 
       pipsPop={resolvedPips && resolvedPips.totalPips > 0 ? { eventId: event!.id, amount: resolvedPips.totalPips } : undefined}
       hotPotato={hotPotatoDieId === die.id}
       selected={selected.includes(die.id)} highlighted={involved && event?.type !== 'DIE_ROLLED'}
-      rolling={involved && event?.type === 'DICE_REROLL_STARTED' && !isRoundOpeningRoll(event)}
+      rolling={involved && event?.type === 'DICE_REROLL_STARTED' && !isRoundOpeningRoll(event)
+        && !event.rollResults?.find(result => result.dieId === die.id)?.intercepted}
       resolving={resolving}
       ability={involved ? event?.dieType : undefined} flameAbility={involved ? event?.flame : undefined}
       disabled={disabled || (wardenChoiceMode && !wardenLockedIds.includes(die.id))} eligible={eligibleIds?.includes(die.id)}

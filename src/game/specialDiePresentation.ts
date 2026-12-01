@@ -141,8 +141,9 @@ export function effectDetails(die: CollectibleDie, effect: DieEffectInstance,
     case 'jackpot': status.push({ label: 'Winning-hand reward', value: `+${3 * level} Gold` }); break;
     case 'teamPlayer': status.push({ label: 'Other played dice', value: `×${level + 1} Pips` }); break;
     case 'loneWolf': status.push({ label: 'Scores when played alone', value: `×${level + 1}` }); break;
-    case 'tank': status.push({ label: 'Bonus this Round', value: `+${runtime?.temporaryPips ?? 0} Pips` },
-      { label: 'Face locked', value: String(activeFace(die).rank) }); break;
+    case 'tank': status.push({ label: 'Deployment', value: runtime?.tankDeployed ? 'Deployed' : 'Undeployed' },
+      { label: 'Scoring bonus', value: `+${CONFIG.tankScoringPips} Pips` },
+      { label: 'Current face', value: String(activeFace(die).rank) }); break;
     case 'freePlay': status.push({ label: 'Manual Reroll Free Play', value: `×${level} die Pips` }); break;
     case 'doubleTime': status.push({ label: 'Additional Score chance', value: fusionEffectSummary('doubleTime', level, level).before }); break;
     case 'magic': status.push({ label: 'Uses Remaining', value: usesRemaining(effect, runtime) },

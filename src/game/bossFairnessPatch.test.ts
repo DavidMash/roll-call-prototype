@@ -179,6 +179,29 @@ describe('revised encounter mechanics', () => {
     expect(noFabrication.events.find(event => event.type === 'DIE_ROLLED')?.face).toBe(2);
   });
 
+  it('lets the Magician final-opportunity override change a deployed Tank, then locks the new face', () => {
+    const state = encounter('magician', [1, 2, 3, 4, 5]);
+    if (state.boss?.type !== 'magician' || state.dice[0].owner !== 'player') throw new Error('Expected Magician Tank.');
+    Object.assign(state.boss, { returned: true, missingDieId: null,
+      calledHands: ['sixes', 'fives', 'fours'], completedHands: [] });
+    state.consumed = HAND_IDS.filter(hand => hand !== 'sixes');
+    state.manualRerollsRemaining = 1;
+    state.dice[0].effects = [createDieEffect(0, 'tank')];
+    state.dieRoundState = resetDieRoundState(state.dice.filter(die => die.owner === 'player'));
+    effectRuntime(state.dieRoundState[0], effectOf(state.dice[0], 'tank'))!.tankDeployed = true;
+
+    const overridden = dispatch(state, { type: 'MANUAL_REROLL', dieIds: [0] }, constant(0));
+    expect(activeEncounterDice(overridden.state)[0].faces[activeEncounterDice(overridden.state)[0].value - 1].rank).toBe(6);
+    const overrideBatch = [...overridden.state.historyV2].reverse().find(event => event.kind === 'roll_batch');
+    expect(overrideBatch?.kind === 'roll_batch' ? overrideBatch.results[0] : null)
+      .toMatchObject({ controller: 'rng', afterFace: 6 });
+
+    new Resolver(overridden.state, constant(0)).rollBatch([0], 'Post-override ordinary Roll', 'gameplay', false, 'other');
+    const heldBatch = [...overridden.state.historyV2].reverse().find(event => event.kind === 'roll_batch');
+    expect(heldBatch?.kind === 'roll_batch' ? heldBatch.results[0] : null)
+      .toMatchObject({ controller: 'tank', beforeFace: 6, afterFace: 6, intercepted: true });
+  });
+
   it('latches Fly mercy and chooses an already-qualified available Right hand after the Roll settles', () => {
     const state = encounter('fly', [1, 2, 2, 4, 5]);
     if (state.boss?.type !== 'fly') throw new Error('Expected Fly.');

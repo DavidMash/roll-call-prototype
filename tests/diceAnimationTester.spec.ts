@@ -49,6 +49,8 @@ interface PlaybackTraceEntry {
   beat: string;
   cues: string;
   tankBonusAmount?: number;
+  tankDeployed?: boolean;
+  rollId?: number;
   chameleonUsesRemaining?: number;
 }
 
@@ -69,11 +71,14 @@ async function beginPlaybackTrace(page: Page, testId: string) {
         beat: element.getAttribute('data-rive-beat') ?? '',
         cues: element.getAttribute('data-rive-cues') ?? '',
         tankBonusAmount: applied.tankBonusAmount as number | undefined,
+        tankDeployed: applied.tankDeployed as boolean | undefined,
+        rollId: applied.rollId as number | undefined,
         chameleonUsesRemaining: applied.chameleonUsesRemaining as number | undefined,
       };
       const previous = target.__diceTesterPlaybackTrace!.at(-1);
       if (!previous || previous.beat !== entry.beat || previous.cues !== entry.cues
         || previous.tankBonusAmount !== entry.tankBonusAmount
+        || previous.tankDeployed !== entry.tankDeployed || previous.rollId !== entry.rollId
         || previous.chameleonUsesRemaining !== entry.chameleonUsesRemaining)
         target.__diceTesterPlaybackTrace!.push(entry);
     };
@@ -90,6 +95,8 @@ async function playbackTrace(page: Page): Promise<PlaybackTraceEntry[]> {
     __diceTesterPlaybackTrace?: PlaybackTraceEntry[];
   }).__diceTesterPlaybackTrace ?? []);
 }
+
+const hasCue = (entry: Pick<PlaybackTraceEntry, 'cues'>, cue: string) => entry.cues.split(',').includes(cue);
 
 async function canvasData(die: Locator) {
   return die.locator('canvas').evaluate(canvas => (canvas as HTMLCanvasElement).toDataURL());
@@ -299,6 +306,8 @@ test('edits one-to-seven dice and preserves a forged multi-effect loadout', asyn
   const propertyTypes = JSON.parse(await page.getByTestId('rive-die-0').getAttribute('data-rive-property-types') ?? '{}');
   expect(propertyTypes.chameleonTargetPips).toBe('number');
   expect(propertyTypes.showNumbers).toBe('boolean');
+  expect(propertyTypes.tankDeployed).toBe('boolean');
+  expect(propertyTypes.triggerTankBudget).toBe('trigger');
   expect(JSON.parse(await page.getByTestId('rive-die-0').getAttribute('data-rive-applied-values') ?? '{}').showNumbers)
     .toBe(false);
   for (const name of ['dieColor', 'pipColor', 'gradientColor2', 'gradientColor3', 'gradientColor4'])
@@ -317,8 +326,8 @@ test('edits one-to-seven dice and preserves a forged multi-effect loadout', asyn
     return { url, size: bytes.byteLength, digest };
   });
   expect(asset).toMatchObject({
-    size: 187451,
-    digest: '766F5E61E659C40BCF9EC8E660A8A53046A5DD99AF976F413D3BDB2B8F1A40EA',
+    size: 193461,
+    digest: '7541CD4EEC2BA2101E0E3637C3B48C1BA6F05F61CAFB7BB53BCDD8588553EDA4',
   });
   await expect(page.getByTestId('tester-roster-die-2').locator('.dice-tester-effect-row')).toHaveCount(3);
 
@@ -331,6 +340,48 @@ test('edits one-to-seven dice and preserves a forged multi-effect loadout', asyn
   await page.getByTestId('add-effect-0').click();
   await page.getByTestId('effect-level-0-bonus').fill('7');
   await expect(page.getByTestId('tester-roster-die-0')).toContainText('Bonus');
+});
+
+test('drives Tank deployment and the authored level-five-to-six cannon color wrap', async ({ page }, testInfo) => {
+  await page.goto('/dice-animation-tester');
+  await page.getByTestId('effect-select-0').selectOption('tank');
+  await page.getByTestId('add-effect-0').click();
+  await page.getByTestId('effect-level-0-tank').fill('5');
+  await page.evaluate(() => {
+    const target = window as typeof window & { __tankDeploymentTrace?: boolean[] };
+    target.__tankDeploymentTrace = [];
+    const record = () => {
+      const element = document.querySelector('[data-testid="dice-animation-test-round"] [data-testid="rive-die-0"]');
+      if (!element) return;
+      const values = JSON.parse(element.getAttribute('data-rive-applied-values') ?? '{}') as BindingValues;
+      if (typeof values.tankDeployed !== 'boolean') return;
+      if (target.__tankDeploymentTrace!.at(-1) !== values.tankDeployed)
+        target.__tankDeploymentTrace!.push(values.tankDeployed);
+    };
+    new MutationObserver(record).observe(document.body, { subtree: true, childList: true, attributes: true,
+      attributeFilter: ['data-rive-applied-values'] });
+  });
+  await page.getByTestId('start-test-round').click();
+  await expect(page.getByTestId('restart-test-round')).toBeEnabled({ timeout: 20_000 });
+  const tank = page.getByTestId('rive-die-0');
+  await expect.poll(async () => (await bindingValues(tank, true)).tankDeployed).toBe(true);
+  expect(await page.evaluate(() => (window as typeof window & { __tankDeploymentTrace?: boolean[] })
+    .__tankDeploymentTrace)).toEqual([false, true]);
+  expect(await bindingValues(tank, true)).toMatchObject({ tankLevel: 5, tankDeployed: true });
+  await page.waitForTimeout(800);
+  const levelFive = await canvasData(tank);
+  await page.screenshot({ path: testInfo.outputPath('tank-level-5-deployed.png'), fullPage: true });
+
+  await page.getByTestId('edit-test-loadout').click();
+  await page.getByTestId('effect-level-0-tank').fill('6');
+  await page.getByTestId('start-test-round').click();
+  await expect(page.getByTestId('restart-test-round')).toBeEnabled({ timeout: 20_000 });
+  const levelSixTank = page.getByTestId('rive-die-0');
+  await expect.poll(async () => (await bindingValues(levelSixTank, true)).tankLevel).toBe(6);
+  await page.waitForTimeout(800);
+  const levelSix = await canvasData(levelSixTank);
+  expect(levelSix).not.toBe(levelFive);
+  await page.screenshot({ path: testInfo.outputPath('tank-level-6-color-wrap.png'), fullPage: true });
 });
 
 test('renders solid, priority gradient, and rainbow finishes through the real Rive canvas', async ({ page }, testInfo) => {
@@ -604,7 +655,7 @@ test('drives direct actions, Magnetic rerolls, scoring, restart, and edit throug
   await expect(page.getByTestId('effect-level-2-magnetic')).toHaveValue('1');
 });
 
-test('scales tester dice independently and presents Tank banking before its payout cue', async ({ page }, testInfo) => {
+test('scales tester dice independently and presents Tank deployment, budge, and flat payout cues', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/dice-animation-tester');
   await page.getByTestId('effect-level-2-chameleon').fill('1');
@@ -666,24 +717,28 @@ test('scales tester dice independently and presents Tank banking before its payo
   expect(desktop.buffer.width).toBeCloseTo(desktop.surface.width * desktop.dpr, 0);
   expect(desktop.buffer.height).toBeCloseTo(desktop.surface.height * desktop.dpr, 0);
   const forgedValues = await bindingValues(forged, true);
-  expect(forgedValues).toMatchObject({ chameleonUsesRemaining: 1, magneticUsesRemaining: 2, tankLevel: 1 });
+  expect(forgedValues).toMatchObject({ chameleonUsesRemaining: 1, magneticUsesRemaining: 2,
+    tankLevel: 1, tankDeployed: true, tankBonusAmount: 0 });
 
   await expect(page.getByTestId('restart-test-round')).toBeEnabled();
   await beginPlaybackTrace(page, 'rive-die-2');
   const idleBounds = await opaqueBounds(forged);
+  const rollIdBeforeBudge = Number((await bindingValues(forged, true)).rollId ?? 0);
   await page.locator('.die-selection-target').nth(2).click();
   await page.getByTestId('manual-reroll').click();
   await expect(page.getByTestId('restart-test-round')).toBeEnabled({ timeout: 20_000 });
-  const bankTrace = await playbackTrace(page);
-  expect(bankTrace.some(entry => entry.cues.includes('triggerTank'))).toBe(false);
-  await expect.poll(async () => (await bindingValues(forged, true)).tankBonusAmount).toBe(5);
-  await page.screenshot({ path: testInfo.outputPath('tank-banked-silently.png'), fullPage: true });
+  const budgeTrace = await playbackTrace(page);
+  expect(new Set(budgeTrace.filter(entry => hasCue(entry, 'triggerTankBudge')).map(entry => entry.beat)).size).toBe(1);
+  expect(budgeTrace.some(entry => hasCue(entry, 'triggerTank'))).toBe(false);
+  expect((await bindingValues(forged, true)).rollId).toBe(rollIdBeforeBudge);
+  await expect.poll(async () => (await bindingValues(forged, true)).tankBonusAmount).toBe(0);
+  await page.screenshot({ path: testInfo.outputPath('tank-blocked-roll-budge.png'), fullPage: true });
 
   await beginPlaybackTrace(page, 'rive-die-2');
   await page.getByTestId('scorecard-row-chance').click();
   await expect(page.locator('.die-selection-target[aria-pressed="true"]')).toHaveCount(7);
   await page.getByTestId('play-action').click();
-  await expect.poll(async () => (await forged.getAttribute('data-rive-cues'))?.includes('triggerTank'),
+  await expect.poll(async () => (await forged.getAttribute('data-rive-cues'))?.split(',').includes('triggerTank'),
     { timeout: 20_000 }).toBe(true);
   await page.waitForTimeout(80);
   await page.screenshot({ path: testInfo.outputPath('tank-payout-blast-desktop.png'), fullPage: true });
@@ -694,17 +749,20 @@ test('scales tester dice independently and presents Tank banking before its payo
     await page.waitForTimeout(50);
   }
   expect(tankTop).toBeLessThanOrEqual(idleBounds.minY - 20);
-  expect(tankTop).toBeGreaterThan(0);
+  // The authored laser intentionally reaches the expanded tray canvas edge at
+  // full extension; the meaningful integration check is that it expands well
+  // beyond the idle cannon while its scoring cue is active.
+  expect(tankTop).toBeGreaterThanOrEqual(0);
 
   await expect(page.getByTestId('restart-test-round')).toBeEnabled({ timeout: 20_000 });
   const scoreTrace = await playbackTrace(page);
   const normalScore = scoreTrace.find(entry => entry.cues.includes('triggerScoreAnimation'));
-  const tankCues = scoreTrace.filter(entry => entry.cues.includes('triggerTank'));
+  const tankCues = scoreTrace.filter(entry => hasCue(entry, 'triggerTank'));
   expect(normalScore).toBeDefined();
   expect(new Set(tankCues.map(entry => entry.beat)).size).toBe(1);
-  expect(tankCues[0].tankBonusAmount).toBe(5);
+  expect(tankCues[0].tankBonusAmount).toBe(0);
+  expect(tankCues[0].tankDeployed).toBe(true);
   expect(tankCues[0].at - normalScore!.at).toBeGreaterThanOrEqual(340);
-  expect(scoreTrace.some(entry => entry.at > tankCues[0].at && (entry.tankBonusAmount ?? 0) > 5)).toBe(true);
 
   await page.getByTestId('restart-test-round').click();
   await expect(page.getByTestId('restart-test-round')).toBeEnabled({ timeout: 20_000 });
@@ -752,12 +810,12 @@ test('scales tester dice independently and presents Tank banking before its payo
   await beginPlaybackTrace(page, 'rive-die-2');
   await page.getByTestId('scorecard-row-chance').click();
   await page.getByTestId('play-action').click();
-  await expect.poll(async () => (await forged.getAttribute('data-rive-cues'))?.includes('triggerTank'),
+  await expect.poll(async () => (await forged.getAttribute('data-rive-cues'))?.split(',').includes('triggerTank'),
     { timeout: 20_000 }).toBe(true);
   await page.waitForTimeout(80);
   await page.screenshot({ path: testInfo.outputPath('tank-payout-narrow-mobile.png'), fullPage: true });
   const mobileTankTrace = await playbackTrace(page);
-  expect(new Set(mobileTankTrace.filter(entry => entry.cues.includes('triggerTank')).map(entry => entry.beat)).size).toBe(1);
+  expect(new Set(mobileTankTrace.filter(entry => hasCue(entry, 'triggerTank')).map(entry => entry.beat)).size).toBe(1);
 });
 
 test('does not mutate a saved normal run', async ({ page }) => {

@@ -40,10 +40,11 @@ export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds:
   for (const participant of participants) {
     const die = dice.find(item => item.id === participant.id);
     const collectible = die?.owner === 'player' && !wholeDieEffectSuppressed(die) ? die : undefined;
-    const contributions = resolvedDiePipsContributions(participant, participants.length, {
+    const contributionContext = {
       die: collectible, runtime: collectible ? board.dieRoundState[collectible.id] : undefined,
       selectedDice, playSource: 'manual',
-    });
+    } as const;
+    const contributions = resolvedDiePipsContributions(participant, participants.length, contributionContext);
     let occurrences = 1;
     if (qualification.effects.some(effect => effect.dieId === participant.id && effect.effect === 'conjoined')) occurrences++;
     if (collectible) {
@@ -52,7 +53,13 @@ export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds:
       const loneWolf = effectOf(collectible, 'loneWolf');
       if (loneWolf && selectedDieIds.length === 1 && participant.role === 'selected') occurrences += loneWolf.level;
     }
-    const amount = contributions.reduce((sum, contribution) => sum + contribution.amount, 0) * occurrences;
+    // Additional Score occurrences repeat ordinary/effect Pips, but Tank's
+    // deployed +20 belongs to the contributing die once per scored hand.
+    const repeatedContributions = occurrences > 1
+      ? resolvedDiePipsContributions(participant, participants.length,
+        { ...contributionContext, includeTankBonus: false }) : [];
+    const amount = contributions.reduce((sum, contribution) => sum + contribution.amount, 0)
+      + repeatedContributions.reduce((sum, contribution) => sum + contribution.amount, 0) * (occurrences - 1);
     pipsByDie.set(participant.id, { pips: amount, role: participant.role });
   }
   const stats = handStats(hand, board.handLevels[hand]);

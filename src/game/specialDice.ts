@@ -96,6 +96,7 @@ export function initialEffectRoundRuntime(effect: DieEffectInstance): DieEffectR
     invocationsRemaining: invocationCapacity(effect),
     goldenGoldEarned: 0,
     temporaryPips: 0,
+    tankDeployed: false,
     clockworkRolls: 0,
     furnaceGoldFed: 0,
     furnacePips: 0,
@@ -152,7 +153,13 @@ export function normalizeDieRoundRuntime(die: CollectibleDie, runtime: DieRoundR
     const target = structuredClone(existing);
     target.invocationsRemaining = Math.max(0, Math.floor(target.invocationsRemaining ?? 0));
     target.goldenGoldEarned = Math.max(0, Math.floor(target.goldenGoldEarned ?? 0));
-    target.temporaryPips = Math.max(0, Math.floor(target.temporaryPips ?? 0));
+    target.temporaryPips = effect.type === 'tank' ? 0 : Math.max(0, Math.floor(target.temporaryPips ?? 0));
+    // Tank's previous rules had no explicit deployment field. A persisted
+    // in-progress Round has already completed its opening Roll, so migrate that
+    // legacy runtime as deployed. Fresh Round state is created above with false.
+    target.tankDeployed = effect.type === 'tank'
+      ? typeof existing.tankDeployed === 'boolean' ? existing.tankDeployed : true
+      : false;
     target.clockworkRolls = Math.max(0, Math.floor(target.clockworkRolls ?? 0));
     target.furnaceGoldFed = Math.max(0, Math.min(CONFIG.furnaceMaxGoldPerRound, Math.floor(target.furnaceGoldFed ?? 0)));
     target.furnacePips = Math.max(0, Math.floor(target.furnacePips ?? 0));

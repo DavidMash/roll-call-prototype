@@ -646,7 +646,7 @@ export class Resolver {
   }
 
   private scoringContributions(participant: ScoringParticipant, scoringDice: number,
-    intent?: PlayIntent): HandScoreContribution[] {
+    intent?: PlayIntent, includeTankBonus = true): HandScoreContribution[] {
     const die = this.collectible(participant.id);
     const activeDie = die && !wholeDieEffectSuppressed(die) ? die : undefined;
     const curtainCall = intent?.source === 'freePlay' && this.curtainCallContext?.dieId === participant.id
@@ -659,10 +659,11 @@ export class Resolver {
       selectedDice,
       playSource: intent?.source,
       curtainCallMultiplier: curtainCall?.multiplier,
+      includeTankBonus,
     });
   }
 
-  private resolveScoreOccurrence(occurrence: ScoreOccurrence, participants: ScoringParticipant[]): {
+  private resolveScoreOccurrence(occurrence: ScoreOccurrence, participants: ScoringParticipant[], tankBonusApplied: boolean): {
     additionalOccurrences: ScoreOccurrence[];
   } {
     const participant: ScoringParticipant = { id: occurrence.dieId, face: occurrence.face, role: occurrence.role };
@@ -695,11 +696,8 @@ export class Resolver {
       }
       const tank = effectOf(collectible, 'tank');
       const tankRuntime = this.specialRuntime(collectible, 'tank');
-      if (tank && tankRuntime) {
-        const before = tankRuntime.temporaryPips;
-        tankRuntime.temporaryPips += CONFIG.tankPipsPerTrigger * tank.level;
-        this.emitSpecial(collectible, tank, `Tank future Pips ${before} → ${tankRuntime.temporaryPips}`, 'score');
-      }
+      if (tankBonusApplied && tank && tankRuntime?.tankDeployed)
+        this.emitSpecial(collectible, tank, `Tank applied +${CONFIG.tankScoringPips} scoring Pips`, 'score');
     }
     return { additionalOccurrences: [] };
   }
@@ -757,16 +755,16 @@ export class Resolver {
           [branch, ...Array.from({ length: loneWolf.level }, (_, index) => ({ ...branch,
             id: `${rootId}:lone-wolf:${branchIndex + 1}:${index + 1}`, cause: 'lone_wolf' as const, additional: true }))]);
       const components: ResolvedDiePips['components'] = [];
-      for (const occurrence of branches) {
+      for (const [occurrenceIndex, occurrence] of branches.entries()) {
         resolution.scoreOccurrences.push(occurrence);
         const scoreParticipant: ScoringParticipant = { id: occurrence.dieId, face: occurrence.face, role: occurrence.role };
-        for (const contribution of this.scoringContributions(scoreParticipant, scoringDice, intent)) {
+        for (const contribution of this.scoringContributions(scoreParticipant, scoringDice, intent, occurrenceIndex === 0)) {
           this.applyScoringContribution(contribution, occurrence.id);
           components.push({ occurrenceId: occurrence.id, kind: contribution.kind, amount: contribution.amount,
             ...(contribution.effectType ? { effectType: contribution.effectType } : {}),
             ...(contribution.sourceDieIds?.length ? { sourceDieIds: [...contribution.sourceDieIds] } : {}) });
         }
-        this.resolveScoreOccurrence(occurrence, scoringParticipants);
+        this.resolveScoreOccurrence(occurrence, scoringParticipants, occurrenceIndex === 0);
       }
       const resolved: ResolvedDiePips = {
         resolutionId: `${intent.id}:pips:${participant.id}`,
@@ -979,7 +977,7 @@ export class Resolver {
         weighted: false, attracted: false, controller, controllerDieId, locked, origin,
         specialDieType: collectible?.effects[0]?.type };
     };
-    // Locked controller phase: Magic → Magnetic → Clockwork → Tank → Boss → Random.
+    // Locked controller phase: Magic → Magnetic → Clockwork → deployed Tank → Boss → Random.
     // Weighted is applied only inside the final randomized physical-face selection.
     const magic = collectible && ownEffectActive ? effectOf(collectible, 'magic') : undefined;
     const magicRuntime = collectible ? this.specialRuntime(collectible, 'magic') : undefined;
@@ -1020,11 +1018,7 @@ export class Resolver {
     }
     const tank = collectible && ownEffectActive ? effectOf(collectible, 'tank') : undefined;
     const tankRuntime = collectible ? this.specialRuntime(collectible, 'tank') : undefined;
-    if (specialAllowed && collectible && tank && tankRuntime && intent.reroll) {
-      const beforePips = tankRuntime.temporaryPips;
-      tankRuntime.temporaryPips += CONFIG.tankPipsPerTrigger * tank.level;
-      this.emitSpecial(collectible, tank, `Tank intercepted Reroll; future Pips ${beforePips} → ${tankRuntime.temporaryPips}`,
-        'reroll_intercept');
+    if (specialAllowed && collectible && tank && tankRuntime?.tankDeployed && intent.reroll) {
       return { ...forced('tank', before, die.id)!, physicalFace: beforePhysical, intercepted: true };
     }
     const previousFaceExcluded = intent.excludeStartingFace;
@@ -1114,21 +1108,45 @@ export class Resolver {
     if (finalOpportunity) {
       const outstanding = magician.calledHands.filter(hand => !magician.completedHands.includes(hand))
         .map(hand => HANDS[hand].rank!).filter((rank): rank is Rank => rank !== undefined);
-      const candidates = results.flatMap((result, resultIndex) => result.controller === 'rng' && !result.intercepted
+      // The Magician's last-opportunity correction is a boss override, so it
+      // may replace either an ordinary RNG result or a deployed Tank hold.
+      const candidates = results.flatMap((result, resultIndex) => (result.controller === 'rng' && !result.intercepted)
+        || (result.controller === 'tank' && result.intercepted)
         ? this.state.dice.find(die => die.id === result.dieId)!.faces.flatMap((face, faceIndex) =>
-          outstanding.includes(face.rank) && (!result.previousFaceExcluded || faceIndex + 1 !== result.beforePhysical)
+          outstanding.includes(face.rank) && (!batch.manual || faceIndex + 1 !== result.beforePhysical)
             ? [{ resultIndex, faceIndex, rank: face.rank }] : []) : []);
       if (candidates.length) {
         const eligibleRanks = outstanding.filter(rank => candidates.some(item => item.rank === rank));
         const chosenRank = eligibleRanks[randomIndex(this.rng, eligibleRanks.length)];
         const matching = candidates.filter(item => item.rank === chosenRank);
         const chosen = matching.length ? matching[randomIndex(this.rng, matching.length)] : candidates[randomIndex(this.rng, candidates.length)];
-        results[chosen.resultIndex] = { ...results[chosen.resultIndex], physicalFace: chosen.faceIndex + 1 as Rank,
-          value: chosen.rank, weighted: false, weightedBias: undefined };
+        const bossResult = { ...results[chosen.resultIndex], physicalFace: chosen.faceIndex + 1 as Rank,
+          value: chosen.rank, weighted: false, weightedBias: undefined, controller: 'rng' as const };
+        delete bossResult.controllerDieId;
+        delete bossResult.locked;
+        delete bossResult.intercepted;
+        results[chosen.resultIndex] = bossResult;
       }
+    }
+    for (const result of results) {
+      if (!result.intercepted) continue;
+      const die = this.collectible(result.dieId);
+      const tank = die ? effectOf(die, 'tank') : undefined;
+      if (die && tank) this.emitSpecial(die, tank, `Tank blocked the Roll and held ${result.before}`, 'reroll_intercept');
     }
     for (const result of results) if (!result.intercepted)
       this.state.dice.find(item => item.id === result.dieId)!.value = result.physicalFace;
+    if (context === 'gameplay' || context === 'wardenSetup' || context === 'settle') {
+      for (const result of results) {
+        if (result.intercepted) continue;
+        const die = this.collectible(result.dieId);
+        const tank = die ? effectOf(die, 'tank') : undefined;
+        const runtime = die && tank ? this.specialRuntime(die, 'tank') : undefined;
+        if (!die || !tank || !runtime || runtime.tankDeployed) continue;
+        runtime.tankDeployed = true;
+        this.emitSpecial(die, tank, `Tank deployed on ${activeFace(die).rank}`, 'deployment');
+      }
+    }
     const openingPlaybackEvent = this.events.find(event => event.id === openingEventId);
     if (openingPlaybackEvent) openingPlaybackEvent.rollResults = results.map(result => ({
       dieId: result.dieId,
@@ -1137,6 +1155,7 @@ export class Resolver {
       ...(result.controllerDieId === undefined ? {} : { controllerDieId: result.controllerDieId }),
       weighted: !!result.weightedBias,
       attracted: result.attracted,
+      ...(result.intercepted === undefined ? {} : { intercepted: result.intercepted }),
     }));
     this.applyPostRollReactions(batch, results);
     const effects = this.v2Roll.effects;

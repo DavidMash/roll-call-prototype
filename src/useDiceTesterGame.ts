@@ -8,17 +8,22 @@ import {
 import type { Action, GameEvent, Resolution } from './game/types';
 import type { PlaybackSpeed } from './useGame';
 import { rivePlaybackDelay } from './game/riveDicePresentation';
-import { isRoundOpeningRoll } from './game/openingThrow';
+import { isRoundOpeningRoll, settledOpeningRollBoard } from './game/openingThrow';
 
 export function diceTesterPlaybackDelay(event: GameEvent | null | undefined,
   speed: PlaybackSpeed, reducedMotion: boolean): number {
   return rivePlaybackDelay(event, speed, reducedMotion);
 }
 
-/** The tester starts on the first post-opening beat so its Rive instances initialize on resolved faces. */
+/**
+ * The tester presents the opening roll beat without replaying a roll cue. The
+ * playback board already projects the resolved faces, while beginning on this
+ * beat lets newly deployed effects (notably Tank) initialize false and receive
+ * their authoritative false-to-true transition on the following effect beat.
+ */
 export function firstDiceTesterPlaybackIndex(events: GameEvent[]): number {
   const openingIndex = events.findIndex(isRoundOpeningRoll);
-  return openingIndex === -1 ? firstPresentedEventIndex(events) : nextPresentedEventIndex(events, openingIndex);
+  return openingIndex === -1 ? firstPresentedEventIndex(events) : openingIndex;
 }
 
 export function useDiceTesterGame(speed: PlaybackSpeed, active: boolean) {
@@ -53,7 +58,9 @@ export function useDiceTesterGame(speed: PlaybackSpeed, active: boolean) {
 
   return {
     state: result?.state ?? null,
-    board: result ? playbackBusy ? playbackBoard(result.events, index, result.state) : result.state : null,
+    board: result ? playbackBusy ? isRoundOpeningRoll(result.events[index])
+      ? settledOpeningRollBoard(result.events, index, result.state)
+      : playbackBoard(result.events, index, result.state) : result.state : null,
     event: result && playbackBusy ? result.events[index] : null,
     busy: playbackBusy,
     start: (loadout: readonly DiceTesterDie[], seed: string) => publish(createDiceTesterRound(loadout, seed)),

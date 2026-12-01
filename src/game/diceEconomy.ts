@@ -94,7 +94,7 @@ export function fusionEffectSummary(type: SpecialDieType, fromLevel: number, toL
       case 'jackpot': return `+${3 * level} Gold`;
       case 'teamPlayer': return `×${level + 1}`;
       case 'loneWolf': return `${level + 1} Scores`;
-      case 'tank': return `+${CONFIG.tankPipsPerTrigger * level} Pips`;
+      case 'tank': return `Cannon finish level ${level}`;
       case 'freePlay': return `×${level} die Pips`;
       case 'jumpingBean': return `${level * 3} Uses per Round`;
       case 'doubleTime': {
@@ -110,7 +110,7 @@ export function fusionEffectSummary(type: SpecialDieType, fromLevel: number, toL
   const labels: Partial<Record<SpecialDieType, string>> = {
     bonus: 'Scoring bonus', workout: 'Workout growth', vintage: 'Appreciation', golden: 'Gold cap per Round',
     clockwork: 'Clockwork Rolls', jackpot: 'Winning payout', teamPlayer: 'Other-die multiplier', loneWolf: 'Solo Scores',
-    tank: 'Tank bonus', freePlay: 'Curtain Call multiplier', doubleTime: 'Additional Scores', furnace: 'Furnace power',
+    tank: 'Cannon finish', freePlay: 'Curtain Call multiplier', doubleTime: 'Additional Scores', furnace: 'Furnace power',
   };
   return { label: labels[type] ?? 'Uses per Round', before: numeric(fromLevel), after: numeric(toLevel) };
 }
