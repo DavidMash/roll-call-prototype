@@ -652,7 +652,7 @@ test('scales tester dice independently and presents Tank banking before its payo
     const surface = canvas.getBoundingClientRect();
     return {
       dpr: window.devicePixelRatio,
-      dock: { left: dock.left, width: dock.width },
+      dock: { left: dock.left, width: dock.width, height: dock.height },
       row: { left: row.left, width: row.width },
       slot: { width: slot.width },
       surface: { left: surface.left, width: surface.width, height: surface.height },
@@ -712,6 +712,7 @@ test('scales tester dice independently and presents Tank banking before its payo
   await expect.poll(async () => (await geometry()).surface.width).toBeLessThan(400);
   const mobile = await geometry();
   expect(mobile.surface.width).toBeCloseTo(mobile.dock.width, 0);
+  expect(mobile.dock.height).toBeLessThanOrEqual(190);
   expect(mobile.surface.width).toBeGreaterThan(mobile.slot.width * 6);
   expect(mobile.surface.height).toBeGreaterThanOrEqual(220);
   expect(mobile.buffer.width).toBeCloseTo(mobile.surface.width * mobile.dpr, 0);

@@ -124,10 +124,10 @@
   background: #111318;
 }
 
-/* The tester gets a deliberately taller animation tray while the production
-   renderer and its compact dock remain untouched. */
+/* Keep the React controls compact while the absolutely positioned Rive drawing
+   surfaces retain enough transparent room for attachments and particles. */
 .dice-tester-game .dice-dock {
-  min-height: 250px;
+  min-height: 130px;
   overflow: visible;
   isolation: isolate;
 }
@@ -140,14 +140,14 @@
 
 .dice-tester-game .dice-dock .die-slot {
   position: relative;
-  grid-template-rows: 76px 140px 28px;
+  grid-template-rows: calc(var(--die-action-rows, 0) * 38px) 96px 26px;
   overflow: visible;
 }
 
 .dice-tester-game .dice-dock .die-direct-action-slot {
   position: relative;
   z-index: 20;
-  min-height: 76px;
+  min-height: calc(var(--die-action-rows, 0) * 38px);
 }
 
 .dice-tester-game .dice-dock .die {
@@ -270,13 +270,13 @@
   }
 
   .dice-tester-game .dice-dock {
-    min-height: 250px;
+    min-height: 100px;
     margin-inline: 0;
     overflow: visible;
   }
 
   .dice-tester-game .dice-dock .die-slot {
-    grid-template-rows: 76px 140px 28px;
+    grid-template-rows: calc(var(--die-action-rows, 0) * 38px) 68px 24px;
   }
 }
 .dice-tester-rive-warning {

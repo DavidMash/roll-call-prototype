@@ -242,10 +242,13 @@ test('the authored cursed state renders face seven in an eight-die mobile dock',
     return {
       widths: bounds.map(bound => bound.width),
       gaps: bounds.slice(1).map((bound, index) => bound.left - bounds[index].right),
+      dockHeight: document.querySelector<HTMLElement>('.dice-dock')!.getBoundingClientRect().height,
     };
   });
   expect(Math.max(...mobileGeometry.widths)).toBeLessThanOrEqual(56);
   expect(Math.min(...mobileGeometry.gaps)).toBeGreaterThanOrEqual(5);
+  expect(mobileGeometry.dockHeight).toBeGreaterThanOrEqual(94);
+  expect(mobileGeometry.dockHeight).toBeLessThanOrEqual(112);
   const mobileVisuals = page.locator('.dice-dock .rive-die-visual');
   await expect(mobileVisuals.first()).toHaveAttribute('data-rive-artboard-size', /.+/);
   const artboardSizes = await mobileVisuals.evaluateAll(elements =>
