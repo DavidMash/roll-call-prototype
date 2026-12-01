@@ -717,8 +717,19 @@ test('scales tester dice independently and presents Tank banking before its payo
   expect(mobile.buffer.width).toBeCloseTo(mobile.surface.width * mobile.dpr, 0);
   expect(mobile.buffer.height).toBeCloseTo(mobile.surface.height * mobile.dpr, 0);
   const mobileArtboardSize = Number(await page.getByTestId('rive-die-0').getAttribute('data-rive-artboard-size'));
-  expect(mobileArtboardSize).toBeGreaterThanOrEqual(100);
-  expect(mobileArtboardSize).toBeLessThanOrEqual(110);
+  expect(mobileArtboardSize).toBeGreaterThanOrEqual(75);
+  expect(mobileArtboardSize).toBeLessThanOrEqual(85);
+  const mobileDice = await page.locator('.dice-dock .die-selection-target').evaluateAll(elements => {
+    const bounds = elements.map(element => element.getBoundingClientRect()).sort((left, right) => left.left - right.left);
+    return {
+      widths: bounds.map(bound => bound.width),
+      gaps: bounds.slice(1).map((bound, index) => bound.left - bounds[index].right),
+      noHorizontalScroll: document.documentElement.scrollWidth <= innerWidth,
+    };
+  });
+  expect(Math.max(...mobileDice.widths)).toBeLessThanOrEqual(56);
+  expect(Math.min(...mobileDice.gaps)).toBeGreaterThanOrEqual(5);
+  expect(mobileDice.noHorizontalScroll).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('seven-dice-narrow-mobile.png'), fullPage: true });
 
   const dieButton = page.locator('.die-selection-target').nth(2);

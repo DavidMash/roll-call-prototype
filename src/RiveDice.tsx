@@ -460,7 +460,10 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
       // desktop hit target gets a ~180px artboard frame, making the authored face
       // fill the former slot card while the larger surface retains effect room.
       // Seven-die and narrow layouts continue to scale with their hit targets.
-      const artboardRenderSize = Math.min(184, Math.max(88, dieBounds.width * 2));
+      const mobileTray = window.innerWidth <= 800;
+      const minimumArtboardSize = mobileTray ? 60 : 88;
+      const artboardRenderSize = Math.min(184,
+        Math.max(minimumArtboardSize, dieBounds.width * (mobileTray ? 1.65 : 2)));
       visual.dataset.riveArtboardSize = artboardRenderSize.toFixed(2);
       const dieCenterX = dieBounds.left + dieBounds.width / 2 - trayBounds.left;
       const dpr = window.devicePixelRatio || 1;

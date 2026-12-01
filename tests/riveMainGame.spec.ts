@@ -237,11 +237,26 @@ test('the authored cursed state renders face seven in an eight-die mobile dock',
   await installRunState(page, cursedEightDiceState(), 'instant');
   await enterRun(page);
   await expect(page.locator('[data-rive-instance="ready"]')).toHaveCount(8);
+  const mobileGeometry = await page.locator('.dice-dock .die-selection-target').evaluateAll(elements => {
+    const bounds = elements.map(element => element.getBoundingClientRect()).sort((left, right) => left.left - right.left);
+    return {
+      widths: bounds.map(bound => bound.width),
+      gaps: bounds.slice(1).map((bound, index) => bound.left - bounds[index].right),
+    };
+  });
+  expect(Math.max(...mobileGeometry.widths)).toBeLessThanOrEqual(56);
+  expect(Math.min(...mobileGeometry.gaps)).toBeGreaterThanOrEqual(5);
+  const mobileVisuals = page.locator('.dice-dock .rive-die-visual');
+  await expect(mobileVisuals.first()).toHaveAttribute('data-rive-artboard-size', /.+/);
+  const artboardSizes = await mobileVisuals.evaluateAll(elements =>
+    elements.map(element => Number((element as HTMLElement).dataset.riveArtboardSize)));
+  expect(Math.max(...artboardSizes)).toBeLessThanOrEqual(93);
   const cursed = page.getByTestId('rive-die--1');
   await expect(cursed).toHaveAttribute('data-rive-contract', 'ready');
   const values = JSON.parse(await cursed.getAttribute('data-rive-values') ?? '{}');
   expect(values).toMatchObject({ initialFace: 7, targetFace: 7, showNumbers: false, cursedActive: true });
   await expect.poll(() => visiblePipCount(cursed)).toBe(7);
+  await page.screenshot({ path: testInfo.outputPath('main-eight-die-mobile-dock.png'), fullPage: true });
   await page.getByRole('button', { name: /^Cursed Die, face 7,/ }).click();
   await expect.poll(async () => JSON.parse(await cursed.getAttribute('data-rive-values') ?? '{}').selected).toBe(true);
   await page.getByTestId('cursed-die-slot').getByRole('button', { name: 'View details for Cursed Die' }).click();
