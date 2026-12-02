@@ -122,7 +122,7 @@ export const FLAME_SCALING = {
   assemblyLine: { perMatchingDie: .5, maximumPlayedDice: 5 },
   gymBros: { perMatchingDie: .5, maximumPlayedDice: 5 },
   burnItDown: { factorBonusAtFullSacrifice: 3 },
-  greaseTheEngine: { baseCost: 5, factorBonus: .5 },
+  greaseTheEngine: { baseCost: 5, factorBonus: 2.5 },
   lightningStrike: { factorBonus: 2 },
   hotPotatoClock: { factorBonusPerStreak: .2 },
   dareDevil: { bonusPerDare: 2, maximumDares: 4 },

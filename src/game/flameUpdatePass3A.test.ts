@@ -3,7 +3,7 @@ import { activeFace, distinctDieOutcomes, reconcileDieRankPool } from './dice';
 import { Resolver } from './effects';
 import { dispatch, newRun, validateAction } from './engine';
 import {
-  burnItDownChargeGain, dareDevilMultiplier, FLAME_IDS, greaseTheEngineChargeGain, greaseTheEngineCost,
+  briberyFactor, burnItDownChargeGain, dareDevilMultiplier, FLAME_IDS, greaseTheEngineChargeGain, greaseTheEngineCost,
   hotPotatoClockChargeGain, lightningStrikeChargeGain, placeFlameInstance, recalculateMaxCharge,
 } from './flames';
 import { rosterDice, syncActiveDiceProjection } from './inventory';
@@ -55,7 +55,9 @@ describe('Flame Update Pass 3A catalog and formulas', () => {
     expect([.1, .25, .5, .75, 1].map(fraction => burnItDownChargeGain(100, fraction)))
       .toEqual([1.3, 1.75, 2.5, 3.25, 4]);
     expect([0, 1, 2, 3, 4, 5].map(greaseTheEngineCost)).toEqual([5, 10, 20, 40, 80, 160]);
-    expect(greaseTheEngineChargeGain(100)).toBe(1.5);
+    expect(greaseTheEngineChargeGain(100)).toBe(3.5);
+    expect([0, 25, 40, 50, 100].map(greaseTheEngineChargeGain))
+      .toEqual([0, 25, 40, 50, 100].map(investment => briberyFactor(investment, 5)));
     expect(lightningStrikeChargeGain(100)).toBe(3);
     expect([1, 2, 3].map(streak => hotPotatoClockChargeGain(100, streak))).toEqual([1.2, 1.4, 1.6]);
     expect([1, 2, 3, 4, 5].map(count => dareDevilMultiplier(100, count))).toEqual([3, 5, 7, 9, 9]);
@@ -112,7 +114,7 @@ describe('Burn It Down', () => {
 
 describe('Grease the Engine', () => {
   it('spends canonical Gold at escalating prices and adds Charge on every successful bribe', () => {
-    let state = game(); own(state, 'greaseTheEngine'); own(state, 'momentum'); state.gold = 500;
+    let state = game(); own(state, 'greaseTheEngine', 20); own(state, 'momentum'); own(state, 'thirdRail'); state.gold = 500;
     const prices = [5, 10, 20, 40, 80];
     for (const [index, price] of prices.entries()) {
       const beforeGold = state.gold;
