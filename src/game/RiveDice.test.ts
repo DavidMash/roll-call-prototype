@@ -162,7 +162,7 @@ describe('Rive die bindings', () => {
   it('allows presentation surfaces to enlarge only the authored Rive die', () => {
     const die = createCollectibleDie(1);
     expect(riveDieBindings({ die, ...presentation }).size).toBe(100);
-    expect(riveDieBindings({ die, ...presentation, riveSize: 200 }).size).toBe(200);
+    expect(riveDieBindings({ die, ...presentation, riveSize: 150 }).size).toBe(150);
   });
 
   it('derives attachment presence from permanent forged effects even after Uses are spent', () => {

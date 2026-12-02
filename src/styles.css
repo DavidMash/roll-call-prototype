@@ -1667,7 +1667,8 @@ body, #root { overflow: hidden; }
 .roster-collection-dock:has(.collectible-die-visual.animated) { padding-block: 0; }
 .shop-die-details-identity { min-width: 0; }
 .shop-die-details-identity > .mantine-Text-root { min-width: 0; flex: 1 1 auto; }
-.dice-shop-section, .forge-shop-section { overflow-x: clip; }
+.dice-shop-section, .dice-offer-grid,
+.forge-shop-section, .forge-workspace, .forge-equation { overflow: visible; }
 
 .rive-contained-die { overflow: visible; }
 .rive-contained-die .die {

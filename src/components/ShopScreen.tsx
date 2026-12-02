@@ -309,7 +309,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
           data-die-type={offer.dieType} data-testid={`dice-offer-${offer.id}`}><ActionIcon className="dice-offer-info" variant="subtle" color="gray" size="sm"
             aria-label={`View ${SPECIAL_DICE[offer.dieType].name} details`} onClick={() => setDetailDie(offerDie)}>ⓘ</ActionIcon>
           <CollectibleDieVisual die={offerDie} animated={animatedDice} preview variant="card"
-            presentationId={`shop-offer-${offer.id}`} riveSize={200} />
+            presentationId={`shop-offer-${offer.id}`} riveSize={150} />
           <Text className="dice-offer-name" fw={850}><DieTypeLabel type={offer.dieType} /></Text><RarityBadge rarity={offer.rarity} compact />
           <CurrencySpendButton targetId={currencySpendTarget.buyDie(offer.id)} data-testid={`buy-die-${offer.id}`}
             className="dice-offer-buy" size="compact-xs" fullWidth disabled={actionBusy || !available || !affordable || collectionFull}
@@ -333,7 +333,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
         onClick={() => stageSelected('A')} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') stageSelected('A'); }}
         onDragOver={event => event.preventDefault()} onDrop={event => dropOnForge(event, 'A')}>
         {dieA ? <><CollectibleDieVisual die={dieA} animated={animatedDice} preview variant="forge"
-          presentationId={`forge-socket-a-${dieA.id}`} riveSize={200} />
+          presentationId={`forge-socket-a-${dieA.id}`} riveSize={150} />
           <CursedRosterLock die={dieA} compact />
           <Text size="xs" fw={850}>{dieA.effects.length ? <DieEffectsLabel effects={dieA.effects} compact /> : 'Normal'}</Text>
           <Button size="compact-xs" variant="subtle" disabled={actionBusy} onClick={event => { event.stopPropagation(); submit({ type: 'SET_FORGE_INGREDIENT', socket: 'A', dieId: null }); }}>REMOVE</Button></>
@@ -343,7 +343,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
           onClick={() => stageSelected('B')} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') stageSelected('B'); }}
           onDragOver={event => event.preventDefault()} onDrop={event => dropOnForge(event, 'B')}>
         {dieB ? <><CollectibleDieVisual die={dieB} animated={animatedDice} preview variant="forge"
-          presentationId={`forge-socket-b-${dieB.id}`} riveSize={200} />
+          presentationId={`forge-socket-b-${dieB.id}`} riveSize={150} />
           <CursedRosterLock die={dieB} compact />
           <Text size="xs" fw={850}>{dieB.effects.length ? <DieEffectsLabel effects={dieB.effects} compact /> : 'Normal'}</Text>
           <Button size="compact-xs" variant="subtle" disabled={actionBusy} onClick={event => { event.stopPropagation(); submit({ type: 'SET_FORGE_INGREDIENT', socket: 'B', dieId: null }); }}>REMOVE</Button></>
@@ -388,7 +388,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
           }}
           onPointerCancel={() => { forgePointerDrag.current = null; }}>
           <CollectibleDieVisual die={forgeResult} animated={animatedDice} preview variant="forge"
-            selected={resultPlacementArmed} presentationId={`forge-result-${forgeResult.id}`} />
+            selected={resultPlacementArmed} presentationId={`forge-result-${forgeResult.id}`} riveSize={150} />
           <CursedRosterLock die={forgeResult} compact />
           {isCollectibleCursed(forgeResult) && <Text size="xs" fw={850} c="violet">Remains in Roster</Text>}
           <Text size="xs" fw={850}><DieEffectsLabel effects={forgeResult.effects} compact /></Text>
