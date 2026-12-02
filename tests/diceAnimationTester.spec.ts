@@ -368,6 +368,8 @@ test('drives Tank deployment and the authored level-five-to-six cannon color wra
   await page.getByTestId('start-test-round').click();
   await expect(page.getByTestId('restart-test-round')).toBeEnabled({ timeout: 20_000 });
   const tank = page.getByTestId('rive-die-0');
+  await expect.poll(async () => (await bindingValues(tank, true)).tankDeployed).toBe(false);
+  await page.getByTestId('tank-action-0').click();
   await expect.poll(async () => (await bindingValues(tank, true)).tankDeployed).toBe(true);
   expect(await page.evaluate(() => (window as typeof window & { __tankDeploymentTrace?: boolean[] })
     .__tankDeploymentTrace)).toEqual([false, true]);
@@ -659,7 +661,7 @@ test('drives direct actions, Magnetic rerolls, scoring, restart, and edit throug
   await expect(page.getByTestId('effect-level-2-magnetic')).toHaveValue('1');
 });
 
-test('scales tester dice independently and presents Tank deployment, budge, and flat payout cues', async ({ page }, testInfo) => {
+test('scales tester dice independently and presents commanded Tank deployment, budge, and payout cues', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/dice-animation-tester');
   await page.getByTestId('effect-level-2-chameleon').fill('1');
@@ -722,9 +724,14 @@ test('scales tester dice independently and presents Tank deployment, budge, and 
   expect(desktop.buffer.height).toBeCloseTo(desktop.surface.height * desktop.dpr, 0);
   const forgedValues = await bindingValues(forged, true);
   expect(forgedValues).toMatchObject({ chameleonUsesRemaining: 1, magneticUsesRemaining: 2,
-    tankLevel: 1, tankDeployed: true });
+    tankLevel: 1, tankDeployed: false });
 
   await expect(page.getByTestId('restart-test-round')).toBeEnabled();
+  await page.getByTestId('tank-action-2').click();
+  await expect.poll(async () => (await bindingValues(forged, true)).tankDeployed).toBe(true);
+  await expect(page.getByTestId('tank-action-2')).toBeDisabled();
+  await expect(page.getByTestId('restart-test-round')).toBeEnabled({ timeout: 20_000 });
+  await page.waitForTimeout(800);
   await beginPlaybackTrace(page, 'rive-die-2');
   const idleBounds = await opaqueBounds(forged);
   const rollIdBeforeBudge = Number((await bindingValues(forged, true)).rollId ?? 0);
@@ -772,7 +779,7 @@ test('scales tester dice independently and presents Tank deployment, budge, and 
   await expect.poll(async () => (await geometry()).surface.width).toBeLessThan(400);
   const mobile = await geometry();
   expect(mobile.surface.width).toBeCloseTo(mobile.dock.width, 0);
-  expect(mobile.dock.height).toBeLessThanOrEqual(190);
+  expect(mobile.dock.height).toBeLessThanOrEqual(230);
   expect(mobile.surface.width).toBeGreaterThan(mobile.slot.width * 6);
   expect(mobile.surface.height).toBeGreaterThanOrEqual(220);
   expect(mobile.buffer.width).toBeCloseTo(mobile.surface.width * mobile.dpr, 0);
@@ -792,6 +799,10 @@ test('scales tester dice independently and presents Tank deployment, budge, and 
   expect(Math.min(...mobileDice.gaps)).toBeGreaterThanOrEqual(5);
   expect(mobileDice.noHorizontalScroll).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('seven-dice-narrow-mobile.png'), fullPage: true });
+
+  await page.getByTestId('tank-action-2').click();
+  await expect.poll(async () => (await bindingValues(forged, true)).tankDeployed).toBe(true);
+  await expect(page.getByTestId('restart-test-round')).toBeEnabled({ timeout: 20_000 });
 
   const dieButton = page.locator('.die-selection-target').nth(2);
   const center = async () => dieButton.evaluate(element => {

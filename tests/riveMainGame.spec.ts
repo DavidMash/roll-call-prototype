@@ -200,7 +200,9 @@ test('main round defaults to direct animated dice and preserves the Classic fall
 });
 
 test('main playback targets scoring, Magnetic, Chameleon, and Tank cues on independent instances', async ({ page }) => {
-  await installRunState(page, animatedState(), 'instant');
+  const state = animatedState();
+  effectRuntime(state.dieRoundState[3], effectOf(state.diceInventory.instances[3], 'tank'))!.tankDeployed = false;
+  await installRunState(page, state, 'instant');
   await enterRun(page);
   await expect(page.locator('[data-rive-instance="ready"]')).toHaveCount(5);
 
@@ -230,6 +232,16 @@ test('main playback targets scoring, Magnetic, Chameleon, and Tank cues on indep
   expect(chameleonCues[0].applied.chameleonUsesRemaining).toBe(1);
   expect(chameleon.some(entry => entry.beat !== chameleonCues[0].beat
     && entry.applied.chameleonUsesRemaining === 0)).toBe(true);
+
+  await beginRiveTrace(page, ['rive-die-3']);
+  await expect(page.getByTestId('tank-action-3')).toBeEnabled();
+  await page.getByTestId('tank-action-3').click();
+  await expect(page.getByText(/^EVENT \d+ \/ \d+$/)).toHaveCount(0, { timeout: 20_000 });
+  const deployment = await riveTrace(page);
+  expect(deployment.some(entry => entry.applied.tankDeployed === false)).toBe(true);
+  expect(deployment.some(entry => entry.applied.tankDeployed === true)).toBe(true);
+  expect(deployment.some(entry => hasCue(entry, 'triggerTank'))).toBe(false);
+  await expect(page.getByTestId('tank-action-3')).toBeDisabled();
 
   await beginRiveTrace(page, ['rive-die-3']);
   const rollIdBeforeBudge = Number(JSON.parse(await page.getByTestId('rive-die-3')

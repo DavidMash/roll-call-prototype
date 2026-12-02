@@ -63,7 +63,10 @@ describe('dice animation tester engine bridge', () => {
       { editorId: 1, effects: [] },
       { editorId: 2, effects: [{ type: 'tank', level: 1 }] },
     ], 'tank-playback');
-    const banked = dispatch(opening.state, { type: 'MANUAL_REROLL', dieIds: [1] });
+    const deployed = dispatch(opening.state, { type: 'DEPLOY_TANK', dieId: 1 });
+    expect(deployed.events.find(event => event.type === 'SPECIAL_DIE_EFFECT'
+      && event.dieType === 'tank' && event.effectCause === 'deployment')).toBeDefined();
+    const banked = dispatch(deployed.state, { type: 'MANUAL_REROLL', dieIds: [1] });
     const bankEvent = banked.events.find(event => event.type === 'SPECIAL_DIE_EFFECT'
       && event.dieType === 'tank' && event.effectCause === 'reroll_intercept');
     expect(bankEvent).toBeDefined();

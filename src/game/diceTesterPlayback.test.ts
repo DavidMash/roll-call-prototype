@@ -19,7 +19,7 @@ describe('dice tester playback scheduler', () => {
     expect(diceTesterPlaybackDelay(event('SPECIAL_DIE_EFFECT'), 'fast', true)).toBe(80);
   });
 
-  it('initializes on the opening beat so deployment bindings can transition without replaying its cue', () => {
+  it('initializes on the opening Rive roll beat without skipping its presentation', () => {
     const events = [event('ROUND_STARTED'), event('DICE_REROLL_STARTED'), event('DIE_ROLLED'),
       event('DIE_ROLLED'), event('SPECIAL_DIE_EFFECT')];
     (events[1] as GameEvent).rollReason = 'initial_round';

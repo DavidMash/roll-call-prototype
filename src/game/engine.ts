@@ -820,12 +820,13 @@ export function validateAction(state: Board | GameState, action: Action): string
     return 'Magic is chosen as part of a player-initiated Manual Reroll.';
   if (action.type === 'SET_DIE_EFFECT_NUMBER')
     return `${SPECIAL_DICE[action.effect].name} now determines its rank automatically.`;
-  if (action.type === 'INVOKE_CHAMELEON' || action.type === 'FEED_FURNACE') {
+  if (action.type === 'INVOKE_CHAMELEON' || action.type === 'FEED_FURNACE' || action.type === 'DEPLOY_TANK') {
     if (state.phase !== 'round') return 'Special die commands can only be used during an active Round.';
     const die = 'diceInventory' in state ? collectibleDieById(state, action.dieId)
       : state.dice.find(item => item.id === action.dieId && item.owner === 'player');
     if (!die || die.owner !== 'player') return 'Choose an equipped collectible die.';
-    const expected = action.type === 'INVOKE_CHAMELEON' ? 'chameleon' : 'furnace';
+    const expected = action.type === 'INVOKE_CHAMELEON' ? 'chameleon'
+      : action.type === 'FEED_FURNACE' ? 'furnace' : 'tank';
     const effect = effectOf(die, expected);
     if (!effect) return `That die cannot perform ${action.type}.`;
     const runtime = effectRuntime(state.dieRoundState[die.id], effect);
@@ -833,7 +834,7 @@ export function validateAction(state: Board | GameState, action: Action): string
     if (isBrittleBroken(die, state.dieRoundState[die.id])) return 'A broken Brittle die is unavailable until Round end.';
     if (wholeDieEffectSuppressed(die))
       return "That die's special effect is suppressed while its infected face is exposed.";
-    if (action.type !== 'FEED_FURNACE' && runtime.invocationsRemaining <= 0) return 'That die has no Uses remaining.';
+    if (action.type === 'INVOKE_CHAMELEON' && runtime.invocationsRemaining <= 0) return 'That die has no Uses remaining.';
     if (action.type === 'INVOKE_CHAMELEON' && !state.dice.some(item => item.owner === 'player' && item.id !== die.id))
       return 'Chameleon requires another equipped die.';
     if (action.type === 'FEED_FURNACE') {
@@ -842,6 +843,7 @@ export function validateAction(state: Board | GameState, action: Action): string
         return `Furnace can be fed at most ${CONFIG.furnaceMaxGoldPerRound} Gold per Round.`;
       if (state.gold < action.amount) return 'Not enough Gold to feed Furnace.';
     }
+    if (action.type === 'DEPLOY_TANK' && runtime.tankDeployed) return 'Tank is already deployed.';
     return null;
   }
   if (action.type === 'PLAY') {
@@ -1196,6 +1198,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
       case 'TOGGLE_ALL_IN': resolver.toggleAllIn(); break;
       case 'RETREAT': resolver.retreat(); break;
       case 'INVOKE_CHAMELEON': resolver.invokeChameleon(action.dieId); break;
+      case 'DEPLOY_TANK': resolver.deployTank(action.dieId); break;
       case 'ARM_MAGIC': resolver.armMagic(action.dieId, action.face); break;
       case 'DISARM_MAGIC': {
         const die = collectibleDieById(next, action.dieId)!;

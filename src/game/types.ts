@@ -414,7 +414,7 @@ export interface DieEffectRoundRuntime {
   invocationsRemaining: number;
   goldenGoldEarned: number;
   temporaryPips: number;
-  /** Tank becomes deployed after its first resolved Roll of the Round. */
+  /** Tank is explicitly deployed on its current face for the rest of the Round. */
   tankDeployed: boolean;
   /** Brittle is unavailable after completing its first Hand participation. */
   brittleBroken: boolean;
@@ -1185,6 +1185,7 @@ export type Action =
       qualificationClaims?: { dieId: DieId; effect: 'mirror' | 'missingLink' | 'conjoined'; effectInstanceId?: string }[] }
   | { type: 'MANUAL_REROLL'; dieIds: number[]; magicChoices?: MagicRerollChoice[] }
   | { type: 'INVOKE_CHAMELEON'; dieId: DieId }
+  | { type: 'DEPLOY_TANK'; dieId: DieId }
   | { type: 'ARM_MAGIC'; dieId: DieId; face: StandardRank }
   | { type: 'DISARM_MAGIC'; dieId: DieId }
   | { type: 'FEED_FURNACE'; dieId: DieId; amount: number }

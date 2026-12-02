@@ -310,11 +310,15 @@ describe('Scared Straight controller precedence', () => {
     resolver.rollBatch([die.id], 'Clockwork precedence 2', 'gameplay', true, 'manual');
     resolver.rollBatch([die.id], 'Clockwork precedence 3', 'gameplay', true, 'manual');
     const afterClockwork = die.faces[die.value - 1].rank;
+    resolver.deployTank(die.id);
     resolver.rollBatch([die.id], 'Tank precedence', 'gameplay', true, 'manual');
     expect(afterClockwork).toBe(((start + 2) % 6 + 1));
     expect(die.faces[die.value - 1].rank).toBe(afterClockwork);
     const activations = state.historyV2.filter(event => event.kind === 'special_die_activated');
-    expect(activations.slice(-4).map(event => event.kind === 'special_die_activated' ? event.dieType : null))
-      .toEqual(['clockwork', 'clockwork', 'clockwork', 'tank']);
+    expect(activations.slice(-5).map(event => event.kind === 'special_die_activated'
+      ? [event.dieType, event.effectCause] : null)).toEqual([
+      ['clockwork', 'roll_controller'], ['clockwork', 'roll_controller'], ['clockwork', 'roll_controller'],
+      ['tank', 'deployment'], ['tank', 'reroll_intercept'],
+    ]);
   });
 });

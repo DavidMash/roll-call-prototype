@@ -169,7 +169,7 @@ export default function DiceAnimationTester() {
   }
   function submit(action: Action) {
     if (!game.submit(action)) return;
-    if (!['INVOKE_CHAMELEON', 'FEED_FURNACE'].includes(action.type)) setSelection(emptySelection());
+    if (!['INVOKE_CHAMELEON', 'FEED_FURNACE', 'DEPLOY_TANK'].includes(action.type)) setSelection(emptySelection());
   }
 
   return <RiveDiceProvider riveFile={file.riveFile} status={file.status} activePoses={activePoses}

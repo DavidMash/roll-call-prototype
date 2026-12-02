@@ -1,12 +1,13 @@
 import type { CSSProperties } from 'react';
 import { Button } from '@mantine/core';
 import { CONFIG } from '../game/config';
+import { activeFace } from '../game/dice';
 import { validateAction } from '../game/engine';
 import { effectOf, effectRuntime, invocationCapacity, SPECIAL_DICE } from '../game/specialDice';
 import type { Action, Board, CollectibleDie } from '../game/types';
 import { DieTypeIcon } from './DieTypeLabel';
 
-function capacityStyle(type: 'chameleon' | 'furnace', remaining: number, capacity: number): CSSProperties {
+function capacityStyle(type: 'chameleon' | 'furnace' | 'tank', remaining: number, capacity: number): CSSProperties {
   const progress = capacity > 0 ? Math.max(0, Math.min(1, remaining / capacity)) : 0;
   return {
     '--die-action-accent': SPECIAL_DICE[type].color,
@@ -15,7 +16,8 @@ function capacityStyle(type: 'chameleon' | 'furnace', remaining: number, capacit
 }
 
 export function directActionCount(die: CollectibleDie): number {
-  return Number(!!effectOf(die, 'chameleon')) + Number(!!effectOf(die, 'furnace'));
+  return Number(!!effectOf(die, 'chameleon')) + Number(!!effectOf(die, 'furnace'))
+    + Number(!!effectOf(die, 'tank'));
 }
 
 export function DieDirectActions({ board, die, busy, actionsEnabled, submit }: {
@@ -39,8 +41,14 @@ export function DieDirectActions({ board, die, busy, actionsEnabled, submit }: {
   const furnaceRemaining = Math.max(0, CONFIG.furnaceMaxGoldPerRound - furnaceFed);
   const furnaceAction: Action = { type: 'FEED_FURNACE', dieId: die.id, amount: 1 };
   const furnaceReason = unavailable ?? (furnace ? validateAction(board, furnaceAction) : null);
+  const tank = effectOf(die, 'tank');
+  const tankRuntime = effectRuntime(board.dieRoundState[die.id], tank);
+  const tankDeployed = tankRuntime?.tankDeployed === true;
+  const tankAction: Action = { type: 'DEPLOY_TANK', dieId: die.id };
+  const tankReason = unavailable ?? (tank ? validateAction(board, tankAction) : null);
+  const tankBonus = tank ? CONFIG.tankScoringPips * tank.level : 0;
 
-  if (!chameleon && !furnace) return null;
+  if (!chameleon && !furnace && !tank) return null;
   return <div className="die-direct-actions" aria-label={`Direct actions for die ${die.id}`}>
     {chameleon && <Button size="compact-xs" variant="light" color="grape"
       className="die-direct-action chameleon-direct-action" disabled={chameleonReason !== null}
@@ -61,6 +69,20 @@ export function DieDirectActions({ board, die, busy, actionsEnabled, submit }: {
       style={capacityStyle('furnace', furnaceRemaining, CONFIG.furnaceMaxGoldPerRound)}
       onClick={event => { event.stopPropagation(); submit(furnaceAction); }}>
       <span>FEED</span><DieTypeIcon type="furnace" size={16} />
+    </Button>}
+    {tank && <Button size="compact-xs" variant="light" color="red"
+      className="die-direct-action tank-direct-action" disabled={tankReason !== null}
+      title={tankDeployed
+        ? `Tank is deployed on face ${activeFace(die).rank} and adds +${tankBonus} Pips when this die contributes to a scored Hand.`
+        : `Deploy Tank on face ${activeFace(die).rank}. It will hold that face on ordinary Rolls and add +${tankBonus} Pips when it contributes to a scored Hand.${tankReason ? ` Unavailable: ${tankReason}` : ''}`}
+      aria-label={tankDeployed
+        ? `Tank deployed on face ${activeFace(die).rank}. Scoring bonus +${tankBonus} Pips`
+        : `Deploy Tank on face ${activeFace(die).rank}. Scoring bonus +${tankBonus} Pips${tankReason ? `. Unavailable: ${tankReason}` : ''}`}
+      data-tank-deployed={tankDeployed || undefined}
+      data-testid={`tank-action-${die.id}`}
+      style={capacityStyle('tank', tankDeployed ? 1 : 0, 1)}
+      onClick={event => { event.stopPropagation(); submit(tankAction); }}>
+      <span>{tankDeployed ? 'ACTIVE' : 'DEPLOY'}</span><DieTypeIcon type="tank" size={16} />
     </Button>}
   </div>;
 }

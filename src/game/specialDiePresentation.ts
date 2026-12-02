@@ -149,7 +149,7 @@ export function effectDetails(die: CollectibleDie, effect: DieEffectInstance,
     case 'teamPlayer': status.push({ label: 'Other played dice', value: `×${level + 1} Pips` }); break;
     case 'loneWolf': status.push({ label: 'Scores when played alone', value: `×${level + 1}` }); break;
     case 'tank': status.push({ label: 'Deployment', value: runtime?.tankDeployed ? 'Deployed' : 'Undeployed' },
-      { label: 'Scoring bonus', value: `+${CONFIG.tankScoringPips} Pips` },
+      { label: 'Scoring bonus', value: `+${CONFIG.tankScoringPips * level} Pips` },
       { label: 'Current face', value: String(activeFace(die).rank) }); break;
     case 'freePlay': status.push({ label: 'Manual Reroll Free Play', value: `×${level} die Pips` }); break;
     case 'doubleTime': status.push({ label: 'Additional Score chance', value: fusionEffectSummary('doubleTime', level, level).before }); break;

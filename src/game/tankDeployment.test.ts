@@ -34,19 +34,26 @@ function tankRuntime(state: GameState, dieId = 0) {
 }
 
 describe('deployed Tank gameplay', () => {
-  it('deploys after its first resolved Roll, then holds ordinary attempts in a mixed batch without changing cost', () => {
+  it('rolls normally until commanded to deploy, then holds ordinary attempts in a mixed batch without changing cost', () => {
     const state = stateWithTank();
     const resolver = new Resolver(state, constant(.99));
     resolver.rollBatch([0], 'Opening Tank Roll', 'gameplay', false, 'initial_round');
-    const deployedFace = activeFace(state.diceInventory.instances[0]).rank;
-    expect(tankRuntime(state).tankDeployed).toBe(true);
+    expect(activeFace(state.diceInventory.instances[0]).rank).toBe(6);
+    expect(tankRuntime(state).tankDeployed).toBe(false);
     expect(state.historyV2.some(event => event.kind === 'special_die_activated'
+      && event.dieType === 'tank' && event.effectCause === 'deployment')).toBe(false);
+
+    const deployed = dispatch(state, { type: 'DEPLOY_TANK', dieId: 0 }, constant(.5));
+    expect(deployed.error).toBeUndefined();
+    const deployedFace = activeFace(deployed.state.diceInventory.instances[0]).rank;
+    expect(tankRuntime(deployed.state).tankDeployed).toBe(true);
+    expect(deployed.state.historyV2.some(event => event.kind === 'special_die_activated'
       && event.dieType === 'tank' && event.effectCause === 'deployment')).toBe(true);
 
-    const normalBefore = activeFace(state.diceInventory.instances[1]).rank;
-    const result = dispatch(state, { type: 'MANUAL_REROLL', dieIds: [0, 1] }, constant(0));
+    const normalBefore = activeFace(deployed.state.diceInventory.instances[1]).rank;
+    const result = dispatch(deployed.state, { type: 'MANUAL_REROLL', dieIds: [0, 1] }, constant(0));
     expect(result.error).toBeUndefined();
-    expect(result.state.manualRerollsRemaining).toBe(state.manualRerollsRemaining - 2);
+    expect(result.state.manualRerollsRemaining).toBe(deployed.state.manualRerollsRemaining - 2);
     expect(activeFace(result.state.diceInventory.instances[0]).rank).toBe(deployedFace);
     expect(activeFace(result.state.diceInventory.instances[1]).rank).not.toBe(normalBefore);
     const batch = [...result.state.historyV2].reverse().find(event => event.kind === 'roll_batch');
@@ -88,9 +95,9 @@ describe('deployed Tank gameplay', () => {
     tankRuntime(state, 1).tankDeployed = true;
 
     const preview = canonicalPlayPreview(state, 'pair', [0, 1]);
-    expect(preview.pips).toBe(44);
+    expect(preview.pips).toBe(144);
     expect(preview.diePips).toEqual(expect.arrayContaining([
-      { dieId: 0, pips: 22, role: 'selected' }, { dieId: 1, pips: 22, role: 'selected' },
+      { dieId: 0, pips: 22, role: 'selected' }, { dieId: 1, pips: 122, role: 'selected' },
     ]));
     const committed = dispatch(state, { type: 'PLAY', hand: 'pair', dieIds: [0, 1] }, constant(0));
     const score = committed.state.stats.handScores.at(-1)!;
@@ -98,7 +105,31 @@ describe('deployed Tank gameplay', () => {
     expect(score.score).toBe(preview.score);
     const history = [...committed.state.historyV2].reverse().find(event => event.kind === 'hand_scored');
     expect(history?.kind === 'hand_scored' ? history.pipsContributions
-      .filter(item => item.effectType === 'tank').map(item => item.amount) : []).toEqual([20, 20]);
+      .filter(item => item.effectType === 'tank').map(item => item.amount) : []).toEqual([20, 120]);
+  });
+
+  it('adds no bonus before deployment and immediately adds +20 Pips per level after deployment', () => {
+    const state = stateWithTank([['tank', 3]]);
+    state.diceInventory.instances[0].value = 6;
+    syncActiveDiceProjection(state);
+    expect(canonicalPlayPreview(state, 'sixes', [0]).pips).toBe(6);
+
+    const deployed = dispatch(state, { type: 'DEPLOY_TANK', dieId: 0 }, constant());
+    expect(canonicalPlayPreview(deployed.state, 'sixes', [0]).pips).toBe(66);
+    const committed = dispatch(deployed.state, { type: 'PLAY', hand: 'sixes', dieIds: [0] }, constant());
+    const scored = [...committed.state.historyV2].reverse().find(event => event.kind === 'hand_scored');
+    expect(scored?.kind === 'hand_scored' ? scored.pipsContributions
+      .filter(item => item.effectType === 'tank').map(item => item.amount) : []).toEqual([60]);
+    expect(committed.events.some(event => event.type === 'SPECIAL_DIE_EFFECT'
+      && event.dieType === 'tank' && event.effectCause === 'score' && event.message.includes('+60'))).toBe(true);
+  });
+
+  it('rejects deployment without Tank and prevents redeployment', () => {
+    const state = stateWithTank();
+    expect(dispatch(state, { type: 'DEPLOY_TANK', dieId: 1 }, constant()).error).toMatch(/cannot perform DEPLOY_TANK/);
+    const deployed = dispatch(state, { type: 'DEPLOY_TANK', dieId: 0 }, constant());
+    expect(deployed.error).toBeUndefined();
+    expect(dispatch(deployed.state, { type: 'DEPLOY_TANK', dieId: 0 }, constant()).error).toBe('Tank is already deployed.');
   });
 
   it('restores explicit deployment and migrates an old in-round Tank as deployed with no stored-Pips drift', () => {

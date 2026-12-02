@@ -699,7 +699,8 @@ export class Resolver {
       const tank = effectOf(collectible, 'tank');
       const tankRuntime = this.specialRuntime(collectible, 'tank');
       if (tankBonusApplied && tank && tankRuntime?.tankDeployed)
-        this.emitSpecial(collectible, tank, `Tank applied +${CONFIG.tankScoringPips} scoring Pips`, 'score');
+        this.emitSpecial(collectible, tank,
+          `Tank applied +${CONFIG.tankScoringPips * tank.level} scoring Pips`, 'score');
     }
     return { additionalOccurrences: [] };
   }
@@ -1227,17 +1228,6 @@ export class Resolver {
     }
     for (const result of results) if (!result.intercepted)
       this.state.dice.find(item => item.id === result.dieId)!.value = result.physicalFace;
-    if (context === 'gameplay' || context === 'wardenSetup' || context === 'settle') {
-      for (const result of results) {
-        if (result.intercepted) continue;
-        const die = this.collectible(result.dieId);
-        const tank = die ? effectOf(die, 'tank') : undefined;
-        const runtime = die && tank ? this.specialRuntime(die, 'tank') : undefined;
-        if (!die || !tank || !runtime || runtime.tankDeployed) continue;
-        runtime.tankDeployed = true;
-        this.emitSpecial(die, tank, `Tank deployed on ${activeFace(die).rank}`, 'deployment');
-      }
-    }
     const openingPlaybackEvent = this.events.find(event => event.id === openingEventId);
     if (openingPlaybackEvent) openingPlaybackEvent.rollResults = results.map(result => ({
       dieId: result.dieId,
@@ -2214,6 +2204,18 @@ export class Resolver {
     this.emit({ type: 'DIE_FLIPPED', dieIds: [die.id], previousFace: before, resultFace: target, face: target,
       message: `${this.dieLabel(die.id)} Chameleon changed face: ${before} → ${target}` });
     this.evaluate();
+  }
+
+  deployTank(dieId: number): void {
+    const die = this.collectible(dieId);
+    if (!die || !hasEffect(die, 'tank')) throw new Error('Tank command requires its equipped die.');
+    const effect = requireEffect(die, 'tank');
+    if (isBrittleBroken(die, this.state.dieRoundState[die.id])) throw new Error('A broken Brittle die is unavailable.');
+    if (wholeDieEffectSuppressed(die)) throw new Error('Tank is suppressed while its infected face is exposed.');
+    const runtime = this.specialRuntime(die, 'tank')!;
+    if (runtime.tankDeployed) throw new Error('Tank is already deployed.');
+    runtime.tankDeployed = true;
+    this.emitSpecial(die, effect, `Tank deployed on ${activeFace(die).rank}`, 'deployment');
   }
 
   armMagic(dieId: number, face: import('./types').StandardRank): void {

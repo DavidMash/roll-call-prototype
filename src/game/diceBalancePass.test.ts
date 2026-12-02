@@ -76,13 +76,13 @@ describe('post-Base-Pips Pips balance', () => {
     expect(bonusPips).toBe(10);
   });
 
-  it('gives a deployed Tank a flat +20 Pips independent of level without banking reroll attempts', () => {
+  it('gives a deployed Tank +20 Pips per level without banking reroll attempts', () => {
     const state = game([6, 2, 3, 4, 5]);
     const tank = setEffects(state, 0, [['tank', 2]]);
     const runtime = effectRuntime(state.dieRoundState[0], effectOf(tank, 'tank'))!;
     runtime.tankDeployed = true;
     new Resolver(state, constant()).play('sixes', [0]);
-    expect(pips(state)).toBe(26);
+    expect(pips(state)).toBe(46);
     expect(runtime.temporaryPips).toBe(0);
     new Resolver(state, constant()).manualReroll([0]);
     expect(runtime.temporaryPips).toBe(0);

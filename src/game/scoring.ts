@@ -37,7 +37,7 @@ export interface DiePipsContext {
   selectedDice?: readonly CollectibleDie[];
   playSource?: 'manual' | 'freePlay' | 'jumpingBean';
   curtainCallMultiplier?: number;
-  /** Tank contributes its flat deployment bonus once per die in a scored hand. */
+  /** Tank contributes its level-scaled deployment bonus once per die in a scored hand. */
   includeTankBonus?: boolean;
 }
 
@@ -54,13 +54,14 @@ export function resolvedDiePipsContributions(participant: ScoringParticipant, sc
     const basic = effectOf(die, 'basic');
     const bonus = effectOf(die, 'bonus');
     const furnace = effectOf(die, 'furnace');
+    const tank = effectOf(die, 'tank');
     const specialParts: [SpecialDieType, number][] = [
       ['basic', basic ? participant.face.rank * (basic.level - 1) : 0],
       ['bonus', bonus ? CONFIG.bonusPips * bonus.level : 0],
       ['furnace', furnace ? (effectRuntime(runtime, furnace)?.furnacePips ?? 0) : 0],
       ['workout', effectRuntime(runtime, effectOf(die, 'workout'))?.temporaryPips ?? 0],
-      ['tank', context.includeTankBonus !== false
-        && effectRuntime(runtime, effectOf(die, 'tank'))?.tankDeployed ? CONFIG.tankScoringPips : 0],
+      ['tank', tank && context.includeTankBonus !== false
+        && effectRuntime(runtime, tank)?.tankDeployed ? CONFIG.tankScoringPips * tank.level : 0],
     ];
     for (const [effectType, amount] of specialParts) if (amount) contributions.push({
       kind: 'special', role: participant.role, dieId: participant.id, face: participant.face, amount, effectType,
