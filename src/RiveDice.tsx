@@ -8,10 +8,13 @@ import { activeFace } from './game/dice';
 import { resolveDieFinish, type DieFinishColor } from './game/dieFinish';
 import { effectOf, effectRuntime, invocationCapacity } from './game/specialDice';
 import type {
-  CollectibleDie, Die, DieRoundRuntime, GameEvent, SpecialDieType,
+  CollectibleDie, Die, DieRoundRuntime, GameEvent, Rank, SpecialDieType,
 } from './game/types';
 import type { RiveActivePose } from './game/riveDicePresentation';
 import { isRoundOpeningRoll, type DieOpeningThrowPresentation } from './game/openingThrow';
+import {
+  appendRiveFaceDiagnostic, registerAcceptedOpeningCommand, riveInstanceDiagnosticId,
+} from './riveFaceDiagnostics';
 
 export const RIVE_DIE_ARTBOARD = 'Die';
 export const RIVE_DIE_STATE_MACHINE = 'State Machine 1';
@@ -59,6 +62,18 @@ type RiveBindingValue = number | boolean | DieFinishColor;
 interface RiveViewModelHost {
   setViewModelInstance(instance: ViewModelInstance | null): void;
   bind(): void;
+}
+
+const OPENING_BINDING_RETRY_LIMIT = 4;
+
+interface ActiveOpeningRiveCommand {
+  instance: ViewModelInstance;
+  instanceId: string;
+  key: string;
+  targetFace: number;
+  attempts: number;
+  published: boolean;
+  retryFrame: number;
 }
 
 export const RIVE_DIE_EXPECTED_CONTRACT: Readonly<Record<string, RivePropertyType>> = {
@@ -363,38 +378,97 @@ function delayedFieldsForEvent(dieId: number, event: GameEvent | null | undefine
   return new Set(EFFECT_DELAYED_FIELDS[event.dieType] ?? []);
 }
 
-function setBinding(instance: ViewModelInstance, name: string, value: RiveBindingValue): boolean {
+export interface RiveBindingWriteResult {
+  name: string;
+  attemptedValue: RiveBindingValue;
+  success: boolean;
+  acceptedValue?: RiveBindingValue;
+  failure?: 'missing' | 'rejected' | 'exception';
+}
+
+export function readRiveBinding(instance: ViewModelInstance, name: string): number | boolean | undefined {
   const alias = RIVE_PROPERTY_ALIASES[name];
-  if (typeof value === 'boolean') {
+  if (RIVE_DIE_EXPECTED_CONTRACT[name] === 'boolean') {
     const property = instance.boolean(name) ?? (alias ? instance.boolean(alias) : undefined);
-    if (!property) return false;
-    property.value = value;
-    return true;
-  }
-  if (typeof value === 'object') {
-    const property = instance.color(name) ?? (alias ? instance.color(alias) : undefined);
-    if (!property) return false;
-    property.rgba(value.red, value.green, value.blue, value.alpha);
-    return true;
+    return property?.value;
   }
   const property = instance.number(name) ?? (alias ? instance.number(alias) : undefined);
-  if (!property) return false;
-  property.value = value;
-  return true;
+  return property?.value;
+}
+
+export function writeRiveBinding(instance: ViewModelInstance, name: string,
+  value: RiveBindingValue): RiveBindingWriteResult {
+  const alias = RIVE_PROPERTY_ALIASES[name];
+  try {
+    if (typeof value === 'boolean') {
+      const property = instance.boolean(name) ?? (alias ? instance.boolean(alias) : undefined);
+      if (!property) return { name, attemptedValue: value, success: false, failure: 'missing' };
+      property.value = value;
+      const acceptedValue = property.value;
+      return acceptedValue === value
+        ? { name, attemptedValue: value, success: true, acceptedValue }
+        : { name, attemptedValue: value, success: false, acceptedValue, failure: 'rejected' };
+    }
+    if (typeof value === 'object') {
+      const property = instance.color(name) ?? (alias ? instance.color(alias) : undefined);
+      if (!property) return { name, attemptedValue: value, success: false, failure: 'missing' };
+      property.rgba(value.red, value.green, value.blue, value.alpha);
+      return { name, attemptedValue: value, success: true, acceptedValue: value };
+    }
+    const property = instance.number(name) ?? (alias ? instance.number(alias) : undefined);
+    if (!property) return { name, attemptedValue: value, success: false, failure: 'missing' };
+    property.value = value;
+    const acceptedValue = property.value;
+    return Object.is(acceptedValue, value)
+      ? { name, attemptedValue: value, success: true, acceptedValue }
+      : { name, attemptedValue: value, success: false, acceptedValue, failure: 'rejected' };
+  } catch {
+    return { name, attemptedValue: value, success: false, failure: 'exception' };
+  }
 }
 
 export function initializeAndBindRiveDieInstance(rive: RiveViewModelHost, instance: ViewModelInstance,
-  bindings: Record<string, RiveBindingValue>, rollId: number): Record<string, RiveBindingValue> {
+  bindings: Record<string, RiveBindingValue>, rollId: number,
+  onWrite?: (result: RiveBindingWriteResult) => void): Record<string, RiveBindingValue> {
   const initialized: Record<string, RiveBindingValue> = {};
   for (const [name, value] of Object.entries(bindings)) {
-    setBinding(instance, name, value);
-    initialized[name] = value;
+    const result = writeRiveBinding(instance, name, value);
+    onWrite?.(result);
+    if (result.success) initialized[name] = value;
   }
-  setBinding(instance, 'rollId', rollId);
-  initialized.rollId = rollId;
+  const rollResult = writeRiveBinding(instance, 'rollId', rollId);
+  onWrite?.(rollResult);
+  if (rollResult.success) initialized.rollId = rollId;
   rive.setViewModelInstance(instance);
   rive.bind();
   return initialized;
+}
+
+export interface OpeningRiveCommandResult {
+  published: boolean;
+  targetWrite: RiveBindingWriteResult;
+  initialRollWrite?: RiveBindingWriteResult;
+}
+
+/** The opening toggle is published only after Luau accepts its resolved target. */
+export function applyOpeningRiveCommand(instance: ViewModelInstance, targetFace: number,
+  applied: Record<string, RiveBindingValue>,
+  onWrite?: (result: RiveBindingWriteResult) => void): OpeningRiveCommandResult {
+  const targetWrite = writeRiveBinding(instance, 'targetFace', targetFace);
+  onWrite?.(targetWrite);
+  if (targetWrite.success) applied.targetFace = targetFace;
+  if (!targetWrite.success) {
+    if (applied.initialRoll !== false) {
+      const held = writeRiveBinding(instance, 'initialRoll', false);
+      onWrite?.(held);
+      if (held.success) applied.initialRoll = false;
+    }
+    return { published: false, targetWrite };
+  }
+  const initialRollWrite = writeRiveBinding(instance, 'initialRoll', true);
+  onWrite?.(initialRollWrite);
+  if (initialRollWrite.success) applied.initialRoll = true;
+  return { published: initialRollWrite.success, targetWrite, initialRollWrite };
 }
 
 export function triggerRiveCue(instance: Pick<ViewModelInstance, 'trigger'>, cue: string): boolean {
@@ -473,6 +547,15 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
   // View Model defaults reach the state machine for a frame. We initialize the
   // detached instance below, then attach and bind it explicitly.
   const instance = useViewModelInstance(viewModel, { useNew: true });
+  const currentEngineFace = activeFace(die).rank;
+  const initialFaceSeed = useRef<{ instance: ViewModelInstance; face: number } | null>(null);
+  const openingCommand = useRef<ActiveOpeningRiveCommand | null>(null);
+  const openingTargetLatch = useRef<{ instance: ViewModelInstance; key: string; targetFace: number } | null>(null);
+  const [openingRetryTick, setOpeningRetryTick] = useState(0);
+  if (instance && initialFaceSeed.current?.instance !== instance)
+    initialFaceSeed.current = { instance, face: currentEngineFace };
+  const seededInitialFace = instance && initialFaceSeed.current?.instance === instance
+    ? initialFaceSeed.current.face : currentEngineFace;
   const bindings = useMemo(() => {
     // A contained die is a settled presentation rather than a gameplay
     // playback surface. Tell the authored state machine to seed its current
@@ -482,11 +565,21 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
     const settledPreview = previewMode ?? (preview || surface === 'contained');
     const values = riveDieBindings({ die, runtime, selected, locked, fetchActive, hotPotatoActive, poses, preview,
       previewMode: settledPreview, showNumbers, riveSize });
+    // This is a one-time seed for Luau's private displayed-face state. All
+    // later face changes use targetFace.
+    values.initialFace = seededInitialFace;
     values.initialRoll = initialRoll;
     const rollResult = event?.type === 'DICE_REROLL_STARTED'
       ? event.rollResults?.find(result => result.dieId === die.id) : undefined;
     if (rollResult && !isRoundOpeningRoll(event)) values.targetFace = rollResult.resultFace;
     if (openingThrow && openingThrow.phase !== 'queued') values.targetFace = openingThrow.targetFace;
+    const latchedOpening = openingTargetLatch.current;
+    const laterFaceCommand = (event?.type === 'DICE_REROLL_STARTED' && !isRoundOpeningRoll(event))
+      || event?.type === 'DIE_FLIPPED';
+    if (!openingThrow && latchedOpening?.instance === instance && currentEngineFace !== latchedOpening.targetFace
+      && !laterFaceCommand) {
+      values.targetFace = latchedOpening.targetFace;
+    }
     if (event?.type === 'DIE_FLIPPED' && event.dieIds?.includes(die.id) && event.resultFace !== undefined) {
       values.chameleonTargetPips = event.resultFace;
     }
@@ -497,7 +590,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
       && event.effectCause === 'break' && event.dieIds?.includes(die.id)) values.brittleBroken = false;
     return values;
   }, [die, runtime, event, selected, locked, fetchActive, hotPotatoActive, poses, preview, previewMode, surface,
-    openingThrow, initialRoll, showNumbers, riveSize]);
+    openingThrow, initialRoll, showNumbers, riveSize, seededInitialFace, instance, currentEngineFace]);
   const bindingSignature = JSON.stringify(bindings);
   const cues = riveCuesForEvent(die.id, event, openingThrow);
   const beatKey = event ? `${event.id}:${event.type}${isRoundOpeningRoll(event)
@@ -518,6 +611,29 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
   const reportedOpeningReady = useRef<string | null>(null);
   const instanceProperties = Object.fromEntries((instance?.properties ?? []).map(property => [property.name, property.type]));
   const instanceContractReady = !!instance && riveDieContractReady(instanceProperties);
+
+  const diagnosticWrite = (result: RiveBindingWriteResult, commandKey?: string, engineResolvedFace?: Rank) => {
+    if (!instance || !['initialFace', 'targetFace', 'initialRoll', 'rollId'].includes(result.name)) return;
+    const attemptedValue = typeof result.attemptedValue === 'number' || typeof result.attemptedValue === 'boolean'
+      ? result.attemptedValue : undefined;
+    const acceptedValue = typeof result.acceptedValue === 'number' || typeof result.acceptedValue === 'boolean'
+      ? result.acceptedValue : undefined;
+    appendRiveFaceDiagnostic({
+      kind: 'binding_write',
+      dieId: die.id,
+      instanceId: riveInstanceDiagnosticId(instance),
+      presentationId,
+      commandKey,
+      eventId: event?.id,
+      eventType: event?.type,
+      engineResolvedFace,
+      binding: result.name,
+      attemptedValue,
+      writeSucceeded: result.success,
+      acceptedValue,
+      failure: result.failure,
+    });
+  };
 
   useLayoutEffect(() => {
     if (!expandedTray) {
@@ -597,68 +713,191 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
   useLayoutEffect(() => {
     if (!instance) return;
     if (initializedInstance.current !== instance) {
+      if (openingCommand.current?.retryFrame) window.cancelAnimationFrame(openingCommand.current.retryFrame);
       initializedInstance.current = instance;
       applied.current = {};
       pending.current = {};
       previousBeat.current = null;
       lastTriggeredBeat.current = null;
       rollId.current = 0;
+      openingCommand.current = null;
+      openingTargetLatch.current = null;
+      appendRiveFaceDiagnostic({
+        kind: 'instance_seeded',
+        dieId: die.id,
+        instanceId: riveInstanceDiagnosticId(instance),
+        presentationId,
+        engineResolvedFace: currentEngineFace,
+        initialFace: seededInitialFace as Rank,
+      });
     }
     const needsInitialBind = boundInstance.current !== instance || boundRive.current !== riveState.rive;
     const newBeat = previousBeat.current !== beatKey;
     if (newBeat) {
+      const remainingPending: Record<string, RiveBindingValue> = {};
       for (const [name, value] of Object.entries(pending.current)) {
-        setBinding(instance, name, value);
-        applied.current[name] = value;
+        const result = writeRiveBinding(instance, name, value);
+        diagnosticWrite(result);
+        if (result.success) applied.current[name] = value;
+        else remainingPending[name] = value;
       }
-      pending.current = {};
+      pending.current = remainingPending;
       previousBeat.current = beatKey;
+      const resolvedFace = event?.type === 'DICE_REROLL_STARTED'
+        ? event.rollResults?.find(result => result.dieId === die.id)?.resultFace
+        : event?.type === 'DIE_FLIPPED' && event.dieIds?.includes(die.id) ? event.resultFace : undefined;
+      if (resolvedFace !== undefined && (!isRoundOpeningRoll(event) || openingThrow?.phase === 'launch')) {
+        appendRiveFaceDiagnostic({
+          kind: 'face_event',
+          dieId: die.id,
+          instanceId: riveInstanceDiagnosticId(instance),
+          presentationId,
+          commandKey: isRoundOpeningRoll(event) ? openingThrow?.key : undefined,
+          eventId: event?.id,
+          eventType: event?.type,
+          engineResolvedFace: resolvedFace,
+        });
+      }
     }
     const delayed = delayedFieldsForEvent(die.id, event);
     if (!needsInitialBind) {
       for (const [name, value] of Object.entries(bindings)) {
+        // initialFace is immutable after the detached initialization. During
+        // an opener, targetFace and initialRoll form one guarded command.
+        if (name === 'initialFace' && Object.hasOwn(applied.current, 'initialFace')) continue;
+        if (openingThrow?.phase !== undefined && openingThrow.phase !== 'queued'
+          && (name === 'targetFace' || name === 'initialRoll')) continue;
         if (newBeat && delayed.has(name) && Object.hasOwn(applied.current, name) && applied.current[name] !== value) {
           pending.current[name] = value;
           continue;
         }
         if (applied.current[name] === value) continue;
-        setBinding(instance, name, value);
-        applied.current[name] = value;
+        const result = writeRiveBinding(instance, name, value);
+        diagnosticWrite(result, openingThrow?.key,
+          openingThrow?.phase !== 'queued' ? openingThrow?.targetFace : undefined);
+        if (result.success) applied.current[name] = value;
       }
     }
     const ownRollResult = event?.type === 'DICE_REROLL_STARTED'
       ? event.rollResults?.find(result => result.dieId === die.id) : undefined;
     if (newBeat && event?.type === 'DICE_REROLL_STARTED' && !isRoundOpeningRoll(event)
       && event.dieIds?.includes(die.id) && !ownRollResult?.intercepted) {
-      rollId.current++;
-      if (!needsInitialBind) {
-        setBinding(instance, 'rollId', rollId.current);
-        applied.current.rollId = rollId.current;
+      const targetAccepted = ownRollResult === undefined || applied.current.targetFace === ownRollResult.resultFace;
+      if (!needsInitialBind && targetAccepted) {
+        const nextRollId = rollId.current + 1;
+        const result = writeRiveBinding(instance, 'rollId', nextRollId);
+        diagnosticWrite(result, undefined, ownRollResult?.resultFace);
+        if (result.success) {
+          rollId.current = nextRollId;
+          applied.current.rollId = nextRollId;
+        }
       }
     }
     // The instance is still detached while every initial binding above is
     // written. Attach and bind only after it contains the complete first-frame
     // state so converters and scripts initialize from the intended values.
     if (needsInitialBind && riveState.rive) {
-      applied.current = initializeAndBindRiveDieInstance(riveState.rive, instance, bindings, rollId.current);
+      applied.current = initializeAndBindRiveDieInstance(riveState.rive, instance, bindings, rollId.current,
+        result => diagnosticWrite(result, openingThrow?.key,
+          openingThrow?.phase !== 'queued' ? openingThrow?.targetFace : undefined));
       pending.current = {};
       boundInstance.current = instance;
       boundRive.current = riveState.rive;
+    }
+    if (openingThrow?.phase === 'queued') {
+      const stale = openingCommand.current;
+      if (stale && (stale.instance !== instance || stale.key !== openingThrow.key)) {
+        if (stale.retryFrame) window.cancelAnimationFrame(stale.retryFrame);
+        openingCommand.current = null;
+      }
+    } else if (openingThrow) {
+      let command = openingCommand.current;
+      if (!command || command.instance !== instance || command.key !== openingThrow.key
+        || command.targetFace !== openingThrow.targetFace) {
+        if (command?.retryFrame) window.cancelAnimationFrame(command.retryFrame);
+        command = {
+          instance,
+          instanceId: riveInstanceDiagnosticId(instance),
+          key: openingThrow.key,
+          targetFace: openingThrow.targetFace,
+          attempts: 0,
+          published: false,
+          retryFrame: 0,
+        };
+        openingCommand.current = command;
+      }
+      if (!command.published && command.attempts < OPENING_BINDING_RETRY_LIMIT) {
+        command.attempts++;
+        command.retryFrame = 0;
+        const commandForAttempt = command;
+        const result = applyOpeningRiveCommand(instance, command.targetFace, applied.current,
+          write => diagnosticWrite(write, commandForAttempt.key, commandForAttempt.targetFace as Rank));
+        appendRiveFaceDiagnostic({
+          kind: 'opening_command',
+          dieId: die.id,
+          instanceId: command.instanceId,
+          presentationId,
+          commandKey: command.key,
+          eventId: event?.id,
+          eventType: event?.type,
+          engineResolvedFace: command.targetFace as Rank,
+          writeSucceeded: result.targetWrite.success,
+          targetAccepted: typeof result.targetWrite.acceptedValue === 'number'
+            ? result.targetWrite.acceptedValue as Rank : undefined,
+          initialRollPublished: result.published,
+          failure: result.targetWrite.failure ?? result.initialRollWrite?.failure,
+        });
+        if (result.published) {
+          command.published = true;
+          openingTargetLatch.current = { instance, key: command.key, targetFace: command.targetFace };
+          registerAcceptedOpeningCommand({
+            dieId: die.id,
+            instanceId: command.instanceId,
+            presentationId,
+            commandKey: command.key,
+            engineResolvedFace: command.targetFace as Rank,
+            targetAccepted: command.targetFace as Rank,
+            initialRollPublished: true,
+            readTarget: () => {
+              if (openingCommand.current !== commandForAttempt || initializedInstance.current !== instance)
+                return undefined;
+              const value = readRiveBinding(instance, 'targetFace');
+              return typeof value === 'number' ? value : undefined;
+            },
+          });
+        } else if (command.attempts < OPENING_BINDING_RETRY_LIMIT) {
+          command.retryFrame = window.requestAnimationFrame(() => {
+            if (openingCommand.current === commandForAttempt && initializedInstance.current === instance
+              && !commandForAttempt.published) setOpeningRetryTick(tick => tick + 1);
+          });
+        }
+      }
+    }
+    if (!openingThrow && openingTargetLatch.current?.instance === instance
+      && (currentEngineFace === openingTargetLatch.current.targetFace
+        || (event?.type === 'DICE_REROLL_STARTED' && !isRoundOpeningRoll(event))
+        || event?.type === 'DIE_FLIPPED')) {
+      openingTargetLatch.current = null;
     }
     if (lastTriggeredBeat.current !== beatKey) {
       for (const cue of cues) triggerRiveCue(instance, cue);
       lastTriggeredBeat.current = beatKey;
     }
     if (startedRive.current !== riveState.rive && riveState.rive) {
-      setBinding(instance, 'rollId', rollId.current);
-      applied.current.rollId = rollId.current;
+      const result = writeRiveBinding(instance, 'rollId', rollId.current);
+      diagnosticWrite(result);
+      if (result.success) applied.current.rollId = rollId.current;
       startedRive.current = riveState.rive;
       riveState.rive.play(RIVE_DIE_STATE_MACHINE);
     }
     if (boundInstance.current === instance && boundRive.current === riveState.rive
       && startedRive.current === riveState.rive) setStartedInstance(instance);
     setAppliedSignature(JSON.stringify(applied.current));
-  }, [instance, riveState.rive, beatKey, bindingSignature, event, die.id, cues.join('|')]);
+  }, [instance, riveState.rive, beatKey, bindingSignature, event, die.id, cues.join('|'), openingRetryTick]);
+
+  useEffect(() => () => {
+    if (openingCommand.current?.retryFrame) window.cancelAnimationFrame(openingCommand.current.retryFrame);
+  }, []);
 
   useLayoutEffect(() => {
     if (!instance || startedInstance !== instance) return;
@@ -670,10 +909,15 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
 
   useEffect(() => {
     if (!openingThrow || !instance || readyInstance !== instance || !traySurfaceReady || !instanceContractReady
-      || reportedOpeningReady.current === openingThrow.key) return;
-    reportedOpeningReady.current = openingThrow.key;
+      || openingThrow.phase !== 'queued'
+      || applied.current.initialFace !== seededInitialFace
+      || applied.current.previewMode !== false || applied.current.initialRoll !== false) return;
+    const readyKey = `${openingThrow.key}:${riveInstanceDiagnosticId(instance)}`;
+    if (reportedOpeningReady.current === readyKey) return;
+    reportedOpeningReady.current = readyKey;
     onOpeningThrowReady?.(openingThrow.key, die.id);
-  }, [die.id, instance, instanceContractReady, onOpeningThrowReady, openingThrow, readyInstance, traySurfaceReady]);
+  }, [appliedSignature, die.id, instance, instanceContractReady, onOpeningThrowReady, openingThrow, readyInstance,
+    seededInitialFace, traySurfaceReady]);
 
   return <span className="rive-die-visual" role="img" aria-label={label}
     data-testid={`rive-die-${presentationId ?? die.id}`}
@@ -681,6 +925,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
     data-rive-surface={surface ?? (expandedTray ? 'tray' : 'contained')}
     data-rive-file-status={status}
     data-rive-instance={instance ? 'ready' : 'loading'}
+    data-rive-instance-id={instance ? riveInstanceDiagnosticId(instance) : undefined}
     data-rive-view-model={instance?.viewModelName}
     data-rive-contract={instanceContractReady ? 'ready' : 'missing'}
     data-rive-property-types={JSON.stringify(instanceProperties)}

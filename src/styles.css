@@ -1211,6 +1211,7 @@ body, #root { overflow: hidden; }
 .rive-dice-game .dice-dock .die-slot {
   position: relative;
   grid-template-rows: calc(var(--die-action-rows, 0) * 38px) 96px 26px;
+  row-gap: 16px;
   overflow: visible;
 }
 
@@ -1218,7 +1219,10 @@ body, #root { overflow: hidden; }
   position: relative; z-index: 20; min-height: calc(var(--die-action-rows, 0) * 38px);
 }
 .rive-dice-game .dice-dock .die {
-  align-self: center; padding: 0; overflow: visible;
+  /* Keep authored attachments (notably the deployed Tank cannon) above the
+     direct-action row. The Rive surface is pointer-transparent, so the
+     controls remain clickable before an action is spent. */
+  z-index: 21; align-self: center; padding: 0; overflow: visible;
   border-color: transparent; background: transparent; box-shadow: none;
   transition: none;
 }
@@ -1299,6 +1303,13 @@ body, #root { overflow: hidden; }
   background: color-mix(in srgb, var(--die-action-accent) 10%, var(--mantine-color-dark-8));
   color: color-mix(in srgb, var(--die-action-accent) 82%, white);
   font-size: clamp(.52rem, 1.55vw, .67rem); line-height: 1;
+  transition: opacity .16s ease, border-color .16s ease, background-color .16s ease, color .16s ease;
+}
+.tank-direct-action.mantine-Button-root { order: 1; }
+.tank-direct-action.mantine-Button-root[data-tank-deployed="true"] {
+  /* Preserve the shared action-row height while clearing the spent Tank
+     control out of the way of its deployed cannon. */
+  opacity: 0; pointer-events: none;
 }
 .die-direct-action.mantine-Button-root::before {
   position: absolute; z-index: 0; inset: 0; content: ''; pointer-events: none;
@@ -1475,6 +1486,7 @@ body, #root { overflow: hidden; }
   .rive-dice-game .dice-dock { min-height: 100px; margin-inline: 0; overflow: visible; }
   .rive-dice-game .dice-dock .die-slot {
     grid-template-rows: calc(var(--die-action-rows, 0) * 38px) 68px 24px;
+    row-gap: 0;
   }
   .die-face-details { min-height: 22px; height: auto; padding-inline: 1px; }
   .die-lock-overlay { top: -6px; right: -2px; height: 16px; padding-inline: 2px; font-size: .4rem; }

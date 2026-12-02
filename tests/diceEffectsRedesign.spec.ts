@@ -43,6 +43,23 @@ function sevenForgedDice() {
   return state;
 }
 
+test('Tank remains the bottommost direct action on a multi-action die', async ({ page }) => {
+  const state = fiveForgedDice();
+  const die = rosterDice(state)[0];
+  die.effects.unshift(createDieEffect(die.id, 'tank', 1));
+  syncActiveDiceProjection(state);
+  state.dieRoundState = resetDieRoundState(rosterDice(state));
+  await installRunState(page, state);
+  await enterRun(page);
+
+  const visualOrder = await page.getByTestId('flame-die-0').locator('.die-direct-action')
+    .evaluateAll(buttons => buttons
+      .map(button => ({ testId: button.getAttribute('data-testid'), top: button.getBoundingClientRect().top }))
+      .sort((left, right) => left.top - right.top)
+      .map(button => button.testId));
+  expect(visualOrder).toEqual(['chameleon-action-0', 'furnace-action-0', 'tank-action-0']);
+});
+
 test('stacked direct controls remain independent, touchable, and responsive at audit widths', async ({ page }) => {
   const state = fiveForgedDice();
   await installRunState(page, state);

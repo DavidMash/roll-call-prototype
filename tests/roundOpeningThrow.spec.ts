@@ -91,6 +91,11 @@ test('fresh round throws resolved Rive dice once and preserves ordinary rerolls'
   await installRunState(page, fixture.state, 'instant');
   await enterRun(page);
   await installOpeningTrace(page);
+  const diagnosticStart = await page.evaluate(() => (window as typeof window & {
+    __rollCallRiveFaceTrace?: { startedAt: number; limit: number; entries: unknown[] };
+  }).__rollCallRiveFaceTrace);
+  expect(diagnosticStart).toMatchObject({ limit: 256 });
+  expect(diagnosticStart!.entries).toBeInstanceOf(Array);
   const slot = page.locator(`[data-die-id="${fixture.clockworkId}"]`);
 
   await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
@@ -184,10 +189,34 @@ test('fresh round throws resolved Rive dice once and preserves ordinary rerolls'
   for (let index = 1; index < firstLaunchByDie.length; index++)
     expect(firstLaunchByDie[index]!.time - firstLaunchByDie[index - 1]!.time).toBeGreaterThanOrEqual(35);
 
+  const faceDiagnostics = await page.evaluate(() => (window as typeof window & {
+    __rollCallRiveFaceTrace?: { entries: Array<Record<string, unknown>> };
+  }).__rollCallRiveFaceTrace?.entries ?? []);
+  const landed = faceDiagnostics.filter(entry => entry.kind === 'opening_landed');
+  expect(landed).toHaveLength(fixture.expected.dice.length);
+  expect(landed.every(entry => entry.mismatch === false
+    && entry.engineResolvedFace === entry.targetAccepted
+    && entry.targetAccepted === entry.committedFace)).toBe(true);
+  for (const landing of landed) {
+    const writes = faceDiagnostics.filter(entry => entry.kind === 'binding_write'
+      && entry.instanceId === landing.instanceId && entry.commandKey === landing.commandKey);
+    const target = writes.find(entry => entry.binding === 'targetFace' && entry.writeSucceeded === true);
+    const initialRoll = writes.find(entry => entry.binding === 'initialRoll' && entry.attemptedValue === true
+      && entry.writeSucceeded === true);
+    expect(target).toBeDefined();
+    expect(initialRoll).toBeDefined();
+    expect(Number(target!.sequence)).toBeLessThan(Number(initialRoll!.sequence));
+    expect(faceDiagnostics.filter(entry => entry.kind === 'binding_write'
+      && entry.instanceId === landing.instanceId && entry.binding === 'initialFace'
+      && entry.writeSucceeded === true)).toHaveLength(1);
+  }
+
   await page.reload();
   await enterRun(page);
   await expect(page.locator('[data-opening-throw]')).toHaveCount(0);
   await installOpeningTrace(page);
+  const resumedInitialFace = JSON.parse(await page.getByTestId(`rive-die-${fixture.clockworkId}`)
+    .getAttribute('data-rive-applied-values') ?? '{}').initialFace;
 
   await slot.locator('.die-selection-target').click();
   await page.getByTestId('manual-reroll').click();
@@ -196,11 +225,17 @@ test('fresh round throws resolved Rive dice once and preserves ordinary rerolls'
     .getAttribute('data-rive-applied-values') ?? '{}');
   expect(applied.rollId).toBeGreaterThan(0);
   expect(applied.initialRoll).toBe(true);
+  expect(applied.initialFace).toBe(resumedInitialFace);
   const rerollTrace = await page.evaluate(() => (window as typeof window & { __openingTrace?: Array<{
     dieId: string; cues: string;
   }> }).__openingTrace ?? []);
   expect(rerollTrace.some(entry => entry.dieId === String(fixture.clockworkId)
     && entry.cues.includes('triggerClockwork'))).toBe(true);
+  const rerollDiagnostics = await page.evaluate(() => (window as typeof window & {
+    __rollCallRiveFaceTrace?: { entries: Array<Record<string, unknown>> };
+  }).__rollCallRiveFaceTrace?.entries ?? []);
+  expect(rerollDiagnostics.some(entry => entry.kind === 'face_event'
+    && entry.dieId === fixture.clockworkId && entry.eventType === 'DICE_REROLL_STARTED')).toBe(true);
 });
 
 test('refresh during the throw resumes settled without replay or horizontal overflow', async ({ page }) => {
@@ -224,8 +259,13 @@ test('refresh during the throw resumes settled without replay or horizontal over
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const saved = await readRunState(page);
   expect(saved?.round).toBe(fixture.expected.round);
-  for (const die of fixture.expected.dice)
+  for (const die of fixture.expected.dice) {
     expect(saved?.dice.find(candidate => candidate.id === die.id)?.value).toBe(die.value);
+    const face = activeFace(die).rank;
+    const values = JSON.parse(await page.getByTestId(`rive-die-${die.id}`)
+      .getAttribute('data-rive-applied-values') ?? '{}');
+    expect(values).toMatchObject({ initialFace: face, targetFace: face, initialRoll: true });
+  }
 });
 
 test('reduced motion renders the resolved opening faces directly', async ({ page }) => {
@@ -240,6 +280,12 @@ test('reduced motion renders the resolved opening faces directly', async ({ page
   await expect(page.getByText(/^EVENT \d+ \/ \d+$/)).toHaveCount(0, { timeout: 10_000 });
   const saved = await readRunState(page);
   expect(saved?.dice.map(die => die.value)).toEqual(fixture.expected.dice.map(die => die.value));
+  for (const die of fixture.expected.dice) {
+    const face = activeFace(die).rank;
+    const values = JSON.parse(await page.getByTestId(`rive-die-${die.id}`)
+      .getAttribute('data-rive-applied-values') ?? '{}');
+    expect(values).toMatchObject({ initialFace: face, targetFace: face, initialRoll: true });
+  }
 });
 
 test('an unavailable Rive asset settles the opening roll without a flight', async ({ page }) => {

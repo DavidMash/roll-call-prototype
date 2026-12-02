@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ViewModelInstance } from '@rive-app/react-canvas';
 import {
-  initializeAndBindRiveDieInstance, RIVE_DIE_EXPECTED_CONTRACT, riveAttachmentPresenceMask,
+  applyOpeningRiveCommand, initializeAndBindRiveDieInstance, RIVE_DIE_EXPECTED_CONTRACT, riveAttachmentPresenceMask,
   RIVE_PROPERTY_ALIASES, riveCuesForEvent, riveDieBindings,
   triggerRiveCue,
 } from '../RiveDice';
@@ -143,6 +143,74 @@ describe('Rive die bindings', () => {
       .toBeLessThan(Object.keys(bindings).indexOf('initialRoll'));
     expect(riveDieBindings({ die: createCollectibleDie(2), ...presentation, preview: true }).previewMode).toBe(true);
     expect(riveDieBindings({ die: createCollectibleDie(3), ...presentation, previewMode: true }).previewMode).toBe(true);
+  });
+
+  it('caches only successful detached-instance writes', () => {
+    const instance = {
+      number: (name: string) => name === 'targetFace' ? null : ({ value: 0 }),
+      boolean: () => ({ value: false }),
+      color: () => null,
+    } as unknown as ViewModelInstance;
+    const writes: Array<{ name: string; success: boolean }> = [];
+    const applied = initializeAndBindRiveDieInstance({ setViewModelInstance: () => undefined, bind: () => undefined },
+      instance, { initialFace: 2, targetFace: 5, initialRoll: false }, 0,
+      result => writes.push({ name: result.name, success: result.success }));
+    expect(applied).toMatchObject({ initialFace: 2, initialRoll: false, rollId: 0 });
+    expect(applied).not.toHaveProperty('targetFace');
+    expect(writes).toContainEqual({ name: 'targetFace', success: false });
+  });
+
+  it('holds initialRoll false on target failure and publishes one opener after a successful retry', () => {
+    const values = new Map<string, number | boolean>([['targetFace', 2], ['initialRoll', false]]);
+    const writes: string[] = [];
+    let failTargetWrites = 1;
+    const instance = {
+      number: (name: string) => {
+        if (name === 'targetFace' && failTargetWrites-- > 0) return null;
+        return {
+          get value() { return Number(values.get(name) ?? 0); },
+          set value(value: number) { values.set(name, value); writes.push(`${name}:${value}`); },
+        };
+      },
+      boolean: (name: string) => ({
+        get value() { return Boolean(values.get(name)); },
+        set value(value: boolean) { values.set(name, value); writes.push(`${name}:${value}`); },
+      }),
+      color: () => null,
+    } as unknown as ViewModelInstance;
+    const applied = { targetFace: 2, initialRoll: false };
+
+    const failed = applyOpeningRiveCommand(instance, 5, applied);
+    expect(failed.published).toBe(false);
+    expect(failed.targetWrite).toMatchObject({ success: false, failure: 'missing' });
+    expect(values.get('initialRoll')).toBe(false);
+    expect(writes).not.toContain('initialRoll:true');
+
+    const retried = applyOpeningRiveCommand(instance, 5, applied);
+    expect(retried.published).toBe(true);
+    expect(values.get('targetFace')).toBe(5);
+    expect(values.get('initialRoll')).toBe(true);
+    expect(writes).toEqual(['targetFace:5', 'initialRoll:true']);
+  });
+
+  it('publishes an opening edge when the resolved face repeats the displayed face', () => {
+    const values = new Map<string, number | boolean>([['targetFace', 4], ['initialRoll', false]]);
+    const transitions: boolean[] = [];
+    const instance = {
+      number: (name: string) => ({
+        get value() { return Number(values.get(name) ?? 0); },
+        set value(value: number) { values.set(name, value); },
+      }),
+      boolean: (name: string) => ({
+        get value() { return Boolean(values.get(name)); },
+        set value(value: boolean) { values.set(name, value); transitions.push(value); },
+      }),
+      color: () => null,
+    } as unknown as ViewModelInstance;
+    const applied = { targetFace: 4, initialRoll: false };
+    expect(applyOpeningRiveCommand(instance, 4, applied).published).toBe(true);
+    expect(transitions).toEqual([true]);
+    expect(values.get('targetFace')).toBe(4);
   });
 
   it('writes and fires the shipped Pandora aliases through the singular app contract', () => {

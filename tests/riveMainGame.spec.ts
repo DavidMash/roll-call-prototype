@@ -234,14 +234,28 @@ test('main playback targets scoring, Magnetic, Chameleon, and Tank cues on indep
     && entry.applied.chameleonUsesRemaining === 0)).toBe(true);
 
   await beginRiveTrace(page, ['rive-die-3']);
-  await expect(page.getByTestId('tank-action-3')).toBeEnabled();
-  await page.getByTestId('tank-action-3').click();
+  const tankAction = page.getByTestId('tank-action-3');
+  await expect(tankAction).toBeEnabled();
+  const tankActionSlotHeight = await tankAction.evaluate(element =>
+    element.closest<HTMLElement>('.die-direct-action-slot')!.getBoundingClientRect().height);
+  await tankAction.click();
   await expect(page.getByText(/^EVENT \d+ \/ \d+$/)).toHaveCount(0, { timeout: 20_000 });
   const deployment = await riveTrace(page);
   expect(deployment.some(entry => entry.applied.tankDeployed === false)).toBe(true);
   expect(deployment.some(entry => entry.applied.tankDeployed === true)).toBe(true);
   expect(deployment.some(entry => hasCue(entry, 'triggerTank'))).toBe(false);
-  await expect(page.getByTestId('tank-action-3')).toBeDisabled();
+  await expect(tankAction).toBeDisabled();
+  await expect(tankAction).toHaveCSS('opacity', '0');
+  expect(await tankAction.evaluate(element =>
+    element.closest<HTMLElement>('.die-direct-action-slot')!.getBoundingClientRect().height))
+    .toBe(tankActionSlotHeight);
+  const tankLayers = await page.getByTestId('flame-die-3').evaluate(element => ({
+    action: Number(getComputedStyle(element.querySelector<HTMLElement>('.die-direct-action-slot')!).zIndex),
+    die: Number(getComputedStyle(element.querySelector<HTMLElement>('.die')!).zIndex),
+    rowGap: Number.parseFloat(getComputedStyle(element).rowGap),
+  }));
+  expect(tankLayers.die).toBeGreaterThan(tankLayers.action);
+  expect(tankLayers.rowGap).toBe(16);
 
   await beginRiveTrace(page, ['rive-die-3']);
   const rollIdBeforeBudge = Number(JSON.parse(await page.getByTestId('rive-die-3')

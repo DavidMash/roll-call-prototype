@@ -10,6 +10,7 @@ import { SPECIAL_DICE } from '../game/specialDice';
 import { dieVisualPresentation } from '../game/specialDiePresentation';
 import { RiveDieVisual, useRiveDiceContext, type RiveDieSurface } from '../RiveDice';
 import type { DieOpeningThrowPresentation } from '../game/openingThrow';
+import { recordRiveOpeningLanding } from '../riveFaceDiagnostics';
 
 interface Props {
   die: PhysicalDie;
@@ -101,8 +102,11 @@ export function Die({ die, animated = false, rosterSlot, display, selected, high
       <div className="die-flight-visual" data-opening-flight={openingThrow?.phase}
         data-opening-throw-key={openingThrow?.key}
         onAnimationEnd={animation => {
-          if (animation.animationName === 'opening-die-flight' && openingThrow)
+          if (animation.animationName === 'opening-die-flight' && openingThrow) {
+            recordRiveOpeningLanding({ commandKey: openingThrow.key, dieId: die.id,
+              engineResolvedFace: openingThrow.targetFace });
             onOpeningThrowEnded?.(openingThrow.key, die.id);
+          }
         }}>
       <div className="die-flight-arc">
       <Text size="xs" c="dimmed" className="die-id">{die.owner === 'boss' ? 'CURSED' : playerLabel}</Text>
