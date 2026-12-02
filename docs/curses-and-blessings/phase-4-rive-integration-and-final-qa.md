@@ -13,7 +13,7 @@ The complete Curses & Blessings implementation is release-ready. The final valid
 - The canonical Brittle break and repair order was correct. The dock, however, removed broken dice through `activeEncounterDice`, so the authored broken pose could not remain visible.
 - Shop, Collection, Forge, details, and Hexer reveal already used the shared contained Rive renderer and therefore inherited permanent bindings once the common adapter was extended.
 - Canonical `Resolution` snapshots were already reused by playback. The new projection could add small presentation metadata while leaving the source events, Board snapshots, history, and transactions untouched.
-- `cursedActive` survived from the retired temporary Hexer Boss visual. It was still set for owner-`boss` dice and had to be retired independently of gameplay's Cursed classification.
+- The retired temporary Hexer Boss binding had to be removed independently of gameplay's Cursed classification.
 - Normal, Fast, Instant, Skip, and reduced-motion behavior already converged on the same persistent binding path. Brittle repair needed only an explicit visible hold and inclusion in Instant's Rive-relevant event set.
 
 The audit also reviewed the Phase 1–3 reports and the actual export rather than relying on the requested contract alone.
@@ -39,13 +39,13 @@ The browser loaded `src/assets/roll_call_dice.riv` through `@rive-app/react-canv
 
 The expected contract validator accepts the Pandora aliases but continues to expose the registered `pandora` type and singular names to application code. Number, Boolean, Color, and Trigger lookup all use the same alias-aware binding helper. The actual property types are asserted against the running browser export.
 
-The asset is 241,867 bytes. Its final SHA-256 is `4F529268F19A756902455F86D8F38FF697CEDF4F131EC702CF50BEEA3909A584`. It was not modified during Phase 4.
+The current asset is 243,477 bytes. Its final SHA-256 is `ED55BC2FC82B85FF9E07304614D1E7996ACD2B9A11FB0742C7F225ECD92C7DCF`.
 
 ## 4. Treatment of the obsolete `cursedActive` binding
 
-`cursedActive` remains a Boolean in the export, but the application now always sends `false`. Permanent Cursed identity comes exclusively from the six effect-level inputs. Encounter ownership no longer enables the retired Hexer vine treatment, and `cursedActive` is not used to classify gameplay state.
+The obsolete `cursedActive` property is absent from the current export and has been removed from the required contract and application binding payload. Permanent Cursed identity comes exclusively from the six effect-level inputs. Encounter ownership no longer enables the retired Hexer vine treatment, and the obsolete property is not used to classify gameplay state.
 
-Browser coverage checks `cursedActive: false` on standalone, combined, Forge, Manifestation, Affliction, and encounter-die presentations. Jealous vines are driven by `jealousLevel` and `triggerJealous` only.
+Browser coverage checks that the obsolete property is absent while standalone, combined, Forge, Manifestation, Affliction, and encounter-die presentations remain contract-valid. Jealous vines are driven by `jealousLevel` and `triggerJealous` only.
 
 ## 5. Persistent state synchronization
 
@@ -155,7 +155,7 @@ Measured on the local Playwright/Chromium and Vitest environment:
 
 These are end-to-end test durations, not action microbenchmarks, and no comparable pre-change per-action trace was available; no before/after speed improvement is claimed. Existing snapshot reuse and transaction publication remain intact. The projection clones only affected event metadata and does not clone Boards. Persistent bindings continue to avoid writes when values have not changed. One Rive asset request serves seven independent instances. The level-30 Jealous scenario retains 30 canonical activations but caps decorative repeated beats at eight. Existing test infrastructure does not provide representative mobile CPU throttling, so that remains recommended manual QA.
 
-Vite still reports the existing greater-than-500 kB chunk advisory. The produced JavaScript is 1,613.82 kB (466.50 kB gzip) and the unchanged Rive asset is 241.86 kB. No Phase 4 loading regression was detected.
+Vite still reports the existing greater-than-500 kB chunk advisory. No Phase 4 loading regression was detected.
 
 ## 19. Desktop and mobile screenshots
 
@@ -212,7 +212,7 @@ The asset-failure fallback tests intentionally log Rive `Failed to fetch` reject
 
 The requested Pandora fields are not present under their singular names. The export supplies `pandorasLevel` and `triggerPandoras`. A narrow application alias resolves `pandoraLevel` and `triggerPandora` to those actual properties for validation, value writes, and trigger dispatch. A future export should rename the two View Model properties to the singular contract; the alias can then be removed.
 
-The pre-existing Tank export typo `triggerTankBudget` instead of `triggerTankBudge` remains handled by the same alias mechanism and was not introduced by this phase. `cursedActive` remains exported but is safely held false. No missing Cursed binding, type mismatch beyond Pandora naming, or unconnected trigger was observed.
+The pre-existing Tank export typo `triggerTankBudget` instead of `triggerTankBudge` remains handled by the same alias mechanism and was not introduced by this phase. The obsolete Hexer property is no longer exported or required. No missing Cursed binding, type mismatch beyond Pandora naming, or unconnected trigger was observed.
 
 ## 23. Decisions made without explicit design guidance
 

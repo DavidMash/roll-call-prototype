@@ -54,9 +54,9 @@ test('the actual export exposes the six Cursed contracts and renders restored pe
     jealousLevel: 'number', brittleLevel: 'number', brittleBroken: 'boolean',
     greedyLevel: 'number', hollowLevel: 'number', pandorasLevel: 'number', diminishedLevel: 'number',
     triggerJealous: 'trigger', triggerGreedy: 'trigger', triggerHollow: 'trigger',
-    triggerPandoras: 'trigger', triggerDiminished: 'trigger', cursedActive: 'boolean',
+    triggerPandoras: 'trigger', triggerDiminished: 'trigger',
   });
-  expect(await applied(first)).toMatchObject({ jealousLevel: 1, cursedActive: false });
+  expect(await applied(first)).toMatchObject({ jealousLevel: 1 });
   expect(await applied(page.getByTestId('rive-die-1'))).toMatchObject({ brittleLevel: 8, brittleBroken: true });
   expect(await applied(page.getByTestId('rive-die-2'))).toMatchObject({ greedyLevel: 6 });
   expect(await applied(page.getByTestId('rive-die-3'))).toMatchObject({ hollowLevel: 7, showNumbers: false });
@@ -156,7 +156,7 @@ test('Forge and Hexer previews receive the committed combined Curse identity wit
   await enterRun(page);
   const result = page.getByTestId('forge-result-preview').locator('.rive-die-visual');
   await expect(result).toHaveAttribute('data-rive-initialized', 'true');
-  expect(await applied(result)).toMatchObject({ jealousLevel: 2, brittleLevel: 1, brittleBroken: false, cursedActive: false });
+  expect(await applied(result)).toMatchObject({ jealousLevel: 2, brittleLevel: 1, brittleBroken: false });
   await expect(result).toHaveAttribute('data-rive-cues', '');
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, '05-cursed-forge-preview-desktop.png'), fullPage: true });
 
@@ -169,7 +169,7 @@ test('Forge and Hexer previews receive the committed combined Curse identity wit
   await page.getByRole('button', { name: 'SKIP' }).click();
   const reveal = page.getByTestId('hexer-reveal').locator('.rive-die-visual');
   await expect(reveal).toHaveAttribute('data-rive-initialized', 'true');
-  expect(await applied(reveal)).toMatchObject({ jealousLevel: 1, brittleLevel: 0, cursedActive: false });
+  expect(await applied(reveal)).toMatchObject({ jealousLevel: 1, brittleLevel: 0 });
   await expect(reveal).toHaveAttribute('data-rive-cues', '');
   await page.waitForTimeout(700);
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, '06-hexer-manifestation-desktop.png'), fullPage: true });
@@ -183,7 +183,7 @@ test('Forge and Hexer previews receive the committed combined Curse identity wit
   await page.getByRole('button', { name: 'SKIP' }).click();
   const afflictedReveal = page.getByTestId('hexer-reveal').locator('.rive-die-visual');
   await expect(afflictedReveal).toHaveAttribute('data-rive-initialized', 'true');
-  expect(await applied(afflictedReveal)).toMatchObject({ brittleLevel: 2, brittleBroken: false, cursedActive: false });
+  expect(await applied(afflictedReveal)).toMatchObject({ brittleLevel: 2, brittleBroken: false });
   await page.waitForTimeout(700);
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, '07-hexer-affliction-desktop.png'), fullPage: true });
 });

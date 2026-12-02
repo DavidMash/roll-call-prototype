@@ -50,12 +50,10 @@ describe('Rive die bindings', () => {
     expect(riveDieBindings({ die, ...presentation, runtime })).toMatchObject({
       jealousLevel: 12, brittleLevel: 9, brittleBroken: true,
       greedyLevel: 15, hollowLevel: 11, pandoraLevel: 3, diminishedLevel: 5,
-      cursedActive: false,
     });
     expect(riveDieBindings({ die: createCollectibleDie(42), ...presentation })).toMatchObject({
       jealousLevel: 0, brittleLevel: 0, brittleBroken: false,
       greedyLevel: 0, hollowLevel: 0, pandoraLevel: 0, diminishedLevel: 0,
-      cursedActive: false,
     });
   });
 
@@ -135,7 +133,7 @@ describe('Rive die bindings', () => {
   it('keeps collectible dice on the normal finish/effect path', () => {
     const bindings = riveDieBindings({ die: createCollectibleDie(1), ...presentation });
     expect(bindings).toMatchObject({
-      initialFace: 1, targetFace: 1, initialRoll: true, showNumbers: false, cursedActive: false,
+      initialFace: 1, targetFace: 1, initialRoll: true, showNumbers: false,
       gradientColorCount: 1, gradientMode: 0, foilStrength: 0,
     });
     expect(Object.keys(bindings).indexOf('targetFace'))
@@ -201,7 +199,7 @@ describe('Rive die bindings', () => {
     const die = encounterDie();
     die.value = 7;
     expect(riveDieBindings({ die, ...presentation })).toMatchObject({
-      initialFace: 7, targetFace: 7, cursedActive: false,
+      initialFace: 7, targetFace: 7,
       attachmentPresenceMask: 0, basicLevel: 0, chameleonUsesRemaining: 0, magneticUsesRemaining: 0,
       jealousLevel: 0, brittleLevel: 0, brittleBroken: false,
     });

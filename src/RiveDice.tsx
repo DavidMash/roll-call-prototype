@@ -36,7 +36,7 @@ const RIVE_COLOR_PROPERTIES = [
 ] as const;
 
 const RIVE_BOOLEAN_PROPERTIES = [
-  'initialRoll', 'showNumbers', 'selected', 'cursedActive', 'infectedActive', 'snakeEyesActive', 'lockedActive', 'fetchActive',
+  'initialRoll', 'showNumbers', 'selected', 'infectedActive', 'snakeEyesActive', 'lockedActive', 'fetchActive',
   'hotPotatoActive', 'mirrorActive', 'missingLinkActive', 'conjoinedActive', 'magneticActive',
   'tankDeployed', 'brittleBroken',
 ] as const;
@@ -255,10 +255,6 @@ export function riveDieBindings({ die, runtime, selected, locked, fetchActive, h
     gradientMode: finish.gradientMode,
     foilStrength: finish.foilStrength,
     selected,
-    // The retired Hexer Boss owned this input. Permanent Cursed visuals now
-    // have independent fields; leaving this false prevents legacy vines from
-    // appearing on encounter dice or unrelated Cursed collectibles.
-    cursedActive: false,
     infectedActive: mutation?.kind === 'infected',
     snakeEyesActive: mutation?.kind === 'snakeEyes',
     lockedActive: locked,

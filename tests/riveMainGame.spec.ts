@@ -273,7 +273,7 @@ test('the authored cursed state renders face seven in an eight-die mobile dock',
   const cursed = page.getByTestId('rive-die--1');
   await expect(cursed).toHaveAttribute('data-rive-contract', 'ready');
   const values = JSON.parse(await cursed.getAttribute('data-rive-values') ?? '{}');
-  expect(values).toMatchObject({ initialFace: 7, targetFace: 7, showNumbers: false, cursedActive: false });
+  expect(values).toMatchObject({ initialFace: 7, targetFace: 7, showNumbers: false });
   await expect.poll(() => visiblePipCount(cursed)).toBe(7);
   await page.screenshot({ path: testInfo.outputPath('main-eight-die-mobile-dock.png'), fullPage: true });
   await page.getByRole('button', { name: /^Cursed Die, face 7,/ }).click();
