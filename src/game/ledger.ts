@@ -132,8 +132,8 @@ export function compactRuntimeStats(state: GameState): void {
   state.stats.bossEncounters = currentAttempt(state.stats.bossEncounters).slice(-1);
   state.stats.callerEvents = currentAttempt(state.stats.callerEvents);
   state.stats.wardenEvents = currentAttempt(state.stats.wardenEvents);
-  // Hexer checks occur only once per successful Round and are not duplicated in
-  // the V2 event ledger, so retain their small audit trail for the full run.
+  // Keep the small legacy Hexer mirror for V1/debug export compatibility. The
+  // append-only V2 ledger is the authoritative history and may be archived.
   state.stats.lifeRestores = state.stats.lifeRestores.filter(item => item.round === state.round);
   state.stats.trainingPurchases = state.stats.trainingPurchases.filter(item => item.round === state.round);
   state.stats.flameAcquisitions = state.stats.flameAcquisitions.filter(item => item.round === state.round);

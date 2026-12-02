@@ -7,7 +7,7 @@ import type {
 import type { RoundGoalBreakdown } from './goals';
 import type { ExactDecimal, ExactScore } from './scoreMath';
 
-export const RUN_HISTORY_V2_SCHEMA_VERSION = 29 as const;
+export const RUN_HISTORY_V2_SCHEMA_VERSION = 30 as const;
 export const RUN_HISTORY_V2_RULESET = 'dice-pips-hand-mult-v1' as const;
 
 export interface RunHistoryV2Coverage {
@@ -83,6 +83,7 @@ export interface XMultContribution {
 
 export type HandSideEffect =
   | { type: 'gold'; source: GoldSource; amount: number; dieId?: number }
+  | { type: 'gold_spent'; source: GoldSpendSource; amount: number; dieId?: number }
   | { type: 'double_time'; dieId: number; succeeded: boolean }
   | { type: 'special_die'; dieId: number; dieType: import('./types').SpecialDieType; effectInstanceId: string; detail: string;
       invocationBefore?: number; invocationAfter?: number }
@@ -101,6 +102,7 @@ export interface RunStartedEvent extends RunHistoryV2Envelope {
   seed: string;
   initialLives: number;
   initialGold: number;
+  initialTemper?: number;
   initialHandLevels: HandLevels;
   runMode?: 'scenario';
   scenarioId?: string;
@@ -316,10 +318,14 @@ export type ShopTransaction =
   | { type: 'dice_purchased'; shopVisitId: number; offerId: number; dieId: number; dieType: SpecialDieType; level: number;
       rarity: DiceRarity; listedPrice: number; pricePaid: number; destination: DiceSlotRef }
   | { type: 'dice_sold'; dieId: number; effects: import('./types').DieEffectInstance[]; source: DiceSlotRef;
-      componentSalvage: number; complexityPremium: number; vintageAppreciation: number; proceeds: number }
+      componentSalvage: number; complexityPremium: number; vintageAppreciation: number; cursedLiability?: number;
+      proceeds: number }
   | { type: 'dice_moved'; source: DiceSlotRef; destination: DiceSlotRef; sourceDieId: number; destinationDieId: number | null }
   | { type: 'dice_fused'; ingredientIds: [number, number]; resultId: number; destination: DiceSlotRef;
-      effects: import('./types').DieEffectInstance[]; temperCost: string; forgeRating: string; operation: 'fusion' | 'forge' }
+      effects: import('./types').DieEffectInstance[]; temperCost: string; forgeRating: string; operation: 'fusion' | 'forge';
+      normalCost?: string; combinedHollowLevel?: number; discountDivisor?: string;
+      rounding?: { mode: 'ceiling'; numerator: string; denominator: string; roundedCost: string;
+        adjustmentNumerator: string } }
   | { type: 'dice_offers_rerolled'; cost: number; oldOfferIds: number[]; newOfferIds: number[]; rerollCount: number }
   | { type: 'training'; shopVisitId: number; hand: HandId; family: import('./types').HandSection; fromLevel: number; toLevel: number;
       frozenBaseline: number; relativeTier: number; normalPrice: number | null; cost: number;
@@ -417,7 +423,7 @@ export type FlameActionDetail =
       chargeRequested: number; chargeGained: number }
   | { type: 'grease_invested'; amount: number; source: 'on_command' | 'greedy_shared_spend';
       goldSpentThisRound: number; goldBefore: number; goldAfter: number; chargeBefore: number; chargeAfter: number;
-      chargeRequested: number; chargeGained: number }
+      chargeRequested: number; chargeGained: number; armed?: boolean }
   | { type: 'lightning_strike'; predictions: { dieId: number; predictedOutcome: import('./types').DieOutcomeIdentity;
       actualOutcome: import('./types').DieOutcomeIdentity; hit: boolean }[]; hit: boolean; hitDieIds: number[];
       normalRerollsSpent: number; carePackageRerollsSpent: number; perPredictionFactor: number;
@@ -575,6 +581,12 @@ export interface CheckpointRestoredEvent extends RunHistoryV2Envelope {
   retainedCarePackageSpends?: { sourceSeq: number; charges: number }[];
 }
 
+/** Durable Hexer diagnostics. Probabilities are intentionally exposed only in exported history/debug surfaces. */
+export interface HexerLifecycleEvent extends RunHistoryV2Envelope {
+  kind: 'hexer_lifecycle';
+  event: import('./types').HexerEventRecord;
+}
+
 export interface RunFinishedEvent extends RunHistoryV2Envelope {
   kind: 'run_finished';
   outcome: 'lost' | 'completed';
@@ -608,7 +620,7 @@ export type RunHistoryV2Event = RunStartedEvent | ChapterStartedEvent | RoundAtt
   | BossStateChangedEvent | UltimateTargetsChangedEvent | BenchWarmerTargetChangedEvent | FlameRuntimeChangedEvent | FlameSequenceEvent | ScorecardRefreshedEvent | RoundAttemptFinishedEvent
   | FlameActionEvent
   | ScorePackageCompletedEvent | ScorePackageRemovedEvent | DoubleOrNothingEvent | AllInEvent
-  | CheckpointRestoredEvent | RunFinishedEvent | ErrorEvent | MapTransitionV2Event;
+  | HexerLifecycleEvent | CheckpointRestoredEvent | RunFinishedEvent | ErrorEvent | MapTransitionV2Event;
 
 type EnvelopeKeys = Exclude<keyof RunHistoryV2Envelope, 'kind'>;
 export type RunHistoryV2EventInput = RunHistoryV2Event extends infer Event

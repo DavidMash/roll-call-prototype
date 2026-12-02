@@ -216,6 +216,7 @@ export class Resolver {
   emitRunStarted(): void {
     this.emitV2({ kind: 'run_started', schemaVersion: RUN_HISTORY_V2_SCHEMA_VERSION, ruleset: RUN_HISTORY_V2_RULESET,
       seed: this.state.seed, initialLives: this.state.lives, initialGold: this.state.gold,
+      initialTemper: this.state.temper,
       initialHandLevels: structuredClone(this.state.handLevels),
       ...(this.state.runMode === 'scenario' && this.state.scenario ? { runMode: 'scenario' as const,
         scenarioId: this.state.scenario.id, scenarioVersion: this.state.scenario.version,
@@ -257,13 +258,20 @@ export class Resolver {
     const abandonedFromSeq = reason === 'bad_dream' && badDreamSelection ? badDreamSelection.seq + 1
       : reason === 'time_travel' && timeTravelStart ? timeTravelStart.seq
         : latestAttempt?.seq ?? sameTimeline[0]?.seq ?? abandonedThroughSeq;
+    const persistsAcrossProgressionRelocation = (event: RunHistoryV2Event): boolean => {
+      if (event.kind === 'flame_changed') return ['acquired', 'replaced', 'stoked', 'bonfire_created']
+        .includes(event.change.type);
+      if (event.kind === 'engulfment_attempted') return event.success;
+      return ['shop_transaction', 'temper_changed', 'team_training_applied', 'inferno_suspension_changed',
+        'inferno_reward_claimed', 'hexer_lifecycle'].includes(event.kind);
+    };
     const retainedSeqs = reason === 'bust' ? [] : sameTimeline.filter(event => event.seq >= abandonedFromSeq
-      && event.seq <= abandonedThroughSeq && (event.kind === 'shop_transaction' || event.kind === 'flame_changed'))
+      && event.seq <= abandonedThroughSeq && persistsAcrossProgressionRelocation(event))
       .map(event => event.seq);
     const rewoundEvents = sameTimeline.filter(event => event.seq >= abandonedFromSeq && event.seq <= abandonedThroughSeq);
     const retainedHandSideEffects = reason === 'bust' ? [] : rewoundEvents.flatMap(event => event.kind === 'hand_scored'
       ? [{ sourceSeq: event.seq, sideEffects: event.sideEffects.filter(effect =>
-        ['gold', 'special_die'].includes(effect.type)) }]
+        ['gold', 'gold_spent', 'special_die'].includes(effect.type)) }]
       : []).filter(item => item.sideEffects.length > 0);
     const retainedCarePackageSpends = reason === 'bust' ? [] : rewoundEvents.flatMap(event =>
       event.kind === 'roll_batch' && (event.spend?.carePackageCharges ?? 0) > 0
@@ -287,6 +295,9 @@ export class Resolver {
         this.v2LastCharge = after;
       } else if (record.type === 'GOLD_ADDED' && record.goldSource && typeof record.amount === 'number')
         this.v2Hand.sideEffects.push({ type: 'gold', source: record.goldSource, amount: record.amount, dieId: record.dieIds?.[0] });
+      else if (record.type === 'GOLD_SPENT' && record.goldSpendSource && typeof record.amount === 'number')
+        this.v2Hand.sideEffects.push({ type: 'gold_spent', source: record.goldSpendSource, amount: record.amount,
+          dieId: record.dieIds?.[0] });
       else if (record.type === 'FLAME_TRIGGERED' && record.flame) {
         if (record.xMult === undefined) this.v2Hand.sideEffects.push({ type: 'flame_activation', flame: record.flame,
           origin: this.flameOrigin(record.flame), dieId: record.dieIds?.[0] });
@@ -929,7 +940,8 @@ export class Resolver {
         chargeRequested: requested });
     this.emitV2({ kind: 'flame_action', flame: 'greaseTheEngine', action: { type: 'grease_invested',
       amount: accepted, source, goldSpentThisRound, goldBefore, goldAfter, chargeBefore,
-      chargeAfter: this.state.chargeXMult, chargeRequested: requested, chargeGained: gained } });
+      chargeAfter: this.state.chargeXMult, chargeRequested: requested, chargeGained: gained,
+      armed: this.state.chargeArmed } });
     return accepted;
   }
 
@@ -2655,7 +2667,8 @@ export class Resolver {
 
   private continuePostRoundFlow(actualInfernoDeal = false): void {
     if (this.state.runMode === 'normal') {
-      const result = processHexerRound(this.state, this.rng, actualInfernoDeal);
+      const result = processHexerRound(this.state, this.rng, actualInfernoDeal,
+        event => { this.emitV2({ kind: 'hexer_lifecycle', event }); });
       if (result.encounter) {
         this.state.phase = 'hexer';
         return;
@@ -3232,7 +3245,8 @@ export class Resolver {
     const meter = this.state.infernoMeter.current;
     if (!meter) throw new Error('Inferno meter is not available.');
     if (this.state.infernoEvaluation) {
-      if (this.state.runMode === 'normal') activateHexer(this.state, this.rng);
+      if (this.state.runMode === 'normal') activateHexer(this.state, this.rng,
+        event => { this.emitV2({ kind: 'hexer_lifecycle', event }); });
       this.state.phase = 'inferno';
     }
     else this.continuePostRoundFlow();

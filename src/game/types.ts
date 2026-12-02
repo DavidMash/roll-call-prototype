@@ -912,12 +912,24 @@ export interface HexerEventRecord {
   baseChanceBps?: number;
   performanceBonusBps?: number;
   finalChanceBps?: number;
+  /** Exact uniform RNG sample in [0, 1) used by an eligible probability check. */
+  rngOutcome?: number;
   success?: boolean;
-  reason?: string;
+  reason?: 'protected_round' | 'inferno_deal' | 'no_legal_target';
+  /** Genuine committed Plays in the successfully cleared Round. */
+  committedHandPlayCount?: number;
+  accumulatedBaseChanceAfter?: number;
   curse?: HexerCurseType;
+  dieId?: DieId;
   targetDieId?: DieId;
   displacedDieId?: DieId;
+  displacedDestination?: DiceSlotRef;
+  previousLevel?: number;
+  resultingLevel?: number;
+  bagBefore?: HexerCurseType[];
   bagAfter?: HexerCurseType[];
+  bagRefilledBeforeDraw?: boolean;
+  bagRefilledAfterDraw?: boolean;
   encounterCount?: number;
 }
 export interface LifeRestorePurchase {

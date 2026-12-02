@@ -21,7 +21,7 @@ import { effectInstanceId, effectOf, effectRuntime, isBrittleBroken, isCollectib
 import { dicePurchaseIsFree, initialSpecialOfferEffects } from './specialOffers';
 import { createTrainingSession, quoteTraining } from './training';
 import { firstPurchaseSlot, purchaseDie, setSlotValue, slotExists, slotValue } from './diceEconomy';
-import { dieForgeRating, dieSellBreakdown, forgeCompatibilityError, forgeRevealEligible, formatForgeValue, previewForge } from './forge';
+import { dieForgeRating, dieSellBreakdown, dieValuationBreakdown, forgeCompatibilityError, forgeRevealEligible, formatForgeValue, previewForge } from './forge';
 import { formatEffectLevel } from './effectLevel';
 import { Decimal, exactInferno, scoreFromUnknown, type ExactScore } from './scoreMath';
 import { attachLedger, chunkForResolution, cloneGameState, createRunLedger, sessionForState } from './ledger';
@@ -1308,12 +1308,20 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         resolver.emitV2({ kind: 'shop_transaction', transaction: { type: 'dice_fused',
           ingredientIds: [ingredients[0].id, ingredients[1].id], resultId: result.id,
           destination: destinationSlot, effects: structuredClone(result.effects),
-          temperCost: preview.cost.toString(), forgeRating: rating.toString(), operation: preview.kind } });
+          temperCost: preview.cost.toString(), forgeRating: rating.toString(), operation: preview.kind,
+          normalCost: preview.normalCost.toString(), combinedHollowLevel: preview.combinedHollowLevel,
+          discountDivisor: (1n << BigInt(preview.combinedHollowLevel)).toString(),
+          rounding: { mode: 'ceiling', numerator: preview.normalCost.toString(),
+            denominator: (1n << BigInt(preview.combinedHollowLevel)).toString(),
+            roundedCost: preview.cost.toString(),
+            adjustmentNumerator: (preview.cost * (1n << BigInt(preview.combinedHollowLevel))
+              - preview.normalCost).toString() } } });
         break;
       }
       case 'SELL_DIE': {
         const die = collectibleDieById(next, action.expectedDieId)!;
         const sale = dieSellBreakdown(die);
+        const valuation = dieValuationBreakdown(die);
         setSlotValue(next.diceInventory, action.slot, null);
         delete next.diceInventory.instances[die.id];
         delete next.dieRoundState[die.id];
@@ -1328,7 +1336,8 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         resolver.emitV2({ kind: 'shop_transaction', transaction: { type: 'dice_sold', dieId: die.id,
           effects: structuredClone(die.effects), source: action.slot, componentSalvage: sale.componentSalvage,
           complexityPremium: sale.complexityPremium,
-          vintageAppreciation: sale.vintageAppreciation, proceeds: sale.total } });
+          vintageAppreciation: sale.vintageAppreciation, cursedLiability: valuation.cursedLiability,
+          proceeds: sale.total } });
         break;
       }
       case 'CHOOSE_FLAME': {

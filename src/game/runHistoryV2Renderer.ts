@@ -8,6 +8,8 @@ import { SPECIAL_DICE } from './specialDice';
 import { formatEffectLevel } from './effectLevel';
 
 const number = (value: number | bigint) => typeof value === 'bigint' ? formatExactScore(value) : formatPlayerNumber(value);
+const signed = (value: number) => `${value < 0 ? '−' : '+'}${number(Math.abs(value))}`;
+const chance = (basisPoints: number | undefined) => `${number((basisPoints ?? 0) / 100)}%`;
 // A collectible ID is stable identity, not a Roster position.
 const die = (id: number) => `Die #${id}`;
 const scoredDie = (item: HandScoredEvent['scoringDice'][number]) => item.face === item.pips
@@ -46,6 +48,7 @@ function scoreEquation(event: HandScoredEvent): string {
 function sideEffectLabel(effect: HandScoredEvent['sideEffects'][number]): string {
   switch (effect.type) {
     case 'gold': return `${effect.dieId === undefined ? '' : `${die(effect.dieId)} `}${label(effect.source)} +${number(effect.amount)}G`;
+    case 'gold_spent': return `${effect.dieId === undefined ? '' : `${die(effect.dieId)} `}${label(effect.source)} −${number(effect.amount)}G`;
     case 'double_time': return `${die(effect.dieId)} Double Time ${effect.succeeded ? 'succeeded' : 'failed'}`;
     case 'special_die': return `${die(effect.dieId)} ${specialDieLabel(effect.dieType)} ${effect.detail}`;
     case 'charge': return `Charge ${label(effect.operation)} ×${number(effect.before)}→×${number(effect.after)}`;
@@ -96,7 +99,7 @@ export function renderHandScoredV2(event: HandScoredEvent): string {
 
 export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
   switch (event.kind) {
-    case 'run_started': return `RUN · ${event.seed} · schema ${event.schemaVersion} · ${event.ruleset}`
+    case 'run_started': return `RUN · ${event.seed} · schema ${event.schemaVersion} · ${event.ruleset} · starting wallet ${number(event.initialGold)}G / ${number(event.initialTemper ?? 0)}T`
       + (event.runMode === 'scenario' ? ` · SCENARIO ${event.scenarioName ?? event.scenarioId} (${event.scenarioId} v${event.scenarioVersion})` : '');
     case 'chapter_started': return `CHAPTER ${number(event.chapter)} · ${event.miniBoss} / ${event.boss}`;
     case 'round_attempt_started': {
@@ -125,9 +128,27 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
       const transaction = event.transaction;
       switch (transaction.type) {
         case 'dice_purchased': return `DICE PURCHASE · offer ${number(transaction.offerId)} · Die #${number(transaction.dieId)} ${specialDieLabel(transaction.dieType)} Lv${number(transaction.level)} · ${number(transaction.pricePaid)}G · ${label(transaction.destination.area)} ${number(transaction.destination.index + 1)}`;
-        case 'dice_sold': return `DICE SALE · Die #${number(transaction.dieId)} ${transaction.effects.map(effect => `${specialDieLabel(effect.type)} Lv${number(effect.level)}`).join(' + ') || 'Normal'} · ${number(transaction.proceeds)}G (${number(transaction.componentSalvage)} components + ${number(transaction.complexityPremium)} complexity + ${number(transaction.vintageAppreciation)} Vintage) · ${label(transaction.source.area)} ${number(transaction.source.index + 1)}`;
+        case 'dice_sold': {
+          const liability = transaction.cursedLiability ?? Math.max(0,
+            transaction.componentSalvage + transaction.complexityPremium + transaction.vintageAppreciation - transaction.proceeds);
+          const disposition = transaction.proceeds > 0 ? `received ${number(transaction.proceeds)}G`
+            : transaction.proceeds < 0 ? `paid ${number(-transaction.proceeds)}G` : 'no Gold exchanged';
+          const reconciliation = `${signed(transaction.componentSalvage)} components ${signed(transaction.complexityPremium)} complexity `
+            + `${signed(transaction.vintageAppreciation)} Vintage ${signed(-liability)} Cursed liability = ${signed(transaction.proceeds)}G`;
+          return `DICE ${transaction.proceeds < 0 ? 'REMOVAL' : 'SALE'} · Die #${number(transaction.dieId)} ${transaction.effects.map(effect => `${specialDieLabel(effect.type)} Lv${number(effect.level)}`).join(' + ') || 'Normal'} · ${disposition} (${reconciliation}) · ${label(transaction.source.area)} ${number(transaction.source.index + 1)}`;
+        }
         case 'dice_moved': return `DICE MOVE · ${label(transaction.source.area)} ${number(transaction.source.index + 1)} → ${label(transaction.destination.area)} ${number(transaction.destination.index + 1)} · source #${number(transaction.sourceDieId)}${transaction.destinationDieId === null ? '' : ` · destination #${number(transaction.destinationDieId)}`}`;
-        case 'dice_fused': return `DICE FORGE · ingredients #${number(transaction.ingredientIds[0])} + #${number(transaction.ingredientIds[1])} → result #${number(transaction.resultId)} · ${transaction.effects.map(effect => `${specialDieLabel(effect.type)}${effect.level > 1 ? ` ${formatEffectLevel(effect.level)}` : ''}`).join(' + ')} · ${transaction.temperCost}T · rating ${transaction.forgeRating} · ${label(transaction.destination.area)} ${number(transaction.destination.index + 1)}`;
+        case 'dice_fused': {
+          let costAudit = `${transaction.temperCost}T transaction cost`;
+          if (transaction.normalCost !== undefined && transaction.combinedHollowLevel !== undefined
+            && transaction.discountDivisor !== undefined && transaction.rounding !== undefined) {
+            const rounding = transaction.rounding;
+            costAudit = `ordinary cost ${transaction.normalCost}T · Hollow ${number(transaction.combinedHollowLevel)} discount ÷${transaction.discountDivisor}`
+              + ` · ${rounding.mode}(${rounding.numerator}/${rounding.denominator})=${rounding.roundedCost}T`
+              + ` · actual spend ${transaction.temperCost}T`;
+          }
+          return `DICE FORGE · ingredients #${number(transaction.ingredientIds[0])} + #${number(transaction.ingredientIds[1])} → result #${number(transaction.resultId)} · ${transaction.effects.map(effect => `${specialDieLabel(effect.type)}${effect.level > 1 ? ` ${formatEffectLevel(effect.level)}` : ''}`).join(' + ')} · undiscounted Forge rating ${transaction.forgeRating} · ${costAudit} · ${label(transaction.destination.area)} ${number(transaction.destination.index + 1)}`;
+        }
         case 'dice_offers_rerolled': return `DICE OFFERS REROLLED · ${number(transaction.cost)}G · ${transaction.oldOfferIds.join(',')} → ${transaction.newOfferIds.join(',')} · reroll ${number(transaction.rerollCount)}`;
         default: return `SHOP · ${transaction.type} · ${'amount' in transaction ? number(transaction.amount) : ''}`.trim();
       }
@@ -145,7 +166,7 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
       const action = event.action;
       if (action.type === 'burn_it_down') return `FLAME ACTION · Burn It Down · sacrificed ${number(action.scoreSacrificed)} / ${number(action.target)} · Charge ×${number(action.chargeRequested)}`;
       if (action.type === 'grease_the_engine') return `FLAME ACTION · Grease the Engine · ${number(action.cost)}G · Charge ×${number(action.chargeRequested)}`;
-      if (action.type === 'grease_invested') return `FLAME${action.source === 'on_command' ? ' ACTION' : ''} · Grease the Engine · ${number(action.amount)}G ${action.source === 'on_command' ? 'invested' : 'from Greedy'} · Charge ×${number(action.chargeBefore)} → ×${number(action.chargeAfter)}`;
+      if (action.type === 'grease_invested') return `FLAME${action.source === 'on_command' ? ' ACTION' : ''} · Grease the Engine · Gold spent ${number(action.amount)}G${action.source === 'greedy_shared_spend' ? ' by Greedy' : ''} · activation multiplier ×${number(action.chargeRequested)} · Charge ×${number(action.chargeBefore)} → ×${number(action.chargeAfter)} · ${action.armed ? 'ARMED' : 'not armed'}`;
       if (action.type === 'lightning_strike') return `FLAME ACTION · Lightning Strike · ${number(action.hitDieIds.length)}/${number(action.predictions.length)} correct · ${action.hit ? `Charge ×${number(action.chargeBefore)} → ×${number(action.chargeAfter)} · requested ×${number(action.combinedFactorRequested)}` : 'MISS · no Charge'}`;
       if (action.type === 'hot_potato_play') return `FLAME · Hot Potato Clock · ${die(action.targetBefore)} ${action.played ? 'Played; streak reset' : `avoided; streak ${number(action.streak)}`} · Charge ×${number(action.chargeRequested)}${action.targetAfter === null ? '' : ` · moved to ${die(action.targetAfter)}`}`;
       if (action.type === 'dare_activated') return `FLAME ACTION · Dare Devil · Dare ${number(action.dareCount)} · next Ultimate ×${number(action.storedFactor)} · Rolled ${action.dieIds.map(die).join(', ')}`;
@@ -195,7 +216,26 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
     case 'bench_warmer_target_changed': return `BENCH WARMER · ${HANDS[event.target].name}`;
     case 'scorecard_refreshed': return 'SCORECARD · refreshed';
     case 'round_attempt_finished': return `${event.outcome === 'cleared' ? 'CLEAR' : 'BUST'} · ${number(event.score)} / ${number(event.target)}`;
-    case 'checkpoint_restored': return `RESTORE · ${event.reason} · timeline ${event.fromTimelineId}→${event.toTimelineId}`;
+    case 'hexer_lifecycle': {
+      const item = event.event;
+      if (item.kind === 'activated') return `HEXER · ACTIVATED · cooldown ${number(item.cooldownBefore ?? 0)}→${number(item.cooldownAfter ?? 0)} · Curse bag ${item.bagAfter?.map(specialDieLabel).join(' → ') ?? 'empty'}`;
+      if (item.kind === 'cooldown_advanced') return `HEXER · COOLDOWN · ${number(item.cooldownBefore ?? 0)}→${number(item.cooldownAfter ?? 0)} · ${label(item.reason ?? 'protected_round')} · committed Plays ${number(item.committedHandPlayCount ?? 0)}`;
+      if (item.kind === 'check') return `HEXER · ELIGIBLE CHECK · base ${chance(item.baseChanceBps)} + performance ${chance(item.performanceBonusBps)} (${number(item.committedHandPlayCount ?? 0)} committed Plays) = ${chance(item.finalChanceBps)} · RNG ${number((item.rngOutcome ?? 0) * 100)}% · ${item.success ? 'HIT' : 'MISS'} · accumulated base → ${chance(item.accumulatedBaseChanceAfter)}`;
+      if (item.kind === 'deferred') return `HEXER · DEFERRED · ${label(item.reason ?? 'unknown')} · base ${chance(item.baseChanceBps)} + performance ${chance(item.performanceBonusBps)} = ${chance(item.finalChanceBps)} · committed Plays ${number(item.committedHandPlayCount ?? 0)}`;
+      const displaced = item.displacedDieId === undefined ? ''
+        : ` · displaced ${die(item.displacedDieId)} to ${item.displacedDestination ? `${label(item.displacedDestination.area)} ${number(item.displacedDestination.index + 1)}` : 'unknown destination'}`;
+      const bagRefill = item.bagRefilledAfterDraw ? ' · Curse bag reshuffled after draw'
+        : item.bagRefilledBeforeDraw ? ' · Curse bag reshuffled before draw' : '';
+      return `HEXER · ${item.kind.toUpperCase()} · ${item.curse ? specialDieLabel(item.curse) : 'unknown Curse'} Lv${number(item.resultingLevel ?? 0)} · affected ${die(item.dieId ?? item.targetDieId ?? -1)}${displaced} · cooldown reset ${number(item.cooldownBefore ?? 0)}→${number(item.cooldownAfter ?? 0)} · bag ${item.bagBefore?.map(specialDieLabel).join(' → ') ?? 'empty'} → ${item.bagAfter?.map(specialDieLabel).join(' → ') ?? 'empty'}${bagRefill}`;
+    }
+    case 'checkpoint_restored': {
+      const retainedSideEffects = event.retainedHandSideEffects?.reduce((sum, item) => sum + item.sideEffects.length, 0) ?? 0;
+      const retainedCarePackage = event.retainedCarePackageSpends?.reduce((sum, item) => sum + item.charges, 0) ?? 0;
+      return `RESTORE · ${event.reason} · timeline ${event.fromTimelineId}→${event.toTimelineId}`
+        + `${event.preservedState === 'current_build' ? ' · current build/wallet preserved' : ''}`
+        + `${retainedSideEffects ? ` · ${number(retainedSideEffects)} retained Hand side effect${retainedSideEffects === 1 ? '' : 's'}` : ''}`
+        + `${retainedCarePackage ? ` · ${number(retainedCarePackage)} retained Care Package spend${retainedCarePackage === 1 ? '' : 's'}` : ''}`;
+    }
     case 'run_finished': return `RUN ${event.outcome.toUpperCase()} · Round ${number(event.finalRound)} · ${number(event.score)} / ${number(event.target)}`;
     case 'error': return `ERROR · ${event.detail}`;
     case 'map_transition': return `MAP · ${event.fromNode ?? 'start'} → ${event.toNode}`;
@@ -219,7 +259,9 @@ export function renderGroupedRunHistoryV2(events: readonly RunHistoryV2Event[], 
     const rendered = renderRunHistoryV2Event(event);
     if (!rendered) continue;
     const status = classification.status(event);
+    const retainedBy = classification.retainedBy(event);
     lines.push(status === 'canonical' ? rendered
+      : status === 'retained' ? `[PRESERVED THROUGH ${label(retainedBy ?? 'rollback')} · TIMELINE ${event.timelineId}] ${rendered}`
       : status === 'abandoned' ? `[ROLLED BACK · TIMELINE ${event.timelineId}] ${rendered}`
       : `[PARTIAL / UNKNOWN · TIMELINE ${event.timelineId}] ${rendered}`);
   }

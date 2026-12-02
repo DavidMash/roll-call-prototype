@@ -4,7 +4,7 @@ import { infernoMultiplier } from './scoring';
 import { ownedDice } from './inventory';
 import { availableHandIds } from './hands';
 import type {
-  DiceRarity, DieEffectInstance, Flame, FlameInstance, GoldSource, GoldSpendSource, HandId,
+  DiceRarity, DieEffectInstance, Flame, FlameInstance, GoldSource, GoldSpendSource, HandId, HexerCurseType,
   InfernoPermanentUpgrades, InfernoRewardCategory, InfernoRewardOfferId, InfernoRewardRarity,
   SpecialDieType, SpecialOfferType,
   TemperSource, TemperSpendSource, GameState,
@@ -106,7 +106,47 @@ export interface ExperiencedRunMetrics {
     selectedInstanceIds: number[]; selectedEffectivePower: number; earnedInfernoFactor: number }[];
   specialOffers: Counts<SpecialOfferType>;
   bossOutcomes: Record<string, number>;
+  hexer: HexerHistoryMetrics;
   largestHandShare: LargestHandShareSummary;
+}
+
+export interface HexerHistoryMetrics {
+  activations: number;
+  cooldownAdvancements: number;
+  eligibleChecks: number;
+  hits: number;
+  misses: number;
+  manifestations: number;
+  afflictions: number;
+  deferredByReason: Record<string, number>;
+  cursesInflicted: Counts<HexerCurseType>;
+}
+
+export interface EconomyAuditBucket {
+  goldEarnedBySource: Record<GoldSource, number>;
+  goldSpentBySource: Record<GoldSpendSource, number>;
+  temperEarnedBySource: Record<TemperSource, number>;
+  temperSpentBySource: Record<TemperSpendSource, number>;
+  goldEarnedTotal: number;
+  goldSpentTotal: number;
+  temperEarnedTotal: number;
+  temperSpentTotal: number;
+}
+
+export interface EconomyAudit {
+  startingGold: number;
+  startingTemper: number;
+  canonical: EconomyAuditBucket;
+  deferred: EconomyAuditBucket;
+  rolledBack: EconomyAuditBucket;
+  finalGold: number;
+  finalTemper: number;
+  expectedFinalGold: number;
+  expectedFinalTemper: number;
+  goldReconciliationDelta: number;
+  temperReconciliationDelta: number;
+  goldReconciles: boolean | null;
+  temperReconciles: boolean | null;
 }
 
 export interface CanonicalRunMetrics {
@@ -116,6 +156,8 @@ export interface CanonicalRunMetrics {
   finalLocalRound: number;
   finalBoss: string | null;
   roundsCleared: number;
+  initialGold: number;
+  initialTemper: number;
   finalGold: number;
   finalTemper: number;
   finalLives: number;
@@ -126,6 +168,10 @@ export interface CanonicalRunMetrics {
   highestClearedRoundScore: ExactScore;
   goldEarnedBySource: Record<GoldSource, number>;
   goldSpentByCategory: Record<GoldSpendSource, number>;
+  temperEarnedBySource: Record<TemperSource, number>;
+  temperSpentByCategory: Record<TemperSpendSource, number>;
+  hexer: HexerHistoryMetrics & { finalCooldown: number; finalAccumulatedBaseChanceBps: number;
+    finalCurseBag: HexerCurseType[]; encounterCount: number };
   ownedDice: { dieId: number; effects: DieEffectInstance[];
     rosterSlot: number | null; storageSlot: number | null }[];
   flameSlots: Array<{ slot: number; flame: FlameInstance }>;
@@ -152,6 +198,7 @@ export interface RunHistoryV2Summary {
   timelines: { count: number; abandonedRanges: ReturnType<typeof classifyRunHistoryV2Timelines>['ranges'] };
   experienced: ExperiencedRunMetrics;
   canonical: CanonicalRunMetrics;
+  economy: EconomyAudit;
 }
 
 const add = <Key extends string>(record: Counts<Key>, key: Key, amount: number) => {
@@ -161,6 +208,8 @@ const addScore = <Key extends string>(record: ScoreCounts<Key>, key: Key, amount
   record[key] = (record[key] ?? 0n) + amount;
 };
 const emptyOffers = (): OfferImpressions => ({ total: 0, byRarity: {}, bySource: {} });
+const emptyHexer = (): HexerHistoryMetrics => ({ activations: 0, cooldownAdvancements: 0, eligibleChecks: 0,
+  hits: 0, misses: 0, manifestations: 0, afflictions: 0, deferredByReason: {}, cursesInflicted: {} });
 const percentile = (values: number[], position: number): number | null => {
   if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b);
@@ -184,7 +233,7 @@ function initialExperienced(): ExperiencedRunMetrics {
     charge: { gains: 0, arms: 0, consumes: 0, resets: 0, multiplicativeEvents: 0, cappedEvents: 0,
       factorRequestedTotal: 0, factorAppliedTotal: 0, consumptionSamples: 0, chargeAtConsumptionTotal: 0,
       maximumChargeAtConsumption: 1, capacityUseAtConsumptionTotal: 0 }, engulfments: [], specialOffers: {},
-    bossOutcomes: {},
+    bossOutcomes: {}, hexer: emptyHexer(),
     largestHandShare: { samples: 0, median: null, p90: null, maximum: null, over50Percent: 0, over80Percent: 0 },
   };
 }
@@ -221,9 +270,116 @@ const newSpecialDieMetric = (): SpecialDieBalanceMetric => ({
   activations: 0, invocationsSpent: 0, commandUses: 0, scoreOccurrences: 0, additionalScores: 0,
 });
 
+const goldEarnedRecord = (): Record<GoldSource, number> => ({ golden: 0, jackpot: 0, diceSale: 0,
+  roundBase: 0, unusedRerolls: 0, interest: 0, bossReward: 0, specialOffer: 0, infernoReward: 0 });
+const goldSpentRecord = (): Record<GoldSpendSource, number> => ({ dicePurchase: 0, diceOfferReroll: 0,
+  handTraining: 0, flameInvestment: 0, lifeRestore: 0, furnace: 0, greaseTheEngine: 0, bribery: 0,
+  greedy: 0, diceRemoval: 0 });
+const temperEarnedRecord = (): Record<TemperSource, number> => ({ overkill: 0, boardRefresh: 0,
+  miniBoss: 0, boss: 0, bonfire: 0, engulfment: 0, infernoReward: 0 });
+const temperSpentRecord = (): Record<TemperSpendSource, number> => ({ fusion: 0, forge: 0 });
+const emptyEconomyBucket = (): EconomyAuditBucket => ({ goldEarnedBySource: goldEarnedRecord(),
+  goldSpentBySource: goldSpentRecord(), temperEarnedBySource: temperEarnedRecord(),
+  temperSpentBySource: temperSpentRecord(), goldEarnedTotal: 0, goldSpentTotal: 0,
+  temperEarnedTotal: 0, temperSpentTotal: 0 });
+
+function addGoldEarned(bucket: EconomyAuditBucket, source: GoldSource, amount: number): void {
+  bucket.goldEarnedBySource[source] += amount;
+  bucket.goldEarnedTotal += amount;
+}
+function addGoldSpent(bucket: EconomyAuditBucket, source: GoldSpendSource, amount: number): void {
+  bucket.goldSpentBySource[source] += amount;
+  bucket.goldSpentTotal += amount;
+}
+function addTemperEarned(bucket: EconomyAuditBucket, source: TemperSource, amount: number): void {
+  bucket.temperEarnedBySource[source] += amount;
+  bucket.temperEarnedTotal += amount;
+}
+function addTemperSpent(bucket: EconomyAuditBucket, source: TemperSpendSource, amount: number): void {
+  bucket.temperSpentBySource[source] += amount;
+  bucket.temperSpentTotal += amount;
+}
+
+function addWalletSideEffects(bucket: EconomyAuditBucket, effects: readonly import('./runHistoryV2').HandSideEffect[]): void {
+  for (const effect of effects) {
+    if (effect.type === 'gold') addGoldEarned(bucket, effect.source, effect.amount);
+    if (effect.type === 'gold_spent') addGoldSpent(bucket, effect.source, effect.amount);
+  }
+}
+
+function auditEconomy(events: readonly RunHistoryV2Event[], state: GameState | undefined,
+  coverage: RunHistoryV2Coverage): EconomyAudit {
+  const classification = classifyRunHistoryV2Timelines(events, coverage);
+  const start = events.find(event => event.kind === 'run_started');
+  const canonical = emptyEconomyBucket(), deferred = emptyEconomyBucket(), rolledBack = emptyEconomyBucket();
+  const clearedAttempts = new Set(classification.canonicalEvents().filter(event =>
+    event.kind === 'round_attempt_finished' && event.outcome === 'cleared')
+    .map(event => `${event.timelineId}:${event.round}:${event.attempt}`));
+  const retainedHandSources = new Set(classification.canonicalEvents().flatMap(event =>
+    event.kind === 'checkpoint_restored' ? (event.retainedHandSideEffects ?? []).map(item => item.sourceSeq) : []));
+
+  for (const event of events) {
+    const status = classification.status(event);
+    if (status === 'unknown') continue;
+    const bucket = status === 'abandoned' ? rolledBack : canonical;
+    if (event.kind === 'hand_scored') {
+      if (status === 'abandoned' && retainedHandSources.has(event.seq)) continue;
+      const settledBucket = status === 'abandoned' ? rolledBack
+        : clearedAttempts.has(`${event.timelineId}:${event.round}:${event.attempt}`) ? canonical : deferred;
+      addWalletSideEffects(settledBucket, event.sideEffects);
+      continue;
+    }
+    if (event.kind === 'checkpoint_restored') {
+      for (const retained of event.retainedHandSideEffects ?? []) addWalletSideEffects(canonical, retained.sideEffects);
+      continue;
+    }
+    if (event.kind === 'shop_transaction') {
+      const transaction = event.transaction;
+      if (transaction.type === 'gold_earned') addGoldEarned(bucket, transaction.source, transaction.amount);
+      if (transaction.type === 'round_payout') for (const [source, amount] of Object.entries(transaction.sources) as [GoldSource, number][]) addGoldEarned(bucket, source, amount);
+      if (transaction.type === 'gold_spent') addGoldSpent(bucket, transaction.source, transaction.amount);
+      continue;
+    }
+    if (event.kind === 'temper_changed') {
+      if (event.operation === 'earned') addTemperEarned(bucket, event.source as TemperSource, event.amount);
+      else addTemperSpent(bucket, event.source as TemperSpendSource, event.amount);
+    }
+  }
+
+  const startingGold = start?.kind === 'run_started' ? start.initialGold : 0;
+  const startingTemper = start?.kind === 'run_started' ? start.initialTemper ?? 0 : 0;
+  const finalGold = state?.gold ?? 0, finalTemper = state?.temper ?? 0;
+  const expectedFinalGold = startingGold + canonical.goldEarnedTotal + deferred.goldEarnedTotal
+    - canonical.goldSpentTotal - deferred.goldSpentTotal;
+  const expectedFinalTemper = startingTemper + canonical.temperEarnedTotal + deferred.temperEarnedTotal
+    - canonical.temperSpentTotal - deferred.temperSpentTotal;
+  const checkable = coverage.complete && start?.kind === 'run_started' && state !== undefined;
+  return { startingGold, startingTemper, canonical, deferred, rolledBack, finalGold, finalTemper,
+    expectedFinalGold, expectedFinalTemper, goldReconciliationDelta: finalGold - expectedFinalGold,
+    temperReconciliationDelta: finalTemper - expectedFinalTemper,
+    goldReconciles: checkable ? finalGold === expectedFinalGold : null,
+    temperReconciles: checkable ? finalTemper === expectedFinalTemper : null };
+}
+
+function addHexerEvent(metric: HexerHistoryMetrics, event: import('./types').HexerEventRecord): void {
+  if (event.kind === 'activated') metric.activations++;
+  else if (event.kind === 'cooldown_advanced') metric.cooldownAdvancements++;
+  else if (event.kind === 'check') {
+    metric.eligibleChecks++;
+    if (event.success) metric.hits++; else metric.misses++;
+  } else if (event.kind === 'deferred') metric.deferredByReason[event.reason ?? 'unknown']
+    = (metric.deferredByReason[event.reason ?? 'unknown'] ?? 0) + 1;
+  else {
+    if (event.kind === 'manifestation') metric.manifestations++;
+    else metric.afflictions++;
+    if (event.curse) add(metric.cursesInflicted, event.curse, 1);
+  }
+}
+
 function canonicalFromState(state: GameState | undefined, events: readonly RunHistoryV2Event[],
   coverage: RunHistoryV2Coverage): CanonicalRunMetrics {
   const canonical = classifyRunHistoryV2Timelines(events, coverage).canonicalEvents();
+  const economy = auditEconomy(events, state, coverage);
   const finished = [...canonical].reverse().find(event => event.kind === 'run_finished');
   const finalRound = state?.round ?? finished?.round ?? events.at(-1)?.round ?? 1;
   const cleared = canonical.filter((event): event is Extract<RunHistoryV2Event, { kind: 'round_attempt_finished' }> =>
@@ -231,11 +387,9 @@ function canonicalFromState(state: GameState | undefined, events: readonly RunHi
   const latestEngulfment = canonical.filter((event): event is Extract<RunHistoryV2Event, { kind: 'engulfment_attempted' }> =>
     event.kind === 'engulfment_attempted' && event.success).at(-1);
   const scoreByHand: ScoreCounts<HandId> = {};
-  const earned: Record<GoldSource, number> = { golden: 0, jackpot: 0, diceSale: 0, roundBase: 0,
-    unusedRerolls: 0, interest: 0, bossReward: 0, specialOffer: 0, infernoReward: 0 };
-  const spent: Record<GoldSpendSource, number> = { dicePurchase: 0, diceOfferReroll: 0,
-    handTraining: 0, flameInvestment: 0, lifeRestore: 0, furnace: 0, greaseTheEngine: 0, bribery: 0,
-    greedy: 0, diceRemoval: 0 };
+  const earned = economy.canonical.goldEarnedBySource;
+  const spent = economy.canonical.goldSpentBySource;
+  const hexer = emptyHexer();
   let retainedPurchases = 0;
   let retainedTrainingPurchases = 0;
   let individualTraining = 0;
@@ -248,12 +402,9 @@ function canonicalFromState(state: GameState | undefined, events: readonly RunHi
   for (const event of rewardClaimed) { add(rewardCategoryCounts, event.category, 1); add(rewardRarityCounts, event.rarity, 1); }
   for (const event of canonical) {
     if (event.kind === 'hand_scored') addScore(scoreByHand, event.hand, event.score.awarded);
+    if (event.kind === 'hexer_lifecycle') addHexerEvent(hexer, event.event);
     if (event.kind !== 'shop_transaction') continue;
     const transaction = event.transaction;
-    if (transaction.type === 'gold_earned') earned[transaction.source] += transaction.amount;
-    if (transaction.type === 'round_payout') for (const [source, amount] of Object.entries(transaction.sources) as [GoldSource, number][])
-      earned[source] += amount;
-    if (transaction.type === 'gold_spent') spent[transaction.source] += transaction.amount;
     if (transaction.type === 'dice_purchased') retainedPurchases++;
     if (transaction.type === 'training') {
       retainedTrainingPurchases++;
@@ -265,6 +416,7 @@ function canonicalFromState(state: GameState | undefined, events: readonly RunHi
     finalChapter: chapterNumberForRound(finalRound), finalRound, finalLocalRound: chapterRoundForRound(finalRound),
     finalBoss: state?.boss?.type ?? (finished?.kind === 'run_finished' ? finished.finalBoss : null),
     roundsCleared: cleared.length,
+    initialGold: economy.startingGold, initialTemper: economy.startingTemper,
     finalGold: state?.gold ?? 0, finalTemper: state?.temper ?? 0, finalLives: state?.lives ?? 0,
     infernoLevel: state?.engulfmentLevel ?? latestEngulfment?.infernoLevelAfter ?? 0,
     infernoMultiplier: state?.infernoMultiplier ?? latestEngulfment?.infernoMultiplierAfter
@@ -274,6 +426,11 @@ function canonicalFromState(state: GameState | undefined, events: readonly RunHi
     highestClearedRoundScore: cleared.reduce((highest, round) => round.score > highest ? round.score : highest, 0n),
     goldEarnedBySource: earned,
     goldSpentByCategory: spent,
+    temperEarnedBySource: economy.canonical.temperEarnedBySource,
+    temperSpentByCategory: economy.canonical.temperSpentBySource,
+    hexer: { ...hexer, finalCooldown: state?.hexer.cooldownRemaining ?? 0,
+      finalAccumulatedBaseChanceBps: state?.hexer.accumulatedBaseChanceBps ?? 0,
+      finalCurseBag: [...(state?.hexer.curseBag ?? [])], encounterCount: state?.hexer.encounterCount ?? 0 },
     ownedDice: state ? ownedDice(state).map(die => ({ dieId: die.id, effects: structuredClone(die.effects),
       rosterSlot: state.diceInventory.roster.indexOf(die.id) >= 0 ? state.diceInventory.roster.indexOf(die.id) : null,
       storageSlot: state.diceInventory.storage.indexOf(die.id) >= 0 ? state.diceInventory.storage.indexOf(die.id) : null })) : [],
@@ -341,6 +498,7 @@ export function summarizeRunHistoryV2(events: readonly RunHistoryV2Event[], stat
         }
         for (const effect of event.sideEffects) {
           if (effect.type === 'gold') add(experienced.goldEarnedBySource, effect.source, effect.amount);
+          if (effect.type === 'gold_spent') add(experienced.goldSpentByCategory, effect.source, effect.amount);
           if (effect.type === 'charge') {
             if (effect.operation === 'gain') experienced.charge.gains += Math.max(0, effect.after - effect.before);
             else if (effect.operation === 'arm') experienced.charge.arms++;
@@ -589,6 +747,7 @@ export function summarizeRunHistoryV2(events: readonly RunHistoryV2Event[], stat
         break;
       }
       case 'boss_state_changed': add(experienced.bossOutcomes, `${event.boss}:${event.change}`, 1); break;
+      case 'hexer_lifecycle': addHexerEvent(experienced.hexer, event.event); break;
     }
   }
   for (const [flame, metric] of Object.entries(experienced.flames) as [Flame, FlameBalanceMetric][]) {
@@ -605,6 +764,7 @@ export function summarizeRunHistoryV2(events: readonly RunHistoryV2Event[], stat
   experienced.largestHandShare = { samples: shares.length, median: percentile(shares, .5), p90: percentile(shares, .9),
     maximum: shares.length ? Math.max(...shares) : null,
     over50Percent: shares.filter(share => share > .5).length, over80Percent: shares.filter(share => share > .8).length };
+  const economy = auditEconomy(events, state, coverage);
   return {
     identity: { schemaVersion: start?.kind === 'run_started' ? start.schemaVersion : null,
       ruleset: start?.kind === 'run_started' ? start.ruleset : null,
@@ -617,6 +777,7 @@ export function summarizeRunHistoryV2(events: readonly RunHistoryV2Event[], stat
     timelines: { count: Math.max(1, classification.timelineIds.length), abandonedRanges: classification.ranges },
     experienced,
     canonical: canonicalFromState(state, events, coverage),
+    economy,
   };
 }
 

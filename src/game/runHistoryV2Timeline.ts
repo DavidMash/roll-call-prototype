@@ -1,6 +1,6 @@
 import type { CheckpointRestoredEvent, RunHistoryV2Coverage, RunHistoryV2Event } from './runHistoryV2';
 
-export type TimelineEventStatus = 'canonical' | 'abandoned' | 'unknown';
+export type TimelineEventStatus = 'canonical' | 'retained' | 'abandoned' | 'unknown';
 
 export interface AbandonedTimelineRange {
   reason: CheckpointRestoredEvent['reason'];
@@ -17,6 +17,7 @@ export interface RunHistoryV2TimelineClassification {
   abandonedSeqs: { has(seq: number): boolean };
   timelineIds: number[];
   status(event: RunHistoryV2Event): TimelineEventStatus;
+  retainedBy(event: RunHistoryV2Event): CheckpointRestoredEvent['reason'] | null;
   isCanonical(event: RunHistoryV2Event): boolean;
   canonicalEvents(): RunHistoryV2Event[];
   experiencedEvents(): RunHistoryV2Event[];
@@ -43,9 +44,9 @@ export function classifyRunHistoryV2Timelines(events: readonly RunHistoryV2Event
       else merged.push([...current]);
       return merged;
     }, []);
-  const retainedSeqs = new Set<number>();
+  const retainedSeqs = new Map<number, CheckpointRestoredEvent['reason']>();
   for (const restore of ordered.filter((event): event is CheckpointRestoredEvent => event.kind === 'checkpoint_restored'))
-    for (const seq of restore.retainedSeqs ?? []) retainedSeqs.add(seq);
+    for (const seq of restore.retainedSeqs ?? []) retainedSeqs.set(seq, restore.reason);
   const abandonedSeqs = { has(seq: number) {
     if (retainedSeqs.has(seq)) return false;
     let low = 0; let high = intervals.length - 1;
@@ -62,14 +63,16 @@ export function classifyRunHistoryV2Timelines(events: readonly RunHistoryV2Event
   const firstKnownCanonicalSeq = coverage.complete ? Number.NEGATIVE_INFINITY
     : ordered.find(event => event.kind === 'checkpoint_restored')?.seq ?? Number.POSITIVE_INFINITY;
   const status = (event: RunHistoryV2Event): TimelineEventStatus => {
+    if (retainedSeqs.has(event.seq)) return 'retained';
     if (abandonedSeqs.has(event.seq)) return 'abandoned';
     if (!coverage.complete && event.seq < firstKnownCanonicalSeq) return 'unknown';
     return 'canonical';
   };
   return {
     ranges, abandonedSeqs, timelineIds, status,
-    isCanonical: event => status(event) === 'canonical',
-    canonicalEvents: () => ordered.filter(event => status(event) === 'canonical'),
+    retainedBy: event => retainedSeqs.get(event.seq) ?? null,
+    isCanonical: event => status(event) === 'canonical' || status(event) === 'retained',
+    canonicalEvents: () => ordered.filter(event => status(event) === 'canonical' || status(event) === 'retained'),
     experiencedEvents: () => ordered,
     unknownEvents: () => ordered.filter(event => status(event) === 'unknown'),
   };

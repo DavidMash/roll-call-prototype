@@ -32,7 +32,7 @@ function offerLine(label: string, offers: OfferImpressions): string {
 
 export function renderRunSummaryV2(state: GameState): string {
   const summary = summarizeRunHistoryV2(state.historyV2, state);
-  const { identity, experienced, canonical, coverage } = summary;
+  const { identity, experienced, canonical, coverage, economy } = summary;
   const incomplete = coverage.complete ? [] : [
     `INCOMPLETE V2 HISTORY · begins at Round ${number(coverage.firstRound)}, action ${number(coverage.firstActionId)}. Earlier activity is unavailable in V2 format.`,
     'Experienced totals and percentages below cover only the available V2 interval.',
@@ -93,10 +93,16 @@ export function renderRunSummaryV2(state: GameState): string {
     `Flame timeline experienced: ${experienced.flameTimeline.map(item => `R${item.round} ${item.type}${item.flame ? ` ${FLAMES[item.flame].name}` : ''}${item.abandoned ? ' [rolled back]' : ''}`).join(' · ') || 'None'}`,
     '',
     'ECONOMY · CANONICAL',
-    `Final Gold: ${number(canonical.finalGold)}G`,
-    `Final Temper: ${number(canonical.finalTemper)}T · earned ${number(experienced.temperEarned)}T (${entries(experienced.temperBySource)}) · spent ${number(experienced.temperSpent)}T (${forgeSpendEntries(experienced.temperSpentBySource)})`,
-    `Earned: ${entries(canonical.goldEarnedBySource)}`,
-    `Spent: ${entries(canonical.goldSpentByCategory)}`,
+    `Starting balances: ${number(economy.startingGold)}G · ${number(economy.startingTemper)}T`,
+    `Gold earned: ${number(economy.canonical.goldEarnedTotal)}G (${entries(canonical.goldEarnedBySource)})`,
+    `Gold spent: ${number(economy.canonical.goldSpentTotal)}G (${entries(canonical.goldSpentByCategory)})`,
+    `Temper earned: ${number(economy.canonical.temperEarnedTotal)}T (${entries(canonical.temperEarnedBySource)})`,
+    `Temper spent: ${number(economy.canonical.temperSpentTotal)}T (${forgeSpendEntries(canonical.temperSpentByCategory)})`,
+    `Deferred / unsettled wallet changes: earned ${number(economy.deferred.goldEarnedTotal)}G · spent ${number(economy.deferred.goldSpentTotal)}G · earned ${number(economy.deferred.temperEarnedTotal)}T · spent ${number(economy.deferred.temperSpentTotal)}T`,
+    `Rolled-back wallet changes: earned ${number(economy.rolledBack.goldEarnedTotal)}G (${entries(economy.rolledBack.goldEarnedBySource)}) · spent ${number(economy.rolledBack.goldSpentTotal)}G (${entries(economy.rolledBack.goldSpentBySource)}) · earned ${number(economy.rolledBack.temperEarnedTotal)}T · spent ${number(economy.rolledBack.temperSpentTotal)}T`,
+    `Final balances: ${number(canonical.finalGold)}G · ${number(canonical.finalTemper)}T`,
+    `Gold reconciliation: ${number(economy.startingGold)} + ${number(economy.canonical.goldEarnedTotal)} canonical + ${number(economy.deferred.goldEarnedTotal)} deferred − ${number(economy.canonical.goldSpentTotal)} canonical − ${number(economy.deferred.goldSpentTotal)} deferred = ${number(economy.expectedFinalGold)}G · actual ${number(economy.finalGold)}G · ${economy.goldReconciles === null ? 'NOT CHECKABLE (partial history)' : economy.goldReconciles ? 'PASS' : `FAIL (delta ${number(economy.goldReconciliationDelta)}G)`}`,
+    `Temper reconciliation: ${number(economy.startingTemper)} + ${number(economy.canonical.temperEarnedTotal)} canonical + ${number(economy.deferred.temperEarnedTotal)} deferred − ${number(economy.canonical.temperSpentTotal)} canonical − ${number(economy.deferred.temperSpentTotal)} deferred = ${number(economy.expectedFinalTemper)}T · actual ${number(economy.finalTemper)}T · ${economy.temperReconciles === null ? 'NOT CHECKABLE (partial history)' : economy.temperReconciles ? 'PASS' : `FAIL (delta ${number(economy.temperReconciliationDelta)}T)`}`,
     `Training spend: ${number(canonical.trainingGoldSpent)}G`,
     `Dice economy: ${number(experienced.diceEconomy.purchases)} purchases / ${number(experienced.diceEconomy.purchaseGold)}G · ${number(experienced.diceEconomy.sales)} sales / ${number(experienced.diceEconomy.saleGold)}G · ${number(experienced.diceEconomy.moves)} moves · ${number(experienced.diceEconomy.fusions)} fusions`,
     `Dice types: ${diceEconomy}`,
@@ -119,6 +125,8 @@ export function renderRunSummaryV2(state: GameState): string {
     `Unlocked bonus Hands: ${unlockedBonusHands}`,
     `Special dice: ${specialDice}`,
     `Charge: armed ${number(experienced.charge.arms)} · consumed ${number(experienced.charge.consumes)} · resets ${number(experienced.charge.resets)}`,
+    `Hexer canonical: activated ${number(canonical.hexer.activations)} · cooldown advances ${number(canonical.hexer.cooldownAdvancements)} · eligible checks ${number(canonical.hexer.eligibleChecks)} (${number(canonical.hexer.hits)} hits / ${number(canonical.hexer.misses)} misses) · deferred ${entries(canonical.hexer.deferredByReason)} · Manifestations ${number(canonical.hexer.manifestations)} · Afflictions ${number(canonical.hexer.afflictions)} · Curses ${entries(canonical.hexer.cursesInflicted)}`,
+    `Hexer final state: encounters ${number(canonical.hexer.encounterCount)} · cooldown ${number(canonical.hexer.finalCooldown)} · accumulated base chance ${number(canonical.hexer.finalAccumulatedBaseChanceBps / 100)}% · Curse bag ${canonical.hexer.finalCurseBag.map(curse => SPECIAL_DICE[curse].name).join(' → ') || 'Empty'}`,
     `Boss outcomes: ${entries(experienced.bossOutcomes)} · Special Offers: ${entries(experienced.specialOffers)}`,
   ].join('\n');
 }
@@ -142,7 +150,8 @@ export function exportRunHistoryV2(state: GameState) {
     timeline: summary.timelines,
     canonicalState: {
       phase: state.phase, round: state.round, attempt: state.roundAttemptNumber, score: state.score,
-      target: state.target, gold: state.gold, lives: state.lives, currentNodeId: state.currentNodeId,
+      target: state.target, gold: state.gold, temper: state.temper, lives: state.lives,
+      hexer: structuredClone(state.hexer), currentNodeId: state.currentNodeId,
       engulfmentCount: state.engulfmentLevel, infernoLevel: state.engulfmentLevel,
       infernoMultiplier: state.infernoMultiplier,
       shopVisit: state.shop ? { id: state.shop.visitId } : null,
