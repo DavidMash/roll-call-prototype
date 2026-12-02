@@ -1,6 +1,6 @@
 import { Button, Group, Paper, Text } from '@mantine/core';
 import { validateAction } from '../game/engine';
-import { flameByType, greaseTheEngineCost, hasOwnedChargeFlame } from '../game/flames';
+import { flameByType, greaseTheEngineChargeGain, hasOwnedChargeFlame } from '../game/flames';
 import { activeEncounterDice } from '../game/bosses';
 import { normalizeBoardSelection, toggleBoardDie } from '../game/selection';
 import { isBrittleBroken } from '../game/specialDice';
@@ -68,7 +68,9 @@ export function DiceDock({ board, event, busy, actionsEnabled, cinematic, displa
   const grease = flameByType(board, 'greaseTheEngine');
   const greaseAction: Action = { type: 'ACTIVATE_GREASE_THE_ENGINE' };
   const greaseReason = grease ? validateAction(board, greaseAction) : null;
-  const greaseCost = greaseTheEngineCost(board.interactiveFlames.greaseTheEngineUses);
+  const greaseCost = 1;
+  const greaseFactor = grease ? greaseTheEngineChargeGain(
+    grease.investedGold, board.interactiveFlames.greaseTheEngineGoldSpentThisRound) : 1;
   const directActionRows = board.phase === 'round' ? Math.max(0, ...dice.map(die => die.owner === 'player' ? directActionCount(die) : 0)) : 0;
 
   function changeRoundSelection(next: Selection) {
@@ -109,7 +111,7 @@ export function DiceDock({ board, event, busy, actionsEnabled, cinematic, displa
           {grease && <div className="compact-action-with-reason">
             <Button className="grease-action" size="compact-xs" color="orange" variant="light"
               disabled={busy || !actionsEnabled || greaseReason !== null}
-              title={greaseReason ?? `Pay ${greaseCost} Gold to multiply Charge`}
+              title={greaseReason ?? `Pay ${greaseCost} Gold to multiply Charge by ×${formatPlayerNumber(greaseFactor)}`}
               aria-label={`Grease the Engine, ${greaseCost} Gold${greaseReason ? `. Unavailable: ${greaseReason}` : ''}`}
               data-testid="grease-the-engine-action" onClick={() => submit(greaseAction)}>
               GREASE {greaseCost}G

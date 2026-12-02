@@ -56,8 +56,8 @@ export function specialDieVerboseDescription(type: SpecialDieType, level: number
       ? 'Breaks after being played once, rendering it unusable until the end of the Round. Doubles its bonus scoring pips.'
       : `Breaks after being played once, rendering it unusable until the end of the Round. Multiplies its bonus scoring Pips by ${count + 1}.`)],
     greedy: [text(count === 1
-      ? 'Consumes 1 Gold whenever played, if available. This gold will feed into Furnace, Bribery, and other relevant gold-based effects, as well as Vintage sell value.'
-      : `Consumes up to ${count} Gold whenever played, if available. This Gold feeds Furnace, deliberately pending Bribery, and other relevant Gold-based effects, as well as Vintage Sell Value.`)],
+      ? 'Consumes 1 Gold whenever played, if available. This Gold feeds Grease the Engine, Furnace, deliberately pending Bribery, and other relevant Gold-based effects, as well as Vintage Sell Value.'
+      : `Consumes up to ${count} Gold whenever played, if available. This Gold feeds Grease the Engine, Furnace, deliberately pending Bribery, and other relevant Gold-based effects, as well as Vintage Sell Value.`)],
     hollow: [text(count === 1
       ? 'Contributes no natural scoring pips. Halves the Temper cost of any Forge operation involving this Die, to a minimum of 1 Temper.'
       : `Contributes no natural scoring Pips. Divides the Temper cost of any Forge operation involving this die by ${count < 53 ? 2 ** count : `2^${count}`}, rounding up, to a minimum of 1 Temper.`)],
@@ -123,7 +123,7 @@ export function flameVerboseDescription(id: Flame): RichText {
     assemblyLine: [text('Playing more dice with an active '), effect({ kind: 'die', id: 'clockwork' }, 'Clockwork'), text(' effect increases that Hand’s '), term('xMult'), text(', up to ×3.5.')],
     gymBros: [text('Playing more dice with an active '), effect({ kind: 'die', id: 'workout' }, 'Workout'), text(' effect increases that Hand’s '), term('xMult'), text(', up to ×3.5.')],
     burnItDown: [term('onCommand'), text(', sacrifice your current Round Score to multiply your current '), term('charge'), text(' based on how much of the Round Target you gave up, up to ×4.')],
-    greaseTheEngine: [term('onCommand'), text(', pay Gold to multiply your current '), term('charge'), text(', up to ×1.5. Each use costs more Gold until the Round ends.')],
+    greaseTheEngine: [term('onCommand'), text(', invest 1 Gold at a time to multiply your current '), term('charge'), text('. Each successive Gold has a smaller multiplicative return. Gold consumed by Greedy also feeds this Flame.')],
     lightningStrike: [text('Predict every die in your next '), term('manualReroll'), text('. Each prediction matching that die\'s resolved Manual Reroll outcome independently multiplies your current '), term('charge'), text(', up to ×3 per hit. Automatic follow-up Rolls do not replace that outcome.')],
     hotPotatoClock: [text('One die is the Hot Potato. Avoid Playing it to apply an increasingly large multiplier to your current '), term('charge'), text('. The Hot Potato moves after every Play.')],
     dareDevil: [text('When your Ultimate Hand is playable, use Dare Devil to Roll all available player dice. Each Dare makes your next Ultimate Hand worth more '), term('xMult'), text(', up to ×9.')],

@@ -16,7 +16,7 @@ This phase intentionally does not add the future Hexer encounter, curse acquisit
 - Scoring already models one `ScoreOccurrence` per die activation and expands Conjoined, Double Time, and Lone Wolf before resolving stateful score effects. Jealous can safely multiply this finite branch list.
 - Natural and enhancement Pips already pass through `resolvedDiePipsContributions`, which is shared by committed scoring and the canonical preview. Hollow and Brittle were added there.
 - Gold spending already has separate in-Round and Shop transactions. Greedy uses the Round spend path; signed disposal uses the validated Shop spend/earn paths.
-- Furnace has capped per-Round runtime investment, Vintage has permanent appreciation, and Bribery has an explicitly selected pending stack. These mechanisms are reused for Greedy routing.
+- Grease the Engine and Furnace have per-Round runtime investment, Vintage has permanent appreciation, and Bribery has an explicitly selected pending stack. These mechanisms are reused for Greedy routing.
 - Forge preview and commit already share merge/rating primitives, but capped-effect compatibility and discounted cost needed to be made explicit before either path ran.
 - The collection is authoritative through `DiceInventory`; `Board.dice` is a projection. Roster restrictions therefore must be validated against the complete post-action inventory, not only the dragged die.
 - Round checkpoint restoration already provides the authoritative failed-attempt rollback. Brittle repair needs an event before that restore and a reset on successful Round completion.
@@ -102,7 +102,7 @@ At successful Round end, all broken Brittle dice repair in one `BRITTLE_REPAIRED
 
 Before any participant scores, Greedy spends `min(level, currently spendable Gold)` once for that die, in encounter order. Zero Gold never blocks the Play and invalid Plays never commit a spend. Jealous and other score retriggers do not spend again.
 
-The same actual spend can feed Furnace, add permanent Vintage value, and extend a deliberately pending Bribery stack, subject to each system's existing cap. Greedy never reads future Round payout Gold.
+The same actual spend can feed Grease the Engine and Furnace, add permanent Vintage value, and extend a deliberately pending Bribery stack, subject to each system's existing cap. Greedy never reads future Round payout Gold.
 
 ### Hollow
 
@@ -124,7 +124,7 @@ The resolver creates a root score occurrence, then expands Conjoined, Double Tim
 
 Every occurrence receives the established per-score behavior: Golden, Workout growth, Vintage appreciation, Furnace Pips, and other score hooks. Tank remains a once-per-participating-die Hand bonus under its existing contract. Greedy remains once per participating die per Hand. Brittle breaks only after the participant's complete branch list has resolved.
 
-The canonical Play preview uses the same Pip contribution helper, simulates Greedy-funded Furnace before scoring, includes pending Bribery sharing, and advances cloned Workout runtime between deterministic score occurrences. Double Time's chance-only branch remains probabilistic and therefore is not promised by the deterministic preview, matching prior behavior.
+The canonical Play preview uses the same Pip contribution helper, simulates Greedy-funded Grease and Furnace before scoring, includes pending Bribery sharing, and advances cloned Workout runtime between deterministic score occurrences. An armed Charge therefore previews the Grease value funded by that Play's Greedy spend. Double Time's chance-only branch remains probabilistic and therefore is not promised by the deterministic preview, matching prior behavior.
 
 ## 7. Natural versus bonus Pip classification
 
@@ -156,6 +156,7 @@ The Cursed interaction audit confirmed that Greedy already commits once before s
 
 Supported shared routing:
 
+- **Grease the Engine:** receives Greedy spend from manual and automatic Plays without another deduction. Each accepted Gold advances Grease's diminishing per-Round curve and immediately multiplies stored Charge; routing stops when Charge is full.
 - **Furnace:** receives the actual Greedy spend before scoring, up to Furnace's existing per-Round feed cap, without another Gold deduction.
 - **Vintage:** receives the full actual spend as permanent `greedyVintageInvestment`. It survives Rounds, Chapters, refresh, and Forge merging.
 - **Bribery:** receives the actual spend only when Bribery was deliberately selected and already has a pending stack for the manual Hand. The shared amount respects Bribery's Round cap and is consumed once by that Hand.
@@ -163,7 +164,6 @@ Supported shared routing:
 Explicitly not routed:
 
 - Golden and Jackpot produce Gold; they are not investment sinks.
-- Grease the Engine is an independent on-command purchase and is not armed by Greedy.
 - Shop spending, training, Flame stoking, life restoration, offer rerolls, and Capital Return's Shop-spend tracking are separate economy domains.
 - Deferred Round rewards, interest, and boss payouts do not exist as spendable balance at Greedy timing.
 
@@ -237,7 +237,7 @@ Extreme unlimited Jealous/Double Time levels can intentionally generate very lar
 - Pandora's natural Pips can make ranks 7–9 materially stronger while also enabling new Straight windows; no balance tuning is included.
 - Jealous combined with qualification constraints can create a legitimate dead board sooner than ordinary dice. The same canonical hand/bust search handles it.
 - Cursed complexity premium can partially offset negative liability even before Vintage investment. This follows the instruction to preserve all existing positive valuation components.
-- Greedy consumes Gold on free/Hitchhiker participation because those dice are participating in a played Hand. Bribery sharing remains manual-Play-only because that Flame applies to the next manual Play.
+- Greedy consumes Gold on free/Hitchhiker participation because those dice are participating in a played Hand. Grease receives that spend on every Play source; Bribery sharing remains manual-Play-only because that Flame applies to the next manual Play.
 - Infected faces continue suppressing ordinary whole-die effects. Permanent curse mechanics remain active so an encounter mutation cannot temporarily bypass their drawbacks, benefits, liability, or Roster lock.
 
 ## 17. Decisions made without explicit design guidance
@@ -245,7 +245,7 @@ Extreme unlimited Jealous/Double Time levels can intentionally generate very lar
 - All six Cursed Effects use the existing Rare presentation tier with zero Shop price/salvage metadata because they are not generated by Shops; Forge weight still contributes to normal complexity/rating.
 - Cursed Inferno consumption and Make Room replacement are disallowed rather than inventing a liability payment for those transformations.
 - Paid removal counts as normal Shop spending for lifetime Shop-spend telemetry; Greedy does not.
-- Greedy shares its full actual spend independently with every compatible sink. Furnace's own cap can accept less while Vintage and pending Bribery still receive the applicable amount.
+- Greedy shares its full actual spend independently with every compatible sink. Grease stops accepting Gold at full Charge, Furnace's own cap can accept less, and Vintage and pending Bribery still receive their independently applicable amounts.
 - Curses remain fully active through infected-face encounters. Existing non-Cursed effects on that die remain suppressed, including Furnace/Vintage routing destinations, while Greedy itself still consumes Gold and Hollow/Brittle/Jealous continue to resolve.
 - A free zero-value removal emits a zero-amount removal transaction for auditability.
 

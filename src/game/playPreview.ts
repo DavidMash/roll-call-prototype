@@ -1,7 +1,7 @@
 import { activeEncounterDice } from './bosses';
 import { activeFace, wholeDieEffectSuppressed } from './dice';
 import { BRIBERY_ROUND_GOLD_CAP, captureHandStart, composeXMult, countScoringDiceEnhancementComponents,
-  flameByType, handXMultContributions } from './flames';
+  flameByType, greaseTheEngineFeedProjection, handXMultContributions } from './flames';
 import { handStats, planQualification } from './hands';
 import { finalizeScore, resolvedDiePipsContributions, type ScoringParticipant } from './scoring';
 import { effectOf, effectRuntime, isCursedEffect } from './specialDice';
@@ -43,6 +43,9 @@ export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds:
     .map(die => [die.id, structuredClone(board.dieRoundState[die.id])]));
   let spendableGold = board.gold;
   let greedyBriberyGold = 0;
+  const grease = flameByType(board, 'greaseTheEngine');
+  let previewCharge = board.chargeXMult;
+  let previewGreaseGold = board.interactiveFlames.greaseTheEngineGoldSpentThisRound;
   let briberyRoom = Math.max(0, BRIBERY_ROUND_GOLD_CAP - board.interactiveFlames.briberyGoldSpentThisRound);
   for (const participant of participants) {
     const die = dice.find((item): item is CollectibleDie => item.id === participant.id && item.owner === 'player');
@@ -56,6 +59,12 @@ export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds:
       const fed = Math.min(spent, Math.max(0, CONFIG.furnaceMaxGoldPerRound - runtime.furnaceGoldFed));
       runtime.furnaceGoldFed += fed;
       runtime.furnacePips += fed * CONFIG.furnacePipsPerGoldPerLevel * furnace.level;
+    }
+    if (grease) {
+      const projection = greaseTheEngineFeedProjection(grease.investedGold, previewGreaseGold, spent,
+        previewCharge, board.maxCharge);
+      previewGreaseGold += projection.acceptedGold;
+      previewCharge = projection.chargeAfter;
     }
     if (board.interactiveFlames.briberyPendingGold > 0 && flameByType(board, 'bribery')) {
       const shared = Math.min(spent, briberyRoom);
@@ -105,6 +114,7 @@ export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds:
     allIn: board.scoreWagers.allInArmed,
     doubleOrNothingRedemption: board.scoreWagers.doubleOrNothing?.hand === hand,
   });
+  if (snapshot.chargeArmed) snapshot.chargeXMult = previewCharge;
   snapshot.briberyPendingGold += greedyBriberyGold;
   snapshot.playedDiceScoringPips = [...pipsByDie.entries()].filter(([id]) => selectedSet.has(id))
     .reduce((sum, [, item]) => sum + item.pips, 0);

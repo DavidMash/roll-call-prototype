@@ -31,10 +31,10 @@ test('Burn It Down and Grease the Engine use contextual Score and Charge control
   await expect(burn).toContainText('Build Round Score');
 
   const grease = page.getByTestId('grease-the-engine-action');
-  await expect(grease).toHaveText('GREASE 5G');
+  await expect(grease).toHaveText('GREASE 1G');
   await grease.click();
-  await expect(page.getByTestId('stat-gold')).toHaveAttribute('aria-label', 'Gold 95');
-  await expect(grease).toHaveText('GREASE 10G');
+  await expect(page.getByTestId('stat-gold')).toHaveAttribute('aria-label', 'Gold 99');
+  await expect(grease).toHaveText('GREASE 1G');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 

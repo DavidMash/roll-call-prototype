@@ -89,7 +89,7 @@ describe('Cursed Effect registry and rank pools', () => {
     const copy = (type: SpecialDieType, level = 1) => plainDescription(specialDieVerboseDescription(type, level));
     expect(copy('jealous')).toBe('While available, must be included in every player-selected Hand. Automatic single-die Free Plays are exempt. Scores twice.');
     expect(copy('brittle')).toBe('Breaks after being played once, rendering it unusable until the end of the Round. Doubles its bonus scoring pips.');
-    expect(copy('greedy')).toBe('Consumes 1 Gold whenever played, if available. This gold will feed into Furnace, Bribery, and other relevant gold-based effects, as well as Vintage sell value.');
+    expect(copy('greedy')).toBe('Consumes 1 Gold whenever played, if available. This Gold feeds Grease the Engine, Furnace, deliberately pending Bribery, and other relevant Gold-based effects, as well as Vintage Sell Value.');
     expect(copy('hollow')).toBe('Contributes no natural scoring pips. Halves the Temper cost of any Forge operation involving this Die, to a minimum of 1 Temper.');
     expect(copy('pandora')).toBe("Expands the available rank pool to include ranks 1 through 7. When combined with Diminished, the highest available ranks are retained.");
     expect(copy('diminished')).toBe("Reduces the number of available ranks to five. When combined with Pandora's, retains the highest available ranks.");
@@ -253,12 +253,13 @@ describe('Jealous and Brittle authoritative play behavior', () => {
 });
 
 describe('Greedy, Hollow, valuation, and disposal', () => {
-  it('spends once per Hand and shares the actual spend with Furnace, Vintage, and pending Bribery', () => {
+  it('spends once per Hand and shares the actual spend with Grease, Furnace, Vintage, and pending Bribery', () => {
     let state = game('greedy-routing');
     const die = equip(state, 0, [['greedy', 2], ['jealous', 2], ['furnace', 1], ['vintage', 1]]);
     die.value = 1;
     state.gold = 10;
     placeFlameInstance(state, 'bribery', 40);
+    placeFlameInstance(state, 'greaseTheEngine', 40);
     state = dispatch(state, { type: 'ACTIVATE_BRIBERY' }, constant()).state;
     const before = state.gold;
     state = dispatch(state, { type: 'PLAY', hand: 'ones', dieIds: [die.id] }, constant()).state;
@@ -267,7 +268,49 @@ describe('Greedy, Hollow, valuation, and disposal', () => {
     expect(state.stats.goldSpentBySource.greedy).toBe(2);
     expect(effectRuntime(state.dieRoundState[die.id], effectOf(die, 'furnace'))!.furnaceGoldFed).toBe(2);
     expect(effectOf(resolvedDie, 'vintage')!.persistent.greedyVintageInvestment).toBe(2);
+    expect(state.interactiveFlames.greaseTheEngineGoldSpentThisRound).toBe(2);
+    expect(state.chargeXMult).toBe(1.4);
     expect(state.stats.handScores.at(-1)!.xMultFactors.find(factor => factor.source === 'bribery')?.input).toBe(3);
+    expect(state.historyV2).toContainEqual(expect.objectContaining({ kind: 'flame_action', flame: 'greaseTheEngine',
+      action: expect.objectContaining({ type: 'grease_invested', amount: 2, source: 'greedy_shared_spend' }) }));
+  });
+
+  it('previews and scores Greedy-fed Grease in the same Play when Charge is armed', () => {
+    let state = game('greedy-grease-armed');
+    const die = equip(state, 0, [['greedy', 2]]);
+    die.value = 1;
+    state.gold = 10;
+    placeFlameInstance(state, 'greaseTheEngine', 100);
+    recalculateMaxCharge(state);
+    state = dispatch(state, { type: 'ACTIVATE_GREASE_THE_ENGINE' }, constant()).state;
+    state = dispatch(state, { type: 'TOGGLE_CHARGE', hand: 'ones', dieIds: [die.id] }, constant()).state;
+
+    const preview = canonicalPlayPreview(state, 'ones', [die.id]);
+    expect(preview.xMultFactors.find(factor => factor.source === 'charge')?.value).toBe(2.5);
+
+    state = dispatch(state, { type: 'PLAY', hand: 'ones', dieIds: [die.id] }, constant()).state;
+    expect(state.stats.handScores.at(-1)!.xMultFactors.find(factor => factor.source === 'charge')?.value).toBe(2.5);
+    expect(state.interactiveFlames.greaseTheEngineGoldSpentThisRound).toBe(3);
+    expect(state.stats.goldSpentBySource).toMatchObject({ greaseTheEngine: 1, greedy: 2 });
+    expect(state.chargeXMult).toBe(1);
+  });
+
+  it('feeds Grease from automatic Plays only until Charge is full without limiting other sinks', () => {
+    const state = game('greedy-grease-free-play');
+    const die = equip(state, 0, [['greedy', 10], ['vintage', 1]]);
+    die.value = 1;
+    state.gold = 10;
+    placeFlameInstance(state, 'greaseTheEngine', 100);
+    recalculateMaxCharge(state);
+
+    new Resolver(state, constant()).play('ones', [die.id], 'freePlay');
+
+    expect(state.gold).toBe(0);
+    expect(state.chargeXMult).toBe(5);
+    expect(state.interactiveFlames.greaseTheEngineGoldSpentThisRound).toBe(8);
+    expect(effectOf(state.diceInventory.instances[die.id], 'vintage')!.persistent.greedyVintageInvestment).toBe(10);
+    expect(state.historyV2).toContainEqual(expect.objectContaining({ kind: 'flame_action', flame: 'greaseTheEngine',
+      action: expect.objectContaining({ type: 'grease_invested', amount: 8, source: 'greedy_shared_spend' }) }));
   });
 
   it('caps Greedy at available Gold and resolves multiple dice once in deterministic encounter order', () => {

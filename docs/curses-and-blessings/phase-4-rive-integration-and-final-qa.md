@@ -86,7 +86,7 @@ Normal holds the repair board for 900 ms, Fast for 360 ms, and Instant for no au
 
 ## 10. Greedy expenditure presentation
 
-`triggerGreedy` fires exactly once from the authoritative `play` activation that consumes Gold, including a qualifying free play. It does not fire for scoring retriggers, preview inspection, or a permanent level update. Existing shared Gold routing remains authoritative, so Greedy does not create duplicate deductions or an independent balance simulation. Furnace and Bribery keep their existing event ordering and semantics.
+`triggerGreedy` fires exactly once from the authoritative `play` activation that consumes Gold, including a qualifying free play. It does not fire for scoring retriggers, preview inspection, or a permanent level update. Existing shared Gold routing remains authoritative, so Greedy does not create duplicate deductions or an independent balance simulation. Grease the Engine, Furnace, and Bribery keep their shared event ordering and semantics.
 
 ## 11. Hollow scoring presentation
 

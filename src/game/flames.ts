@@ -72,7 +72,7 @@ export const FLAMES: Record<Flame, FlameDefinition> = {
   allIn: flameDefinition('allIn', 'All In', 'ALL IN', 'rare'),
   topDown: flameDefinition('topDown', 'Top Down', 'TOP', 'rare'),
   countDown: flameDefinition('countDown', 'Count Down', 'COUNT', 'uncommon'),
-  bribery: flameDefinition('bribery', 'Bribery', 'BRIBE', 'uncommon', 'Pay escalating Gold to arm your next manual Play with stacking XMult.'),
+  bribery: flameDefinition('bribery', 'Bribery', 'BRIBE', 'uncommon', 'Invest Gold one at a time to arm your next manual Play with stacking XMult.'),
 };
 export const FLAME_IDS = Object.keys(FLAMES) as Flame[];
 export const XMult_FLAME_IDS = FLAME_IDS.filter(flame => FLAMES[flame].affectsXMult);
@@ -122,7 +122,7 @@ export const FLAME_SCALING = {
   assemblyLine: { perMatchingDie: .5, maximumPlayedDice: 5 },
   gymBros: { perMatchingDie: .5, maximumPlayedDice: 5 },
   burnItDown: { factorBonusAtFullSacrifice: 3 },
-  greaseTheEngine: { baseCost: 5, factorBonus: 2.5 },
+  greaseTheEngine: { goldPerAction: 1, fullChargePerGold: .5 },
   lightningStrike: { factorBonus: 2 },
   hotPotatoClock: { factorBonusPerStreak: .2 },
   dareDevil: { bonusPerDare: 2, maximumDares: 4 },
@@ -194,8 +194,32 @@ export const gymBrosMultiplier = (investedGold: number, matchingPlayedDice: numb
 export const burnItDownChargeGain = (investedGold: number, targetFraction: number) => Number((1
   + FLAME_SCALING.burnItDown.factorBonusAtFullSacrifice * Math.max(0, Math.min(1, targetFraction))
   * flameProgress(investedGold)).toFixed(12));
-export const greaseTheEngineCost = (usesThisRound: number) => FLAME_SCALING.greaseTheEngine.baseCost * 2 ** Math.max(0, Math.floor(usesThisRound));
-export const greaseTheEngineChargeGain = (investedGold: number) => 1 + FLAME_SCALING.greaseTheEngine.factorBonus * flameProgress(investedGold);
+export const greaseTheEngineTotalChargeFactor = (investedGold: number, gold: number) => Number((1
+  + FLAME_SCALING.greaseTheEngine.fullChargePerGold * flameProgress(investedGold)
+  * Math.max(0, Math.floor(gold))).toFixed(12));
+/**
+ * Marginal Charge factor for a batch of Grease Gold. Total value grows linearly,
+ * so each successive Gold applies a smaller multiplicative factor than the last.
+ */
+export const greaseTheEngineChargeGain = (investedGold: number, goldSpentThisRound = 0, amount = 1) => {
+  const before = greaseTheEngineTotalChargeFactor(investedGold, goldSpentThisRound);
+  const after = greaseTheEngineTotalChargeFactor(investedGold, goldSpentThisRound + Math.max(0, Math.floor(amount)));
+  return after / before;
+};
+export function greaseTheEngineFeedProjection(investedGold: number, goldSpentThisRound: number, amount: number,
+  chargeBefore: number, maxCharge: number): { acceptedGold: number; factor: number; chargeAfter: number } {
+  let acceptedGold = 0;
+  let chargeAfter = chargeBefore;
+  while (acceptedGold < Math.max(0, Math.floor(amount)) && chargeAfter < maxCharge - 1e-9) {
+    const marginal = greaseTheEngineChargeGain(investedGold, goldSpentThisRound + acceptedGold);
+    if (marginal <= 1) break;
+    chargeAfter = Number(Math.min(maxCharge, chargeAfter * marginal).toFixed(12));
+    acceptedGold++;
+  }
+  return { acceptedGold,
+    factor: acceptedGold > 0 ? greaseTheEngineChargeGain(investedGold, goldSpentThisRound, acceptedGold) : 1,
+    chargeAfter };
+}
 export const lightningStrikeChargeGain = (investedGold: number) => 1 + FLAME_SCALING.lightningStrike.factorBonus * flameProgress(investedGold);
 export const hotPotatoClockChargeGain = (investedGold: number, streak: number) => Number((1
   + FLAME_SCALING.hotPotatoClock.factorBonusPerStreak * Math.max(0, Math.floor(streak))
@@ -303,7 +327,7 @@ export function flameEffectText(id: Flame, investedGold: number, _board: FlameDi
     case 'assemblyLine': return `Five Played Clockwork dice reach ×${formatPlayerNumber(assemblyLineMultiplier(investedGold, 5))} XMult.`;
     case 'gymBros': return `Five Played Workout dice reach ×${formatPlayerNumber(gymBrosMultiplier(investedGold, 5))} XMult.`;
     case 'burnItDown': return `On Command, sacrifice your current Round Score to multiply Charge by up to ×${formatPlayerNumber(burnItDownChargeGain(investedGold, 1))}.`;
-    case 'greaseTheEngine': return `On Command, pay escalating Gold to multiply Charge by ×${formatPlayerNumber(greaseTheEngineChargeGain(investedGold))}.`;
+    case 'greaseTheEngine': return `Pay 1 Gold at a time to multiply Charge with diminishing returns; Greedy Gold also feeds it. The next Gold grants ×${formatPlayerNumber(greaseTheEngineChargeGain(investedGold))}.`;
     case 'lightningStrike': return `Each correct die prediction in a Manual Reroll independently multiplies Charge by ×${formatPlayerNumber(lightningStrikeChargeGain(investedGold))}.`;
     case 'hotPotatoClock': return 'Avoid Playing the Hot Potato die to build increasingly large Charge.';
     case 'dareDevil': return `Each Dare stores more XMult for your next Ultimate Hand, up to ×${formatPlayerNumber(dareDevilMultiplier(investedGold, 4))}.`;
@@ -334,7 +358,8 @@ export function flameDetailsPresentation(id: Flame, investedGold: number, board:
               : id === 'potentialEnergy' ? `×${formatPlayerNumber(potentialEnergyChargeGain(investment))} Charge per qualifying Play`
                 : id === 'allHandsOnDeck' ? `×${formatPlayerNumber(allHandsOnDeckChargeGain(investment, 1))} Charge per available die`
                   : id === 'burnItDown' ? `up to ×${formatPlayerNumber(burnItDownChargeGain(investment, 1))} Charge per sacrifice`
-                    : id === 'greaseTheEngine' ? `×${formatPlayerNumber(greaseTheEngineChargeGain(investment))} Charge per bribe`
+                    : id === 'greaseTheEngine' ? `next 1 Gold: ×${formatPlayerNumber(greaseTheEngineChargeGain(
+                      investment, board.interactiveFlames.greaseTheEngineGoldSpentThisRound))} Charge · ${board.interactiveFlames.greaseTheEngineGoldSpentThisRound} Gold fed this Round`
                       : id === 'lightningStrike' ? `×${formatPlayerNumber(lightningStrikeChargeGain(investment))} Charge on a correct prediction`
                         : `×${formatPlayerNumber(hotPotatoClockChargeGain(investment, 1))} Charge at one avoidance`;
     return { currentLabel: 'Current Effect', currentValue,

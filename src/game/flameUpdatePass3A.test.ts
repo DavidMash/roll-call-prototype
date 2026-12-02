@@ -3,7 +3,7 @@ import { activeFace, distinctDieOutcomes, reconcileDieRankPool } from './dice';
 import { Resolver } from './effects';
 import { dispatch, newRun, validateAction } from './engine';
 import {
-  briberyFactor, burnItDownChargeGain, dareDevilMultiplier, FLAME_IDS, greaseTheEngineChargeGain, greaseTheEngineCost,
+  briberyFactor, burnItDownChargeGain, dareDevilMultiplier, FLAME_IDS, greaseTheEngineChargeGain,
   hotPotatoClockChargeGain, lightningStrikeChargeGain, placeFlameInstance, recalculateMaxCharge,
 } from './flames';
 import { rosterDice, syncActiveDiceProjection } from './inventory';
@@ -54,9 +54,10 @@ describe('Flame Update Pass 3A catalog and formulas', () => {
   it('centralizes the exact initial scaling', () => {
     expect([.1, .25, .5, .75, 1].map(fraction => burnItDownChargeGain(100, fraction)))
       .toEqual([1.3, 1.75, 2.5, 3.25, 4]);
-    expect([0, 1, 2, 3, 4, 5].map(greaseTheEngineCost)).toEqual([5, 10, 20, 40, 80, 160]);
-    expect(greaseTheEngineChargeGain(100)).toBe(3.5);
-    expect([0, 25, 40, 50, 100].map(greaseTheEngineChargeGain))
+    [1.5, 4 / 3, 1.25, 1.2, 7 / 6].forEach((expected, gold) =>
+      expect(greaseTheEngineChargeGain(100, gold)).toBeCloseTo(expected, 12));
+    expect(greaseTheEngineChargeGain(100, 0, 5)).toBe(3.5);
+    expect([0, 25, 40, 50, 100].map(investment => greaseTheEngineChargeGain(investment, 0, 5)))
       .toEqual([0, 25, 40, 50, 100].map(investment => briberyFactor(investment, 5)));
     expect(lightningStrikeChargeGain(100)).toBe(3);
     expect([1, 2, 3].map(streak => hotPotatoClockChargeGain(100, streak))).toEqual([1.2, 1.4, 1.6]);
@@ -113,22 +114,30 @@ describe('Burn It Down', () => {
 });
 
 describe('Grease the Engine', () => {
-  it('spends canonical Gold at escalating prices and adds Charge on every successful bribe', () => {
-    let state = game(); own(state, 'greaseTheEngine', 20); own(state, 'momentum'); own(state, 'thirdRail'); state.gold = 500;
-    const prices = [5, 10, 20, 40, 80];
-    for (const [index, price] of prices.entries()) {
+  it('invests 1 Gold at a time with diminishing multiplicative returns', () => {
+    let state = game(); own(state, 'greaseTheEngine'); state.gold = 500;
+    for (let index = 0; index < 5; index++) {
       const beforeGold = state.gold;
       state = dispatch(state, { type: 'ACTIVATE_GREASE_THE_ENGINE' }, constant()).state;
-      expect(state.gold).toBe(beforeGold - price);
-      expect(state.interactiveFlames.greaseTheEngineUses).toBe(index + 1);
+      expect(state.gold).toBe(beforeGold - 1);
+      expect(state.interactiveFlames.greaseTheEngineGoldSpentThisRound).toBe(index + 1);
     }
-    expect(state.chargeXMult).toBe(7.59375);
-    expect(state.stats.goldSpentBySource.greaseTheEngine).toBe(155);
+    expect(state.chargeXMult).toBe(3.5);
+    expect(state.stats.goldSpentBySource.greaseTheEngine).toBe(5);
     expect(state.historyV2.filter(event => event.kind === 'flame_action' && event.flame === 'greaseTheEngine')).toHaveLength(5);
+    const finalInvestment = state.historyV2.at(-1);
+    expect(finalInvestment).toMatchObject({ kind: 'flame_action', flame: 'greaseTheEngine',
+      action: { type: 'grease_invested', amount: 1, source: 'on_command', goldSpentThisRound: 5,
+        chargeAfter: 3.5 } });
+    if (finalInvestment?.kind !== 'flame_action' || finalInvestment.action.type !== 'grease_invested')
+      throw new Error('Expected final Grease investment event.');
+    expect(finalInvestment.action.chargeBefore).toBeCloseTo(3, 12);
+    expect(finalInvestment.action.chargeRequested).toBeCloseTo(7 / 6, 12);
+    expect(finalInvestment.action.chargeGained).toBeCloseTo(.5, 12);
   });
 
   it('disables for insufficient Gold, zero investment, or full Charge and resets price each attempt', () => {
-    const poor = game(); own(poor, 'greaseTheEngine'); poor.gold = 4;
+    const poor = game(); own(poor, 'greaseTheEngine'); poor.gold = 0;
     expect(validateAction(poor, { type: 'ACTIVATE_GREASE_THE_ENGINE' })).toContain('Not enough Gold');
     const cold = game(); own(cold, 'greaseTheEngine', 0);
     expect(validateAction(cold, { type: 'ACTIVATE_GREASE_THE_ENGINE' })).toContain('needs investment');
@@ -137,8 +146,7 @@ describe('Grease the Engine', () => {
     const used = game(); own(used, 'greaseTheEngine'); used.gold = 100;
     const after = dispatch(used, { type: 'ACTIVATE_GREASE_THE_ENGINE' }, constant()).state;
     startFromShop(after, true);
-    expect(after.interactiveFlames.greaseTheEngineUses).toBe(0);
-    expect(greaseTheEngineCost(after.interactiveFlames.greaseTheEngineUses)).toBe(5);
+    expect(after.interactiveFlames.greaseTheEngineGoldSpentThisRound).toBe(0);
   });
 });
 

@@ -415,6 +415,9 @@ export type FlameActionDetail =
       chargeBefore: number; chargeRequested: number; chargeGained: number; useCount: number }
   | { type: 'grease_the_engine'; cost: number; goldBefore: number; goldAfter: number; useCount: number;
       chargeRequested: number; chargeGained: number }
+  | { type: 'grease_invested'; amount: number; source: 'on_command' | 'greedy_shared_spend';
+      goldSpentThisRound: number; goldBefore: number; goldAfter: number; chargeBefore: number; chargeAfter: number;
+      chargeRequested: number; chargeGained: number }
   | { type: 'lightning_strike'; predictions: { dieId: number; predictedOutcome: import('./types').DieOutcomeIdentity;
       actualOutcome: import('./types').DieOutcomeIdentity; hit: boolean }[]; hit: boolean; hitDieIds: number[];
       normalRerollsSpent: number; carePackageRerollsSpent: number; perPredictionFactor: number;

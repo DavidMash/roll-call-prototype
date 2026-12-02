@@ -6,7 +6,7 @@ import {
   createFlameInstance, emptyFlameSlots, flameByType, flameEffectText, flameInstances, flameStokeLimits, FLAMES, hasOwnedChargeFlame,
   HAND_FAMILY_FLAME_IDS, hasOwnedFlame, isFlame, ownedFlameIds, recalculateMaxCharge,
   normalizeFlameInstanceRuntime, sixPackMultiplierAfterLeftHands, sixPackStartingMultiplier,
-  greaseTheEngineCost, FLAME_SCALING, BRIBERY_ROUND_GOLD_CAP,
+  FLAME_SCALING, BRIBERY_ROUND_GOLD_CAP,
 } from './flames';
 import { ALL_HAND_IDS, availableHandIds, HANDS, initialHandLevels, initialHandPlayCounts, planQualification, ultimateHands } from './hands';
 import { hashSeed, SeededRng } from './rng';
@@ -305,12 +305,16 @@ function normalizeInteractiveFlameRuntime(state: Pick<Board, 'interactiveFlames'
   const legacy = state.interactiveFlames as unknown as {
     briberyPurchasedThisRound?: number; briberyPendingCount?: number;
     briberyGoldSpentThisRound?: number; briberyPendingGold?: number;
+    greaseTheEngineUses?: number; greaseTheEngineGoldSpentThisRound?: number;
   } | undefined;
-  state.interactiveFlames ??= { burnItDownUses: 0, greaseTheEngineUses: 0,
+  state.interactiveFlames ??= { burnItDownUses: 0, greaseTheEngineGoldSpentThisRound: 0,
     hotPotatoDieId: null, hotPotatoStreak: 0, dareDevilCount: 0,
     briberyGoldSpentThisRound: 0, briberyPendingGold: 0 };
   state.interactiveFlames.burnItDownUses = Math.max(0, Math.floor(state.interactiveFlames.burnItDownUses ?? 0));
-  state.interactiveFlames.greaseTheEngineUses = Math.max(0, Math.floor(state.interactiveFlames.greaseTheEngineUses ?? 0));
+  const legacyGreaseUses = Math.max(0, Math.min(30, Math.floor(legacy?.greaseTheEngineUses ?? 0)));
+  const legacyGreaseGold = 5 * (2 ** legacyGreaseUses - 1);
+  state.interactiveFlames.greaseTheEngineGoldSpentThisRound = Math.max(0, Math.floor(
+    legacy?.greaseTheEngineGoldSpentThisRound ?? legacyGreaseGold));
   state.interactiveFlames.hotPotatoDieId = Number.isInteger(state.interactiveFlames.hotPotatoDieId)
     ? state.interactiveFlames.hotPotatoDieId : null;
   state.interactiveFlames.hotPotatoStreak = Math.max(0, Math.floor(state.interactiveFlames.hotPotatoStreak ?? 0));
@@ -771,7 +775,7 @@ export function validateAction(state: Board | GameState, action: Action): string
     const invalid = validateInteractiveFlame(state, 'greaseTheEngine');
     if (invalid) return invalid;
     if (state.chargeXMult >= state.maxCharge - 1e-9) return 'Charge is already full.';
-    const cost = greaseTheEngineCost(state.interactiveFlames.greaseTheEngineUses);
+    const cost = FLAME_SCALING.greaseTheEngine.goldPerAction;
     if (state.gold < cost) return `Not enough Gold; ${cost} required.`;
     return null;
   }
@@ -1138,7 +1142,7 @@ export function newRun(seed: string, random?: RandomSource, options?: NewRunOpti
     infernoDealCooldownRounds: 0, infernoMeter: initialInfernoMeterPresentation(), chargeXMult: 1, maxCharge: 1,
     chargeArmed: false, decisionId: 0, sixPackXMult: 1, sixPackLeftHandsPlayed: 0, minigunLeftStreak: 0,
     roundPlayCount: 0, roundStartLives: CONFIG.maxLives, roundStartRosterSize: CONFIG.diceCount, precedingShopDiePurchase: false,
-    interactiveFlames: { burnItDownUses: 0, greaseTheEngineUses: 0,
+    interactiveFlames: { burnItDownUses: 0, greaseTheEngineGoldSpentThisRound: 0,
       hotPotatoDieId: null, hotPotatoStreak: 0, dareDevilCount: 0,
       briberyGoldSpentThisRound: 0, briberyPendingGold: 0 },
     scoreWagers: { nextPackageId: 1, packages: [], pendingDoubleOrNothing: null,

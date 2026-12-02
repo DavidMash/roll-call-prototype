@@ -7,7 +7,7 @@ import {
   initialHandFamilyFlameStages, jumpStartChargeGain, momentumChargeGain, normalizeFlameInstanceRuntime, ownedFlameIds, recalculateMaxCharge,
   potentialEnergyChargeGain, removeFlameInstance,
   sixPackMultiplierAfterLeftHands, sixPackStartingMultiplier, thirdRailChargeGain,
-  burnItDownChargeGain, dareDevilMultiplier, FLAME_SCALING, greaseTheEngineChargeGain, greaseTheEngineCost,
+  burnItDownChargeGain, dareDevilMultiplier, FLAME_SCALING, greaseTheEngineFeedProjection,
   hotPotatoClockChargeGain, lightningStrikeChargeGain, allInMultiplier, doubleOrNothingMultiplier, hotStreakMultiplier,
   doubleOrNothingEligibleHands, PROGRESSIVE_FLAME_SEQUENCES, progressiveSequenceMultiplier, type ProgressiveSequenceFlame,
   briberyFactor, briberyXMultPerGold, BRIBERY_ROUND_GOLD_CAP,
@@ -747,6 +747,7 @@ export class Resolver {
             'greedy_shared_spend', undefined, undefined, { amount });
         }
       }
+      this.feedGreaseTheEngine(amount, 'greedy_shared_spend', goldBefore, this.state.gold);
       if (playSource === 'manual' && this.state.interactiveFlames.briberyPendingGold > 0
         && flameByType(this.state, 'bribery')) {
         const room = Math.max(0, BRIBERY_ROUND_GOLD_CAP - this.state.interactiveFlames.briberyGoldSpentThisRound);
@@ -908,6 +909,30 @@ export class Resolver {
       message: `${FLAMES[flame].name}: Charge ×${this.format(factorApplied)} → ×${this.format(after)}` });
     return gain;
   }
+
+  private feedGreaseTheEngine(amount: number, source: 'on_command' | 'greedy_shared_spend',
+    goldBefore: number, goldAfter: number): number {
+    const flame = this.chargeFlameSource('greaseTheEngine');
+    if (!flame || flame.investment <= 0 || amount <= 0 || this.state.chargeXMult >= this.state.maxCharge - 1e-9) return 0;
+    const spentBefore = this.state.interactiveFlames.greaseTheEngineGoldSpentThisRound;
+    const chargeBefore = this.state.chargeXMult;
+    const projection = greaseTheEngineFeedProjection(flame.investment, spentBefore, amount,
+      chargeBefore, this.state.maxCharge);
+    const accepted = projection.acceptedGold;
+    if (accepted <= 0) return 0;
+    const requested = projection.factor;
+    const goldSpentThisRound = spentBefore + accepted;
+    this.state.interactiveFlames.greaseTheEngineGoldSpentThisRound = goldSpentThisRound;
+    const gained = this.growCharge('greaseTheEngine', requested,
+      source === 'on_command' ? `paid ${accepted} Gold` : `received ${accepted} Gold from Greedy`, undefined,
+      { goldCost: source === 'on_command' ? accepted : 0, goldBefore, goldAfter, chargeBefore,
+        chargeRequested: requested });
+    this.emitV2({ kind: 'flame_action', flame: 'greaseTheEngine', action: { type: 'grease_invested',
+      amount: accepted, source, goldSpentThisRound, goldBefore, goldAfter, chargeBefore,
+      chargeAfter: this.state.chargeXMult, chargeRequested: requested, chargeGained: gained } });
+    return accepted;
+  }
+
   private addMomentumCharge(hand: HandId): void {
     const source = this.chargeFlameSource('momentum');
     if (!source) return;
@@ -1999,6 +2024,7 @@ export class Resolver {
     const scoringParticipants = [...shapeParticipants, ...hitchhikers];
     const scoringIds = scoringParticipants.map(item => item.id);
     this.resolveGreedyBeforeScoring(scoringParticipants, playSource);
+    if (handStart.chargeArmed) handStart.chargeXMult = this.state.chargeXMult;
     handStart.briberyPendingGold = this.state.interactiveFlames.briberyPendingGold;
     const resolution: HandResolution = {
       intent,
@@ -2267,17 +2293,10 @@ export class Resolver {
   greaseTheEngine(): void {
     const flame = this.chargeFlameSource('greaseTheEngine');
     if (!flame) throw new Error('Grease the Engine requires its active Flame.');
-    const useCount = this.state.interactiveFlames.greaseTheEngineUses + 1;
-    const cost = greaseTheEngineCost(this.state.interactiveFlames.greaseTheEngineUses);
+    const cost = FLAME_SCALING.greaseTheEngine.goldPerAction;
     const goldBefore = this.state.gold;
-    const chargeBefore = this.state.chargeXMult;
-    const requested = greaseTheEngineChargeGain(flame.investment);
-    this.spendRoundGold(cost, `Grease the Engine bribe: -${this.format(cost)} Gold`, 'greaseTheEngine');
-    this.state.interactiveFlames.greaseTheEngineUses = useCount;
-    const gained = this.growCharge('greaseTheEngine', requested, `paid ${this.format(cost)} Gold`, undefined,
-      { goldCost: cost, goldBefore, goldAfter: this.state.gold, useCount, chargeBefore, chargeRequested: requested });
-    this.emitV2({ kind: 'flame_action', flame: 'greaseTheEngine', action: { type: 'grease_the_engine',
-      cost, goldBefore, goldAfter: this.state.gold, useCount, chargeRequested: requested, chargeGained: gained } });
+    this.spendRoundGold(cost, `Grease the Engine investment: -${this.format(cost)} Gold`, 'greaseTheEngine');
+    this.feedGreaseTheEngine(cost, 'on_command', goldBefore, this.state.gold);
     this.state.decisionId++;
   }
 
@@ -2683,7 +2702,7 @@ export class Resolver {
     this.state.roundStartLives = roundStartLives;
     this.state.roundStartRosterSize = roundStartRosterSize;
     this.state.precedingShopDiePurchase = precedingShopDiePurchase;
-    this.state.interactiveFlames = { burnItDownUses: 0, greaseTheEngineUses: 0,
+    this.state.interactiveFlames = { burnItDownUses: 0, greaseTheEngineGoldSpentThisRound: 0,
       hotPotatoDieId: null, hotPotatoStreak: 0, dareDevilCount: 0,
       briberyGoldSpentThisRound: 0, briberyPendingGold: 0 };
     this.state.scoreWagers = { nextPackageId: 1, packages: [], pendingDoubleOrNothing: null,

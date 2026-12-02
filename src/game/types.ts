@@ -211,7 +211,7 @@ export interface FlameActivationDiagnostics {
 
 export interface InteractiveFlameRuntime {
   burnItDownUses: number;
-  greaseTheEngineUses: number;
+  greaseTheEngineGoldSpentThisRound: number;
   hotPotatoDieId: DieId | null;
   hotPotatoStreak: number;
   dareDevilCount: number;
