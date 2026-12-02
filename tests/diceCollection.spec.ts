@@ -22,6 +22,15 @@ function setEffect(state: GameState, id: number, type: SpecialDieType, level = 1
   syncActiveDiceProjection(state);
   state.dieRoundState = resetDieRoundState(rosterDice(state));
 }
+function opaqueCanvasBounds(canvas: HTMLCanvasElement) {
+  const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+  let left = canvas.width; let top = canvas.height; let right = -1; let bottom = -1;
+  for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) {
+    if (pixels[(y * canvas.width + x) * 4 + 3] < 8) continue;
+    left = Math.min(left, x); top = Math.min(top, y); right = Math.max(right, x); bottom = Math.max(bottom, y);
+  }
+  return { width: canvas.width, height: canvas.height, left, top, right, bottom };
+}
 
 for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'mobile', width: 390, height: 844 }]) {
   test(`${viewport.name} fixed Storage aligns five columns with Roster`, async ({ page }) => {
@@ -86,8 +95,12 @@ test('Shop uses clickable tabs, local Back history, global currency, and no dupl
   await expect(page.getByTestId('shop-stage-temper')).toHaveCount(0);
   await expect(page.getByTestId('dice-dock')).toHaveCount(0);
   const firstOffer = page.locator('.dice-offer').first();
-  await expect(firstOffer.locator('.rive-die-visual')).toHaveAttribute('data-rive-initialized', 'true');
-  expect(JSON.parse(await firstOffer.locator('.rive-die-visual').getAttribute('data-rive-values') ?? '{}').size).toBe(200);
+  const firstOfferRive = firstOffer.locator('.rive-die-visual');
+  await expect(firstOfferRive).toHaveAttribute('data-rive-initialized', 'true');
+  expect(JSON.parse(await firstOfferRive.getAttribute('data-rive-values') ?? '{}')).toMatchObject({
+    previewMode: true, size: 100,
+  });
+  expect(JSON.parse(await firstOfferRive.getAttribute('data-rive-applied-values') ?? '{}').rollId).toBe(0);
   await firstOffer.locator('.dice-offer-info').click();
   const offerDetails = page.getByRole('dialog', { name: 'DIE DETAILS' });
   await expect(offerDetails.locator('.rive-die-visual')).toHaveAttribute('data-rive-initialized', 'true');
@@ -103,8 +116,37 @@ test('Shop uses clickable tabs, local Back history, global currency, and no dupl
   await page.getByTestId('shop-back').click(); await expect(page.getByTestId('training-shop')).toBeVisible();
   await page.getByTestId('shop-back').click(); await expect(page.getByTestId('forge-shop')).toBeVisible();
   await page.getByTestId('shop-back').click(); await expect(page.getByTestId('dice-shop')).toBeVisible();
+  const remountedOfferRive = page.locator('.dice-offer').first().locator('.rive-die-visual');
+  await expect(remountedOfferRive).toHaveAttribute('data-rive-initialized', 'true');
+  expect(JSON.parse(await remountedOfferRive
+    .getAttribute('data-rive-applied-values') ?? '{}')).toMatchObject({ previewMode: true, rollId: 0 });
+  const remountedCanvas = remountedOfferRive.locator('canvas');
+  const settledFrames: string[] = [];
+  for (const delay of [0, 180, 520]) {
+    if (delay) await page.waitForTimeout(delay);
+    settledFrames.push(await remountedCanvas.evaluate(canvas => (canvas as HTMLCanvasElement).toDataURL()));
+  }
+  expect(new Set(settledFrames).size).toBe(1);
   await goToShopStage(page, 'flames');
   await page.getByTestId('shop-back').click(); await expect(page.getByTestId('dice-shop')).toBeVisible();
+});
+
+test('Conjoined Shop offers retain transparent canvas room below their attachment', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const state = shopState('conjoined-offer-canvas');
+  state.shop!.offers[0] = { ...state.shop!.offers[0], dieType: 'conjoined', rarity: 'legendary', price: 40 };
+  await installRunState(page, state); await enterRun(page);
+  const offer = page.getByTestId(`dice-offer-${state.shop!.offers[0].id}`);
+  const rive = offer.locator('.rive-die-visual');
+  await expect(rive).toHaveAttribute('data-rive-initialized', 'true');
+  const bounds = await rive.locator('canvas').evaluate(opaqueCanvasBounds);
+  expect(bounds.height - bounds.bottom - 1).toBeGreaterThanOrEqual(2);
+  expect(await offer.evaluate(element => {
+    const footprint = element.querySelector('.collectible-die-visual')!.getBoundingClientRect();
+    const surface = element.querySelector('.rive-die-visual')!.getBoundingClientRect();
+    return surface.width > footprint.width && getComputedStyle(element).overflow === 'visible';
+  })).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('conjoined-offer-unclipped.png'), fullPage: true });
 });
 
 test('Forge uses the compact equation and click-placement without committing invalid destinations', async ({ page }) => {
@@ -129,7 +171,7 @@ test('Forge uses the compact equation and click-placement without committing inv
   await expect(page.getByTestId('forge-result-preview').locator('.rive-die-visual')).toHaveAttribute('data-rive-initialized', 'true');
   for (const socket of ['forge-socket-a', 'forge-socket-b']) {
     expect(JSON.parse(await page.getByTestId(socket).locator('.rive-die-visual')
-      .getAttribute('data-rive-values') ?? '{}').size).toBe(200);
+      .getAttribute('data-rive-values') ?? '{}').size).toBe(100);
   }
   expect(JSON.parse(await page.getByTestId('forge-result-preview').locator('.rive-die-visual')
     .getAttribute('data-rive-values') ?? '{}').size).toBe(100);

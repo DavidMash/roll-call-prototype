@@ -362,12 +362,20 @@ button { font: inherit; }
 .offer.purchased { opacity: .5; }
 .dice-offer-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .dice-offer {
-  position: relative; min-width: 0; min-height: 176px; display: flex; flex-direction: column; align-items: center;
+  position: relative; min-width: 0; min-height: 176px; display: flex; flex-direction: column; align-items: stretch;
   gap: 4px; overflow: hidden; text-align: center; border-color: color-mix(in srgb, var(--die-accent) 34%, var(--mantine-color-dark-4));
   background: linear-gradient(155deg, var(--die-tint), var(--mantine-color-dark-8) 46%);
 }
-.dice-offer-info { position: absolute; top: 3px; right: 3px; z-index: 2; }
-.dice-offer-name { width: 100%; min-height: 2.15em; display: grid; place-items: center; font-size: .78rem; line-height: 1.05; }
+.dice-offer-header { width: 100%; min-width: 0; min-height: 24px; display: flex; align-items: center; gap: 4px; }
+.dice-offer-identity { min-width: 0; flex: 1 1 auto; display: flex; align-items: center; gap: 5px; }
+.dice-offer-name {
+  width: auto; min-width: 0; min-height: 0; flex: 1 1 auto; display: flex; align-items: center; justify-content: flex-start;
+  overflow: hidden; font-size: .78rem; line-height: 1.05; text-align: left; text-overflow: ellipsis; white-space: nowrap;
+}
+.dice-offer-name .die-type-label { width: 100%; justify-content: flex-start; }
+.dice-offer-header .rarity-badge { flex: none; }
+.dice-offer-info { position: relative; z-index: 2; flex: none; }
+.dice-offer-die-stage { min-width: 0; min-height: 104px; flex: 1 1 auto; display: grid; place-items: center; overflow: visible; }
 .dice-offer-buy { margin-top: auto; padding-inline: 3px; font-size: .64rem; }
 .dice-offer.purchased { opacity: .5; }
 .collectible-die-visual {
@@ -894,9 +902,14 @@ button { font: inherit; }
   .forge-socket, .forge-result { min-height: 112px; padding-inline: 3px !important; }
   .forge-result .collectible-die-visual, .forge-socket .collectible-die-visual { width: min(52px, 92%); }
   .dice-offer { min-height: 164px; padding: 6px !important; }
-  .dice-offer > .collectible-die-visual { width: 52px; }
-  .dice-offer-name { min-height: 2em; font-size: .7rem; }
-  .dice-offer .rarity-badge { padding-inline: 4px; font-size: .52rem; }
+  .dice-offer-header { display: grid; grid-template-columns: minmax(0, 1fr) 18px; align-items: start; gap: 2px; }
+  .dice-offer-identity { min-width: 0; display: grid; justify-items: start; gap: 1px; }
+  .dice-offer-info { width: 18px; min-width: 18px; height: 20px; }
+  .dice-offer-name { width: 100%; font-size: .56rem; }
+  .dice-offer-name .die-type-icon { display: none; }
+  .dice-offer .rarity-badge { padding-inline: 2px; font-size: .44rem; }
+  .dice-offer-die-stage { min-height: 82px; }
+  .dice-offer-die-stage > .collectible-die-visual { width: 52px; }
   .storage-grid .collectible-die-visual, .roster-grid .collectible-die-visual { width: min(49px, 100%); }
   .storage-grid .collection-slot, .roster-grid .collection-slot { min-height: 103px; }
   .storage-grid .collection-slot-main, .roster-grid .collection-slot-main { min-height: 75px; padding-inline: 2px; }
@@ -916,6 +929,10 @@ button { font: inherit; }
   .active-gameplay .hud-lives { padding-inline: 3px; font-size: .72rem; }
   .active-gameplay .round-action-layout { gap: 4px; }
   .active-gameplay .round-action-layout .mantine-Button-root { padding-inline: 7px; font-size: .7rem; }
+}
+
+@media (max-width: 350px) {
+  .dice-offer-die-stage { min-height: 72px; }
 }
 
 @media (max-width: 800px) and (max-height: 700px) {
@@ -1196,6 +1213,7 @@ body, #root { overflow: hidden; }
   grid-template-rows: calc(var(--die-action-rows, 0) * 38px) 96px 26px;
   overflow: visible;
 }
+
 .rive-dice-game .dice-dock .die-direct-action-slot {
   position: relative; z-index: 20; min-height: calc(var(--die-action-rows, 0) * 38px);
 }
@@ -1633,7 +1651,7 @@ body, #root { overflow: hidden; }
 }
 .forge-result .collectible-die-visual.animated.variant-forge > .rive-die-visual,
 .forge-socket .collectible-die-visual.animated.variant-forge > .rive-die-visual {
-  inset: auto; left: 50%; top: 50%; width: clamp(88px, 10vw, 112px); height: clamp(88px, 10vw, 112px);
+  inset: auto; left: 50%; top: 50%; width: clamp(132px, 15vw, 168px); height: clamp(132px, 15vw, 168px);
   transform: translate(-50%, -50%);
 }
 .die-details-identity .collectible-die-visual:is(.animated, .animated-pending).variant-detail,
@@ -1643,6 +1661,11 @@ body, #root { overflow: hidden; }
 .collectible-die-visual.animated > .rive-die-visual { position: absolute; inset: 0; z-index: 2; }
 .collectible-die-visual.animated > .pip-face { visibility: hidden; }
 .collectible-die-visual.animated .collectible-die-slot-label { z-index: 5; }
+/* Keep the visible offer face at its former scale while giving the safe authored
+   preview a 50% larger transparent canvas for attachments. */
+.dice-offer-die-stage .collectible-die-visual.animated > .rive-die-visual {
+  inset: auto; left: 50%; top: 50%; width: 150%; height: 150%; transform: translate(-50%, -50%);
+}
 /* Collection cards keep their established row geometry. Their transparent
    drawing surface is larger than the element participating in layout. */
 .collection-slot .collectible-die-visual:is(.animated, .animated-pending) { width: 64px; height: 64px; }
@@ -1691,7 +1714,7 @@ body, #root { overflow: hidden; }
   .forge-result .collectible-die-visual:is(.animated, .animated-pending).variant-forge,
   .forge-socket .collectible-die-visual:is(.animated, .animated-pending).variant-forge { width: 52px; height: 52px; }
   .forge-result .collectible-die-visual.animated.variant-forge > .rive-die-visual,
-  .forge-socket .collectible-die-visual.animated.variant-forge > .rive-die-visual { width: 82px; height: 82px; }
+  .forge-socket .collectible-die-visual.animated.variant-forge > .rive-die-visual { width: 123px; height: 123px; }
   .die-details-identity .collectible-die-visual:is(.animated, .animated-pending).variant-detail,
   .shop-die-details-identity .collectible-die-visual:is(.animated, .animated-pending).variant-detail {
     flex-basis: 112px; width: 112px; height: 112px;

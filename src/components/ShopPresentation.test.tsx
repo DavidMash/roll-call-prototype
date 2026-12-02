@@ -116,16 +116,28 @@ describe('collectible Dice presentation', () => {
   it('renders three die-first offers plus aligned five-slot Storage and Roster rows', () => {
     const html = shopMarkup(openShop('compact-dice-shop'));
     expect(html.match(/class="[^"]*dice-offer /g)).toHaveLength(3);
+    expect(html.match(/class="dice-offer-header"/g)).toHaveLength(3);
+    expect(html.match(/class="dice-offer-identity"/g)).toHaveLength(3);
+    expect(html.match(/class="dice-offer-die-stage"/g)).toHaveLength(3);
     expect(html.match(/class="[^"]*collectible-die-visual/g)).toHaveLength(8);
     expect(html.match(/data-testid="collection-slot-storage-/g)).toHaveLength(5);
     expect(html.match(/data-testid="collection-slot-roster-/g)).toHaveLength(5);
     expect(html).toContain('data-testid="storage-strip"');
     expect(html).toContain('data-testid="shop-roster-dock"');
+    expect(html).not.toMatch(/collectible-die-slot-label">D\d/);
     expect(html).toContain('role="tablist"');
     expect(html).not.toMatch(/\bD6\b/);
     // Three Buy totals + one offer-reroll total; the other five are legitimate sale values.
     expect(html.match(/currency-amount currency-gold/g)).toHaveLength(9);
     expect(html).not.toContain('dice-offer-price');
+  });
+
+  it('hides roster slot codes even when a roster position is empty', () => {
+    const state = openShop('roster-with-empty-position');
+    state.diceInventory.roster[0] = null;
+    const html = shopMarkup(state);
+    expect(html).not.toMatch(/>D[1-5]</);
+    expect(html).toContain('>S1<');
   });
 
   it('keeps each unaffordable offer total on its disabled Buy button without shortage copy', () => {

@@ -84,7 +84,7 @@ function CursedDieDetails({ board, dieId, initialFace, diceDisplay, animatedDice
   return <Modal opened onClose={onClose} title="CURSED DIE · FACES" size="lg" centered transitionProps={{ duration: 0 }} data-testid="cursed-die-details-modal">
     <Stack gap="sm">{animatedReady && <div className="cursed-detail-rive" aria-hidden="true">
       <RiveDieVisual key={`cursed-detail-${die.id}-${focusedFace}`} die={previewDie} runtime={board.dieRoundState[die.id]}
-        surface="contained" presentationId={`cursed-detail-${die.id}-${focusedFace}`}
+        surface="contained" previewMode presentationId={`cursed-detail-${die.id}-${focusedFace}`}
         label={`Cursed Die showing ${face.rank}`} />
     </div>}<SimpleGrid cols={{ base: 3, sm: 7 }} spacing="xs" className="manage-face-grid" aria-label="Cursed Die faces">
       {die.faces.map((candidate, index) => { const physicalFace = index + 1 as Rank; return <Paper component="button" type="button" key={physicalFace} withBorder p="xs"

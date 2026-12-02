@@ -897,6 +897,12 @@ test('mobile staged Shop keeps each section, navigation, and the compact Roster 
   const offerTops = await page.locator('.dice-offer').evaluateAll(cards => cards.map(card => Math.round(card.getBoundingClientRect().top)));
   expect(new Set(offerTops).size).toBe(1);
   await expect(page.locator('.dice-offer .collectible-die-visual')).toHaveCount(3);
+  expect(await page.locator('.dice-offer').first().evaluate(element => {
+    const header = element.querySelector('.dice-offer-header')!.getBoundingClientRect();
+    const die = element.querySelector('.dice-offer-die-stage')!.getBoundingClientRect();
+    const buy = element.querySelector('.dice-offer-buy')!.getBoundingClientRect();
+    return header.bottom <= die.top + 1 && die.bottom <= buy.top + 1;
+  })).toBe(true);
   await expect(page.locator('.dice-offer').first()).not.toContainText('D6');
   await page.locator('.dice-offer .dice-offer-info').first().click();
   const offerDetails = page.getByRole('dialog', { name: 'DIE DETAILS' });
@@ -1045,6 +1051,13 @@ test('full seeded run: select/play, clear, buy a collectible die, next round, lo
 
 test('native drag-and-drop moves collection dice and Dice-offer rerolls stay authoritative', async ({ page }) => {
   let game = await reachShop(page, findShopSeed('bonus'));
+  expect(await page.locator('.dice-offer').first().evaluate(element => {
+    const centers = ['.dice-offer-name', '.rarity-badge', '.dice-offer-info'].map(selector => {
+      const rect = element.querySelector(selector)!.getBoundingClientRect();
+      return rect.top + rect.height / 2;
+    });
+    return Math.max(...centers) - Math.min(...centers) <= 2;
+  })).toBe(true);
   const source = page.getByTestId('collection-slot-roster-0');
   const target = page.getByTestId('collection-slot-storage-0');
   await source.scrollIntoViewIfNeeded();

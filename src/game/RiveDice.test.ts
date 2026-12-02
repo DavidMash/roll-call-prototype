@@ -25,6 +25,7 @@ const presentation = {
 describe('Rive die bindings', () => {
   it('requires the authored opening-roll toggle', () => {
     expect(RIVE_DIE_EXPECTED_CONTRACT.initialRoll).toBe('boolean');
+    expect(RIVE_DIE_EXPECTED_CONTRACT.previewMode).toBe('boolean');
     expect(RIVE_DIE_EXPECTED_CONTRACT.showNumbers).toBe('boolean');
     expect(RIVE_DIE_EXPECTED_CONTRACT.attachmentPresenceMask).toBe('number');
     expect(RIVE_DIE_EXPECTED_CONTRACT.tankDeployed).toBe('boolean');
@@ -133,11 +134,15 @@ describe('Rive die bindings', () => {
   it('keeps collectible dice on the normal finish/effect path', () => {
     const bindings = riveDieBindings({ die: createCollectibleDie(1), ...presentation });
     expect(bindings).toMatchObject({
-      initialFace: 1, targetFace: 1, initialRoll: true, showNumbers: false,
+      initialFace: 1, targetFace: 1, previewMode: false, initialRoll: true, showNumbers: false,
       gradientColorCount: 1, gradientMode: 0, foilStrength: 0,
     });
     expect(Object.keys(bindings).indexOf('targetFace'))
       .toBeLessThan(Object.keys(bindings).indexOf('initialRoll'));
+    expect(Object.keys(bindings).indexOf('previewMode'))
+      .toBeLessThan(Object.keys(bindings).indexOf('initialRoll'));
+    expect(riveDieBindings({ die: createCollectibleDie(2), ...presentation, preview: true }).previewMode).toBe(true);
+    expect(riveDieBindings({ die: createCollectibleDie(3), ...presentation, previewMode: true }).previewMode).toBe(true);
   });
 
   it('writes and fires the shipped Pandora aliases through the singular app contract', () => {

@@ -29,6 +29,9 @@ import { CursedEffectsSummary, CursedRosterLock, DieRankPool, DieValuationBreakd
 const hearts = (lives: number, maximum: number) => Array.from({ length: maximum }, (_, index) => index < lives ? '♥' : '♡').join(' ');
 const slotKey = (slot: DiceSlotRef) => `${slot.area}:${slot.index}`;
 const slotName = (slot: DiceSlotRef) => `${slot.area === 'roster' ? 'Roster' : 'Storage'} ${slot.index + 1}`;
+// At larger authored sizes, long attachments can leave the 200px Rive artboard.
+// CSS expands the transparent drawing surface so this safe size keeps the same apparent face scale.
+const ATTACHMENT_SAFE_PREVIEW_RIVE_SIZE = 100;
 
 function CollectionDieCard({ die, slot, selected, dragging, dropTarget, invalidDropTarget, dropAllowed, staged, arriving, rolling, busy,
   allowDispose, spendableGold, finalRosterDie, animatedDice, onSelect, onDetails, onDispose,
@@ -55,7 +58,7 @@ function CollectionDieCard({ die, slot, selected, dragging, dropTarget, invalidD
     onDragOver={event => { if (!busy && dropAllowed) { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; } }} onDrop={onDrop}>
     <button type="button" className="collection-slot-main" disabled={busy || (staged && !placementActive)} onClick={onSelect}
       aria-label={die ? `${slotName(slot)}, ${identity}` : `${slotName(slot)}, empty`}>
-      {die ? <><CollectibleDieVisual die={die} slotLabel={slotCode} variant={slot.area === 'storage' ? 'compact' : 'card'}
+      {die ? <><CollectibleDieVisual die={die} slotLabel={slot.area === 'storage' ? slotCode : undefined} variant={slot.area === 'storage' ? 'compact' : 'card'}
         rolling={rolling} animated={animatedDice} selected={selected} preview
         presentationId={`collection-${slot.area}-${slot.index}-${die.id}`} />
         <CursedRosterLock die={die} compact />
@@ -63,7 +66,8 @@ function CollectionDieCard({ die, slot, selected, dragging, dropTarget, invalidD
         <Text size="xs" className="collection-die-meta">{disposal!.actionLabel === 'SELL' ? 'Sell' : 'Remove'}{' '}
           {disposal!.kind === 'remove-free' ? 'free' : <CurrencyAmount currency="gold" value={Math.abs(sale!.total)} />}</Text>
         {disposal!.shortage > 0 && <Text size="xs" className="collection-disposal-shortage" role="status">Need <CurrencyAmount currency="gold" value={disposal!.shortage} /> more</Text>}</>
-        : <><span className="empty-collection-die" aria-hidden="true">+</span><Text size="xs" c="dimmed" fw={700}>{slotCode}</Text></>}
+        : <><span className="empty-collection-die" aria-hidden="true">+</span>
+          {slot.area === 'storage' && <Text size="xs" c="dimmed" fw={700}>{slotCode}</Text>}</>}
     </button>
     {staged && <Text className="forge-staged-label" size="xs" fw={900}>STAGED</Text>}
     {die && <Group gap={2} justify="center" className="collection-slot-actions"><Button size="compact-xs" variant="subtle" onClick={onDetails} disabled={busy}>INFO</Button>
@@ -306,11 +310,14 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
         const effects = offerDie.effects; const free = dicePurchaseIsFree(shop);
         const affordable = free || board.gold >= offer.price; const available = !offer.purchased;
         return <Card key={offer.id} withBorder p="xs" className={`dice-offer ${offer.purchased ? 'purchased' : ''}`} style={diePresentationStyle({ effects })}
-          data-die-type={offer.dieType} data-testid={`dice-offer-${offer.id}`}><ActionIcon className="dice-offer-info" variant="subtle" color="gray" size="sm"
-            aria-label={`View ${SPECIAL_DICE[offer.dieType].name} details`} onClick={() => setDetailDie(offerDie)}>ⓘ</ActionIcon>
-          <CollectibleDieVisual die={offerDie} animated={animatedDice} preview variant="card"
-            presentationId={`shop-offer-${offer.id}`} riveSize={150} />
-          <Text className="dice-offer-name" fw={850}><DieTypeLabel type={offer.dieType} /></Text><RarityBadge rarity={offer.rarity} compact />
+          data-die-type={offer.dieType} data-testid={`dice-offer-${offer.id}`}>
+          <div className="dice-offer-header"><div className="dice-offer-identity">
+            <Text className="dice-offer-name" fw={850}><DieTypeLabel type={offer.dieType} /></Text>
+            <RarityBadge rarity={offer.rarity} compact />
+          </div><ActionIcon className="dice-offer-info" variant="subtle" color="gray" size="sm"
+            aria-label={`View ${SPECIAL_DICE[offer.dieType].name} details`} onClick={() => setDetailDie(offerDie)}>ⓘ</ActionIcon></div>
+          <div className="dice-offer-die-stage"><CollectibleDieVisual die={offerDie} animated={animatedDice} preview variant="card"
+            presentationId={`shop-offer-${offer.id}`} riveSize={ATTACHMENT_SAFE_PREVIEW_RIVE_SIZE} /></div>
           <CurrencySpendButton targetId={currencySpendTarget.buyDie(offer.id)} data-testid={`buy-die-${offer.id}`}
             className="dice-offer-buy" size="compact-xs" fullWidth disabled={actionBusy || !available || !affordable || collectionFull}
             aria-label={offer.purchased ? 'Purchased' : collectionFull ? 'Collection full' : free ? 'Buy die for free'
@@ -333,7 +340,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
         onClick={() => stageSelected('A')} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') stageSelected('A'); }}
         onDragOver={event => event.preventDefault()} onDrop={event => dropOnForge(event, 'A')}>
         {dieA ? <><CollectibleDieVisual die={dieA} animated={animatedDice} preview variant="forge"
-          presentationId={`forge-socket-a-${dieA.id}`} riveSize={150} />
+          presentationId={`forge-socket-a-${dieA.id}`} riveSize={ATTACHMENT_SAFE_PREVIEW_RIVE_SIZE} />
           <CursedRosterLock die={dieA} compact />
           <Text size="xs" fw={850}>{dieA.effects.length ? <DieEffectsLabel effects={dieA.effects} compact /> : 'Normal'}</Text>
           <Button size="compact-xs" variant="subtle" disabled={actionBusy} onClick={event => { event.stopPropagation(); submit({ type: 'SET_FORGE_INGREDIENT', socket: 'A', dieId: null }); }}>REMOVE</Button></>
@@ -343,7 +350,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
           onClick={() => stageSelected('B')} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') stageSelected('B'); }}
           onDragOver={event => event.preventDefault()} onDrop={event => dropOnForge(event, 'B')}>
         {dieB ? <><CollectibleDieVisual die={dieB} animated={animatedDice} preview variant="forge"
-          presentationId={`forge-socket-b-${dieB.id}`} riveSize={150} />
+          presentationId={`forge-socket-b-${dieB.id}`} riveSize={ATTACHMENT_SAFE_PREVIEW_RIVE_SIZE} />
           <CursedRosterLock die={dieB} compact />
           <Text size="xs" fw={850}>{dieB.effects.length ? <DieEffectsLabel effects={dieB.effects} compact /> : 'Normal'}</Text>
           <Button size="compact-xs" variant="subtle" disabled={actionBusy} onClick={event => { event.stopPropagation(); submit({ type: 'SET_FORGE_INGREDIENT', socket: 'B', dieId: null }); }}>REMOVE</Button></>
@@ -388,7 +395,8 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
           }}
           onPointerCancel={() => { forgePointerDrag.current = null; }}>
           <CollectibleDieVisual die={forgeResult} animated={animatedDice} preview variant="forge"
-            selected={resultPlacementArmed} presentationId={`forge-result-${forgeResult.id}`} riveSize={150} />
+            selected={resultPlacementArmed} presentationId={`forge-result-${forgeResult.id}`}
+            riveSize={ATTACHMENT_SAFE_PREVIEW_RIVE_SIZE} />
           <CursedRosterLock die={forgeResult} compact />
           {isCollectibleCursed(forgeResult) && <Text size="xs" fw={850} c="violet">Remains in Roster</Text>}
           <Text size="xs" fw={850}><DieEffectsLabel effects={forgeResult.effects} compact /></Text>

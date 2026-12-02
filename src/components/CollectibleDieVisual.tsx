@@ -47,7 +47,7 @@ export function CollectibleDieVisual({ die, slotLabel, variant = 'card', rolling
     data-foil-strength={finish.foilStrength} data-presentation-signature={signature} aria-hidden="true">
     {slotLabel && <span className="collectible-die-slot-label">{slotLabel}</span>}
     <PipFace value={face} label={`${names} die showing ${face}`} />
-    {animatedReady && <RiveDieVisual key={signature} die={die} runtime={runtime} selected={selected} preview={preview}
+    {animatedReady && <RiveDieVisual key={signature} die={die} runtime={runtime} selected={selected} preview={preview} previewMode
       poses={preview ? [] : shared.activePoses[die.id] ?? []} surface="contained" presentationId={presentationId}
       riveSize={riveSize} label={`${names} die showing ${face}`} />}
   </div>;

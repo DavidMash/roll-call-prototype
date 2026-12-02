@@ -1,0 +1,204 @@
+<div id="shop-offer-options" class="viz-carousel viz-dotted-background" aria-label="Shop offer card layout options">
+  <style>
+    #shop-offer-options {
+      --rc-bg: light-dark(#eef1f3, #0b1013);
+      --rc-card: light-dark(#ffffff, #202020);
+      --rc-card-text: light-dark(#1b2024, #f6f7f8);
+      --rc-muted: light-dark(#5e6870, #92999e);
+      --rc-border: light-dark(#bd943a, #7e6832);
+      --rc-accent: light-dark(#9a6400, #f8c44d);
+      --rc-button: light-dark(#e3e6e8, #313131);
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+      color: var(--rc-card-text);
+    }
+    #shop-offer-options > section {
+      min-height: 340px;
+      display: grid;
+      place-items: center;
+      padding: 18px 12px 56px;
+      box-sizing: border-box;
+    }
+    #shop-offer-options .rc-preview {
+      width: min(100%, 430px);
+      padding: 12px;
+      box-sizing: border-box;
+      background: var(--rc-bg);
+    }
+    #shop-offer-options .rc-card {
+      min-height: var(--rc-card-height, 238px);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px;
+      box-sizing: border-box;
+      border: 1px solid var(--rc-border);
+      border-radius: 8px;
+      background: var(--rc-card);
+      color: var(--rc-card-text);
+    }
+    #shop-offer-options .rc-header,
+    #shop-offer-options .rc-details,
+    #shop-offer-options .rc-name-group {
+      min-width: 0;
+      display: flex;
+      align-items: center;
+    }
+    #shop-offer-options .rc-header,
+    #shop-offer-options .rc-details { gap: 8px; }
+    #shop-offer-options .rc-name-group { flex: 1 1 auto; gap: 6px; }
+    #shop-offer-options .rc-name {
+      min-width: 0;
+      overflow: hidden;
+      color: var(--rc-accent);
+      font-size: 14px;
+      font-weight: 800;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #shop-offer-options .rc-rarity {
+      flex: none;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: light-dark(#eceff1, #15191c);
+      color: var(--rc-muted);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .05em;
+    }
+    #shop-offer-options .rc-info {
+      width: 30px;
+      height: 30px;
+      flex: none;
+      display: grid;
+      place-items: center;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--rc-muted);
+    }
+    #shop-offer-options .rc-die-stage {
+      position: relative;
+      min-height: 148px;
+      flex: 1 1 auto;
+      display: grid;
+      place-items: center;
+      overflow: visible;
+    }
+    #shop-offer-options .rc-die {
+      position: relative;
+      width: var(--rc-die-size, 124px);
+      height: var(--rc-die-size, 124px);
+      border-radius: 10px;
+      background: linear-gradient(135deg, #f5bd45 0 48%, #ffd66a 49% 58%, #f1b83e 59%);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, .28);
+    }
+    #shop-offer-options .rc-pip {
+      position: absolute;
+      width: 13%;
+      aspect-ratio: 1;
+      left: 50%;
+      top: 50%;
+      border-radius: 50%;
+      background: #050505;
+      transform: translate(-50%, -50%);
+    }
+    #shop-offer-options .rc-buy {
+      min-height: 32px;
+      width: 100%;
+      padding: 5px 12px;
+      border: 0;
+      border-radius: 7px;
+      background: var(--rc-button);
+      color: var(--rc-muted);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .04em;
+    }
+    #shop-offer-options .rc-price { color: var(--rc-accent); }
+    #shop-offer-options .rc-overlay-card { position: relative; padding-top: 12px; }
+    #shop-offer-options .rc-overlay-card .rc-info {
+      position: absolute;
+      z-index: 2;
+      top: 6px;
+      right: 6px;
+    }
+    #shop-offer-options .rc-overlay-card .rc-rarity {
+      position: absolute;
+      z-index: 2;
+      left: 8px;
+      top: 8px;
+    }
+    #shop-offer-options .rc-overlay-card .rc-die-stage { min-height: 166px; }
+    #shop-offer-options .rc-overlay-card .rc-details { justify-content: center; }
+    #shop-offer-options .rc-footer-card .rc-die-stage { min-height: 178px; }
+    #shop-offer-options .rc-footer-card .rc-details { min-height: 30px; }
+    #shop-offer-options .rc-footer-card .rc-info { margin-left: auto; }
+    @media (max-width: 430px) {
+      #shop-offer-options > section { min-height: 330px; padding-inline: 4px; }
+      #shop-offer-options .rc-preview { padding: 7px; }
+      #shop-offer-options .rc-card { padding: 8px; }
+      #shop-offer-options .rc-name { font-size: 13px; }
+      #shop-offer-options .rc-rarity { padding-inline: 5px; font-size: 9px; }
+    }
+  </style>
+
+  <section data-variant="Compact header" aria-label="Compact header offer card">
+    <div class="rc-preview">
+      <article class="rc-card" aria-label="Golden die offer">
+        <div class="rc-header">
+          <div class="rc-name-group">
+            <span class="rc-name">Golden</span>
+            <span class="rc-rarity">COMMON</span>
+          </div>
+          <button class="rc-info cursor-interaction" type="button" aria-label="View Golden details"><i data-lucide="info" aria-hidden="true"></i></button>
+        </div>
+        <div class="rc-die-stage" aria-hidden="true"><div class="rc-die"><span class="rc-pip"></span></div></div>
+        <button class="rc-buy cursor-interaction" type="button">BUY <span class="rc-price">15 G</span></button>
+      </article>
+    </div>
+  </section>
+
+  <section data-variant="Floating metadata" aria-label="Floating metadata offer card" hidden>
+    <div class="rc-preview">
+      <article class="rc-card rc-overlay-card" aria-label="Golden die offer">
+        <span class="rc-rarity">COMMON</span>
+        <button class="rc-info cursor-interaction" type="button" aria-label="View Golden details"><i data-lucide="info" aria-hidden="true"></i></button>
+        <div class="rc-die-stage" aria-hidden="true"><div class="rc-die"><span class="rc-pip"></span></div></div>
+        <div class="rc-details"><span class="rc-name">Golden</span></div>
+        <button class="rc-buy cursor-interaction" type="button">BUY <span class="rc-price">15 G</span></button>
+      </article>
+    </div>
+  </section>
+
+  <section data-variant="Details footer" aria-label="Details footer offer card" hidden>
+    <div class="rc-preview">
+      <article class="rc-card rc-footer-card" aria-label="Golden die offer">
+        <div class="rc-die-stage" aria-hidden="true"><div class="rc-die"><span class="rc-pip"></span></div></div>
+        <div class="rc-details">
+          <span class="rc-name">Golden</span>
+          <span class="rc-rarity">COMMON</span>
+          <button class="rc-info cursor-interaction" type="button" aria-label="View Golden details"><i data-lucide="info" aria-hidden="true"></i></button>
+        </div>
+        <button class="rc-buy cursor-interaction" type="button">BUY <span class="rc-price">15 G</span></button>
+      </article>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      const root = document.getElementById('shop-offer-options');
+      const state = { dieSize: 124, cardHeight: 238 };
+      const render = () => {
+        root.style.setProperty('--rc-die-size', `${state.dieSize}px`);
+        root.style.setProperty('--rc-card-height', `${state.cardHeight}px`);
+      };
+      render();
+      if (globalThis.Tweak) {
+        const tweak = new Tweak({ container: root, onChange: render });
+        tweak.addSlider(state, 'dieSize', { label: 'Die size', min: 88, max: 150, unit: 'px', reference: '--rc-die-size' });
+        tweak.addSlider(state, 'cardHeight', { label: 'Card height', min: 200, max: 280, unit: 'px', reference: '--rc-card-height' });
+      }
+    })();
+  </script>
+</div>

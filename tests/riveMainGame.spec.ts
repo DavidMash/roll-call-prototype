@@ -128,13 +128,16 @@ test('main round defaults to direct animated dice and preserves the Classic fall
   const forged = page.getByTestId('rive-die-2');
   await expect(forged).toHaveAttribute('data-rive-initialized', 'true');
   const propertyTypes = JSON.parse(await forged.getAttribute('data-rive-property-types') ?? '{}');
+  expect(propertyTypes.previewMode).toBe('boolean');
   expect(propertyTypes.showNumbers).toBe('boolean');
   expect(propertyTypes.attachmentPresenceMask).toBe('number');
   expect(propertyTypes.tankDeployed).toBe('boolean');
   // The deployed export currently carries this exact authoring typo; the app
   // aliases its semantic triggerTankBudge cue to it.
   expect(propertyTypes.triggerTankBudget).toBe('trigger');
-  expect(JSON.parse(await forged.getAttribute('data-rive-applied-values') ?? '{}').showNumbers).toBe(false);
+  expect(JSON.parse(await forged.getAttribute('data-rive-applied-values') ?? '{}')).toMatchObject({
+    previewMode: false, showNumbers: false,
+  });
   expect(JSON.parse(await forged.getAttribute('data-rive-applied-values') ?? '{}').attachmentPresenceMask).toBe(1);
   const pipsFrame = await forged.locator('canvas').evaluate(canvas => (canvas as HTMLCanvasElement).toDataURL());
   let menu = await openGameMenu(page);
@@ -172,7 +175,9 @@ test('main round defaults to direct animated dice and preserves the Classic fall
   const animatedDetails = page.getByTestId('die-details-modal');
   const detailRive = animatedDetails.getByTestId('rive-die-face-detail-2');
   await expect(detailRive).toHaveAttribute('data-rive-initialized', 'true');
-  expect(JSON.parse(await detailRive.getAttribute('data-rive-applied-values') ?? '{}').showNumbers).toBe(false);
+  expect(JSON.parse(await detailRive.getAttribute('data-rive-applied-values') ?? '{}')).toMatchObject({
+    previewMode: true, showNumbers: false,
+  });
   await animatedDetails.getByRole('button', { name: 'Close', exact: true }).click();
 
   const beforeToggle = await readRunState(page);

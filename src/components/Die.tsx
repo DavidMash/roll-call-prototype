@@ -115,6 +115,7 @@ export function Die({ die, animated = false, rosterSlot, display, selected, high
         ? <RiveDieVisual die={die} runtime={roundRuntime} event={event} selected={selected}
           locked={wardenLocked || !!lockedReason} fetchActive={isFetchTarget} hotPotatoActive={hotPotato}
           poses={riveDice!.activePoses[die.id] ?? []} surface={riveSurface} presentationId={presentationId}
+          previewMode={riveSurface === 'contained'}
           openingThrow={openingThrow}
           initialRoll={!hiddenUntilOpening && openingThrow?.phase !== 'queued'}
           showNumbers={display === 'numerals'}

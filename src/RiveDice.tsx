@@ -36,7 +36,7 @@ const RIVE_COLOR_PROPERTIES = [
 ] as const;
 
 const RIVE_BOOLEAN_PROPERTIES = [
-  'initialRoll', 'showNumbers', 'selected', 'infectedActive', 'snakeEyesActive', 'lockedActive', 'fetchActive',
+  'initialRoll', 'previewMode', 'showNumbers', 'selected', 'infectedActive', 'snakeEyesActive', 'lockedActive', 'fetchActive',
   'hotPotatoActive', 'mirrorActive', 'missingLinkActive', 'conjoinedActive', 'magneticActive',
   'tankDeployed', 'brittleBroken',
 ] as const;
@@ -218,7 +218,7 @@ export function riveAttachmentPresenceMask(die: Die): number {
 }
 
 export function riveDieBindings({ die, runtime, selected, locked, fetchActive, hotPotatoActive, poses, preview,
-  showNumbers = false, riveSize = 100 }: {
+  previewMode = preview, showNumbers = false, riveSize = 100 }: {
   die: Die;
   runtime?: DieRoundRuntime;
   selected: boolean;
@@ -227,6 +227,7 @@ export function riveDieBindings({ die, runtime, selected, locked, fetchActive, h
   hotPotatoActive: boolean;
   poses: readonly RiveActivePose[];
   preview: boolean;
+  previewMode?: boolean;
   showNumbers?: boolean;
   riveSize?: number;
 }): Record<string, RiveBindingValue> {
@@ -242,6 +243,7 @@ export function riveDieBindings({ die, runtime, selected, locked, fetchActive, h
   return {
     initialFace: activeFace(die).rank,
     targetFace: activeFace(die).rank,
+    previewMode,
     initialRoll: true,
     showNumbers,
     size: riveSize,
@@ -415,6 +417,7 @@ interface RiveDieVisualProps {
   hotPotatoActive?: boolean;
   poses?: readonly RiveActivePose[];
   preview?: boolean;
+  previewMode?: boolean;
   surface?: RiveDieSurface;
   presentationId?: string;
   openingThrow?: DieOpeningThrowPresentation;
@@ -437,7 +440,7 @@ export function RiveDieVisual(props: RiveDieVisualProps) {
 }
 
 function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, locked = false, fetchActive = false,
-  hotPotatoActive = false, poses = [], preview = false, surface, presentationId, openingThrow, initialRoll = true,
+  hotPotatoActive = false, poses = [], preview = false, previewMode, surface, presentationId, openingThrow, initialRoll = true,
   showNumbers = false, riveSize = 100, onOpeningThrowReady, label, riveFile, status, expandedTray }: RiveDieVisualProps & {
   riveFile: RiveFile;
   status: RiveDiceContextValue['status'];
@@ -471,8 +474,14 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
   // detached instance below, then attach and bind it explicitly.
   const instance = useViewModelInstance(viewModel, { useNew: true });
   const bindings = useMemo(() => {
+    // A contained die is a settled presentation rather than a gameplay
+    // playback surface. Tell the authored state machine to seed its current
+    // face/event baselines instead of interpreting the freshly bound values as
+    // an opening or ordinary Roll. Callers can override this explicitly for a
+    // future contained surface that needs live playback.
+    const settledPreview = previewMode ?? (preview || surface === 'contained');
     const values = riveDieBindings({ die, runtime, selected, locked, fetchActive, hotPotatoActive, poses, preview,
-      showNumbers, riveSize });
+      previewMode: settledPreview, showNumbers, riveSize });
     values.initialRoll = initialRoll;
     const rollResult = event?.type === 'DICE_REROLL_STARTED'
       ? event.rollResults?.find(result => result.dieId === die.id) : undefined;
@@ -487,8 +496,8 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
     if (event?.type === 'SPECIAL_DIE_EFFECT' && event.dieType === 'brittle'
       && event.effectCause === 'break' && event.dieIds?.includes(die.id)) values.brittleBroken = false;
     return values;
-  }, [die, runtime, event, selected, locked, fetchActive, hotPotatoActive, poses, preview, openingThrow, initialRoll,
-    showNumbers, riveSize]);
+  }, [die, runtime, event, selected, locked, fetchActive, hotPotatoActive, poses, preview, previewMode, surface,
+    openingThrow, initialRoll, showNumbers, riveSize]);
   const bindingSignature = JSON.stringify(bindings);
   const cues = riveCuesForEvent(die.id, event, openingThrow);
   const beatKey = event ? `${event.id}:${event.type}${isRoundOpeningRoll(event)
