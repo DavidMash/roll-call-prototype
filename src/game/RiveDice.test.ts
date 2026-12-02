@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { ViewModelInstance } from '@rive-app/react-canvas';
 import {
   initializeAndBindRiveDieInstance, RIVE_DIE_EXPECTED_CONTRACT, riveAttachmentPresenceMask,
-  riveCuesForEvent, riveDieBindings,
+  RIVE_PROPERTY_ALIASES, riveCuesForEvent, riveDieBindings,
+  triggerRiveCue,
 } from '../RiveDice';
 import { createCollectibleDie } from './dice';
 import { createDieEffect, effectOf, effectRuntime, initialDieRoundRuntime } from './specialDice';
@@ -28,7 +29,49 @@ describe('Rive die bindings', () => {
     expect(RIVE_DIE_EXPECTED_CONTRACT.attachmentPresenceMask).toBe('number');
     expect(RIVE_DIE_EXPECTED_CONTRACT.tankDeployed).toBe('boolean');
     expect(RIVE_DIE_EXPECTED_CONTRACT.triggerTankBudge).toBe('trigger');
+    expect(RIVE_DIE_EXPECTED_CONTRACT.jealousLevel).toBe('number');
+    expect(RIVE_DIE_EXPECTED_CONTRACT.brittleBroken).toBe('boolean');
+    expect(RIVE_DIE_EXPECTED_CONTRACT.triggerPandora).toBe('trigger');
+    expect(RIVE_PROPERTY_ALIASES).toMatchObject({
+      pandoraLevel: 'pandorasLevel', triggerPandora: 'triggerPandoras',
+    });
     expect(RIVE_DIE_EXPECTED_CONTRACT.triggerInitialRoll).toBeUndefined();
+  });
+
+  it('binds every Cursed level without clamping and clears absent values', () => {
+    const die = createCollectibleDie(41);
+    die.effects = [
+      createDieEffect(die.id, 'jealous', 12), createDieEffect(die.id, 'brittle', 9),
+      createDieEffect(die.id, 'greedy', 15), createDieEffect(die.id, 'hollow', 11),
+      createDieEffect(die.id, 'pandora', 3), createDieEffect(die.id, 'diminished', 5),
+    ];
+    const runtime = initialDieRoundRuntime(die);
+    effectRuntime(runtime, effectOf(die, 'brittle'))!.brittleBroken = true;
+    expect(riveDieBindings({ die, ...presentation, runtime })).toMatchObject({
+      jealousLevel: 12, brittleLevel: 9, brittleBroken: true,
+      greedyLevel: 15, hollowLevel: 11, pandoraLevel: 3, diminishedLevel: 5,
+      cursedActive: false,
+    });
+    expect(riveDieBindings({ die: createCollectibleDie(42), ...presentation })).toMatchObject({
+      jealousLevel: 0, brittleLevel: 0, brittleBroken: false,
+      greedyLevel: 0, hollowLevel: 0, pandoraLevel: 0, diminishedLevel: 0,
+      cursedActive: false,
+    });
+  });
+
+  it('uses only authoritative Cursed activation provenance for transient cues', () => {
+    const special = (dieType: 'jealous' | 'greedy' | 'hollow' | 'pandora' | 'diminished', effectCause: string) => ({
+      type: 'SPECIAL_DIE_EFFECT', dieIds: [7], dieType, effectCause,
+    }) as never;
+    expect(riveCuesForEvent(7, special('jealous', 'score_retrigger'))).toEqual(['triggerJealous']);
+    expect(riveCuesForEvent(7, special('greedy', 'play'))).toEqual(['triggerGreedy']);
+    expect(riveCuesForEvent(7, special('hollow', 'score'))).toEqual(['triggerHollow']);
+    expect(riveCuesForEvent(7, special('pandora', 'post_roll'))).toEqual(['triggerPandora']);
+    expect(riveCuesForEvent(7, special('diminished', 'post_roll'))).toEqual(['triggerDiminished']);
+    expect(riveCuesForEvent(7, special('pandora', 'score'))).toEqual([]);
+    expect(riveCuesForEvent(7, special('greedy', 'score_retrigger'))).toEqual([]);
+    expect(riveCuesForEvent(8, special('jealous', 'score_retrigger'))).toEqual([]);
+    expect(riveCuesForEvent(7, null)).toEqual([]);
   });
 
   it('binds authoritative Tank deployment and cues only a blocked ordinary Roll', () => {
@@ -99,6 +142,25 @@ describe('Rive die bindings', () => {
       .toBeLessThan(Object.keys(bindings).indexOf('initialRoll'));
   });
 
+  it('writes and fires the shipped Pandora aliases through the singular app contract', () => {
+    const values = new Map<string, number>();
+    const fired: string[] = [];
+    const instance = {
+      number: (name: string) => name === 'pandoraLevel' ? null : ({
+        get value() { return values.get(name) ?? 0; },
+        set value(value: number) { values.set(name, value); },
+      }),
+      boolean: () => null,
+      color: () => null,
+      trigger: (name: string) => name === 'triggerPandoras' ? { trigger: () => fired.push(name) } : null,
+    } as unknown as ViewModelInstance;
+    initializeAndBindRiveDieInstance({ setViewModelInstance: () => undefined, bind: () => undefined },
+      instance, { pandoraLevel: 3 }, 0);
+    expect(values.get('pandorasLevel')).toBe(3);
+    expect(triggerRiveCue(instance, 'triggerPandora')).toBe(true);
+    expect(fired).toEqual(['triggerPandoras']);
+  });
+
   it('allows presentation surfaces to enlarge only the authored Rive die', () => {
     const die = createCollectibleDie(1);
     expect(riveDieBindings({ die, ...presentation }).size).toBe(100);
@@ -139,8 +201,9 @@ describe('Rive die bindings', () => {
     const die = encounterDie();
     die.value = 7;
     expect(riveDieBindings({ die, ...presentation })).toMatchObject({
-      initialFace: 7, targetFace: 7, cursedActive: true,
+      initialFace: 7, targetFace: 7, cursedActive: false,
       attachmentPresenceMask: 0, basicLevel: 0, chameleonUsesRemaining: 0, magneticUsesRemaining: 0,
+      jealousLevel: 0, brittleLevel: 0, brittleBroken: false,
     });
   });
 });

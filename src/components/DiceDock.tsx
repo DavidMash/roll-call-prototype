@@ -3,6 +3,7 @@ import { validateAction } from '../game/engine';
 import { flameByType, greaseTheEngineCost, hasOwnedChargeFlame } from '../game/flames';
 import { activeEncounterDice } from '../game/bosses';
 import { normalizeBoardSelection, toggleBoardDie } from '../game/selection';
+import { isBrittleBroken } from '../game/specialDice';
 import type { Selection } from '../game/selection';
 import type { Action, Board, GameEvent } from '../game/types';
 import type { DiceDisplay } from '../uiSettings';
@@ -42,8 +43,19 @@ export function DiceDock({ board, event, busy, actionsEnabled, cinematic, displa
   const rosterProjection = board.dice.filter(die => die.owner === 'player');
   const rosterSlotById = Object.fromEntries(rosterProjection.map((die, slot) => [die.id, slot]));
   const wardenDice = wardenBoss ? rosterProjection : null;
+  const activeDice = board.phase === 'round' ? activeEncounterDice(board) : [];
+  const activeDieIds = new Set(activeDice.map(die => die.id));
+  const brokenDieIds = new Set(rosterProjection.filter(die => isBrittleBroken(die, board.dieRoundState[die.id]))
+    .map(die => die.id));
+  // Keep broken Brittle dice in their physical slots so Rive can present the
+  // authored broken pose, while retaining Boss-specific omissions such as the
+  // Magician's missing die. Resolver availability remains authoritative below.
   const dice = board.bustPresentationDice ? board.dice
-    : board.phase === 'round' ? wardenDice ?? activeEncounterDice(board) : board.dice.filter(die => die.owner === 'player');
+    : board.phase === 'round' ? wardenDice ?? board.dice.filter(die => activeDieIds.has(die.id) || brokenDieIds.has(die.id))
+      : board.dice.filter(die => die.owner === 'player');
+  const unavailableReasons = Object.fromEntries(dice.flatMap(die => die.owner === 'player'
+    && isBrittleBroken(die, board.dieRoundState[die.id])
+    ? [[die.id, 'Brittle is broken until the Round ends.'] as const] : []));
   const wardenLockedIds = wardenBoss && wardenDice ? wardenDice.filter(die => !wardenBoss.activeDieIds.includes(die.id)).map(die => die.id) : [];
   const awaitingWardenChoice = !!wardenBoss && wardenBoss.startingDieId === null;
   const selectedWardenDieId = awaitingWardenChoice && selection.dieIds.length === 1 && wardenLockedIds.includes(selection.dieIds[0])
@@ -117,6 +129,7 @@ export function DiceDock({ board, event, busy, actionsEnabled, cinematic, displa
         completeOpeningThrow={completeOpeningThrow} cancelOpeningThrow={cancelOpeningThrow}
         roundState={board.dieRoundState}
         rosterSlotById={rosterSlotById}
+        unavailableReasons={unavailableReasons}
         fetchTarget={board.fetchTarget}
         hotPotatoDieId={board.interactiveFlames.hotPotatoDieId}
         detailsDisabled={cinematic} selected={selectedWardenDieId === null ? effectiveSelection.dieIds : [selectedWardenDieId]}

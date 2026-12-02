@@ -58,7 +58,9 @@ for (const speed of ['normal', 'fast', 'instant'] as const) {
     await page.getByTestId('scorecard-row-twos').click();
     await page.getByTestId('play-action').click();
     await expect(page.getByTestId('accept-double-or-nothing-ones')).toHaveCount(0);
-    await expect(page.getByTestId('accept-double-or-nothing-twos')).toBeVisible();
+    // Animated Normal playback intentionally doubles beat spacing; leave room
+    // for the complete eight-event sequence under the full two-worker suite.
+    await expect(page.getByTestId('accept-double-or-nothing-twos')).toBeVisible({ timeout: 15_000 });
   });
 }
 

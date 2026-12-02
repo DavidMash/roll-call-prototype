@@ -28,6 +28,7 @@ const RIVE_NUMBER_PROPERTIES = [
   'mirrorUsesRemaining', 'missingLinkUsesRemaining', 'jumpingBeanUsesRemaining', 'furnaceLevel',
   'furnaceFuel', 'sustainableUsesRemaining', 'doubleTimeUsesRemaining', 'magicUsesRemaining',
   'conjoinedUsesRemaining',
+  'jealousLevel', 'brittleLevel', 'greedyLevel', 'hollowLevel', 'pandoraLevel', 'diminishedLevel',
 ] as const;
 
 const RIVE_COLOR_PROPERTIES = [
@@ -37,7 +38,7 @@ const RIVE_COLOR_PROPERTIES = [
 const RIVE_BOOLEAN_PROPERTIES = [
   'initialRoll', 'showNumbers', 'selected', 'cursedActive', 'infectedActive', 'snakeEyesActive', 'lockedActive', 'fetchActive',
   'hotPotatoActive', 'mirrorActive', 'missingLinkActive', 'conjoinedActive', 'magneticActive',
-  'tankDeployed',
+  'tankDeployed', 'brittleBroken',
 ] as const;
 
 const RIVE_TRIGGER_PROPERTIES = [
@@ -49,6 +50,7 @@ const RIVE_TRIGGER_PROPERTIES = [
   'triggerMissingLink', 'triggerDoubleTime', 'triggerJumpingBean', 'triggerFurnace',
   'triggerSustainable', 'triggerMagic', 'triggerConjoined', 'triggerLightningStrike',
   'triggerThirdRail', 'triggerFetch',
+  'triggerJealous', 'triggerGreedy', 'triggerHollow', 'triggerPandora', 'triggerDiminished',
 ] as const;
 
 type RivePropertyType = 'number' | 'boolean' | 'trigger' | 'color';
@@ -69,8 +71,12 @@ export const RIVE_DIE_EXPECTED_CONTRACT: Readonly<Record<string, RivePropertyTyp
 // The deployed Tank export currently contains this authoring typo. Keep the
 // semantic app contract/cue as `triggerTankBudge`, but accept and invoke the
 // shipped property until the editor binding is renamed and re-exported.
-const RIVE_PROPERTY_ALIASES: Readonly<Record<string, string>> = {
+export const RIVE_PROPERTY_ALIASES: Readonly<Record<string, string>> = {
   triggerTankBudge: 'triggerTankBudget',
+  // The bundled Curses export pluralizes Pandora's two properties. Keep the
+  // gameplay/presentation API on the registered singular `pandora` type key.
+  pandoraLevel: 'pandorasLevel',
+  triggerPandora: 'triggerPandoras',
 };
 
 function contractPropertyType(properties: Readonly<Record<string, string>>, name: string): string | undefined {
@@ -148,6 +154,11 @@ const EFFECT_TRIGGER: Partial<Record<SpecialDieType, string>> = {
   sustainable: 'triggerSustainable',
   magic: 'triggerMagic',
   conjoined: 'triggerConjoined',
+  jealous: 'triggerJealous',
+  greedy: 'triggerGreedy',
+  hollow: 'triggerHollow',
+  pandora: 'triggerPandora',
+  diminished: 'triggerDiminished',
 };
 
 const EFFECT_DELAYED_FIELDS: Partial<Record<SpecialDieType, string[]>> = {
@@ -192,6 +203,14 @@ const RIVE_ATTACHMENT_PRESENCE_FLAGS: Partial<Record<SpecialDieType, number>> = 
   conjoined: 16,
 };
 
+const CURSED_TRIGGER_CAUSE: Partial<Record<SpecialDieType, string>> = {
+  jealous: 'score_retrigger',
+  greedy: 'play',
+  hollow: 'score',
+  pandora: 'post_roll',
+  diminished: 'post_roll',
+};
+
 /** Permanent forged identity; round Uses intentionally do not affect attachment placement. */
 export function riveAttachmentPresenceMask(die: Die): number {
   if (die.owner !== 'player') return 0;
@@ -218,6 +237,7 @@ export function riveDieBindings({ die, runtime, selected, locked, fetchActive, h
   const tank = collectible ? effectRuntime(runtime, effectOf(collectible, 'tank')) : undefined;
   const tankEffect = collectible ? effectOf(collectible, 'tank') : undefined;
   const furnace = collectible ? effectRuntime(runtime, effectOf(collectible, 'furnace')) : undefined;
+  const brittle = collectible ? effectRuntime(runtime, effectOf(collectible, 'brittle')) : undefined;
   const mutation = activeFace(die).bossMutation;
   return {
     initialFace: activeFace(die).rank,
@@ -235,7 +255,10 @@ export function riveDieBindings({ die, runtime, selected, locked, fetchActive, h
     gradientMode: finish.gradientMode,
     foilStrength: finish.foilStrength,
     selected,
-    cursedActive: die.owner === 'boss',
+    // The retired Hexer Boss owned this input. Permanent Cursed visuals now
+    // have independent fields; leaving this false prevents legacy vines from
+    // appearing on encounter dice or unrelated Cursed collectibles.
+    cursedActive: false,
     infectedActive: mutation?.kind === 'infected',
     snakeEyesActive: mutation?.kind === 'snakeEyes',
     lockedActive: locked,
@@ -273,6 +296,13 @@ export function riveDieBindings({ die, runtime, selected, locked, fetchActive, h
     doubleTimeUsesRemaining: collectible ? remainingUses(collectible, runtime, 'doubleTime') : 0,
     magicUsesRemaining: collectible ? remainingUses(collectible, runtime, 'magic') : 0,
     conjoinedUsesRemaining: collectible ? remainingUses(collectible, runtime, 'conjoined') : 0,
+    jealousLevel: collectible ? effectLevel(collectible, 'jealous') : 0,
+    brittleLevel: collectible ? effectLevel(collectible, 'brittle') : 0,
+    brittleBroken: brittle?.brittleBroken === true,
+    greedyLevel: collectible ? effectLevel(collectible, 'greedy') : 0,
+    hollowLevel: collectible ? effectLevel(collectible, 'hollow') : 0,
+    pandoraLevel: collectible ? effectLevel(collectible, 'pandora') : 0,
+    diminishedLevel: collectible ? effectLevel(collectible, 'diminished') : 0,
   };
 }
 
@@ -295,9 +325,12 @@ export function riveCuesForEvent(dieId: number, event: GameEvent | null | undefi
   }
   if (event.type === 'SPECIAL_DIE_EFFECT' && event.dieIds?.includes(dieId) && event.dieType && event.dieType !== 'normal') {
     // These roll controllers cue on the simultaneous roll beat from resolved controller provenance.
-    if (!['magnetic', 'magic', 'clockwork', 'weighted', 'tank', 'chameleon'].includes(event.dieType)) {
-      const trigger = EFFECT_TRIGGER[event.dieType];
-      if (trigger) cues.add(trigger);
+    const dieTypes = event.riveCueTypes?.length ? event.riveCueTypes : [event.dieType];
+    for (const dieType of dieTypes) {
+      if (['magnetic', 'magic', 'clockwork', 'weighted', 'tank', 'chameleon'].includes(dieType)) continue;
+      const trigger = EFFECT_TRIGGER[dieType];
+      const requiredCause = CURSED_TRIGGER_CAUSE[dieType];
+      if (trigger && (requiredCause === undefined || requiredCause === event.effectCause)) cues.add(trigger);
     }
   }
   if (event.type === 'DIE_FLIPPED' && event.dieIds?.includes(dieId)) cues.add('triggerChameleon');
@@ -333,19 +366,20 @@ function delayedFieldsForEvent(dieId: number, event: GameEvent | null | undefine
 }
 
 function setBinding(instance: ViewModelInstance, name: string, value: RiveBindingValue): boolean {
+  const alias = RIVE_PROPERTY_ALIASES[name];
   if (typeof value === 'boolean') {
-    const property = instance.boolean(name);
+    const property = instance.boolean(name) ?? (alias ? instance.boolean(alias) : undefined);
     if (!property) return false;
     property.value = value;
     return true;
   }
   if (typeof value === 'object') {
-    const property = instance.color(name);
+    const property = instance.color(name) ?? (alias ? instance.color(alias) : undefined);
     if (!property) return false;
     property.rgba(value.red, value.green, value.blue, value.alpha);
     return true;
   }
-  const property = instance.number(name);
+  const property = instance.number(name) ?? (alias ? instance.number(alias) : undefined);
   if (!property) return false;
   property.value = value;
   return true;
@@ -363,6 +397,14 @@ export function initializeAndBindRiveDieInstance(rive: RiveViewModelHost, instan
   rive.setViewModelInstance(instance);
   rive.bind();
   return initialized;
+}
+
+export function triggerRiveCue(instance: Pick<ViewModelInstance, 'trigger'>, cue: string): boolean {
+  const alias = RIVE_PROPERTY_ALIASES[cue];
+  const trigger = instance.trigger(cue) ?? (alias ? instance.trigger(alias) : undefined);
+  if (!trigger) return false;
+  trigger.trigger();
+  return true;
 }
 
 export type RiveDieSurface = 'tray' | 'contained';
@@ -443,6 +485,11 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
     if (event?.type === 'DIE_FLIPPED' && event.dieIds?.includes(die.id) && event.resultFace !== undefined) {
       values.chameleonTargetPips = event.resultFace;
     }
+    // The resolver has already committed Brittle by the preceding diagnostic
+    // activation event. Hold the presented die intact until BRITTLE_BROKEN,
+    // which is the authoritative visual transition beat after all occurrences.
+    if (event?.type === 'SPECIAL_DIE_EFFECT' && event.dieType === 'brittle'
+      && event.effectCause === 'break' && event.dieIds?.includes(die.id)) values.brittleBroken = false;
     return values;
   }, [die, runtime, event, selected, locked, fetchActive, hotPotatoActive, poses, preview, openingThrow, initialRoll,
     showNumbers, riveSize]);
@@ -594,10 +641,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
       boundRive.current = riveState.rive;
     }
     if (lastTriggeredBeat.current !== beatKey) {
-      for (const cue of cues) {
-        const alias = RIVE_PROPERTY_ALIASES[cue];
-        (instance.trigger(cue) ?? (alias ? instance.trigger(alias) : undefined))?.trigger();
-      }
+      for (const cue of cues) triggerRiveCue(instance, cue);
       lastTriggeredBeat.current = beatKey;
     }
     if (startedRive.current !== riveState.rive && riveState.rive) {

@@ -26,6 +26,7 @@ interface Props {
   eligibleIds?: number[];
   restrictToEligible?: boolean;
   ineligibleReasons?: Record<number, string>;
+  unavailableReasons?: Record<number, string>;
   actionableIneligibleIds?: number[];
   lockedIds?: number[];
   lockedReasons?: Record<number, string>;
@@ -48,7 +49,7 @@ interface Props {
   cancelOpeningThrow?: (key: string) => void;
 }
 export function DiceRow({ dice, animated = false, rosterSlotById = {}, display, selected = [], event, disabled, eligibleIds, restrictToEligible = false,
-  ineligibleReasons = {}, actionableIneligibleIds = [], lockedIds = [], lockedReasons = {}, detailsDisabled = false,
+  ineligibleReasons = {}, unavailableReasons = {}, actionableIneligibleIds = [], lockedIds = [], lockedReasons = {}, detailsDisabled = false,
   wardenLockedIds = [], wardenSelectableIds = [], wardenChoiceMode = false,
   onClick, onDetails, onDropOffer, fetchTarget, hotPotatoDieId, directActionRows = 0, renderDirectActions, roundState,
   openingThrow = null, openingThrowPending = false, beginOpeningThrow = () => false, completeOpeningThrow = () => undefined,
@@ -181,7 +182,8 @@ export function DiceRow({ dice, animated = false, rosterSlotById = {}, display, 
       disabled={disabled || (wardenChoiceMode && !wardenLockedIds.includes(die.id))} eligible={eligibleIds?.includes(die.id)}
       wardenLocked={wardenLockedIds.includes(die.id)} wardenSelectable={wardenSelectableIds.includes(die.id)}
       lockedReason={lockedIds.includes(die.id) ? lockedReasons[die.id] ?? 'This die is required.' : undefined}
-      ineligibleReason={restrictToEligible && !eligibleIds?.includes(die.id) ? ineligibleReasons[die.id] ?? 'This face is not eligible.' : undefined}
+      ineligibleReason={unavailableReasons[die.id]
+        ?? (restrictToEligible && !eligibleIds?.includes(die.id) ? ineligibleReasons[die.id] ?? 'This face is not eligible.' : undefined)}
       allowIneligibleClick={actionableIneligibleIds.includes(die.id)} onClick={() => onClick(die.id)}
       directActions={renderDirectActions?.(die)}
       openingThrow={openingPhase && openingResult ? { key: openingThrow!.key,

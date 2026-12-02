@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from './types';
 import { diceTesterPlaybackDelay, firstDiceTesterPlaybackIndex } from '../useDiceTesterGame';
-import { nextRiveInstantEventIndex } from './riveDicePresentation';
+import { BRITTLE_REPAIR_HOLD_MS, nextRiveInstantEventIndex } from './riveDicePresentation';
 
 const event = (type: GameEvent['type']) => ({ type } as GameEvent);
 
@@ -24,6 +24,14 @@ describe('dice tester playback scheduler', () => {
       event('DIE_ROLLED'), event('SPECIAL_DIE_EFFECT')];
     (events[1] as GameEvent).rollReason = 'initial_round';
     expect(firstDiceTesterPlaybackIndex(events)).toBe(1);
+  });
+
+  it('holds the coordinated Brittle repair beat and preserves it in Instant playback', () => {
+    expect(diceTesterPlaybackDelay(event('BRITTLE_REPAIRED'), 'normal', false)).toBe(BRITTLE_REPAIR_HOLD_MS.normal);
+    expect(diceTesterPlaybackDelay(event('BRITTLE_REPAIRED'), 'fast', false)).toBe(BRITTLE_REPAIR_HOLD_MS.fast);
+    expect(diceTesterPlaybackDelay(event('BRITTLE_REPAIRED'), 'normal', true)).toBe(80);
+    const events = [event('SCORE_ADDED'), event('BRITTLE_REPAIRED'), event('ROUND_CLEARED')];
+    expect(nextRiveInstantEventIndex(events, 0)).toBe(1);
   });
 
   it('skips non-dice Instant events but preserves a Rive beat and its following update', () => {

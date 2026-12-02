@@ -1086,6 +1086,8 @@ export interface EventRecord {
   dieType?: DieType;
   dieLevel?: number;
   effectInstanceId?: DieEffectInstanceId;
+  /** Presentation-only grouping for simultaneous Rive cues; never used by gameplay resolution. */
+  riveCueTypes?: SpecialDieType[];
   temperSource?: TemperSource;
   temperSpendSource?: TemperSpendSource;
   temperBalance?: number;

@@ -10,37 +10,78 @@ import type { PlaybackSpeed } from '../useGame';
 
 export type RiveActivePose = 'magnetic' | 'missingLink' | 'conjoined' | 'mirror';
 
+/** Preserve authored repetition while bounding decorative UI work for unlimited retrigger levels. */
+export const MAX_RIVE_REPEATED_BEATS = 8;
+
 /** Builds presentation-only Rive beats. State, session, ledger, and canonical history remain untouched. */
 export function projectRiveDicePlayback(resolution: Resolution): Resolution {
   const events: GameEvent[] = [];
-  for (const event of resolution.events) {
+  const repeatedCueCounts = new Map<string, number>();
+  for (let eventIndex = 0; eventIndex < resolution.events.length; eventIndex++) {
+    const event = resolution.events[eventIndex];
     // DIE_FLIPPED is the single authored Chameleon beat and owns the resolved target.
     if (event.type === 'SPECIAL_DIE_EFFECT' && event.dieType === 'chameleon'
       && event.effectCause === 'on_command') continue;
+    if (event.type === 'SPECIAL_DIE_EFFECT' && event.dieType && event.dieType !== 'normal'
+      && (event.effectCause === 'score' || event.effectCause === 'score_retrigger')) {
+      const repeatKey = `${event.dieIds?.[0] ?? 'none'}:${event.dieType}:${event.effectCause}`;
+      const count = (repeatedCueCounts.get(repeatKey) ?? 0) + 1;
+      repeatedCueCounts.set(repeatKey, count);
+      // Canonical events, history, snapshots, and resolver state remain in the
+      // source Resolution. Only redundant decorative UI beats are compressed.
+      if (count > MAX_RIVE_REPEATED_BEATS) continue;
+    }
+    // Pandora's and Diminished are consequences of the same completed roll.
+    // Keep both canonical activations/history records, but present their authored
+    // cues on one roll-completion beat so neither animation adds another Roll.
+    if (event.type === 'SPECIAL_DIE_EFFECT' && event.effectCause === 'post_roll'
+      && (event.dieType === 'pandora' || event.dieType === 'diminished')) {
+      const cueTypes = [event.dieType];
+      let cursor = eventIndex + 1;
+      while (cursor < resolution.events.length) {
+        const candidate = resolution.events[cursor];
+        if (candidate.type !== 'SPECIAL_DIE_EFFECT' || candidate.effectCause !== 'post_roll'
+          || (candidate.dieType !== 'pandora' && candidate.dieType !== 'diminished')
+          || candidate.dieIds?.[0] !== event.dieIds?.[0] || candidate.face !== event.face) break;
+        cueTypes.push(candidate.dieType);
+        cursor++;
+      }
+      events.push({ ...event, id: event.id * 100, riveCueTypes: [...new Set(cueTypes)] });
+      eventIndex = cursor - 1;
+      continue;
+    }
     if (event.type !== 'DIE_PIPS_RESOLVED' || !event.resolvedDiePips || event.resolvedDiePips.components.length <= 1) {
       events.push({ ...event, id: event.id * 100 });
       continue;
     }
     let running = event.resolvedDiePips.runningPipsBefore;
-    event.resolvedDiePips.components.forEach((component, index) => {
+    const components = event.resolvedDiePips.components;
+    const groups = components.length <= MAX_RIVE_REPEATED_BEATS
+      ? components.map(component => [component])
+      : [...components.slice(0, MAX_RIVE_REPEATED_BEATS - 1).map(component => [component]),
+        components.slice(MAX_RIVE_REPEATED_BEATS - 1)];
+    groups.forEach((group, index) => {
       const before = running;
-      running += component.amount;
+      const amount = group.reduce((sum, component) => sum + component.amount, 0);
+      running += amount;
       const resolvedDiePips = {
         ...structuredClone(event.resolvedDiePips!),
-        occurrenceIds: [component.occurrenceId],
-        components: [structuredClone(component)],
-        totalPips: component.amount,
+        occurrenceIds: [...new Set(group.map(component => component.occurrenceId))],
+        components: structuredClone(group),
+        totalPips: amount,
         runningPipsBefore: before,
         runningPipsAfter: running,
       };
       events.push({
         ...event,
         id: event.id * 100 + index,
-        amount: component.amount,
+        amount,
         pips: running,
         resolvedDiePips,
         ...(event.handScore ? { handScore: { ...event.handScore, currentPips: running } } : {}),
-        message: `${event.message} · ${component.kind}${component.effectType ? ` ${component.effectType}` : ''} +${component.amount}`,
+        message: group.length === 1
+          ? `${event.message} · ${group[0].kind}${group[0].effectType ? ` ${group[0].effectType}` : ''} +${amount}`
+          : `${event.message} · ${group.length} repeated components +${amount}`,
       });
     });
   }
@@ -49,14 +90,22 @@ export function projectRiveDicePlayback(resolution: Resolution): Resolution {
 
 export function rivePlaybackDelay(event: GameEvent | null | undefined,
   speed: PlaybackSpeed, reducedMotion: boolean): number {
+  if (event?.type === 'BRITTLE_REPAIRED') {
+    if (speed === 'instant') return 0;
+    return reducedMotion ? 80 : BRITTLE_REPAIR_HOLD_MS[speed];
+  }
   const tick = playbackTickMs(event, speed) * (speed === 'normal' ? 2 : 1);
   if (!reducedMotion) return tick;
   return Math.min(speed === 'normal' ? 160 : 80, tick);
 }
 
+/** Authored simultaneous repair needs one visible board beat before Round results. */
+export const BRITTLE_REPAIR_HOLD_MS = { normal: 900, fast: 360, instant: 0 } as const;
+
 const RIVE_EVENT_TYPES = new Set<GameEvent['type']>([
   'DICE_REROLL_STARTED', 'SPECIAL_DIE_EFFECT', 'DIE_FLIPPED', 'DIE_PIPS_RESOLVED',
   'FLAME_TRIGGERED', 'HAND_XMULT_CHANGED', 'FETCH_TARGET_CHANGED',
+  'BRITTLE_BROKEN', 'BRITTLE_REPAIRED',
 ]);
 
 /** Instant mode presents only Rive beats, their required following update beat, and playback checkpoints. */
