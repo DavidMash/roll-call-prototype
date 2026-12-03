@@ -3,6 +3,7 @@ import type { Board } from '../game/types';
 import { formatExactScore, formatScoreProgress } from '../game/copy';
 import { fullChapterLabels } from '../game/chapters';
 import { RunActionPortal } from './RunActionRow';
+import { CurrencyAmount } from './CurrencyAmount';
 
 const hearts = (lives: number, maximum: number) => Array.from({ length: maximum }, (_, index) => index < lives ? '♥' : '♡').join(' ');
 
@@ -21,6 +22,11 @@ export function BustScreen({ board, onContinue, restartSame, newRun, scenarioFai
       <Text fw={800} mt="sm">{formatScoreProgress(bust.score, bust.target)}</Text>
       <Text c="red" fw={800}>{formatExactScore(bust.shortfall)} SHORT</Text>
       <Group justify="center" gap="xs" mt="md"><Text size="xl" c="red">{hearts(bust.livesBefore, maximum)}</Text><Text>→</Text><Text size="xl" c="red">{hearts(bust.livesAfter, maximum)}</Text></Group>
+      {(bust.lifeInsuranceTriggered ?? (bust.lifeInsuranceGold ?? 0) > 0) && <Paper p="sm" mt="md" className="bust-life-insurance" data-testid="bust-life-insurance">
+        <Group justify="space-between"><Text fw={850}>Life Insurance</Text>
+          <Text fw={900}><CurrencyAmount currency="gold" value={bust.lifeInsuranceGold ?? 0} sign="+" /></Text></Group>
+        <Text size="sm" c="dimmed">{bust.lifeInsuranceHandPlays ?? 0} committed Hand{bust.lifeInsuranceHandPlays === 1 ? '' : 's'} before the Bust</Text>
+      </Paper>}
       {bust.livesAfter > 0 ? <>
         <Text fw={800} mt="xs">1 Life Lost</Text>
         {onContinue && <RunActionPortal><div className="run-action-primary"><Button aria-label="Continue" onClick={onContinue}>CONTINUE</Button></div></RunActionPortal>}

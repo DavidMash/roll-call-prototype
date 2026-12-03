@@ -9,6 +9,8 @@ import type { ReactNode } from 'react';
 import { DieTypeIcon, DieTypeLabel } from './DieTypeLabel';
 import { isSpecialDieType, SPECIAL_DICE } from '../game/specialDice';
 import { CurrencyAmount } from './CurrencyAmount';
+import { ItemIcon } from './ItemIcon';
+import { ITEMS } from '../game/items';
 
 function ScoreBox({ label, value, color, active, tutorial }: {
   label: 'INFERNO' | 'PIPS' | 'MULT' | 'XMULT';
@@ -46,6 +48,10 @@ export function ScoreResolution({ event, busy, onSkip, idleText, scoreText }: {
     const freePlayDie = event.dieType === 'freePlay' ? 'freePlay' : 'jumpingBean';
     heading = <><DieTypeIcon type={freePlayDie} /> {SPECIAL_DICE[freePlayDie].name.toUpperCase()} · FREE {HANDS[event.hand].name.toUpperCase()}</>;
   }
+  else if (event?.type === 'SCORE_ADDED' && event.source === 'cherryBomb') {
+    const scoreAmount = typeof event.amount === 'bigint' ? event.amount : BigInt(event.amount ?? 0);
+    heading = <><ItemIcon type="cherryBomb" /> CHERRY BOMB · +{formatExactScore(scoreAmount)} SCORE</>;
+  }
   else if (event?.type === 'SCORE_ADDED') {
     const scoreAmount = typeof event.amount === 'bigint' ? event.amount : BigInt(event.amount ?? 0);
     heading = scoreAmount < 0n ? `−${formatExactScore(-scoreAmount)}` : `+${formatExactScore(scoreAmount)}`;
@@ -61,6 +67,9 @@ export function ScoreResolution({ event, busy, onSkip, idleText, scoreText }: {
   else if (event?.type === 'GOLD_ADDED') heading = <CurrencyAmount currency="gold" value={typeof event.amount === 'number' ? event.amount : 0} sign="+" />;
   else if (event?.type === 'TEMPER_CHANGED') heading = <CurrencyAmount currency="temper" value={Math.abs(typeof event.amount === 'number' ? event.amount : 0)} sign={typeof event.amount === 'number' && event.amount < 0 ? '−' : '+'} />;
   else if (event?.type === 'SCORECARD_REFRESHED') heading = <>BOARD REFRESH · <CurrencyAmount currency="temper" value={2} sign="+" /></>;
+  else if (event?.itemType && ['ITEM_ACQUIRED', 'ITEM_REPLACED', 'ITEM_ACTIVATED', 'ITEM_RESOLVED', 'ITEM_EXPIRED'].includes(event.type))
+    heading = <><ItemIcon type={event.itemType} /> {ITEMS[event.itemType].name.toUpperCase()} · {event.type === 'ITEM_ACQUIRED' ? 'ACQUIRED' : event.type === 'ITEM_REPLACED' ? 'REPLACED' : event.type === 'ITEM_ACTIVATED' ? 'ACTIVATED' : event.type === 'ITEM_RESOLVED' ? 'RESOLVED' : 'EXPIRED'}</>;
+  else if (event?.type === 'ITEM_CAPACITY_INCREASED') heading = 'BIGGER BACKPACK · CAPACITY INCREASED';
   else if (event?.type === 'MANUAL_REROLL_STARTED') heading = 'Reroll';
   else if (event?.type === 'DEAD_BOARD') heading = 'Use a Reroll';
   else if (event?.type === 'DEAD_BOARD_RESCUED') heading = 'Dead board rescued';

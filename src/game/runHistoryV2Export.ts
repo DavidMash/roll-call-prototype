@@ -9,6 +9,7 @@ import { classifyRunHistoryV2Timelines } from './runHistoryV2Timeline';
 import type { DiceRarity, GameState } from './types';
 import { toExactJsonValue } from './scoreMath';
 import { INFERNO_REWARD_OFFERS } from './infernoRewards';
+import { ITEMS } from './items';
 
 const number = (value: number | bigint) => typeof value === 'bigint' ? formatExactScore(value) : formatPlayerNumber(value);
 const entries = (record: Record<string, number | bigint> | Partial<Record<string, number | bigint>>) => Object.entries(record)
@@ -32,7 +33,7 @@ function offerLine(label: string, offers: OfferImpressions): string {
 
 export function renderRunSummaryV2(state: GameState): string {
   const summary = summarizeRunHistoryV2(state.historyV2, state);
-  const { identity, experienced, canonical, coverage, economy } = summary;
+  const { identity, experienced, canonical, coverage, economy, items, specialOfferRepetition } = summary;
   const incomplete = coverage.complete ? [] : [
     `INCOMPLETE V2 HISTORY · begins at Round ${number(coverage.firstRound)}, action ${number(coverage.firstActionId)}. Earlier activity is unavailable in V2 format.`,
     'Experienced totals and percentages below cover only the available V2 interval.',
@@ -70,6 +71,9 @@ export function renderRunSummaryV2(state: GameState): string {
   const unlockedBonusHands = infernoRewards.unlockedBonusHands
     .map(hand => HANDS[hand].name).join(' · ') || 'None';
   const permanentInfernoUpgrades = infernoRewards.finalPermanentUpgrades;
+  const itemCounts = (record: Partial<Record<keyof typeof ITEMS, number>>) => Object.entries(record)
+    .filter(([, count]) => count > 0).map(([type, count]) => `${ITEMS[type as keyof typeof ITEMS].name} ${count}`).join(' · ') || 'None';
+  const remainingItems = items.remaining.map(item => `Slot ${item.slot + 1} ${ITEMS[item.itemType].name} #${item.itemId} (${item.state})`).join(' · ') || 'None';
   return [
     'ROLL CALL · RUN HISTORY V2',
     ...incomplete,
@@ -113,6 +117,9 @@ export function renderRunSummaryV2(state: GameState): string {
     offerLine('Dice offers', experienced.offerImpressions.dice),
     offerLine('Flame offers', experienced.offerImpressions.flame),
     offerLine('Special Offer impressions', experienced.offerImpressions.special_offer),
+    `Special Offer repetition: ${number(specialOfferRepetition.experienced.screens)} experienced screens · ordinal ${number(specialOfferRepetition.currentScreenOrdinal)} · ${number(specialOfferRepetition.experienced.consecutiveOverlap)} overlapping identities across ${number(specialOfferRepetition.experienced.consecutivePairs)} consecutive pairs · accepted ${number(specialOfferRepetition.experienced.accepted)} (${entries(specialOfferRepetition.experienced.acceptedByIdentity)})`,
+    `Repetition fallback: ${number(specialOfferRepetition.experienced.fallbackScreens)} screens · unselected ${number(specialOfferRepetition.experienced.unselectedRelaxations)} / accepted ${number(specialOfferRepetition.experienced.acceptedRelaxations)} relaxations · family ${number(specialOfferRepetition.experienced.familyFallbacks)} / rarity ${number(specialOfferRepetition.experienced.rarityFallbacks)} generation fallbacks`,
+    `Special Offer distribution: ordinary ${number(specialOfferRepetition.experienced.ordinaryOffers)} (${entries(specialOfferRepetition.experienced.ordinaryRarity)}) · items ${number(specialOfferRepetition.experienced.itemOffers)} (${entries(specialOfferRepetition.experienced.itemRarity)})`,
     `Hands used: ${entries(experienced.handUsage)}`,
     `Score by hand: ${entries(experienced.scoreByHand)}`,
     `Largest-hand share: median ${shares.median === null ? '—' : percent(shares.median)} · P90 ${shares.p90 === null ? '—' : percent(shares.p90)} · max ${shares.maximum === null ? '—' : percent(shares.maximum)} · >50% ${shares.over50Percent}/${shares.samples} · >80% ${shares.over80Percent}/${shares.samples}`,
@@ -128,6 +135,19 @@ export function renderRunSummaryV2(state: GameState): string {
     `Hexer canonical: activated ${number(canonical.hexer.activations)} · cooldown advances ${number(canonical.hexer.cooldownAdvancements)} · eligible checks ${number(canonical.hexer.eligibleChecks)} (${number(canonical.hexer.hits)} hits / ${number(canonical.hexer.misses)} misses) · deferred ${entries(canonical.hexer.deferredByReason)} · Manifestations ${number(canonical.hexer.manifestations)} · Afflictions ${number(canonical.hexer.afflictions)} · Curses ${entries(canonical.hexer.cursesInflicted)}`,
     `Hexer final state: encounters ${number(canonical.hexer.encounterCount)} · cooldown ${number(canonical.hexer.finalCooldown)} · accumulated base chance ${number(canonical.hexer.finalAccumulatedBaseChanceBps / 100)}% · Curse bag ${canonical.hexer.finalCurseBag.map(curse => SPECIAL_DICE[curse].name).join(' → ') || 'Empty'}`,
     `Boss outcomes: ${entries(experienced.bossOutcomes)} · Special Offers: ${entries(experienced.specialOffers)}`,
+    '',
+    'ITEMS',
+    `Offers experienced: ${number(items.experienced.offers.total)} (${itemCounts(items.experienced.offers.byItem)}) · rarity ${entries(items.experienced.offers.byRarity)}`,
+    `Acquired canonical: ${number(items.canonical.acquisitions.total)} (${itemCounts(items.canonical.acquisitions.byItem)}) · sources ${entries(items.canonical.acquisitions.bySource)}`,
+    `Activated canonical: ${itemCounts(items.canonical.activationsByItem)} · resolved ${itemCounts(items.canonical.resolutionsByItem)} · expired ${itemCounts(items.canonical.expirationsByItem)}`,
+    `Replacements canonical: ${number(items.canonical.replacements.length)} · capacity upgrades ${number(items.canonical.inventoryCapacityUpgrades)} · final capacity ${number(items.finalCapacity)}`,
+    `Remaining: ${remainingItems}`,
+    `Holding duration experienced: ${number(items.experienced.holdingDuration.averageExperiencedRounds)} average Rounds · max ${number(items.experienced.holdingDuration.maximumExperiencedRounds)} · ${number(items.experienced.holdingDuration.samples)} samples`,
+    `Item resources canonical: ${number(items.canonical.actualGoldEarned)}G earned · ${number(items.canonical.actualTemperEarned)}T earned · Cherry Bomb ${number(items.canonical.cherryBombScore)} Score`,
+    `Avoided costs canonical: ${number(items.canonical.purchaseGoldSaved)}G purchases · ${number(items.canonical.forgeTemperSaved)}T Forge`,
+    `Permanent outcomes canonical: ${number(items.canonical.growthHormoneEffectLevels)} Effect levels · ${number(items.canonical.cloneMachineDiceCreated)} cloned Dice`,
+    `Lures canonical: Inferno factor total ${number(items.canonical.infernoLureFactorTotal)} · Hexer simulated Rounds ${number(items.canonical.hexerLureSimulatedRounds)}`,
+    `Item provenance: ${number(items.retainedEvents)} retained events · ${number(items.rolledBackEvents)} rolled-back events`,
   ].join('\n');
 }
 
@@ -156,6 +176,7 @@ export function exportRunHistoryV2(state: GameState) {
       infernoMultiplier: state.infernoMultiplier,
       shopVisit: state.shop ? { id: state.shop.visitId } : null,
       build: summary.canonical, consumedHands: [...state.consumed], specialOfferEffects: structuredClone(state.specialOfferEffects),
+      specialOfferRepetition: structuredClone(state.specialOfferRepetition),
     },
     events: state.historyV2.map(event => ({ ...event, timelineStatus: timelines.status(event) })),
   });

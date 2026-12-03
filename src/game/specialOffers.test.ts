@@ -18,6 +18,7 @@ import { rosterDice, syncActiveDiceProjection } from './inventory';
 import { createDieEffect, effectOf } from './specialDice';
 
 const constant = (value = 0): RandomSource => ({ next: () => value });
+const sequence = (...values: number[]): RandomSource => ({ next: () => values.shift() ?? 0 });
 
 function offerState(type: SpecialOfferType, hand?: HandId): GameState {
   const state = newRun(`offer-${type}`, constant(.2)).state;
@@ -64,15 +65,15 @@ describe('alternating Special Offer progression', () => {
   it('generates three distinct seeded eligible offers and fixes a generated Focus hand', () => {
     const state = offerState('greatFairy');
     state.specialOffer = { offers: [], acquired: false };
-    const resolver = new Resolver(state, constant(0));
+    const resolver = new Resolver(state, sequence(.99, .99, .99));
     resolver.freshSpecialOffers();
     expect(state.specialOffer.offers).toHaveLength(3);
     expect(new Set(state.specialOffer.offers.map(offer => offer.type)).size).toBe(3);
     const focus = state.specialOffer.offers.find(offer => offer.type === 'focus');
-    expect(focus?.hand).toBeDefined();
+    expect(focus?.type === 'focus' ? focus.hand : null).toBeDefined();
     const replay = offerState('greatFairy');
     replay.specialOffer = { offers: [], acquired: false };
-    new Resolver(replay, constant(0)).freshSpecialOffers();
+    new Resolver(replay, sequence(.99, .99, .99)).freshSpecialOffers();
     expect(replay.specialOffer.offers).toEqual(state.specialOffer.offers);
   });
 
@@ -572,6 +573,8 @@ describe('replay and checkpoint Special Offers', () => {
     expect(state.specialOfferEffects.carePackageRerolls).toBe(0);
     expect(state.chapterLifecycle[1]?.specialOfferConsumed).toBe(true);
     expect(state.specialOffer).toBeNull();
+    expect(state.specialOfferRepetition.recentAccepted).toContainEqual({ screenOrdinal: 0,
+      identity: 'ordinary:badDream' });
     const timelines = classifyRunHistoryV2Timelines(state.historyV2, state.historyV2Coverage);
     expect(timelines.ranges.at(-1)?.reason).toBe('bad_dream');
     expect(state.historyV2.some(event => event.kind === 'round_attempt_finished' && timelines.status(event) === 'abandoned')).toBe(true);

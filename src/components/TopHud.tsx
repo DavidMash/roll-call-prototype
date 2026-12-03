@@ -1,7 +1,7 @@
 import { ActionIcon, Badge, Box, Button, Divider, Drawer, Group, Progress, SegmentedControl, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
-import type { Board, FlameInstance, GameEvent } from '../game/types';
+import type { Action, Board, FlameInstance, GameEvent, GameState } from '../game/types';
 import { flameInstances, FLAMES, FLAME_SLOT_COUNT } from '../game/flames';
 import type { PlaybackSpeed } from '../useGame';
 import type { DiceDisplay, DiceRenderer } from '../uiSettings';
@@ -15,16 +15,21 @@ import { CurrencyAmount, type Currency } from './CurrencyAmount';
 import { withSpeedDemonDecisionTime, type FlamePresentation } from '../game/flamePresentation';
 import type { DecisionTimer } from '../game/decisionTimer';
 import { useCurrencyPresentation, usePendingSpendPresentation } from './CurrencyTransfers';
+import { ItemInventory } from './ItemInventory';
 
 const CONTEXTUAL_FLAME_TYPES = new Set<string>([
   'burnItDown', 'greaseTheEngine', 'lightningStrike', 'dareDevil', 'allIn', 'bribery',
 ]);
+const COMPACT_HUD_NUMBER = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 
 function HudStat({ testId, currency, label, value, accessibleValue = value }: { testId: string; currency: Currency; label: string; value: number; accessibleValue?: number }) {
   const formatted = formatPlayerNumber(accessibleValue);
   return <div className="hud-stat" data-testid={testId} aria-label={`${label} ${formatted}`}>
     <span className="hud-stat-label">{label}</span>
-    <strong><CurrencyAmount currency={currency} value={value} accessible={false} /></strong>
+    <strong className={`hud-stat-value currency-${currency}${Math.abs(value) >= 1_000_000 ? ' is-large' : ''}`}
+      data-compact={`${COMPACT_HUD_NUMBER.format(value)}${currency === 'gold' ? 'G' : 'T'}`}>
+      <span className="hud-stat-full"><CurrencyAmount currency={currency} value={value} accessible={false} /></span>
+    </strong>
   </div>;
 }
 
@@ -75,11 +80,12 @@ function SpeedDemonFlameBadge({ flame, presentation, resolved, openFlameDetails,
     resolved={resolved} openFlameDetails={openFlameDetails} />;
 }
 
-export function TopHud({ board: resolvedBoard, event, flamePresentation = [], decisionTimer, speed, setSpeed,
+export function TopHud({ board: resolvedBoard, state, event, flamePresentation = [], decisionTimer, speed, setSpeed,
   diceDisplay, setDiceDisplay, diceRenderer, setDiceRenderer, rendererSwitchDisabled = false,
   animatedDiceUnavailable = false, openRunInfo, openHelp, openRestoreLives, openFlameDetails,
-  returnToTitle, onMenuOpenChange }: {
+  returnToTitle, busy, submit, onMenuOpenChange, onItemInventoryOpenChange }: {
   board: Board;
+  state: GameState;
   event?: GameEvent | null;
   flamePresentation?: FlamePresentation[];
   decisionTimer?: DecisionTimer;
@@ -96,7 +102,10 @@ export function TopHud({ board: resolvedBoard, event, flamePresentation = [], de
   openRestoreLives: () => void;
   openFlameDetails: (target: FlameDetailsTarget) => void;
   returnToTitle: () => void;
+  busy: boolean;
+  submit: (action: Action) => boolean;
   onMenuOpenChange?: (opened: boolean) => void;
+  onItemInventoryOpenChange?: (opened: boolean) => void;
 }) {
   const pendingSpend = usePendingSpendPresentation();
   const board = pendingSpend?.actionType === 'RESTORE_LIFE' ? pendingSpend.before : resolvedBoard;
@@ -144,9 +153,14 @@ export function TopHud({ board: resolvedBoard, event, flamePresentation = [], de
         {board.phase === 'shop'
           ? <Tooltip label="Restore lost lives" withArrow><UnstyledButton className="hud-lives interactive" data-testid="stat-lives"
             data-tutorial="lives"
-            aria-label={`${board.lives} of ${maxLives} lives; restore lives`} onClick={openRestoreLives}>{hearts}</UnstyledButton></Tooltip>
-          : <div className="hud-lives" data-testid="stat-lives" data-tutorial="lives" aria-label={`${board.lives} of ${maxLives} lives`}>{hearts}</div>}
+            aria-label={`${board.lives} of ${maxLives} lives; restore lives`} onClick={openRestoreLives}>
+              <span className="hud-lives-full" aria-hidden="true">{hearts}</span><span className="hud-lives-compact" aria-hidden="true">{board.lives}/{maxLives}</span>
+            </UnstyledButton></Tooltip>
+          : <div className="hud-lives" data-testid="stat-lives" data-tutorial="lives" aria-label={`${board.lives} of ${maxLives} lives`}>
+              <span className="hud-lives-full" aria-hidden="true">{hearts}</span><span className="hud-lives-compact" aria-hidden="true">{board.lives}/{maxLives}</span>
+            </div>}
       </Group>
+      <ItemInventory board={board} state={state} busy={busy} submit={submit} onOpenChange={onItemInventoryOpenChange} />
       <ActionIcon className="menu-trigger" variant="subtle" color="gray" size="lg" aria-label="Open menu" onClick={() => setMenu(true)}>
         <span aria-hidden="true" className="hamburger-icon"><i /><i /><i /></span>
       </ActionIcon>

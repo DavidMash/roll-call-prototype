@@ -419,7 +419,12 @@ export function writeRiveBinding(instance: ViewModelInstance, name: string,
     if (!property) return { name, attemptedValue: value, success: false, failure: 'missing' };
     property.value = value;
     const acceptedValue = property.value;
-    return Object.is(acceptedValue, value)
+    // Rive number properties round through WebAssembly float storage. Treat a
+    // finite float32 round-trip as accepted instead of rejecting valid
+    // fractional presentation values such as forged-die foil strength.
+    const accepted = Number.isFinite(acceptedValue) && Number.isFinite(value)
+      && Math.abs(acceptedValue - value) <= Math.max(1e-6, Math.abs(value) * 1e-6);
+    return accepted
       ? { name, attemptedValue: value, success: true, acceptedValue }
       : { name, attemptedValue: value, success: false, acceptedValue, failure: 'rejected' };
   } catch {

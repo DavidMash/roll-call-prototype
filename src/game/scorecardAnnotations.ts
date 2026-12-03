@@ -1,8 +1,9 @@
 import { availableHandIds, benchWarmerHand, casualHands, ultimateHands } from './hands';
 import { HAND_FAMILY_FLAME_IDS, HAND_FAMILY_FLAMES, hasOwnedFlame, PROGRESSIVE_FLAME_SEQUENCES } from './flames';
 import type { Board, HandId } from './types';
+import { activeItems, littleInfernoFactor } from './items';
 
-export type ScorecardAnnotationKind = 'ultimate' | 'casual' | 'target' | 'benchWarmer' | 'next' | 'setup' | 'payoff';
+export type ScorecardAnnotationKind = 'ultimate' | 'casual' | 'target' | 'benchWarmer' | 'next' | 'setup' | 'payoff' | 'item';
 export interface ScorecardAnnotation {
   kind: ScorecardAnnotationKind;
   label: string;
@@ -35,6 +36,10 @@ export function scorecardHandAnnotations(board: Board): Partial<Record<HandId, S
     { kind: 'benchWarmer', label: 'BENCH WARMER', source: 'Bench Warmer' });
   if (hasOwnedFlame(board, 'hotStreak') && board.hotStreakGoal) add(board.hotStreakGoal,
     { kind: 'next', label: 'NEXT', source: 'Hot Streak' });
+  const infernoHands = new Set(activeItems(board, 'littleInferno').flatMap(item =>
+    item.active?.kind === 'littleInferno' ? [item.active.hand] : []));
+  for (const hand of infernoHands) add(hand,
+    { kind: 'item', label: `×${littleInfernoFactor(board, hand)} ITEM`, source: 'Little Inferno' });
   for (const flame of ['topDown', 'countDown'] as const) if (hasOwnedFlame(board, flame)) {
     const hand = PROGRESSIVE_FLAME_SEQUENCES[flame].hands[board.progressiveFlames[flame]];
     if (hand) add(hand, { kind: 'next', label: 'NEXT', source: flame === 'topDown' ? 'Top Down' : 'Count Down' });

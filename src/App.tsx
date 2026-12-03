@@ -85,6 +85,7 @@ export default function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [restoreLivesOpen, setRestoreLivesOpen] = useState(false);
   const [gameMenuOpen, setGameMenuOpen] = useState(false);
+  const [itemInventoryOpen, setItemInventoryOpen] = useState(false);
   const [faceDetails, setFaceDetails] = useState<FaceDetailsTarget | null>(null);
   const [flameDetails, setFlameDetails] = useState<FlameDetailsTarget | null>(null);
   const [actionRowTarget, setActionRowTarget] = useState<HTMLDivElement | null>(null);
@@ -113,9 +114,9 @@ export default function App() {
   const showingChapterSplash = event?.type === 'CHAPTER_STARTED';
   const showingMap = isChapterMapTransition(event);
   const dockActionsEnabled = !busy && !showingChapterSplash && !showingMap && !gameMenuOpen && !runInfoOpen && !helpOpen
-    && !restoreLivesOpen && faceDetails === null && flameDetails === null;
+    && !restoreLivesOpen && !itemInventoryOpen && faceDetails === null && flameDetails === null;
   const tutorialUiState = { selection, selectedOffer, selectedFlameOffer, flameDetailsOpen: flameDetails !== null };
-  const tutorialPaused = busy || showingChapterSplash || showingMap || gameMenuOpen || runInfoOpen || helpOpen || restoreLivesOpen || faceDetails !== null
+  const tutorialPaused = busy || showingChapterSplash || showingMap || gameMenuOpen || itemInventoryOpen || runInfoOpen || helpOpen || restoreLivesOpen || faceDetails !== null
     || (flameDetails !== null && !(tutorialGame.session.scenario.completedBeatIds.includes('flame-details')
       && tutorialGame.session.game.stats.flameStokes.length === 0));
   const currentTutorialBeat = runMode === 'tutorial' && !tutorialPaused
@@ -171,16 +172,17 @@ export default function App() {
         scenarioGame.runSession.ledger.runId));
     } catch { /* Scenario completion remains in the durable run even if local progress storage is unavailable. */ }
   }, [scenarioGame.state.scenario, scenarioGame.runSession.ledger.runId]);
-  function submit(action: Action) {
-    if (busy) return;
+  function submit(action: Action): boolean {
+    if (busy) return false;
     const before = state;
     const activation = currencyTransfers.consumeActivation();
     if (!game.submit(action, resolution => currencyTransfers.prepareResolution(before, resolution.state, action,
-      resolution.events, activation))) return;
+      resolution.events, activation))) return false;
     if (!['BUY_DIE', 'MOVE_DIE', 'SELL_DIE', 'STOKE_FLAME', 'RESTORE_LIFE', 'DISMISS_FLAME_TUTORIAL', 'UNLOCK_SHOP_EXIT'].includes(action.type)) setSelectedOffer(null);
     setSelectedFlameOffer(null);
     if (!['TOGGLE_CHARGE', 'TOGGLE_ALL_IN', 'ACTIVATE_BRIBERY', 'ACTIVATE_BURN_IT_DOWN',
       'ACTIVATE_GREASE_THE_ENGINE'].includes(action.type)) setSelection(emptySelection());
+    return true;
   }
   function restart(seed: string) {
     if (runMode === 'tutorial') {
@@ -309,12 +311,12 @@ export default function App() {
     className={`app-container screen-theme ${board.phase === 'round' ? 'active-gameplay' : ''}${riveEnabled ? ' rive-dice-game' : ''}`}
     data-screen-theme={theme.id} data-playback-speed={speed}
     style={{ '--screen-primary': theme.accent, '--screen-secondary': theme.accentStrong } as React.CSSProperties}>
-    {!showingChapterSplash && <TopHud board={board} event={event} flamePresentation={board.phase === 'round' ? flamePresentation : []} decisionTimer={decisionTimer} speed={speed} setSpeed={setSpeed} diceDisplay={diceDisplay} setDiceDisplay={setDiceDisplay}
+    {!showingChapterSplash && <TopHud board={board} state={state} event={event} flamePresentation={board.phase === 'round' ? flamePresentation : []} decisionTimer={decisionTimer} speed={speed} setSpeed={setSpeed} diceDisplay={diceDisplay} setDiceDisplay={setDiceDisplay}
       diceRenderer={diceRenderer} setDiceRenderer={setDiceRenderer} rendererSwitchDisabled={busy}
       animatedDiceUnavailable={riveUnavailable}
       openRunInfo={() => setRunInfoOpen(true)} openHelp={() => setHelpOpen(true)}
       openRestoreLives={() => setRestoreLivesOpen(true)} openFlameDetails={openFlameDetails} onMenuOpenChange={setGameMenuOpen}
-      returnToTitle={returnToTitle} />}
+      onItemInventoryOpenChange={setItemInventoryOpen} busy={busy} submit={submit} returnToTitle={returnToTitle} />}
     {game.error && <Alert color="orange" withCloseButton onClose={game.clearError} my="xs" py={5} title="Action unavailable">{game.error}</Alert>}
     {game.persistenceStatus.kind === 'unsaved' && <Alert color="red" my="xs" py={5} title="Run is not saved">
       <Group justify="space-between" align="center" wrap="wrap" gap="xs">
@@ -364,7 +366,7 @@ export default function App() {
               : <Group justify="center" mt="lg"><Button onClick={() => restart(state.seed)}>Restart same seed</Button><Button variant="default" onClick={() => restart(freshSeed())}>New seed</Button></Group>}
           </Paper>
         </Stack>
-        : <RoundScreen board={board} event={event} busy={busy} inputBlocked={busy || gameMenuOpen || runInfoOpen || helpOpen || restoreLivesOpen || faceDetails !== null || flameDetails !== null}
+        : <RoundScreen board={board} event={event} busy={busy} inputBlocked={busy || gameMenuOpen || itemInventoryOpen || runInfoOpen || helpOpen || restoreLivesOpen || faceDetails !== null || flameDetails !== null}
           selection={selection} setSelection={setSelection} submit={submit} skip={game.skip} diceDisplay={diceDisplay} decisionTimer={decisionTimer}
           animatedDice={animatedDiceRequested}
           onFlamePresentationChange={updateFlamePresentation} />}
@@ -396,7 +398,7 @@ export default function App() {
       onAcknowledge={tutorialGame.acknowledge} onRecover={tutorialGame.completeBeat} onFinish={finishTutorial} />}
     {contextualFlameCue && <TutorialDirector session={tutorialGame.session} uiState={tutorialUiState}
       beatOverride={contextualFlameCue}
-      paused={busy || showingChapterSplash || showingMap || gameMenuOpen || runInfoOpen || helpOpen || restoreLivesOpen
+      paused={busy || showingChapterSplash || showingMap || gameMenuOpen || itemInventoryOpen || runInfoOpen || helpOpen || restoreLivesOpen
         || faceDetails !== null || flameDetails !== null}
       onAcknowledge={() => submit({ type: 'DISMISS_FLAME_TUTORIAL' })}
       onRecover={() => submit({ type: 'DISMISS_FLAME_TUTORIAL' })} onFinish={() => undefined} />}

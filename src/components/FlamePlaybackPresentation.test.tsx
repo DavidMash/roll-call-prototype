@@ -25,6 +25,7 @@ describe('Flame playback presentation', () => {
     const event = result.events.find(item => item.type === 'HAND_SCORE_FINALIZED')!;
     const html = renderToStaticMarkup(<MantineProvider><TopHud
       board={event.board}
+      state={result.state}
       event={event}
       flamePresentation={[]}
       speed="fast"
@@ -37,6 +38,8 @@ describe('Flame playback presentation', () => {
       openHelp={() => {}}
       openRestoreLives={() => {}}
       openFlameDetails={() => {}}
+      busy={false}
+      submit={() => true}
       returnToTitle={() => {}}
     /></MantineProvider>);
     expect(html).toContain('flame-resolution-pop');

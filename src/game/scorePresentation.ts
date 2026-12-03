@@ -47,7 +47,7 @@ export function scorePresentation(event: GameEvent | null): ScorePresentation | 
     } else if (event.type === 'HAND_XMULT_CHANGED') {
       activeMetric = 'xmult';
       const source = event.xMultFactor?.source;
-      callout = `${source === 'charge' ? 'CHARGE' : source ? FLAMES[source].name.toUpperCase() : 'XMULT'} ×${amount(event.xMultFactor?.value)}`;
+      callout = `${source === 'charge' ? 'CHARGE' : source === 'littleInferno' ? 'LITTLE INFERNO' : source ? FLAMES[source].name.toUpperCase() : 'XMULT'} ×${amount(event.xMultFactor?.value)}`;
     } else if (event.type === 'HAND_INFERNO_APPLIED') {
       activeMetric = 'inferno';
       callout = `INFERNO ×${amount(accumulator.infernoMultiplier)}`;

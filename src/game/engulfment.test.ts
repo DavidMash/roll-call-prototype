@@ -195,6 +195,7 @@ describe('frozen lifecycle, sacrifice, Forge lineage, and migration', () => {
     const deal = createInfernoEvaluation(state)!;
     state.infernoEvaluation = deal; state.phase = 'inferno';
     new Resolver(state, constant).deferEngulfment();
+    expect(state.itemDiscovery.infernoEncountered).toBe(true);
     expect(createInfernoEvaluation(state)).toBeNull();
     appendEvidenceRound(state, 4, [{ instanceId: ownedEngulfmentAssets(state)[0].instanceId, factor: 16 }]);
     const fresh = createInfernoEvaluation(state)!;

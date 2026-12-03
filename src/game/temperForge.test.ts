@@ -53,7 +53,7 @@ describe('Temper economy', () => {
     state.target = 100n; state.score = 150n;
     state.stats.rounds.at(-1)!.target = state.target;
     new Resolver(state, constant()).evaluate();
-    expect(state.roundSummary!.temper).toEqual({ overkill: 2, boardRefresh: 0, miniBoss: 0, boss: 0, total: 2 });
+    expect(state.roundSummary!.temper).toEqual({ overkill: 2, boardRefresh: 0, miniBoss: 0, boss: 0, hotIron: 0, total: 2 });
     expect(state.stats.temperBySource.overkill).toBe(2);
     expect(state.historyV2).toContainEqual(expect.objectContaining({ kind: 'temper_changed', operation: 'earned', source: 'overkill', amount: 2 }));
   });

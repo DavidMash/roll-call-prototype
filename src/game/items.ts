@@ -1,0 +1,429 @@
+import { availableHandIds } from './hands';
+import { flameInstances } from './flames';
+import { collectibleDieById, ownedDice, rosterDice } from './inventory';
+import { effectMaximumLevel, invocationCapacity, isCollectibleCursed } from './specialDice';
+import type {
+  CollectibleDie, GameState, ItemActiveState, ItemEnvironment, ItemInstance, ItemInventory, ItemRarity,
+  ItemTarget, ItemTargetKind, ItemType, RandomSource,
+} from './types';
+
+export interface ItemDefinition {
+  type: ItemType;
+  name: string;
+  description: string;
+  rarity: ItemRarity;
+  environments: readonly ItemEnvironment[];
+  target: ItemTargetKind | null;
+  discovery: 'start' | 'chapterOne' | 'inferno' | 'hexer';
+}
+
+const definition = (type: ItemType, name: string, description: string, rarity: ItemRarity,
+  environments: readonly ItemEnvironment[], target: ItemTargetKind | null = null,
+  discovery: ItemDefinition['discovery'] = 'start'): ItemDefinition => {
+  if (!description.endsWith('Single use.')) throw new Error(`${name}'s description must end with "Single use."`);
+  return { type, name, description, rarity, environments, target, discovery };
+};
+
+export const ITEMS: Record<ItemType, ItemDefinition> = {
+  littleInferno: definition('littleInferno', 'Little Inferno',
+    'Choose a Hand. That Hand gains ×5 XMULT for the remainder of the Round. Single use.', 'rare', ['round'], 'hand'),
+  batteryPack: definition('batteryPack', 'Battery Pack',
+    'Multiply your current Charge by 3. Single use.', 'uncommon', ['round']),
+  emergencyPack: definition('emergencyPack', 'Emergency Pack',
+    'Gain 5 additional Manual Rerolls for the current Round. Single use.', 'common', ['round']),
+  refreshment: definition('refreshment', 'Refreshment',
+    'Refresh the entire Scorecard, restoring all consumed Hand uses. Single use.', 'uncommon', ['round']),
+  rewinder: definition('rewinder', 'Rewinder',
+    'Restore all limited-use Dice Effects to their maximum Round uses. Single use.', 'common', ['round']),
+  escapeRope: definition('escapeRope', 'Escape Rope',
+    'Retreat from the current Round without losing a Heart. Single use.', 'common', ['round']),
+  cherryBomb: definition('cherryBomb', 'Cherry Bomb',
+    'Instantly gain Score equal to 40% of the current Round Goal. Single use.', 'rare', ['round']),
+  lifeInsurance: definition('lifeInsurance', 'Life Insurance',
+    'If you Bust this Round, gain 10 Gold for every Hand played during this Round, up to 100 Gold. Single use.', 'uncommon', ['round']),
+  hotIron: definition('hotIron', 'Hot Iron',
+    'Earn 25 Temper if your next played Hand wins the Round. Single use.', 'rare', ['round']),
+  discountCard: definition('discountCard', 'Discount Card',
+    'All Dice purchases cost 50% less during the current Shop visit. Single use.', 'common', ['shop']),
+  growthHormone: definition('growthHormone', 'Growth Hormone',
+    'Choose a Die and increase all of its existing Effects by one level. Single use.', 'legendary', ['shop'], 'die'),
+  cloneMachine: definition('cloneMachine', 'Clone Machine',
+    'Duplicate a Die of your choice. Single use.', 'legendary', ['shop'], 'die'),
+  andresHammer: definition('andresHammer', "Andre's Hammer",
+    'Perform your next Forge operation for no Temper cost. Single use.', 'rare', ['shop']),
+  infernoLure: definition('infernoLure', 'Inferno Lure',
+    "Multiply the Inferno's perceived power by 1.65 for the current Round's evaluation. Single use.", 'rare', ['round'], null, 'inferno'),
+  hexerLure: definition('hexerLure', 'Hexer Lure',
+    "Advance the Hexer's encounter calculation by five Rounds. Single use.", 'uncommon', ['round'], null, 'hexer'),
+  firewood: definition('firewood', 'Firewood',
+    'Stoke an Ember of your choice by 30. Single use.', 'common', ['round', 'shop'], 'ember', 'chapterOne'),
+};
+
+export const ITEM_TYPES = Object.keys(ITEMS) as ItemType[];
+export const ITEM_RARITY_ORDER: readonly ItemRarity[] = ['common', 'uncommon', 'rare', 'legendary'];
+export const ITEM_RARITY_WEIGHTS: Readonly<Record<ItemRarity, number>> = {
+  common: 50, uncommon: 32, rare: 15, legendary: 3,
+};
+export const INITIAL_ITEM_CAPACITY = 3;
+export const MAX_ITEM_CAPACITY = 5;
+
+const ITEM_ACQUISITION_LABELS: Record<ItemType, string> = {
+  littleInferno: 'Gain Little Inferno',
+  batteryPack: 'Gain a Battery Pack',
+  emergencyPack: 'Gain an Emergency Pack',
+  refreshment: 'Gain a Refreshment',
+  rewinder: 'Gain a Rewinder',
+  escapeRope: 'Gain an Escape Rope',
+  cherryBomb: 'Gain a Cherry Bomb',
+  lifeInsurance: 'Gain Life Insurance',
+  hotIron: 'Gain a Hot Iron',
+  discountCard: 'Gain a Discount Card',
+  growthHormone: 'Gain a Growth Hormone',
+  cloneMachine: 'Gain a Clone Machine',
+  andresHammer: "Gain Andre's Hammer",
+  infernoLure: 'Gain an Inferno Lure',
+  hexerLure: 'Gain a Hexer Lure',
+  firewood: 'Gain Firewood',
+};
+
+export const itemAcquisitionLabel = (type: ItemType): string => ITEM_ACQUISITION_LABELS[type];
+
+export const initialItemInventory = (): ItemInventory => ({
+  capacity: INITIAL_ITEM_CAPACITY,
+  slots: Array.from({ length: INITIAL_ITEM_CAPACITY }, () => null),
+  nextItemId: 1,
+});
+
+export const initialItemDiscovery = () => ({
+  chapterOneCompleted: false,
+  infernoEncountered: false,
+  curseReceived: false,
+});
+
+function isItemType(value: unknown): value is ItemType {
+  return typeof value === 'string' && Object.hasOwn(ITEMS, value);
+}
+
+function activeMatchesType(item: ItemInstance): boolean {
+  if (item.state === 'held') return item.active === null;
+  if (!item.active) return false;
+  return item.active.kind === item.type;
+}
+
+export function normalizeItemInventory(value: ItemInventory | undefined): ItemInventory {
+  if (!value) return initialItemInventory();
+  const capacity = Math.max(INITIAL_ITEM_CAPACITY, Math.min(MAX_ITEM_CAPACITY, Math.floor(value.capacity ?? INITIAL_ITEM_CAPACITY)));
+  const seen = new Set<number>();
+  const slots = Array.from({ length: capacity }, (_, index): ItemInstance | null => {
+    const item = value.slots?.[index];
+    if (!item || !Number.isSafeInteger(item.id) || item.id < 1 || seen.has(item.id) || !isItemType(item.type)) return null;
+    const normalized = structuredClone(item);
+    normalized.state = normalized.state === 'active' ? 'active' : 'held';
+    if (!activeMatchesType(normalized)) {
+      normalized.state = 'held';
+      normalized.active = null;
+    }
+    seen.add(normalized.id);
+    return normalized;
+  });
+  const largestId = slots.reduce((maximum, item) => Math.max(maximum, item?.id ?? 0), 0);
+  return { capacity, slots, nextItemId: Math.max(largestId + 1, Math.floor(value.nextItemId ?? 1)) };
+}
+
+export function itemById(state: Pick<GameState, 'itemInventory'>, id: number): ItemInstance | null {
+  return state.itemInventory.slots.find(item => item?.id === id) ?? null;
+}
+
+export function itemSlotIndex(state: Pick<GameState, 'itemInventory'>, id: number): number {
+  return state.itemInventory.slots.findIndex(item => item?.id === id);
+}
+
+export function activeItems(state: Pick<GameState, 'itemInventory'>, type?: ItemType): ItemInstance[] {
+  return state.itemInventory.slots.filter((item): item is ItemInstance => !!item && item.state === 'active'
+    && (!type || item.type === type));
+}
+
+type ItemInventoryState = Pick<GameState, 'itemInventory'> & Partial<Pick<GameState, 'roundCheckpoint'>>;
+
+function preserveItemInventorySlotsInCheckpoint(state: ItemInventoryState, slots: readonly number[]): void {
+  const checkpoint = state.roundCheckpoint?.board.itemInventory;
+  if (!checkpoint) return;
+  checkpoint.capacity = state.itemInventory.capacity;
+  while (checkpoint.slots.length < checkpoint.capacity) checkpoint.slots.push(null);
+  if (checkpoint.slots.length > checkpoint.capacity) checkpoint.slots.length = checkpoint.capacity;
+  for (const slot of slots) checkpoint.slots[slot] = structuredClone(state.itemInventory.slots[slot]);
+  checkpoint.nextItemId = state.itemInventory.nextItemId;
+}
+
+export function replaceableHeldItems(state: Pick<GameState, 'itemInventory'>): ItemInstance[] {
+  return state.itemInventory.slots.filter((item): item is ItemInstance => item?.state === 'held');
+}
+
+export function itemAcquisitionPossible(state: Pick<GameState, 'itemInventory'>): boolean {
+  return state.itemInventory.slots.some(item => item === null || item.state === 'held');
+}
+
+export interface ItemAcquisitionResult {
+  item: ItemInstance;
+  slot: number;
+  replaced: ItemInstance | null;
+}
+
+/** Authoritative natural/development acquisition with optional full-inventory replacement. */
+export function acquireItem(state: ItemInventoryState, type: ItemType,
+  replacedItemId?: number): ItemAcquisitionResult {
+  const emptySlot = state.itemInventory.slots.findIndex(item => item === null);
+  let slot = emptySlot;
+  let replaced: ItemInstance | null = null;
+  if (emptySlot >= 0) {
+    if (replacedItemId !== undefined) throw new Error('An empty item slot is available.');
+  } else {
+    if (replacedItemId === undefined) throw new Error('Choose a held item to replace.');
+    slot = state.itemInventory.slots.findIndex(item => item?.id === replacedItemId);
+    if (slot < 0) throw new Error('The selected replacement item changed.');
+    const candidate = state.itemInventory.slots[slot]!;
+    if (candidate.state !== 'held') throw new Error('Active items cannot be replaced.');
+    replaced = structuredClone(candidate);
+  }
+  const item: ItemInstance = { id: state.itemInventory.nextItemId, type, state: 'held', active: null };
+  state.itemInventory.nextItemId++;
+  state.itemInventory.slots[slot] = item;
+  preserveItemInventorySlotsInCheckpoint(state, [slot]);
+  return { item, slot, replaced };
+}
+
+/** Atomically fills the currently empty slots in slot order. */
+export function acquireItemsIntoEmptySlots(state: ItemInventoryState,
+  types: readonly ItemType[]): ItemAcquisitionResult[] {
+  const emptySlots = state.itemInventory.slots.flatMap((item, index) => item === null ? [index] : []);
+  if (types.length > emptySlots.length) throw new Error('Not enough empty item slots.');
+  const firstId = state.itemInventory.nextItemId;
+  const results = types.map((type, index): ItemAcquisitionResult => ({
+    item: { id: firstId + index, type, state: 'held', active: null },
+    slot: emptySlots[index],
+    replaced: null,
+  }));
+  for (const result of results) state.itemInventory.slots[result.slot] = result.item;
+  state.itemInventory.nextItemId += results.length;
+  preserveItemInventorySlotsInCheckpoint(state, results.map(result => result.slot));
+  return results;
+}
+
+/** Development/fixture grant sharing the authoritative acquisition transaction. */
+export function grantItem(state: Pick<GameState, 'itemInventory' | 'roundCheckpoint'>, type: ItemType): ItemInstance {
+  if (!state.itemInventory.slots.some(item => item === null)) throw new Error('Item inventory is full.');
+  return acquireItem(state, type).item;
+}
+
+export function increaseItemCapacity(state: ItemInventoryState): number {
+  if (state.itemInventory.capacity >= MAX_ITEM_CAPACITY) throw new Error('Item inventory is already at maximum capacity.');
+  state.itemInventory.capacity++;
+  state.itemInventory.slots.push(null);
+  preserveItemInventorySlotsInCheckpoint(state, [state.itemInventory.capacity - 1]);
+  return state.itemInventory.capacity;
+}
+
+export function eligibleItemTypes(state: Pick<GameState, 'itemDiscovery'>): ItemType[] {
+  return ITEM_TYPES.filter(type => {
+    const discovery = ITEMS[type].discovery;
+    return discovery === 'start'
+      || (discovery === 'chapterOne' && state.itemDiscovery.chapterOneCompleted)
+      || (discovery === 'inferno' && state.itemDiscovery.infernoEncountered)
+      || (discovery === 'hexer' && state.itemDiscovery.curseReceived);
+  });
+}
+
+export function generateItemType(state: Pick<GameState, 'itemDiscovery'>, rng: RandomSource,
+  excluded: readonly ItemType[] = []): ItemType | null {
+  return generateItemTypeWithDiagnostics(state, rng, excluded).type;
+}
+
+export interface ItemGenerationResult {
+  type: ItemType | null;
+  rolledRarity: ItemRarity | null;
+  selectedRarity: ItemRarity | null;
+  rarityFallback: boolean;
+}
+
+/** Same rarity-first generator with diagnostics; the compatibility wrapper above preserves every RNG call. */
+export function generateItemTypeWithDiagnostics(state: Pick<GameState, 'itemDiscovery'>, rng: RandomSource,
+  excluded: readonly ItemType[] = []): ItemGenerationResult {
+  const candidates = eligibleItemTypes(state).filter(type => !excluded.includes(type));
+  if (!candidates.length) return { type: null, rolledRarity: null, selectedRarity: null, rarityFallback: false };
+  const roll = rng.next();
+  if (!Number.isFinite(roll) || roll < 0 || roll >= 1) throw new Error('RNG must return a number in [0, 1).');
+  let cursor = roll * 100;
+  let rolled: ItemRarity = 'legendary';
+  for (const rarity of ITEM_RARITY_ORDER) {
+    cursor -= ITEM_RARITY_WEIGHTS[rarity];
+    if (cursor < 0) { rolled = rarity; break; }
+  }
+  const start = ITEM_RARITY_ORDER.indexOf(rolled);
+  const fallback = [rolled, ...[...ITEM_RARITY_ORDER.slice(0, start)].reverse(), ...ITEM_RARITY_ORDER.slice(start + 1)];
+  const rarity = fallback.find(tier => candidates.some(type => ITEMS[type].rarity === tier));
+  if (!rarity) return { type: null, rolledRarity: rolled, selectedRarity: null, rarityFallback: false };
+  const pool = candidates.filter(type => ITEMS[type].rarity === rarity);
+  const selection = rng.next();
+  if (!Number.isFinite(selection) || selection < 0 || selection >= 1) throw new Error('RNG must return a number in [0, 1).');
+  return { type: pool[Math.floor(selection * pool.length)], rolledRarity: rolled, selectedRarity: rarity,
+    rarityFallback: rarity !== rolled };
+}
+
+export function clonePlacement(state: Pick<GameState, 'diceInventory'>, die: CollectibleDie):
+  { area: 'roster' | 'storage'; index: number } | null {
+  if (isCollectibleCursed(die)) {
+    const roster = state.diceInventory.roster.indexOf(null);
+    return roster < 0 ? null : { area: 'roster', index: roster };
+  }
+  const storage = state.diceInventory.storage.indexOf(null);
+  if (storage >= 0) return { area: 'storage', index: storage };
+  const roster = state.diceInventory.roster.indexOf(null);
+  return roster < 0 ? null : { area: 'roster', index: roster };
+}
+
+export function discountedDicePrice(state: Pick<GameState, 'itemInventory' | 'shop'>, ordinaryPrice: number): number {
+  const visitId = state.shop?.visitId;
+  const active = activeItems(state, 'discountCard').some(item => item.active?.kind === 'discountCard'
+    && item.active.shopVisitId === visitId);
+  return active && ordinaryPrice > 0 ? Math.ceil(ordinaryPrice / 2) : ordinaryPrice;
+}
+
+export function littleInfernoFactor(state: Pick<GameState, 'itemInventory'>, hand: import('./types').HandId): number {
+  return activeItems(state, 'littleInferno').reduce((factor, item) => item.active?.kind === 'littleInferno'
+    && item.active.hand === hand ? factor * item.active.factor : factor, 1);
+}
+
+export function infernoLureFactor(state: Pick<GameState, 'itemInventory'>): number {
+  return Number(activeItems(state, 'infernoLure').reduce((factor, item) => item.active?.kind === 'infernoLure'
+    ? factor * item.active.factor : factor, 1).toFixed(12));
+}
+
+export function hexerLureRounds(state: Pick<GameState, 'itemInventory'>): number {
+  return activeItems(state, 'hexerLure').reduce((rounds, item) => item.active?.kind === 'hexerLure'
+    ? rounds + item.active.simulatedRounds : rounds, 0);
+}
+
+export function rewinderRestorableUses(state: GameState): number {
+  let total = 0;
+  for (const die of rosterDice(state)) for (const effect of die.effects) {
+    const runtime = state.dieRoundState[die.id]?.effects[effect.id];
+    if (!runtime) continue;
+    if (effect.type === 'clockwork') total += Math.max(0, 3 * effect.level - runtime.clockworkRolls);
+    else total += Math.max(0, invocationCapacity(effect) - runtime.invocationsRemaining);
+  }
+  return total;
+}
+
+function itemActivationBaseError(state: GameState, itemId: number, target?: ItemTarget): string | null {
+  const item = itemById(state, itemId);
+  if (!item) return 'Choose a held item.';
+  if (item.state !== 'held') return 'That item is already active.';
+  const definition = ITEMS[item.type];
+  const environment: ItemEnvironment | null = state.phase === 'round' ? 'round' : state.phase === 'shop' ? 'shop' : null;
+  if (!environment || !definition.environments.includes(environment))
+    return definition.environments.length === 2 ? 'This item requires a Round or Shop.'
+      : `This item is only available during a ${definition.environments[0] === 'round' ? 'Round' : 'Shop visit'}.`;
+  if (target && definition.target !== target.kind) return `Choose a valid ${definition.target === 'ember' ? 'Ember' : definition.target ?? 'target'}.`;
+  if (!definition.target && target) return 'This item does not accept a target.';
+  if (state.phase === 'round' && state.score >= state.target) return 'The Round is already resolved.';
+  return null;
+}
+
+export function itemActivationError(state: GameState, itemId: number, target?: ItemTarget): string | null {
+  const baseError = itemActivationBaseError(state, itemId, target);
+  if (baseError) return baseError;
+  const item = itemById(state, itemId)!;
+
+  switch (item.type) {
+    case 'littleInferno':
+      return target?.kind === 'hand' && availableHandIds(state).includes(target.hand) ? null : 'Choose an unlocked Hand.';
+    case 'batteryPack': return state.chargeXMult < state.maxCharge - 1e-9 ? null : 'Charge is already full.';
+    case 'refreshment': return state.consumed.some(hand => availableHandIds(state).includes(hand)) ? null : 'No Hand uses can be restored.';
+    case 'rewinder': return rewinderRestorableUses(state) > 0 ? null : 'No limited-use Dice Effects can be restored.';
+    case 'escapeRope': return state.roundCheckpoint ? null : 'No Round checkpoint is available.';
+    case 'lifeInsurance': return activeItems(state, 'lifeInsurance').length ? 'Life Insurance is already active.' : null;
+    case 'discountCard': return activeItems(state, 'discountCard').some(active => active.active?.kind === 'discountCard'
+      && active.active.shopVisitId === state.shop?.visitId) ? 'A Discount Card is already active for this Shop visit.' : null;
+    case 'growthHormone': {
+      const die = target?.kind === 'die' ? collectibleDieById(state, target.dieId) : null;
+      if (!die) return 'Choose an owned Die.';
+      return die.effects.some(effect => effectMaximumLevel(effect.type) === null
+        || effect.level < effectMaximumLevel(effect.type)!) ? null : 'That Die has no Effect level that can increase.';
+    }
+    case 'cloneMachine': {
+      const die = target?.kind === 'die' ? collectibleDieById(state, target.dieId) : null;
+      if (!die) return 'Choose an owned Die.';
+      return clonePlacement(state, die) ? null : isCollectibleCursed(die)
+        ? 'A Cursed clone requires an empty Roster slot.' : 'Your Roster and Storage are full.';
+    }
+    case 'andresHammer': return activeItems(state, 'andresHammer').length ? "Andre's Hammer is already active." : null;
+    case 'infernoLure': return flameInstances(state).length ? null : 'An owned Flame is required.';
+    case 'hexerLure': return state.hexer.activated ? null : 'The Hexer has not entered this run.';
+    case 'firewood': {
+      const flame = target?.kind === 'ember'
+        ? flameInstances(state).find(candidate => candidate.instanceId === target.flameInstanceId) : null;
+      return flame?.stage === 'ember' ? null : 'Choose an owned Ember that is not complete.';
+    }
+    default: return null;
+  }
+}
+
+export interface ItemActivationAvailability {
+  error: string | null;
+  targets: ItemTarget[];
+}
+
+/**
+ * Player-facing availability derived from the same authoritative activation validator.
+ * Targeted items expose every legal target without committing or consuming anything.
+ */
+export function itemActivationAvailability(state: GameState, itemId: number): ItemActivationAvailability {
+  const baseError = itemActivationBaseError(state, itemId);
+  if (baseError) return { error: baseError, targets: [] };
+  const item = itemById(state, itemId)!;
+  const definition = ITEMS[item.type];
+  if (!definition.target) return { error: itemActivationError(state, itemId), targets: [] };
+
+  let candidates: ItemTarget[];
+  if (definition.target === 'hand') {
+    candidates = availableHandIds(state).map(hand => ({ kind: 'hand', hand }));
+  } else if (definition.target === 'die') {
+    candidates = ownedDice(state).map(die => ({ kind: 'die', dieId: die.id }));
+  } else {
+    candidates = flameInstances(state).map(flame => ({ kind: 'ember', flameInstanceId: flame.instanceId }));
+  }
+  const targets = candidates.filter(target => itemActivationError(state, itemId, target) === null);
+  if (targets.length) return { error: null, targets };
+
+  if (item.type === 'littleInferno') return { error: 'No unlocked Hand is available.', targets };
+  if (item.type === 'growthHormone') return { error: candidates.length
+    ? 'No owned Die has an Effect level that can increase.' : 'No owned Die is available.', targets };
+  if (item.type === 'cloneMachine') {
+    if (!candidates.length) return { error: 'No owned Die is available.', targets };
+    const errors = candidates.map(target => itemActivationError(state, itemId, target));
+    return { error: errors.includes('Your Roster and Storage are full.')
+      ? 'Your Roster and Storage are full.' : 'A Cursed clone requires an empty Roster slot.', targets };
+  }
+  return { error: 'No Ember is available to Stoke.', targets };
+}
+
+export function activateItemInstance(item: ItemInstance, active: ItemActiveState): void {
+  item.state = 'active';
+  item.active = active;
+}
+
+export function removeItem(state: Pick<GameState, 'itemInventory'>, itemId: number): ItemInstance {
+  const slot = itemSlotIndex(state, itemId);
+  if (slot < 0 || !state.itemInventory.slots[slot]) throw new Error('Item is no longer in its slot.');
+  const item = state.itemInventory.slots[slot]!;
+  state.itemInventory.slots[slot] = null;
+  return item;
+}
+
+export function consumeItemInCheckpoint(state: GameState, itemId: number): void {
+  const checkpoint = state.roundCheckpoint?.board.itemInventory;
+  if (!checkpoint) return;
+  const slot = checkpoint.slots.findIndex(item => item?.id === itemId);
+  if (slot >= 0) checkpoint.slots[slot] = null;
+  checkpoint.nextItemId = Math.max(checkpoint.nextItemId, state.itemInventory.nextItemId);
+}

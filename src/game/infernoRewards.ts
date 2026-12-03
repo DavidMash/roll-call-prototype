@@ -4,6 +4,7 @@ import { firstPurchaseSlot, setSlotValue } from './diceEconomy';
 import { rightBaselineLevel, leftBaselineLevel } from './hands';
 import { randomIndex } from './rng';
 import { createDieEffect } from './specialDice';
+import { MAX_ITEM_CAPACITY } from './items';
 import type {
   CollectibleDie, GameState, HandId, InfernoPermanentUpgrades, InfernoRewardOffer,
   InfernoRewardOfferId, InfernoRewardRarity, InfernoRewardSelection, InfernoRewardState,
@@ -46,9 +47,14 @@ export const INFERNO_REWARD_OFFERS: Record<InfernoRewardOfferId, InfernoRewardOf
   dieSustainableIndustry: offer('dieSustainableIndustry', 'New Die: Sustainable Industry', 'die', 'rare', 'Furnace II + Golden I + Sustainable I.'),
   dieGymRat: offer('dieGymRat', 'New Die: The Gym Rat', 'die', 'legendary', 'Workout VI + Double Time III.'),
   diePopcornMachine: offer('diePopcornMachine', 'New Die: The Popcorn Machine', 'die', 'legendary', 'Jumping Bean V + Flywheel II + Chameleon III.'),
+  itemStockpile: offer('itemStockpile', 'Item Stockpile', 'item', 'uncommon', 'Fill your empty item slots with random items.'),
+  biggerBackpack: offer('biggerBackpack', 'Bigger Backpack', 'upgrade', 'uncommon', 'Permanently gain one additional item slot.'),
 };
 
 export const INFERNO_REWARD_IDS = Object.keys(INFERNO_REWARD_OFFERS) as InfernoRewardOfferId[];
+export const REPEATABLE_INFERNO_REWARD_IDS: readonly InfernoRewardOfferId[] = ['itemStockpile', 'biggerBackpack'];
+export const infernoRewardIsRepeatable = (id: InfernoRewardOfferId): boolean =>
+  REPEATABLE_INFERNO_REWARD_IDS.includes(id);
 
 export const INFERNO_HAND_BY_OFFER: Partial<Record<InfernoRewardOfferId, HandId>> = {
   handOdds: 'odds', handEvens: 'evens', handTwoPair: 'twoPair', handMiniStraight: 'miniStraight',
@@ -83,7 +89,10 @@ export const initialInfernoRewardState = (): InfernoRewardState => ({
 const claimed = (state: Pick<GameState, 'infernoRewards'>, id: InfernoRewardOfferId) =>
   state.infernoRewards.claimedOfferIds.includes(id);
 
-export function infernoRewardEligible(state: Pick<GameState, 'infernoRewards'>, id: InfernoRewardOfferId): boolean {
+export function infernoRewardEligible(state: Pick<GameState, 'infernoRewards'>
+  & Partial<Pick<GameState, 'itemInventory'>>, id: InfernoRewardOfferId): boolean {
+  if (id === 'itemStockpile') return state.itemInventory?.slots.some(slot => slot === null) === true;
+  if (id === 'biggerBackpack') return (state.itemInventory?.capacity ?? MAX_ITEM_CAPACITY) < MAX_ITEM_CAPACITY;
   if (claimed(state, id)) return false;
   const cap = state.infernoRewards.upgrades.rosterCap;
   switch (id) {
@@ -123,7 +132,7 @@ function fallbackRarities(rolled: InfernoRewardRarity): InfernoRewardRarity[] {
   return [rolled, ...[...RARITY_ORDER.slice(0, index)].reverse(), ...RARITY_ORDER.slice(index + 1)];
 }
 
-export function generateInfernoRewardSelection(state: Pick<GameState, 'infernoRewards'>,
+export function generateInfernoRewardSelection(state: Pick<GameState, 'infernoRewards' | 'itemInventory'>,
   rng: RandomSource, claimCount = 1): InfernoRewardSelection {
   const screenNumber = state.infernoRewards.screenCount + 1;
   const unseen = INFERNO_REWARD_IDS.filter(id => infernoRewardEligible(state, id) && !state.infernoRewards.deferredOffers[id]);

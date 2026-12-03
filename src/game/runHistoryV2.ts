@@ -1,13 +1,13 @@
 import type {
   BossFaceMutation, BossType, ChallengeId, DiceRarity, DiceSlotRef, DieType, EngulfmentAssetRef, Flame, FlameInstanceId, GoldSource, GoldSpendSource, HandId, HandLevels, HandPlaySource,
   FlameSlotIndex, FlameStage, InfernoEvaluationState, InfernoRewardCategory, InfernoRewardOfferId,
-  InfernoRewardRarity, Rarity, Rank, RunNodeType, ShopStage, SpecialOfferType,
-  SpecialDieType, TemperSource, TemperSpendSource, ChargeGrowthRecord,
+  InfernoRewardRarity, Rarity, Rank, RunNodeType, ShopStage, SpecialOfferIdentity, SpecialOfferType,
+  SpecialDieType, TemperSource, TemperSpendSource, ChargeGrowthRecord, ItemInstanceId, ItemRarity, ItemTarget, ItemType,
 } from './types';
 import type { RoundGoalBreakdown } from './goals';
 import type { ExactDecimal, ExactScore } from './scoreMath';
 
-export const RUN_HISTORY_V2_SCHEMA_VERSION = 30 as const;
+export const RUN_HISTORY_V2_SCHEMA_VERSION = 34 as const;
 export const RUN_HISTORY_V2_RULESET = 'dice-pips-hand-mult-v1' as const;
 
 export interface RunHistoryV2Coverage {
@@ -64,7 +64,7 @@ export interface MultContribution {
 }
 
 export interface XMultContribution {
-  sourceId: Flame | 'charge' | BossType | SpecialOfferType | 'other';
+  sourceId: Flame | 'charge' | 'littleInferno' | BossType | SpecialOfferType | 'other';
   origin: FlameOrigin;
   factor: number;
   sourceInstanceId?: FlameInstanceId;
@@ -308,7 +308,14 @@ export interface ShopOffersPresentedEvent extends RunHistoryV2Envelope {
   reason: 'initial' | 'reroll' | 'reward';
   /** Present for normal-Shop Dice impressions so transactions can be joined to one persistent visit. */
   shopVisitId?: number;
-  offers: { id: number; contentId: DieType | Flame | SpecialOfferType; rarity: Rarity | DiceRarity; price?: number }[];
+  offers: { id: number; contentId: DieType | Flame | SpecialOfferType | ItemType; rarity: Rarity | DiceRarity;
+    price?: number; identity?: SpecialOfferIdentity }[];
+  repetition?: {
+    screenOrdinal: number;
+    excluded: { unselected: SpecialOfferIdentity[]; accepted: SpecialOfferIdentity[] };
+    relaxed: { unselected: SpecialOfferIdentity[]; accepted: SpecialOfferIdentity[] };
+    generationFallbacks: { family: number; rarity: number };
+  };
 }
 
 export type ShopTransaction =
@@ -331,7 +338,8 @@ export type ShopTransaction =
       frozenBaseline: number; relativeTier: number; normalPrice: number | null; cost: number;
       waivedByOnTheHouse: boolean; purchaseCount: number }
   | { type: 'life_restored'; cost: number; livesBefore: number; livesAfter: number }
-  | { type: 'special_offer_selected'; offer: SpecialOfferType; rarity: Rarity; hand?: HandId };
+  | { type: 'special_offer_selected'; identity: SpecialOfferIdentity; screenOrdinal: number;
+      offer?: SpecialOfferType; itemType?: ItemType; rarity: Rarity | ItemRarity; hand?: HandId };
 
 export interface ShopTransactionEvent extends RunHistoryV2Envelope {
   kind: 'shop_transaction';
@@ -563,7 +571,7 @@ export interface RoundAttemptFinishedEvent extends RunHistoryV2Envelope {
 
 export interface CheckpointRestoredEvent extends RunHistoryV2Envelope {
   kind: 'checkpoint_restored';
-  reason: 'bust' | 'bad_dream' | 'time_travel';
+  reason: 'bust' | 'retreat' | 'bad_dream' | 'time_travel';
   fromTimelineId: number;
   toTimelineId: number;
   abandonedFromSeq: number;
@@ -585,6 +593,28 @@ export interface CheckpointRestoredEvent extends RunHistoryV2Envelope {
 export interface HexerLifecycleEvent extends RunHistoryV2Envelope {
   kind: 'hexer_lifecycle';
   event: import('./types').HexerEventRecord;
+}
+
+/** Authoritative consumable lifecycle; final export presentation expands in Phase 4. */
+export interface ItemLifecycleEvent extends RunHistoryV2Envelope {
+  kind: 'item_lifecycle';
+  itemId: ItemInstanceId;
+  itemType: ItemType;
+  rarity: ItemRarity;
+  transition: 'acquired' | 'replaced' | 'activated' | 'applied' | 'resolved' | 'expired';
+  source?: 'specialOffer' | 'itemStockpile' | 'development';
+  slot?: number;
+  discardedItem?: { itemId: ItemInstanceId; itemType: ItemType; rarity: ItemRarity };
+  target?: ItemTarget;
+  details?: Record<string, string | number | boolean | null>;
+}
+
+export interface ItemInventoryChangedEvent extends RunHistoryV2Envelope {
+  kind: 'item_inventory_changed';
+  change: 'capacity_upgraded';
+  source: 'biggerBackpack' | 'development';
+  beforeCapacity: number;
+  afterCapacity: number;
 }
 
 export interface RunFinishedEvent extends RunHistoryV2Envelope {
@@ -620,7 +650,7 @@ export type RunHistoryV2Event = RunStartedEvent | ChapterStartedEvent | RoundAtt
   | BossStateChangedEvent | UltimateTargetsChangedEvent | BenchWarmerTargetChangedEvent | FlameRuntimeChangedEvent | FlameSequenceEvent | ScorecardRefreshedEvent | RoundAttemptFinishedEvent
   | FlameActionEvent
   | ScorePackageCompletedEvent | ScorePackageRemovedEvent | DoubleOrNothingEvent | AllInEvent
-  | HexerLifecycleEvent | CheckpointRestoredEvent | RunFinishedEvent | ErrorEvent | MapTransitionV2Event;
+  | HexerLifecycleEvent | ItemLifecycleEvent | ItemInventoryChangedEvent | CheckpointRestoredEvent | RunFinishedEvent | ErrorEvent | MapTransitionV2Event;
 
 type EnvelopeKeys = Exclude<keyof RunHistoryV2Envelope, 'kind'>;
 export type RunHistoryV2EventInput = RunHistoryV2Event extends infer Event

@@ -33,7 +33,10 @@ export function isPresentationSilentEvent(event: GameEvent | null | undefined): 
   if (event.type === 'GOLD_ADDED') return event.goldSource === 'roundBase'
     || event.goldSource === 'unusedRerolls' || event.goldSource === 'interest' || event.goldSource === 'bossReward';
   if (event.type === 'TEMPER_CHANGED') return event.temperSource === 'overkill'
-    || event.temperSource === 'miniBoss' || event.temperSource === 'boss';
+    || event.temperSource === 'miniBoss' || event.temperSource === 'boss' || event.temperSource === 'hotIron';
+  if (event.type === 'ITEM_SCORE_AWARDED') return true;
+  if (event.type === 'ITEM_RESOLVED' && event.itemType && ['batteryPack', 'emergencyPack', 'refreshment', 'rewinder',
+    'escapeRope', 'cherryBomb', 'growthHormone', 'cloneMachine', 'firewood'].includes(event.itemType)) return true;
   return false;
 }
 

@@ -159,5 +159,5 @@ export const plainDescription = (copy: RichText): string => richTextToPlain(copy
   effectLabel: reference => reference.id,
 });
 
-export const specialOfferCopy = (offer: SpecialOffer, handName?: string): RichText =>
+export const specialOfferCopy = (offer: Extract<SpecialOffer, { type: SpecialOfferType }>, handName?: string): RichText =>
   specialOfferVerboseDescription(offer.type, handName);

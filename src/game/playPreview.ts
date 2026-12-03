@@ -6,6 +6,7 @@ import { handStats, planQualification } from './hands';
 import { finalizeScore, resolvedDiePipsContributions, type ScoringParticipant } from './scoring';
 import { effectOf, effectRuntime, isCursedEffect } from './specialDice';
 import { CONFIG } from './config';
+import { activeItems, littleInfernoFactor } from './items';
 import type { Board, CollectibleDie, HandId, XMultFactor } from './types';
 
 export interface CanonicalPlayPreview {
@@ -120,6 +121,10 @@ export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds:
     .reduce((sum, [, item]) => sum + item.pips, 0);
   snapshot.scoringDiceEnhancementCount = countScoringDiceEnhancementComponents(snapshot, participants.map(item => item.id));
   const xMultFactors = handXMultContributions(snapshot, hand, board.handLevels[hand], participants.map(item => item.id));
+  const itemFactor = littleInfernoFactor(board, hand);
+  if (itemFactor > 1) xMultFactors.push({ source: 'littleInferno', value: itemFactor, dieId: null,
+    detail: `${activeItems(board, 'littleInferno').filter(item => item.active?.kind === 'littleInferno'
+      && item.active.hand === hand).length} active Little Inferno item(s)` });
   const xMult = composeXMult(xMultFactors);
   const effectiveXMult = Number((xMult * snapshot.bossFactor).toFixed(12));
   const score = finalizeScore(pips, stats.handMultiplier, effectiveXMult, snapshot.infernoMultiplier).finalScore;

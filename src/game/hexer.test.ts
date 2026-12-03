@@ -124,6 +124,7 @@ describe('Phase 3 Hexer distribution transactions', () => {
     const result = processHexerRound(state, constant(0), false);
     expect(result.encounter).toMatchObject({ kind: 'manifestation', curse: 'jealous', displacedDieId: null,
       previousLevel: 0, resultingLevel: 1 });
+    expect(state.itemDiscovery.curseReceived).toBe(true);
     expect(effectOf(state.diceInventory.instances[result.encounter!.dieId], 'jealous')?.level).toBe(1);
   });
 
@@ -149,6 +150,7 @@ describe('Phase 3 Hexer distribution transactions', () => {
     const result = processHexerRound(state, constant(0), false);
     expect(result.encounter).toMatchObject({ kind: 'affliction', curse: 'greedy', targetDieId: target.id,
       previousLevel: 0, resultingLevel: 1 });
+    expect(state.itemDiscovery.curseReceived).toBe(true);
     expect(state.diceInventory.instances[target.id]).toBe(target);
     expect(effectOf(target, 'vintage')?.persistent.vintageAppreciation).toBe(17);
   });

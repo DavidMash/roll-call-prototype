@@ -57,12 +57,48 @@ export type HandId =
   | 'pair' | 'twoPair' | 'miniStraight' | 'threeKind' | 'oddStraight' | 'evenStraight'
   | 'smallStraight' | 'threePair' | 'fullHouse' | 'fourKind' | 'wideStraight'
   | 'doubleTriple' | 'largeStraight' | 'fullerHouse' | 'fiveKind' | 'xlStraight' | 'sixKind';
+export type ItemType =
+  | 'littleInferno' | 'batteryPack' | 'emergencyPack' | 'refreshment' | 'rewinder' | 'escapeRope'
+  | 'cherryBomb' | 'lifeInsurance' | 'hotIron' | 'discountCard' | 'growthHormone' | 'cloneMachine'
+  | 'andresHammer' | 'infernoLure' | 'hexerLure' | 'firewood';
+export type ItemInstanceId = number;
+export type ItemRarity = DiceRarity;
+export type ItemEnvironment = 'round' | 'shop';
+export type ItemTargetKind = 'hand' | 'die' | 'ember';
+export type ItemTarget =
+  | { kind: 'hand'; hand: HandId }
+  | { kind: 'die'; dieId: DieId }
+  | { kind: 'ember'; flameInstanceId: FlameInstanceId };
+export type ItemActiveState =
+  | { kind: 'littleInferno'; hand: HandId; factor: 5 }
+  | { kind: 'lifeInsurance' }
+  | { kind: 'hotIron' }
+  | { kind: 'discountCard'; shopVisitId: number }
+  | { kind: 'andresHammer' }
+  | { kind: 'infernoLure'; factor: 1.65 }
+  | { kind: 'hexerLure'; simulatedRounds: 5 };
+export interface ItemInstance {
+  id: ItemInstanceId;
+  type: ItemType;
+  state: 'held' | 'active';
+  active: ItemActiveState | null;
+}
+export interface ItemInventory {
+  capacity: number;
+  slots: Array<ItemInstance | null>;
+  nextItemId: number;
+}
+export interface ItemDiscoveryState {
+  chapterOneCompleted: boolean;
+  infernoEncountered: boolean;
+  curseReceived: boolean;
+}
 export type LeftHandId = 'ones' | 'twos' | 'threes' | 'fours' | 'fives' | 'sixes' | 'sevens' | 'eights' | 'nines'
   | 'odds' | 'evens' | 'chance';
 export type RightHandId = Exclude<HandId, LeftHandId>;
 export type HandSection = 'left' | 'right';
 export type Phase = 'round' | 'roundSummary' | 'infernoMeter' | 'inferno' | 'infernoReward' | 'hexer' | 'scenarioComplete' | 'bust' | 'flameSelection' | 'specialOffer' | 'shop' | 'lost' | 'error';
-export type ScoreSource = 'hand' | 'curtainCall' | 'jumpingBean' | 'hitchhiker' | 'boss';
+export type ScoreSource = 'hand' | 'curtainCall' | 'jumpingBean' | 'hitchhiker' | 'boss' | 'cherryBomb';
 export type HandPlaySource = 'manual' | 'jumpingBean' | 'freePlay';
 export type RunMode = 'normal' | 'tutorial' | 'scenario';
 export interface ScenarioRunState {
@@ -74,12 +110,12 @@ export interface ScenarioRunState {
   completionPending: boolean;
   completionAcknowledged: boolean;
 }
-export type GoldSource = 'golden' | 'jackpot' | 'diceSale' | 'roundBase' | 'unusedRerolls' | 'interest' | 'bossReward' | 'specialOffer' | 'infernoReward';
+export type GoldSource = 'golden' | 'jackpot' | 'diceSale' | 'roundBase' | 'unusedRerolls' | 'interest' | 'bossReward' | 'specialOffer' | 'infernoReward' | 'lifeInsurance';
 export type GoldSpendSource = 'dicePurchase' | 'diceOfferReroll' | 'handTraining' | 'flameInvestment' | 'lifeRestore'
   | 'furnace' | 'greaseTheEngine' | 'bribery' | 'greedy' | 'diceRemoval';
-export type TemperSource = 'overkill' | 'boardRefresh' | 'miniBoss' | 'boss' | 'bonfire' | 'engulfment' | 'infernoReward';
+export type TemperSource = 'overkill' | 'boardRefresh' | 'miniBoss' | 'boss' | 'bonfire' | 'engulfment' | 'infernoReward' | 'hotIron';
 export type TemperSpendSource = 'fusion' | 'forge';
-export type RoundTemperState = { overkill: number; boardRefresh: number; miniBoss: number; boss: number };
+export type RoundTemperState = { overkill: number; boardRefresh: number; miniBoss: number; boss: number; hotIron: number };
 /** Persisted scorecard levels. Bonus Hands are added lazily by old-save migration. */
 export type HandLevels = Record<string, number>;
 export type HandFamilyFlameStage = 'setup' | 'payoff' | 'spent';
@@ -142,7 +178,7 @@ export type BossRuntimeState = CallerBossState | WardenBossState | MarathonBossS
   | TightropeBossState | CrawlerBossState | MagicianBossState | MuggerBossState | PendulumBossState;
 
 export interface XMultFactor {
-  source: Flame | 'charge';
+  source: Flame | 'charge' | 'littleInferno';
   value: number;
   dieId: number | null;
   flameInstanceId?: FlameInstanceId;
@@ -479,8 +515,26 @@ export interface FlameOffer { id: number; flame: Flame }
 export interface FlameSelection { offers: FlameOffer[]; acquired: boolean }
 export type SpecialOfferType = 'onTheHouse' | 'greatFairy' | 'focus' | 'timeTravel' | 'carePackage'
   | 'silence' | 'taxEvasion' | 'fireKeeper' | 'bottledFairy' | 'badDream' | 'teamTraining';
-export interface SpecialOffer { id: number; type: SpecialOfferType; hand?: HandId }
-export interface SpecialOfferSelection { offers: SpecialOffer[]; acquired: boolean; chosen?: SpecialOffer }
+export type SpecialOffer = { id: number; type: SpecialOfferType; hand?: HandId }
+  | { id: number; type: 'item'; itemType: ItemType };
+export type SpecialOfferIdentity = `ordinary:${SpecialOfferType}` | `item:${ItemType}`;
+export interface SpecialOfferRepetitionState {
+  /** Monotonic experienced Special Offer screen count. Never belongs to a rollback checkpoint. */
+  screenOrdinal: number;
+  /** Only the most recently generated screen is needed for the one-screen unselected restriction. */
+  lastPresented: { screenOrdinal: number; identities: SpecialOfferIdentity[] } | null;
+  /** Latest acceptance per identity, pruned after its three-screen restriction expires. */
+  recentAccepted: { screenOrdinal: number; identity: SpecialOfferIdentity }[];
+}
+export interface SpecialOfferSelection {
+  offers: SpecialOffer[];
+  acquired: boolean;
+  chosen?: SpecialOffer;
+  /** Frozen experienced screen identity; reload/cancellation must not allocate another ordinal. */
+  screenOrdinal?: number;
+  /** Frozen item offer awaiting a separately confirmed full-inventory replacement. */
+  pendingItemOfferId?: number | null;
+}
 export interface ChapterLifecycleState {
   /** The post-R3 reward for this Chapter has already been selected. */
   specialOfferConsumed: boolean;
@@ -504,7 +558,7 @@ export interface BadDreamCheckpoint {
 }
 
 export type InfernoRewardRarity = 'common' | 'uncommon' | 'rare' | 'legendary';
-export type InfernoRewardCategory = 'upgrade' | 'hand' | 'resource' | 'die';
+export type InfernoRewardCategory = 'upgrade' | 'hand' | 'resource' | 'die' | 'item';
 export type InfernoRewardOfferId =
   | 'expandedRoster' | 'expandedRoster2' | 'extraReroll' | 'extraReroll2'
   | 'maxHeart' | 'maxHeart2' | 'higherInterest' | 'higherInterest2'
@@ -514,7 +568,8 @@ export type InfernoRewardOfferId =
   | 'handEvenStraight' | 'handThreePair' | 'handWideStraight' | 'handDoubleTriple'
   | 'handFullerHouse' | 'handXlStraight' | 'handSixKind'
   | 'dieInvestor' | 'dieMagicMirror' | 'dieGroundAssault' | 'dieSustainableIndustry'
-  | 'dieGymRat' | 'diePopcornMachine';
+  | 'dieGymRat' | 'diePopcornMachine'
+  | 'itemStockpile' | 'biggerBackpack';
 export interface InfernoRewardOffer {
   id: InfernoRewardOfferId;
   name: string;
@@ -691,6 +746,7 @@ export interface RoundSummary {
     boardRefresh: number;
     miniBoss: number;
     boss: number;
+    hotIron?: number;
     total: number;
   };
 }
@@ -730,6 +786,10 @@ export interface Board {
   roundAttemptNumber: number;
   /** Persistent antagonist lifecycle. Hidden probability values are never player-facing. */
   hexer: HexerState;
+  /** Authoritative carried consumables. Slot position is not item identity. */
+  itemInventory: ItemInventory;
+  /** Run-specific acquisition gates; hidden probabilities are never stored here. */
+  itemDiscovery: ItemDiscoveryState;
   bossSchedule: Partial<Record<number, BossType>>;
   chapterPlans: Partial<Record<number, ChapterPlan>>;
   presentedChapters: number[];
@@ -954,7 +1014,7 @@ export interface FlameAcquisition {
   round: number; slot: FlameSlotIndex; instanceId: FlameInstanceId; flame: Flame;
   replaced: { instanceId: FlameInstanceId; flame: Flame; stage: FlameStage; investedGold: number } | null;
 }
-export type FlameStokeSource = 'flame_selection' | 'shop';
+export type FlameStokeSource = 'flame_selection' | 'shop' | 'firewood';
 export interface FlameStoke {
   round: number;
   slot: FlameSlotIndex;
@@ -1064,7 +1124,9 @@ export type EventType =
   | 'BOSS_HAND_CHANGED' | 'BOSS_FACE_CHANGED'
   | 'RUN_LOST' | 'RESOLUTION_ERROR' | 'MANUAL_REROLL_STARTED' | 'DEAD_BOARD' | 'DEAD_BOARD_RESCUED'
   | 'TUTORIAL_SAFEGUARD' | 'INFERNO_EVALUATED' | 'INFERNO_REWARD_OFFERED' | 'INFERNO_REWARD_CLAIMED'
-  | 'SPECIAL_DIE_EFFECT' | 'BRITTLE_BROKEN' | 'BRITTLE_REPAIRED' | 'TEMPER_CHANGED' | 'DICE_FORGED';
+  | 'SPECIAL_DIE_EFFECT' | 'BRITTLE_BROKEN' | 'BRITTLE_REPAIRED' | 'TEMPER_CHANGED' | 'DICE_FORGED'
+  | 'ITEM_ACQUIRED' | 'ITEM_REPLACED' | 'ITEM_CAPACITY_INCREASED'
+  | 'ITEM_ACTIVATED' | 'ITEM_RESOLVED' | 'ITEM_EXPIRED' | 'ITEM_SCORE_AWARDED' | 'ROUND_RETREATED';
 export interface EventRecord {
   id: number;
   round: number;
@@ -1097,6 +1159,11 @@ export interface EventRecord {
   rarity?: DiceRarity;
   dieType?: DieType;
   dieLevel?: number;
+  itemId?: ItemInstanceId;
+  itemType?: ItemType;
+  itemTarget?: ItemTarget;
+  itemState?: 'held' | 'active' | 'resolved' | 'expired';
+  itemDetails?: Record<string, string | number | boolean | null>;
   effectInstanceId?: DieEffectInstanceId;
   /** Presentation-only grouping for simultaneous Rive cues; never used by gameplay resolution. */
   riveCueTypes?: SpecialDieType[];
@@ -1153,6 +1220,9 @@ export interface BustSummary {
   shortfall: ExactScore;
   livesBefore: number;
   livesAfter: number;
+  lifeInsuranceGold?: number;
+  lifeInsuranceHandPlays?: number;
+  lifeInsuranceTriggered?: boolean;
 }
 export interface GameStateBase extends Board {
   /** Authoritative owned-die collection. Board.dice is only the active encounter reference projection. */
@@ -1167,6 +1237,8 @@ export interface GameStateBase extends Board {
   nextActionId: number;
   /** Monotonic Run History V2 sequence identifier. */
   nextHistorySeq: number;
+  /** Experienced-run reward-variety state, deliberately outside Board rollback snapshots. */
+  specialOfferRepetition: SpecialOfferRepetitionState;
   stats: RunStats;
   actionJournal: Action[];
   history: EventRecord[];
@@ -1212,6 +1284,7 @@ export type Action =
   | { type: 'ACCEPT_DOUBLE_OR_NOTHING' }
   | { type: 'DECLINE_DOUBLE_OR_NOTHING'; reason: 'expired' | 'ignored' }
   | { type: 'TOGGLE_ALL_IN' }
+  | { type: 'ACTIVATE_ITEM'; itemId: ItemInstanceId; target?: ItemTarget }
   | { type: 'BUY_DIE'; offerId: number }
   | { type: 'MOVE_DIE'; source: DiceSlotRef; destination: DiceSlotRef;
       expectedSourceDieId: DieId; expectedDestinationDieId: DieId | null }
@@ -1235,6 +1308,8 @@ export type Action =
   | { type: 'CONTINUE_FLAME_SELECTION' }
   | { type: 'SKIP_FLAME_SELECTION' }
   | { type: 'CHOOSE_SPECIAL_OFFER'; offerId: number }
+  | { type: 'CONFIRM_ITEM_REPLACEMENT'; offerId: number; replacedItemId: ItemInstanceId }
+  | { type: 'CANCEL_ITEM_REPLACEMENT' }
   | { type: 'CONTINUE_SPECIAL_OFFER' }
   | { type: 'SKIP_SPECIAL_OFFER' }
   | { type: 'RESTORE_LIFE' }

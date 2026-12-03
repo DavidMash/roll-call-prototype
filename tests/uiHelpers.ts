@@ -47,6 +47,14 @@ export async function clearRunDatabase(page: Page): Promise<void> {
   await page.evaluate(async ({ databaseName, databaseVersion }) => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(databaseName, databaseVersion);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains('sessions')) db.createObjectStore('sessions', { keyPath: 'slot' });
+        if (!db.objectStoreNames.contains('ledgerChunks')) {
+          const store = db.createObjectStore('ledgerChunks', { keyPath: 'key' });
+          store.createIndex('runId', 'runId');
+        }
+      };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });

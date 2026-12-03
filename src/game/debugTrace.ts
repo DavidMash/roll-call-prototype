@@ -25,7 +25,7 @@ export type DebugTraceRecord = DebugTraceEnvelope & (
 export type CriticalDiagnostic = DebugTraceEnvelope & (
   | { kind: 'error'; detail: string }
   | { kind: 'invariant_failure'; detail: string }
-  | { kind: 'checkpoint_restore'; reason: 'bust' | 'bad_dream' | 'time_travel'; fromTimelineId: number; toTimelineId: number }
+  | { kind: 'checkpoint_restore'; reason: 'bust' | 'retreat' | 'bad_dream' | 'time_travel'; fromTimelineId: number; toTimelineId: number }
   | { kind: 'persistence_failure'; detail: string; occurrences: number }
   | { kind: 'trace_truncated'; droppedRecords: number; firstAvailableSeq: number }
 );

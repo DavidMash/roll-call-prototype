@@ -291,6 +291,7 @@ export function processHexerRound(state: GameState, rng: RandomSource, actualInf
       bagBefore: [...state.hexer.curseBag], bagAfter: [...state.hexer.curseBag] }, historyRecorder);
     return { processed: true, encounter: null, reason: 'no_legal_target' };
   }
+  state.itemDiscovery.curseReceived = true;
   return { processed: true, encounter, reason: 'encounter' };
 }
 

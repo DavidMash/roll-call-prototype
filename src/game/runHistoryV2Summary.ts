@@ -6,13 +6,14 @@ import { availableHandIds } from './hands';
 import type {
   DiceRarity, DieEffectInstance, Flame, FlameInstance, GoldSource, GoldSpendSource, HandId, HexerCurseType,
   InfernoPermanentUpgrades, InfernoRewardCategory, InfernoRewardOfferId, InfernoRewardRarity,
-  SpecialDieType, SpecialOfferType,
+  ItemRarity, ItemType, Rarity, SpecialDieType, SpecialOfferIdentity, SpecialOfferType,
   TemperSource, TemperSpendSource, GameState,
 } from './types';
 import type { RunHistoryV2Coverage, RunHistoryV2Event } from './runHistoryV2';
 import { exactRatioNumber, scoreMax, type ExactScore } from './scoreMath';
 import { CHARGE_FLAME_IDS } from './flames';
 import { isSpecialDieType } from './specialDice';
+import { ITEMS } from './items';
 
 type Counts<Key extends string> = Partial<Record<Key, number>>;
 type ScoreCounts<Key extends string> = Partial<Record<Key, ExactScore>>;
@@ -149,6 +150,38 @@ export interface EconomyAudit {
   temperReconciles: boolean | null;
 }
 
+export interface ItemHistoryAggregate {
+  offers: { total: number; byItem: Counts<ItemType>; byRarity: Counts<ItemRarity> };
+  acquisitions: { total: number; byItem: Counts<ItemType>; bySource: Record<string, number> };
+  activationsByItem: Counts<ItemType>;
+  resolutionsByItem: Counts<ItemType>;
+  expirationsByItem: Counts<ItemType>;
+  replacements: Array<{ acquiredItemId: number; acquiredItemType: ItemType;
+    discardedItemId: number; discardedItemType: ItemType }>;
+  holdingDuration: { samples: number; totalExperiencedRounds: number; averageExperiencedRounds: number;
+    maximumExperiencedRounds: number; byItem: Partial<Record<ItemType, { samples: number; total: number; maximum: number }>> };
+  conditional: Partial<Record<ItemType, { successful: number; unsuccessful: number }>>;
+  actualGoldEarned: number;
+  actualTemperEarned: number;
+  purchaseGoldSaved: number;
+  forgeTemperSaved: number;
+  cherryBombScore: ExactScore;
+  growthHormoneEffectLevels: number;
+  cloneMachineDiceCreated: number;
+  inventoryCapacityUpgrades: number;
+  infernoLureFactorTotal: number;
+  hexerLureSimulatedRounds: number;
+}
+
+export interface ItemHistoryAudit {
+  experienced: ItemHistoryAggregate;
+  canonical: ItemHistoryAggregate;
+  remaining: Array<{ slot: number; itemId: number; itemType: ItemType; rarity: ItemRarity; state: 'held' | 'active' }>;
+  finalCapacity: number;
+  retainedEvents: number;
+  rolledBackEvents: number;
+}
+
 export interface CanonicalRunMetrics {
   outcome: 'active' | 'lost' | 'completed';
   finalChapter: number;
@@ -199,6 +232,37 @@ export interface RunHistoryV2Summary {
   experienced: ExperiencedRunMetrics;
   canonical: CanonicalRunMetrics;
   economy: EconomyAudit;
+  items: ItemHistoryAudit;
+  specialOfferRepetition: SpecialOfferRepetitionAudit;
+}
+
+export interface SpecialOfferRepetitionAggregate {
+  screens: number;
+  presented: number;
+  presentedByIdentity: Counts<SpecialOfferIdentity>;
+  accepted: number;
+  acceptedByIdentity: Counts<SpecialOfferIdentity>;
+  ordinaryOffers: number;
+  itemOffers: number;
+  ordinaryRarity: Counts<Rarity>;
+  itemRarity: Counts<ItemRarity>;
+  consecutivePairs: number;
+  consecutiveOverlap: number;
+  screensWithOverlap: number;
+  repeatedAcceptedWithinCooldown: number;
+  fallbackScreens: number;
+  unselectedRelaxations: number;
+  acceptedRelaxations: number;
+  familyFallbacks: number;
+  rarityFallbacks: number;
+}
+
+export interface SpecialOfferRepetitionAudit {
+  experienced: SpecialOfferRepetitionAggregate;
+  canonical: SpecialOfferRepetitionAggregate;
+  currentScreenOrdinal: number;
+  retainedEvents: number;
+  rolledBackEvents: number;
 }
 
 const add = <Key extends string>(record: Counts<Key>, key: Key, amount: number) => {
@@ -271,12 +335,13 @@ const newSpecialDieMetric = (): SpecialDieBalanceMetric => ({
 });
 
 const goldEarnedRecord = (): Record<GoldSource, number> => ({ golden: 0, jackpot: 0, diceSale: 0,
-  roundBase: 0, unusedRerolls: 0, interest: 0, bossReward: 0, specialOffer: 0, infernoReward: 0 });
+  roundBase: 0, unusedRerolls: 0, interest: 0, bossReward: 0, specialOffer: 0, infernoReward: 0,
+  lifeInsurance: 0 });
 const goldSpentRecord = (): Record<GoldSpendSource, number> => ({ dicePurchase: 0, diceOfferReroll: 0,
   handTraining: 0, flameInvestment: 0, lifeRestore: 0, furnace: 0, greaseTheEngine: 0, bribery: 0,
   greedy: 0, diceRemoval: 0 });
 const temperEarnedRecord = (): Record<TemperSource, number> => ({ overkill: 0, boardRefresh: 0,
-  miniBoss: 0, boss: 0, bonfire: 0, engulfment: 0, infernoReward: 0 });
+  miniBoss: 0, boss: 0, bonfire: 0, engulfment: 0, infernoReward: 0, hotIron: 0 });
 const temperSpentRecord = (): Record<TemperSpendSource, number> => ({ fusion: 0, forge: 0 });
 const emptyEconomyBucket = (): EconomyAuditBucket => ({ goldEarnedBySource: goldEarnedRecord(),
   goldSpentBySource: goldSpentRecord(), temperEarnedBySource: temperEarnedRecord(),
@@ -455,6 +520,195 @@ function canonicalFromState(state: GameState | undefined, events: readonly RunHi
   };
 }
 
+const itemAggregate = (): ItemHistoryAggregate => ({
+  offers: { total: 0, byItem: {}, byRarity: {} },
+  acquisitions: { total: 0, byItem: {}, bySource: {} },
+  activationsByItem: {}, resolutionsByItem: {}, expirationsByItem: {}, replacements: [],
+  holdingDuration: { samples: 0, totalExperiencedRounds: 0, averageExperiencedRounds: 0,
+    maximumExperiencedRounds: 0, byItem: {} },
+  conditional: {}, actualGoldEarned: 0, actualTemperEarned: 0, purchaseGoldSaved: 0,
+  forgeTemperSaved: 0, cherryBombScore: 0n, growthHormoneEffectLevels: 0,
+  cloneMachineDiceCreated: 0, inventoryCapacityUpgrades: 0, infernoLureFactorTotal: 0,
+  hexerLureSimulatedRounds: 0,
+});
+
+function summarizeItemEvents(sourceEvents: readonly RunHistoryV2Event[]): ItemHistoryAggregate {
+  const result = itemAggregate();
+  const heldRounds = new Map<number, { type: ItemType; rounds: number }>();
+  const duration = (itemId: number, type: ItemType) => {
+    const held = heldRounds.get(itemId);
+    if (!held) return;
+    heldRounds.delete(itemId);
+    const metric = result.holdingDuration.byItem[type] ??= { samples: 0, total: 0, maximum: 0 };
+    metric.samples++; metric.total += held.rounds; metric.maximum = Math.max(metric.maximum, held.rounds);
+    result.holdingDuration.samples++;
+    result.holdingDuration.totalExperiencedRounds += held.rounds;
+    result.holdingDuration.maximumExperiencedRounds = Math.max(result.holdingDuration.maximumExperiencedRounds, held.rounds);
+  };
+  const conditional = (type: ItemType, success: boolean) => {
+    const metric = result.conditional[type] ??= { successful: 0, unsuccessful: 0 };
+    if (success) metric.successful++; else metric.unsuccessful++;
+  };
+  const numeric = (event: Extract<RunHistoryV2Event, { kind: 'item_lifecycle' }>, key: string) => {
+    const value = event.details?.[key];
+    return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+  };
+  for (const event of [...sourceEvents].sort((left, right) => left.seq - right.seq)) {
+    if (event.kind === 'round_attempt_started') {
+      for (const held of heldRounds.values()) held.rounds++;
+      continue;
+    }
+    if (event.kind === 'shop_offers_presented' && event.pool === 'special_offer') {
+      for (const offer of event.offers) if (typeof offer.contentId === 'string' && Object.hasOwn(ITEMS, offer.contentId)) {
+        const type = offer.contentId as ItemType;
+        result.offers.total++; add(result.offers.byItem, type, 1); add(result.offers.byRarity, ITEMS[type].rarity, 1);
+      }
+      continue;
+    }
+    if (event.kind === 'item_inventory_changed') {
+      if (event.change === 'capacity_upgraded') result.inventoryCapacityUpgrades++;
+      continue;
+    }
+    if (event.kind !== 'item_lifecycle') continue;
+    if (event.transition === 'acquired' || event.transition === 'replaced') {
+      result.acquisitions.total++; add(result.acquisitions.byItem, event.itemType, 1);
+      const acquisitionSource = event.source ?? String(event.details?.source ?? 'unknown');
+      result.acquisitions.bySource[acquisitionSource] = (result.acquisitions.bySource[acquisitionSource] ?? 0) + 1;
+      heldRounds.set(event.itemId, { type: event.itemType, rounds: 0 });
+      if (event.discardedItem) {
+        duration(event.discardedItem.itemId, event.discardedItem.itemType);
+        result.replacements.push({ acquiredItemId: event.itemId, acquiredItemType: event.itemType,
+          discardedItemId: event.discardedItem.itemId, discardedItemType: event.discardedItem.itemType });
+      }
+      continue;
+    }
+    if (event.transition === 'activated') {
+      add(result.activationsByItem, event.itemType, 1);
+      duration(event.itemId, event.itemType);
+      continue;
+    }
+    if (event.transition === 'applied') {
+      if (event.itemType === 'discountCard') result.purchaseGoldSaved += numeric(event, 'goldSaved');
+      continue;
+    }
+    if (event.transition === 'expired') {
+      add(result.expirationsByItem, event.itemType, 1);
+      if (['lifeInsurance', 'hotIron', 'infernoLure', 'hexerLure'].includes(event.itemType)) conditional(event.itemType, false);
+      continue;
+    }
+    add(result.resolutionsByItem, event.itemType, 1);
+    if (['lifeInsurance', 'hotIron', 'infernoLure', 'hexerLure'].includes(event.itemType)) conditional(event.itemType, true);
+    if (event.itemType === 'lifeInsurance') result.actualGoldEarned += numeric(event, 'goldPayout');
+    if (event.itemType === 'hotIron') result.actualTemperEarned += numeric(event, 'temperAwarded');
+    if (event.itemType === 'firewood' && event.details?.bonfireCompleted === true) result.actualTemperEarned += 10;
+    if (event.itemType === 'cherryBomb') {
+      const amount = event.details?.awardedScore;
+      if (typeof amount === 'string' && /^\d+$/.test(amount)) result.cherryBombScore += BigInt(amount);
+    }
+    if (event.itemType === 'growthHormone') result.growthHormoneEffectLevels += numeric(event, 'effectLevelsGained');
+    if (event.itemType === 'cloneMachine' && numeric(event, 'cloneDieId') > 0) result.cloneMachineDiceCreated++;
+    if (event.itemType === 'andresHammer') result.forgeTemperSaved += numeric(event, 'ordinaryCost');
+    if (event.itemType === 'infernoLure') result.infernoLureFactorTotal += numeric(event, 'factor');
+    if (event.itemType === 'hexerLure') result.hexerLureSimulatedRounds += numeric(event, 'simulatedRounds');
+  }
+  for (const [itemId, held] of heldRounds) duration(itemId, held.type);
+  result.holdingDuration.averageExperiencedRounds = result.holdingDuration.samples
+    ? result.holdingDuration.totalExperiencedRounds / result.holdingDuration.samples : 0;
+  return result;
+}
+
+function auditItems(events: readonly RunHistoryV2Event[], state: GameState | undefined,
+  coverage: RunHistoryV2Coverage): ItemHistoryAudit {
+  const classification = classifyRunHistoryV2Timelines(events, coverage);
+  const itemEvent = (event: RunHistoryV2Event) => event.kind === 'item_lifecycle' || event.kind === 'item_inventory_changed'
+    || (event.kind === 'shop_offers_presented' && event.offers.some(offer => typeof offer.contentId === 'string'
+      && Object.hasOwn(ITEMS, offer.contentId)))
+    || (event.kind === 'inferno_reward_offered' && event.offers.some(offer => offer.id === 'itemStockpile' || offer.id === 'biggerBackpack'))
+    || (event.kind === 'inferno_reward_claimed' && (event.offerId === 'itemStockpile' || event.offerId === 'biggerBackpack'));
+  return {
+    experienced: summarizeItemEvents(events),
+    canonical: summarizeItemEvents(classification.canonicalEvents()),
+    remaining: state?.itemInventory.slots.flatMap((item, slot) => item ? [{ slot, itemId: item.id,
+      itemType: item.type, rarity: ITEMS[item.type].rarity, state: item.state }] : []) ?? [],
+    finalCapacity: state?.itemInventory.capacity ?? 3,
+    retainedEvents: events.filter(event => itemEvent(event) && classification.status(event) === 'retained').length,
+    rolledBackEvents: events.filter(event => itemEvent(event) && classification.status(event) === 'abandoned').length,
+  };
+}
+
+const emptySpecialOfferRepetition = (): SpecialOfferRepetitionAggregate => ({
+  screens: 0, presented: 0, presentedByIdentity: {}, accepted: 0, acceptedByIdentity: {},
+  ordinaryOffers: 0, itemOffers: 0, ordinaryRarity: {}, itemRarity: {}, consecutivePairs: 0,
+  consecutiveOverlap: 0, screensWithOverlap: 0, repeatedAcceptedWithinCooldown: 0,
+  fallbackScreens: 0, unselectedRelaxations: 0, acceptedRelaxations: 0,
+  familyFallbacks: 0, rarityFallbacks: 0,
+});
+
+function summarizeSpecialOfferRepetition(sourceEvents: readonly RunHistoryV2Event[]): SpecialOfferRepetitionAggregate {
+  const result = emptySpecialOfferRepetition();
+  let previous: Set<SpecialOfferIdentity> | null = null;
+  const lastAccepted = new Map<SpecialOfferIdentity, number>();
+  const seenOrdinals = new Set<number>();
+  for (const event of [...sourceEvents].sort((left, right) => left.seq - right.seq)) {
+    if (event.kind === 'shop_offers_presented' && event.pool === 'special_offer') {
+      const ordinal = event.repetition?.screenOrdinal;
+      if (ordinal !== undefined && seenOrdinals.has(ordinal)) continue;
+      if (ordinal !== undefined) seenOrdinals.add(ordinal);
+      result.screens++;
+      const identities = new Set<SpecialOfferIdentity>();
+      for (const offer of event.offers) {
+        const identity = offer.identity;
+        if (!identity) continue;
+        identities.add(identity); result.presented++; add(result.presentedByIdentity, identity, 1);
+        if (identity.startsWith('item:')) {
+          result.itemOffers++; add(result.itemRarity, offer.rarity as ItemRarity, 1);
+        } else {
+          result.ordinaryOffers++; add(result.ordinaryRarity, offer.rarity as Rarity, 1);
+        }
+      }
+      if (previous) {
+        result.consecutivePairs++;
+        const overlap = [...identities].filter(identity => previous!.has(identity)).length;
+        result.consecutiveOverlap += overlap;
+        if (overlap) result.screensWithOverlap++;
+      }
+      previous = identities;
+      const repetition = event.repetition;
+      if (repetition) {
+        const usedFallback = repetition.relaxed.unselected.length || repetition.relaxed.accepted.length;
+        if (usedFallback) result.fallbackScreens++;
+        result.unselectedRelaxations += repetition.relaxed.unselected.length;
+        result.acceptedRelaxations += repetition.relaxed.accepted.length;
+        result.familyFallbacks += repetition.generationFallbacks.family;
+        result.rarityFallbacks += repetition.generationFallbacks.rarity;
+      }
+      continue;
+    }
+    if (event.kind !== 'shop_transaction' || event.transaction.type !== 'special_offer_selected') continue;
+    const accepted = event.transaction;
+    result.accepted++; add(result.acceptedByIdentity, accepted.identity, 1);
+    const previousOrdinal = lastAccepted.get(accepted.identity);
+    if (previousOrdinal !== undefined && accepted.screenOrdinal - previousOrdinal <= 3)
+      result.repeatedAcceptedWithinCooldown++;
+    lastAccepted.set(accepted.identity, accepted.screenOrdinal);
+  }
+  return result;
+}
+
+function auditSpecialOfferRepetition(events: readonly RunHistoryV2Event[], state: GameState | undefined,
+  coverage: RunHistoryV2Coverage): SpecialOfferRepetitionAudit {
+  const classification = classifyRunHistoryV2Timelines(events, coverage);
+  const relevant = (event: RunHistoryV2Event) => (event.kind === 'shop_offers_presented' && event.pool === 'special_offer')
+    || (event.kind === 'shop_transaction' && event.transaction.type === 'special_offer_selected');
+  return {
+    experienced: summarizeSpecialOfferRepetition(events),
+    canonical: summarizeSpecialOfferRepetition(classification.canonicalEvents()),
+    currentScreenOrdinal: state?.specialOfferRepetition.screenOrdinal ?? 0,
+    retainedEvents: events.filter(event => relevant(event) && classification.status(event) === 'retained').length,
+    rolledBackEvents: events.filter(event => relevant(event) && classification.status(event) === 'abandoned').length,
+  };
+}
+
 export function summarizeRunHistoryV2(events: readonly RunHistoryV2Event[], state?: GameState,
   coverage: RunHistoryV2Coverage = state?.historyV2Coverage ?? { complete: true, firstRound: 1, firstActionId: 0, firstSeq: 0 }): RunHistoryV2Summary {
   const experienced = initialExperienced();
@@ -611,7 +865,8 @@ export function summarizeRunHistoryV2(events: readonly RunHistoryV2Event[], stat
             for (const effect of effects) specialDieMetricFor(effect).rosterPlacements++;
         }
         if (transaction.type === 'life_restored') experienced.livesRestored += transaction.livesAfter - transaction.livesBefore;
-        if (transaction.type === 'special_offer_selected') add(experienced.specialOffers, transaction.offer, 1);
+        if (transaction.type === 'special_offer_selected' && transaction.offer)
+          add(experienced.specialOffers, transaction.offer, 1);
         break;
       }
       case 'flame_changed': {
@@ -778,6 +1033,8 @@ export function summarizeRunHistoryV2(events: readonly RunHistoryV2Event[], stat
     experienced,
     canonical: canonicalFromState(state, events, coverage),
     economy,
+    items: auditItems(events, state, coverage),
+    specialOfferRepetition: auditSpecialOfferRepetition(events, state, coverage),
   };
 }
 

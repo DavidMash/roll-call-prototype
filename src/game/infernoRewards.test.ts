@@ -7,11 +7,17 @@ import {
 import { SeededRng, hashSeed } from './rng';
 import { createCollectibleDie } from './dice';
 import type { GameState, InfernoRewardOfferId } from './types';
+import { grantItem, increaseItemCapacity } from './items';
 import { CONFIG } from './config';
 import { renderRunSummaryV2 } from './runHistoryV2Export';
 import type { RunHistoryV2Event } from './runHistoryV2';
 
 const constant = (value = .2) => ({ next: () => value });
+
+function fillItemInventory(state: GameState): void {
+  while (state.itemInventory.capacity < 5) increaseItemCapacity(state);
+  while (state.itemInventory.slots.some(slot => slot === null)) grantItem(state, 'emergencyPack');
+}
 
 function offer(state: GameState, id: InfernoRewardOfferId, also: InfernoRewardOfferId[] = [], claimCount = 1): GameState {
   state.phase = 'infernoReward';
@@ -58,6 +64,7 @@ describe('Inferno Reward generation', () => {
 
   it('recycles deferred offers only after three subsequent screens and only when unseen is scarce', () => {
     const state = newRun('inferno-deferred', constant()).state;
+    fillItemInventory(state);
     const keep = ['goldWindfall', 'temperWindfall'] as InfernoRewardOfferId[];
     state.infernoRewards.claimedOfferIds = (Object.keys(INFERNO_REWARD_OFFERS) as InfernoRewardOfferId[])
       .filter(id => id !== 'handOdds' && !keep.includes(id));
@@ -72,6 +79,7 @@ describe('Inferno Reward generation', () => {
 
   it('returns the remaining valid unique offers when the pool is exhausted', () => {
     const state = newRun('inferno-exhausted', constant()).state;
+    fillItemInventory(state);
     state.infernoRewards.claimedOfferIds = (Object.keys(INFERNO_REWARD_OFFERS) as InfernoRewardOfferId[])
       .filter(id => !['goldWindfall', 'temperWindfall'].includes(id));
     expect(generateInfernoRewardSelection(state, constant()).offers).toEqual(['goldWindfall', 'temperWindfall']);

@@ -1,0 +1,102 @@
+import { expect, test } from '@playwright/test';
+import { newRun } from '../src/game/engine';
+import { grantItem } from '../src/game/items';
+import type { GameState, InfernoRewardOfferId, ItemType } from '../src/game/types';
+import { enterRun, installRunState, readRunState } from './uiHelpers';
+
+function itemOffer(seed: string, itemType: ItemType): GameState {
+  const state = newRun(seed).state;
+  state.phase = 'specialOffer';
+  state.round = 3;
+  state.shop = null;
+  state.specialOffer = { offers: [{ id: 801, type: 'item', itemType }], acquired: false,
+    pendingItemOfferId: null, screenOrdinal: 1 };
+  state.specialOfferRepetition = { screenOrdinal: 1,
+    lastPresented: { screenOrdinal: 1, identities: [`item:${itemType}`] }, recentAccepted: [] };
+  return state;
+}
+
+function infernoOffer(seed: string, offers: InfernoRewardOfferId[]): GameState {
+  const state = newRun(seed).state;
+  state.phase = 'infernoReward';
+  state.infernoRewards.screenCount = 1;
+  state.infernoRewards.pending = { screenNumber: 1, offers, recycledOfferIds: [], makeRoomOfferId: null,
+    claimCount: 1, claimedOnScreen: [] };
+  return state;
+}
+
+test('item Special Offer shows canonical information and acquires into an empty slot', async ({ page }) => {
+  await installRunState(page, itemOffer('item-offer-browser', 'refreshment'));
+  await enterRun(page);
+  const card = page.getByRole('heading', { name: 'Gain a Refreshment', exact: true }).locator('..');
+  await expect(card.locator('[data-item-icon="refreshment"]')).toBeVisible();
+  await expect(card.getByText('Refresh the entire Scorecard, restoring all consumed Hand uses. Single use.', { exact: true })).toBeVisible();
+  await card.getByRole('button', { name: 'CHOOSE', exact: true }).click();
+  await expect(page.getByTestId('dice-shop')).toBeVisible();
+  expect((await readRunState(page))!.itemInventory.slots[0]).toMatchObject({ type: 'refreshment', state: 'held' });
+  expect((await readRunState(page))!.specialOfferRepetition.recentAccepted)
+    .toContainEqual({ screenOrdinal: 1, identity: 'item:refreshment' });
+});
+
+test('full item inventory persists replacement, protects active items, cancels, and commits atomically', async ({ page }) => {
+  const state = itemOffer('item-replacement-browser', 'cherryBomb');
+  const first = grantItem(state, 'emergencyPack');
+  const active = grantItem(state, 'lifeInsurance');
+  active.state = 'active'; active.active = { kind: 'lifeInsurance' };
+  grantItem(state, 'rewinder');
+  await installRunState(page, state);
+  await enterRun(page);
+  await page.getByRole('heading', { name: 'Gain a Cherry Bomb', exact: true }).locator('..')
+    .getByRole('button', { name: 'CHOOSE', exact: true }).click();
+  const modal = page.getByRole('dialog', { name: 'Replace a held item' });
+  await expect(modal).toBeVisible();
+  await expect(modal.getByText('Life Insurance').locator('..').getByRole('button', { name: 'ACTIVE' })).toBeDisabled();
+  await expect(modal.getByRole('button', { name: 'CANCEL', exact: true })).toBeVisible();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: 'docs/consumables/screenshots/phase-2/item-replacement-desktop.png', fullPage: true });
+
+  const pending = (await readRunState(page))!;
+  expect(pending.specialOffer?.pendingItemOfferId).toBe(801);
+  expect(pending.specialOfferRepetition.recentAccepted).toEqual([]);
+  await page.reload();
+  await enterRun(page);
+  await expect(page.getByRole('dialog', { name: 'Replace a held item' })).toBeVisible();
+  await page.getByRole('button', { name: 'CANCEL', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Replace a held item' })).toBeHidden();
+  expect((await readRunState(page))!.itemInventory).toEqual(pending.itemInventory);
+  expect((await readRunState(page))!.specialOfferRepetition).toEqual(pending.specialOfferRepetition);
+
+  await page.getByRole('heading', { name: 'Gain a Cherry Bomb', exact: true }).locator('..')
+    .getByRole('button', { name: 'CHOOSE', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Replace a held item' }).getByText('Emergency Pack').locator('..')
+    .getByRole('button', { name: 'SELECT TO REPLACE' }).click();
+  await page.getByRole('button', { name: 'CONFIRM REPLACEMENT', exact: true }).click();
+  await expect(page.getByTestId('dice-shop')).toBeVisible();
+  const committed = (await readRunState(page))!;
+  expect(committed.itemInventory.slots.some(item => item?.id === first.id)).toBe(false);
+  expect(committed.itemInventory.slots.some(item => item?.type === 'cherryBomb')).toBe(true);
+  expect(committed.itemInventory.slots.some(item => item?.id === active.id && item.state === 'active')).toBe(true);
+  expect(committed.specialOfferRepetition.recentAccepted)
+    .toContainEqual({ screenOrdinal: 1, identity: 'item:cherryBomb' });
+});
+
+test('Inferno item rewards present and settle Stockpile and Bigger Backpack', async ({ page }) => {
+  await installRunState(page, infernoOffer('stockpile-browser', ['itemStockpile', 'biggerBackpack']));
+  await enterRun(page);
+  await expect(page.getByRole('heading', { name: 'Item Stockpile', exact: true })).toBeVisible();
+  await expect(page.getByText('Fill your empty item slots with random items.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Bigger Backpack', exact: true })).toBeVisible();
+  await page.screenshot({ path: 'docs/consumables/screenshots/phase-2/inferno-item-rewards-desktop.png', fullPage: true });
+  await page.getByRole('heading', { name: 'Item Stockpile', exact: true }).locator('..').locator('..')
+    .getByRole('button', { name: 'CLAIM', exact: true }).click();
+  await expect(page.getByTestId('dice-shop')).toBeVisible();
+  const stockpiled = (await readRunState(page))!;
+  expect(stockpiled.itemInventory.slots.every(Boolean)).toBe(true);
+
+  await installRunState(page, infernoOffer('backpack-browser', ['biggerBackpack']));
+  await page.reload();
+  await enterRun(page);
+  await page.getByRole('button', { name: 'CLAIM', exact: true }).click();
+  await expect(page.getByTestId('dice-shop')).toBeVisible();
+  expect((await readRunState(page))!.itemInventory).toMatchObject({ capacity: 4 });
+});

@@ -26,6 +26,7 @@ export function RoundSummaryScreen({ board, busy, submit }: { board: Board; busy
     { label: 'Board Refresh', amount: summary.temper.boardRefresh },
     { label: 'Mini-Boss', amount: summary.temper.miniBoss },
     { label: 'Boss', amount: summary.temper.boss },
+    { label: (summary.temper.hotIron ?? 0) > 25 ? `Hot Iron ×${(summary.temper.hotIron ?? 0) / 25}` : 'Hot Iron', amount: summary.temper.hotIron ?? 0 },
   ];
   return <Paper className="round-summary-screen" p={{ base: 'md', sm: 'xl' }} data-testid="round-summary">
     <Stack gap="md">

@@ -506,16 +506,17 @@ interface FlameSubsetDeal {
 }
 
 /** Exhaustively chooses the smallest stable Flame bundle that preserves the all-Flame tier. */
-export function selectRequestedFlameSubset(state: GameState, assets: readonly EngulfmentAssetRef[]): FlameSubsetDeal | null {
+export function selectRequestedFlameSubset(state: GameState, assets: readonly EngulfmentAssetRef[], perceivedPowerFactor = 1): FlameSubsetDeal | null {
   const ordered = [...assets].sort((left, right) => left.slot - right.slot || left.instanceId - right.instanceId);
   const all = evaluateEngulfmentOffering(state, ordered);
-  if (all.evidenceRounds.length < ENGULFMENT_MIN_EVIDENCE_ROUNDS || all.offeringMultiplier < ENGULFMENT_REQUIRED_MULTIPLIER)
+  const allPerceivedPower = Number((all.offeringMultiplier * perceivedPowerFactor).toFixed(12));
+  if (all.evidenceRounds.length < ENGULFMENT_MIN_EVIDENCE_ROUNDS || allPerceivedPower < ENGULFMENT_REQUIRED_MULTIPLIER)
     return null;
-  const maxTier = infernoTier(flameInterest(all.offeringMultiplier));
+  const maxTier = infernoTier(flameInterest(allPerceivedPower));
   const candidates: FlameSubsetDeal[] = [];
   for (let mask = 1; mask < 1 << ordered.length; mask++) {
     const subset = ordered.filter((_, index) => (mask & (1 << index)) !== 0);
-    const perceivedPower = evaluateEngulfmentOffering(state, subset).offeringMultiplier;
+    const perceivedPower = Number((evaluateEngulfmentOffering(state, subset).offeringMultiplier * perceivedPowerFactor).toFixed(12));
     if (perceivedPower < ENGULFMENT_REQUIRED_MULTIPLIER) continue;
     const interest = flameInterest(perceivedPower);
     if (infernoTier(interest) === maxTier) candidates.push({ assets: subset, perceivedPower, interest });
@@ -525,18 +526,19 @@ export function selectRequestedFlameSubset(state: GameState, assets: readonly En
 }
 
 /** Freezes one complete deterministic Inferno Deal. */
-export function createInfernoEvaluation(state: GameState): InfernoEvaluationState | null {
+export function createInfernoEvaluation(state: GameState, perceivedPowerFactor = 1): InfernoEvaluationState | null {
   const assets = ownedEngulfmentAssets(state);
   if (!assets.length) return null;
   const full = evaluateEngulfmentOffering(state, assets);
   if (full.evidenceRounds.length < ENGULFMENT_MIN_EVIDENCE_ROUNDS) return null;
   const latestEvidenceId = infernoEvidenceRoundId(full.evidenceRounds.at(-1)!);
   if (state.infernoProgress.declinedAtEvidenceRoundId === latestEvidenceId) return null;
-  if (full.offeringMultiplier < ENGULFMENT_REQUIRED_MULTIPLIER) return null;
-  const requested = selectRequestedFlameSubset(state, assets);
+  const perceivedFullPower = Number((full.offeringMultiplier * perceivedPowerFactor).toFixed(12));
+  if (perceivedFullPower < ENGULFMENT_REQUIRED_MULTIPLIER) return null;
+  const requested = selectRequestedFlameSubset(state, assets, perceivedPowerFactor);
   if (!requested) return null;
   const evaluationIndex = state.infernoProgress.evaluationIndex + 1;
-  const readiness = Math.max(0, Math.min(1, full.offeringMultiplier / ENGULFMENT_REQUIRED_MULTIPLIER));
+  const readiness = Math.max(0, Math.min(1, perceivedFullPower / ENGULFMENT_REQUIRED_MULTIPLIER));
   const previousReadiness = state.infernoProgress.previousReadiness;
   const trend = classifyInfernoTrend(readiness, previousReadiness);
   const weakness = classifyInfernoWeakness(assets, readiness, state);
@@ -545,11 +547,11 @@ export function createInfernoEvaluation(state: GameState): InfernoEvaluationStat
       ? 'contribution_declined' : state.infernoProgress.recentAction;
   const diagnostics = assets.map(asset => ({ asset: structuredClone(asset), status: asset.kind,
     investment: state.flameSlots[asset.slot]?.instanceId === asset.instanceId ? state.flameSlots[asset.slot]!.investedGold : 0,
-    hiddenStrength: evaluateEngulfmentOffering(state, [asset]).offeringMultiplier }));
+    hiddenStrength: Number((evaluateEngulfmentOffering(state, [asset]).offeringMultiplier * perceivedPowerFactor).toFixed(12)) }));
   const strongestFirst = diagnostics.slice().sort((left, right) =>
     right.hiddenStrength - left.hiddenStrength || left.asset.instanceId - right.asset.instanceId).map(item => item.asset);
   const success = true;
-  const maximumPossibleReadiness = maximumPossibleEngulfmentReadiness(state, assets);
+  const maximumPossibleReadiness = maximumPossibleEngulfmentReadiness(state, assets) * perceivedPowerFactor;
   const currentCollectionTheoreticallySufficient = engulfmentSucceeds(maximumPossibleReadiness);
   const suspendAfterContinue = false;
   const feedbackMessages = infernoEvidenceInsights(state, assets);
@@ -567,7 +569,7 @@ export function createInfernoEvaluation(state: GameState): InfernoEvaluationStat
   const flamesPreserved = assets.filter(asset => !selectedIds.has(asset.instanceId)).map(asset => structuredClone(asset));
   return {
     evaluationIndex, round: state.round, chapter: chapterNumberForRound(state.round), flames: diagnostics,
-    evidenceRounds: full.evidenceRounds, effectiveValue: full.offeringMultiplier,
+    evidenceRounds: full.evidenceRounds, effectiveValue: perceivedFullPower,
     threshold: ENGULFMENT_REQUIRED_MULTIPLIER, readiness, maximumPossibleReadiness,
     currentCollectionTheoreticallySufficient, suspendAfterContinue, previousReadiness, trend, weakness, recentAction,
     feedbackMessageId: 'inferno-evidence', feedbackMessage: feedbackMessages[0] ?? null,
@@ -581,7 +583,7 @@ export function createInfernoEvaluation(state: GameState): InfernoEvaluationStat
     infernoMultiplierAfter: state.infernoMultiplier * BigInt(earnedInfernoFactor),
     left: normalization.left, right: normalization.right,
     consumedFinalFlame: flamesSnuffed.length === assets.length,
-    dealVersion: 1, perceivedFlamePower: full.offeringMultiplier, flameInterest: requested.interest,
+    dealVersion: 1, perceivedFlamePower: perceivedFullPower, flameInterest: requested.interest,
     requestedDieId: requestedDie?.dieId ?? null, requestedDieInterest: requestedDie?.interest ?? 0,
     finalInterest, tier, rewardClaimCount: infernoTierRewardClaims(tier),
   };

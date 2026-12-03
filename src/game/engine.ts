@@ -18,7 +18,8 @@ import { appendCriticalDiagnostic, appendDebugTrace, createDebugTrace, normalize
 import { isRollbackState } from './rollback';
 import { assertDiceInventory, collectibleDieById, ownedDice, rosterDice, rosterDieLabel, syncActiveDiceProjection } from './inventory';
 import { effectInstanceId, effectOf, effectRuntime, isBrittleBroken, isCollectibleCursed, normalizeDieRoundRuntime, requireEffect, resetDieRoundState, SPECIAL_DICE } from './specialDice';
-import { dicePurchaseIsFree, initialSpecialOfferEffects } from './specialOffers';
+import { dicePurchaseIsFree, initialSpecialOfferEffects, SPECIAL_OFFER_IDS } from './specialOffers';
+import { initialSpecialOfferRepetitionState, normalizeSpecialOfferRepetitionState } from './specialOfferRepetition';
 import { createTrainingSession, quoteTraining } from './training';
 import { firstPurchaseSlot, purchaseDie, setSlotValue, slotExists, slotValue } from './diceEconomy';
 import { dieForgeRating, dieSellBreakdown, dieValuationBreakdown, forgeCompatibilityError, forgeRevealEligible, formatForgeValue, previewForge } from './forge';
@@ -27,12 +28,14 @@ import { Decimal, exactInferno, scoreFromUnknown, type ExactScore } from './scor
 import { attachLedger, chunkForResolution, cloneGameState, createRunLedger, sessionForState } from './ledger';
 import { getEncounterGoalBreakdown, NORMAL_STARTING_TARGET, startingTargetForScenario, targetForRound } from './goals';
 import { applyScenarioStart, scenarioById, type ScenarioDefinition } from './scenarios';
-import { initialInfernoRewardState, INFERNO_REWARD_IDS, infernoRewardEligible } from './infernoRewards';
+import { initialInfernoRewardState, INFERNO_REWARD_IDS, infernoRewardEligible, infernoRewardIsRepeatable } from './infernoRewards';
 import { canAffordManualReroll } from './manualRerolls';
 import { eligibleFetchTargets, fetchTargetIsEligible } from './fetchTarget';
 import { createInfernoEvaluation, evaluateEngulfmentOffering, infernoDieInterest, infernoEvidenceInsights, ownedEngulfmentAssets } from './engulfment';
 import { initialInfernoMeterPresentation, normalizeInfernoMeterPresentation } from './infernoMeter';
 import { initialHexerState, normalizeHexerState } from './hexer';
+import { activeItems, discountedDicePrice, initialItemDiscovery, initialItemInventory, itemActivationError,
+  itemById, ITEMS, normalizeItemInventory } from './items';
 import type { Action, Board, DiceInventory, FlameSlotIndex, GameState, MagicRerollChoice, RandomSource, Resolution, ScenarioRunState, Shop, ShopStage } from './types';
 
 const exact = (value: unknown, fallback: ExactScore = 0n): ExactScore => value === undefined || value === null
@@ -72,7 +75,7 @@ function normalizeBoardScores(board: Board): void {
 function normalizeHistoricalScores(state: GameState): void {
   state.historyV2 ??= [];
   state.stats.rounds ??= [];
-  state.stats.scoreBySource ??= { hand: 0n, curtainCall: 0n, jumpingBean: 0n, hitchhiker: 0n, boss: 0n };
+  state.stats.scoreBySource ??= { hand: 0n, curtainCall: 0n, jumpingBean: 0n, hitchhiker: 0n, boss: 0n, cherryBomb: 0n };
   state.stats.scoreBySource.curtainCall ??= 0n;
   state.stats.handScores ??= [];
   state.stats.standaloneScores ??= [];
@@ -201,6 +204,14 @@ function normalizeSpecialRuntime(state: Board): void {
     state.specialOfferEffects[key] = Math.max(0, Math.floor(state.specialOfferEffects[key]));
   state.bossSilenced ??= false;
   state.specialOffer ??= null;
+  if (state.specialOffer) {
+    state.specialOffer.acquired = state.specialOffer.acquired === true;
+    state.specialOffer.offers = (state.specialOffer.offers ?? []).filter(offer => Number.isSafeInteger(offer.id)
+      && (offer.type === 'item' ? Object.hasOwn(ITEMS, offer.itemType) : SPECIAL_OFFER_IDS.includes(offer.type)));
+    const pending = state.specialOffer.pendingItemOfferId;
+    state.specialOffer.pendingItemOfferId = Number.isSafeInteger(pending)
+      && state.specialOffer.offers.some(offer => offer.id === pending && offer.type === 'item') ? pending : null;
+  }
 }
 
 function normalizeInfernoRewards(state: Board, inventory?: DiceInventory): void {
@@ -233,7 +244,7 @@ function normalizeInfernoRewards(state: Board, inventory?: DiceInventory): void 
     state.infernoRewards.pending.claimedOnScreen = (state.infernoRewards.pending.claimedOnScreen ?? [])
       .filter(id => INFERNO_REWARD_IDS.includes(id));
     state.infernoRewards.pending.offers = state.infernoRewards.pending.offers.filter(id => INFERNO_REWARD_IDS.includes(id)
-      && (!state.infernoRewards.claimedOfferIds.includes(id)
+      && (infernoRewardIsRepeatable(id) || !state.infernoRewards.claimedOfferIds.includes(id)
         || state.infernoRewards.pending!.claimedOnScreen.includes(id)));
     state.infernoRewards.pending.recycledOfferIds ??= [];
     state.infernoRewards.pending.makeRoomOfferId ??= null;
@@ -410,6 +421,8 @@ function repairFetchTargetOnLoad(state: GameState): void {
 export function normalizeGameState(state: GameState): GameState {
   const next = cloneGameState(state);
   next.runMode ??= 'normal';
+  next.itemInventory = normalizeItemInventory(next.itemInventory);
+  next.itemDiscovery = { ...initialItemDiscovery(), ...(next.itemDiscovery ?? {}) };
   next.scenario ??= null;
   normalizeScenarioTargetState(next);
   delete (next as GameState & { goalProgressionOffset?: unknown }).goalProgressionOffset;
@@ -417,7 +430,8 @@ export function normalizeGameState(state: GameState): GameState {
   next.nextHistorySeq = Math.max(0, Math.floor(next.nextHistorySeq
     ?? next.historyV2.reduce((maximum, event) => Math.max(maximum, event.seq + 1), 0)));
   next.temper = Math.max(0, Math.floor(next.temper ?? 0));
-  next.roundTemper ??= { overkill: 0, boardRefresh: 0, miniBoss: 0, boss: 0 };
+  next.roundTemper ??= { overkill: 0, boardRefresh: 0, miniBoss: 0, boss: 0, hotIron: 0 };
+  next.roundTemper.hotIron ??= 0;
   if (!next.diceInventory || !Array.isArray(next.encounterDice))
     throw new Error('Saved run does not match the current collectible-dice schema.');
   next.forgeUnlocked = next.forgeUnlocked === true || forgeRevealEligible(next.diceInventory, next.temper);
@@ -502,6 +516,7 @@ export function normalizeGameState(state: GameState): GameState {
   next.scorecardCycleConsumed ??= next.consumed.filter(hand =>
     next.bossSilenced || next.boss?.type !== 'neglected' || next.boss.restored || !next.boss.neglectedHands.includes(hand));
   normalizeSpecialRuntime(next);
+  next.specialOfferRepetition = normalizeSpecialOfferRepetitionState(next.specialOfferRepetition);
   normalizeSilencedBossGoal(next);
   normalizeChapterLifecycle(next);
   if (next.shop) {
@@ -608,6 +623,7 @@ export function normalizeGameState(state: GameState): GameState {
   next.stats.wardenEvents ??= [];
   next.stats.hexerEvents ??= [];
   next.stats.scoreBySource.boss ??= 0n;
+  next.stats.scoreBySource.cherryBomb ??= 0n;
   next.stats.busts ??= [];
   next.stats.busts = next.stats.busts.map(bust => ({ ...bust,
     checkpointRestored: bust.checkpointRestored ?? true,
@@ -623,6 +639,7 @@ export function normalizeGameState(state: GameState): GameState {
   next.stats.goldBySource.diceSale ??= 0;
   next.stats.goldBySource.specialOffer ??= 0;
   next.stats.goldBySource.infernoReward ??= 0;
+  next.stats.goldBySource.lifeInsurance ??= 0;
   next.stats.goldSpentBySource.lifeRestore ??= 0;
   next.stats.goldSpentBySource.dicePurchase ??= 0;
   next.stats.goldSpentBySource.diceOfferReroll ??= 0;
@@ -633,8 +650,9 @@ export function normalizeGameState(state: GameState): GameState {
   next.stats.diceOfferRerolls ??= 0;
   next.stats.temperEarned ??= 0;
   next.stats.temperSpent ??= 0;
-  next.stats.temperBySource ??= { overkill: 0, boardRefresh: 0, miniBoss: 0, boss: 0, bonfire: 0, engulfment: 0, infernoReward: 0 };
+  next.stats.temperBySource ??= { overkill: 0, boardRefresh: 0, miniBoss: 0, boss: 0, bonfire: 0, engulfment: 0, infernoReward: 0, hotIron: 0 };
   next.stats.temperBySource.infernoReward ??= 0;
+  next.stats.temperBySource.hotIron ??= 0;
   next.stats.temperSpentBySource ??= { fusion: 0, forge: 0 };
   next.stats.temperTransactions ??= [];
   next.stats.fusions ??= 0; next.stats.forges ??= 0;
@@ -707,6 +725,9 @@ function validateInteractiveFlame(state: Board | GameState, flame: import('./typ
 }
 
 export function validateAction(state: Board | GameState, action: Action): string | null {
+  if (action.type === 'ACTIVATE_ITEM') return 'diceInventory' in state
+    ? itemActivationError(state, action.itemId, action.target)
+    : 'The authoritative run state is required to activate an item.';
   if (action.type === 'ACCEPT_DOUBLE_OR_NOTHING') {
     if (state.phase !== 'round' || !state.scoreWagers.pendingDoubleOrNothing) return 'No Double or Nothing offer is pending.';
     return null;
@@ -911,15 +932,31 @@ export function validateAction(state: Board | GameState, action: Action): string
       return 'The Flame reward has already been claimed.';
     return null;
   }
-  if (action.type === 'CHOOSE_SPECIAL_OFFER' || action.type === 'CONTINUE_SPECIAL_OFFER' || action.type === 'SKIP_SPECIAL_OFFER') {
+  if (action.type === 'CHOOSE_SPECIAL_OFFER' || action.type === 'CONFIRM_ITEM_REPLACEMENT'
+    || action.type === 'CANCEL_ITEM_REPLACEMENT' || action.type === 'CONTINUE_SPECIAL_OFFER'
+    || action.type === 'SKIP_SPECIAL_OFFER') {
     if (state.phase !== 'specialOffer' || !state.specialOffer) return 'This action requires an open Special Offer.';
     if (action.type === 'CHOOSE_SPECIAL_OFFER') {
       if (state.specialOffer.acquired) return 'Only one Special Offer may be chosen.';
-      if (!state.specialOffer.offers.some(offer => offer.id === action.offerId)) return 'Choose an available Special Offer.';
+      if (state.specialOffer.pendingItemOfferId != null) return 'Finish or cancel the pending item replacement first.';
+      const offer = state.specialOffer.offers.find(candidate => candidate.id === action.offerId);
+      if (!offer) return 'Choose an available Special Offer.';
+      if (offer.type === 'item' && !state.itemInventory.slots.some(slot => slot === null || slot.state === 'held'))
+        return 'Every item slot is active; no replacement is legal.';
+    } else if (action.type === 'CONFIRM_ITEM_REPLACEMENT') {
+      if (state.specialOffer.pendingItemOfferId !== action.offerId) return 'That item offer is not awaiting replacement.';
+      if (state.itemInventory.slots.some(slot => slot === null)) return 'An empty item slot is available.';
+      const replaced = itemById(state as GameState, action.replacedItemId);
+      if (!replaced) return 'The selected replacement item changed.';
+      if (replaced.state !== 'held') return 'Active items cannot be replaced.';
+    } else if (action.type === 'CANCEL_ITEM_REPLACEMENT') {
+      if (state.specialOffer.pendingItemOfferId == null) return 'No item replacement is pending.';
     } else if (action.type === 'CONTINUE_SPECIAL_OFFER' && !state.specialOffer.acquired)
       return 'Choose one Special Offer before continuing.';
-    else if (action.type === 'SKIP_SPECIAL_OFFER' && state.specialOffer.acquired)
-      return 'The Special Offer reward has already been claimed.';
+    else if (action.type === 'SKIP_SPECIAL_OFFER') {
+      if (state.specialOffer.acquired) return 'The Special Offer reward has already been claimed.';
+      if (state.specialOffer.pendingItemOfferId != null) return 'Cancel the pending item replacement before skipping.';
+    }
     return null;
   }
   if (state.phase !== 'shop' || !state.shop) return 'This action requires an open shop.';
@@ -960,7 +997,7 @@ export function validateAction(state: Board | GameState, action: Action): string
     if (!offer || offer.purchased || !offer.dieType || !offer.rarity || offer.price === undefined)
       return 'Choose an available Dice offer.';
     if (!firstPurchaseSlot(state.diceInventory)) return 'Collection full.';
-    const cost = dicePurchaseIsFree(state.shop) ? 0 : offer.price;
+    const cost = dicePurchaseIsFree(state.shop) ? 0 : discountedDicePrice(state as GameState, offer.price);
     if (state.gold < cost) return 'Not enough Gold for this die.';
     return null;
   }
@@ -1008,7 +1045,8 @@ export function validateAction(state: Board | GameState, action: Action): string
     if (incompatibility) return incompatibility;
     if (action.type === 'CONFIRM_FORGE') {
       const preview = previewForge(dieA, dieB);
-      if (preview.cost > BigInt(state.temper)) return `Not enough Temper; ${formatForgeValue(preview.cost)} required.`;
+      const finalCost = activeItems(state, 'andresHammer').length ? 0n : preview.cost;
+      if (finalCost > BigInt(state.temper)) return `Not enough Temper; ${formatForgeValue(finalCost)} required.`;
       if (action.destination) {
         if (!slotExists(state.diceInventory, action.destination)) return 'Choose a valid Forge destination.';
         const occupant = slotValue(state.diceInventory, action.destination);
@@ -1094,7 +1132,8 @@ const IMMEDIATE_MUTATION_ACTIONS = new Set<Action['type']>([
   'TRAIN_HAND', 'STOKE_FLAME', 'REROLL_OFFERS', 'SET_SHOP_STAGE', 'SHOP_BACK',
   'RESTORE_LIFE', 'UNLOCK_SHOP_EXIT', 'DISMISS_FLAME_TUTORIAL',
   'CHOOSE_INFERNO_REWARD', 'PLACE_INFERNO_DIE', 'CANCEL_INFERNO_MAKE_ROOM',
-  'CHOOSE_SPECIAL_OFFER', 'CONTINUE_SPECIAL_OFFER', 'SKIP_SPECIAL_OFFER',
+  'CHOOSE_SPECIAL_OFFER', 'CONFIRM_ITEM_REPLACEMENT', 'CANCEL_ITEM_REPLACEMENT',
+  'CONTINUE_SPECIAL_OFFER', 'SKIP_SPECIAL_OFFER',
   'CHOOSE_FLAME', 'CONTINUE_FLAME_SELECTION', 'SKIP_FLAME_SELECTION',
 ]);
 
@@ -1130,10 +1169,10 @@ export function newRun(seed: string, random?: RandomSource, options?: NewRunOpti
     phase: 'round', runMode: options?.runMode ?? 'normal', scenario: null,
     seed, rngState: hashSeed(seed), round: 1, target: BigInt(CONFIG.baseTarget),
     score: 0n, gold: CONFIG.startingGold, temper: 0, forgeUnlocked: false,
-    roundTemper: { overkill: 0, boardRefresh: 0, miniBoss: 0, boss: 0 },
+    roundTemper: { overkill: 0, boardRefresh: 0, miniBoss: 0, boss: 0, hotIron: 0 },
     lives: CONFIG.maxLives, engulfmentLevel: 0, infernoMultiplier: 1n, nextShopVisitId: 1,
     nextFlameInstanceId: 1, roundAttemptNumber: 1,
-    hexer: initialHexerState(),
+    hexer: initialHexerState(), itemInventory: initialItemInventory(), itemDiscovery: initialItemDiscovery(),
     bossSchedule: {}, chapterPlans: {}, presentedChapters: [], chapterLifecycle: {}, boss: null, bossSilenced: false, currentNodeId: '',
     bust: null, bustPresentationDice: null, flameTutorial: { pendingFlameInstanceId: null, completed: false },
     diceInventory, encounterDice: [], dice: [], dieRoundState: resetDieRoundState(Object.values(diceInventory.instances)), flameSlots: emptyFlameSlots(),
@@ -1156,6 +1195,7 @@ export function newRun(seed: string, random?: RandomSource, options?: NewRunOpti
     nextOfferId: 0, nextPlaybackEventId: 0, nextActionId: 0, nextHistorySeq: 0,
     stats: createStats(seed), actionJournal: [], history: [], historyV2: [], historyV2TimelineId: 0,
     historyV2Coverage: { complete: true, firstRound: 1, firstActionId: 0, firstSeq: 0 },
+    specialOfferRepetition: initialSpecialOfferRepetitionState(),
     debugTrace: createDebugTrace(options?.debugTraceMode),
     roundCheckpoint: null, badDreamCheckpoint: null,
   };
@@ -1200,6 +1240,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
       case 'ACCEPT_DOUBLE_OR_NOTHING': resolver.acceptDoubleOrNothing(); break;
       case 'DECLINE_DOUBLE_OR_NOTHING': resolver.declineDoubleOrNothing(action.reason); break;
       case 'TOGGLE_ALL_IN': resolver.toggleAllIn(); break;
+      case 'ACTIVATE_ITEM': resolver.activateItem(action.itemId, action.target); break;
       case 'RETREAT': resolver.retreat(); break;
       case 'INVOKE_CHAMELEON': resolver.invokeChameleon(action.dieId); break;
       case 'DEPLOY_TANK': resolver.deployTank(action.dieId); break;
@@ -1234,7 +1275,8 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         break;
       case 'BUY_DIE': {
         const offer = next.shop!.offers.find(item => item.id === action.offerId)!;
-        const cost = dicePurchaseIsFree(next.shop!) ? 0 : offer.price!;
+        const freePurchase = dicePurchaseIsFree(next.shop!);
+        const cost = freePurchase ? 0 : discountedDicePrice(next, offer.price!);
         if (cost) resolver.spendGold(cost, `Bought ${SPECIAL_DICE[offer.dieType!].name}: −${formatPlayerNumber(cost)} Gold`, 'dicePurchase');
         next.shop!.freeDicePurchaseAvailable = false;
         const { die, slot } = purchaseDie(next.diceInventory, offer.dieType!);
@@ -1245,6 +1287,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         resolver.emitV2({ kind: 'shop_transaction', transaction: { type: 'dice_purchased',
           shopVisitId: next.shop!.visitId!, offerId: offer.id, dieId: die.id, dieType: offer.dieType, level: 1,
           rarity: offer.rarity!, listedPrice: offer.price!, pricePaid: cost, destination: slot } });
+        if (!freePurchase) resolver.recordDiscountCardPurchase(offer.price!, cost);
         break;
       }
       case 'MOVE_DIE': {
@@ -1269,14 +1312,15 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         const ingredientB = collectibleDieById(next, selection.dieBId!)!;
         const ingredients = [ingredientA, ingredientB].sort((a, b) => a.id - b.id) as [typeof ingredientA, typeof ingredientB];
         const preview = previewForge(ingredientA, ingredientB);
-        const cost = Number(preview.cost);
+        const hammerActive = activeItems(next, 'andresHammer').length > 0;
+        const cost = hammerActive ? 0 : Number(preview.cost);
         const evidenceRounds = evaluateEngulfmentOffering(next, ownedEngulfmentAssets(next)).evidenceRounds;
         const interestA = infernoDieInterest(next, ingredientA, evidenceRounds);
         const interestB = infernoDieInterest(next, ingredientB, evidenceRounds);
         const parent = [interestA, interestB].sort((left, right) => right.interest - left.interest
           || right.intrinsicPower - left.intrinsicPower || left.dieId - right.dieId)[0].dieId === ingredientA.id
           ? ingredientA : ingredientB;
-        resolver.spendTemper(cost, preview.kind);
+        if (cost) resolver.spendTemper(cost, preview.kind);
         const resultId = next.diceInventory.nextDieId++;
         const result = structuredClone(preview.result);
         result.id = resultId;
@@ -1304,11 +1348,12 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         syncActiveDiceProjection(next);
         resolver.revalidateFetchTarget('forge_consumed');
         resolver.emit({ type: 'DICE_FORGED', dieIds: [ingredientA.id, ingredientB.id, result.id], amount: cost,
-          message: `Forge completed for ${formatForgeValue(preview.cost)} Temper` });
+          message: `Forge completed for ${formatForgeValue(BigInt(cost))} Temper` });
+        if (hammerActive) resolver.resolveAndresHammer(Number(preview.cost));
         resolver.emitV2({ kind: 'shop_transaction', transaction: { type: 'dice_fused',
           ingredientIds: [ingredients[0].id, ingredients[1].id], resultId: result.id,
           destination: destinationSlot, effects: structuredClone(result.effects),
-          temperCost: preview.cost.toString(), forgeRating: rating.toString(), operation: preview.kind,
+          temperCost: String(cost), forgeRating: rating.toString(), operation: preview.kind,
           normalCost: preview.normalCost.toString(), combinedHollowLevel: preview.combinedHollowLevel,
           discountDivisor: (1n << BigInt(preview.combinedHollowLevel)).toString(),
           rounding: { mode: 'ceiling', numerator: preview.normalCost.toString(),
@@ -1415,7 +1460,14 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         break;
       case 'CHOOSE_SPECIAL_OFFER':
         resolver.chooseSpecialOffer(action.offerId);
+        if (next.specialOffer?.acquired) resolver.continueSpecialOffer();
+        break;
+      case 'CONFIRM_ITEM_REPLACEMENT':
+        resolver.confirmItemReplacement(action.offerId, action.replacedItemId);
         resolver.continueSpecialOffer();
+        break;
+      case 'CANCEL_ITEM_REPLACEMENT':
+        resolver.cancelItemReplacement();
         break;
       case 'CONTINUE_SPECIAL_OFFER': resolver.continueSpecialOffer(); break;
       case 'SKIP_SPECIAL_OFFER': {

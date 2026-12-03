@@ -1,10 +1,16 @@
 import { HANDS } from './hands';
 import { flameInstances } from './flames';
-import type { GameState, HandId, Rarity, Shop, SpecialOffer, SpecialOfferEffects, SpecialOfferType } from './types';
+import type { GameState, HandId, ItemRarity, RandomSource, Rarity, Shop, SpecialOffer, SpecialOfferEffects, SpecialOfferType } from './types';
 import type { RichText } from './richText';
 import { plainDescription, specialOfferCopy, specialOfferVerboseDescription } from './effectDescriptions';
+import { itemAcquisitionLabel, ITEMS } from './items';
+import { probabilityCheck } from './rng';
 
 export const SPECIAL_OFFER_COLOR = '#2ED68F';
+/** Independent per-card probability for the separate item reward family. */
+export const SPECIAL_OFFER_ITEM_CHANCE = 0.30;
+export const rollItemSpecialOfferFamily = (rng: RandomSource): boolean =>
+  probabilityCheck(rng, SPECIAL_OFFER_ITEM_CHANCE);
 
 export const SPECIAL_OFFER_IDS: readonly SpecialOfferType[] = [
   'onTheHouse', 'greatFairy', 'focus', 'timeTravel', 'carePackage', 'silence',
@@ -96,12 +102,17 @@ export const fireKeeperInvestment = (currentInvestment: number): number => {
 };
 
 export function specialOfferName(offer: SpecialOffer): string {
+  if (offer.type === 'item') return itemAcquisitionLabel(offer.itemType);
   return offer.type === 'focus' && offer.hand ? `Focus: ${HANDS[offer.hand].name}` : SPECIAL_OFFERS[offer.type].name;
 }
 
 export function specialOfferDescription(offer: SpecialOffer): string {
+  if (offer.type === 'item') return ITEMS[offer.itemType].description;
   return plainDescription(specialOfferCopy(offer, offer.type === 'focus' && offer.hand ? HANDS[offer.hand].name : undefined));
 }
+
+export const specialOfferRarity = (offer: SpecialOffer): Rarity | ItemRarity =>
+  offer.type === 'item' ? ITEMS[offer.itemType].rarity : SPECIAL_OFFERS[offer.type].rarity;
 
 export function focusOffer(id: number, hand: HandId): SpecialOffer {
   return { id, type: 'focus', hand };

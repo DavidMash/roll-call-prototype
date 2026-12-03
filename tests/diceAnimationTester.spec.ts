@@ -324,8 +324,8 @@ test('edits one-to-seven dice and preserves a forged multi-effect loadout', asyn
     return { url, size: bytes.byteLength, digest };
   });
   expect(asset).toMatchObject({
-    size: 241867,
-    digest: '4F529268F19A756902455F86D8F38FF697CEDF4F131EC702CF50BEEA3909A584',
+    size: 244513,
+    digest: 'B63CC32A17C421FD20F1423FF79A9B9D1C8C534361DAC74574CC2FA38AFA0A2E',
   });
   expect(JSON.parse(await page.getByTestId('rive-die-0').getAttribute('data-rive-applied-values') ?? '{}')
     .attachmentPresenceMask).toBe(0);
@@ -406,6 +406,7 @@ test('renders solid, priority gradient, and rainbow finishes through the real Ri
   expect(await bindingValues(solid, true)).toMatchObject({
     dieColor: { hex: '#DBB779' }, gradientColorCount: 1, gradientMode: 0, foilStrength: 0,
   });
+  await expect.poll(async () => typeof (await bindingValues(custom, true)).foilStrength).toBe('number');
   const customValues = await bindingValues(custom, true);
   expect(customValues).toMatchObject({
     gradientColorCount: 3,

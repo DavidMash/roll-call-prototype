@@ -123,7 +123,8 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
     case 'team_training_applied': return `TEAM TRAINING · Offer ${number(event.offerId)} · all hands +1`;
     case 'shop_visit_completed': return `SHOP ${number(event.shopVisitId)} COMPLETE · ${label(event.progression)}`;
     case 'shop_offers_presented': return `OFFERS · ${event.pool}${event.shopVisitId === undefined ? '' : ` · Shop ${number(event.shopVisitId)}`}`
-      + ` · ${event.offers.map(offer => `${offer.contentId} [${offer.rarity}]`).join(', ')}`;
+      + `${event.repetition ? ` · Screen ${number(event.repetition.screenOrdinal)} · relaxed U${number(event.repetition.relaxed.unselected.length)}/A${number(event.repetition.relaxed.accepted.length)}` : ''}`
+      + ` · ${event.offers.map(offer => `${offer.identity ?? offer.contentId} [${offer.rarity}]`).join(', ')}`;
     case 'shop_transaction': {
       const transaction = event.transaction;
       switch (transaction.type) {
@@ -150,6 +151,7 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
           return `DICE FORGE · ingredients #${number(transaction.ingredientIds[0])} + #${number(transaction.ingredientIds[1])} → result #${number(transaction.resultId)} · ${transaction.effects.map(effect => `${specialDieLabel(effect.type)}${effect.level > 1 ? ` ${formatEffectLevel(effect.level)}` : ''}`).join(' + ')} · undiscounted Forge rating ${transaction.forgeRating} · ${costAudit} · ${label(transaction.destination.area)} ${number(transaction.destination.index + 1)}`;
         }
         case 'dice_offers_rerolled': return `DICE OFFERS REROLLED · ${number(transaction.cost)}G · ${transaction.oldOfferIds.join(',')} → ${transaction.newOfferIds.join(',')} · reroll ${number(transaction.rerollCount)}`;
+        case 'special_offer_selected': return `SPECIAL OFFER ACCEPTED · Screen ${number(transaction.screenOrdinal)} · ${transaction.identity} [${transaction.rarity}]`;
         default: return `SHOP · ${transaction.type} · ${'amount' in transaction ? number(transaction.amount) : ''}`.trim();
       }
     }
@@ -228,6 +230,13 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
         : item.bagRefilledBeforeDraw ? ' · Curse bag reshuffled before draw' : '';
       return `HEXER · ${item.kind.toUpperCase()} · ${item.curse ? specialDieLabel(item.curse) : 'unknown Curse'} Lv${number(item.resultingLevel ?? 0)} · affected ${die(item.dieId ?? item.targetDieId ?? -1)}${displaced} · cooldown reset ${number(item.cooldownBefore ?? 0)}→${number(item.cooldownAfter ?? 0)} · bag ${item.bagBefore?.map(specialDieLabel).join(' → ') ?? 'empty'} → ${item.bagAfter?.map(specialDieLabel).join(' → ') ?? 'empty'}${bagRefill}`;
     }
+    case 'item_lifecycle': {
+      const target = event.target ? ` · target ${event.target.kind}:${event.target.kind === 'hand' ? event.target.hand
+        : event.target.kind === 'die' ? event.target.dieId : event.target.flameInstanceId}` : '';
+      const details = event.details ? ` · ${Object.entries(event.details).map(([key, value]) => `${key}=${String(value)}`).join(' · ')}` : '';
+      return `ITEM · ${event.itemType} #${number(event.itemId)} · ${event.transition.toUpperCase()}${target}${details}`;
+    }
+    case 'item_inventory_changed': return `ITEM INVENTORY · ${event.change.toUpperCase()} · ${number(event.beforeCapacity)}→${number(event.afterCapacity)} slots · ${label(event.source)}`;
     case 'checkpoint_restored': {
       const retainedSideEffects = event.retainedHandSideEffects?.reduce((sum, item) => sum + item.sideEffects.length, 0) ?? 0;
       const retainedCarePackage = event.retainedCarePackageSpends?.reduce((sum, item) => sum + item.charges, 0) ?? 0;

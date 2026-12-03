@@ -3,7 +3,7 @@ import type { ViewModelInstance } from '@rive-app/react-canvas';
 import {
   applyOpeningRiveCommand, initializeAndBindRiveDieInstance, RIVE_DIE_EXPECTED_CONTRACT, riveAttachmentPresenceMask,
   RIVE_PROPERTY_ALIASES, riveCuesForEvent, riveDieBindings,
-  triggerRiveCue,
+  triggerRiveCue, writeRiveBinding,
 } from '../RiveDice';
 import { createCollectibleDie } from './dice';
 import { createDieEffect, effectOf, effectRuntime, initialDieRoundRuntime } from './specialDice';
@@ -23,6 +23,16 @@ const presentation = {
 } as const;
 
 describe('Rive die bindings', () => {
+  it('accepts fractional values after a normal float32 WebAssembly round-trip', () => {
+    let stored = 0;
+    const property = { get value() { return stored; }, set value(value: number) { stored = Math.fround(value); } };
+    const instance = { number: () => property } as unknown as ViewModelInstance;
+    const requested = 0.30 + 0.60 * (1 - Math.exp(-0.24 * 2));
+    expect(writeRiveBinding(instance, 'foilStrength', requested)).toMatchObject({
+      success: true, attemptedValue: requested, acceptedValue: Math.fround(requested),
+    });
+  });
+
   it('requires the authored opening-roll toggle', () => {
     expect(RIVE_DIE_EXPECTED_CONTRACT.initialRoll).toBe('boolean');
     expect(RIVE_DIE_EXPECTED_CONTRACT.previewMode).toBe('boolean');
