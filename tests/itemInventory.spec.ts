@@ -239,6 +239,7 @@ test('captures and validates empty, partial, full, active, and 3/4/5-slot deskto
     await load(page, visualState(fixture.capacity, fixture.occupancy));
     await expect(page.locator('.header-item-slot')).toHaveCount(fixture.capacity);
     await expect(page.getByTestId('item-inventory-compact')).toHaveCount(0);
+    await expect(page.getByTestId('item-inventory-mobile')).toBeHidden();
     await page.screenshot({ path: `docs/consumables/screenshots/phase-3/${fixture.file}`, fullPage: true });
     if (fixture.occupancy !== 'empty') {
       await page.getByTestId('item-slot-2').click();
@@ -257,27 +258,32 @@ test('stressed header and modal remain usable at 320/375/430/768/1440 widths', a
     await expect(page.getByTestId('stat-gold')).toContainText('987,654,321');
     await expect(page.getByTestId('stat-temper')).toContainText('123,456,789');
     await expect(page.getByTestId('stat-lives')).toHaveAttribute('aria-label', '5 of 5 lives');
-    await expect(page.getByTestId('stat-lives')).toContainText('♥ ♥ ♥ ♥ ♥');
     await expect(page.getByTestId('item-inventory-compact')).toHaveCount(0);
     await expect(page.locator('.header-item-slot')).toHaveCount(5);
-    await expect(page.getByTestId('item-slot-5')).toBeVisible();
     const headerLayout = await page.locator('.top-hud').evaluate(header => {
       const bounds = header.getBoundingClientRect();
-      const inventory = header.querySelector<HTMLElement>('.header-item-inventory')!.getBoundingClientRect();
       const firstSlot = header.querySelector<HTMLElement>('.header-item-slot')!.getBoundingClientRect();
-      return { height: bounds.height, center: bounds.left + bounds.width / 2,
-        inventoryCenter: inventory.left + inventory.width / 2, slotWidth: firstSlot.width };
+      return { height: bounds.height, slotWidth: firstSlot.width };
     });
     if (width <= 700) {
-      expect(Math.abs(headerLayout.inventoryCenter - headerLayout.center)).toBeLessThan(2);
-      expect(headerLayout.height).toBeGreaterThanOrEqual(78);
-      expect(headerLayout.slotWidth).toBeGreaterThanOrEqual(34);
+      await expect(page.getByTestId('stat-lives')).toContainText('5/5');
+      await expect(page.getByTestId('item-slot-1')).toBeHidden();
+      const mobileInventory = page.getByTestId('item-inventory-mobile');
+      await expect(mobileInventory).toBeVisible();
+      await expect(mobileInventory.locator('.mobile-item-indicator')).toHaveCount(3);
+      await expect(mobileInventory.locator('.mobile-item-indicator.overflow')).toHaveText('+');
+      expect(headerLayout.height).toBeLessThanOrEqual(60);
+      await mobileInventory.click();
+    } else {
+      await expect(page.getByTestId('stat-lives')).toContainText('♥ ♥ ♥ ♥ ♥');
+      await expect(page.getByTestId('item-inventory-mobile')).toBeHidden();
+      await expect(page.getByTestId('item-slot-5')).toBeVisible();
+      await page.getByTestId('item-slot-1').click();
     }
     if (width === 1440) {
       expect(headerLayout.height).toBeGreaterThanOrEqual(90);
       expect(headerLayout.slotWidth).toBeGreaterThanOrEqual(50);
     }
-    await page.getByTestId('item-slot-1').click();
     await expect(page.getByRole('dialog', { name: 'ITEM INVENTORY' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     if (width === 320) await page.screenshot({ path: 'docs/consumables/screenshots/phase-3/inventory-full-5-mobile-320.png', fullPage: true });

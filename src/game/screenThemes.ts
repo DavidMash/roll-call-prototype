@@ -45,12 +45,15 @@ export const SCREEN_THEMES: Record<ScreenThemeId, ScreenTheme> = {
   infected: theme('infected', 'THE INFECTED', '✣', '#DC2626', '#FB7185'),
 };
 
-export function screenThemeId(board: Pick<Board, 'phase' | 'boss' | 'roundSummary'>): ScreenThemeId {
-  if (board.phase === 'shop') return 'shop';
+export function screenThemeId(board: Pick<Board, 'phase' | 'boss' | 'roundSummary' | 'shop'>): ScreenThemeId {
+  if (board.phase === 'shop') {
+    const intro = board.shop?.encounterIntro;
+    return intro && !intro.acknowledged ? intro.boss : 'shop';
+  }
   if (board.phase === 'flameSelection') return 'flame';
   if (board.phase === 'specialOffer') return 'specialOffer';
   if (board.phase === 'roundSummary' && board.roundSummary?.bossType) return board.roundSummary.bossType;
   if (board.phase === 'round' && board.boss) return board.boss.type;
   return 'round';
 }
-export const screenTheme = (board: Pick<Board, 'phase' | 'boss' | 'roundSummary'>) => SCREEN_THEMES[screenThemeId(board)];
+export const screenTheme = (board: Pick<Board, 'phase' | 'boss' | 'roundSummary' | 'shop'>) => SCREEN_THEMES[screenThemeId(board)];

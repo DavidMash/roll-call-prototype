@@ -42,6 +42,7 @@ import { ScenarioBrowser } from './components/ScenarioBrowser';
 import { ScenarioDetails } from './components/ScenarioDetails';
 import { ScenarioCompleteScreen } from './components/ScenarioCompleteScreen';
 import { HexerEncounterScreen } from './components/HexerEncounterScreen';
+import { BossEncounterScreen } from './components/BossEncounterScreen';
 import { SCENARIOS, scenarioById, type ScenarioDefinition } from './game/scenarios';
 import { emptyScenarioProgress, loadScenarioProgress, recordScenarioCompletion } from './game/scenarioProgress';
 import { newRun } from './game/engine';
@@ -108,7 +109,10 @@ export default function App() {
   const { board, state, busy, event, progress } = game;
   const resumableRun = normalGame.hasStoredRun && isResumableRun(normalGame.state) ? normalGame.state : null;
   const resumableTutorial = tutorialGame.hasStoredRun && isResumableTutorial(tutorialGame.session) ? tutorialGame.session : null;
-  const theme = screenTheme(board);
+  // The gate belongs to committed Shop state, never a historical playback snapshot.
+  const showingBossIntro = event === null && state.phase === 'shop' && !state.bust && !!state.shop?.encounterIntro
+    && !state.shop.encounterIntro.acknowledged;
+  const theme = screenTheme(showingBossIntro ? state : board);
   const diceBoard = board.bustPresentationDice ? { ...board, dice: board.bustPresentationDice } : board;
   const activeRivePoses = useMemo(() => riveActivePoses(diceBoard, selection), [diceBoard, selection]);
   const showingChapterSplash = event?.type === 'CHAPTER_STARTED';
@@ -116,7 +120,7 @@ export default function App() {
   const dockActionsEnabled = !busy && !showingChapterSplash && !showingMap && !gameMenuOpen && !runInfoOpen && !helpOpen
     && !restoreLivesOpen && !itemInventoryOpen && faceDetails === null && flameDetails === null;
   const tutorialUiState = { selection, selectedOffer, selectedFlameOffer, flameDetailsOpen: flameDetails !== null };
-  const tutorialPaused = busy || showingChapterSplash || showingMap || gameMenuOpen || itemInventoryOpen || runInfoOpen || helpOpen || restoreLivesOpen || faceDetails !== null
+  const tutorialPaused = busy || showingChapterSplash || showingMap || showingBossIntro || gameMenuOpen || itemInventoryOpen || runInfoOpen || helpOpen || restoreLivesOpen || faceDetails !== null
     || (flameDetails !== null && !(tutorialGame.session.scenario.completedBeatIds.includes('flame-details')
       && tutorialGame.session.game.stats.flameStokes.length === 0));
   const currentTutorialBeat = runMode === 'tutorial' && !tutorialPaused
@@ -311,7 +315,7 @@ export default function App() {
     className={`app-container screen-theme ${board.phase === 'round' ? 'active-gameplay' : ''}${riveEnabled ? ' rive-dice-game' : ''}`}
     data-screen-theme={theme.id} data-playback-speed={speed}
     style={{ '--screen-primary': theme.accent, '--screen-secondary': theme.accentStrong } as React.CSSProperties}>
-    {!showingChapterSplash && <TopHud board={board} state={state} event={event} flamePresentation={board.phase === 'round' ? flamePresentation : []} decisionTimer={decisionTimer} speed={speed} setSpeed={setSpeed} diceDisplay={diceDisplay} setDiceDisplay={setDiceDisplay}
+    {!showingChapterSplash && !showingBossIntro && <TopHud board={board} state={state} event={event} flamePresentation={board.phase === 'round' ? flamePresentation : []} decisionTimer={decisionTimer} speed={speed} setSpeed={setSpeed} diceDisplay={diceDisplay} setDiceDisplay={setDiceDisplay}
       diceRenderer={diceRenderer} setDiceRenderer={setDiceRenderer} rendererSwitchDisabled={busy}
       animatedDiceUnavailable={riveUnavailable}
       openRunInfo={() => setRunInfoOpen(true)} openHelp={() => setHelpOpen(true)}
@@ -334,6 +338,7 @@ export default function App() {
         && <span className="visually-hidden">EVENT {progress.current} / {progress.total}</span>}
       {event?.type === 'CHAPTER_STARTED' ? <ChapterSplash key={event.id} event={event} onComplete={game.continuePlayback} />
         : showingMap ? <RunMapTransition key={event!.id} seed={state.seed} event={event!} onContinue={game.continuePlayback} />
+        : showingBossIntro ? <BossEncounterScreen board={state} busy={busy} submit={submit} />
         : board.phase === 'roundSummary' && board.roundSummary ? <RoundSummaryScreen board={board} busy={busy} submit={submit} />
         : board.phase === 'infernoMeter' && board.infernoMeter.current ? <InfernoMeterScreen board={board} submit={submit} />
         : board.phase === 'inferno' && board.infernoEvaluation ? <InfernoEvaluationScreen board={board} inventory={state.diceInventory} submit={submit} />

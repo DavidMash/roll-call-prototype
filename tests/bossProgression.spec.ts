@@ -72,10 +72,22 @@ async function reachBossShop(page: Page, boss: BigBossType, seed = `boss-browser
   await installRunState(page, game);
   await page.reload();
   await ready(page);
+  await expect(page.getByTestId('boss-encounter-screen')).toContainText(BOSSES[boss].name);
+  await page.getByTestId('boss-encounter-continue').click();
+  await expect(page.getByTestId('boss-encounter-screen')).toHaveCount(0);
+  await expect(page.getByTestId('shop-stage-indicator')).toBeVisible();
+  game = dispatch(game, { type: 'CONTINUE_BOSS_INTRO' }).state;
   await goToShopStage(page, 'flames');
   game = dispatch(game, { type: 'SET_SHOP_STAGE', stage: 'train' }).state;
   if (game.flameSlots.some(Boolean)) game = dispatch(game, { type: 'SET_SHOP_STAGE', stage: 'flames' }).state;
   return game;
+}
+
+async function expectBossReminder(page: Page, boss: BigBossType) {
+  await page.getByTestId('shop-encounter-badge').click();
+  const modal = page.getByRole('dialog', { name: new RegExp(BOSSES[boss].name) });
+  await expect(modal).toContainText(BOSSES[boss].shortRule);
+  await modal.getByRole('button', { name: 'CLOSE' }).click();
 }
 
 test('local route transition auto-continues after its visible themed three-second countdown and honors reduced motion', async ({ page }) => {
@@ -150,9 +162,7 @@ test('local route transition auto-continues after its visible themed three-secon
 
 test('Caller preview hides the call, then encounter reveals it and its counter', async ({ page }) => {
   let game = await reachBossShop(page, 'caller');
-  const preview = page.getByTestId('boss-preview');
-  await expect(preview).toContainText('THE CALLER');
-  await expect(preview).toContainText('Play the called hand before it comes due or lose half your total score.');
+  await expectBossReminder(page, 'caller');
   await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
   game = dispatch(game, { type: 'NEXT_ROUND' }).state;
   const bossMap = page.getByTestId('run-map-transition');
@@ -176,7 +186,7 @@ for (const testCase of [
 ] as const) {
   test(`${testCase.name} preview, HUD, and theme use the boss architecture`, async ({ page }) => {
     let game = await reachBossShop(page, testCase.type);
-    await expect(page.getByTestId('boss-preview')).toContainText(testCase.preview);
+    await expectBossReminder(page, testCase.type);
     await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
     game = dispatch(game, { type: 'NEXT_ROUND' }).state;
     await ready(page);
@@ -357,8 +367,7 @@ test('scorecard Ultimate badges require the Flame or Bonfire and match the domai
 
 test('Warden rolls all dice locked and lets the player choose the first die without rerolling', async ({ page }) => {
   let game = await reachBossShop(page, 'warden');
-  const preview = page.getByTestId('boss-preview');
-  await expect(preview).toContainText('The Warden locks away all but one of your dice. Each Hand you play sets another free.');
+  await expectBossReminder(page, 'warden');
   await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
   game = dispatch(game, { type: 'NEXT_ROUND' }).state;
   await ready(page);

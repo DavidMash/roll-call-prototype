@@ -174,7 +174,8 @@ function normalizeHistoricalScores(state: GameState): void {
 
 const attemptSeed = (seed: string, round: number, attempt: number) => hashSeed(`${seed}:round:${round}:attempt:${attempt}`);
 
-function normalizeShop(shop: Shop, state: Pick<Board, 'nextShopVisitId' | 'handLevels' | 'flameSlots' | 'forgeUnlocked' | 'infernoRewards'>): void {
+function normalizeShop(shop: Shop, state: Pick<Board, 'nextShopVisitId' | 'handLevels' | 'flameSlots' | 'forgeUnlocked'
+  | 'infernoRewards' | 'round' | 'bossSchedule' | 'bust'>): void {
   if (!shop.stage || !['shop', 'forge', 'train', 'flames'].includes(shop.stage)) shop.stage = 'shop';
   if (shop.stage === 'flames' && !state.flameSlots.some(Boolean)) shop.stage = 'train';
   if (shop.stage === 'forge' && !state.forgeUnlocked) shop.stage = 'shop';
@@ -192,6 +193,15 @@ function normalizeShop(shop: Shop, state: Pick<Board, 'nextShopVisitId' | 'handL
   shop.lifeRestores = Math.max(0, Math.floor(shop.lifeRestores ?? 0));
   shop.freeOfferRerollsUsed = Math.max(0, Math.floor(shop.freeOfferRerollsUsed ?? 0));
   shop.diePurchased = shop.diePurchased === true;
+  const encounterRound = state.round + 1;
+  const encounterBoss = !state.bust && shop.kind !== 'post_boss' ? state.bossSchedule[encounterRound] : undefined;
+  if (!encounterBoss) {
+    shop.encounterIntro = null;
+  } else if (!shop.encounterIntro || shop.encounterIntro.round !== encounterRound || shop.encounterIntro.boss !== encounterBoss) {
+    shop.encounterIntro = { round: encounterRound, boss: encounterBoss, acknowledged: false };
+  } else {
+    shop.encounterIntro.acknowledged = shop.encounterIntro.acknowledged === true;
+  }
   if (!Number.isInteger(shop.visitId) || (shop.visitId ?? 0) < 1) shop.visitId = state.nextShopVisitId++;
   else state.nextShopVisitId = Math.max(state.nextShopVisitId, shop.visitId! + 1);
 }
@@ -960,6 +970,13 @@ export function validateAction(state: Board | GameState, action: Action): string
     return null;
   }
   if (state.phase !== 'shop' || !state.shop) return 'This action requires an open shop.';
+  if (action.type === 'CONTINUE_BOSS_INTRO') {
+    if (!state.shop.encounterIntro || state.shop.encounterIntro.acknowledged)
+      return 'There is no pending Boss encounter introduction.';
+    return null;
+  }
+  if (state.shop.encounterIntro && !state.shop.encounterIntro.acknowledged)
+    return 'Continue through the Boss encounter introduction first.';
   if (action.type === 'SET_SHOP_STAGE') {
     if (action.stage === state.shop.stage) return 'That Shop stage is already open.';
     if (!availableShopStages(state).includes(action.stage)) return 'That Shop section is not available.';
@@ -1510,6 +1527,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         resolver.emitV2({ kind: 'shop_stage_changed', shopVisitId: next.shop!.visitId!, from, to });
         break;
       }
+      case 'CONTINUE_BOSS_INTRO': next.shop!.encounterIntro!.acknowledged = true; break;
       case 'UNLOCK_SHOP_EXIT': next.shop!.exitUnlocked = true; break;
       case 'TRAIN_HAND': {
         const session = next.shop!.trainingSession ??= createTrainingSession(next.handLevels, false,

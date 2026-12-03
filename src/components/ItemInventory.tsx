@@ -39,6 +39,10 @@ export function activeItemStatus(board: Board, item: ItemInstance): string | nul
 const HeaderInventory = memo(function HeaderInventory({ board, open }: { board: Board; open: (itemId: number | null) => void }) {
   const held = board.itemInventory.slots.filter(item => item?.state === 'held').length;
   const active = board.itemInventory.slots.filter(item => item?.state === 'active').length;
+  const occupiedItems = board.itemInventory.slots.filter((item): item is ItemInstance => item !== null);
+  const hasMobileOverflow = occupiedItems.length > 3;
+  const mobileSlots: Array<ItemInstance | null> = occupiedItems.slice(0, hasMobileOverflow ? 2 : 3);
+  while (mobileSlots.length < (hasMobileOverflow ? 2 : 3)) mobileSlots.push(null);
   return <div className="header-item-inventory" data-testid="header-item-inventory"
     aria-label={`${held + active} of ${board.itemInventory.capacity} item slots occupied; ${active} active`}>
     <div className="header-item-slots">
@@ -56,6 +60,20 @@ const HeaderInventory = memo(function HeaderInventory({ board, open }: { board: 
         </UnstyledButton>;
       })}
     </div>
+    <UnstyledButton className={`header-item-mobile${active ? ' has-active' : ''}`}
+      data-testid="item-inventory-mobile"
+      aria-label={`Open item inventory. ${held + active} of ${board.itemInventory.capacity} slots occupied; ${active} active`}
+      onClick={() => open(null)}>
+      {mobileSlots.map((item, index) => {
+        const definition = item ? ITEMS[item.type] : null;
+        const state = item?.state ?? 'empty';
+        return <span key={index} className={`mobile-item-indicator state-${state}${definition ? ` ${diceRarityClassName(definition.rarity)}` : ''}`}
+          aria-hidden="true">
+          {item && <ItemIcon type={item.type} size={14} />}
+        </span>;
+      })}
+      {hasMobileOverflow && <span className="mobile-item-indicator overflow" aria-hidden="true">+</span>}
+    </UnstyledButton>
   </div>;
 }, (previous, next) => {
   if (previous.board.itemInventory.capacity !== next.board.itemInventory.capacity) return false;

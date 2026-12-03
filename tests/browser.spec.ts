@@ -13,6 +13,7 @@ import { chapterLabel } from '../src/game/chapters';
 import { createDieEffect, effectOf, resetDieRoundState, runtimeFor } from '../src/game/specialDice';
 import { rosterDice, syncActiveDiceProjection } from '../src/game/inventory';
 import { rivePlaybackDelay } from '../src/game/riveDicePresentation';
+import { Resolver } from '../src/game/effects';
 
 function dieUiLabel(dice: GameState['dice'], die: GameState['dice'][number]): string {
   if (die.owner === 'boss') return 'Cursed Die';
@@ -54,7 +55,9 @@ function automaticAction(game: GameState): Action {
     : { type: 'MANUAL_REROLL', dieIds: [activeEncounterDice(game)[0].id] };
 }
 function unlockShopExit(game: GameState): GameState {
-  let next = game.shop?.exitUnlocked === false ? dispatch(game, { type: 'UNLOCK_SHOP_EXIT' }).state : game;
+  let next = !game.bust && game.shop?.encounterIntro && !game.shop.encounterIntro.acknowledged
+    ? dispatch(game, { type: 'CONTINUE_BOSS_INTRO' }).state : game;
+  next = next.shop?.exitUnlocked === false ? dispatch(next, { type: 'UNLOCK_SHOP_EXIT' }).state : next;
   if (next.shop?.stage === 'shop') next = dispatch(next, { type: 'SET_SHOP_STAGE', stage: 'train' }).state;
   if (next.shop?.stage === 'train' && next.flameSlots.some(Boolean))
     next = dispatch(next, { type: 'SET_SHOP_STAGE', stage: 'flames' }).state;
@@ -83,6 +86,10 @@ async function clickSelectedPlay(page: Page) {
 }
 async function matchBoard(page: Page, game: GameState) {
   await ready(page);
+  if (game.phase === 'shop' && !game.bust && game.shop?.encounterIntro && !game.shop.encounterIntro.acknowledged) {
+    await expect(page.getByTestId('boss-encounter-screen')).toBeVisible();
+    return;
+  }
   await expect(page.getByTestId('stat-round')).toContainText(chapterLabel(game.round));
   await expect(page.getByTestId('stat-gold').getByText(String(game.gold), { exact: true })).toBeVisible();
   for (const stat of ['goal', 'score', 'rerolls']) await expect(page.getByTestId(`stat-${stat}`)).toHaveCount(0);
@@ -213,7 +220,9 @@ function highInterestState() {
       } else if (game.phase === 'roundSummary') {
         game = dispatch(game, { type: 'CONTINUE_ROUND_SUMMARY' }).state;
       } else if (game.phase === 'shop') {
-        game = dispatch(game, game.shop?.stage === 'shop' ? { type: 'SET_SHOP_STAGE', stage: 'train' }
+        game = dispatch(game, game.shop?.encounterIntro && !game.shop.encounterIntro.acknowledged
+          ? { type: 'CONTINUE_BOSS_INTRO' }
+          : game.shop?.stage === 'shop' ? { type: 'SET_SHOP_STAGE', stage: 'train' }
           : game.shop?.stage === 'train' && game.flameSlots.some(Boolean) ? { type: 'SET_SHOP_STAGE', stage: 'flames' }
             : game.shop?.exitUnlocked === false ? { type: 'UNLOCK_SHOP_EXIT' }
               : game.bust ? { type: 'RETRY_ROUND' }
@@ -304,6 +313,45 @@ test('scorecard keeps all fourteen categories visible with simplified actionable
   await expect(page.locator('.die[aria-pressed="true"]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'PLAY', exact: true })).toBeDisabled();
   await expect(page.getByTestId('round-score-progress')).toHaveText('0 / 100');
+});
+
+test('desktop scorecard grows into tall viewports and returns to its compact floor when space is limited', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 1200 });
+  await page.goto('/?seed=responsive-desktop-scorecard&speed=instant');
+  await ready(page);
+
+  const panel = page.locator('.scorecard-panel');
+  const firstRow = page.getByTestId('scorecard-row-ones');
+  const tallPanel = await panel.boundingBox();
+  const tallRow = await firstRow.boundingBox();
+  expect(tallPanel).not.toBeNull();
+  expect(tallRow).not.toBeNull();
+  expect(tallPanel!.height).toBeLessThanOrEqual(440);
+  await expect(panel).toHaveCSS('max-height', '440px');
+  expect(tallRow!.height).toBeGreaterThan(36);
+  expect(tallRow!.height).toBeLessThanOrEqual(52);
+  await expect(page.getByTestId('scorecard-row-chance')).toBeVisible();
+  await expect(page.getByTestId('scorecard-row-fiveKind')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('desktop-scorecard-expanded.png'), fullPage: true });
+
+  const playableCandidate = page.locator('[data-state="playable"]').first();
+  const playable = page.getByTestId((await playableCandidate.getAttribute('data-testid'))!);
+  await playable.click();
+  const tallQuickPlay = playable.locator('..').locator('.scorecard-quick-play');
+  await expect(tallQuickPlay).toBeVisible();
+  expect((await tallQuickPlay.boundingBox())!.height).toBeCloseTo((await playable.boundingBox())!.height, 0);
+
+  await page.setViewportSize({ width: 1200, height: 900 });
+  const mediumRow = await firstRow.boundingBox();
+  expect(mediumRow).not.toBeNull();
+  expect(mediumRow!.height).toBeGreaterThan(36);
+  expect(mediumRow!.height).toBeLessThan(tallRow!.height);
+
+  await page.setViewportSize({ width: 1200, height: 760 });
+  const compactRow = await firstRow.boundingBox();
+  expect(compactRow).not.toBeNull();
+  expect(compactRow!.height).toBeCloseTo(36, 0);
+  await expect(page.getByTestId('dice-dock')).toBeInViewport();
 });
 
 test('selected hands expose desktop score-slot and Enter PLAY shortcuts without adding the button to mobile', async ({ page }) => {
@@ -474,6 +522,12 @@ test('header omits redundant phase labels and always reserves the menu on narrow
     await installRunState(page, state);
     await ready(page);
     await expect(page.locator('.hud-phase')).toHaveCount(0);
+    await expect(page.locator('.game-title')).toBeVisible();
+    await expect(page.getByTestId('stat-round')).toBeVisible();
+    await expect(page.getByTestId('stat-lives')).toContainText('♥ ♥ ♥');
+    await expect(page.getByTestId('item-inventory-mobile')).toBeVisible();
+    await expect(page.getByTestId('item-inventory-mobile').locator('.mobile-item-indicator')).toHaveCount(3);
+    await expect(page.getByTestId('item-inventory-mobile').locator('.mobile-item-indicator.overflow')).toHaveCount(0);
     const menu = page.getByRole('button', { name: 'Open menu', exact: true });
     await expect(menu).toBeInViewport();
     const geometry = await page.locator('.top-hud').evaluate(header => {
@@ -721,9 +775,9 @@ test('Training uses a compact fourteen-hand scorecard on mobile', async ({ page 
   await expect(page.locator('.roster-grid .collection-slot')).toHaveCount(0);
   await expect(page.locator('.storage-grid .collection-slot')).toHaveCount(0);
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  await expect(page.locator('.phase-sticky-header')).toBeInViewport();
+  await expect(page.getByTestId('shop-stage-indicator')).toBeInViewport();
   await expect(page.locator('.shop-action-dock')).toBeInViewport();
-  expect(await page.locator('.phase-sticky-header').evaluate(element => getComputedStyle(element).position)).toBe('sticky');
+  expect(await page.getByTestId('shop-stage-indicator').evaluate(element => getComputedStyle(element).position)).toBe('sticky');
   await expect(page.getByTestId('run-action-row').locator('.shop-action-dock')).toHaveCount(1);
   expect(await page.locator('.shop-action-dock').evaluate(element => getComputedStyle(element).position)).toBe('static');
   await page.screenshot({ path: test.info().outputPath('shop-mobile.png'), fullPage: true });
@@ -861,6 +915,28 @@ test('mobile staged Shop keeps each section, navigation, and the compact Roster 
   await installRunState(page, game);
   await page.reload();
   await enterRun(page);
+  const encounter = page.getByTestId('boss-encounter-screen');
+  await expect(encounter).toBeVisible();
+  await expect(page.locator('.top-hud')).toHaveCount(0);
+  await expect(encounter).toContainText('MINI-BOSS');
+  await expect(encounter).toContainText('C1 R3');
+  await expect(encounter).toContainText('Defeat:');
+  await expect(page.getByTestId('boss-encounter-continue')).toBeFocused();
+  await expect(page.getByTestId('boss-encounter-continue')).toBeInViewport();
+  const encounterContinueBounds = await page.getByTestId('boss-encounter-continue').boundingBox();
+  expect(encounterContinueBounds!.y + encounterContinueBounds!.height).toBeLessThanOrEqual(844);
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: test.info().outputPath('boss-encounter-mobile.png'), fullPage: true });
+
+  await page.reload();
+  await enterRun(page);
+  await expect(page.getByTestId('boss-encounter-screen')).toBeVisible();
+  await page.getByTestId('boss-encounter-continue').click();
+  await expect(page.locator('.shop-screen')).toBeVisible();
+
+  await page.reload();
+  await enterRun(page);
+  await expect(page.getByTestId('boss-encounter-screen')).toHaveCount(0);
   await expect(page.locator('.shop-screen')).toBeVisible();
 
   const stage = page.getByTestId('stat-round');
@@ -875,12 +951,26 @@ test('mobile staged Shop keeps each section, navigation, and the compact Roster 
   expect(new Set(stageColors.letters).size).toBe(1);
   expect(stageColors.letters[0]).not.toBe(stageColors.value);
 
-  const header = page.locator('.phase-sticky-header');
-  const boss = page.getByTestId('boss-preview');
-  await expect(header).toContainText('SHOP');
-  await expect(header).toContainText('Prepare for');
-  await expect(boss).toBeVisible();
-  await expect(page.getByTestId('shop-stage-indicator')).toBeVisible();
+  await expect(page.locator('.shop-summary')).toHaveCount(0);
+  await expect(page.getByTestId('boss-preview')).toHaveCount(0);
+  const stageRow = page.getByTestId('shop-stage-indicator');
+  await expect(stageRow).toBeVisible();
+  await expect(page.getByTestId('shop-encounter-badge')).toBeVisible();
+  await expect(page.getByTestId('shop-encounter-badge')).toHaveAccessibleName(/View .* encounter details/);
+  await expect(page.getByTestId('shop-encounter-badge')).toContainText('NEXT:');
+  await page.getByTestId('shop-encounter-badge').click();
+  const bossDetails = page.getByRole('dialog', { name: /MINI-BOSS/ });
+  await expect(bossDetails).toBeVisible();
+  await expect(bossDetails).toContainText('Defeat:');
+  await bossDetails.getByRole('button', { name: 'CLOSE' }).click();
+  await expect(bossDetails).toBeHidden();
+  await expect(page.getByTestId('shop-encounter-badge')).toBeFocused();
+  const tabPresentation = await page.getByTestId('shop-stage-shop').evaluate(tab => ({
+    height: tab.getBoundingClientRect().height,
+    fontSize: Number.parseFloat(getComputedStyle(tab).fontSize),
+  }));
+  expect(tabPresentation.height).toBeGreaterThanOrEqual(40);
+  expect(tabPresentation.fontSize).toBeGreaterThanOrEqual(11);
   await expect(page.getByTestId('training-shop')).toHaveCount(0);
   await expect(page.getByTestId('fire-keeping-shop')).toHaveCount(0);
   await expect(page.getByTestId('shop-stage-continue')).toBeInViewport();
@@ -934,6 +1024,29 @@ test('mobile staged Shop keeps each section, navigation, and the compact Roster 
   await expect(page.getByRole('dialog', { name: 'DIE DETAILS' })).not.toContainText('D6');
 });
 
+test('Boss encounter reveal fits desktop and 320px reduced-motion layouts', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const game = newRun('boss-encounter-responsive').state;
+  game.round = 2;
+  new Resolver(game, { next: () => .2 }).openShop();
+  await installRunState(page, game);
+  await enterRun(page);
+
+  const encounter = page.getByTestId('boss-encounter-screen');
+  await expect(encounter).toBeVisible();
+  await expect(page.getByTestId('boss-encounter-continue')).toBeInViewport();
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: test.info().outputPath('boss-encounter-desktop.png'), fullPage: true });
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(encounter).toBeVisible();
+  await expect(page.getByTestId('boss-encounter-continue')).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(await encounter.evaluate(element => getComputedStyle(element, '::before').animationName)).toBe('none');
+  await page.screenshot({ path: test.info().outputPath('boss-encounter-mobile-320-reduced-motion.png'), fullPage: true });
+});
+
 test('full seeded run: select/play, clear, buy a collectible die, next round, lose and export', async ({ page, context }) => {
   // Bad Dream can intentionally replay the second half of a Chapter before this full-run fixture loses.
   test.setTimeout(240_000);
@@ -971,6 +1084,20 @@ test('full seeded run: select/play, clear, buy a collectible die, next round, lo
       await matchBoard(page, game);
     }
     else if (game.phase === 'shop') {
+      if (!game.bust && game.shop?.encounterIntro && !game.shop.encounterIntro.acknowledged) {
+        const persisted = await readRunState(page);
+        if (persisted?.shop?.encounterIntro && !persisted.shop.encounterIntro.acknowledged) {
+          await page.getByTestId('boss-encounter-continue').click();
+          await expect(page.getByTestId('boss-encounter-screen')).toHaveCount(0);
+        } else {
+          // The independent model can reach the gate one render behind the committed browser session.
+          await page.reload();
+          await enterRun(page);
+        }
+        game = dispatch(game, { type: 'CONTINUE_BOSS_INTRO' }).state;
+        await matchBoard(page, game);
+        continue;
+      }
       await goToShopStage(page, 'flames');
       game = unlockShopExit(game);
       const action = game.bust ? { type: 'RETRY_ROUND' as const }

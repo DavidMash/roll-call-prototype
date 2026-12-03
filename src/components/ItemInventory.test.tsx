@@ -28,7 +28,14 @@ describe('player-facing item inventory', () => {
       expect(html).toContain(`Item slot 1: ${ITEMS[held.type].name}`);
       expect(html).toContain('data-item-state="active"');
       expect(html).toContain('data-item-state="empty"');
+      expect(html).toContain('data-testid="item-inventory-mobile"');
+      expect(html).not.toContain('mobile-item-indicator overflow');
     }
+    grantItem(state, 'cherryBomb');
+    grantItem(state, 'growthHormone');
+    const overflowHtml = renderToStaticMarkup(<MantineProvider><ItemInventory board={state} state={state}
+      busy={false} submit={() => true} /></MantineProvider>);
+    expect(overflowHtml).toContain('mobile-item-indicator overflow');
   });
 
   it('provides contextual, non-probability active status for every continuing item', () => {

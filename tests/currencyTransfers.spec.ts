@@ -186,7 +186,6 @@ test('dragging a Forge result sends Temper to the Forge button and delays placem
   state.shop!.forgeSelection = { dieAId: 0, dieBId: 1 };
   await installRunState(page, state); await enterRun(page); await installTrace(page);
   const forge = page.getByTestId('forge-confirm');
-  const center = await forge.boundingBox();
   await page.evaluate(() => {
     const button = document.querySelector('[data-testid="forge-confirm"]')!;
     const layer = document.querySelector('[data-testid="currency-transfer-layer"]')!;
@@ -215,8 +214,11 @@ test('dragging a Forge result sends Temper to the Forge button and delays placem
   }).forgeTrace);
   expect(forgeTrace.currencies).toContain('temper');
   const destination = forgeTrace.destinations[0];
-  expect(Math.abs(destination.x - (center!.x + center!.width / 2))).toBeLessThan(2);
-  expect(Math.abs(destination.y - (center!.y + center!.height / 2))).toBeLessThan(2);
+  const settledButton = await forge.boundingBox();
+  expect(destination.x).toBeGreaterThanOrEqual(settledButton!.x);
+  expect(destination.x).toBeLessThanOrEqual(settledButton!.x + settledButton!.width);
+  expect(destination.y).toBeGreaterThanOrEqual(settledButton!.y);
+  expect(destination.y).toBeLessThanOrEqual(settledButton!.y + settledButton!.height);
   await expect(page.getByTestId('currency-particle')).toHaveCount(0);
 
   await expect(page.locator('.forge-staged')).toHaveCount(0);

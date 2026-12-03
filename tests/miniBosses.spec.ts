@@ -15,6 +15,13 @@ function shopBeforeMini(type: BossType): GameState {
   state.currentNodeId = 'shop:before-round:3';
   state.shop = { stage: 'flames', offers: [], offerRerolls: 0, lifeRestores: 0 };
   state.bossSchedule[3] = type;
+  state.shop.encounterIntro = { round: 3, boss: type, acknowledged: false };
+  return state;
+}
+
+function acknowledgedShopBeforeMini(type: BossType): GameState {
+  const state = shopBeforeMini(type);
+  state.shop!.encounterIntro!.acknowledged = true;
   return state;
 }
 
@@ -34,9 +41,10 @@ test('Mini-Boss map, preview, encounter label, and Neglected badges reuse the bo
   await page.goto(`/?seed=${state.seed}&speed=instant`);
   await install(page, state);
 
-  await expect(page.getByTestId('boss-preview')).toContainText('MINI-BOSS');
-  await expect(page.getByTestId('boss-preview')).toContainText('THE NEGLECTED');
-  await expect(page.getByTestId('boss-preview')).toContainText('Defeat: +2T');
+  await expect(page.getByTestId('boss-encounter-screen')).toContainText('MINI-BOSS');
+  await expect(page.getByTestId('boss-encounter-screen')).toContainText('THE NEGLECTED');
+  await expect(page.getByTestId('boss-encounter-screen')).toContainText('Defeat: +2T');
+  await page.getByTestId('boss-encounter-continue').click();
   await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
   const map = page.getByTestId('run-map-transition');
   await expect(map).toHaveAttribute('data-destination', 'boss:3');
@@ -76,7 +84,7 @@ test('Mini-Boss map, preview, encounter label, and Neglected badges reuse the bo
 });
 
 test('Magician presents all calls while the missing die is absent', async ({ page }) => {
-  const state = dispatch(shopBeforeMini('magician'), { type: 'NEXT_ROUND' }, constant()).state;
+  const state = dispatch(acknowledgedShopBeforeMini('magician'), { type: 'NEXT_ROUND' }, constant()).state;
   if (state.boss?.type !== 'magician') throw new Error('Magician fixture failed.');
   const magician = state.boss;
   await page.setViewportSize({ width: 390, height: 740 });
@@ -134,7 +142,7 @@ test('Magician presents all calls while the missing die is absent', async ({ pag
 });
 
 test('Mini-Boss summary labels its reward and continues to Special Offer', async ({ page }) => {
-  let state = dispatch(shopBeforeMini('capitalReturn'), { type: 'NEXT_ROUND' }, constant()).state;
+  let state = dispatch(acknowledgedShopBeforeMini('capitalReturn'), { type: 'NEXT_ROUND' }, constant()).state;
   state.target = 1n;
   state.stats.rounds.at(-1)!.target = 1n;
   state.dice[0].value = 6;

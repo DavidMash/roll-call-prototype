@@ -3506,7 +3506,9 @@ export class Resolver {
       forgeSelection: { dieAId: null, dieBId: null } };
     const upcomingRound = this.state.round + 1;
     const upcomingBoss = this.state.bossSchedule[upcomingRound];
-    if (upcomingBoss) this.state.bossSchedule[upcomingRound] = upcomingBoss;
+    this.state.shop.encounterIntro = !postBoss && upcomingBoss
+      ? { round: upcomingRound, boss: upcomingBoss, acknowledged: false }
+      : null;
     this.mapTransition(postBoss ? postBossShopNodeAfter(this.state.round) : shopNodeBefore(upcomingRound), direction);
     this.emitV2({ kind: 'shop_visit_started', shopVisitId: visitId,
       reason: direction === 'backward' ? 'bad_dream' : 'normal', initialStage: 'shop' });

@@ -22,6 +22,7 @@ function miniBossRound(type: BossType, prepare?: (state: GameState) => void, ran
   state.round = 2;
   state.currentNodeId = 'shop:before-round:3';
   state.bossSchedule[3] = type;
+  state.shop.encounterIntro = { round: 3, boss: type, acknowledged: true };
   prepare?.(state);
   return dispatch(state, { type: 'NEXT_ROUND' }, random).state;
 }

@@ -1,6 +1,6 @@
-import { ActionIcon, Badge, Button, Card, Group, Modal, Paper, Progress, Stack, Tabs, Text } from '@mantine/core';
+import { ActionIcon, Badge, Button, Card, Group, Modal, Paper, Progress, Stack, Tabs, Text, UnstyledButton } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
-import { BOSSES } from '../game/bosses';
+import { BOSSES, isMiniBossType } from '../game/bosses';
 import { chapterLabel, chapterRoundForRound } from '../game/chapters';
 import { offerRerollCost } from '../game/config';
 import { formatPlayerNumber } from '../game/copy';
@@ -14,7 +14,6 @@ import { dieForgeRating, dieSellBreakdown, forgeCompatibilityError, formatForgeV
 import { isCollectibleCursed, SPECIAL_DICE } from '../game/specialDice';
 import { dicePurchaseIsFree } from '../game/specialOffers';
 import type { Action, Board, CollectibleDie, DiceInventory, DiceSlotRef, GameEvent } from '../game/types';
-import { BossPreview } from './BossPanel';
 import { CollectibleDieVisual } from './CollectibleDieVisual';
 import { DieEffectsLabel, DieTypeLabel, diePresentationStyle } from './DieTypeLabel';
 import type { FlameDetailsTarget } from './FlameDetailsModal';
@@ -108,7 +107,9 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
   const stage = shop.stage ?? 'shop';
   const returnedFromBust = board.bust;
   const nextChapter = !returnedFromBust && shop.kind === 'post_boss';
-  const upcomingBoss = board.bossSchedule[board.round + 1];
+  const preparationRound = returnedFromBust ? board.round : board.round + 1;
+  const upcomingBoss = board.bossSchedule[preparationRound];
+  const preparationName = upcomingBoss ? BOSSES[upcomingBoss].name : chapterLabel(preparationRound);
   const retryRound = chapterRoundForRound(board.round);
   const [showProgressNudge, setShowProgressNudge] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<DiceSlotRef | null>(null);
@@ -121,6 +122,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
   const [startWarning, setStartWarning] = useState(false);
   const [resultPlacementArmed, setResultPlacementArmed] = useState(false);
   const [forgeDetailsOpen, setForgeDetailsOpen] = useState(false);
+  const [bossDetailsOpen, setBossDetailsOpen] = useState(false);
   const [draggingResult, setDraggingResult] = useState(false);
   const forgePointerDrag = useRef<{ pointerId: number; startX: number; startY: number; moved: boolean } | null>(null);
   const suppressForgeClick = useRef(false);
@@ -288,15 +290,25 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
     : forwardStage === 'flames' ? 'CONTINUE TO FLAMES →' : null;
 
   return <Stack gap="xs" className="shop-screen">
-    <div className="shop-summary phase-sticky-header">{returnedFromBust ? <Paper px="sm" py={6} className="bust-shop-banner" data-testid="bust-shop-banner">
+    {returnedFromBust && <div className="shop-summary phase-sticky-header"><Paper px="sm" py={6} className="bust-shop-banner" data-testid="bust-shop-banner">
       <Group justify="space-between" gap="xs" wrap="wrap"><div><Text size="sm" fw={850} c="red">{chapterLabel(returnedFromBust.round)} BUST</Text><Text size="xs" c="dimmed">1 Life Lost</Text></div>
         <Text fw={800} c="red" aria-label={`${board.lives} of ${maxLives} lives`}>{hearts(board.lives, maxLives)}</Text></Group></Paper>
-      : <Group justify="space-between"><Text fw={800}>SHOP</Text><Text size="xs" c="dimmed">{upcomingBoss ? `Prepare for ${BOSSES[upcomingBoss].name}` : `Prepare for ${chapterLabel(board.round + 1)}`}</Text></Group>}</div>
-    <BossPreview board={board} />
-    <Paper p="xs" className="shop-stage-shell" data-testid="shop-stage-indicator"><Group justify="space-between" gap="xs" wrap="nowrap">
+    </div>}
+    <Paper p="xs" className="shop-stage-shell" data-testid="shop-stage-indicator"><Group className="shop-stage-row" justify="space-between" gap="xs" wrap="nowrap">
       <Tabs className="shop-stage-tabs" value={stage} onChange={value => { if (value && value !== stage) submit({ type: 'SET_SHOP_STAGE', stage: value as typeof stage }); }}>
         <Tabs.List>{stages.map(value => <Tabs.Tab key={value} value={value} disabled={busy} data-testid={`shop-stage-${value}`}>{value.toUpperCase()}</Tabs.Tab>)}</Tabs.List>
       </Tabs>
+      {upcomingBoss ? <UnstyledButton className="shop-encounter-button" data-testid="shop-encounter-badge"
+        aria-label={`View ${preparationName} encounter details`} onClick={() => setBossDetailsOpen(true)}>
+        <Badge className="shop-encounter-badge" variant="light">
+          <span className="shop-encounter-full">PREPARE FOR: {preparationName}</span>
+          <span className="shop-encounter-compact">NEXT: {preparationName}</span>
+        </Badge>
+      </UnstyledButton> : <Badge className="shop-encounter-badge" variant="light" data-testid="shop-encounter-badge"
+        aria-label={`Preparing for ${preparationName}`}>
+          <span className="shop-encounter-full">PREPARE FOR: {preparationName}</span>
+          <span className="shop-encounter-compact">NEXT: {preparationName}</span>
+        </Badge>}
     </Group></Paper>
 
     {stage === 'shop' && <Paper p="xs" className="shop-section dice-shop-section" data-testid="dice-shop">
@@ -468,6 +480,18 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
         data-tutorial-nudge={showProgressNudge ? 'true' : undefined} data-testid="shop-progression-action"
         color={returnedFromBust ? 'red' : undefined} onClick={requestProgression}>
         {returnedFromBust ? `RETRY ROUND ${formatPlayerNumber(retryRound)}` : nextChapter ? 'NEXT CHAPTER' : 'NEXT ROUND'} →</Button>} /></RunActionPortal>
+
+    <Modal opened={bossDetailsOpen && !!upcomingBoss} onClose={() => setBossDetailsOpen(false)} centered
+      title={upcomingBoss ? `${isMiniBossType(upcomingBoss) ? 'MINI-BOSS' : 'BOSS'} · ${BOSSES[upcomingBoss].name}` : 'ENCOUNTER DETAILS'}
+      data-testid="shop-encounter-modal">
+      {upcomingBoss && <Stack gap="sm">
+        <Text size="xs" fw={900} tt="uppercase" c="dimmed">Incoming · {chapterLabel(preparationRound)}</Text>
+        <Text>{BOSSES[upcomingBoss].shortRule}</Text>
+        <Text size="sm" fw={850} c="orange">Defeat: <CurrencyAmount currency="temper"
+          value={isMiniBossType(upcomingBoss) ? 2 : 3} sign="+" /></Text>
+        <Button variant="default" onClick={() => setBossDetailsOpen(false)}>CLOSE</Button>
+      </Stack>}
+    </Modal>
 
     <Modal opened={forgeDetailsOpen && !!forgePreview} onClose={() => setForgeDetailsOpen(false)} title="FORGE RESULT DETAILS" centered size="lg"
       classNames={{ content: 'management-modal-scroll' }}>

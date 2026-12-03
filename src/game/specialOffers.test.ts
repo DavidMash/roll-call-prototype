@@ -40,6 +40,13 @@ const unlockShop = (state: GameState, random: RandomSource = constant()) => {
   return next;
 };
 
+const acknowledgeUpcomingBoss = (state: GameState): GameState => {
+  const round = state.round + 1;
+  const boss = state.bossSchedule[round];
+  if (state.shop && boss) state.shop.encounterIntro = { round, boss, acknowledged: true };
+  return state;
+};
+
 function carePackageRound(random: RandomSource = constant(.4)): GameState {
   const state = unlockShop(choose('carePackage'), random);
   return dispatch(state, { type: 'NEXT_ROUND' }, random).state;
@@ -273,7 +280,7 @@ describe('temporary Special Offers', () => {
     let state = choose('carePackage');
     state = unlockShop(state, constant(.4));
     state.bossSchedule[state.round + 1] = 'tightrope';
-    state = dispatch(state, { type: 'NEXT_ROUND' }, constant(.4)).state;
+    state = dispatch(acknowledgeUpcomingBoss(state), { type: 'NEXT_ROUND' }, constant(.4)).state;
     expect(state.boss?.type).toBe('tightrope');
     expect(state.manualRerollsRemaining).toBe(0);
     state.target = 1_000_000n;
@@ -371,7 +378,7 @@ describe('temporary Special Offers', () => {
     state = unlockShop(state);
     state.round = 5;
     state.bossSchedule[6] = 'marathon';
-    state = dispatch(state, { type: 'NEXT_ROUND' }, constant(.3)).state;
+    state = dispatch(acknowledgeUpcomingBoss(state), { type: 'NEXT_ROUND' }, constant(.3)).state;
     expect(state.boss?.type).toBe('marathon');
     expect(state.bossSilenced).toBe(true);
     expect(state.specialOfferEffects.silence).toBe(false);
@@ -400,7 +407,7 @@ describe('temporary Special Offers', () => {
     let state = unlockShop(choose('silence'));
     state.round = 5;
     state.bossSchedule[6] = boss;
-    state = dispatch(state, { type: 'NEXT_ROUND' }, constant(.3)).state;
+    state = dispatch(acknowledgeUpcomingBoss(state), { type: 'NEXT_ROUND' }, constant(.3)).state;
     expect(state.boss?.type).toBe(boss);
     expect(state.bossSilenced).toBe(true);
     expect(state.target).toBe(targetForRound(6));
@@ -412,7 +419,7 @@ describe('temporary Special Offers', () => {
     marathon.specialOfferEffects.silence = false;
     marathon.round = 5;
     marathon.bossSchedule[6] = 'marathon';
-    marathon = dispatch(marathon, { type: 'NEXT_ROUND' }, constant(.3)).state;
+    marathon = dispatch(acknowledgeUpcomingBoss(marathon), { type: 'NEXT_ROUND' }, constant(.3)).state;
     expect(marathon.bossSilenced).toBe(false);
     expect(marathon.target).toBe(targetForRound(6, 'marathon'));
 
@@ -429,7 +436,7 @@ describe('temporary Special Offers', () => {
     let state = unlockShop(choose('silence'));
     state.round = 5;
     state.bossSchedule[6] = 'marathon';
-    state = dispatch(state, { type: 'NEXT_ROUND' }, constant(.3)).state;
+    state = dispatch(acknowledgeUpcomingBoss(state), { type: 'NEXT_ROUND' }, constant(.3)).state;
     const neutral = targetForRound(6);
     const legacyBossGoal = targetForRound(6, 'marathon');
 

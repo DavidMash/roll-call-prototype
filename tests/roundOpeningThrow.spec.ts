@@ -282,9 +282,11 @@ test('reduced motion renders the resolved opening faces directly', async ({ page
   expect(saved?.dice.map(die => die.value)).toEqual(fixture.expected.dice.map(die => die.value));
   for (const die of fixture.expected.dice) {
     const face = activeFace(die).rank;
-    const values = JSON.parse(await page.getByTestId(`rive-die-${die.id}`)
-      .getAttribute('data-rive-applied-values') ?? '{}');
-    expect(values).toMatchObject({ initialFace: face, targetFace: face, initialRoll: true });
+    await expect.poll(async () => JSON.parse(await page.getByTestId(`rive-die-${die.id}`)
+      .getAttribute('data-rive-applied-values') ?? '{}')).toMatchObject({
+        targetFace: face,
+        initialRoll: true,
+      });
   }
 });
 

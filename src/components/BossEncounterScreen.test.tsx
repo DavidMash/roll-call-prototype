@@ -1,0 +1,26 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { MantineProvider } from '@mantine/core';
+import { newRun } from '../game/engine';
+import { Resolver } from '../game/effects';
+import type { RandomSource } from '../game/types';
+import { BossEncounterScreen } from './BossEncounterScreen';
+
+const constant = (): RandomSource => ({ next: () => .2 });
+
+describe('Boss encounter screen', () => {
+  it('presents the canonical identity, rule, round, reward, and required action', () => {
+    const state = newRun('boss-encounter-screen', constant()).state;
+    state.round = 2;
+    new Resolver(state, constant()).openShop();
+    const intro = state.shop!.encounterIntro!;
+    const html = renderToStaticMarkup(<MantineProvider><BossEncounterScreen board={state} busy={false}
+      submit={() => undefined} /></MantineProvider>);
+    expect(html).toContain('boss-encounter-screen');
+    expect(html).toContain('MINI-BOSS');
+    expect(html).toContain('C1 R3');
+    expect(html).toContain('Defeat:');
+    expect(html).toContain('CONTINUE TO SHOP');
+    expect(html).toContain(`data-boss="${intro.boss}"`);
+  });
+});

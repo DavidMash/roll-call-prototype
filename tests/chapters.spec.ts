@@ -252,7 +252,9 @@ test('the post-Boss Shop stays in the completed Chapter until NEXT CHAPTER start
 
   await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(map).toHaveCount(0);
-  await expect(page.locator('.shop-summary').getByText('SHOP', { exact: true })).toBeVisible();
+  await expect(page.locator('.shop-summary')).toHaveCount(0);
+  await expect(page.getByTestId('shop-stage-indicator')).toBeVisible();
+  await expect(page.getByTestId('shop-encounter-badge')).toBeVisible();
   await expect(page.getByTestId('stat-round')).toContainText('C1 R6');
   await goToShopStage(page, 'flames');
   await page.getByRole('button', { name: 'GOT IT', exact: true }).click();

@@ -3,7 +3,8 @@ import { attachLedger, compactRuntimeLedger, compactRuntimeStats, createRunLedge
 import { normalizeGameState } from './engine';
 import { createStats } from './telemetry';
 import type { GameState, RunLedgerChunk, RunSession } from './types';
-import type { RunHistoryV2Coverage, RunHistoryV2Event } from './runHistoryV2';
+import { RUN_HISTORY_V2_RULESET, type RunHistoryV2Coverage, type RunHistoryV2Event } from './runHistoryV2';
+import { decodePortableJson, encodePortableJson, type PortableJsonValue } from './portableJson';
 
 export type RunSlot = 'normal' | 'tutorial' | 'scenario';
 export type PersistenceStatus =
@@ -19,6 +20,8 @@ export interface StoredRunSession {
 export interface RunRepository {
   load(slot: RunSlot): Promise<StoredRunSession | null>;
   commit(slot: RunSlot, session: RunSession, chunks: RunLedgerChunk[], scenario?: unknown): Promise<void>;
+  exportSnapshot(slot: RunSlot): Promise<PortableRunSnapshot | null>;
+  importSnapshot(snapshot: unknown, options: ImportRunSnapshotOptions): Promise<void>;
   remove(slot: RunSlot): Promise<void>;
   recentHistory(runId: string, limit?: number): Promise<RunHistoryV2Event[]>;
   readLedger(runId: string): Promise<{ actions: RunSession['ledger']['actions']; events: RunHistoryV2Event[] }>;
@@ -27,6 +30,8 @@ export interface RunRepository {
 export const RUN_DATABASE_NAME = 'roll-call-runs';
 export const RUN_DATABASE_VERSION = 1;
 export const SESSION_FORMAT_VERSION = 2;
+export const RUN_SNAPSHOT_FORMAT_VERSION = 1 as const;
+export const RUN_SNAPSHOT_RULESET = RUN_HISTORY_V2_RULESET;
 const SESSION_STORE = 'sessions';
 const LEDGER_STORE = 'ledgerChunks';
 const RUN_INDEX = 'runId';
@@ -43,6 +48,37 @@ interface SessionRecord {
 }
 
 type StoredChunk = RunLedgerChunk & { key: [string, number] };
+
+export interface PortableRunSnapshot {
+  formatVersion: typeof RUN_SNAPSHOT_FORMAT_VERSION;
+  ruleset: typeof RUN_SNAPSHOT_RULESET;
+  slot: RunSlot;
+  runId: string;
+  committedActionId: number;
+  committedHistorySeq: number;
+  session: {
+    id: { slot: RunSlot; runId: string };
+    formatVersion: typeof SESSION_FORMAT_VERSION;
+    state: PortableJsonValue;
+    coverage: PortableJsonValue;
+    committedActionId: number;
+    committedHistorySeq: number;
+    scenario?: PortableJsonValue;
+  };
+  chunks: Array<{
+    id: { runId: string; ordinal: number };
+    runId: string;
+    ordinal: number;
+    actionId: number | null;
+    action: PortableJsonValue | null;
+    events: PortableJsonValue[];
+  }>;
+}
+
+export interface ImportRunSnapshotOptions {
+  /** Existing data in the snapshot's slot is never replaced unless this is true. */
+  replaceExisting: boolean;
+}
 
 const requestValue = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => {
   request.onsuccess = () => resolve(request.result);
@@ -124,6 +160,193 @@ function compactCore(state: GameState): GameState {
   return compact;
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+const isSafeCounter = (value: unknown): value is number =>
+  Number.isSafeInteger(value) && (value as number) >= 0;
+
+function snapshotError(message: string): Error {
+  return new Error(`Invalid run snapshot: ${message}`);
+}
+
+function requireSlot(value: unknown): asserts value is RunSlot {
+  if (value !== 'normal' && value !== 'tutorial' && value !== 'scenario')
+    throw snapshotError('slot is not recognized.');
+}
+
+function snapshotFromRecords(record: SessionRecord, chunks: StoredChunk[]): PortableRunSnapshot {
+  const sorted = [...chunks].sort((a, b) => a.ordinal - b.ordinal);
+  return {
+    formatVersion: RUN_SNAPSHOT_FORMAT_VERSION,
+    ruleset: RUN_SNAPSHOT_RULESET,
+    slot: record.slot,
+    runId: record.runId,
+    committedActionId: record.committedActionId,
+    committedHistorySeq: record.committedHistorySeq,
+    session: {
+      id: { slot: record.slot, runId: record.runId },
+      formatVersion: record.formatVersion,
+      state: encodePortableJson(record.state),
+      coverage: encodePortableJson(record.coverage),
+      committedActionId: record.committedActionId,
+      committedHistorySeq: record.committedHistorySeq,
+      ...(record.scenario === undefined ? {} : { scenario: encodePortableJson(record.scenario) }),
+    },
+    chunks: sorted.map(chunk => ({
+      id: { runId: chunk.runId, ordinal: chunk.ordinal },
+      runId: chunk.runId,
+      ordinal: chunk.ordinal,
+      actionId: chunk.actionId,
+      action: chunk.action === null ? null : encodePortableJson(chunk.action),
+      events: chunk.events.map(event => encodePortableJson(event)),
+    })),
+  };
+}
+
+function recordsFromSnapshot(value: unknown): { record: SessionRecord; chunks: StoredChunk[] } {
+  if (!isRecord(value)) throw snapshotError('root must be an object.');
+  if (value.formatVersion !== RUN_SNAPSHOT_FORMAT_VERSION)
+    throw snapshotError('transport format is incompatible.');
+  if (value.ruleset !== RUN_SNAPSHOT_RULESET) throw snapshotError('ruleset is incompatible.');
+  requireSlot(value.slot);
+  if (typeof value.runId !== 'string' || !value.runId) throw snapshotError('run ID is missing.');
+  if (!isSafeCounter(value.committedActionId) || !isSafeCounter(value.committedHistorySeq))
+    throw snapshotError('committed IDs are invalid.');
+  if (!isRecord(value.session)) throw snapshotError('session is missing.');
+  const session = value.session;
+  if (!isRecord(session.id) || session.id.slot !== value.slot || session.id.runId !== value.runId)
+    throw snapshotError('session identity does not match the envelope.');
+  if (session.formatVersion !== SESSION_FORMAT_VERSION)
+    throw snapshotError('session format is incompatible.');
+  if (session.committedActionId !== value.committedActionId
+    || session.committedHistorySeq !== value.committedHistorySeq)
+    throw snapshotError('session committed IDs do not match the envelope.');
+
+  let decodedState: unknown;
+  let decodedCoverage: unknown;
+  let decodedScenario: unknown;
+  try {
+    decodedState = decodePortableJson(session.state);
+    decodedCoverage = decodePortableJson(session.coverage);
+    if (Object.prototype.hasOwnProperty.call(session, 'scenario'))
+      decodedScenario = decodePortableJson(session.scenario);
+  } catch (error) {
+    throw snapshotError(error instanceof Error ? error.message : String(error));
+  }
+  if (!isRecord(decodedState)) throw snapshotError('session state is invalid.');
+  if (typeof decodedState.seed !== 'string' || !decodedState.seed)
+    throw snapshotError('session seed is missing.');
+  if (decodedState.nextActionId !== value.committedActionId
+    || decodedState.nextHistorySeq !== value.committedHistorySeq)
+    throw snapshotError('state counters do not match the committed IDs.');
+  if (!isRecord(decodedCoverage) || typeof decodedCoverage.complete !== 'boolean'
+    || !isSafeCounter(decodedCoverage.firstRound) || decodedCoverage.firstRound < 1
+    || !isSafeCounter(decodedCoverage.firstActionId) || !isSafeCounter(decodedCoverage.firstSeq))
+    throw snapshotError('ledger coverage is invalid.');
+  const stateCoverage = decodedState.historyV2Coverage;
+  if (!isRecord(stateCoverage)
+    || stateCoverage.complete !== decodedCoverage.complete
+    || stateCoverage.firstRound !== decodedCoverage.firstRound
+    || stateCoverage.firstActionId !== decodedCoverage.firstActionId
+    || stateCoverage.firstSeq !== decodedCoverage.firstSeq)
+    throw snapshotError('state and session ledger coverage differ.');
+
+  if (!Array.isArray(value.chunks)) throw snapshotError('ledger chunks are missing.');
+  const chunks: StoredChunk[] = value.chunks.map((item, index) => {
+    if (!isRecord(item) || !isRecord(item.id)) throw snapshotError(`chunk ${index} is malformed.`);
+    if (item.runId !== value.runId || item.id.runId !== value.runId)
+      throw snapshotError(`chunk ${index} belongs to a different run.`);
+    if (!isSafeCounter(item.ordinal) || item.id.ordinal !== item.ordinal)
+      throw snapshotError(`chunk ${index} identity is invalid.`);
+    if (item.actionId !== null && !isSafeCounter(item.actionId))
+      throw snapshotError(`chunk ${index} action ID is invalid.`);
+    if (!Array.isArray(item.events)) throw snapshotError(`chunk ${index} events are invalid.`);
+    let action: unknown = null;
+    let events: unknown[];
+    try {
+      action = item.action === null ? null : decodePortableJson(item.action);
+      events = item.events.map(decodePortableJson);
+    } catch (error) {
+      throw snapshotError(error instanceof Error ? error.message : String(error));
+    }
+    if (action !== null && !isRecord(action)) throw snapshotError(`chunk ${index} action is invalid.`);
+    if (!events.every(isRecord)) throw snapshotError(`chunk ${index} contains an invalid event.`);
+    return {
+      key: [value.runId as string, item.ordinal] as [string, number], runId: value.runId as string, ordinal: item.ordinal,
+      actionId: item.actionId, action: action as RunLedgerChunk['action'],
+      events: events as unknown as RunHistoryV2Event[],
+    };
+  }).sort((a, b) => a.ordinal - b.ordinal);
+
+  if (chunks.length !== value.committedActionId + 1)
+    throw snapshotError('ledger chunk set is incomplete.');
+  const eventSeqs: number[] = [];
+  for (let ordinal = 0; ordinal < chunks.length; ordinal++) {
+    const chunk = chunks[ordinal];
+    if (chunk.ordinal !== ordinal) throw snapshotError('ledger chunk ordinals are incomplete or duplicated.');
+    if (ordinal === 0) {
+      if (chunk.actionId !== null || chunk.action !== null)
+        throw snapshotError('initial ledger chunk is invalid.');
+    } else if (chunk.actionId !== ordinal || chunk.action === null) {
+      throw snapshotError(`ledger chunk ${ordinal} does not match its action.`);
+    }
+    for (const event of chunk.events) {
+      if (!isSafeCounter(event.seq) || !isSafeCounter(event.actionId))
+        throw snapshotError(`ledger chunk ${ordinal} contains invalid event IDs.`);
+      eventSeqs.push(event.seq);
+    }
+  }
+  eventSeqs.sort((a, b) => a - b);
+  if (eventSeqs.length !== value.committedHistorySeq
+    || eventSeqs.some((seq, index) => seq !== index))
+    throw snapshotError('ledger event sequence is incomplete or duplicated.');
+
+  const ledger = createRunLedger(decodedState.seed, value.runId);
+  ledger.coverage = decodedCoverage as unknown as RunHistoryV2Coverage;
+  ledger.actions = chunks.flatMap(chunk => chunk.action ? [structuredClone(chunk.action)] : []);
+  ledger.events = chunks.flatMap(chunk => structuredClone(chunk.events)).sort((a, b) => a.seq - b.seq);
+  ledger.committedActionId = value.committedActionId;
+  ledger.committedHistorySeq = value.committedHistorySeq;
+  const validationState = structuredClone(decodedState) as unknown as GameState;
+  attachLedger(validationState, ledger);
+  try {
+    normalizeGameState(validationState);
+  } catch (error) {
+    throw snapshotError(`session state cannot be loaded: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
+  return {
+    record: {
+      slot: value.slot, formatVersion: SESSION_FORMAT_VERSION, runId: value.runId,
+      state: decodedState as unknown as GameState,
+      coverage: decodedCoverage as unknown as RunHistoryV2Coverage,
+      committedActionId: value.committedActionId,
+      committedHistorySeq: value.committedHistorySeq,
+      ...(Object.prototype.hasOwnProperty.call(session, 'scenario') ? { scenario: decodedScenario } : {}),
+    },
+    chunks,
+  };
+}
+
+function storedSessionFromRecords(record: SessionRecord, chunks: RunLedgerChunk[]): StoredRunSession {
+  const ledger = createRunLedger(record.state.seed, record.runId);
+  ledger.coverage = { ...record.coverage };
+  ledger.actions = chunks.flatMap(chunk => chunk.action ? [structuredClone(chunk.action)] : []);
+  ledger.events = chunks.flatMap(chunk => structuredClone(chunk.events)).sort((a, b) => a.seq - b.seq);
+  ledger.committedActionId = record.committedActionId;
+  ledger.committedHistorySeq = record.committedHistorySeq;
+  const raw = structuredClone(record.state);
+  attachLedger(raw, ledger);
+  const state = normalizeGameState(raw);
+  const normalizedLedger = ledgerForState(state);
+  normalizedLedger.committedActionId = record.committedActionId;
+  normalizedLedger.committedHistorySeq = record.committedHistorySeq;
+  compactRuntimeLedger(state);
+  return { session: sessionForState(state),
+    ...(record.scenario === undefined ? {} : { scenario: structuredClone(record.scenario) }) };
+}
+
 export class IndexedDbRunRepository implements RunRepository {
   private database: Promise<IDBDatabase> | null = null;
 
@@ -169,20 +392,7 @@ export class IndexedDbRunRepository implements RunRepository {
     await done;
     if (!record || record.formatVersion !== SESSION_FORMAT_VERSION) return null;
     const chunks = await this.chunks(record.runId);
-    const ledger = createRunLedger(record.state.seed, record.runId);
-    ledger.coverage = { ...record.coverage };
-    ledger.actions = chunks.flatMap(chunk => chunk.action ? [structuredClone(chunk.action)] : []);
-    ledger.events = chunks.flatMap(chunk => structuredClone(chunk.events)).sort((a, b) => a.seq - b.seq);
-    ledger.committedActionId = record.committedActionId;
-    ledger.committedHistorySeq = record.committedHistorySeq;
-    const raw = structuredClone(record.state);
-    attachLedger(raw, ledger);
-    const state = normalizeGameState(raw);
-    const normalizedLedger = ledgerForState(state);
-    normalizedLedger.committedActionId = record.committedActionId;
-    normalizedLedger.committedHistorySeq = record.committedHistorySeq;
-    compactRuntimeLedger(state);
-    return { session: sessionForState(state), ...(record.scenario === undefined ? {} : { scenario: structuredClone(record.scenario) }) };
+    return storedSessionFromRecords(record, chunks);
   }
 
   async commit(slot: RunSlot, session: RunSession, chunks: RunLedgerChunk[], scenario?: unknown): Promise<void> {
@@ -206,6 +416,56 @@ export class IndexedDbRunRepository implements RunRepository {
     ledger.committedHistorySeq = record.committedHistorySeq;
     const previous = previousRequest.result as SessionRecord | undefined;
     if (previous && previous.runId !== record.runId) scheduleOrphanCleanup(database);
+  }
+
+  async exportSnapshot(slot: RunSlot): Promise<PortableRunSnapshot | null> {
+    const database = await this.open();
+    // One transaction is the consistency boundary. If a write is queued or in
+    // flight, IndexedDB serializes this read wholly before or after that commit.
+    const transaction = database.transaction([SESSION_STORE, LEDGER_STORE], 'readonly');
+    const done = transactionDone(transaction);
+    const record = await requestValue(transaction.objectStore(SESSION_STORE).get(slot)) as SessionRecord | undefined;
+    if (!record || record.formatVersion !== SESSION_FORMAT_VERSION) {
+      await done;
+      return null;
+    }
+    const chunks = await requestValue(transaction.objectStore(LEDGER_STORE).index(RUN_INDEX)
+      .getAll(IDBKeyRange.only(record.runId))) as StoredChunk[];
+    await done;
+    return snapshotFromRecords(record, chunks);
+  }
+
+  async importSnapshot(snapshot: unknown, options: ImportRunSnapshotOptions): Promise<void> {
+    if (!options || typeof options.replaceExisting !== 'boolean')
+      throw snapshotError('replaceExisting must be specified.');
+    // Decode, check compatibility, and construct a loadable ledger before the
+    // destination transaction exists. Any rejection therefore leaves it alone.
+    const { record, chunks } = recordsFromSnapshot(snapshot);
+    const database = await this.open();
+    const transaction = database.transaction([SESSION_STORE, LEDGER_STORE], 'readwrite');
+    const done = transactionDone(transaction);
+    const sessionStore = transaction.objectStore(SESSION_STORE);
+    const chunkStore = transaction.objectStore(LEDGER_STORE);
+    let explicitError: Error | null = null;
+    const existingRequest = sessionStore.get(record.slot);
+    existingRequest.onsuccess = () => {
+      const existing = existingRequest.result as SessionRecord | undefined;
+      if (existing && !options.replaceExisting) {
+        explicitError = new Error(`Run slot "${record.slot}" already contains a save; replacement was not authorized.`);
+        transaction.abort();
+        return;
+      }
+      if (existing) chunkStore.delete(IDBKeyRange.bound(
+        [existing.runId, 0], [existing.runId, Number.MAX_SAFE_INTEGER]));
+      for (const chunk of chunks) chunkStore.put(structuredClone(chunk));
+      sessionStore.put(structuredClone(record));
+    };
+    try {
+      await done;
+    } catch (error) {
+      if (explicitError) throw explicitError;
+      throw error;
+    }
   }
 
   async remove(slot: RunSlot): Promise<void> {
@@ -291,6 +551,34 @@ export class MemoryRunRepository implements RunRepository {
     }
     session.ledger.committedActionId = session.state.nextActionId;
     session.ledger.committedHistorySeq = session.state.nextHistorySeq;
+  }
+  async exportSnapshot(slot: RunSlot): Promise<PortableRunSnapshot | null> {
+    const stored = this.sessions.get(slot);
+    if (!stored) return null;
+    const ledger = stored.session.ledger;
+    const record: SessionRecord = {
+      slot, formatVersion: SESSION_FORMAT_VERSION, runId: ledger.runId,
+      state: compactCore(stored.session.state), coverage: { ...ledger.coverage },
+      committedActionId: ledger.committedActionId,
+      committedHistorySeq: ledger.committedHistorySeq,
+      ...(stored.scenario === undefined ? {} : { scenario: structuredClone(stored.scenario) }),
+    };
+    const chunks = (this.chunks.get(ledger.runId) ?? []).map(chunk =>
+      ({ ...structuredClone(chunk), key: [chunk.runId, chunk.ordinal] } satisfies StoredChunk));
+    return snapshotFromRecords(record, chunks);
+  }
+  async importSnapshot(snapshot: unknown, options: ImportRunSnapshotOptions): Promise<void> {
+    if (!options || typeof options.replaceExisting !== 'boolean')
+      throw snapshotError('replaceExisting must be specified.');
+    const { record, chunks } = recordsFromSnapshot(snapshot);
+    const existing = this.sessions.get(record.slot);
+    if (existing && !options.replaceExisting)
+      throw new Error(`Run slot "${record.slot}" already contains a save; replacement was not authorized.`);
+    // Build through the same normalization/load path before mutating either map.
+    const loaded = storedSessionFromRecords(record, chunks);
+    if (existing) this.chunks.delete(existing.session.ledger.runId);
+    this.chunks.set(record.runId, chunks.map(({ key: _key, ...chunk }) => structuredClone(chunk)));
+    this.sessions.set(record.slot, loaded);
   }
   async remove(slot: RunSlot) { this.sessions.delete(slot); }
   async recentHistory(runId: string, limit = 200) {

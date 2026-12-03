@@ -405,6 +405,10 @@ test('Tutorial Shop progression nudge waits for five neutral seconds and stops a
     session.game.bust = null;
     session.game.shop!.kind = kind;
     session.game.shop!.stage = 'flames';
+    const upcomingBoss = kind === 'between_rounds' ? session.game.bossSchedule[round + 1] : undefined;
+    session.game.shop!.encounterIntro = upcomingBoss
+      ? { round: round + 1, boss: upcomingBoss, acknowledged: true }
+      : null;
     session.scenario.completedBeatIds.push('chapter-2');
     if (round > 12) session.scenario.completedBeatIds.push('curriculum-complete');
     await seedRunSession(page, session.game, 'tutorial', session.scenario);
@@ -443,6 +447,11 @@ test('Shop progression nudge is not used in a normal run', async ({ page }) => {
   const session = shopOneSession();
   session.game.round = 2;
   session.game.shop!.stage = 'flames';
+  session.game.shop!.encounterIntro = {
+    round: 3,
+    boss: session.game.bossSchedule[3]!,
+    acknowledged: true,
+  };
   await installRunState(page, session.game);
   await page.getByRole('button', { name: /^Continue Chapter 1 Round 2,/ }).click();
   const progression = page.getByTestId('shop-progression-action');

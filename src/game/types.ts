@@ -486,6 +486,11 @@ export interface FrozenTrainingSession {
   /** On The House: the first individual Training purchase in this visit costs no Gold. */
   freeTrainingAvailable: boolean;
 }
+export interface ShopEncounterIntro {
+  round: number;
+  boss: BossType;
+  acknowledged: boolean;
+}
 export interface Shop {
   /** Monotonic identity for one semantic Shop visit, including Bust/Bad Dream returns. */
   visitId?: number;
@@ -495,6 +500,8 @@ export interface Shop {
   navigationHistory?: ShopStage[];
   /** Lifecycle ownership; post-Boss Shops remain in the completed Chapter until NEXT_CHAPTER. */
   kind?: 'between_rounds' | 'post_boss';
+  /** Persisted gate shown once before a Shop that prepares the player for a Boss encounter. */
+  encounterIntro?: ShopEncounterIntro | null;
   /** False only during the one-second progression lock for this concrete Shop entry. */
   exitUnlocked?: boolean;
   offers: DiceOffer[];
@@ -1319,6 +1326,7 @@ export type Action =
   | { type: 'REROLL_OFFERS' }
   | { type: 'SET_SHOP_STAGE'; stage: ShopStage }
   | { type: 'SHOP_BACK' }
+  | { type: 'CONTINUE_BOSS_INTRO' }
   | { type: 'UNLOCK_SHOP_EXIT' }
   | { type: 'NEXT_CHAPTER' }
   | { type: 'NEXT_ROUND' };

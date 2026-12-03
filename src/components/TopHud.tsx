@@ -21,13 +21,15 @@ const CONTEXTUAL_FLAME_TYPES = new Set<string>([
   'burnItDown', 'greaseTheEngine', 'lightningStrike', 'dareDevil', 'allIn', 'bribery',
 ]);
 const COMPACT_HUD_NUMBER = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+const MOBILE_HUD_NUMBER = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 0 });
 
 function HudStat({ testId, currency, label, value, accessibleValue = value }: { testId: string; currency: Currency; label: string; value: number; accessibleValue?: number }) {
   const formatted = formatPlayerNumber(accessibleValue);
   return <div className="hud-stat" data-testid={testId} aria-label={`${label} ${formatted}`}>
     <span className="hud-stat-label">{label}</span>
     <strong className={`hud-stat-value currency-${currency}${Math.abs(value) >= 1_000_000 ? ' is-large' : ''}`}
-      data-compact={`${COMPACT_HUD_NUMBER.format(value)}${currency === 'gold' ? 'G' : 'T'}`}>
+      data-compact={`${COMPACT_HUD_NUMBER.format(value)}${currency === 'gold' ? 'G' : 'T'}`}
+      data-mobile-compact={`${MOBILE_HUD_NUMBER.format(value)}${currency === 'gold' ? 'G' : 'T'}`}>
       <span className="hud-stat-full"><CurrencyAmount currency={currency} value={value} accessible={false} /></span>
     </strong>
   </div>;
@@ -114,6 +116,8 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
   const hearts = Array.from({ length: maxLives }, (_, index) => index < board.lives ? '♥' : '♡').join(' ');
   const specialOfferStatuses = activeSpecialOfferStatusItems(board.specialOfferEffects);
   const chapter = chapterPosition(board.round);
+  const stageLabel = board.runMode === 'scenario' ? `Scenario Round ${formatPlayerNumber(board.round)}`
+    : `Chapter ${formatPlayerNumber(chapter.chapterNumber)}, Round ${formatPlayerNumber(chapter.chapterRound)}`;
   const presentationByInstance = new Map(flamePresentation.map(item => [item.instanceId, item]));
   function resolvedContribution(instanceId: number, flameType: import('../game/types').Flame): { text: string; eventId: number } | null {
     if (!event) return null;
@@ -136,29 +140,32 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
   return <>
   <Box component="header" className="top-hud">
     <Group className="top-hud-row" justify="space-between" wrap="nowrap">
-      <Text className="game-title">ROLL CALL</Text>
+      <div className="game-title-block">
+        <Text className="game-title">ROLL CALL</Text>
+        <div className="title-stage" data-testid="stat-round" aria-label={stageLabel}>
+          <strong className="hud-stage-value">
+            {board.runMode === 'scenario' ? <><span className="hud-stage-segment"><span className="hud-stage-letter">S</span></span>{' '}
+              <span className="hud-stage-segment"><span className="hud-stage-letter">R</span>{formatPlayerNumber(board.round)}</span></>
+              : <><span className="hud-stage-segment"><span className="hud-stage-letter">C</span>{formatPlayerNumber(chapter.chapterNumber)}</span>{' '}
+                <span className="hud-stage-segment"><span className="hud-stage-letter">R</span>{formatPlayerNumber(chapter.chapterRound)}</span></>}
+          </strong>
+        </div>
+      </div>
       <div className="hud-center">
         <Group className="hud-stats" gap="xs" wrap="nowrap">
-          <div className="hud-stat hud-stage" data-testid="stat-round"
-            aria-label={board.runMode === 'scenario' ? `Scenario Round ${formatPlayerNumber(board.round)}`
-              : `Chapter ${formatPlayerNumber(chapter.chapterNumber)}, Round ${formatPlayerNumber(chapter.chapterRound)}`}>
-            <strong className="hud-stage-value">
-              {board.runMode === 'scenario' ? <><span className="hud-stage-segment"><span className="hud-stage-letter">S</span></span>{' '}
-                <span className="hud-stage-segment"><span className="hud-stage-letter">R</span>{formatPlayerNumber(board.round)}</span></>
-                : <><span className="hud-stage-segment"><span className="hud-stage-letter">C</span>{formatPlayerNumber(chapter.chapterNumber)}</span>{' '}
-                  <span className="hud-stage-segment"><span className="hud-stage-letter">R</span>{formatPlayerNumber(chapter.chapterRound)}</span></>}
-            </strong>
-          </div>
           <CurrencyHudStat currency="gold" label="Gold" committed={board.gold} />
           <CurrencyHudStat currency="temper" label="Temper" committed={board.temper} />
           {board.phase === 'shop'
             ? <Tooltip label="Restore lost lives" withArrow><UnstyledButton className="hud-lives interactive" data-testid="stat-lives"
-              data-tutorial="lives"
+              data-tutorial="lives" data-expanded={maxLives > 3 || undefined}
               aria-label={`${board.lives} of ${maxLives} lives; restore lives`} onClick={openRestoreLives}>
                 <span className="hud-lives-full" aria-hidden="true">{hearts}</span>
+                <span className="hud-lives-overflow" aria-hidden="true">{board.lives}/{maxLives}</span>
               </UnstyledButton></Tooltip>
-            : <div className="hud-lives" data-testid="stat-lives" data-tutorial="lives" aria-label={`${board.lives} of ${maxLives} lives`}>
+            : <div className="hud-lives" data-testid="stat-lives" data-tutorial="lives" data-expanded={maxLives > 3 || undefined}
+                aria-label={`${board.lives} of ${maxLives} lives`}>
                 <span className="hud-lives-full" aria-hidden="true">{hearts}</span>
+                <span className="hud-lives-overflow" aria-hidden="true">{board.lives}/{maxLives}</span>
               </div>}
         </Group>
         <ItemInventory board={board} state={state} busy={busy} submit={submit} onOpenChange={onItemInventoryOpenChange} />
