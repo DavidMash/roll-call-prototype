@@ -56,14 +56,6 @@ const HeaderInventory = memo(function HeaderInventory({ board, open }: { board: 
         </UnstyledButton>;
       })}
     </div>
-    <UnstyledButton className={`header-item-compact${active ? ' has-active' : ''}`}
-      data-testid="item-inventory-compact" aria-label={`Open item inventory. ${held + active} of ${board.itemInventory.capacity} slots occupied; ${active} active`}
-      onClick={() => open(null)}>
-      <IconBackpack size={20} aria-hidden="true" />
-      <span className="header-item-compact-count">{held + active}/{board.itemInventory.capacity}</span>
-      <span className="header-item-mini-slots" aria-hidden="true">{board.itemInventory.slots.map((item, index) =>
-        <i key={index} data-state={item?.state ?? 'empty'} className={item ? diceRarityClassName(ITEMS[item.type].rarity) : ''} />)}</span>
-    </UnstyledButton>
   </div>;
 }, (previous, next) => {
   if (previous.board.itemInventory.capacity !== next.board.itemInventory.capacity) return false;

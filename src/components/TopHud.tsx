@@ -137,30 +137,32 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
   <Box component="header" className="top-hud">
     <Group className="top-hud-row" justify="space-between" wrap="nowrap">
       <Text className="game-title">ROLL CALL</Text>
-      <Group className="hud-stats" gap="xs" wrap="nowrap">
-        <div className="hud-stat hud-stage" data-testid="stat-round"
-          aria-label={board.runMode === 'scenario' ? `Scenario Round ${formatPlayerNumber(board.round)}`
-            : `Chapter ${formatPlayerNumber(chapter.chapterNumber)}, Round ${formatPlayerNumber(chapter.chapterRound)}`}>
-          <strong className="hud-stage-value">
-            {board.runMode === 'scenario' ? <><span className="hud-stage-segment"><span className="hud-stage-letter">S</span></span>{' '}
-              <span className="hud-stage-segment"><span className="hud-stage-letter">R</span>{formatPlayerNumber(board.round)}</span></>
-              : <><span className="hud-stage-segment"><span className="hud-stage-letter">C</span>{formatPlayerNumber(chapter.chapterNumber)}</span>{' '}
-                <span className="hud-stage-segment"><span className="hud-stage-letter">R</span>{formatPlayerNumber(chapter.chapterRound)}</span></>}
-          </strong>
-        </div>
-        <CurrencyHudStat currency="gold" label="Gold" committed={board.gold} />
-        <CurrencyHudStat currency="temper" label="Temper" committed={board.temper} />
-        {board.phase === 'shop'
-          ? <Tooltip label="Restore lost lives" withArrow><UnstyledButton className="hud-lives interactive" data-testid="stat-lives"
-            data-tutorial="lives"
-            aria-label={`${board.lives} of ${maxLives} lives; restore lives`} onClick={openRestoreLives}>
-              <span className="hud-lives-full" aria-hidden="true">{hearts}</span><span className="hud-lives-compact" aria-hidden="true">{board.lives}/{maxLives}</span>
-            </UnstyledButton></Tooltip>
-          : <div className="hud-lives" data-testid="stat-lives" data-tutorial="lives" aria-label={`${board.lives} of ${maxLives} lives`}>
-              <span className="hud-lives-full" aria-hidden="true">{hearts}</span><span className="hud-lives-compact" aria-hidden="true">{board.lives}/{maxLives}</span>
-            </div>}
-      </Group>
-      <ItemInventory board={board} state={state} busy={busy} submit={submit} onOpenChange={onItemInventoryOpenChange} />
+      <div className="hud-center">
+        <Group className="hud-stats" gap="xs" wrap="nowrap">
+          <div className="hud-stat hud-stage" data-testid="stat-round"
+            aria-label={board.runMode === 'scenario' ? `Scenario Round ${formatPlayerNumber(board.round)}`
+              : `Chapter ${formatPlayerNumber(chapter.chapterNumber)}, Round ${formatPlayerNumber(chapter.chapterRound)}`}>
+            <strong className="hud-stage-value">
+              {board.runMode === 'scenario' ? <><span className="hud-stage-segment"><span className="hud-stage-letter">S</span></span>{' '}
+                <span className="hud-stage-segment"><span className="hud-stage-letter">R</span>{formatPlayerNumber(board.round)}</span></>
+                : <><span className="hud-stage-segment"><span className="hud-stage-letter">C</span>{formatPlayerNumber(chapter.chapterNumber)}</span>{' '}
+                  <span className="hud-stage-segment"><span className="hud-stage-letter">R</span>{formatPlayerNumber(chapter.chapterRound)}</span></>}
+            </strong>
+          </div>
+          <CurrencyHudStat currency="gold" label="Gold" committed={board.gold} />
+          <CurrencyHudStat currency="temper" label="Temper" committed={board.temper} />
+          {board.phase === 'shop'
+            ? <Tooltip label="Restore lost lives" withArrow><UnstyledButton className="hud-lives interactive" data-testid="stat-lives"
+              data-tutorial="lives"
+              aria-label={`${board.lives} of ${maxLives} lives; restore lives`} onClick={openRestoreLives}>
+                <span className="hud-lives-full" aria-hidden="true">{hearts}</span>
+              </UnstyledButton></Tooltip>
+            : <div className="hud-lives" data-testid="stat-lives" data-tutorial="lives" aria-label={`${board.lives} of ${maxLives} lives`}>
+                <span className="hud-lives-full" aria-hidden="true">{hearts}</span>
+              </div>}
+        </Group>
+        <ItemInventory board={board} state={state} busy={busy} submit={submit} onOpenChange={onItemInventoryOpenChange} />
+      </div>
       <ActionIcon className="menu-trigger" variant="subtle" color="gray" size="lg" aria-label="Open menu" onClick={() => setMenu(true)}>
         <span aria-hidden="true" className="hamburger-icon"><i /><i /><i /></span>
       </ActionIcon>
