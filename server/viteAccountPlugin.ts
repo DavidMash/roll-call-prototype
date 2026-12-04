@@ -1,0 +1,54 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Plugin, PreviewServer, ViteDevServer } from 'vite';
+import { MAX_CLOUD_SAVE_REQUEST_BYTES } from './accountApi';
+import { RequestBodyTooLargeError, toFetchRequest, writeFetchResponse, writeJson } from './nodeHttp';
+
+interface AccountPluginEnvironment {
+  ROLL_CALL_BASE_URL?: string;
+  ROLL_CALL_BETTER_AUTH_SECRET?: string;
+  ROLL_CALL_GOOGLE_CLIENT_ID?: string;
+  ROLL_CALL_GOOGLE_CLIENT_SECRET?: string;
+  ROLL_CALL_DATABASE_PATH?: string;
+}
+
+async function install(server: ViteDevServer | PreviewServer, environment: AccountPluginEnvironment): Promise<void> {
+  const [{ createRollCallAccountApi, createRollCallAuth },
+    { openRollCallDatabase, SqliteCloudSaveStore }] = await Promise.all([
+    import('./accountApi.ts'), import('./database.ts'),
+  ]);
+  const baseUrl = environment.ROLL_CALL_BASE_URL?.replace(/\/$/, '') ?? '';
+  const secret = environment.ROLL_CALL_BETTER_AUTH_SECRET ?? '';
+  const googleClientId = environment.ROLL_CALL_GOOGLE_CLIENT_ID ?? '';
+  const googleClientSecret = environment.ROLL_CALL_GOOGLE_CLIENT_SECRET ?? '';
+  const configured = !!baseUrl && secret.length >= 32 && !!googleClientId && !!googleClientSecret;
+  const database = configured
+    ? openRollCallDatabase(environment.ROLL_CALL_DATABASE_PATH ?? '.roll-call/roll-call.sqlite') : null;
+  const auth = database ? createRollCallAuth(database, { baseUrl, secret, googleClientId, googleClientSecret }) : null;
+  const handler = createRollCallAccountApi({ configured, auth,
+    store: database ? new SqliteCloudSaveStore(database) : null });
+  server.httpServer?.once('close', () => database?.close());
+  server.middlewares.use(async (nodeRequest: IncomingMessage, nodeResponse: ServerResponse, next) => {
+    const pathname = new URL(nodeRequest.url ?? '/', baseUrl || 'http://localhost').pathname;
+    if (!pathname.startsWith('/api/')) { next(); return; }
+    try {
+      const origin = baseUrl || `http://${nodeRequest.headers.host ?? 'localhost'}`;
+      const request = await toFetchRequest(nodeRequest, origin, MAX_CLOUD_SAVE_REQUEST_BYTES);
+      await writeFetchResponse(await handler(request), nodeResponse, nodeRequest.method === 'HEAD');
+    } catch (error) {
+      if (error instanceof RequestBodyTooLargeError) {
+        writeJson(nodeResponse, 413, { error: 'save_too_large' });
+        return;
+      }
+      console.error('[Roll Call account API]', error instanceof Error ? error.message : error);
+      writeJson(nodeResponse, 500, { error: 'account_unavailable' });
+    }
+  });
+}
+
+export function rollCallAccountPlugin(environment: AccountPluginEnvironment): Plugin {
+  return {
+    name: 'roll-call-account-api',
+    configureServer(server) { return install(server, environment); },
+    configurePreviewServer(server) { return install(server, environment); },
+  };
+}

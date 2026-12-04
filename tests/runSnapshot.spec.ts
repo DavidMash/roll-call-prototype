@@ -120,7 +120,7 @@ test('portable snapshot restores a pending Special Offer and commits its effect 
   }
 });
 
-test('reports JSON transport sizes for an early and 250-action committed run', async ({ page }) => {
+test('reports JSON transport sizes for an early and long ledger-heavy committed run', async ({ page }) => {
   await page.goto('/@vite/client');
   const sizes = await page.evaluate(async () => {
     // @ts-expect-error Vite serves these browser-only module paths.
@@ -144,7 +144,8 @@ test('reports JSON transport sizes for an early and 250-action committed run', a
     let state = initial.state;
     new Resolver(state, { next: () => .25 }).openShop();
     const chunks = [];
-    for (let index = 0; index < 250; index++) {
+    const actionCount = 2_000;
+    for (let index = 0; index < actionCount; index++) {
       const stage = state.shop?.stage === 'shop' ? 'train' : 'shop';
       const next = dispatch(state, { type: 'SET_SHOP_STAGE', stage });
       if (next.error) throw new Error(next.error);
@@ -158,13 +159,18 @@ test('reports JSON transport sizes for an early and 250-action committed run', a
     started = performance.now();
     const longJson = JSON.stringify(longSnapshot);
     const longSerializeMs = performance.now() - started;
+    const uploadJson = JSON.stringify({ accountId: 'measurement-account', expectedRevision: 1,
+      expectedRunId: longSnapshot?.runId, runId: longSnapshot?.runId,
+      writeId: '00000000-0000-4000-8000-000000000000', snapshot: longSnapshot });
     const bytes = (text: string) => new TextEncoder().encode(text).byteLength;
-    return { earlyBytes: bytes(earlyJson), longBytes: bytes(longJson), earlyExportMs, longExportMs,
+    return { earlyBytes: bytes(earlyJson), longBytes: bytes(longJson), uploadBytes: bytes(uploadJson),
+      uploadLimitBytes: 2 * 1024 * 1024, earlyExportMs, longExportMs,
       earlySerializeMs, longSerializeMs, actions: longSnapshot?.committedActionId };
   });
   console.log(`portable snapshot sizes: ${JSON.stringify(sizes)}`);
-  expect(sizes.actions).toBe(250);
+  expect(sizes.actions).toBe(2_000);
   expect(sizes.longBytes).toBeGreaterThan(sizes.earlyBytes);
+  expect(sizes.uploadBytes).toBeLessThan(sizes.uploadLimitBytes);
 });
 
 test('IndexedDB rejects invalid or unauthorized imports without changing the saved run', async ({ page }) => {

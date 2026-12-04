@@ -9,27 +9,44 @@
     "test:watch": "vitest",
     "test:browser": "playwright test",
     "typecheck": "tsc --noEmit",
-    "build": "npm run typecheck && vite build",
-    "preview": "vite preview --host 127.0.0.1"
+    "build:client": "vite build",
+    "build": "npm run typecheck && vite build && npm run build:server",
+    "build:server": "node scripts/build-server.mjs",
+    "build:worker": "npm run typecheck && npm run build:client && wrangler deploy --dry-run --outdir dist-worker",
+    "preview": "vite preview --host 127.0.0.1",
+    "smoke:production": "node scripts/smoke-production.mjs",
+    "worker:dev": "wrangler dev --port 8787",
+    "worker:migrate:local": "wrangler d1 migrations apply DB --local",
+    "worker:migrate:staging": "wrangler d1 migrations apply DB --remote",
+    "worker:deploy:staging": "npm run build:client && wrangler deploy",
+    "worker:test:serve": "wrangler d1 migrations apply DB --local --config wrangler.local.jsonc && wrangler dev --config wrangler.local.jsonc --port 8787",
+    "test:worker:browser": "npm run build:client && playwright test --config playwright.worker.config.ts",
+    "start": "node dist-server/start.js"
   },
   "dependencies": {
     "@mantine/core": "^9.6.1",
     "@mantine/hooks": "^9.6.1",
     "@rive-app/react-canvas": "^4.41.0",
     "@tabler/icons-react": "^3.49.0",
+    "better-auth": "1.7.29",
+    "better-sqlite3": "^12.4.1",
     "decimal.js": "^10.6.0",
     "driver.js": "^1.9.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261202.1",
     "@playwright/test": "^1.63.0",
+    "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^26.6.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.1",
+    "esbuild": "^0.28.1",
     "typescript": "^7.0.2",
-    "vite": "^8.3.0",
-    "vitest": "^5.0.1"
+    "vite": "8.4.1",
+    "vitest": "5.1.2",
+    "wrangler": "^4.171.0"
   }
 }

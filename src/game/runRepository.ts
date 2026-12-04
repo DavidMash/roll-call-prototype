@@ -329,6 +329,12 @@ function recordsFromSnapshot(value: unknown): { record: SessionRecord; chunks: S
   };
 }
 
+/** Validates an untrusted transport payload without reading or writing a repository. */
+export function validatePortableRunSnapshot(value: unknown): PortableRunSnapshot {
+  recordsFromSnapshot(value);
+  return value as PortableRunSnapshot;
+}
+
 function storedSessionFromRecords(record: SessionRecord, chunks: RunLedgerChunk[]): StoredRunSession {
   const ledger = createRunLedger(record.state.seed, record.runId);
   ledger.coverage = { ...record.coverage };

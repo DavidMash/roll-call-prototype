@@ -50,6 +50,8 @@ import { DecisionTimer } from './game/decisionTimer';
 import { CurrencyTransferController, CurrencyTransferLayer, CurrencyTransferProvider } from './components/CurrencyTransfers';
 import { inspectRiveDiceContract, RiveDiceProvider, useSharedRiveDiceFile } from './RiveDice';
 import { riveActivePoses } from './game/riveDicePresentation';
+import { useCloudAccount } from './cloud/useCloudAccount';
+import { CloudAccountControl } from './components/CloudAccountControl';
 
 const freshSeed = () => `roll-${Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(36)).join('-')}`;
 const query = new URLSearchParams(window.location.search);
@@ -95,11 +97,16 @@ export default function App() {
   const updateFlamePresentation = useCallback((next: FlamePresentation[]) => {
     setFlamePresentation(current => JSON.stringify(current) === JSON.stringify(next) ? current : next);
   }, []);
+  const cloudCommitObserver = useRef<() => void>(() => undefined);
+  const notifyCloudCommit = useCallback(() => cloudCommitObserver.current(), []);
   const normalGame = useGame(requestedSeed, initialSeed, speed, runMode === 'normal', initialDebugTraceMode,
-    undefined, 'normal', riveEnabled);
+    undefined, 'normal', riveEnabled, notifyCloudCommit);
   const tutorialGame = useTutorialGame(speed, runMode === 'tutorial', undefined, riveEnabled);
   const scenarioGame = useGame(null, `scenario-${initialSeed}`, speed,
     runMode === 'scenario' && scenarioView === 'playing', initialDebugTraceMode, undefined, 'scenario', riveEnabled);
+  const cloudAccount = useCloudAccount(normalGame.repository,
+    normalGame.persistenceStatus.kind !== 'loading', normalGame.reloadStored);
+  cloudCommitObserver.current = cloudAccount.notifyCommitted;
   const game = runMode === 'tutorial' ? tutorialGame : runMode === 'scenario' ? scenarioGame : normalGame;
   const [currencyTransfers] = useState(() => new CurrencyTransferController(game.state.gold, game.state.temper));
   const [onboarding, setOnboarding] = useState<OnboardingMetadata>(() => {
@@ -302,12 +309,13 @@ export default function App() {
       if (selector) document.querySelector<HTMLElement>(selector)?.focus();
     }, 0);
   }
-  if (atLanding) return <Container size={1180} px={{ base: 6, sm: 'sm' }} py={8} className="landing-container">
-    <LandingScreen resumableRun={resumableRun} resumableTutorial={resumableTutorial} onboarding={onboarding}
+  if (atLanding) return <><CloudAccountControl account={cloudAccount} />
+    <Container size={1180} px={{ base: 6, sm: 'sm' }} py={8} className="landing-container">
+      <LandingScreen resumableRun={resumableRun} resumableTutorial={resumableTutorial} onboarding={onboarding}
       onContinue={() => setRunMode('normal')} onTutorial={startTutorialFromLanding} onNewRun={startNewRunFromLanding}
       onScenarios={openScenarios} onDiceAnimationTester={() => window.location.assign('/dice-animation-tester')} />
-  </Container>;
-  return <RiveDiceProvider riveFile={riveEnabled ? riveFile.riveFile : null}
+    </Container></>;
+  return <><CloudAccountControl account={cloudAccount} /><RiveDiceProvider riveFile={riveEnabled ? riveFile.riveFile : null}
     status={riveUnavailable ? 'failed' : riveFile.status} activePoses={activeRivePoses}
     expandedTray={board.phase === 'round' || board.phase === 'flameSelection'}
     showNumbers={diceDisplay === 'numerals'}>
@@ -408,5 +416,5 @@ export default function App() {
       onAcknowledge={() => submit({ type: 'DISMISS_FLAME_TUTORIAL' })}
       onRecover={() => submit({ type: 'DISMISS_FLAME_TUTORIAL' })} onFinish={() => undefined} />}
     <CurrencyTransferLayer />
-  </Container></RunActionRowContext.Provider></CurrencyTransferProvider></RiveDiceProvider>;
+  </Container></RunActionRowContext.Provider></CurrencyTransferProvider></RiveDiceProvider></>;
 }

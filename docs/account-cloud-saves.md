@@ -1,0 +1,182 @@
+# Accounts and active cloud saves
+
+Roll Call accounts are optional. With no account configuration, guest play and
+the existing IndexedDB save continue to work and the account control reports
+that accounts are unavailable. With configuration present, Better Auth owns the
+Google OAuth session and Roll Call stores its own users, sessions, provider
+accounts, rate limits, and one active standard-run snapshot per user.
+
+## Local Node setup
+
+Copy `.env.example` to `.env.local`, use a random secret of at least 32
+characters, and create a Google OAuth web client specifically for Roll Call.
+For the default development origin, register this authorized redirect URI:
+
+```text
+http://localhost:5173/api/auth/callback/google
+```
+
+`ROLL_CALL_BASE_URL` must exactly match the browser origin and registered OAuth
+origin. `ROLL_CALL_DATABASE_PATH` defaults to
+`.roll-call/roll-call.sqlite`. The Vite development and preview servers create
+the database and apply `server/migrations/0001_accounts_and_active_saves.sql`.
+
+## Sync behavior
+
+Signing in observes the latest committed IndexedDB snapshot immediately; no
+new game action is required. A fresh browser imports a cloud snapshot through
+`RunRepository.importSnapshot()` and resumes through the normal load path.
+Committed progress queues full snapshot bundles, coalesces newer commits, and
+allows only one request in flight. Network-uncertain writes retain their write
+ID, making a retry idempotent.
+
+Each write supplies the expected server revision and expected run ID. The
+server performs the check and update in one database transaction, then issues
+the next revision. A changed revision pauses upload and asks the player to load
+the cloud save; different active runs show both choices. The local run is not
+replaced until the player chooses the cloud run, and a local choice is not
+considered resolved until its replacement write succeeds. Sign-out or account
+switch aborts and invalidates account-bound reads and queued uploads.
+Every save request also carries the initiating account ID, which the server
+checks against the authenticated session before reading or writing.
+
+The active-save API accepts only authenticated, current-ruleset, standard-slot
+portable snapshots up to 1,900,000 UTF-8 bytes. The whole JSON request is
+limited to 1,950,000 UTF-8 bytes. The Worker stores the snapshot body in a
+private R2 bucket and only ownership, revision, run ID, object key, content
+hash, write ID, and timestamp in D1. The API limits are intentionally unchanged
+for existing browser clients. It fully validates the portable envelope,
+session, and ledger before storing it. An oversized-save rejection pauses cloud upload
+and tells the player that the run is still saved and playable on this device;
+it does not remove or replace IndexedDB progress. See
+`portable-run-snapshots.md` for the transport format and the open Speed Demon
+timer behavior.
+
+## Node runtime
+
+`npm run build` emits the browser app to `dist/` and the Node entry point to
+`dist-server/start.js`. `npm start` serves both the SPA and `/api/*` from one
+origin. Startup applies `server/migrations/0001_accounts_and_active_saves.sql`
+idempotently before listening. It fails if the base URL, Better Auth secret,
+Google client, or database path is absent, and requires HTTPS except in the
+explicit local smoke configuration. `npm run smoke:production` checks the
+compiled game shell, health endpoint, and account API.
+
+## Cloudflare staging
+
+`wrangler.jsonc` deploys `worker/index.ts`, sends `/api/*` to the Worker, and
+serves the Vite build from Workers Static Assets with SPA fallback. Better Auth
+1.7.29 receives the `DB` binding directly through its supported D1 database
+integration. The account/save schema is in
+`worker/migrations/0001_accounts_and_active_saves.sql`; migration
+`0002_r2_snapshot_pointers.sql` adds the private-R2 object pointer.
+
+The `SNAPSHOTS` binding targets `roll-call-staging-snapshots`. Each save first
+writes a new immutable key under an account-specific, one-way-hashed prefix.
+A conditional D1 update then advances the revision and points at that key only
+when the expected revision and run ID still match. A failed R2 upload never
+touches D1. A lost or rejected D1 update re-reads the pointer before deleting
+the candidate, so it cannot delete a candidate that actually committed. The
+previous active object is removed only after the new pointer commits. Conflict
+candidates are removed immediately. Per-account background cleanup and the
+hourly `17 * * * *` scheduled sweep remove age-gated objects left by interrupted
+or response-uncertain requests without touching any key currently referenced
+by D1.
+
+The separate `roll-call-staging` D1 database is provisioned in ENAM as
+`322f2746-9713-425e-8402-aee0a44f9ca2`; migrations 0001 and 0002 have been
+applied. The private `roll-call-staging-snapshots` R2 bucket is also provisioned.
+Neither resource is shared with Party Mashup or any production service.
+
+For local Worker development, copy `.dev.vars.example` to `.dev.vars`, then:
+
+```sh
+npm run build:client
+npm run worker:migrate:local
+npm run worker:dev
+```
+
+The top-level `wrangler.jsonc` configuration is the staging target; there is no
+separate Wrangler `env.staging` block. It sets the public base URL, without a
+trailing slash, to:
+
+```text
+https://roll-call-staging.davidmash134.workers.dev
+```
+
+The Google OAuth web client must use that exact authorized JavaScript origin
+and this exact redirect URI:
+
+```text
+https://roll-call-staging.davidmash134.workers.dev/api/auth/callback/google
+```
+
+Keep the three sensitive values out of `wrangler.jsonc`. Because the staging
+Worker does not exist until its first deploy, upload them alongside that deploy
+with a temporary JSON file outside the repository. The following PowerShell
+commands prompt without echoing the Google credentials and generate a distinct
+32-byte Better Auth secret locally:
+
+```powershell
+$secretFile = Join-Path ([IO.Path]::GetTempPath()) 'roll-call-staging-secrets.json'
+function Read-SecretText([string]$prompt) {
+  $secure = Read-Host $prompt -AsSecureString
+  $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+  try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer) }
+  finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
+}
+$randomBytes = New-Object byte[] 32
+$random = [Security.Cryptography.RandomNumberGenerator]::Create()
+$random.GetBytes($randomBytes)
+$random.Dispose()
+$secretValues = @{
+  ROLL_CALL_BETTER_AUTH_SECRET = [Convert]::ToBase64String($randomBytes)
+  ROLL_CALL_GOOGLE_CLIENT_ID = Read-SecretText 'Google OAuth client ID'
+  ROLL_CALL_GOOGLE_CLIENT_SECRET = Read-SecretText 'Google OAuth client secret'
+}
+try {
+  $utf8 = New-Object Text.UTF8Encoding($false)
+  [IO.File]::WriteAllText($secretFile, ($secretValues | ConvertTo-Json), $utf8)
+  npm run build:client
+  if ($LASTEXITCODE -ne 0) { throw 'Client build failed.' }
+  npx wrangler deploy --config wrangler.jsonc --secrets-file $secretFile
+  if ($LASTEXITCODE -ne 0) { throw 'Worker deployment failed.' }
+} finally {
+  if (Test-Path -LiteralPath $secretFile) { Remove-Item -LiteralPath $secretFile }
+  Remove-Item function:Read-SecretText -ErrorAction SilentlyContinue
+  Remove-Variable randomBytes, secretValues -ErrorAction SilentlyContinue
+}
+```
+
+For later credential rotation on the existing Worker, use the interactive
+commands below; each command reads the value without placing it in shell history:
+
+```powershell
+npx wrangler secret put ROLL_CALL_BETTER_AUTH_SECRET --config wrangler.jsonc
+npx wrangler secret put ROLL_CALL_GOOGLE_CLIENT_ID --config wrangler.jsonc
+npx wrangler secret put ROLL_CALL_GOOGLE_CLIENT_SECRET --config wrangler.jsonc
+```
+
+Never reuse Party Mashup or production OAuth credentials, secrets, cookies, D1
+databases, or player data.
+
+`npm run test:worker:browser` builds the SPA, applies the migration to local
+Wrangler D1, and tests the Worker-shaped account/save API. Its test-only auth
+entry is `worker/localTest.ts`; the deployed entry does not expose those test
+helpers.
+
+## Live staging acceptance
+
+These checks require the final HTTPS host and real Google credentials:
+
+1. Start a guest run, open a Special Offer, sign in, and confirm the cloud
+   status becomes saved without another game action.
+2. In a clean second-device browser, sign in and verify the same offer; accept
+   it once and confirm the first device is offered the advanced cloud revision
+   instead of overwriting it.
+3. Sign in as a second Google account and confirm it sees neither the first
+   account's save nor an upload queued by that account.
+4. Redeploy the Worker, then repeat session and save lookup to verify D1 and R2
+   data remain attached.
+
+Do not reuse Party Mashup's credentials, cookies, user tables, or database.

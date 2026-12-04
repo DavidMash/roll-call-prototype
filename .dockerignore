@@ -1,0 +1,8 @@
+.git
+.roll-call
+dist
+dist-server
+node_modules
+playwright-report
+test-results
+*.local

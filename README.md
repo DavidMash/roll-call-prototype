@@ -37,6 +37,10 @@ When the score is below the target and no legal hand or reroll remains, the atte
 
 The browser stores one active current-schema run. Persistence is deliberately versioned without old-prototype migration. A mismatched schema is rejected and a new run may be started. Rollback snapshots preserve inventory slots, stable die IDs, Shop session state, global Flames, and RNG state.
 
+Optional Roll Call accounts add one active standard cloud save while retaining the local IndexedDB path and guest play. Google sign-in, revision-checked writes, conflict choices, local setup, and deployment requirements are documented in [docs/account-cloud-saves.md](docs/account-cloud-saves.md). The transported run format is documented in [docs/portable-run-snapshots.md](docs/portable-run-snapshots.md).
+
+Cloudflare staging uses one Worker for the same-origin account/save API and Workers Static Assets for the SPA, backed by a separate D1 database. Build-check it with `npm run build:worker`, run its Wrangler/D1 browser checks with `npm run test:worker:browser`, and see [docs/account-cloud-saves.md](docs/account-cloud-saves.md) for migration, secrets, OAuth redirect, and deployment commands. The Node/SQLite runtime remains available for local and non-Cloudflare use.
+
 ## Shop
 
 One authoritative Shop visit has one `visitId` and a persisted stage:
@@ -101,7 +105,9 @@ npm run dev
 npm run typecheck
 npm test
 npm run build
+npm run build:worker
 npm run test:browser
+npm run test:worker:browser
 git diff --check
 ```
 

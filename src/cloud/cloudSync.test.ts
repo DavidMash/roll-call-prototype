@@ -1,0 +1,247 @@
+import { describe, expect, it } from 'vitest';
+import { dispatch, newRun } from '../game/engine';
+import { MemoryRunRepository, type PortableRunSnapshot } from '../game/runRepository';
+import { CloudApiError, type CloudSaveApi, type RemoteSave } from './cloudApi';
+import { CloudSaveCoordinator } from './cloudSync';
+
+async function runSnapshot(seed: string, rerolls = 0, offer = false): Promise<PortableRunSnapshot> {
+  const repository = new MemoryRunRepository();
+  let resolution = newRun(seed);
+  if (offer) {
+    resolution.state.round = 3; resolution.state.phase = 'specialOffer'; resolution.state.shop = null;
+    resolution.state.roundSummary = null; resolution.state.flameSelection = null;
+    resolution.state.specialOffer = { offers: [{ id: 901, type: 'carePackage' }], acquired: false };
+  }
+  await repository.commit('normal', resolution.session, [resolution.ledgerChunk]);
+  for (let index = 0; index < rerolls; index++) {
+    resolution = dispatch(resolution.state, { type: 'MANUAL_REROLL', dieIds: [index] });
+    await repository.commit('normal', resolution.session, [resolution.ledgerChunk]);
+  }
+  return (await repository.exportSnapshot('normal'))!;
+}
+
+async function localWith(snapshot: PortableRunSnapshot): Promise<MemoryRunRepository> {
+  const repository = new MemoryRunRepository();
+  await repository.importSnapshot(snapshot, { replaceExisting: false });
+  return repository;
+}
+
+async function waitFor(check: () => boolean): Promise<void> {
+  for (let index = 0; index < 100; index++) {
+    if (check()) return;
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
+  throw new Error('Condition was not reached.');
+}
+
+class AccountCloudApi implements CloudSaveApi {
+  offline = false;
+  loseNextResponse = false;
+  readonly records = new Map<string, RemoteSave>();
+  readonly writes: Array<{ account: string; writeId: string; runId: string }> = [];
+  readonly lastWrite = new Map<string, { writeId: string; save: RemoteSave }>();
+
+  async getActiveSave(accountId: string): Promise<RemoteSave | null> {
+    if (this.offline) throw new TypeError('offline');
+    return this.records.get(accountId) ?? null;
+  }
+  async putActiveSave(input: Parameters<CloudSaveApi['putActiveSave']>[0]): Promise<RemoteSave> {
+    const account = input.accountId;
+    this.writes.push({ account, writeId: input.writeId, runId: input.runId });
+    if (this.offline) throw new TypeError('offline');
+    const replay = this.lastWrite.get(account);
+    if (replay?.writeId === input.writeId) return replay.save;
+    const current = this.records.get(account) ?? null;
+    if ((current?.revision ?? 0) !== input.expectedRevision || (current?.runId ?? null) !== input.expectedRunId)
+      throw new CloudApiError(409, 'revision_conflict', current);
+    const save = { revision: input.expectedRevision + 1, runId: input.runId,
+      snapshot: input.snapshot, updatedAt: Date.now() };
+    this.records.set(account, save);
+    this.lastWrite.set(account, { writeId: input.writeId, save });
+    if (this.loseNextResponse) { this.loseNextResponse = false; throw new TypeError('response lost'); }
+    return save;
+  }
+}
+
+describe('cloud save coordinator', () => {
+  it('uploads the latest committed guest run immediately when an account binds', async () => {
+    const local = await localWith(await runSnapshot('guest-mid-run', 1));
+    const api = new AccountCloudApi();
+    const coordinator = new CloudSaveCoordinator(local, api, () => undefined);
+    await coordinator.bindAccount('alice');
+    await waitFor(() => coordinator.snapshot.status === 'saved');
+    expect(api.records.get('alice')?.snapshot.committedActionId).toBe(1);
+    expect(api.writes).toHaveLength(1);
+  });
+
+  it('imports a fresh-browser cloud run and preserves next RNG and a pending offer', async () => {
+    const source = await localWith(await runSnapshot('cloud-rng', 1));
+    const sourceState = (await source.load('normal'))!.session.state;
+    const expectedNext = dispatch(sourceState, { type: 'MANUAL_REROLL', dieIds: [2] }).state;
+    const api = new AccountCloudApi();
+    api.records.set('alice', { revision: 4, runId: sourceState.seed + ':unused',
+      snapshot: (await source.exportSnapshot('normal'))!, updatedAt: Date.now() });
+    api.records.get('alice')!.runId = api.records.get('alice')!.snapshot.runId;
+    const destination = new MemoryRunRepository();
+    let imported = 0;
+    const coordinator = new CloudSaveCoordinator(destination, api, () => { imported++; });
+    await coordinator.bindAccount('alice');
+    const restored = (await destination.load('normal'))!.session.state;
+    const restoredNext = dispatch(restored, { type: 'MANUAL_REROLL', dieIds: [2] }).state;
+    expect(imported).toBe(1);
+    expect(restoredNext.rngState).toBe(expectedNext.rngState);
+    expect(restoredNext.dice.map(die => die.value)).toEqual(expectedNext.dice.map(die => die.value));
+
+    const offerSnapshot = await runSnapshot('cloud-offer', 0, true);
+    api.records.set('bob', { revision: 1, runId: offerSnapshot.runId, snapshot: offerSnapshot, updatedAt: Date.now() });
+    const offerDestination = new MemoryRunRepository();
+    const offerCoordinator = new CloudSaveCoordinator(offerDestination, api, () => undefined);
+    await offerCoordinator.bindAccount('bob');
+    const offer = (await offerDestination.load('normal'))!.session.state;
+    const accepted = dispatch(offer, { type: 'CHOOSE_SPECIAL_OFFER', offerId: 901 }).state;
+    expect(offer.specialOffer?.offers).toEqual([{ id: 901, type: 'carePackage' }]);
+    expect(accepted.specialOfferEffects.carePackageRerolls).toBe(3);
+    expect(accepted.actionJournal.filter(action => action.type === 'CHOOSE_SPECIAL_OFFER')).toHaveLength(1);
+  });
+
+  it('retries an uncertain write with the same write ID', async () => {
+    const local = await localWith(await runSnapshot('lost-response', 1));
+    const api = new AccountCloudApi();
+    api.loseNextResponse = true;
+    const coordinator = new CloudSaveCoordinator(local, api, () => undefined);
+    await coordinator.bindAccount('alice');
+    await waitFor(() => coordinator.snapshot.status === 'offline');
+    expect(api.records.get('alice')?.revision).toBe(1);
+    const firstWriteId = api.writes[0].writeId;
+    coordinator.retry();
+    await waitFor(() => coordinator.snapshot.status === 'saved');
+    expect(api.writes.map(write => write.writeId)).toEqual([firstWriteId, firstWriteId]);
+    expect(api.records.get('alice')?.revision).toBe(1);
+  });
+
+  it('pauses an offline device when another device advances the revision', async () => {
+    const base = await runSnapshot('shared-offline');
+    const local = await localWith(base);
+    const api = new AccountCloudApi();
+    api.records.set('alice', { revision: 1, runId: base.runId, snapshot: base, updatedAt: Date.now() });
+    const coordinator = new CloudSaveCoordinator(local, api, () => undefined);
+    await coordinator.bindAccount('alice');
+    const state = (await local.load('normal'))!.session.state;
+    const progressed = dispatch(state, { type: 'MANUAL_REROLL', dieIds: [0] });
+    await local.commit('normal', progressed.session, [progressed.ledgerChunk]);
+    api.offline = true;
+    await coordinator.committed();
+    await waitFor(() => coordinator.snapshot.status === 'offline');
+
+    const other = await localWith(base);
+    const otherState = (await other.load('normal'))!.session.state;
+    const otherProgress = dispatch(otherState, { type: 'MANUAL_REROLL', dieIds: [1] });
+    await other.commit('normal', otherProgress.session, [otherProgress.ledgerChunk]);
+    api.records.set('alice', { revision: 2, runId: base.runId,
+      snapshot: (await other.exportSnapshot('normal'))!, updatedAt: Date.now() });
+    api.offline = false;
+    coordinator.retry();
+    await waitFor(() => coordinator.snapshot.status === 'conflict');
+    expect(coordinator.snapshot.conflict?.reason).toBe('cloud_advanced');
+    expect((await local.load('normal'))!.session.state.dice.map(die => die.value))
+      .toEqual(progressed.state.dice.map(die => die.value));
+  });
+
+  it('pauses an oversized cloud upload while keeping the local run playable', async () => {
+    const local = await localWith(await runSnapshot('oversized-local-run', 1));
+    let writes = 0;
+    const api: CloudSaveApi = {
+      async getActiveSave() { return null; },
+      async putActiveSave() { writes++; throw new CloudApiError(413, 'save_too_large'); },
+    };
+    const coordinator = new CloudSaveCoordinator(local, api, () => undefined);
+    await coordinator.bindAccount('alice');
+    await waitFor(() => coordinator.snapshot.status === 'too-large');
+    expect(coordinator.snapshot.message).toContain('still saved and playable on this device');
+    expect(writes).toBe(1);
+
+    const state = (await local.load('normal'))!.session.state;
+    const progressed = dispatch(state, { type: 'MANUAL_REROLL', dieIds: [2] });
+    await local.commit('normal', progressed.session, [progressed.ledgerChunk]);
+    await coordinator.committed();
+    expect(writes).toBe(1);
+    expect((await local.load('normal'))!.session.state.nextActionId).toBe(progressed.state.nextActionId);
+
+    coordinator.retry();
+    await waitFor(() => writes === 2);
+  });
+
+  it('invalidates old-account work before loading another account', async () => {
+    const alice = await runSnapshot('alice-private');
+    const bob = await runSnapshot('bob-private');
+    const api = new AccountCloudApi();
+    api.records.set('alice', { revision: 1, runId: alice.runId, snapshot: alice, updatedAt: Date.now() });
+    api.records.set('bob', { revision: 1, runId: bob.runId, snapshot: bob, updatedAt: Date.now() });
+    const destination = new MemoryRunRepository();
+    const coordinator = new CloudSaveCoordinator(destination, api, () => undefined);
+    await coordinator.bindAccount('alice');
+    expect((await destination.load('normal'))!.session.state.seed).toBe('alice-private');
+    await destination.remove('normal');
+    await coordinator.bindAccount('bob');
+    expect((await destination.load('normal'))!.session.state.seed).toBe('bob-private');
+    expect(api.writes).toHaveLength(0);
+  });
+
+  it('keeps both different runs intact until the player confirms a conflict choice', async () => {
+    const localSnapshot = await runSnapshot('keep-local-choice', 1);
+    const cloudSnapshot = await runSnapshot('load-cloud-choice', 1);
+    const local = await localWith(localSnapshot);
+    const api = new AccountCloudApi();
+    api.records.set('alice', { revision: 3, runId: cloudSnapshot.runId,
+      snapshot: cloudSnapshot, updatedAt: Date.now() });
+    let imported = 0;
+    const coordinator = new CloudSaveCoordinator(local, api, () => { imported++; });
+    await coordinator.bindAccount('alice');
+    expect(coordinator.snapshot.status).toBe('conflict');
+    expect((await local.load('normal'))!.session.state.seed).toBe('keep-local-choice');
+    expect(api.records.get('alice')?.snapshot.runId).toBe(cloudSnapshot.runId);
+
+    await coordinator.chooseLocal();
+    await waitFor(() => coordinator.snapshot.status === 'saved');
+    expect(api.records.get('alice')?.revision).toBe(4);
+    expect(api.records.get('alice')?.runId).toBe(localSnapshot.runId);
+    expect((await local.load('normal'))!.session.state.seed).toBe('keep-local-choice');
+    expect(imported).toBe(0);
+
+    const secondLocal = await localWith(localSnapshot);
+    api.records.set('alice', { revision: 5, runId: cloudSnapshot.runId,
+      snapshot: cloudSnapshot, updatedAt: Date.now() });
+    const cloudCoordinator = new CloudSaveCoordinator(secondLocal, api, () => { imported++; });
+    await cloudCoordinator.bindAccount('alice');
+    expect(cloudCoordinator.snapshot.status).toBe('conflict');
+    await cloudCoordinator.chooseCloud();
+    expect((await secondLocal.load('normal'))!.session.state.seed).toBe('load-cloud-choice');
+    expect(api.records.get('alice')?.runId).toBe(cloudSnapshot.runId);
+    expect(imported).toBe(1);
+  });
+
+  it('never rebinds an in-flight upload to a newly selected account', async () => {
+    const local = await localWith(await runSnapshot('account-bound-upload', 1));
+    let releaseAlice!: () => void;
+    const aliceGate = new Promise<void>(resolve => { releaseAlice = resolve; });
+    const writes: Array<{ account: string; runId: string }> = [];
+    const api: CloudSaveApi = {
+      async getActiveSave() { return null; },
+      async putActiveSave(input) {
+        const account = input.accountId;
+        writes.push({ account, runId: input.runId });
+        if (account === 'alice') await aliceGate;
+        return { revision: 1, runId: input.runId, snapshot: input.snapshot, updatedAt: Date.now() };
+      },
+    };
+    const coordinator = new CloudSaveCoordinator(local, api, () => undefined);
+    await coordinator.bindAccount('alice');
+    await waitFor(() => writes.length === 1);
+    await coordinator.bindAccount('bob');
+    await waitFor(() => writes.length === 2 && coordinator.snapshot.status === 'saved');
+    releaseAlice();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(writes.map(write => write.account)).toEqual(['alice', 'bob']);
+    expect(coordinator.snapshot.accountId).toBe('bob');
+  });
+});

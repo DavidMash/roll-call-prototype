@@ -1,0 +1,17 @@
+import { cp, mkdir, rm } from 'node:fs/promises';
+import { build } from 'esbuild';
+
+await rm('dist-server', { recursive: true, force: true });
+await mkdir('dist-server/migrations', { recursive: true });
+await build({
+  entryPoints: ['server/start.ts'],
+  outfile: 'dist-server/start.js',
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node22',
+  packages: 'external',
+  sourcemap: true,
+});
+await cp('server/migrations/0001_accounts_and_active_saves.sql',
+  'dist-server/migrations/0001_accounts_and_active_saves.sql');

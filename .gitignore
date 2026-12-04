@@ -1,6 +1,11 @@
 node_modules/
 dist/
+dist-server/
+dist-worker/
 coverage/
 test-results/
 playwright-report/
 *.local
+.roll-call/
+.wrangler/
+.dev.vars

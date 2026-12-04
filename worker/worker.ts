@@ -1,0 +1,77 @@
+import { createRollCallAccountApi, createRollCallAuth } from '../server/accountApi';
+import type { RollCallAuthFacade } from '../server/accountApi';
+import { R2CloudSaveStore } from './r2CloudSaveStore';
+import type { D1Database, ExecutionContext, Fetcher, R2Bucket, WorkerHandler } from './cloudflareTypes';
+
+export interface RollCallWorkerEnv {
+  DB: D1Database;
+  SNAPSHOTS: R2Bucket;
+  ASSETS: Fetcher;
+  ROLL_CALL_BASE_URL?: string;
+  ROLL_CALL_BETTER_AUTH_SECRET?: string;
+  ROLL_CALL_GOOGLE_CLIENT_ID?: string;
+  ROLL_CALL_GOOGLE_CLIENT_SECRET?: string;
+  ROLL_CALL_DIAGNOSTICS?: string;
+}
+
+export interface LocalAuthHooks {
+  auth(env: RollCallWorkerEnv, context: ExecutionContext): RollCallAuthFacade;
+  bucket?(env: RollCallWorkerEnv): R2Bucket;
+  handle(request: Request, env: RollCallWorkerEnv, context: ExecutionContext,
+    auth: RollCallAuthFacade): Promise<Response | null>;
+}
+
+const configured = (env: RollCallWorkerEnv) => !!env.ROLL_CALL_BASE_URL
+  && (env.ROLL_CALL_BETTER_AUTH_SECRET?.length ?? 0) >= 32
+  && !!env.ROLL_CALL_GOOGLE_CLIENT_ID && !!env.ROLL_CALL_GOOGLE_CLIENT_SECRET;
+
+function createAuth(env: RollCallWorkerEnv, context: ExecutionContext): RollCallAuthFacade {
+  return createRollCallAuth(env.DB, {
+    baseUrl: env.ROLL_CALL_BASE_URL!,
+    secret: env.ROLL_CALL_BETTER_AUTH_SECRET!,
+    googleClientId: env.ROLL_CALL_GOOGLE_CLIENT_ID!,
+    googleClientSecret: env.ROLL_CALL_GOOGLE_CLIENT_SECRET!,
+    ipAddressHeaders: ['cf-connecting-ip'],
+    backgroundTaskHandler: promise => context.waitUntil(promise),
+  });
+}
+
+function withUsage(response: Response, store: R2CloudSaveStore, enabled: boolean): Response {
+  if (!enabled) return response;
+  const usage = store.consumeUsage();
+  if (!usage.statements) return response;
+  const headers = new Headers(response.headers);
+  headers.set('server-timing', `roll_call_d1;dur=${usage.durationMs.toFixed(3)}`);
+  headers.set('x-roll-call-d1-statements', String(usage.statements));
+  headers.set('x-roll-call-d1-rows-read', String(usage.rowsRead));
+  headers.set('x-roll-call-d1-rows-written', String(usage.rowsWritten));
+  headers.set('x-roll-call-r2-reads', String(usage.r2Reads));
+  headers.set('x-roll-call-r2-writes', String(usage.r2Writes));
+  headers.set('x-roll-call-r2-deletes', String(usage.r2Deletes));
+  headers.set('x-roll-call-r2-lists', String(usage.r2Lists));
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
+export function createRollCallWorker(localAuth?: LocalAuthHooks): WorkerHandler<RollCallWorkerEnv> {
+  return {
+    async fetch(request, env, context) {
+      const path = new URL(request.url).pathname;
+      if (!path.startsWith('/api/') && !path.startsWith('/__local-test/')) return env.ASSETS.fetch(request);
+      const hasAccounts = configured(env);
+      const auth = hasAccounts ? (localAuth?.auth(env, context) ?? createAuth(env, context)) : null;
+      if (localAuth && auth) {
+        const localResponse = await localAuth.handle(request, env, context, auth);
+        if (localResponse) return localResponse;
+      }
+      const store = hasAccounts ? new R2CloudSaveStore(env.DB,
+        localAuth?.bucket?.(env) ?? env.SNAPSHOTS, promise => context.waitUntil(promise)) : null;
+      const handler = createRollCallAccountApi({ configured: hasAccounts, auth, store });
+      const response = await handler(request);
+      return store ? withUsage(response, store, env.ROLL_CALL_DIAGNOSTICS === 'true') : response;
+    },
+    scheduled(_controller, env, context) {
+      const store = new R2CloudSaveStore(env.DB, env.SNAPSHOTS);
+      context.waitUntil(store.cleanupAllOrphans());
+    },
+  };
+}

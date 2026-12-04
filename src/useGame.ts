@@ -28,7 +28,7 @@ export function persistResolvedRun(storage: Parameters<typeof savePersistedRun>[
 
 export function useGame(requestedSeed: string | null, fallbackSeed: string, speed: PlaybackSpeed, active = true,
   debugTraceMode: DebugTraceMode = 'bounded', suppliedRepository?: RunRepository, slot: RunSlot = 'normal',
-  rivePresentation = false) {
+  rivePresentation = false, onCommitted?: () => void) {
   const reducedMotion = useReducedMotion();
   const [repository] = useState(() => suppliedRepository ?? browserRunRepository());
   const [initial] = useState(() => newRun(requestedSeed ?? fallbackSeed, undefined, { debugTraceMode }));
@@ -83,10 +83,11 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
     void repository.commit(slot, result.session, pendingChunks.current).then(() => {
       pendingChunks.current = [];
       setHasStoredRun(true);
+      onCommitted?.();
     }).catch(cause => setPersistenceStatus({ kind: 'unsaved', partialHistory: false,
       message: cause instanceof Error ? cause.message : 'Run storage is unavailable.' }))
       .finally(() => setSaving(false));
-  }, [active, hasStoredRun, persistenceStatus.kind, repository, result, slot]);
+  }, [active, hasStoredRun, onCommitted, persistenceStatus.kind, repository, result, slot]);
 
   useEffect(() => {
     if (result.events.length === 0 || playbackBusy) return;
@@ -187,6 +188,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
       compactRuntimeLedger(next.state);
       setHasStoredRun(true);
       setPersistenceStatus({ kind: 'saved' });
+      onCommitted?.();
     }).catch(cause => {
       retryAttempt.current++;
       setHasStoredRun(false);
@@ -212,6 +214,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
       compactRuntimeLedger(result.state);
       setHasStoredRun(true);
       setPersistenceStatus({ kind: 'saved' });
+      onCommitted?.();
     }).catch(cause => { retryAttempt.current++; setPersistenceStatus({ kind: 'unsaved', partialHistory: !result.session.ledger.coverage.complete,
       message: cause instanceof Error ? cause.message : 'Run storage is unavailable.' }); })
       .finally(() => { submitting.current = false; setSaving(false); });
@@ -254,6 +257,18 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
       pendingChunks.current = [];
       initialSaveStarted.current = true;
       commit(next);
+      return true;
+    },
+    reloadStored: async () => {
+      const stored = await repository.load(slot);
+      if (!stored) { setHasStoredRun(false); return false; }
+      const state = stored.session.state;
+      setResult({ state, session: stored.session, events: [],
+        ledgerChunk: chunkForResolution(state, null, null, state.nextHistorySeq) });
+      setIndex(0);
+      setSummaryJump(null);
+      setHasStoredRun(true);
+      setPersistenceStatus({ kind: 'saved' });
       return true;
     },
     clearStored: () => repository.remove(slot),

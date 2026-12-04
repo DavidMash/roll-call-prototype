@@ -1983,3 +1983,13 @@ body, #root { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .hexer-encounter-screen, .hexer-dialogue, .hexer-reveal { animation-duration: 1ms !important; }
 }
+.cloud-account-trigger {
+  position: fixed;
+  /* Stay below the fixed gameplay HUD and its menu target on narrow screens. */
+  top: max(4rem, calc(env(safe-area-inset-top) + 4rem));
+  right: max(0.5rem, env(safe-area-inset-right));
+  z-index: 190;
+  max-width: min(12rem, 42vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

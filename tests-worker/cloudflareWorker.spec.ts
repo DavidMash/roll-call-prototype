@@ -1,0 +1,331 @@
+import { expect, test, type APIRequestContext, type BrowserContext } from '@playwright/test';
+import { dispatch, newRun } from '../src/game/engine';
+import { Resolver } from '../src/game/effects';
+import { ledgerForState, sessionForState } from '../src/game/ledger';
+import {
+  MemoryRunRepository, type PortableRunSnapshot,
+} from '../src/game/runRepository';
+import { MAX_CLOUD_SAVE_REQUEST_BYTES, MAX_CLOUD_SAVE_SNAPSHOT_BYTES } from '../server/accountApi';
+
+const utf8Bytes = (value: string) => new TextEncoder().encode(value).byteLength;
+
+async function snapshot(seed: string, options?: { offer?: boolean; actions?: number }): Promise<PortableRunSnapshot> {
+  const repository = new MemoryRunRepository();
+  const initial = newRun(seed, { next: () => .25 });
+  if (options?.offer) {
+    initial.state.round = 3;
+    initial.state.phase = 'specialOffer';
+    initial.state.shop = null;
+    initial.state.roundSummary = null;
+    initial.state.flameSelection = null;
+    initial.state.specialOffer = { offers: [{ id: 901, type: 'carePackage' }], acquired: false };
+  }
+  const chunks = [initial.ledgerChunk];
+  let state = initial.state;
+  if (options?.actions) {
+    const historyStart = state.nextHistorySeq;
+    const ledger = ledgerForState(state);
+    const ledgerEventCount = ledger.events.length;
+    new Resolver(state, { next: () => .25 }).openShop();
+    // Entering the shop is normally part of the preceding committed transition.
+    // This fixture starts there directly, so discard only those setup events.
+    state.nextHistorySeq = historyStart;
+    ledger.events.splice(ledgerEventCount);
+    for (let index = 0; index < options.actions; index++) {
+      const result = dispatch(state, { type: 'SET_SHOP_STAGE', stage: state.shop?.stage === 'shop' ? 'train' : 'shop' });
+      if (result.error) throw new Error(result.error);
+      state = result.state;
+      chunks.push(result.ledgerChunk);
+    }
+  }
+  await repository.commit('normal', sessionForState(state), chunks);
+  return (await repository.exportSnapshot('normal'))!;
+}
+
+async function advanced(base: PortableRunSnapshot, dieId: number): Promise<PortableRunSnapshot> {
+  const repository = new MemoryRunRepository();
+  await repository.importSnapshot(base, { replaceExisting: false });
+  const state = (await repository.load('normal'))!.session.state;
+  const result = dispatch(state, { type: 'MANUAL_REROLL', dieIds: [dieId] });
+  if (result.error) throw new Error(result.error);
+  await repository.commit('normal', result.session, [result.ledgerChunk]);
+  return (await repository.exportSnapshot('normal'))!;
+}
+
+function sizedSnapshot(base: PortableRunSnapshot, targetBytes: number): PortableRunSnapshot {
+  const value = structuredClone(base);
+  value.session.scenario = '';
+  const emptyBytes = utf8Bytes(JSON.stringify(value));
+  value.session.scenario = 'é'.repeat(Math.floor((targetBytes - emptyBytes) / 2));
+  while (utf8Bytes(JSON.stringify(value)) < targetBytes) value.session.scenario += 'a';
+  while (utf8Bytes(JSON.stringify(value)) > targetBytes) value.session.scenario = value.session.scenario.slice(0, -1);
+  return value;
+}
+
+async function reset(request: APIRequestContext) {
+  const response = await request.post('/__local-test/reset');
+  expect(response.ok(), await response.text()).toBe(true);
+}
+
+async function login(context: BrowserContext, id: string) {
+  const response = await context.request.post('/__local-test/login', {
+    data: { id, name: id === 'alice' ? 'Alice' : id === 'bob' ? 'Bob' : 'Offer Player',
+      email: `${id}@example.test` },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+  const setCookie = response.headers()['set-cookie'];
+  expect(setCookie).toBeTruthy();
+  const [nameValue] = setCookie.split(';');
+  const separator = nameValue.indexOf('=');
+  await context.addCookies([{ name: nameValue.slice(0, separator), value: nameValue.slice(separator + 1),
+    url: 'http://127.0.0.1:8787' }]);
+}
+
+function saveBody(value: PortableRunSnapshot, writeId: string, expectedRevision = 0,
+  expectedRunId: string | null = null) {
+  return { expectedRevision, expectedRunId, runId: value.runId, writeId, snapshot: value };
+}
+
+async function put(request: APIRequestContext, account: string, body: unknown) {
+  return request.put('/api/saves/active', { headers: { 'x-roll-call-account-id': account }, data: body });
+}
+
+async function r2Keys(request: APIRequestContext): Promise<string[]> {
+  const response = await request.post('/__local-test/r2-keys');
+  expect(response.ok(), await response.text()).toBe(true);
+  return (await response.json() as { keys: string[] }).keys;
+}
+
+test.describe.configure({ mode: 'serial' });
+
+test('serves the SPA, routes the API, and initializes Better Auth directly on D1', async ({ browser, request }) => {
+  await reset(request);
+  const root = await request.get('/');
+  expect(root.ok()).toBe(true);
+  expect(await root.text()).toContain('<div id="root"></div>');
+  const fallback = await request.get('/resume/somewhere', { headers: { accept: 'text/html' } });
+  expect(fallback.ok()).toBe(true);
+  expect(await fallback.text()).toContain('<div id="root"></div>');
+
+  const context = await browser.newContext();
+  try {
+    const before = await context.request.get('/api/account/session');
+    expect(await before.json()).toEqual({ configured: true, user: null });
+    const oauth = await context.request.post('/api/auth/sign-in/social', {
+      headers: { origin: 'http://127.0.0.1:8787' },
+      data: { provider: 'google', callbackURL: 'http://127.0.0.1:8787/' },
+    });
+    expect(oauth.ok(), await oauth.text()).toBe(true);
+    const oauthBody = await oauth.json() as { url: string };
+    expect(oauthBody.url).toContain('accounts.google.com');
+    expect(decodeURIComponent(oauthBody.url)).toContain('http://127.0.0.1:8787/api/auth/callback/google');
+
+    await login(context, 'alice');
+    const after = await context.request.get('/api/account/session');
+    expect((await after.json()).user).toMatchObject({ id: 'alice', email: 'alice@example.test' });
+  } finally {
+    await context.close();
+  }
+});
+
+test('D1 pointers and R2 snapshots are atomic, retry-idempotent, run-bound, and account-isolated', async ({ browser, request }) => {
+  await reset(request);
+  const alice = await browser.newContext();
+  const bob = await browser.newContext();
+  try {
+    await login(alice, 'alice');
+    await login(bob, 'bob');
+    const base = await snapshot('d1-race');
+    const created = await put(alice.request, 'alice', saveBody(base, '10000000-0000-4000-8000-000000000001'));
+    expect(created.status(), await created.text()).toBe(200);
+    expect((await created.json()).save.revision).toBe(1);
+
+    const left = await advanced(base, 0);
+    const right = await advanced(base, 1);
+    const leftBody = saveBody(left, '10000000-0000-4000-8000-000000000002', 1, base.runId);
+    const rightBody = saveBody(right, '10000000-0000-4000-8000-000000000003', 1, base.runId);
+    const raced = await Promise.all([put(alice.request, 'alice', leftBody), put(alice.request, 'alice', rightBody)]);
+    expect(raced.map(response => response.status()).sort()).toEqual([200, 409]);
+    // The losing candidate was uploaded before its D1 compare-and-swap failed,
+    // then removed. Only the active immutable object remains.
+    await expect.poll(() => r2Keys(request)).toHaveLength(1);
+    const winner = raced.find(response => response.status() === 200)!;
+    const winningBody = winner === raced[0] ? leftBody : rightBody;
+    const replay = await put(alice.request, 'alice', winningBody);
+    expect(replay.status(), await replay.text()).toBe(200);
+    expect((await replay.json()).save.revision).toBe(2);
+    const reused = await put(alice.request, 'alice', {
+      ...saveBody(winner === raced[0] ? right : left, winningBody.writeId, 2, base.runId),
+    });
+    expect(reused.status()).toBe(409);
+    expect((await reused.json()).error).toBe('write_id_reused');
+
+    const newerRun = await snapshot('newer-run');
+    const replaced = await put(alice.request, 'alice', saveBody(newerRun,
+      '10000000-0000-4000-8000-000000000004', 2, base.runId));
+    expect(replaced.status(), await replaced.text()).toBe(200);
+    await expect.poll(() => r2Keys(request)).toHaveLength(1);
+    const delayed = await put(alice.request, 'alice', saveBody(left,
+      '10000000-0000-4000-8000-000000000005', 2, base.runId));
+    expect(delayed.status()).toBe(409);
+    expect((await delayed.json()).save.runId).toBe(newerRun.runId);
+
+    const bobRead = await bob.request.get('/api/saves/active', { headers: { 'x-roll-call-account-id': 'bob' } });
+    expect(await bobRead.json()).toEqual({ save: null });
+    const crossed = await bob.request.get('/api/saves/active', { headers: { 'x-roll-call-account-id': 'alice' } });
+    expect(crossed.status()).toBe(403);
+  } finally {
+    await alice.close();
+    await bob.close();
+  }
+});
+
+test('a failed R2 candidate upload leaves the previous active save readable', async ({ browser, request }) => {
+  await reset(request);
+  const context = await browser.newContext();
+  try {
+    await login(context, 'alice');
+    const base = await snapshot('r2-failure-base');
+    const created = await put(context.request, 'alice', saveBody(base,
+      '11000000-0000-4000-8000-000000000001'));
+    expect(created.status(), await created.text()).toBe(200);
+    const keysBefore = await r2Keys(request);
+    expect(keysBefore).toHaveLength(1);
+
+    const next = await advanced(base, 0);
+    const inject = await request.post('/__local-test/fail-next-r2-put');
+    expect(inject.ok(), await inject.text()).toBe(true);
+    const failed = await put(context.request, 'alice', saveBody(next,
+      '11000000-0000-4000-8000-000000000002', 1, base.runId));
+    expect(failed.status()).toBe(500);
+
+    const read = await context.request.get('/api/saves/active', {
+      headers: { 'x-roll-call-account-id': 'alice' },
+    });
+    expect(read.status(), await read.text()).toBe(200);
+    const active = (await read.json()).save as { revision: number; runId: string; snapshot: PortableRunSnapshot };
+    expect(active.revision).toBe(1);
+    expect(active.runId).toBe(base.runId);
+    expect(active.snapshot.committedSessionId).toBe(base.committedSessionId);
+    expect(await r2Keys(request)).toEqual(keysBefore);
+
+    const orphan = await request.post('/__local-test/create-r2-orphan');
+    expect(orphan.ok(), await orphan.text()).toBe(true);
+    expect(await r2Keys(request)).toHaveLength(2);
+    const cleanup = await request.post('/__local-test/cleanup-r2-orphans');
+    expect(cleanup.ok(), await cleanup.text()).toBe(true);
+    expect(await cleanup.json()).toEqual({ deleted: 1 });
+    expect(await r2Keys(request)).toEqual(keysBefore);
+  } finally {
+    await context.close();
+  }
+});
+
+test('rejects malformed and oversized UTF-8 saves while accepting a near-limit R2 object', async ({ browser, request }) => {
+  await reset(request);
+  const context = await browser.newContext();
+  try {
+    await login(context, 'alice');
+    const malformed = await put(context.request, 'alice', { nope: true });
+    expect(malformed.status()).toBe(400);
+
+    const base = await snapshot('utf8-limit');
+    const near = sizedSnapshot(base, MAX_CLOUD_SAVE_SNAPSHOT_BYTES - 10_000);
+    expect(utf8Bytes(JSON.stringify(near))).toBe(MAX_CLOUD_SAVE_SNAPSHOT_BYTES - 10_000);
+    const started = performance.now();
+    const accepted = await put(context.request, 'alice', saveBody(near,
+      '20000000-0000-4000-8000-000000000001'));
+    const roundTripMs = performance.now() - started;
+    expect(accepted.status(), await accepted.text()).toBe(200);
+    const measurement = {
+      snapshotBytes: utf8Bytes(JSON.stringify(near)),
+      requestRoundTripMs: Number(roundTripMs.toFixed(2)),
+      d1: accepted.headers()['server-timing'],
+      statements: accepted.headers()['x-roll-call-d1-statements'],
+      rowsRead: accepted.headers()['x-roll-call-d1-rows-read'],
+      rowsWritten: accepted.headers()['x-roll-call-d1-rows-written'],
+    };
+    console.log(`near-limit R2 sync: ${JSON.stringify({
+      ...measurement,
+      r2Reads: accepted.headers()['x-roll-call-r2-reads'],
+      r2Writes: accepted.headers()['x-roll-call-r2-writes'],
+      r2Deletes: accepted.headers()['x-roll-call-r2-deletes'],
+    })}`);
+
+    const over = sizedSnapshot(base, MAX_CLOUD_SAVE_SNAPSHOT_BYTES + 10_000);
+    const rejected = await put(context.request, 'alice', saveBody(over,
+      '20000000-0000-4000-8000-000000000002'));
+    expect(utf8Bytes(JSON.stringify(saveBody(over, '20000000-0000-4000-8000-000000000002'))))
+      .toBeLessThan(MAX_CLOUD_SAVE_REQUEST_BYTES);
+    expect(rejected.status()).toBe(413);
+    const raw = await context.request.put('/api/saves/active', {
+      headers: { 'content-type': 'application/json', 'x-roll-call-account-id': 'alice' },
+      data: 'x'.repeat(MAX_CLOUD_SAVE_REQUEST_BYTES + 1),
+    });
+    expect(raw.status()).toBe(413);
+    const stillThere = await context.request.get('/api/saves/active', {
+      headers: { 'x-roll-call-account-id': 'alice' },
+    });
+    expect((await stillThere.json()).save.revision).toBe(1);
+  } finally {
+    await context.close();
+  }
+});
+
+test('reports an event-heavy full-bundle sync and resumes an open Special Offer in a fresh browser', async ({ browser, request }) => {
+  await reset(request);
+  const source = await browser.newContext();
+  const destination = await browser.newContext();
+  try {
+    await login(source, 'offer-player');
+    const long = await snapshot('event-heavy-measurement', { actions: 2_000 });
+    const started = performance.now();
+    const longWrite = await put(source.request, 'offer-player', saveBody(long,
+      '30000000-0000-4000-8000-000000000001'));
+    const longRoundTripMs = performance.now() - started;
+    expect(longWrite.status(), await longWrite.text()).toBe(200);
+    console.log(`event-heavy R2 sync: ${JSON.stringify({
+      snapshotBytes: utf8Bytes(JSON.stringify(long)),
+      requestRoundTripMs: Number(longRoundTripMs.toFixed(2)),
+      d1: longWrite.headers()['server-timing'],
+      statements: longWrite.headers()['x-roll-call-d1-statements'],
+      rowsRead: longWrite.headers()['x-roll-call-d1-rows-read'],
+      rowsWritten: longWrite.headers()['x-roll-call-d1-rows-written'],
+      r2Reads: longWrite.headers()['x-roll-call-r2-reads'],
+      r2Writes: longWrite.headers()['x-roll-call-r2-writes'],
+      r2Deletes: longWrite.headers()['x-roll-call-r2-deletes'],
+    })}`);
+
+    const offer = await snapshot('worker-special-offer', { offer: true });
+    const offerWrite = await put(source.request, 'offer-player', saveBody(offer,
+      '30000000-0000-4000-8000-000000000002', 1, long.runId));
+    expect(offerWrite.status(), await offerWrite.text()).toBe(200);
+    await login(destination, 'offer-player');
+    const page = await destination.newPage();
+    await page.goto('/');
+    await page.getByRole('button', { name: /Continue Chapter 1 Round 3/i }).click();
+    const card = page.getByLabel('Care Package, Common Special Offer');
+    await expect(card).toBeVisible();
+    await card.getByRole('button', { name: 'CHOOSE' }).click();
+
+    await expect.poll(async () => {
+      const response = await destination.request.get('/api/saves/active', {
+        headers: { 'x-roll-call-account-id': 'offer-player' },
+      });
+      const cloud = (await response.json()).save as { snapshot: PortableRunSnapshot };
+      const repository = new MemoryRunRepository();
+      await repository.importSnapshot(cloud.snapshot, { replaceExisting: false });
+      const state = (await repository.load('normal'))!.session.state;
+      return {
+        rerolls: state.specialOfferEffects.carePackageRerolls,
+        accepts: state.actionJournal.filter(action => action.type === 'CHOOSE_SPECIAL_OFFER').length,
+      };
+    }).toEqual({ rerolls: 3, accepts: 1 });
+
+    await page.reload();
+    await expect(page.getByTestId('cloud-account-button')).toContainText('Saved to cloud');
+  } finally {
+    await source.close();
+    await destination.close();
+  }
+});
