@@ -1152,14 +1152,14 @@ test('full seeded run: select/play, clear, buy a collectible die, next round, lo
   await expect(page.getByRole('heading', { name: 'Run Over' })).toBeVisible();
   await expect(page.locator('.bust-state').getByRole('button', { name: 'Continue', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Restart same seed', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Start New Run', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start Free Play', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'How was this run?' })).toBeVisible();
   await page.getByRole('button', { name: 'Confused' }).click();
   await expect(page.getByText('This message is about something confusing.')).toBeVisible();
   await page.getByRole('textbox', { name: 'Note (optional)' }).fill('The last round was unclear.');
   await page.getByRole('button', { name: 'Save feedback' }).click();
   await expect(page.getByText('Feedback saved', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Start New Run', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start Free Play', exact: true })).toBeVisible();
   expect(submittedFeedback).toMatchObject({ scope: 'overall', body: 'The last round was unclear.',
     reaction: 'confused', round: null, screen: null, latestActionId: null });
   await expect(page.getByTestId('bust-shop-banner')).toHaveCount(0);

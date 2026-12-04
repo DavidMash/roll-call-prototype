@@ -31,7 +31,7 @@ test.describe('Scenarios mode', () => {
   test('browses the revised catalog and launches Extra Die with six authoritative roster dice', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 760 });
     await page.goto('/?speed=instant');
-    await page.getByRole('button', { name: 'SCENARIOS', exact: true }).click();
+    await page.getByRole('button', { name: 'PLAY SCENARIOS', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'SCENARIOS', exact: true })).toBeVisible();
     await expect(page.locator('[data-testid^="scenario-card-"]')).toHaveCount(6);
     await expect(page.locator('.scenario-card .rive-die-visual').first()).toHaveAttribute('data-rive-initialized', 'true');
@@ -75,7 +75,7 @@ test.describe('Scenarios mode', () => {
 
   test('keeps multi-effect dice intact and presents canonical Bribery details', async ({ page }) => {
     await page.goto('/?speed=instant');
-    await page.getByRole('button', { name: 'SCENARIOS', exact: true }).click();
+    await page.getByRole('button', { name: 'PLAY SCENARIOS', exact: true }).click();
     await page.getByRole('button', { name: 'View Popcorn Scenario' }).click();
     await expect(page.locator('.scenario-loadout-die')).toHaveCount(5);
     await expect(page.locator('.scenario-loadout-die').first()).toContainText('Jumping Bean');
@@ -109,7 +109,7 @@ test.describe('Scenarios mode', () => {
     await page.goto('/?speed=instant');
     await seedRunSession(page, state, 'scenario');
     await page.reload();
-    await page.getByRole('button', { name: 'SCENARIOS', exact: true }).click();
+    await page.getByRole('button', { name: 'PLAY SCENARIOS', exact: true }).click();
     await page.getByRole('button', { name: 'CONTINUE', exact: true }).click();
     await expect(page.getByTestId('scenario-complete-screen')).toContainText("You've completed Short Circuit.");
     await expect(page.getByTestId('inferno-reward-screen')).toHaveCount(0);
@@ -117,7 +117,7 @@ test.describe('Scenarios mode', () => {
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('roll-call:scenario-progress') ?? '{}'));
     expect(stored.completions['short-circuit']).toMatchObject({ completed: true, scenarioVersion: 1, completionCount: 1 });
     await page.reload();
-    await page.getByRole('button', { name: 'SCENARIOS', exact: true }).click();
+    await page.getByRole('button', { name: 'PLAY SCENARIOS', exact: true }).click();
     await page.getByRole('button', { name: 'CONTINUE', exact: true }).click();
     await expect(page.getByTestId('scenario-complete-screen')).toContainText("You've completed Short Circuit.");
     await page.getByRole('button', { name: 'BACK TO SCENARIOS', exact: true }).click();
@@ -127,7 +127,7 @@ test.describe('Scenarios mode', () => {
 
   test('House Rules renders the expanded five-die scorecard in canonical positions', async ({ page }) => {
     await page.goto('/?speed=instant');
-    await page.getByRole('button', { name: 'SCENARIOS', exact: true }).click();
+    await page.getByRole('button', { name: 'PLAY SCENARIOS', exact: true }).click();
     await page.getByRole('button', { name: 'View House Rules Scenario' }).click();
     await expect(page.locator('.scenario-loadout-die')).toHaveCount(5);
     await expect(page.getByText('No starting Flames.')).toBeVisible();

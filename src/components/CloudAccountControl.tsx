@@ -46,7 +46,7 @@ export function CloudAccountControl({ account, embedded = false, signInPrompt = 
         <Text>Guest play is available. Google sign-in is not configured for this server.</Text>
         <Text size="xs" c="dimmed">Set Roll Call’s OAuth secret, Google client, callback URL, and database path to enable accounts.</Text>
       </Stack> : !account.user ? <Stack gap="md">
-        <Text>{signInPrompt ?? 'Sign in to carry one active standard run between browsers. Your guest run stays on this device.'}</Text>
+        <Text>{signInPrompt ?? 'Sign in to carry one active Free Play run between browsers. Your guest run stays on this device.'}</Text>
         <Button onClick={account.signIn}>CONTINUE WITH GOOGLE</Button>
       </Stack> : <Stack gap="md">
         <Group wrap="nowrap"><ProfileAvatar image={account.user.image} name={account.user.name} />

@@ -614,7 +614,7 @@ test('account avatars cover sign-in states, failures, switches, and the mobile H
     const aliceButton = page.getByRole('button', { name: 'Alice account' });
     await expect(aliceButton.locator('img')).toHaveAttribute('src', aliceImage);
     const standaloneBox = await aliceButton.boundingBox();
-    await page.getByRole('button', { name: /Continue Chapter 1 Round 1/i }).click();
+    await page.getByRole('button', { name: /Continue Free Play, Chapter 1 Round 1/i }).click();
 
     const embeddedAccount = page.getByRole('button', { name: 'Alice account' });
     const menu = page.getByRole('button', { name: 'Open menu' });
@@ -682,7 +682,7 @@ test('Scenario completions merge from guests and devices, retry, isolate account
         firstCompletedAt: '2026-12-04T12:00:00.000Z', completionCount: 1, completedRunIds: ['guest-run'] },
     } })), { key: SCENARIO_PROGRESS_STORAGE_KEY, version: SCENARIO_PROGRESS_VERSION });
     await firstPage.reload();
-    await firstPage.getByRole('button', { name: 'SCENARIOS', exact: true }).click();
+    await firstPage.getByRole('button', { name: 'PLAY SCENARIOS', exact: true }).click();
     await expect(firstPage.getByTestId('scenario-card-short-circuit').getByLabel('Completed')).toBeVisible();
 
     await login(first, 'alice');
@@ -692,7 +692,7 @@ test('Scenario completions merge from guests and devices, retry, isolate account
     await login(fresh, 'alice');
     const freshPage = await fresh.newPage();
     await freshPage.goto('/');
-    await freshPage.getByRole('button', { name: 'SCENARIOS', exact: true }).click();
+    await freshPage.getByRole('button', { name: 'PLAY SCENARIOS', exact: true }).click();
     await expect(freshPage.getByTestId('scenario-card-short-circuit').getByLabel('Completed')).toBeVisible();
 
     await login(second, 'alice');
@@ -715,13 +715,13 @@ test('Scenario completions merge from guests and devices, retry, isolate account
         firstCompletedAt: '2026-12-04T15:00:00.000Z', completionCount: 1, completedRunIds: ['failed-run'] },
     } })), { key: scenarioAccountProgressKey('alice'), version: SCENARIO_PROGRESS_VERSION });
     await firstPage.reload();
-    await firstPage.getByRole('button', { name: 'SCENARIOS', exact: true }).click();
+    await firstPage.getByRole('button', { name: 'PLAY SCENARIOS', exact: true }).click();
     await expect(firstPage.getByTestId('scenario-card-house-rules').getByLabel('Completed')).toBeVisible();
     await expect.poll(() => scenarioIds(first, 'alice'), { timeout: 8_000 }).toContain('house-rules');
 
     await login(first, 'bob');
     await firstPage.reload();
-    await firstPage.getByRole('button', { name: 'SCENARIOS', exact: true }).click();
+    await firstPage.getByRole('button', { name: 'PLAY SCENARIOS', exact: true }).click();
     await expect(firstPage.getByTestId('scenario-card-house-rules').getByLabel('Completed')).toHaveCount(0);
     expect(await scenarioIds(first, 'bob')).toEqual([]);
 
@@ -730,7 +730,7 @@ test('Scenario completions merge from guests and devices, retry, isolate account
     await firstPage.getByRole('button', { name: 'SKIP TUTORIAL', exact: true }).click();
     await expect(firstPage.getByRole('button', { name: 'Open menu' })).toBeVisible();
     await firstPage.reload();
-    await firstPage.getByRole('button', { name: 'SCENARIOS', exact: true }).click();
+    await firstPage.getByRole('button', { name: 'PLAY SCENARIOS', exact: true }).click();
     await expect(firstPage.getByTestId('scenario-card-house-rules').getByLabel('Completed')).toBeVisible();
     await expect(firstPage.getByTestId('scenario-card-short-circuit').getByLabel('Completed')).toBeVisible();
   } finally {
@@ -850,7 +850,7 @@ test('playtest notes are retry-safe and archived runs remain explorable after ac
 
     const page = await alice.newPage();
     await page.goto('/');
-    await page.getByRole('button', { name: /Continue Chapter 1 Round 1/i }).click();
+    await page.getByRole('button', { name: /Continue Free Play, Chapter 1 Round 1/i }).click();
     await page.getByRole('button', { name: 'Open menu' }).click();
     await page.getByRole('button', { name: 'Add a playtest note' }).click();
     await expect(page.getByText('What’s this feedback about?')).toBeVisible();
@@ -1017,7 +1017,7 @@ test('reports an event-heavy full-bundle sync and resumes an open Special Offer 
     await login(destination, 'offer-player');
     const page = await destination.newPage();
     await page.goto('/');
-    await page.getByRole('button', { name: /Continue Chapter 1 Round 3/i }).click();
+    await page.getByRole('button', { name: /Continue Free Play, Chapter 1 Round 3/i }).click();
     const card = page.getByLabel('Care Package, Common Special Offer');
     await expect(card).toBeVisible();
     await card.getByRole('button', { name: 'CHOOSE' }).click();

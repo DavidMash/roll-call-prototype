@@ -35,7 +35,7 @@ export function BustScreen({ board, onContinue, restartSame, newRun, scenarioFai
       </> : <><Text fw={800} mt="xs">NO LIVES REMAIN</Text><Title order={3} mt="md">Run Over</Title>
         {scenarioFailure && restartSame && backToScenarios
           ? <Group justify="center" mt="lg"><Button onClick={restartSame}>TRY AGAIN</Button><Button variant="default" onClick={backToScenarios}>BACK TO SCENARIOS</Button></Group>
-          : restartSame && newRun && <Group justify="center" mt="lg"><Button onClick={restartSame}>Restart same seed</Button><Button variant="default" onClick={newRun}>Start New Run</Button></Group>}
+          : restartSame && newRun && <Group justify="center" mt="lg"><Button onClick={restartSame}>Restart same seed</Button><Button variant="default" onClick={newRun}>Start Free Play</Button></Group>}
         {endRunFeedback}
       </>}
     </Paper>

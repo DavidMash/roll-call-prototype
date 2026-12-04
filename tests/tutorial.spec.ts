@@ -453,7 +453,7 @@ test('Shop progression nudge is not used in a normal run', async ({ page }) => {
     acknowledged: true,
   };
   await installRunState(page, session.game);
-  await page.getByRole('button', { name: /^Continue Chapter 1 Round 2,/ }).click();
+  await page.getByRole('button', { name: /^Continue Free Play, Chapter 1 Round 2,/ }).click();
   const progression = page.getByTestId('shop-progression-action');
   await expect(progression).toBeVisible();
   await page.clock.fastForward(6000);

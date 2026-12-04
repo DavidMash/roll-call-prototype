@@ -33,7 +33,7 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
   const summary = resumableRun && position
     ? `C${position.chapterNumber} R${position.chapterRound} · ${formatPlayerNumber(resumableRun.gold)}G · ${lifeDisplay(resumableRun.lives)}` : '';
   const continueLabel = resumableRun && position
-    ? `Continue Chapter ${position.chapterNumber} Round ${position.chapterRound}, ${formatPlayerNumber(resumableRun.gold)} Gold, ${formatPlayerNumber(resumableRun.lives)} ${resumableRun.lives === 1 ? 'life' : 'lives'}` : '';
+    ? `Continue Free Play, Chapter ${position.chapterNumber} Round ${position.chapterRound}, ${formatPlayerNumber(resumableRun.gold)} Gold, ${formatPlayerNumber(resumableRun.lives)} ${resumableRun.lives === 1 ? 'life' : 'lives'}` : '';
   const tutorialProminent = !onboarding.tutorialCompleted && !onboarding.normalRunFinishedOnce;
   const tutorialLabel = resumableTutorial ? 'CONTINUE TUTORIAL' : onboarding.tutorialCompleted ? 'REPLAY TUTORIAL' : 'PLAY TUTORIAL';
   const showHighestScore = records.highestScore !== null && BigInt(records.highestScore) > 0n;
@@ -112,28 +112,28 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
         </Paper>}
         {resumableRun && <Paper component="button" type="button" withBorder className="continue-card"
           aria-label={continueLabel} onClick={onContinue}>
-          <Text className="continue-card-title">CONTINUE</Text>
+          <Text className="continue-card-title">CONTINUE FREE PLAY</Text>
           <Text className="continue-card-summary" aria-hidden="true">{summary}</Text>
         </Paper>}
         {!tutorialProminent && <Button ref={newRunButton} size="lg" variant={resumableRun ? 'default' : 'filled'}
-          className="new-run-action" onClick={requestNewRun}>NEW RUN</Button>}
+          className="new-run-action" onClick={requestNewRun}>FREE PLAY</Button>}
         <div className="landing-future-actions">
           {tutorialProminent ? <Button ref={newRunButton} variant="subtle" color="gray" size="sm"
-            className="skip-tutorial-action" onClick={requestNewRun}>SKIP TUTORIAL</Button>
+            className="skip-tutorial-action" onClick={requestNewRun}>SKIP TO FREE PLAY</Button>
             : <Button variant="subtle" color="gray" size="sm" className="secondary-tutorial-action"
               onClick={onTutorial}>{tutorialLabel}</Button>}
         </div>
-        <Button variant="light" color="orange" size="md" className="scenarios-action" onClick={onScenarios}>SCENARIOS</Button>
+        <Button variant="light" color="orange" size="md" className="scenarios-action" onClick={onScenarios}>PLAY SCENARIOS</Button>
         {admin && <Button variant="subtle" color="cyan" size="sm" className="dice-animation-tester-action"
           onClick={onDiceAnimationTester}>DICE ANIMATION TESTER</Button>}
       </Stack>
     </main>
     <Modal opened={confirmingNewRun} onClose={() => setConfirmingNewRun(false)}
-      title="Start a new run?" centered returnFocus transitionProps={{ duration: 0 }}>
-      <Text>Your current run will be replaced.</Text>
+      title="Start a new Free Play run?" centered returnFocus transitionProps={{ duration: 0 }}>
+      <Text>Your current Free Play run will be replaced.</Text>
       <Group justify="flex-end" mt="lg">
         <Button variant="default" onClick={() => setConfirmingNewRun(false)}>CANCEL</Button>
-        <Button color="red" onClick={confirmNewRun}>START NEW RUN</Button>
+        <Button color="red" onClick={confirmNewRun}>START FREE PLAY</Button>
       </Group>
     </Modal>
   </>;

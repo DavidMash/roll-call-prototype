@@ -446,7 +446,7 @@ export default function App() {
               : runMode === 'daily' ? <Stack align="center" mt="lg" data-testid="daily-result-status"><Text fw={800}>{dailyRun.phase === 'completed'
                 ? 'DAILY RESULT SUBMITTED' : dailyRun.message ?? 'Submitting Daily Run…'}</Text>
                 <Button variant="default" onClick={returnToTitle}>BACK TO HOME</Button></Stack>
-              : <><Group justify="center" mt="lg"><Button onClick={() => restart(state.seed)}>Restart same seed</Button><Button variant="default" onClick={() => restart(freshSeed())}>Start New Run</Button></Group>
+              : <><Group justify="center" mt="lg"><Button onClick={() => restart(state.seed)}>Restart same seed</Button><Button variant="default" onClick={() => restart(freshSeed())}>Start Free Play</Button></Group>
                 {cloudAccount.user && board.phase === 'lost' && <EndRunFeedback accountId={cloudAccount.user.id}
                   runId={normalGame.runSession.ledger.runId} />}</>}
           </Paper>

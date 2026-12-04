@@ -339,7 +339,7 @@ test('leaving the round cancels the throw and resume stays settled', async ({ pa
 
 test('a newly started Scenario uses the same opening throw', async ({ page }) => {
   await page.goto('/?speed=instant');
-  await page.getByRole('button', { name: 'SCENARIOS', exact: true }).click();
+  await page.getByRole('button', { name: 'PLAY SCENARIOS', exact: true }).click();
   await page.getByRole('button', { name: 'View Extra Die! Scenario', exact: true }).click();
   await page.getByRole('button', { name: 'Start Extra Die!', exact: true }).click();
   await expect(page.getByTestId('run-map-transition')).toBeVisible();
