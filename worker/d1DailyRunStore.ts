@@ -16,6 +16,7 @@ interface AttemptRow {
   revision: number; run_id: string | null; object_key: string | null; snapshot_hash: string | null;
   last_write_id: string | null; updated_at: number; result_submission_id: string | null;
   result_score: string | null; result_furthest_round: number | null; completed_at: number | null;
+  live_score: string | null; live_furthest_round: number | null;
 }
 
 async function sha256(value: string): Promise<string> {
@@ -70,9 +71,11 @@ export class D1DailyRunStore implements DailyRunStore {
     let committed: AttemptRow | null = null;
     try {
       const result = await this.database.prepare(`update daily_attempt set revision = revision + 1,
-        run_id = ?, object_key = ?, snapshot_hash = ?, last_write_id = ?, updated_at = ?
+        run_id = ?, object_key = ?, snapshot_hash = ?, last_write_id = ?, updated_at = ?,
+        live_score = ?, live_furthest_round = ?
         where id = ? and user_id = ? and revision = ? and run_id is ? and completed_at is null
         returning *`).bind(input.runId, objectKey, snapshotHash, input.writeId, now,
+          input.highestScore, input.furthestRoundReached,
           input.attemptId, userId, input.expectedRevision, input.expectedRunId).all<AttemptRow>();
       committed = result.results[0] ?? null;
     } catch (error) {
@@ -104,7 +107,7 @@ export class D1DailyRunStore implements DailyRunStore {
       if (attempt.result_submission_id !== input.submissionId || attempt.run_id !== input.runId
         || attempt.result_score !== input.score
         || attempt.result_furthest_round !== input.furthestRoundReached) throw new DailyResultConflictError();
-      return this.buildStatus(userId, challenge, attempt);
+      return this.buildStatus(userId, challenge, attempt, now < challenge.cutoffAt);
     }
     if (now >= attempt.cutoff_at) throw new DailyCutoffError();
     if (!attempt.run_id || attempt.run_id !== input.runId || attempt.revision < 1)
@@ -121,7 +124,7 @@ export class D1DailyRunStore implements DailyRunStore {
     if (!committed || committed.result_submission_id !== input.submissionId
       || committed.result_score !== input.score
       || committed.result_furthest_round !== input.furthestRoundReached) throw new DailyResultConflictError();
-    return this.buildStatus(userId, challenge, committed);
+    return this.buildStatus(userId, challenge, committed, now < challenge.cutoffAt);
   }
 
   async cleanupOrphans(minimumAgeMs = 5 * 60_000): Promise<number> {
@@ -182,23 +185,36 @@ export class D1DailyRunStore implements DailyRunStore {
   }
 
   private async buildStatus(userId: string, challenge: DailyChallenge,
-    row: AttemptRow | null): Promise<DailyRunStatus> {
+    row: AttemptRow | null, includeActive = true): Promise<DailyRunStatus> {
+    const activeProgress = includeActive
+      ? `or (a.completed_at is null and a.live_score is not null and a.live_furthest_round is not null)` : '';
     const standings = await this.database.prepare(`${this.attemptQuery(
-      'join "user" u on u.id = a.user_id where a.challenge_id = ? and a.completed_at is not null')
+      `join "user" u on u.id = a.user_id where a.challenge_id = ? and
+        ((a.completed_at is not null and a.result_score is not null and a.result_furthest_round is not null)
+        ${activeProgress})`)
       .replace('select a.*', 'select a.*, u.name user_name')}`).bind(challenge.id).all<AttemptRow>();
     const sorted = standings.results.sort((left, right) => {
-      const score = compareExact(right.result_score!, left.result_score!);
-      return score || right.result_furthest_round! - left.result_furthest_round!
-        || left.completed_at! - right.completed_at!;
+      const leftScore = left.completed_at === null ? left.live_score! : left.result_score!;
+      const rightScore = right.completed_at === null ? right.live_score! : right.result_score!;
+      const score = compareExact(rightScore, leftScore);
+      const leftRound = left.completed_at === null ? left.live_furthest_round! : left.result_furthest_round!;
+      const rightRound = right.completed_at === null ? right.live_furthest_round! : right.result_furthest_round!;
+      return score || rightRound - leftRound || left.updated_at - right.updated_at;
     });
     let previous: AttemptRow | null = null;
     let rank = 0;
     const leaderboard: DailyLeaderboardEntry[] = sorted.map((item, index) => {
-      if (!previous || item.result_score !== previous.result_score
-        || item.result_furthest_round !== previous.result_furthest_round) rank = index + 1;
+      const score = item.completed_at === null ? item.live_score! : item.result_score!;
+      const furthestRoundReached = item.completed_at === null
+        ? item.live_furthest_round! : item.result_furthest_round!;
+      const previousScore = previous && (previous.completed_at === null ? previous.live_score : previous.result_score);
+      const previousRound = previous && (previous.completed_at === null
+        ? previous.live_furthest_round : previous.result_furthest_round);
+      if (!previous || score !== previousScore || furthestRoundReached !== previousRound) rank = index + 1;
       previous = item;
-      return { attemptId: item.id, displayName: item.user_name || 'Player', score: item.result_score!,
-        furthestRoundReached: item.result_furthest_round!, rank, isPlayer: item.user_id === userId };
+      return { attemptId: item.id, displayName: item.user_name || 'Player', score,
+        furthestRoundReached, rank, isPlayer: item.user_id === userId,
+        status: item.completed_at === null ? 'active' : 'completed' };
     });
     const attempt = row ? await this.toAttempt(row) : null;
     return { challenge, attempt, leaderboard, placement: leaderboard.find(item => item.isPlayer) ?? null };

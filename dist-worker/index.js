@@ -58063,6 +58063,9 @@ function createRollCallAccountApi(options) {
         const snapshotJson2 = JSON.stringify(snapshot2);
         if (new TextEncoder().encode(snapshotJson2).byteLength > MAX_CLOUD_SAVE_SNAPSHOT_BYTES)
           return json({ error: "save_too_large" }, 413);
+        const progress = runRecordsFromSnapshot(snapshot2);
+        if (progress.highestScore === null || progress.furthestRoundReached === null)
+          return json({ error: "invalid_snapshot", message: "Snapshot has no rankable Daily Run progress." }, 400);
         try {
           const save = await options.dailyRunStore.writeSave(session2.user.id, challenge, {
             attemptId: body2.attemptId,
@@ -58071,7 +58074,9 @@ function createRollCallAccountApi(options) {
             runId: body2.runId,
             writeId: body2.writeId,
             snapshot: snapshot2,
-            snapshotJson: snapshotJson2
+            snapshotJson: snapshotJson2,
+            highestScore: progress.highestScore,
+            furthestRoundReached: progress.furthestRoundReached
           }, now2);
           await options.playerRecordStore?.mergeSnapshot(session2.user.id, snapshot2);
           return json({ save });
@@ -58796,7 +58801,8 @@ var D1DailyRunStore = class {
     let committed = null;
     try {
       const result = await this.database.prepare(`update daily_attempt set revision = revision + 1,
-        run_id = ?, object_key = ?, snapshot_hash = ?, last_write_id = ?, updated_at = ?
+        run_id = ?, object_key = ?, snapshot_hash = ?, last_write_id = ?, updated_at = ?,
+        live_score = ?, live_furthest_round = ?
         where id = ? and user_id = ? and revision = ? and run_id is ? and completed_at is null
         returning *`).bind(
         input.runId,
@@ -58804,6 +58810,8 @@ var D1DailyRunStore = class {
         snapshotHash,
         input.writeId,
         now2,
+        input.highestScore,
+        input.furthestRoundReached,
         input.attemptId,
         userId,
         input.expectedRevision,
@@ -58838,7 +58846,7 @@ var D1DailyRunStore = class {
     const challenge = this.challengeFromRow(attempt);
     if (attempt.result_submission_id !== null) {
       if (attempt.result_submission_id !== input.submissionId || attempt.run_id !== input.runId || attempt.result_score !== input.score || attempt.result_furthest_round !== input.furthestRoundReached) throw new DailyResultConflictError();
-      return this.buildStatus(userId, challenge, attempt);
+      return this.buildStatus(userId, challenge, attempt, now2 < challenge.cutoffAt);
     }
     if (now2 >= attempt.cutoff_at) throw new DailyCutoffError();
     if (!attempt.run_id || attempt.run_id !== input.runId || attempt.revision < 1)
@@ -58861,7 +58869,7 @@ var D1DailyRunStore = class {
     ).all();
     const committed = await this.attemptById(input.attemptId);
     if (!committed || committed.result_submission_id !== input.submissionId || committed.result_score !== input.score || committed.result_furthest_round !== input.furthestRoundReached) throw new DailyResultConflictError();
-    return this.buildStatus(userId, challenge, committed);
+    return this.buildStatus(userId, challenge, committed, now2 < challenge.cutoffAt);
   }
   async cleanupOrphans(minimumAgeMs = 5 * 6e4) {
     const rows = await this.database.prepare(`select object_key from daily_attempt where object_key is not null`).all();
@@ -58922,26 +58930,38 @@ var D1DailyRunStore = class {
       cutoffAt: row.cutoff_at
     };
   }
-  async buildStatus(userId, challenge, row) {
+  async buildStatus(userId, challenge, row, includeActive = true) {
+    const activeProgress = includeActive ? `or (a.completed_at is null and a.live_score is not null and a.live_furthest_round is not null)` : "";
     const standings = await this.database.prepare(`${this.attemptQuery(
-      'join "user" u on u.id = a.user_id where a.challenge_id = ? and a.completed_at is not null'
+      `join "user" u on u.id = a.user_id where a.challenge_id = ? and
+        ((a.completed_at is not null and a.result_score is not null and a.result_furthest_round is not null)
+        ${activeProgress})`
     ).replace("select a.*", "select a.*, u.name user_name")}`).bind(challenge.id).all();
     const sorted = standings.results.sort((left, right) => {
-      const score = compareExact(right.result_score, left.result_score);
-      return score || right.result_furthest_round - left.result_furthest_round || left.completed_at - right.completed_at;
+      const leftScore = left.completed_at === null ? left.live_score : left.result_score;
+      const rightScore = right.completed_at === null ? right.live_score : right.result_score;
+      const score = compareExact(rightScore, leftScore);
+      const leftRound = left.completed_at === null ? left.live_furthest_round : left.result_furthest_round;
+      const rightRound = right.completed_at === null ? right.live_furthest_round : right.result_furthest_round;
+      return score || rightRound - leftRound || left.updated_at - right.updated_at;
     });
     let previous = null;
     let rank = 0;
     const leaderboard = sorted.map((item, index) => {
-      if (!previous || item.result_score !== previous.result_score || item.result_furthest_round !== previous.result_furthest_round) rank = index + 1;
+      const score = item.completed_at === null ? item.live_score : item.result_score;
+      const furthestRoundReached = item.completed_at === null ? item.live_furthest_round : item.result_furthest_round;
+      const previousScore = previous && (previous.completed_at === null ? previous.live_score : previous.result_score);
+      const previousRound = previous && (previous.completed_at === null ? previous.live_furthest_round : previous.result_furthest_round);
+      if (!previous || score !== previousScore || furthestRoundReached !== previousRound) rank = index + 1;
       previous = item;
       return {
         attemptId: item.id,
         displayName: item.user_name || "Player",
-        score: item.result_score,
-        furthestRoundReached: item.result_furthest_round,
+        score,
+        furthestRoundReached,
         rank,
-        isPlayer: item.user_id === userId
+        isPlayer: item.user_id === userId,
+        status: item.completed_at === null ? "active" : "completed"
       };
     });
     const attempt = row ? await this.toAttempt(row) : null;

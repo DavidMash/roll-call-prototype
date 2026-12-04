@@ -127,10 +127,11 @@ async function dailySnapshots(seed: string, score: bigint, round: number) {
   const repository = new MemoryRunRepository();
   const initial = newRun(seed, { next: () => .25 });
   await repository.commit('daily', initial.session, [initial.ledgerChunk]);
-  const active = (await repository.exportSnapshot('daily'))!;
   initial.state.score = score;
   initial.state.round = round;
   initial.state.stats.roundReached = round;
+  await repository.commit('daily', sessionForState(initial.state), []);
+  const active = (await repository.exportSnapshot('daily'))!;
   initial.state.phase = 'lost';
   await repository.commit('daily', sessionForState(initial.state), []);
   return { active, finished: (await repository.exportSnapshot('daily'))! };
@@ -300,6 +301,13 @@ test('plays, resumes, finishes, ranks, and enforces Daily Run ownership and cuto
       },
     });
     expect(firstWrite.ok(), await firstWrite.text()).toBe(true);
+    const liveAlice = await (await alice.request.get('/api/daily', {
+      headers: { 'x-roll-call-account-id': 'alice' },
+    })).json() as { leaderboard: Array<{ score: string; furthestRoundReached: number;
+      status: string; rank: number }>; placement: { status: string; rank: number } };
+    expect(liveAlice.leaderboard).toEqual([expect.objectContaining({ score: exact.toString(),
+      furthestRoundReached: 4, status: 'active', rank: 1 })]);
+    expect(liveAlice.placement).toMatchObject({ status: 'active', rank: 1 });
 
     const fresh = await browser.newContext();
     try {
@@ -308,6 +316,8 @@ test('plays, resumes, finishes, ranks, and enforces Daily Run ownership and cuto
       await page.goto('/');
       await expect(page.getByTestId('daily-run-status')).toHaveText('RESUME');
       await page.getByTestId('daily-run-card').click();
+      await expect(page.getByTestId('daily-player-placement')).toContainText('IN PROGRESS');
+      await expect(page.getByTestId('daily-player-placement')).toContainText('Round 4');
       await expect(page.getByTestId('daily-run-action')).toHaveText('RESUME');
       await page.getByTestId('daily-run-action').click();
       await expect(page.locator('.main-content')).toBeVisible();
@@ -379,6 +389,11 @@ test('plays, resumes, finishes, ranks, and enforces Daily Run ownership and cuto
     expect(bobBoard.leaderboard.map(entry => entry.rank)).toEqual([1, 1]);
     expect(bobBoard.leaderboard.every(entry => entry.score === exact.toString())).toBe(true);
 
+    const liveBoardPage = await alice.newPage();
+    await liveBoardPage.goto('/');
+    await liveBoardPage.getByTestId('daily-run-card').click();
+    await expect(liveBoardPage.getByTestId('daily-leaderboard')).toContainText('LIVE STANDINGS');
+
     const stolen = await bob.request.post('/api/daily/result', {
       headers: { 'x-roll-call-account-id': 'bob' }, data: { ...submission,
         submissionId: '62000000-0000-4000-8000-000000000003' },
@@ -398,6 +413,11 @@ test('plays, resumes, finishes, ranks, and enforces Daily Run ownership and cuto
       },
     });
     expect(pendingWrite.ok(), await pendingWrite.text()).toBe(true);
+    await liveBoardPage.getByTestId('daily-leaderboard-refresh').click();
+    await expect(liveBoardPage.getByTestId('daily-leaderboard')).toContainText('Offer Player');
+    await expect(liveBoardPage.getByTestId('daily-leaderboard')).toContainText('IN PROGRESS');
+    await expect(liveBoardPage.getByTestId('daily-leaderboard')).toContainText('5 · Round 2');
+    await liveBoardPage.close();
 
     await request.post('/__local-test/daily-clock', { data: { now: initialStatus.challenge.cutoffAt + 1 } });
 

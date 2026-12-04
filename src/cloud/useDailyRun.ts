@@ -11,6 +11,10 @@ export interface DailyRunView {
   message: string | null;
 }
 
+export interface DailyRunController extends DailyRunView {
+  refresh: () => Promise<void>;
+}
+
 const BINDING_KEY = 'roll-call.daily-run-binding.v1';
 interface Binding { accountId: string; challengeId: string; attemptId: string }
 
@@ -186,8 +190,14 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
 
   const refresh = useCallback(async () => {
     if (!accountId) return;
+    const token = generation.current;
     const status = await api.getStatus(accountId);
-    setView({ phase: status.attempt?.status === 'completed' ? 'completed' : 'ready', status, message: null });
+    if (generation.current !== token) return;
+    const nextView: DailyRunView = {
+      phase: status.attempt?.status === 'completed' ? 'completed' : 'ready', status, message: null,
+    };
+    viewRef.current = nextView;
+    setView(nextView);
   }, [accountId, api]);
 
   return { ...view, startOrResume, notifyCommitted, finish, refresh };

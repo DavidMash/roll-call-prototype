@@ -11,6 +11,7 @@ import { scenarioById } from '../src/game/scenarios.ts';
 import type { ScenarioCompletion, ScenarioCompletionStore } from './scenarioCompletionStore.ts';
 import { parsePlayerRecords, type PlayerRecordStore } from './playerRecordStore.ts';
 import { decodePortableJson } from '../src/game/portableJson.ts';
+import { runRecordsFromSnapshot } from '../src/game/playerRecords.ts';
 import { dailyChallengeAt } from './dailyRunVerifier.ts';
 import {
   DailyAttemptNotFoundError, DailyAttemptOwnershipError, DailyCutoffError, DailyIdempotencyError,
@@ -258,11 +259,15 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
         const snapshotJson = JSON.stringify(snapshot);
         if (new TextEncoder().encode(snapshotJson).byteLength > MAX_CLOUD_SAVE_SNAPSHOT_BYTES)
           return json({ error: 'save_too_large' }, 413);
+        const progress = runRecordsFromSnapshot(snapshot);
+        if (progress.highestScore === null || progress.furthestRoundReached === null)
+          return json({ error: 'invalid_snapshot', message: 'Snapshot has no rankable Daily Run progress.' }, 400);
         try {
           const save = await options.dailyRunStore.writeSave(session.user.id, challenge, {
             attemptId: body.attemptId, expectedRevision: body.expectedRevision as number,
             expectedRunId: body.expectedRunId as string | null, runId: body.runId,
             writeId: body.writeId, snapshot, snapshotJson,
+            highestScore: progress.highestScore, furthestRoundReached: progress.furthestRoundReached,
           }, now);
           await options.playerRecordStore?.mergeSnapshot(session.user.id, snapshot);
           return json({ save });

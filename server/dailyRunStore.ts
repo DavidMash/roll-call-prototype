@@ -31,6 +31,7 @@ export interface DailyLeaderboardEntry {
   furthestRoundReached: number;
   rank: number;
   isPlayer: boolean;
+  status: 'active' | 'completed';
 }
 
 export interface DailyRunStatus {
@@ -48,6 +49,8 @@ export interface DailySaveWrite {
   writeId: string;
   snapshot: PortableRunSnapshot;
   snapshotJson: string;
+  highestScore: string;
+  furthestRoundReached: number;
 }
 
 export interface DailyResultWrite {

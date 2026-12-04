@@ -1,11 +1,11 @@
-import { Button, Group, Modal, Paper, Stack, Text, Title } from '@mantine/core';
-import { useState, type CSSProperties } from 'react';
+import { Badge, Button, Group, Modal, Paper, Stack, Text, Title } from '@mantine/core';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { chapterPosition } from '../game/chapters';
 import { formatExactScore, formatPlayerNumber } from '../game/copy';
 import type { PlayerRecords } from '../game/playerRecords';
 import type { GameState } from '../game/types';
 import type { OnboardingMetadata, TutorialSession } from '../tutorial/types';
-import type { DailyRunView } from '../cloud/useDailyRun';
+import type { DailyRunController } from '../cloud/useDailyRun';
 
 const infernoLetters = [...'INFERNO'];
 
@@ -17,7 +17,7 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
   resumableTutorial: TutorialSession | null;
   onboarding: OnboardingMetadata;
   records: PlayerRecords;
-  daily: DailyRunView;
+  daily: DailyRunController;
   signedIn: boolean;
   admin: boolean;
   onDaily: () => void;
@@ -29,6 +29,7 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
 }) {
   const [confirmingNewRun, setConfirmingNewRun] = useState(false);
   const [dailyDetailsOpen, setDailyDetailsOpen] = useState(false);
+  const [dailyRefreshing, setDailyRefreshing] = useState(false);
   const position = resumableRun ? chapterPosition(resumableRun.round) : null;
   const summary = resumableRun && position
     ? `C${position.chapterNumber} R${position.chapterRound} · ${formatPlayerNumber(resumableRun.gold)}G · ${lifeDisplay(resumableRun.lives)}` : '';
@@ -58,6 +59,20 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
     setDailyDetailsOpen(false);
     onDaily();
   }
+  async function refreshDaily() {
+    if (dailyRefreshing) return;
+    setDailyRefreshing(true);
+    try { await daily.refresh(); }
+    catch { /* Keep showing the last committed standings when a refresh is temporarily unavailable. */ }
+    finally { setDailyRefreshing(false); }
+  }
+  useEffect(() => {
+    if (!dailyDetailsOpen || !signedIn) return;
+    const update = () => { void daily.refresh().catch(() => undefined); };
+    update();
+    const interval = window.setInterval(update, 15_000);
+    return () => window.clearInterval(interval);
+  }, [daily.refresh, dailyDetailsOpen, signedIn]);
 
   return <>
     <main className="landing-screen" aria-labelledby="landing-title">
@@ -127,21 +142,34 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
       title="Daily Run" centered size="md" classNames={{ body: 'daily-run-modal-body' }}>
       <Stack gap="sm">
         <Text size="sm" c="dimmed">One ranked attempt · resets at 2:00 a.m. Eastern</Text>
+        <Text size="xs" c="dimmed">In-progress positions are provisional. Only finished runs rank at cutoff.</Text>
         {daily.message && <Text size="sm" c={daily.phase === 'error' ? 'orange' : 'dimmed'}>{daily.message}</Text>}
         {daily.status && <div className="daily-leaderboard" data-testid="daily-leaderboard">
-          <Group justify="space-between" mb={6}><Text size="sm" fw={800}>TODAY'S LEADERBOARD</Text>
-            <Text size="xs" c="dimmed">{daily.status.challenge.id}</Text></Group>
-          {daily.status.leaderboard.length === 0 ? <Text size="sm" c="dimmed">No finished runs yet.</Text>
+          <Group justify="space-between" mb={6} wrap="nowrap"><div>
+            <Text size="sm" fw={800}>LIVE STANDINGS</Text>
+            <Text size="xs" c="dimmed">{daily.status.challenge.id}</Text></div>
+            <Button variant="subtle" color="gray" size="compact-xs" loading={dailyRefreshing}
+              onClick={() => void refreshDaily()} data-testid="daily-leaderboard-refresh">REFRESH</Button>
+          </Group>
+          {daily.status.leaderboard.length === 0 ? <Text size="sm" c="dimmed">No scores yet.</Text>
             : daily.status.leaderboard.slice(0, 10).map(entry => <Group key={entry.attemptId}
-              justify="space-between" gap="xs" data-testid={entry.isPlayer ? 'daily-player-placement' : undefined}>
-              <Text size="sm" fw={entry.isPlayer ? 800 : 400}>#{entry.rank} {entry.displayName}</Text>
+              justify="space-between" gap="xs" wrap="nowrap"
+              data-testid={entry.isPlayer ? 'daily-player-placement' : undefined}>
+              <Group gap={6} wrap="nowrap">
+                <Text size="sm" fw={entry.isPlayer ? 800 : 400}>#{entry.rank} {entry.displayName}</Text>
+                <Badge size="xs" variant="light" color={entry.status === 'completed' ? 'green' : 'orange'}
+                  data-testid={`daily-entry-status-${entry.attemptId}`}>
+                  {entry.status === 'completed' ? 'FINISHED' : 'IN PROGRESS'}
+                </Badge>
+              </Group>
               <Text size="sm">{formatExactScore(entry.score)} · Round {formatPlayerNumber(entry.furthestRoundReached)}</Text>
             </Group>)}
           {daily.status.placement && !daily.status.leaderboard.slice(0, 10)
             .some(entry => entry.attemptId === daily.status!.placement!.attemptId)
             && <Text size="sm" fw={800} mt="xs" data-testid="daily-player-placement">
               Your placement: #{daily.status.placement.rank} · {formatExactScore(daily.status.placement.score)}
-              {' · '}Round {formatPlayerNumber(daily.status.placement.furthestRoundReached)}</Text>}
+              {' · '}Round {formatPlayerNumber(daily.status.placement.furthestRoundReached)}
+              {' · '}{daily.status.placement.status === 'completed' ? 'FINISHED' : 'IN PROGRESS'}</Text>}
         </div>}
         <Button color="violet" loading={daily.phase === 'loading' || daily.phase === 'syncing'}
           disabled={daily.phase === 'completed'} onClick={startDaily} data-testid="daily-run-action">
