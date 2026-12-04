@@ -12,7 +12,7 @@ import { createDieEffect, resetDieRoundState } from './specialDice';
 import type { GameState, HandId, RandomSource, Rank } from './types';
 import type { BossStateChangedEvent } from './runHistoryV2';
 
-const REPRO_SEED = 'roll-jxczn1-sqole7';
+const REPRO_SEED = 'warden-address-1';
 const constant = (value = 0): RandomSource => ({ next: () => value });
 const bonusHands = [...BONUS_LEFT_HAND_IDS, ...BONUS_RIGHT_HAND_IDS];
 const leftHands = ['ones', 'twos', 'threes', 'fours', 'fives', 'sixes'] as const;

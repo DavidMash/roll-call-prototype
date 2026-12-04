@@ -105,7 +105,7 @@ describe('dice animation tester engine bridge', () => {
     ], 'forged-chameleon-six-to-three-49');
     const initial = activeEncounterDice(opening.state)
       .filter((die): die is CollectibleDie => die.owner === 'player');
-    expect(initial.map(die => die.value)).toEqual([3, 4, 6, 3, 3]);
+    expect(initial.map(die => die.value)).toEqual([2, 6, 3, 1, 3]);
 
     const canonical = dispatch(opening.state, { type: 'INVOKE_CHAMELEON', dieId: 2 });
     const canonicalTypes = canonical.events.map(event => event.type);
@@ -117,11 +117,11 @@ describe('dice animation tester engine bridge', () => {
       && event.dieType === 'chameleon')).toBe(false);
     const flips = playback.events.filter(event => event.type === 'DIE_FLIPPED');
     expect(flips).toHaveLength(1);
-    expect(flips[0]).toMatchObject({ dieIds: [2], previousFace: 6, resultFace: 3 });
+    expect(flips[0]).toMatchObject({ dieIds: [2], previousFace: 3, resultFace: 1 });
     const changed = activeEncounterDice(playback.state)
       .find((die): die is CollectibleDie => die.owner === 'player' && die.id === 2)!;
-    expect(changed.value).toBe(6);
-    expect(changed.faces.map(face => face.rank)).toEqual([1, 2, 3, 4, 5, 3]);
+    expect(changed.value).toBe(3);
+    expect(changed.faces.map(face => face.rank)).toEqual([1, 2, 1, 4, 5, 6]);
     expect(canonical.events.map(event => event.type)).toEqual(canonicalTypes);
     expect(canonical.ledgerChunk).toBe(canonicalLedger);
     expect(projectRiveDicePlayback(canonical).ledgerChunk).toBe(canonicalLedger);

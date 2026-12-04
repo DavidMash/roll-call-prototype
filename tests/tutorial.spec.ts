@@ -105,7 +105,8 @@ async function expectPopoverAndTargetSeparated(page: import('@playwright/test').
 test('onboarding prioritizes an isolated tutorial and resumes it after refresh', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'PLAY TUTORIAL', exact: true })).toBeVisible();
   await expect(page.getByText('Learn the basics in a guided run.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'SKIP TUTORIAL', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'FREE PLAY', exact: true })).toBeVisible();
+  await expect(page.getByText('Skip the tutorial', { exact: true })).toBeVisible();
   await expect(page.getByTestId('dice-dock')).toHaveCount(0);
 
   await enterTutorial(page);

@@ -147,7 +147,7 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
         {daily.status && <div className="daily-leaderboard" data-testid="daily-leaderboard">
           <Group justify="space-between" mb={6} wrap="nowrap"><div>
             <Text size="sm" fw={800}>LIVE STANDINGS</Text>
-            <Text size="xs" c="dimmed">{daily.status.challenge.id}</Text></div>
+            <Text size="xs" c="dimmed">{daily.status.challenge.date}</Text></div>
             <Button variant="subtle" color="gray" size="compact-xs" loading={dailyRefreshing}
               onClick={() => void refreshDaily()} data-testid="daily-leaderboard-refresh">REFRESH</Button>
           </Group>

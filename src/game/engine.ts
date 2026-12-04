@@ -9,7 +9,7 @@ import {
   FLAME_SCALING, BRIBERY_ROUND_GOLD_CAP,
 } from './flames';
 import { ALL_HAND_IDS, availableHandIds, HANDS, initialHandLevels, initialHandPlayCounts, planQualification, ultimateHands } from './hands';
-import { hashSeed, SeededRng } from './rng';
+import { addressedRng, hashSeed, RUN_RANDOM_RULESET, SeededRng } from './rng';
 import { boardSnapshot, createStats } from './telemetry';
 import { activeEncounterDice, bossSchedule, currentlyPlayableManualHands, isBigBossRound, requiredEncounterDieIds, unavailableEncounterHands } from './bosses';
 import { chapterNumberForRound, ensureChapterPlan } from './chapters';
@@ -171,8 +171,6 @@ function normalizeHistoricalScores(state: GameState): void {
     }
   }
 }
-
-const attemptSeed = (seed: string, round: number, attempt: number) => hashSeed(`${seed}:round:${round}:attempt:${attempt}`);
 
 function normalizeShop(shop: Shop, state: Pick<Board, 'nextShopVisitId' | 'handLevels' | 'flameSlots' | 'forgeUnlocked'
   | 'infernoRewards' | 'round' | 'bossSchedule' | 'bust'>): void {
@@ -420,7 +418,8 @@ function repairFetchTargetOnLoad(state: GameState): void {
   if (fetchTargetIsEligible(state, state.fetchTarget)) return;
   const previous = state.fetchTarget ? { ...state.fetchTarget } : null;
   const targets = eligibleFetchTargets(state);
-  const repairRng = new SeededRng(hashSeed(`${state.seed}:fetch:load:${state.nextActionId}:${previous?.dieId ?? 'none'}:${previous?.physicalFace ?? 'none'}`));
+  const repairRng = addressedRng(state.seed, 'flame.fetch.loadRepair', state.round, state.roundAttemptNumber,
+    previous?.dieId ?? 'none', previous?.physicalFace ?? 'none');
   state.fetchTarget = targets.length ? targets[Math.floor(repairRng.next() * targets.length)] : null;
   if (previous || state.fetchTarget) state.historyV2.push({ kind: 'fetch_target_changed', reason: 'load_repair', previous,
     target: state.fetchTarget ? { ...state.fetchTarget } : null,
@@ -430,6 +429,9 @@ function repairFetchTargetOnLoad(state: GameState): void {
 
 export function normalizeGameState(state: GameState): GameState {
   const next = cloneGameState(state);
+  next.randomState = next.randomState?.ruleset === RUN_RANDOM_RULESET
+    ? { ruleset: RUN_RANDOM_RULESET, roundOrdinals: { ...(next.randomState.roundOrdinals ?? {}) } }
+    : { ruleset: RUN_RANDOM_RULESET, roundOrdinals: {} };
   next.runMode ??= 'normal';
   next.itemInventory = normalizeItemInventory(next.itemInventory);
   next.itemDiscovery = { ...initialItemDiscovery(), ...(next.itemDiscovery ?? {}) };
@@ -539,6 +541,9 @@ export function normalizeGameState(state: GameState): GameState {
       throw new Error('Saved checkpoint does not match the current rollback schema.');
     assertDiceInventory(next.roundCheckpoint.diceInventory, next.roundCheckpoint.encounterDice);
     const checkpoint = next.roundCheckpoint.board;
+    checkpoint.randomState = checkpoint.randomState?.ruleset === RUN_RANDOM_RULESET
+      ? { ruleset: RUN_RANDOM_RULESET, roundOrdinals: { ...(checkpoint.randomState.roundOrdinals ?? {}) } }
+      : { ruleset: RUN_RANDOM_RULESET, roundOrdinals: {} };
     normalizeScenarioTargetState(checkpoint);
     delete (checkpoint as Board & { goalProgressionOffset?: unknown }).goalProgressionOffset;
     checkpoint.dice = [...rosterDice({ diceInventory: next.roundCheckpoint.diceInventory }), ...next.roundCheckpoint.encounterDice];
@@ -601,7 +606,8 @@ export function normalizeGameState(state: GameState): GameState {
     if (!flameByType(checkpoint, 'fetch')) checkpoint.fetchTarget = null;
     else if (!fetchTargetIsEligible({ ...checkpoint, diceInventory: next.roundCheckpoint.diceInventory }, checkpoint.fetchTarget)) {
       const targets = eligibleFetchTargets({ ...checkpoint, diceInventory: next.roundCheckpoint.diceInventory });
-      const repairRng = new SeededRng(hashSeed(`${next.seed}:fetch:checkpoint:${next.nextActionId}`));
+      const repairRng = addressedRng(next.seed, 'flame.fetch.checkpointRepair', checkpoint.round,
+        checkpoint.roundAttemptNumber);
       checkpoint.fetchTarget = targets.length ? targets[Math.floor(repairRng.next() * targets.length)] : null;
     }
   }
@@ -1107,16 +1113,14 @@ export function validateAction(state: Board | GameState, action: Action): string
   return null;
 }
 
-function execute(state: GameState, run: (resolver: Resolver) => void, random?: RandomSource, rngStateOverride?: number,
+function execute(state: GameState, run: (resolver: Resolver) => void, random?: RandomSource,
   options?: ResolverOptions, action: Action | null = null, stateIsOwned = false): Resolution {
   const eventStartSeq = state.nextHistorySeq;
   const next = stateIsOwned ? state : cloneGameState(state);
   assertDiceInventory(next.diceInventory, next.encounterDice);
   syncActiveDiceProjection(next);
-  if (rngStateOverride !== undefined) next.rngState = rngStateOverride;
   const rngBefore = next.rngState;
-  const seeded = new SeededRng(next.rngState);
-  const resolver = new Resolver(next, random ?? seeded, options);
+  const resolver = new Resolver(next, random, options);
   try {
     run(resolver);
     assertDiceInventory(next.diceInventory, next.encounterDice);
@@ -1132,7 +1136,8 @@ function execute(state: GameState, run: (resolver: Resolver) => void, random?: R
     appendCriticalDiagnostic(next.debugTrace, { round: next.round, attempt: next.roundAttemptNumber,
       actionId: next.nextActionId }, { kind: 'error', detail: message });
   }
-  next.rngState = resolver.rngStateAfterResolution ?? seeded.state;
+  next.rngState = resolver.rngStateAfterResolution
+    ?? (random instanceof SeededRng ? random.state : next.rngState);
   const events = action && usesImmediateMutationPresentation(action)
     ? resolver.events.filter(event => event.type === 'MAP_TRANSITION' || event.type === 'CHAPTER_STARTED')
     : resolver.events;
@@ -1189,6 +1194,7 @@ export function newRun(seed: string, random?: RandomSource, options?: NewRunOpti
     roundTemper: { overkill: 0, boardRefresh: 0, miniBoss: 0, boss: 0, hotIron: 0 },
     lives: CONFIG.maxLives, engulfmentLevel: 0, infernoMultiplier: 1n, nextShopVisitId: 1,
     nextFlameInstanceId: 1, roundAttemptNumber: 1,
+    randomState: { ruleset: RUN_RANDOM_RULESET, roundOrdinals: {} },
     hexer: initialHexerState(), itemInventory: initialItemInventory(), itemDiscovery: initialItemDiscovery(),
     bossSchedule: {}, chapterPlans: {}, presentedChapters: [], chapterLifecycle: {}, boss: null, bossSilenced: false, currentNodeId: '',
     bust: null, bustPresentationDice: null, flameTutorial: { pendingFlameInstanceId: null, completed: false },
@@ -1218,7 +1224,7 @@ export function newRun(seed: string, random?: RandomSource, options?: NewRunOpti
   };
   if (options?.scenario) applyScenarioStart(state, options.scenario);
   attachLedger(state, createRunLedger(seed));
-  return execute(state, resolver => { resolver.emitRunStarted(); resolver.startRound(); }, random, random ? undefined : attemptSeed(seed, 1, 1));
+  return execute(state, resolver => { resolver.emitRunStarted(); resolver.startRound(); }, random);
 }
 
 export function dispatch(state: GameState, action: Action, random?: RandomSource, options?: ResolverOptions): Resolution {
@@ -1229,14 +1235,6 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
     return { state: rejected, session: sessionForState(rejected), events: [],
       ledgerChunk: chunkForResolution(rejected, null, null, rejected.nextHistorySeq), error };
   }
-  const chosenSpecialOffer = action.type === 'CHOOSE_SPECIAL_OFFER'
-    ? normalized.specialOffer?.offers.find(offer => offer.id === action.offerId) : null;
-  const rngStateOverride = random ? undefined : action.type === 'NEXT_ROUND' || action.type === 'NEXT_CHAPTER'
-    ? attemptSeed(normalized.seed, normalized.round + 1, 1)
-    : action.type === 'RETRY_ROUND' ? attemptSeed(normalized.seed, normalized.round, normalized.roundAttemptNumber)
-      : (action.type === 'CONTINUE_SPECIAL_OFFER' && normalized.specialOffer?.chosen?.type === 'timeTravel')
-        || chosenSpecialOffer?.type === 'timeTravel'
-        ? attemptSeed(normalized.seed, normalized.round, 1) : undefined;
   return execute(normalized, resolver => {
     const next = resolver.state;
     next.actionJournal.push(structuredClone(action));
@@ -1586,5 +1584,5 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         if (next.flameTutorial.pendingFlameInstanceId !== null && !next.flameTutorial.completed) next.flameTutorial = { pendingFlameInstanceId: null, completed: true };
         next.round++; next.roundAttemptNumber = 1; resolver.startRound(); break;
     }
-  }, random, rngStateOverride, options, action, true);
+  }, random, options, action, true);
 }

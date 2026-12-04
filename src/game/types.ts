@@ -768,6 +768,11 @@ export interface ChargeGrowthRecord {
   maxCharge: number;
   factorLostToCap: number;
 }
+export interface AddressedRandomState {
+  ruleset: 'addressed-v1';
+  /** Attempt-local counters, keyed by a structured domain/entity address. */
+  roundOrdinals: Record<string, number>;
+}
 export interface Board {
   phase: Phase;
   runMode: RunMode;
@@ -791,6 +796,7 @@ export interface Board {
   /** Allocates stable identities for individual Flame lifecycles. */
   nextFlameInstanceId: number;
   roundAttemptNumber: number;
+  randomState: AddressedRandomState;
   /** Persistent antagonist lifecycle. Hidden probability values are never player-facing. */
   hexer: HexerState;
   /** Authoritative carried consumables. Slot position is not item identity. */

@@ -15,7 +15,8 @@ import {
   isChargeFlame,
 } from './flames';
 import { availableHandIds, availableRightHandIds, availableLeftHandIds, benchWarmerHand, encounterHandIds, freePlayRankScoringDefinition, handIsStructurallyImpossible, handOptions, hasPlayableHand, HANDS, rightHand, planQualification, ultimateHands, leftHand } from './hands';
-import { probabilityCheck, randomIndex } from './rng';
+import { addressedRng, probabilityCheck, randomIndex, RUN_RANDOM_RULESET, serializeRandomAddress,
+  type RandomAddressPart } from './rng';
 import { diceRarityLabel, OFFER_RARITY_WEIGHTS, rarityFirstSelection, rarityLabel } from './rarity';
 import { createDiceOffers, firstPurchaseSlot, setSlotValue } from './diceEconomy';
 import { applyHandContribution, applyXMult, createHandAccumulator, finalizeHandScore, resolvedDiePipsContributions, type HandScoreContribution, type ScoringParticipant } from './scoring';
@@ -162,12 +163,26 @@ export class Resolver {
   private activeScorePackage: ScorePackage | null = null;
   private playStack: string[] = [];
   private resolutionEventCount = 0;
-  constructor(readonly state: GameState, readonly rng: RandomSource, readonly options: ResolverOptions = {}) {
+  constructor(readonly state: GameState, readonly rng?: RandomSource, readonly options: ResolverOptions = {}) {
     state.historyV2 ??= [];
     state.historyV2TimelineId = Math.max(0, Math.floor(state.historyV2TimelineId ?? 0));
+    state.randomState ??= { ruleset: RUN_RANDOM_RULESET, roundOrdinals: {} };
+    state.randomState.ruleset = RUN_RANDOM_RULESET;
+    state.randomState.roundOrdinals ??= {};
     normalizeFlameInstanceRuntime(state);
     this.v2LastCharge = state.chargeXMult;
     recalculateMaxCharge(state);
+  }
+
+  private fixedRng(domain: string, ...address: RandomAddressPart[]): RandomSource {
+    return this.rng ?? addressedRng(this.state.seed, domain, ...address);
+  }
+
+  private eventRng(domain: string, entity: RandomAddressPart = 'run'): RandomSource {
+    const key = serializeRandomAddress([domain, entity]);
+    const ordinal = this.state.randomState.roundOrdinals[key] ?? 0;
+    this.state.randomState.roundOrdinals[key] = ordinal + 1;
+    return this.fixedRng(domain, this.state.round, this.state.roundAttemptNumber, entity, ordinal);
   }
 
   private collectible(dieId: number): CollectibleDie | null {
@@ -227,6 +242,7 @@ export class Resolver {
 
   emitRunStarted(): void {
     this.emitV2({ kind: 'run_started', schemaVersion: RUN_HISTORY_V2_SCHEMA_VERSION, ruleset: RUN_HISTORY_V2_RULESET,
+      randomRuleset: RUN_RANDOM_RULESET,
       gameVersion: ROLL_CALL_GAME_VERSION,
       seed: this.state.seed, initialLives: this.state.lives, initialGold: this.state.gold,
       initialTemper: this.state.temper,
@@ -551,7 +567,8 @@ export class Resolver {
     const targets = flameByType(this.state, 'fetch') ? eligibleFetchTargets(this.state) : [];
     const candidates = targets
       .filter(target => !previous || target.dieId !== previous.dieId || target.physicalFace !== previous.physicalFace);
-    this.state.fetchTarget = candidates.length ? candidates[randomIndex(this.rng, candidates.length)] : null;
+    const rng = this.eventRng('flame.fetch.target', flameByType(this.state, 'fetch')?.instanceId ?? 'missing');
+    this.state.fetchTarget = candidates.length ? candidates[randomIndex(rng, candidates.length)] : null;
     this.emitV2({ kind: 'fetch_target_changed', reason, previous: previous ? { ...previous } : null,
       target: this.state.fetchTarget ? { ...this.state.fetchTarget } : null });
     if (this.state.fetchTarget) this.emit({ type: 'FETCH_TARGET_CHANGED', flame: 'fetch',
@@ -1062,7 +1079,8 @@ export class Resolver {
       if (doubleTime) branches = branches.flatMap((branch, branchIndex) => {
         const guaranteed = Math.floor(doubleTime.level / 4);
         const remainder = doubleTime.level % 4;
-        const extras = guaranteed + (remainder > 0 && probabilityCheck(this.rng, remainder * .25) ? 1 : 0);
+        const extras = guaranteed + (remainder > 0
+          && probabilityCheck(this.eventRng('die.doubleTime.check', doubleTime.id), remainder * .25) ? 1 : 0);
         this.emitSpecial(collectible!, doubleTime, `Double Time created ${extras} additional Score${extras === 1 ? '' : 's'}`,
           'score', undefined, undefined, { amount: extras });
         return [branch, ...Array.from({ length: extras }, (_, index) => ({ ...branch,
@@ -1250,7 +1268,8 @@ export class Resolver {
     const candidates = this.hotPotatoCandidates();
     const current = this.state.interactiveFlames.hotPotatoDieId;
     if (current !== null && candidates.some(die => die.id === current)) return current;
-    const next = candidates.length ? candidates[randomIndex(this.rng, candidates.length)].id : null;
+    const rng = this.eventRng('flame.hotPotato.target', flameByType(this.state, 'hotPotatoClock')?.instanceId ?? 'missing');
+    const next = candidates.length ? candidates[randomIndex(rng, candidates.length)].id : null;
     this.state.interactiveFlames.hotPotatoDieId = next;
     return next;
   }
@@ -1261,7 +1280,8 @@ export class Resolver {
       return null;
     }
     const pool = candidates.length > 1 ? candidates.filter(die => die.id !== previous) : candidates;
-    const next = pool[randomIndex(this.rng, pool.length)].id;
+    const rng = this.eventRng('flame.hotPotato.target', flameByType(this.state, 'hotPotatoClock')?.instanceId ?? 'missing');
+    const next = pool[randomIndex(rng, pool.length)].id;
     this.state.interactiveFlames.hotPotatoDieId = next;
     return next;
   }
@@ -1387,7 +1407,8 @@ export class Resolver {
     const previousFaceExcluded = intent.excludeStartingFace;
     const weighted = specialAllowed && collectible && ownEffectActive ? effectOf(collectible, 'weighted') : undefined;
     const weightedConfig = weighted ? { selectedNumber: highestAvailableRank(collectible!), level: weighted.level } : undefined;
-    const randomResult = rollPhysicalDie(die, this.rng, previousFaceExcluded ? beforePhysical : undefined, weightedConfig);
+    const randomResult = rollPhysicalDie(die, this.eventRng('die.roll', die.id),
+      previousFaceExcluded ? beforePhysical : undefined, weightedConfig);
     const matchingPhysicalFaces = weightedConfig
       ? die.faces.filter(face => face.rank === weightedConfig.selectedNumber).length : 0;
     return {
@@ -1498,10 +1519,11 @@ export class Resolver {
           outstanding.includes(face.rank) && (!batch.manual || faceIndex + 1 !== result.beforePhysical)
             ? [{ resultIndex, faceIndex, rank: face.rank }] : []) : []);
       if (candidates.length) {
+        const rng = this.eventRng('boss.magician.correction', 'magician');
         const eligibleRanks = outstanding.filter(rank => candidates.some(item => item.rank === rank));
-        const chosenRank = eligibleRanks[randomIndex(this.rng, eligibleRanks.length)];
+        const chosenRank = eligibleRanks[randomIndex(rng, eligibleRanks.length)];
         const matching = candidates.filter(item => item.rank === chosenRank);
-        const chosen = matching.length ? matching[randomIndex(this.rng, matching.length)] : candidates[randomIndex(this.rng, candidates.length)];
+        const chosen = matching.length ? matching[randomIndex(rng, matching.length)] : candidates[randomIndex(rng, candidates.length)];
         const bossResult = { ...results[chosen.resultIndex], physicalFace: chosen.faceIndex + 1 as Rank,
           value: chosen.rank, weighted: false, weightedBias: undefined, controller: 'rng' as const };
         delete bossResult.controllerDieId;
@@ -1635,7 +1657,7 @@ export class Resolver {
       && handIsPhysicallyAttainable(hand, rosterDice(this.state).length));
     if (previous && candidates.length > 1) candidates = candidates.filter(hand => hand !== previous);
     if (!candidates.length) return;
-    boss.calledHand = candidates[randomIndex(this.rng, candidates.length)];
+    boss.calledHand = candidates[randomIndex(this.eventRng('boss.caller.call', 'caller'), candidates.length)];
     boss.callDeadline += 3;
     boss.playsRemaining = Math.max(0, boss.callDeadline - boss.manualHandsPlayed);
     boss.satisfied = false;
@@ -1822,7 +1844,8 @@ export class Resolver {
     }
     if (candidates.length > 1) candidates = candidates.filter(hand => hand !== previous);
     if (!candidates.length) { boss.flyHand = null; return; }
-    boss.flyHand = candidates[randomIndex(this.rng, candidates.length)];
+    boss.flyHand = candidates[randomIndex(this.fixedRng('boss.fly.move', this.state.round,
+      this.state.roundAttemptNumber, boss.moves + 1), candidates.length)];
     boss.moves++;
     this.emit({ type: 'BOSS_HAND_CHANGED', boss: 'fly', hand: boss.flyHand, bossState: 'target',
       message: `The Fly moved from ${HANDS[previous].name} to ${HANDS[boss.flyHand].name}` });
@@ -1874,7 +1897,7 @@ export class Resolver {
     const eligible = activeEncounterDice(this.state).filter(die => die.owner === 'player')
       .map(die => die.id).filter(id => !alreadyRolling.has(id));
     if (!eligible.length) return null;
-    const dieId = eligible[randomIndex(this.rng, eligible.length)];
+    const dieId = eligible[randomIndex(this.eventRng('boss.juggler.extraRoll', 'juggler'), eligible.length)];
     this.emit({ type: 'BOSS_HAND_CHANGED', boss: 'juggler', hand, dieIds: [dieId], bossState: 'triggered',
       message: `The Juggler added ${this.dieLabel(dieId)} to the Roll after ${HANDS[hand].name}` });
     return dieId;
@@ -1973,7 +1996,7 @@ export class Resolver {
   private postHandRerolls(shapeParticipants: { id: number; face: Face }[]): Set<number> {
     const normalRerolls = shapeParticipants.map(({ id }) => id);
     const crawlerRerolls = !this.state.bossSilenced && this.state.boss?.type === 'crawler' && normalRerolls.length > 1
-      ? [normalRerolls[randomIndex(this.rng, normalRerolls.length)]] : normalRerolls;
+      ? [normalRerolls[randomIndex(this.eventRng('boss.crawler.reroll', 'crawler'), normalRerolls.length)]] : normalRerolls;
     const rerolls = new Set(crawlerRerolls);
     if (crawlerRerolls.length !== normalRerolls.length) this.emit({ type: 'BOSS_HAND_CHANGED', boss: 'crawler', dieIds: crawlerRerolls,
       message: `The Crawler limited the scoring reroll to ${this.dieLabel(crawlerRerolls[0])}` });
@@ -2503,7 +2526,8 @@ export class Resolver {
     for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
     const maximum = Math.max(...counts.values());
     const leaders = [...counts].filter(([, count]) => count === maximum).map(([rank]) => rank);
-    const target = leaders.length === 1 ? leaders[0] : leaders[randomIndex(this.rng, leaders.length)];
+    const target = leaders.length === 1 ? leaders[0]
+      : leaders[randomIndex(this.eventRng('die.chameleon.tie', effect.id), leaders.length)];
     const before = activeFace(die).rank;
     this.spendInvocation(die, effect, `Chameleon changed ${before} → ${target}`, 'on_command');
     const physicalFace = die.value;
@@ -2980,7 +3004,13 @@ export class Resolver {
       }
     }
     if (this.state.runMode === 'normal') {
-      const result = processHexerRound(this.state, this.rng, actualInfernoDeal,
+      const result = processHexerRound(this.state,
+        {
+          check: this.fixedRng('hexer.check', this.state.round, this.state.roundAttemptNumber),
+          bag: this.fixedRng('hexer.bag', this.state.hexer.encounterCount, this.state.hexer.nextEncounterId),
+          target: this.fixedRng('hexer.target', this.state.round, this.state.roundAttemptNumber,
+            this.state.hexer.encounterCount, this.state.hexer.nextEncounterId),
+        }, actualInfernoDeal,
         event => { this.emitV2({ kind: 'hexer_lifecycle', event }); });
       if (result.encounter) {
         this.state.itemDiscovery.curseReceived = true;
@@ -3008,6 +3038,7 @@ export class Resolver {
       const priorBust = this.state.stats.busts.at(-1);
       if (priorBust?.round === this.state.round && !priorBust.retryStarted) priorBust.retryStarted = true;
     }
+    this.state.randomState = { ruleset: RUN_RANDOM_RULESET, roundOrdinals: {} };
     const precedingShopDiePurchase = this.state.shop?.diePurchased === true;
     for (const item of activeItems(this.state, 'discountCard')) {
       removeItem(this.state, item.id);
@@ -3144,7 +3175,9 @@ export class Resolver {
     if (this.state.phase === 'round') this.state.decisionId++;
   }
   freshOffers(reason: 'initial' | 'reroll' = 'initial'): void {
-    this.state.shop!.offers = createDiceOffers(this.rng, () => this.state.nextOfferId++);
+    const refreshOrdinal = (this.state.shop!.offerRerolls ?? 0) + (this.state.shop!.freeOfferRerollsUsed ?? 0);
+    const rng = this.fixedRng('offer.diceShop', this.state.round, refreshOrdinal);
+    this.state.shop!.offers = createDiceOffers(rng, () => this.state.nextOfferId++);
     const offerSet = this.state.shop!.offers.map(offer => ({ name: SPECIAL_DICE[offer.dieType!].name, rarity: offer.rarity! }));
     this.log({ type: 'OFFERS_REFRESHED', offerSet,
       message: `Dice offers: ${offerSet.map(item => `${item.name} [${item.rarity}]`).join(', ')}` });
@@ -3155,7 +3188,8 @@ export class Resolver {
   freshFlameOffers(): void {
     const owned = ownedFlameIds(this.state);
     const pool = eligibleFlameIds(this.state).filter(id => !owned.has(id));
-    const selected = selectFlameRewardTypes(pool, this.rng);
+    const rng = this.fixedRng('offer.flame', chapterNumberForRound(this.state.round), this.state.round);
+    const selected = selectFlameRewardTypes(pool, rng);
     this.state.flameSelection!.offers = selected.map(flame => ({ id: this.state.nextOfferId++, flame }));
     const offerSet = selected.map(id => ({ name: FLAMES[id].name, rarity: FLAMES[id].rarity }));
     this.log({ type: 'FLAME_OFFERS_REFRESHED', offerSet,
@@ -3165,10 +3199,11 @@ export class Resolver {
         rarity: FLAMES[offer.flame].rarity })) });
   }
   freshSpecialOffers(repetitionProtection = true): void {
+    const rng = this.fixedRng('offer.special', chapterNumberForRound(this.state.round), this.state.round);
     const pool = eligibleSpecialOfferTypes(this.state);
     const itemPool = eligibleItemTypes(this.state);
     const itemFamilies = Array.from({ length: 3 }, () => itemAcquisitionPossible(this.state)
-      && rollItemSpecialOfferFamily(this.rng));
+      && rollItemSpecialOfferFamily(rng));
     const repetition = planSpecialOfferRepetition(this.state, pool, itemPool,
       itemFamilies.filter(item => !item).length, itemFamilies.filter(Boolean).length, repetitionProtection);
     const generatedItems: (ItemType | null)[] = [];
@@ -3178,7 +3213,7 @@ export class Resolver {
     const repetitionBlockedItems = itemPool.filter(type => !repetition.itemCandidates.includes(type));
     for (const itemFamily of itemFamilies) {
       if (!itemFamily) { generatedItems.push(null); continue; }
-      const result = generateItemTypeWithDiagnostics(this.state, this.rng,
+      const result = generateItemTypeWithDiagnostics(this.state, rng,
         [...repetitionBlockedItems, ...excludedItems]);
       generatedItems.push(result.type);
       if (result.type) excludedItems.push(result.type);
@@ -3187,7 +3222,7 @@ export class Resolver {
     }
     const nonItemCount = generatedItems.filter(type => type === null).length;
     const selected = rarityFirstSelection(repetition.ordinaryCandidates, nonItemCount, type => SPECIAL_OFFERS[type].rarity,
-      OFFER_RARITY_WEIGHTS.specialOffer, this.rng);
+      OFFER_RARITY_WEIGHTS.specialOffer, rng);
     if (selected.length !== nonItemCount)
       throw new Error('Unable to generate a valid duplicate-free Special Offer screen.');
     let nonItemIndex = 0;
@@ -3197,7 +3232,7 @@ export class Resolver {
       const offer: SpecialOffer = { id: this.state.nextOfferId++, type };
       if (type === 'focus') {
         const hands = availableHandIds(this.state);
-        offer.hand = hands[randomIndex(this.rng, hands.length)];
+        offer.hand = hands[randomIndex(rng, hands.length)];
       }
       return offer;
     });
@@ -3215,15 +3250,17 @@ export class Resolver {
   }
   selectTargetPractice(): void {
     if (!ownedFlameIds(this.state).has('targetPractice')) return;
+    const rng = this.fixedRng('flame.targetPractice', this.state.round, this.state.roundAttemptNumber,
+      flameByType(this.state, 'targetPractice')?.instanceId ?? 'missing');
     const candidates: HandId[] = [];
     const rightHands = availableRightHandIds(this.state);
     const counts = [...new Set(rightHands.map(hand => this.state.handPlayCounts[hand]))].sort((a, b) => a - b);
     for (const count of counts) {
       const tied = rightHands.filter(hand => this.state.handPlayCounts[hand] === count);
-      while (tied.length && candidates.length < 3) candidates.push(tied.splice(randomIndex(this.rng, tied.length), 1)[0]);
+      while (tied.length && candidates.length < 3) candidates.push(tied.splice(randomIndex(rng, tied.length), 1)[0]);
       if (candidates.length === 3) break;
     }
-    this.state.targetPracticeHand = candidates[randomIndex(this.rng, candidates.length)];
+    this.state.targetPracticeHand = candidates[randomIndex(rng, candidates.length)];
     this.emit({ type: 'TARGET_PRACTICE_SELECTED', flame: 'targetPractice', hand: this.state.targetPracticeHand,
       message: `Target Practice: ${HANDS[this.state.targetPracticeHand].name}` });
   }
@@ -3343,7 +3380,9 @@ export class Resolver {
   openInfernoReward(): void {
     if (!this.state.infernoEvaluation?.engulfed) throw new Error('A successful Engulfment is required.');
     if (!this.state.infernoRewards.pending) {
-      const selection = generateInfernoRewardSelection(this.state, this.rng,
+      const screenNumber = this.state.infernoRewards.screenCount + 1;
+      const selection = generateInfernoRewardSelection(this.state,
+        this.fixedRng('offer.inferno', screenNumber),
         this.state.infernoEvaluation.rewardClaimCount);
       this.state.infernoRewards.pending = selection;
       this.state.infernoRewards.screenCount = selection.screenNumber;
@@ -3383,7 +3422,9 @@ export class Resolver {
         if (!emptyCount) throw new Error('Item Stockpile requires at least one empty item slot.');
         const generated: ItemType[] = [];
         for (let index = 0; index < emptyCount; index++) {
-          const itemType = generateItemType(this.state, this.rng);
+          const itemType = generateItemType(this.state, this.fixedRng('reward.itemStockpile',
+            this.state.infernoRewards.pending?.screenNumber ?? this.state.infernoRewards.screenCount,
+            'itemStockpile', index));
           if (!itemType) throw new Error('No discovered item is eligible for Item Stockpile.');
           generated.push(itemType);
         }
@@ -3600,7 +3641,8 @@ export class Resolver {
       case 'taxEvasion': this.state.specialOfferEffects.taxEvasionRounds += 3; break;
       case 'fireKeeper': {
         const embers = flameInstances(this.state).filter(flame => flame.stage === 'ember');
-        const flame = embers[randomIndex(this.rng, embers.length)];
+        const flame = embers[randomIndex(this.fixedRng('reward.fireKeeper',
+          this.state.specialOffer?.screenOrdinal ?? 0, 'fireKeeper'), embers.length)];
         const from = flame.investedGold;
         flame.investedGold = fireKeeperInvestment(from);
         this.state.infernoProgress.recentAction = 'flame_invested';
@@ -3679,7 +3721,9 @@ export class Resolver {
     const meter = this.state.infernoMeter.current;
     if (!meter) throw new Error('Inferno meter is not available.');
     if (this.state.infernoEvaluation) {
-      if (this.state.runMode === 'normal') activateHexer(this.state, this.rng,
+      if (this.state.runMode === 'normal') activateHexer(this.state,
+        this.fixedRng('hexer.activate', this.state.round, this.state.roundAttemptNumber,
+          this.state.hexer.encounterCount, this.state.hexer.nextEncounterId),
         event => { this.emitV2({ kind: 'hexer_lifecycle', event }); });
       this.state.phase = 'inferno';
     }

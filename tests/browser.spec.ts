@@ -114,7 +114,10 @@ async function matchBoard(page: Page, game: GameState) {
       `${game.score.toLocaleString('en-US')} of ${game.target.toLocaleString('en-US')} points toward the Goal`,
     );
   }
-  if (game.phase !== 'round') await expect(page.getByTestId('dice-dock')).toHaveCount(0);
+  if (game.phase !== 'round' && game.phase !== 'flameSelection')
+    await expect(page.getByTestId('dice-dock')).toHaveCount(0);
+  if (game.phase === 'flameSelection')
+    await expect(page.getByTestId('dice-dock')).toHaveAttribute('data-phase', 'flameSelection');
   if (game.phase === 'shop' && game.shop?.stage === 'shop') {
     for (const [index, dieId] of game.diceInventory.roster.entries()) {
       const slot = page.getByTestId(`collection-slot-roster-${index}`);
@@ -1133,6 +1136,10 @@ test('full seeded run: select/play, clear, buy a collectible die, next round, lo
   const purchasedId = game.diceInventory.storage.find(id => id !== null)!;
   expect(game.diceInventory.instances[purchasedId]).toMatchObject({ effects: [{ type: 'bonus', level: 1 }] });
   await expect(page.getByRole('button', { name: /REROLL ALL DICE/ })).toHaveCount(0);
+  // Keep this broad browser fixture bounded even when a new random ruleset produces a stronger run.
+  game.lives = 1;
+  await installRunState(page, game);
+  await enterRun(page);
   await goToShopStage(page, 'flames');
   await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
   game = unlockShopExit(game);
@@ -1164,7 +1171,7 @@ test('full seeded run: select/play, clear, buy a collectible die, next round, lo
       game = unlockShopExit(game);
       const action = game.bust ? { type: 'RETRY_ROUND' as const }
         : game.shop?.kind === 'post_boss' ? { type: 'NEXT_CHAPTER' as const } : { type: 'NEXT_ROUND' as const };
-      const progression = page.getByRole('button', { name: game.bust ? `RETRY ROUND ${game.round}`
+      const progression = page.getByRole('button', { name: game.bust ? `RETRY ROUND ${((game.round - 1) % 6) + 1}`
         : game.shop?.kind === 'post_boss' ? 'NEXT CHAPTER' : 'NEXT ROUND' });
       await expect(progression).toBeEnabled();
       await progression.evaluate((element: HTMLButtonElement) => element.click());
@@ -1192,6 +1199,15 @@ test('full seeded run: select/play, clear, buy a collectible die, next round, lo
       await matchBoard(page, game);
     } else if (game.phase === 'specialOffer') {
       game = await progressSpecialOffer(page, game);
+    } else if (game.phase === 'infernoMeter') {
+      const continueMeter = page.locator('.inferno-meter-continue').getByRole('button', { name: 'Continue' });
+      if (await continueMeter.isVisible()) await continueMeter.click();
+      game = dispatch(game, { type: 'CONTINUE_INFERNO_METER' }).state;
+      if (game.phase === 'inferno') {
+        await page.getByRole('button', { name: 'NOT YET' }).click();
+        game = dispatch(game, { type: 'NOT_YET' }).state;
+      }
+      await matchBoard(page, game);
     } else throw new Error(`Unexpected phase: ${game.phase}`);
   }
   expect(game.phase).toBe('lost');

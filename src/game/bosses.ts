@@ -1,6 +1,6 @@
 import { CONFIG } from './config';
-import { hashSeed, SeededRng } from './rng';
-import { encounterHandIds, handIsStructurallyImpossible, handOptions, HAND_IDS,
+import { addressedRng, type SeededRng } from './rng';
+import { encounterHandIds, handIsStructurallyImpossible, handOptions, HANDS, HAND_IDS,
   rightHand, RIGHT_HAND_IDS, leftHand, LEFT_HAND_IDS } from './hands';
 import { effectOf, isBrittleBroken } from './specialDice';
 import type { BigBossType, Board, BossRuntimeState, BossType, Die, DieRoundState, HandId, MiniBossType, Rank } from './types';
@@ -138,7 +138,7 @@ function encounterForChapter<T extends BossType>(seed: string, tier: 'mini' | 'b
     if (eligible.every(type => seen.has(type))) seen.clear();
     let candidates = eligible.filter(type => !seen.has(type));
     if (candidates.length > 1 && previous) candidates = candidates.filter(type => type !== previous);
-    const rng = new SeededRng(hashSeed(`${seed}:${tier}-boss-pick:${chapter}`));
+    const rng = addressedRng(seed, 'boss.schedule', tier, chapter);
     previous = candidates[Math.floor(rng.next() * candidates.length)];
     seen.add(previous);
   }
@@ -165,7 +165,7 @@ export const handIsPhysicallyAttainable = (hand: HandId, dieCount: number): bool
 
 export function callerHandForRound(seed: string, round: number, dieCount: number = CONFIG.diceCount,
   availableHands: readonly HandId[] = CALLER_HAND_POOL): HandId {
-  const rng = new SeededRng(hashSeed(`${seed}:boss:${round}:caller-hand`));
+  const rng = addressedRng(seed, 'boss.runtime.caller', round, 'openingCall');
   const available = new Set(availableHands);
   const eligible = CALLER_HAND_POOL.filter(hand => available.has(hand) && handIsPhysicallyAttainable(hand, dieCount));
   if (!eligible.length) throw new Error('The Caller requires at least one available authored Hand.');
@@ -173,7 +173,7 @@ export function callerHandForRound(seed: string, round: number, dieCount: number
 }
 
 export function flyHandForRound(seed: string, round: number, dieCount: number = CONFIG.diceCount): HandId | null {
-  const rng = new SeededRng(hashSeed(`${seed}:boss:${round}:fly-hand`));
+  const rng = addressedRng(seed, 'boss.runtime.fly', round, 'openingTarget');
   const eligible = RIGHT_HAND_IDS.filter(hand => handIsPhysicallyAttainable(hand, dieCount));
   return eligible.length ? eligible[Math.floor(rng.next() * eligible.length)] : null;
 }
@@ -192,7 +192,7 @@ export interface BossRuntimeContext {
 }
 
 function encounterRng(seed: string, round: number, type: BossType): SeededRng {
-  return new SeededRng(hashSeed(`${seed}:mini-boss:${round}:${type}`));
+  return addressedRng(seed, 'boss.runtime', round, type);
 }
 
 export function createBossRuntime(seed: string, round: number, type: BossType, context: BossRuntimeContext = {}): BossRuntimeState {
@@ -222,7 +222,8 @@ export function createBossRuntime(seed: string, round: number, type: BossType, c
       const dieIds = context.playerDieIds?.length ? [...context.playerDieIds]
         : Array.from({ length: CONFIG.diceCount }, (_, index) => index);
       const missingDieId = dieIds.length > 1 ? dieIds.splice(Math.floor(rng.next() * dieIds.length), 1)[0] : null;
-      const left = (context.eligibleHands ?? LEFT_HAND_IDS).filter(leftHand);
+      const left = (context.eligibleHands ?? LEFT_HAND_IDS).filter(hand => leftHand(hand)
+        && (HANDS[hand].rank ?? 10) <= 6);
       const calledHands = Array.from({ length: 3 }, () => left.splice(Math.floor(rng.next() * left.length), 1)[0]);
       return { type, missingDieId, calledHands, completedHands: [], returned: missingDieId === null };
     }

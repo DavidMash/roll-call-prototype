@@ -7,7 +7,7 @@ import type {
 import type { RoundGoalBreakdown } from './goals';
 import type { ExactDecimal, ExactScore } from './scoreMath';
 
-export const RUN_HISTORY_V2_SCHEMA_VERSION = 34 as const;
+export const RUN_HISTORY_V2_SCHEMA_VERSION = 35 as const;
 export const RUN_HISTORY_V2_RULESET = 'dice-pips-hand-mult-v1' as const;
 
 export interface RunHistoryV2Coverage {
@@ -99,6 +99,7 @@ export interface RunStartedEvent extends RunHistoryV2Envelope {
   kind: 'run_started';
   schemaVersion: typeof RUN_HISTORY_V2_SCHEMA_VERSION;
   ruleset: typeof RUN_HISTORY_V2_RULESET;
+  randomRuleset: 'addressed-v1';
   gameVersion?: string;
   seed: string;
   initialLives: number;

@@ -14,8 +14,8 @@ import {
 
 function challenge(overrides: Partial<DailyChallenge> = {}): DailyChallenge {
   return {
-    formatVersion: DAILY_RUN_FORMAT_VERSION, id: '2027-01-15', seed: 'daily-verifier-test',
-    ruleset: RUN_SNAPSHOT_RULESET, gameVersion: 'test', startingSetup: 'standard-v1',
+    formatVersion: DAILY_RUN_FORMAT_VERSION, date: '2027-01-15', id: '2027-01-15@v2', seed: 'daily-verifier-test',
+    ruleset: RUN_SNAPSHOT_RULESET, gameVersion: 'test', startingSetup: 'standard-v2',
     startsAt: 1_000, cutoffAt: 2_000, ...overrides,
   };
 }
@@ -91,8 +91,9 @@ describe('Daily Run challenge boundary', () => {
   it('uses the first valid local time after the missing spring 02:00 hour', () => {
     expect(new Date(dailyResetForLocalDate('2027-03-14')).toISOString()).toBe('2027-03-14T07:00:00.000Z');
     expect(new Date(dailyResetForLocalDate('2027-11-07')).toISOString()).toBe('2027-11-07T07:00:00.000Z');
-    expect(dailyChallengeAt(Date.parse('2027-03-14T06:59:59Z')).id).toBe('2027-03-13');
-    expect(dailyChallengeAt(Date.parse('2027-03-14T07:00:00Z')).id).toBe('2027-03-14');
+    expect(dailyChallengeAt(Date.parse('2027-03-14T06:59:59Z')).id).toBe('2027-03-13@v2');
+    expect(dailyChallengeAt(Date.parse('2027-03-14T07:00:00Z')).id).toBe('2027-03-14@v2');
+    expect(dailyChallengeAt(Date.parse('2027-03-14T07:00:00Z')).date).toBe('2027-03-14');
   });
 });
 

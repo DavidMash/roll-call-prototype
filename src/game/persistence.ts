@@ -7,7 +7,7 @@ import type { BadDreamCheckpoint, GameState } from './types';
 import { cloneGameState } from './ledger';
 
 export const RUN_STORAGE_KEY = 'roll-call:active-run';
-export const RUN_STORAGE_VERSION = 39;
+export const RUN_STORAGE_VERSION = 40;
 const MIGRATABLE_RUN_STORAGE_VERSIONS = new Set([RUN_STORAGE_VERSION]);
 
 type RunStorage = Pick<Storage, 'getItem' | 'setItem'>;
@@ -29,7 +29,8 @@ function hasTemplateShape(value: unknown, template: unknown): boolean {
   if (Array.isArray(template)) return Array.isArray(value);
   if (isRecord(template)) {
     return isRecord(value) && Object.entries(template).every(([key, child]) =>
-      ((key === 'diceInventory' || key === 'dieRoundState') && Object.hasOwn(value, key) && isRecord(value[key]))
+      ((key === 'diceInventory' || key === 'dieRoundState' || key === 'roundOrdinals')
+        && Object.hasOwn(value, key) && isRecord(value[key]))
       ||
       (Object.hasOwn(value, key) && hasTemplateShape(value[key], child)));
   }

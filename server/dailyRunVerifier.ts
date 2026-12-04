@@ -11,11 +11,13 @@ import type { Action, Resolution, RunLedgerChunk } from '../src/game/types.ts';
 
 export const DAILY_RUN_TIME_ZONE = 'America/New_York';
 export const DAILY_RUN_RESET_HOUR = 2;
-export const DAILY_RUN_FORMAT_VERSION = 1 as const;
-export const DAILY_RUN_STARTING_SETUP = 'standard-v1' as const;
+export const DAILY_RUN_FORMAT_VERSION = 2 as const;
+export const DAILY_RUN_STARTING_SETUP = 'standard-v2' as const;
 
 export interface DailyChallenge {
   formatVersion: typeof DAILY_RUN_FORMAT_VERSION;
+  /** Date-only player-facing label; `id` is versioned for storage and authority. */
+  date: string;
   id: string;
   seed: string;
   ruleset: typeof RUN_SNAPSHOT_RULESET;
@@ -93,13 +95,15 @@ export function dailyResetForLocalDate(id: string): number {
 
 export function dailyChallengeAt(timestamp = Date.now()): DailyChallenge {
   const today = dateId(localParts(timestamp));
-  const challengeId = timestamp >= dailyResetForLocalDate(today) ? today : adjacentDate(today, -1);
-  const startsAt = dailyResetForLocalDate(challengeId);
-  const cutoffAt = dailyResetForLocalDate(adjacentDate(challengeId, 1));
+  const challengeDate = timestamp >= dailyResetForLocalDate(today) ? today : adjacentDate(today, -1);
+  const challengeId = `${challengeDate}@v${DAILY_RUN_FORMAT_VERSION}`;
+  const startsAt = dailyResetForLocalDate(challengeDate);
+  const cutoffAt = dailyResetForLocalDate(adjacentDate(challengeDate, 1));
   return {
     formatVersion: DAILY_RUN_FORMAT_VERSION,
+    date: challengeDate,
     id: challengeId,
-    seed: `daily:${challengeId}:${RUN_SNAPSHOT_RULESET}:${DAILY_RUN_STARTING_SETUP}`,
+    seed: `daily:${challengeDate}:${RUN_SNAPSHOT_RULESET}:${DAILY_RUN_STARTING_SETUP}`,
     ruleset: RUN_SNAPSHOT_RULESET,
     gameVersion: ROLL_CALL_GAME_VERSION,
     startingSetup: DAILY_RUN_STARTING_SETUP,

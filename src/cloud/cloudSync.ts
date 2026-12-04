@@ -1,4 +1,5 @@
-import type { PortableRunSnapshot, RunRepository } from '../game/runRepository';
+import { RUN_SNAPSHOT_FORMAT_VERSION, RUN_SNAPSHOT_RULESET, SESSION_FORMAT_VERSION,
+  type PortableRunSnapshot, type RunRepository } from '../game/runRepository';
 import { CloudApiError, type CloudSaveApi, type RemoteSave } from './cloudApi';
 
 export type CloudSyncStatus = 'signed-out' | 'checking' | 'syncing' | 'saved' | 'offline' | 'too-large' | 'conflict';
@@ -26,6 +27,11 @@ const newerThan = (left: PortableRunSnapshot, right: PortableRunSnapshot) =>
   left.committedActionId > right.committedActionId
   || left.committedActionId === right.committedActionId
     && left.committedHistorySeq > right.committedHistorySeq;
+
+const compatibleSnapshot = (snapshot: PortableRunSnapshot) =>
+  snapshot?.formatVersion === RUN_SNAPSHOT_FORMAT_VERSION
+  && snapshot.ruleset === RUN_SNAPSHOT_RULESET
+  && snapshot.session?.formatVersion === SESSION_FORMAT_VERSION;
 
 export class CloudSaveCoordinator {
   private state: CloudSyncState = { accountId: null, status: 'signed-out', conflict: null, message: null };
@@ -68,6 +74,11 @@ export class CloudSaveCoordinator {
       ]);
       if (!this.current(generation, accountId)) return;
       this.cloud = cloud;
+      if (cloud && !compatibleSnapshot(cloud.snapshot)) {
+        if (local) this.queue(local);
+        else this.setStatus('saved', 'A legacy cloud run cannot be resumed. Start a new run to replace it.');
+        return;
+      }
       if (!local && !cloud) { this.setStatus('saved'); return; }
       if (!local && cloud) {
         await this.repository.importSnapshot(cloud.snapshot, { replaceExisting: false });

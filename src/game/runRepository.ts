@@ -5,6 +5,7 @@ import { createStats } from './telemetry';
 import type { GameState, RunLedgerChunk, RunSession } from './types';
 import { RUN_HISTORY_V2_RULESET, type RunHistoryV2Coverage, type RunHistoryV2Event } from './runHistoryV2';
 import { decodePortableJson, encodePortableJson, type PortableJsonValue } from './portableJson';
+import { RUN_RANDOM_RULESET } from './rng';
 
 export type RunSlot = 'normal' | 'tutorial' | 'scenario' | 'daily';
 export type PersistenceStatus =
@@ -29,9 +30,9 @@ export interface RunRepository {
 
 export const RUN_DATABASE_NAME = 'roll-call-runs';
 export const RUN_DATABASE_VERSION = 1;
-export const SESSION_FORMAT_VERSION = 2;
+export const SESSION_FORMAT_VERSION = 3;
 export const RUN_SNAPSHOT_FORMAT_VERSION = 1 as const;
-export const RUN_SNAPSHOT_RULESET = RUN_HISTORY_V2_RULESET;
+export const RUN_SNAPSHOT_RULESET = `${RUN_HISTORY_V2_RULESET}:${RUN_RANDOM_RULESET}` as const;
 const SESSION_STORE = 'sessions';
 const LEDGER_STORE = 'ledgerChunks';
 const RUN_INDEX = 'runId';

@@ -155,11 +155,21 @@ export function hexerDialogue(encounterCount: number, kind: 'manifestation' | 'a
     secondLine: kind === 'affliction' ? AFFLICTION_LINES[index % AFFLICTION_LINES.length] : pair[1] };
 }
 
-function commitEncounter(state: GameState, rng: RandomSource,
+export interface HexerRandomSources {
+  check: RandomSource;
+  bag: RandomSource;
+  target: RandomSource;
+}
+
+const hexerSources = (random: RandomSource | HexerRandomSources): HexerRandomSources =>
+  'next' in random ? { check: random, bag: random, target: random } : random;
+
+function commitEncounter(state: GameState, random: RandomSource | HexerRandomSources,
   historyRecorder?: HexerHistoryRecorder): HexerEncounter | null {
+  const { bag: bagRng, target: targetRng } = hexerSources(random);
   const bagRefilledBeforeDraw = !state.hexer.curseBag.length;
   if (bagRefilledBeforeDraw)
-    state.hexer.curseBag = shuffledCurses(rng, state.hexer.lastInflictedCurse);
+    state.hexer.curseBag = shuffledCurses(bagRng, state.hexer.lastInflictedCurse);
   const bagBefore = [...state.hexer.curseBag];
   const manifestation = manifestationDestination(state);
   let curse: HexerCurseType;
@@ -184,7 +194,7 @@ function commitEncounter(state: GameState, rng: RandomSource,
       .find(item => item.candidates.length > 0);
     if (!selection) return null;
     curse = selection.curse;
-    die = selection.candidates[randomIndex(rng, selection.candidates.length)];
+    die = selection.candidates[randomIndex(targetRng, selection.candidates.length)];
     const existing = effectOf(die, curse);
     previousLevel = existing?.level ?? 0;
     if (existing) existing.level++;
@@ -194,7 +204,7 @@ function commitEncounter(state: GameState, rng: RandomSource,
     kind = 'affliction';
   }
 
-  const bagRefilledAfterDraw = consumeCurse(state, rng, curse);
+  const bagRefilledAfterDraw = consumeCurse(state, bagRng, curse);
   syncActiveDiceProjection(state);
   assertDiceInventory(state.diceInventory, state.encounterDice);
   const resultingLevel = effectOf(die, curse)!.level;
@@ -242,8 +252,9 @@ export interface HexerRoundResult {
 }
 
 /** Processes one successfully cleared Round after Inferno and before the next post-Round destination. */
-export function processHexerRound(state: GameState, rng: RandomSource, actualInfernoDeal: boolean,
+export function processHexerRound(state: GameState, random: RandomSource | HexerRandomSources, actualInfernoDeal: boolean,
   historyRecorder?: HexerHistoryRecorder): HexerRoundResult {
+  const sources = hexerSources(random);
   if (!state.hexer.activated) return { processed: false, encounter: null, reason: 'inactive' };
   const roundKey = hexerRoundKey(state);
   if (state.hexer.lastProcessedRoundKey === roundKey)
@@ -270,7 +281,7 @@ export function processHexerRound(state: GameState, rng: RandomSource, actualInf
     return { processed: true, encounter: null, reason: 'inferno_deferred' };
   }
 
-  const rngOutcome = rng.next();
+  const rngOutcome = sources.check.next();
   if (!Number.isFinite(rngOutcome) || rngOutcome < 0 || rngOutcome >= 1)
     throw new Error('RNG must return a number in [0, 1).');
   const success = rngOutcome < finalChanceBps / HEXER_CONFIG.maximumChanceBps;
@@ -283,7 +294,7 @@ export function processHexerRound(state: GameState, rng: RandomSource, actualInf
     state.hexer.accumulatedBaseChanceBps = accumulatedBaseChanceAfter;
     return { processed: true, encounter: null, reason: 'chance_miss' };
   }
-  const encounter = commitEncounter(state, rng, historyRecorder);
+  const encounter = commitEncounter(state, sources, historyRecorder);
   if (!encounter) {
     record(state, { kind: 'deferred', reason: 'no_legal_target', baseChanceBps: state.hexer.accumulatedBaseChanceBps,
       performanceBonusBps, finalChanceBps, committedHandPlayCount: state.roundPlayCount,

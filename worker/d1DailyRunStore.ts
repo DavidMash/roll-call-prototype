@@ -6,7 +6,7 @@ import {
   DailyAttemptNotFoundError, DailyAttemptOwnershipError, DailyCutoffError,
   DailyIdempotencyError, DailyResultConflictError, DailySaveConflictError, DailySnapshotMismatchError,
 } from '../server/dailyRunStore.ts';
-import type { DailyChallenge } from '../server/dailyRunVerifier.ts';
+import { DAILY_RUN_FORMAT_VERSION, type DailyChallenge } from '../server/dailyRunVerifier.ts';
 import type { D1Database, R2Bucket } from './cloudflareTypes.ts';
 import { decodePortableJson } from '../src/game/portableJson.ts';
 
@@ -179,7 +179,8 @@ export class D1DailyRunStore implements DailyRunStore {
   }
 
   private challengeFromRow(row: AttemptRow): DailyChallenge {
-    return { formatVersion: 1, id: row.challenge_id, seed: row.seed,
+    return { formatVersion: DAILY_RUN_FORMAT_VERSION, date: row.challenge_id.split('@')[0],
+      id: row.challenge_id, seed: row.seed,
       ruleset: row.ruleset as DailyChallenge['ruleset'], gameVersion: row.game_version,
       startingSetup: row.starting_setup, startsAt: row.starts_at, cutoffAt: row.cutoff_at };
   }

@@ -3,6 +3,7 @@ import { availableHandIds, HANDS } from './hands';
 import { SPECIAL_DICE } from './specialDice';
 import { formatExactScore, formatPlayerNumber } from './copy';
 import { RUN_HISTORY_V2_RULESET, RUN_HISTORY_V2_SCHEMA_VERSION } from './runHistoryV2';
+import { RUN_RANDOM_RULESET } from './rng';
 import { renderGroupedRunHistoryV2 } from './runHistoryV2Renderer';
 import { summarizeRunHistoryV2, type OfferImpressions } from './runHistoryV2Summary';
 import { classifyRunHistoryV2Timelines } from './runHistoryV2Timeline';
@@ -162,7 +163,8 @@ export function exportRunHistoryV2(state: GameState) {
     exportType: 'roll_call_run_history_v2',
     schemaVersion: RUN_HISTORY_V2_SCHEMA_VERSION,
     ruleset: RUN_HISTORY_V2_RULESET,
-    identity: { seed: state.seed, rngState: state.rngState, runMode: state.runMode,
+    identity: { seed: state.seed, rngState: state.rngState, randomRuleset: RUN_RANDOM_RULESET,
+      randomState: structuredClone(state.randomState), runMode: state.runMode,
       ...(state.scenario ? { scenarioId: state.scenario.id, scenarioVersion: state.scenario.version,
         scenarioName: state.scenario.name } : {}) },
     coverage: state.historyV2Coverage,
@@ -188,7 +190,8 @@ export function exportDebugTrace(state: GameState) {
     debugTraceSchemaVersion: state.debugTrace.schemaVersion,
     historySchemaVersion: RUN_HISTORY_V2_SCHEMA_VERSION,
     ruleset: RUN_HISTORY_V2_RULESET,
-    reproduction: { seed: state.seed, rngState: state.rngState, phase: state.phase, round: state.round,
+    reproduction: { seed: state.seed, rngState: state.rngState, randomRuleset: RUN_RANDOM_RULESET,
+      randomState: structuredClone(state.randomState), phase: state.phase, round: state.round,
       attempt: state.roundAttemptNumber, actionCount: state.nextActionId, traceMode: state.debugTrace.mode },
     historyCoverage: state.historyV2Coverage,
     actionJournal: state.actionJournal,

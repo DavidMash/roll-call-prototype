@@ -1,5 +1,6 @@
 import type { Board, GameState, RunStats } from './types';
 import { toExactJsonValue } from './scoreMath';
+import { RUN_RANDOM_RULESET } from './rng';
 
 export function createStats(seed: string): RunStats {
   return {
@@ -27,17 +28,18 @@ export function createStats(seed: string): RunStats {
   };
 }
 export function boardSnapshot(state: GameState): Board {
-  const { phase, runMode, scenario, round, target, score, gold, temper, forgeUnlocked, roundTemper, lives, engulfmentLevel, infernoMultiplier, nextShopVisitId, nextFlameInstanceId, roundAttemptNumber, hexer, itemInventory, itemDiscovery, bossSchedule, chapterPlans, presentedChapters, chapterLifecycle, boss, currentNodeId, bust, bustPresentationDice, flameTutorial,
+  const { phase, runMode, scenario, round, target, score, gold, temper, forgeUnlocked, roundTemper, lives, engulfmentLevel, infernoMultiplier, nextShopVisitId, nextFlameInstanceId, roundAttemptNumber, randomState, hexer, itemInventory, itemDiscovery, bossSchedule, chapterPlans, presentedChapters, chapterLifecycle, boss, currentNodeId, bust, bustPresentationDice, flameTutorial,
     manualRerollsRemaining, manualRerollsUsedThisRound, specialOfferEffects, bossSilenced, dice, dieRoundState, flameSlots, chargeAttribution, chargeEvents, infernoProgress, infernoEvaluation, infernoEvaluationSuspendedUntilNewFlame, infernoDealCooldownRounds, infernoMeter, chargeXMult, maxCharge, decisionId, sixPackXMult, sixPackLeftHandsPlayed, minigunLeftStreak, roundPlayCount, roundStartLives, roundStartRosterSize, precedingShopDiePurchase, interactiveFlames, scoreWagers,
     chargeArmed, hotStreakGoal, hotStreakCharges, handFamilyFlameStages, progressiveFlames, lifetimeNormalShopGoldSpent, consumed, scorecardCycleConsumed, scoreByHand, effectScore,
     handLevels, handPlayCounts, targetPracticeHand, fetchTarget, lastRoundPayout, roundSummary, shop, flameSelection, specialOffer, infernoRewards } = state;
-  return structuredClone({ phase, runMode, scenario, round, target, score, gold, temper, forgeUnlocked, roundTemper, lives, engulfmentLevel, infernoMultiplier, nextShopVisitId, nextFlameInstanceId, roundAttemptNumber, hexer, itemInventory, itemDiscovery, bossSchedule, chapterPlans, presentedChapters, chapterLifecycle, boss, currentNodeId, bust, bustPresentationDice, flameTutorial,
+  return structuredClone({ phase, runMode, scenario, round, target, score, gold, temper, forgeUnlocked, roundTemper, lives, engulfmentLevel, infernoMultiplier, nextShopVisitId, nextFlameInstanceId, roundAttemptNumber, randomState, hexer, itemInventory, itemDiscovery, bossSchedule, chapterPlans, presentedChapters, chapterLifecycle, boss, currentNodeId, bust, bustPresentationDice, flameTutorial,
     manualRerollsRemaining, manualRerollsUsedThisRound, specialOfferEffects, bossSilenced, dice, dieRoundState, flameSlots, chargeAttribution, chargeEvents, infernoProgress, infernoEvaluation, infernoEvaluationSuspendedUntilNewFlame, infernoDealCooldownRounds, infernoMeter,
     chargeXMult, maxCharge, chargeArmed, decisionId, sixPackXMult, sixPackLeftHandsPlayed, minigunLeftStreak, roundPlayCount, roundStartLives, roundStartRosterSize, precedingShopDiePurchase, interactiveFlames, scoreWagers, hotStreakGoal, hotStreakCharges, handFamilyFlameStages, progressiveFlames, lifetimeNormalShopGoldSpent, consumed, scorecardCycleConsumed, scoreByHand, effectScore,
     handLevels, handPlayCounts, targetPracticeHand, fetchTarget, lastRoundPayout, roundSummary, shop, flameSelection, specialOffer, infernoRewards });
 }
 export function exportRun(state: GameState) {
-  return toExactJsonValue({ schemaVersion: 38, scoringModel: 'dice-pips-hand-mult-v1', ...state.stats,
+  return toExactJsonValue({ schemaVersion: 39, scoringModel: 'dice-pips-hand-mult-v1',
+    randomRuleset: RUN_RANDOM_RULESET, randomState: structuredClone(state.randomState), ...state.stats,
     runMode: state.runMode, ...(state.scenario ? { scenarioId: state.scenario.id,
       scenarioVersion: state.scenario.version, scenarioName: state.scenario.name } : {}),
     actions: structuredClone(state.actionJournal),

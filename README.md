@@ -10,6 +10,14 @@ A run owns collectible dice with stable IDs. `diceInventory.instances` is the di
 
 Each collectible die owns an independent list of effect instances. Normal dice have no effects; a Shop die begins with one. Forging adds levels to shared effects and combines different effect sets. Normal ingredients contribute Basic, which multiplies raw face Pips. Forge ingredients are unordered and produce a new result die. The Shop uses rarity-first seeded offer generation. Storage dice do not Roll, Score, activate, or participate in encounter logic.
 
+## Seed contract
+
+Gameplay randomness uses the `addressed-v1` ruleset. Every result comes from a structured semantic address containing the run seed, a domain, and the event's stable location or ordinal. Unrelated random events therefore cannot shift later outcomes: rolling one die does not change another die's next Roll, and combat RNG cannot change Shop, Flame, Special, or Inferno offers.
+
+Each genuinely random die Roll advances only that stable die ID's attempt-local Roll ordinal. Magic, Magnetic, Clockwork, and Tank controllers do not consume a random ordinal. Reactive effects have their own occurrence ordinals. Boss setup, offer screens, Hexer lifecycle decisions, and random reward resolutions use separate domains. A multi-draw screen or bag shuffle uses one local addressed stream against the canonical eligible pool, so player choices may still change results when they change eligibility, ownership, repetition protection, or other authored state.
+
+Round-attempt ordinals are persisted, restored by rollback, and reset when an attempt starts. Explicit `RandomSource` injection remains available for tests and authored tutorials; normal, Daily, and Scenario production runs use addressed randomness. Offer IDs remain transaction identities and are never random-content addresses. Infrastructure entropy such as fresh seed creation, UUIDs, and storage keys remains nondeterministic.
+
 ## Play, Score, and Roll
 
 The resolver keeps these concepts separate:
@@ -35,7 +43,7 @@ Each attempt starts with three manual reroll charges. A manual Reroll excludes t
 
 When the score is below the target and no legal hand or reroll remains, the attempt Busts. The Round checkpoint restores the committed build and Shop visit, subtracts a life, and increments the attempt number. Players return to the same semantic Shop before retrying. Attempt-local score, consumed hands, exposed faces, Invocations, temporary die growth, Charge, and other Round state roll back; committed collection, Training, and Fire Keeping transactions remain.
 
-The browser stores one active current-schema run. Persistence is deliberately versioned without old-prototype migration. A mismatched schema is rejected and a new run may be started. Rollback snapshots preserve inventory slots, stable die IDs, Shop session state, global Flames, and RNG state.
+The browser stores one active current-schema run. Persistence is deliberately versioned without old-prototype migration. A mismatched schema or random ruleset is rejected and a new run may be started. Rollback snapshots preserve inventory slots, stable die IDs, Shop session state, global Flames, and addressed ordinal state.
 
 Optional Roll Call accounts add one active standard cloud save while retaining the local IndexedDB path and guest play. Google sign-in, revision-checked writes, conflict choices, local setup, and deployment requirements are documented in [docs/account-cloud-saves.md](docs/account-cloud-saves.md). The transported run format is documented in [docs/portable-run-snapshots.md](docs/portable-run-snapshots.md).
 
@@ -111,4 +119,4 @@ npm run test:worker:browser
 git diff --check
 ```
 
-Unit/component tests use Vitest. Browser flows use Playwright. Seeded tests should assert exact state/events and must not add incidental RNG calls.
+Unit/component tests use Vitest. Browser flows use Playwright. Seeded tests should assert exact state/events and semantic addresses; incidental RNG in one domain must not affect another.
