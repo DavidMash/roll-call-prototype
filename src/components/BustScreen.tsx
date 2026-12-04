@@ -7,9 +7,10 @@ import { CurrencyAmount } from './CurrencyAmount';
 
 const hearts = (lives: number, maximum: number) => Array.from({ length: maximum }, (_, index) => index < lives ? '♥' : '♡').join(' ');
 
-export function BustScreen({ board, onContinue, restartSame, newRun, scenarioFailure = false, backToScenarios }: {
+export function BustScreen({ board, onContinue, restartSame, newRun, scenarioFailure = false, backToScenarios,
+  onAddPlaytestNote }: {
   board: Board; onContinue?: () => void; restartSame?: () => void; newRun?: () => void;
-  scenarioFailure?: boolean; backToScenarios?: () => void;
+  scenarioFailure?: boolean; backToScenarios?: () => void; onAddPlaytestNote?: () => void;
 }) {
   const bust = board.bust!;
   const maximum = board.infernoRewards.upgrades.maxLives;
@@ -34,6 +35,7 @@ export function BustScreen({ board, onContinue, restartSame, newRun, scenarioFai
         {scenarioFailure && restartSame && backToScenarios
           ? <Group justify="center" mt="lg"><Button onClick={restartSame}>TRY AGAIN</Button><Button variant="default" onClick={backToScenarios}>BACK TO SCENARIOS</Button></Group>
           : restartSame && newRun && <Group justify="center" mt="lg"><Button onClick={restartSame}>Restart same seed</Button><Button variant="default" onClick={newRun}>New seed</Button></Group>}
+        {onAddPlaytestNote && <Button mt="md" variant="light" onClick={onAddPlaytestNote}>Add a playtest note</Button>}
       </>}
     </Paper>
   </Stack>;

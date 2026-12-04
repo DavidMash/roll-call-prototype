@@ -1,6 +1,7 @@
 import { createRollCallAccountApi, createRollCallAuth } from '../server/accountApi';
 import type { RollCallAuthFacade } from '../server/accountApi';
 import { R2CloudSaveStore } from './r2CloudSaveStore';
+import { R2RunArchiveStore } from './r2RunArchiveStore';
 import type { D1Database, ExecutionContext, Fetcher, R2Bucket, WorkerHandler } from './cloudflareTypes';
 
 export interface RollCallWorkerEnv {
@@ -12,6 +13,7 @@ export interface RollCallWorkerEnv {
   ROLL_CALL_GOOGLE_CLIENT_ID?: string;
   ROLL_CALL_GOOGLE_CLIENT_SECRET?: string;
   ROLL_CALL_DIAGNOSTICS?: string;
+  ROLL_CALL_ADMIN_EMAILS?: string;
 }
 
 export interface LocalAuthHooks {
@@ -65,13 +67,18 @@ export function createRollCallWorker(localAuth?: LocalAuthHooks): WorkerHandler<
       }
       const store = hasAccounts ? new R2CloudSaveStore(env.DB,
         localAuth?.bucket?.(env) ?? env.SNAPSHOTS, promise => context.waitUntil(promise)) : null;
-      const handler = createRollCallAccountApi({ configured: hasAccounts, auth, store });
+      const bucket = localAuth?.bucket?.(env) ?? env.SNAPSHOTS;
+      const archiveStore = hasAccounts ? new R2RunArchiveStore(env.DB, bucket) : null;
+      const adminEmails = new Set((env.ROLL_CALL_ADMIN_EMAILS ?? '').split(',')
+        .map(email => email.trim().toLowerCase()).filter(Boolean));
+      const handler = createRollCallAccountApi({ configured: hasAccounts, auth, store, archiveStore, adminEmails });
       const response = await handler(request);
       return store ? withUsage(response, store, env.ROLL_CALL_DIAGNOSTICS === 'true') : response;
     },
     scheduled(_controller, env, context) {
       const store = new R2CloudSaveStore(env.DB, env.SNAPSHOTS);
       context.waitUntil(store.cleanupAllOrphans());
+      context.waitUntil(new R2RunArchiveStore(env.DB, env.SNAPSHOTS).cleanupOrphans());
     },
   };
 }

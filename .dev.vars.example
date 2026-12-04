@@ -4,3 +4,5 @@ ROLL_CALL_BASE_URL=http://127.0.0.1:8787
 ROLL_CALL_BETTER_AUTH_SECRET=local-worker-secret-at-least-thirty-two-characters
 ROLL_CALL_GOOGLE_CLIENT_ID=local-worker.apps.googleusercontent.com
 ROLL_CALL_GOOGLE_CLIENT_SECRET=local-worker-google-secret
+# Comma-separated, case-insensitive Google account emails allowed to open /admin/runs.
+ROLL_CALL_ADMIN_EMAILS=admin@example.com

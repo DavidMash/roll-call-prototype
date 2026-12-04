@@ -3,6 +3,10 @@ import {
   CloudSaveConflictError, CloudSaveIdempotencyError, type CloudSaveRecord, type CloudSaveStore,
 } from './cloudSaveStore';
 import { validatePortableRunSnapshot } from '../src/game/runRepository.ts';
+import {
+  NoteIdempotencyError, parseNoteInput, PLAYTEST_REACTIONS, RunOwnershipError,
+  type PlaytestReaction, type RunArchiveStore,
+} from './runExplorer.ts';
 
 // Keep the first transport cap conservative and unchanged for browser clients.
 // Worker deployments put the validated snapshot in R2; D1 stores only its
@@ -31,6 +35,8 @@ export interface RollCallAccountApiOptions {
   configured: boolean;
   auth: RollCallAuthFacade | null;
   store: CloudSaveStore | null;
+  archiveStore?: RunArchiveStore | null;
+  adminEmails?: ReadonlySet<string>;
 }
 
 export interface RollCallAuthConfig {
@@ -102,7 +108,49 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
       if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET' });
       if (!options.configured || !options.auth) return json({ configured: false, user: null });
       const session = await options.auth.api.getSession({ headers: request.headers });
-      return json({ configured: true, user: session?.user ?? null });
+      return json({ configured: true, user: session?.user ?? null,
+        ...(session ? { admin: options.adminEmails?.has(session.user.email.toLowerCase()) ?? false } : {}) });
+    }
+    if (path === '/api/playtest-notes') {
+      if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, { Allow: 'POST' });
+      if (!options.configured || !options.auth || !options.archiveStore)
+        return json({ error: 'accounts_not_configured' }, 503);
+      const session = await options.auth.api.getSession({ headers: request.headers });
+      if (!session) return json({ error: 'unauthorized' }, 401);
+      if (request.headers.get('x-roll-call-account-id') !== session.user.id)
+        return json({ error: 'account_mismatch' }, 403);
+      let input;
+      try { input = parseNoteInput(await request.json()); }
+      catch (error) {
+        return json({ error: error instanceof Error ? error.message : 'invalid_request' }, 400);
+      }
+      try { return json({ note: await options.archiveStore.saveNote(session.user.id, input) }, 201); }
+      catch (error) {
+        if (error instanceof RunOwnershipError) return json({ error: 'run_not_owned' }, 403);
+        if (error instanceof NoteIdempotencyError) return json({ error: 'note_id_reused' }, 409);
+        throw error;
+      }
+    }
+    if (path === '/api/admin/runs' || path.startsWith('/api/admin/runs/')) {
+      if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET' });
+      if (!options.configured || !options.auth || !options.archiveStore)
+        return json({ error: 'accounts_not_configured' }, 503);
+      const session = await options.auth.api.getSession({ headers: request.headers });
+      if (!session) return json({ error: 'unauthorized' }, 401);
+      if (!options.adminEmails?.has(session.user.email.toLowerCase())) return json({ error: 'forbidden' }, 403);
+      if (path !== '/api/admin/runs') {
+        const runId = decodeURIComponent(path.slice('/api/admin/runs/'.length));
+        const run = await options.archiveStore.getRun(runId);
+        return run ? json({ run }) : json({ error: 'not_found' }, 404);
+      }
+      const url = new URL(request.url);
+      const reactionValue = url.searchParams.get('reaction');
+      const reaction = reactionValue && PLAYTEST_REACTIONS.includes(reactionValue as PlaytestReaction)
+        ? reactionValue as PlaytestReaction : undefined;
+      const gameVersion = url.searchParams.get('gameVersion')?.trim() || undefined;
+      return json({ runs: await options.archiveStore.listRuns({
+        hasNotes: url.searchParams.get('hasNotes') === 'true', reaction, gameVersion,
+      }) });
     }
     if (path !== '/api/saves/active') return json({ error: 'not_found' }, 404);
     if (!options.configured || !options.auth || !options.store)
@@ -154,6 +202,7 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
         snapshot,
         snapshotJson,
       });
+      await options.archiveStore?.syncRun(session.user.id, snapshot, snapshotJson, save.updatedAt);
       return json(saveResponse(save));
     } catch (error) {
       if (error instanceof CloudSaveConflictError)

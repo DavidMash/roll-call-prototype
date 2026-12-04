@@ -15,3 +15,5 @@ await build({
 });
 await cp('server/migrations/0001_accounts_and_active_saves.sql',
   'dist-server/migrations/0001_accounts_and_active_saves.sql');
+await cp('server/migrations/0002_run_explorer_and_playtest_notes.sql',
+  'dist-server/migrations/0002_run_explorer_and_playtest_notes.sql');

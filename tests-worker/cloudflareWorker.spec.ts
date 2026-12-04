@@ -69,8 +69,8 @@ async function reset(request: APIRequestContext) {
 
 async function login(context: BrowserContext, id: string) {
   const response = await context.request.post('/__local-test/login', {
-    data: { id, name: id === 'alice' ? 'Alice' : id === 'bob' ? 'Bob' : 'Offer Player',
-      email: `${id}@example.test` },
+    data: { id, name: id === 'alice' ? 'Alice' : id === 'bob' ? 'Bob' : id === 'admin' ? 'Run Admin' : 'Offer Player',
+      email: id === 'admin' ? 'admin@roll-call.local' : `${id}@example.test` },
   });
   expect(response.ok(), await response.text()).toBe(true);
   const setCookie = response.headers()['set-cookie'];
@@ -93,7 +93,13 @@ async function put(request: APIRequestContext, account: string, body: unknown) {
 async function r2Keys(request: APIRequestContext): Promise<string[]> {
   const response = await request.post('/__local-test/r2-keys');
   expect(response.ok(), await response.text()).toBe(true);
-  return (await response.json() as { keys: string[] }).keys;
+  return (await response.json() as { keys: string[] }).keys.filter(key => key.startsWith('active/'));
+}
+
+async function archiveKeys(request: APIRequestContext): Promise<string[]> {
+  const response = await request.post('/__local-test/r2-keys');
+  expect(response.ok(), await response.text()).toBe(true);
+  return (await response.json() as { keys: string[] }).keys.filter(key => key.startsWith('run-archives/'));
 }
 
 test.describe.configure({ mode: 'serial' });
@@ -218,6 +224,103 @@ test('a failed R2 candidate upload leaves the previous active save readable', as
     expect(await r2Keys(request)).toEqual(keysBefore);
   } finally {
     await context.close();
+  }
+});
+
+test('playtest notes are retry-safe and archived runs remain explorable after active-run replacement', async ({ browser, request }) => {
+  await reset(request);
+  const alice = await browser.newContext();
+  const bob = await browser.newContext();
+  const admin = await browser.newContext();
+  try {
+    await login(alice, 'alice');
+    await login(bob, 'bob');
+    await login(admin, 'admin');
+    const first = await snapshot('explorer-first-run');
+    const created = await put(alice.request, 'alice', saveBody(first,
+      '41000000-0000-4000-8000-000000000001'));
+    expect(created.status(), await created.text()).toBe(200);
+
+    const page = await alice.newPage();
+    await page.goto('/');
+    await page.getByRole('button', { name: /Continue Chapter 1 Round 1/i }).click();
+    await page.getByRole('button', { name: 'Open menu' }).click();
+    await page.getByRole('button', { name: 'Add a playtest note' }).click();
+    await expect(page.getByText('What’s this feedback about?')).toBeVisible();
+    const amazing = page.getByRole('button', { name: 'Amazing' });
+    await expect(amazing).toHaveAttribute('aria-pressed', 'false');
+    await amazing.click();
+    await expect(page.getByText('This message is about something surprisingly amazing!')).toBeVisible();
+    await amazing.click();
+    await expect(page.getByText('Choose a reaction if you’d like.')).toBeVisible();
+    await amazing.click();
+    await page.getByRole('textbox', { name: 'Note' }).fill('The opening roll felt great.');
+    await expect(page.getByText('28 / 500')).toBeVisible();
+    await page.getByRole('button', { name: 'Save note' }).click();
+    await expect(page.getByRole('dialog', { name: 'Add a playtest note' })).toBeHidden();
+
+    const postNote = (context: BrowserContext, data: Record<string, unknown>, account = 'alice') =>
+      context.request.post('/api/playtest-notes', {
+        headers: { 'x-roll-call-account-id': account }, data: { runId: first.runId, ...data },
+      });
+    const overall = { id: '42000000-0000-4000-8000-000000000002', scope: 'overall', round: null,
+      screen: null, latestActionId: null, body: 'Overall written note.', reaction: null };
+    const overallSaved = await postNote(alice, overall);
+    expect(overallSaved.status(), await overallSaved.text()).toBe(201);
+    const overallRetry = await postNote(alice, overall);
+    expect(overallRetry.status(), await overallRetry.text()).toBe(201);
+    const reactionOnly = await postNote(alice, { id: '42000000-0000-4000-8000-000000000003',
+      scope: 'overall', round: null, screen: null, latestActionId: null, body: '', reaction: 'confused' });
+    expect(reactionOnly.status(), await reactionOnly.text()).toBe(201);
+    const writtenOnly = await postNote(alice, { id: '42000000-0000-4000-8000-000000000004',
+      scope: 'mid_run', round: 1, screen: 'round', latestActionId: first.committedActionId,
+      body: 'Written without a reaction.', reaction: null });
+    expect(writtenOnly.status(), await writtenOnly.text()).toBe(201);
+    const notOwner = await postNote(bob, { ...overall, id: '42000000-0000-4000-8000-000000000005' }, 'bob');
+    expect(notOwner.status()).toBe(403);
+
+    const regularExplorer = await alice.request.get('/api/admin/runs');
+    expect(regularExplorer.status()).toBe(403);
+    const filtered = await admin.request.get('/api/admin/runs?hasNotes=true&reaction=confused');
+    expect(filtered.status(), await filtered.text()).toBe(200);
+    const listed = (await filtered.json()).runs as Array<{ runId: string; noteCount: number }>;
+    expect(listed).toEqual([expect.objectContaining({ runId: first.runId, noteCount: 4 })]);
+
+    const next = await snapshot('explorer-next-run');
+    const replaced = await put(alice.request, 'alice', saveBody(next,
+      '41000000-0000-4000-8000-000000000002', 1, first.runId));
+    expect(replaced.status(), await replaced.text()).toBe(200);
+    await expect.poll(() => archiveKeys(request)).toHaveLength(2);
+    const cleanup = await request.post('/__local-test/cleanup-r2-orphans');
+    expect(cleanup.ok(), await cleanup.text()).toBe(true);
+    await expect.poll(() => archiveKeys(request)).toHaveLength(2);
+
+    const oldDetail = await admin.request.get(`/api/admin/runs/${encodeURIComponent(first.runId)}`);
+    expect(oldDetail.status(), await oldDetail.text()).toBe(200);
+    const detail = (await oldDetail.json()).run as { notes: Array<{ body: string; scope: string; round: number | null;
+      screen: string | null; latestActionId: number | null }>; events: Array<{ kind: string }> };
+    expect(detail.notes).toHaveLength(4);
+    expect(detail.notes.find(note => note.body === 'The opening roll felt great.')).toMatchObject({
+      scope: 'mid_run', round: 1, screen: 'round', latestActionId: first.committedActionId,
+    });
+    expect(detail.events.some(event => event.kind === 'run_started')).toBe(true);
+    const adminPage = await admin.newPage();
+    await adminPage.goto('/admin/runs');
+    await expect(adminPage.getByRole('heading', { name: 'Run Explorer' })).toBeVisible();
+    await expect(adminPage.getByRole('cell', { name: 'Alice' }).first()).toBeVisible();
+    await adminPage.locator(`a[href="/admin/runs/${encodeURIComponent(first.runId)}"]`).click();
+    await expect(adminPage.getByText('Overall written note.')).toBeVisible();
+    await adminPage.getByRole('switch', { name: 'Notes only' }).check();
+    await expect(adminPage.getByText('Written without a reaction.')).toBeVisible();
+    await expect(adminPage.getByText('Run started', { exact: false })).toBeHidden();
+    const current = await alice.request.get('/api/saves/active', {
+      headers: { 'x-roll-call-account-id': 'alice' },
+    });
+    expect((await current.json()).save.runId).toBe(next.runId);
+  } finally {
+    // The browser fixture tears these down together. Closing this combination
+    // of three authenticated contexts serially can stall Chromium while the
+    // game page still has an active Rive render loop.
   }
 });
 

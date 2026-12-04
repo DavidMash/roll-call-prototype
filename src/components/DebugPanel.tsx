@@ -5,7 +5,7 @@ import { formatExactScore, formatPlayerNumber, formatScoreProgress } from '../ga
 import { scoringPips } from '../game/dice';
 import { flameInstances, FLAMES } from '../game/flames';
 import { availableHandIds, HANDS } from '../game/hands';
-import { createRunHistoryTextV2, exportDebugTrace, exportRunHistoryV2 } from '../game/runHistoryV2Export';
+import { exportDebugTrace, exportRunHistoryV2 } from '../game/runHistoryV2Export';
 import { renderRunHistoryV2Event } from '../game/runHistoryV2Renderer';
 import { classifyRunHistoryV2Timelines } from '../game/runHistoryV2Timeline';
 import { activeSpecialOfferStatuses } from '../game/specialOffers';
@@ -105,9 +105,7 @@ export function RunInfoModal({ state, repository, runId, busy, opened, onClose, 
           </Table></Table.ScrollContainer>
         </Tabs.Panel>
         <Tabs.Panel value="history" pt="md">
-          <Group justify="space-between" mb="xs"><Text size="sm" c="dimmed">Latest 200 structured events · rendered on demand</Text>
-            <Button size="compact-xs" variant="default" disabled={busy}
-              onClick={() => copy(() => completeExport(createRunHistoryTextV2), 'Run history copied')}>COPY RUN HISTORY</Button></Group>
+          <Text size="sm" c="dimmed" mb="xs">Latest 200 structured events · rendered on demand</Text>
           {!state.historyV2Coverage.complete && <Text size="xs" c="orange" mb="xs">Run History V2 begins at Round {state.historyV2Coverage.firstRound}, action {state.historyV2Coverage.firstActionId}. Earlier activity is unavailable in V2 format.</Text>}
           <ScrollArea h={430}>{visibleHistory.map((event, index) => {
             const previous = visibleHistory[index - 1];

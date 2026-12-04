@@ -4,6 +4,7 @@ import { extname, resolve, sep } from 'node:path';
 import type Database from 'better-sqlite3';
 import { createRollCallAccountApi, createRollCallAuth, MAX_CLOUD_SAVE_REQUEST_BYTES } from './accountApi.ts';
 import { openRollCallDatabase, SqliteCloudSaveStore } from './database.ts';
+import { SqliteRunArchiveStore } from './sqliteRunArchiveStore.ts';
 import { RequestBodyTooLargeError, toFetchRequest, writeFetchResponse, writeJson } from './nodeHttp.ts';
 
 export interface ProductionRuntimeConfig {
@@ -16,6 +17,7 @@ export interface ProductionRuntimeConfig {
   host: string;
   port: number;
   allowInsecureHttp?: boolean;
+  adminEmails?: ReadonlySet<string>;
 }
 
 export interface ProductionRuntime {
@@ -58,6 +60,8 @@ export function productionRuntimeConfig(environment: NodeJS.ProcessEnv = process
     host: environment.HOST?.trim() || '0.0.0.0',
     port,
     allowInsecureHttp,
+    adminEmails: new Set((environment.ROLL_CALL_ADMIN_EMAILS ?? '').split(',')
+      .map(email => email.trim().toLowerCase()).filter(Boolean)),
   };
 }
 
@@ -75,7 +79,8 @@ export function createProductionRuntime(config: ProductionRuntimeConfig): Produc
   const auth = createRollCallAuth(database, { baseUrl, secret: config.betterAuthSecret,
     googleClientId: config.googleClientId, googleClientSecret: config.googleClientSecret });
   const accountApi = createRollCallAccountApi({ configured: true, auth,
-    store: new SqliteCloudSaveStore(database) });
+    store: new SqliteCloudSaveStore(database), archiveStore: new SqliteRunArchiveStore(database),
+    adminEmails: config.adminEmails ?? new Set() });
   const staticRoot = resolve(config.staticDirectory);
   const server = createServer(async (request, response) => {
     const pathname = new URL(request.url ?? '/', baseUrl).pathname;

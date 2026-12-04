@@ -99,6 +99,7 @@ export interface RunStartedEvent extends RunHistoryV2Envelope {
   kind: 'run_started';
   schemaVersion: typeof RUN_HISTORY_V2_SCHEMA_VERSION;
   ruleset: typeof RUN_HISTORY_V2_RULESET;
+  gameVersion?: string;
   seed: string;
   initialLives: number;
   initialGold: number;

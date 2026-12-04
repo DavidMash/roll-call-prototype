@@ -839,17 +839,17 @@ var init_utils = __esm({
     __name(anumber, "anumber");
     __name(abytes, "abytes");
     __name(ahash, "ahash");
-    aobject = /* @__PURE__ */ __name((value, label) => {
+    aobject = /* @__PURE__ */ __name((value, label2) => {
       if (value === null || typeof value !== "object" || Array.isArray(value))
-        throw new TypeError((label === "object" ? "" : `"${label}" `) + "expected object, got type=" + typeof value);
+        throw new TypeError((label2 === "object" ? "" : `"${label2}" `) + "expected object, got type=" + typeof value);
     }, "aobject");
-    aopts = /* @__PURE__ */ __name((value, label) => {
-      aobject(value, label);
+    aopts = /* @__PURE__ */ __name((value, label2) => {
+      aobject(value, label2);
       const proto = Object.getPrototypeOf(value);
       if (proto !== Object.prototype && proto !== null)
-        throw new TypeError(`"${label}" expected plain object`);
+        throw new TypeError(`"${label2}" expected plain object`);
       if (Object.hasOwn(value, "__proto__"))
-        throw new TypeError(`"${label}.__proto__" is not allowed`);
+        throw new TypeError(`"${label2}.__proto__" is not allowed`);
     }, "aopts");
     __name(aexists, "aexists");
     __name(aoutput, "aoutput");
@@ -1476,9 +1476,9 @@ function floatSafeRemainder(val, step) {
     return 0;
   return ratio - roundedRatio;
 }
-function defineLazy(object2, key, getter) {
+function defineLazy(object3, key, getter) {
   let value = void 0;
-  Object.defineProperty(object2, key, {
+  Object.defineProperty(object3, key, {
     get() {
       if (value === EVALUATING) {
         return void 0;
@@ -1490,7 +1490,7 @@ function defineLazy(object2, key, getter) {
       return value;
     },
     set(v) {
-      Object.defineProperty(object2, key, {
+      Object.defineProperty(object3, key, {
         value: v
         // configurable: true,
       });
@@ -6178,8 +6178,8 @@ function foldObjects(members2) {
   }
   const properties = {};
   const required2 = /* @__PURE__ */ new Set();
-  for (const object2 of objects) {
-    for (const key in object2.properties) {
+  for (const object3 of objects) {
+    for (const key in object3.properties) {
       if (Object.prototype.hasOwnProperty.call(properties, key))
         continue;
       const parts = [];
@@ -6193,18 +6193,18 @@ function foldObjects(members2) {
       const merged = parts.length === 1 ? parts[0] : foldObjects(parts) ?? { allOf: parts };
       assignProp(properties, key, merged);
     }
-    for (const key of object2.required ?? [])
+    for (const key of object3.required ?? [])
       required2.add(key);
   }
   const folded = { type: "object", properties };
   if (required2.size)
     folded.required = [...required2];
-  if (objects.every((object2) => object2.additionalProperties === false)) {
+  if (objects.every((object3) => object3.additionalProperties === false)) {
     folded.additionalProperties = false;
   } else {
     const constraints = [];
-    for (const object2 of objects) {
-      const constraint = undeclaredConstraint(object2);
+    for (const object3 of objects) {
+      const constraint = undeclaredConstraint(object3);
       if (constraint && !constraints.some((seen) => JSON.stringify(seen) === JSON.stringify(constraint)))
         constraints.push(constraint);
     }
@@ -31985,8 +31985,8 @@ var require_react_production = __commonJS({
       return ReactElement(oldElement.type, newKey, oldElement.props);
     }
     __name(cloneAndReplaceKey, "cloneAndReplaceKey");
-    function isValidElement(object2) {
-      return "object" === typeof object2 && null !== object2 && object2.$$typeof === REACT_ELEMENT_TYPE;
+    function isValidElement(object3) {
+      return "object" === typeof object3 && null !== object3 && object3.$$typeof === REACT_ELEMENT_TYPE;
     }
     __name(isValidElement, "isValidElement");
     function escape(key) {
@@ -33343,9 +33343,9 @@ function encode2(input) {
 __name(encode2, "encode");
 
 // node_modules/jose/dist/webapi/lib/validate.js
-function assertUint8Array(input, label) {
+function assertUint8Array(input, label2) {
   if (!(input instanceof Uint8Array))
-    throw new TypeError(`${label} must be an instance of Uint8Array`);
+    throw new TypeError(`${label2} must be an instance of Uint8Array`);
 }
 __name(assertUint8Array, "assertUint8Array");
 function isObject(input) {
@@ -33376,19 +33376,19 @@ function assertNotSet(value, name) {
     throw new TypeError(`${name} can only be called once`);
 }
 __name(assertNotSet, "assertNotSet");
-function decodeBase64url(value, label, ErrorClass) {
+function decodeBase64url(value, label2, ErrorClass) {
   try {
     return decode(value);
   } catch (cause) {
-    throw new ErrorClass(`Failed to base64url decode the ${label}`, { cause });
+    throw new ErrorClass(`Failed to base64url decode the ${label2}`, { cause });
   }
 }
 __name(decodeBase64url, "decodeBase64url");
-function encodeAsciiMember(value, label, ErrorClass) {
+function encodeAsciiMember(value, label2, ErrorClass) {
   try {
     return encode(value);
   } catch (cause) {
-    throw new ErrorClass(`The ${label} is not a valid base64url string`, { cause });
+    throw new ErrorClass(`The ${label2} is not a valid base64url string`, { cause });
   }
 }
 __name(encodeAsciiMember, "encodeAsciiMember");
@@ -34432,9 +34432,9 @@ function secs(str) {
   return Number.isFinite(durationSeconds) || invalidDuration(), matched[1] === "-" || matched[4]?.toLowerCase() === "ago" ? -durationSeconds : durationSeconds;
 }
 __name(secs, "secs");
-function validateInput(label, input) {
+function validateInput(label2, input) {
   if (!Number.isFinite(input))
-    throw new TypeError(`Invalid ${label} input`);
+    throw new TypeError(`Invalid ${label2} input`);
   return input;
 }
 __name(validateInput, "validateInput");
@@ -34448,8 +34448,8 @@ function validateAudienceClaim(value) {
     throw new TypeError('"aud" claim must be a string or an array of strings');
 }
 __name(validateAudienceClaim, "validateAudienceClaim");
-function numericDate(value, label) {
-  return typeof value == "number" ? validateInput(label, value) : value instanceof Date ? validateInput(label, epoch(value)) : epoch(/* @__PURE__ */ new Date()) + secs(value);
+function numericDate(value, label2) {
+  return typeof value == "number" ? validateInput(label2, value) : value instanceof Date ? validateInput(label2, epoch(value)) : epoch(/* @__PURE__ */ new Date()) + secs(value);
 }
 __name(numericDate, "numericDate");
 var normalizeTyp = /* @__PURE__ */ __name((value) => {
@@ -37416,9 +37416,9 @@ function abytes2(value, length, title = "") {
   throw new RangeError(message2);
 }
 __name(abytes2, "abytes");
-var aobject2 = /* @__PURE__ */ __name((value, label) => {
+var aobject2 = /* @__PURE__ */ __name((value, label2) => {
   if (value === null || typeof value !== "object" || Array.isArray(value))
-    throw new TypeError(label === "object" ? "expected valid options object" : `"${label}" expected object, got type=${typeof value}`);
+    throw new TypeError(label2 === "object" ? "expected valid options object" : `"${label2}" expected object, got type=${typeof value}`);
 }, "aobject");
 function aexists2(instance, checkFinished = true) {
   if (instance.destroyed)
@@ -39845,19 +39845,19 @@ var originCheckMiddleware = createAuthMiddleware(async (ctx) => {
   const redirectURL = body?.redirectTo;
   const errorCallbackURL = body?.errorCallbackURL;
   const newUserCallbackURL = body?.newUserCallbackURL;
-  const validateURL2 = /* @__PURE__ */ __name((url, label) => {
+  const validateURL2 = /* @__PURE__ */ __name((url, label2) => {
     if (!url) return;
-    if (typeof url !== "string") throw APIError2.fromStatus("BAD_REQUEST", { message: `Invalid ${label}: expected a string` });
-    if (!ctx.context.isTrustedOrigin(url, { allowRelativePaths: label !== "origin" })) {
-      ctx.context.logger.error(`Invalid ${label}: ${url}`);
+    if (typeof url !== "string") throw APIError2.fromStatus("BAD_REQUEST", { message: `Invalid ${label2}: expected a string` });
+    if (!ctx.context.isTrustedOrigin(url, { allowRelativePaths: label2 !== "origin" })) {
+      ctx.context.logger.error(`Invalid ${label2}: ${url}`);
       ctx.context.logger.info(`If it's a valid URL, please add ${url} to trustedOrigins in your auth config
 `, `Current list of trustedOrigins: ${ctx.context.trustedOrigins}`);
-      if (label === "origin") throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.INVALID_ORIGIN);
-      if (label === "callbackURL") throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.INVALID_CALLBACK_URL);
-      if (label === "redirectURL") throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.INVALID_REDIRECT_URL);
-      if (label === "errorCallbackURL") throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.INVALID_ERROR_CALLBACK_URL);
-      if (label === "newUserCallbackURL") throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.INVALID_NEW_USER_CALLBACK_URL);
-      throw APIError2.fromStatus("FORBIDDEN", { message: `Invalid ${label}` });
+      if (label2 === "origin") throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.INVALID_ORIGIN);
+      if (label2 === "callbackURL") throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.INVALID_CALLBACK_URL);
+      if (label2 === "redirectURL") throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.INVALID_REDIRECT_URL);
+      if (label2 === "errorCallbackURL") throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.INVALID_ERROR_CALLBACK_URL);
+      if (label2 === "newUserCallbackURL") throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.INVALID_NEW_USER_CALLBACK_URL);
+      throw APIError2.fromStatus("FORBIDDEN", { message: `Invalid ${label2}` });
     }
   }, "validateURL");
   callbackURL && validateURL2(callbackURL, "callbackURL");
@@ -39869,18 +39869,18 @@ var originCheck = /* @__PURE__ */ __name((getValue) => createAuthMiddleware(asyn
   if (!ctx.request) return;
   if (shouldSkipOriginCheck(ctx)) return;
   const callbackURL = getValue(ctx);
-  const validateURL2 = /* @__PURE__ */ __name((url, label) => {
+  const validateURL2 = /* @__PURE__ */ __name((url, label2) => {
     if (!url) return;
-    if (!ctx.context.isTrustedOrigin(url, { allowRelativePaths: label !== "origin" })) {
-      ctx.context.logger.error(`Invalid ${label}: ${url}`);
+    if (!ctx.context.isTrustedOrigin(url, { allowRelativePaths: label2 !== "origin" })) {
+      ctx.context.logger.error(`Invalid ${label2}: ${url}`);
       ctx.context.logger.info(`If it's a valid URL, please add ${url} to trustedOrigins in your auth config
 `, `Current list of trustedOrigins: ${ctx.context.trustedOrigins}`);
-      if (label === "origin") throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.INVALID_ORIGIN);
-      if (label === "callbackURL") throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.INVALID_CALLBACK_URL);
-      if (label === "redirectURL") throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.INVALID_REDIRECT_URL);
-      if (label === "errorCallbackURL") throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.INVALID_ERROR_CALLBACK_URL);
-      if (label === "newUserCallbackURL") throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.INVALID_NEW_USER_CALLBACK_URL);
-      throw APIError2.fromStatus("FORBIDDEN", { message: `Invalid ${label}` });
+      if (label2 === "origin") throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.INVALID_ORIGIN);
+      if (label2 === "callbackURL") throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.INVALID_CALLBACK_URL);
+      if (label2 === "redirectURL") throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.INVALID_REDIRECT_URL);
+      if (label2 === "errorCallbackURL") throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.INVALID_ERROR_CALLBACK_URL);
+      if (label2 === "newUserCallbackURL") throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.INVALID_NEW_USER_CALLBACK_URL);
+      throw APIError2.fromStatus("FORBIDDEN", { message: `Invalid ${label2}` });
     }
   }, "validateURL");
   const callbacks = Array.isArray(callbackURL) ? callbackURL : [callbackURL];
@@ -41838,7 +41838,7 @@ function _defu(baseObject, defaults, namespace = ".", merger) {
   if (!isPlainObject2(defaults)) {
     return _defu(baseObject, {}, namespace, merger);
   }
-  const object2 = { ...defaults };
+  const object3 = { ...defaults };
   for (const key of Object.keys(baseObject)) {
     if (key === "__proto__" || key === "constructor") {
       continue;
@@ -41847,23 +41847,23 @@ function _defu(baseObject, defaults, namespace = ".", merger) {
     if (value === null || value === void 0) {
       continue;
     }
-    if (merger && merger(object2, key, value, namespace)) {
+    if (merger && merger(object3, key, value, namespace)) {
       continue;
     }
-    if (Array.isArray(value) && Array.isArray(object2[key])) {
-      object2[key] = [...value, ...object2[key]];
-    } else if (isPlainObject2(value) && isPlainObject2(object2[key])) {
-      object2[key] = _defu(
+    if (Array.isArray(value) && Array.isArray(object3[key])) {
+      object3[key] = [...value, ...object3[key]];
+    } else if (isPlainObject2(value) && isPlainObject2(object3[key])) {
+      object3[key] = _defu(
         value,
-        object2[key],
+        object3[key],
         (namespace ? `${namespace}.` : "") + key.toString(),
         merger
       );
     } else {
-      object2[key] = value;
+      object3[key] = value;
     }
   }
-  return object2;
+  return object3;
 }
 __name(_defu, "_defu");
 function createDefu(merger) {
@@ -41874,15 +41874,15 @@ function createDefu(merger) {
 }
 __name(createDefu, "createDefu");
 var defu = createDefu();
-var defuFn = createDefu((object2, key, currentValue) => {
-  if (object2[key] !== void 0 && typeof currentValue === "function") {
-    object2[key] = currentValue(object2[key]);
+var defuFn = createDefu((object3, key, currentValue) => {
+  if (object3[key] !== void 0 && typeof currentValue === "function") {
+    object3[key] = currentValue(object3[key]);
     return true;
   }
 });
-var defuArrayFn = createDefu((object2, key, currentValue) => {
-  if (Array.isArray(object2[key]) && typeof currentValue === "function") {
-    object2[key] = currentValue(object2[key]);
+var defuArrayFn = createDefu((object3, key, currentValue) => {
+  if (Array.isArray(object3[key]) && typeof currentValue === "function") {
+    object3[key] = currentValue(object3[key]);
     return true;
   }
 });
@@ -54101,8 +54101,8 @@ var IconWand = createReactComponent("outline", "wand", "Wand", __iconNode30);
 
 // src/game/richText.ts
 var text = /* @__PURE__ */ __name((value) => ({ kind: "text", value }), "text");
-var term = /* @__PURE__ */ __name((id, label) => ({ kind: "term", id, ...label ? { label } : {} }), "term");
-var effect = /* @__PURE__ */ __name((effectReference, label) => ({ kind: "effect", effect: effectReference, ...label ? { label } : {} }), "effect");
+var term = /* @__PURE__ */ __name((id, label2) => ({ kind: "term", id, ...label2 ? { label: label2 } : {} }), "term");
+var effect = /* @__PURE__ */ __name((effectReference, label2) => ({ kind: "effect", effect: effectReference, ...label2 ? { label: label2 } : {} }), "effect");
 function richTextToPlain(copy, resolver) {
   return copy.map((token) => token.kind === "text" ? token.value : token.kind === "term" ? token.label ?? resolver.termLabel(token.id) : token.label ?? resolver.effectLabel(token.effect)).join("");
 }
@@ -54422,11 +54422,11 @@ var SPECIAL_DICE = {
 var SPECIAL_DIE_TYPES = Object.keys(SPECIAL_DICE);
 var CURSED_EFFECT_TYPES = SPECIAL_DIE_TYPES.filter((type) => SPECIAL_DICE[type].cursed);
 var isCursedEffect = /* @__PURE__ */ __name((type) => SPECIAL_DICE[type].cursed, "isCursedEffect");
-var isCollectibleCursed = /* @__PURE__ */ __name((die) => die.effects.some((effect2) => isCursedEffect(effect2.type)), "isCollectibleCursed");
+var isCollectibleCursed = /* @__PURE__ */ __name((die2) => die2.effects.some((effect2) => isCursedEffect(effect2.type)), "isCollectibleCursed");
 var effectMaximumLevel = /* @__PURE__ */ __name((type) => SPECIAL_DICE[type].maxLevel, "effectMaximumLevel");
 var SHOP_SPECIAL_DIE_TYPES = SPECIAL_DIE_TYPES.filter((type) => type !== "basic" && !isCursedEffect(type));
 var isSpecialDieType = /* @__PURE__ */ __name((value) => typeof value === "string" && Object.hasOwn(SPECIAL_DICE, value), "isSpecialDieType");
-var effectOf = /* @__PURE__ */ __name((die, type) => die.effects.find((effect2) => effect2.type === type), "effectOf");
+var effectOf = /* @__PURE__ */ __name((die2, type) => die2.effects.find((effect2) => effect2.type === type), "effectOf");
 function initialEffectRoundRuntime(effect2) {
   return {
     effectId: effect2.id,
@@ -54445,16 +54445,16 @@ function initialEffectRoundRuntime(effect2) {
   };
 }
 __name(initialEffectRoundRuntime, "initialEffectRoundRuntime");
-function initialDieRoundRuntime(die) {
-  return { dieId: die.id, effects: Object.fromEntries(die.effects.map((effect2) => [effect2.id, initialEffectRoundRuntime(effect2)])) };
+function initialDieRoundRuntime(die2) {
+  return { dieId: die2.id, effects: Object.fromEntries(die2.effects.map((effect2) => [effect2.id, initialEffectRoundRuntime(effect2)])) };
 }
 __name(initialDieRoundRuntime, "initialDieRoundRuntime");
 function effectRuntime(runtime, effect2) {
   return effect2 ? runtime?.effects[effect2.id] : void 0;
 }
 __name(effectRuntime, "effectRuntime");
-var isBrittleBroken = /* @__PURE__ */ __name((die, runtime) => {
-  const brittle = effectOf(die, "brittle");
+var isBrittleBroken = /* @__PURE__ */ __name((die2, runtime) => {
+  const brittle = effectOf(die2, "brittle");
   return !!brittle && effectRuntime(runtime, brittle)?.brittleBroken === true;
 }, "isBrittleBroken");
 function invocationCapacity(effect2) {
@@ -54462,13 +54462,13 @@ function invocationCapacity(effect2) {
   return SPECIAL_DICE[effect2.type].invocationScale === "level" ? effect2.level : 0;
 }
 __name(invocationCapacity, "invocationCapacity");
-function assertCollectibleDie(die) {
+function assertCollectibleDie(die2) {
   const seen = /* @__PURE__ */ new Set();
-  for (const effect2 of die.effects) {
-    if (!isSpecialDieType(effect2.type)) throw new Error(`Collectible die ${die.id} has unknown effect ${String(effect2.type)}.`);
-    if (seen.has(effect2.type)) throw new Error(`Collectible die ${die.id} contains duplicate ${effect2.type} effects.`);
+  for (const effect2 of die2.effects) {
+    if (!isSpecialDieType(effect2.type)) throw new Error(`Collectible die ${die2.id} has unknown effect ${String(effect2.type)}.`);
+    if (seen.has(effect2.type)) throw new Error(`Collectible die ${die2.id} contains duplicate ${effect2.type} effects.`);
     seen.add(effect2.type);
-    if (!effect2.id) throw new Error(`Collectible die ${die.id} has an effect without stable identity.`);
+    if (!effect2.id) throw new Error(`Collectible die ${die2.id} has an effect without stable identity.`);
     if (!Number.isSafeInteger(effect2.level) || effect2.level < 1) throw new Error(`Effect ${effect2.id} must have a positive integer level.`);
     const maximum = effectMaximumLevel(effect2.type);
     if (maximum !== null && effect2.level > maximum) throw new Error(`Effect ${effect2.id} exceeds level ${maximum}.`);
@@ -54490,10 +54490,10 @@ function assertCollectibleDie(die) {
   }
 }
 __name(assertCollectibleDie, "assertCollectibleDie");
-function normalizeDieRoundRuntime(die, runtime) {
-  const normalized = initialDieRoundRuntime(die);
-  if (!runtime || runtime.dieId !== die.id) return normalized;
-  for (const effect2 of die.effects) {
+function normalizeDieRoundRuntime(die2, runtime) {
+  const normalized = initialDieRoundRuntime(die2);
+  if (!runtime || runtime.dieId !== die2.id) return normalized;
+  for (const effect2 of die2.effects) {
     const existing = runtime.effects?.[effect2.id];
     if (!existing || existing.type !== effect2.type) continue;
     const target = structuredClone(existing);
@@ -54523,17 +54523,17 @@ var STORAGE_SLOT_COUNT = 5;
 function ownedDice(state) {
   const locations = [...state.diceInventory.roster, ...state.diceInventory.storage];
   return locations.filter((id) => id !== null).map((id) => {
-    const die = state.diceInventory.instances[id];
-    if (!die) throw new Error(`Dice inventory slot references unknown die ${id}.`);
-    return die;
+    const die2 = state.diceInventory.instances[id];
+    if (!die2) throw new Error(`Dice inventory slot references unknown die ${id}.`);
+    return die2;
   });
 }
 __name(ownedDice, "ownedDice");
 function rosterDice(state) {
   return state.diceInventory.roster.filter((id) => id !== null).map((id) => {
-    const die = state.diceInventory.instances[id];
-    if (!die) throw new Error(`Roster slot references unknown die ${id}.`);
-    return die;
+    const die2 = state.diceInventory.instances[id];
+    if (!die2) throw new Error(`Roster slot references unknown die ${id}.`);
+    return die2;
   });
 }
 __name(rosterDice, "rosterDice");
@@ -54562,32 +54562,32 @@ function assertDiceInventory(inventory, encounter = []) {
     seen.add(id);
   }
   for (const id of instanceIds) {
-    const die = inventory.instances[id];
-    if (die.id !== id) throw new Error(`Collectible die record ${id} contains mismatched ID ${die.id}.`);
+    const die2 = inventory.instances[id];
+    if (die2.id !== id) throw new Error(`Collectible die record ${id} contains mismatched ID ${die2.id}.`);
     if (!seen.has(id)) throw new Error(`Owned collectible die ${id} does not occupy a Roster or Storage slot.`);
-    if (die.owner !== "player") throw new Error(`Collectible die ${id} has invalid ownership data.`);
-    if (isCollectibleCursed(die) && inventory.storage.includes(id))
+    if (die2.owner !== "player") throw new Error(`Collectible die ${id} has invalid ownership data.`);
+    if (isCollectibleCursed(die2) && inventory.storage.includes(id))
       throw new Error(`Cursed collectible die ${id} cannot occupy Storage.`);
-    assertCollectibleDie(die);
+    assertCollectibleDie(die2);
   }
   const maximumId = instanceIds.length ? Math.max(...instanceIds) : -1;
   if (!Number.isSafeInteger(inventory.nextDieId) || inventory.nextDieId <= maximumId)
     throw new Error("nextDieId must be greater than every owned collectible die ID.");
   const encounterIds = /* @__PURE__ */ new Set();
-  for (const die of encounter) {
-    if (die.owner !== "boss" || !die.encounterId) throw new Error("Encounter dice must have tagged boss identity.");
-    if (die.id >= 0 || seen.has(die.id) || encounterIds.has(die.id))
-      throw new Error(`Encounter die ID ${die.id} collides with another die.`);
-    encounterIds.add(die.id);
+  for (const die2 of encounter) {
+    if (die2.owner !== "boss" || !die2.encounterId) throw new Error("Encounter dice must have tagged boss identity.");
+    if (die2.id >= 0 || seen.has(die2.id) || encounterIds.has(die2.id))
+      throw new Error(`Encounter die ID ${die2.id} collides with another die.`);
+    encounterIds.add(die2.id);
   }
 }
 __name(assertDiceInventory, "assertDiceInventory");
 
 // src/game/dice.ts
-function baseAvailableRanks(die) {
-  if (die.owner !== "player") return die.faces.map((face) => face.rank);
-  const pandora = effectOf(die, "pandora")?.level ?? 0;
-  const diminished = effectOf(die, "diminished")?.level ?? 0;
+function baseAvailableRanks(die2) {
+  if (die2.owner !== "player") return die2.faces.map((face) => face.rank);
+  const pandora = effectOf(die2, "pandora")?.level ?? 0;
+  const diminished = effectOf(die2, "diminished")?.level ?? 0;
   const upper = 6 + pandora;
   if (!diminished) return Array.from({ length: upper }, (_, index) => index + 1);
   const count = 6 - diminished;
@@ -54595,29 +54595,29 @@ function baseAvailableRanks(die) {
   return Array.from({ length: count }, (_, index) => start + index);
 }
 __name(baseAvailableRanks, "baseAvailableRanks");
-function availableRankFaces(die) {
-  if (die.owner !== "player") return die.faces;
+function availableRankFaces(die2) {
+  if (die2.owner !== "player") return die2.faces;
   const byBase = /* @__PURE__ */ new Map();
-  die.faces.forEach((face, index) => byBase.set(face.baseRank ?? index + 1, face));
-  return baseAvailableRanks(die).map((baseRank) => {
+  die2.faces.forEach((face, index) => byBase.set(face.baseRank ?? index + 1, face));
+  return baseAvailableRanks(die2).map((baseRank) => {
     const existing = byBase.get(baseRank);
     return existing ? existing : { rank: baseRank, baseRank };
   });
 }
 __name(availableRankFaces, "availableRankFaces");
-function reconcileDieRankPool(die) {
-  const previousFace = die.faces[die.value - 1];
-  const previousBase = previousFace?.baseRank ?? die.value;
-  const next = availableRankFaces(die).map((face) => structuredClone(face));
+function reconcileDieRankPool(die2) {
+  const previousFace = die2.faces[die2.value - 1];
+  const previousBase = previousFace?.baseRank ?? die2.value;
+  const next = availableRankFaces(die2).map((face) => structuredClone(face));
   next.forEach((face, index) => {
-    const baseRank = baseAvailableRanks(die)[index];
+    const baseRank = baseAvailableRanks(die2)[index];
     if (baseRank === index + 1) delete face.baseRank;
     else face.baseRank = baseRank;
   });
-  die.faces = next;
-  const sameBase = die.faces.findIndex((face) => face.baseRank === previousBase);
-  const sameRank = previousFace ? die.faces.findIndex((face) => face.rank === previousFace.rank) : -1;
-  die.value = (sameBase >= 0 ? sameBase : sameRank >= 0 ? sameRank : 0) + 1;
+  die2.faces = next;
+  const sameBase = die2.faces.findIndex((face) => face.baseRank === previousBase);
+  const sameRank = previousFace ? die2.faces.findIndex((face) => face.rank === previousFace.rank) : -1;
+  die2.value = (sameBase >= 0 ? sameBase : sameRank >= 0 ? sameRank : 0) + 1;
 }
 __name(reconcileDieRankPool, "reconcileDieRankPool");
 
@@ -54764,15 +54764,15 @@ function bossGoalModifier(type) {
 }
 __name(bossGoalModifier, "bossGoalModifier");
 function activeEncounterDice(state) {
-  const available = state.dice.filter((die) => die.owner !== "player" || !isBrittleBroken(die, state.dieRoundState?.[die.id]));
+  const available = state.dice.filter((die2) => die2.owner !== "player" || !isBrittleBroken(die2, state.dieRoundState?.[die2.id]));
   if (state.bossSilenced || !state.boss) return available;
   if (state.boss.type === "warden") {
     const active = new Set(state.boss.activeDieIds);
-    return available.filter((die) => active.has(die.id));
+    return available.filter((die2) => active.has(die2.id));
   }
   if (state.boss.type === "magician" && !state.boss.returned) {
     const missingDieId = state.boss.missingDieId;
-    return available.filter((die) => die.id !== missingDieId);
+    return available.filter((die2) => die2.id !== missingDieId);
   }
   return available;
 }
@@ -54819,6 +54819,9 @@ var PLAYER_NUMBER_FORMAT = new Intl.NumberFormat("en-US", {
   useGrouping: true
 });
 var formatPlayerNumber = /* @__PURE__ */ __name((value) => PLAYER_NUMBER_FORMAT.format(Object.is(value, -0) ? 0 : value), "formatPlayerNumber");
+var formatExactScore = /* @__PURE__ */ __name((value) => PLAYER_NUMBER_FORMAT.format(
+  typeof value === "bigint" ? value : scoreFromString(value)
+), "formatExactScore");
 
 // src/game/flames.ts
 var GLOBAL_BONFIRE = "At 100 Gold invested, this Flame reaches full strength.";
@@ -55339,12 +55342,12 @@ function evaluateEngulfmentOffering(state, assets) {
 }
 __name(evaluateEngulfmentOffering, "evaluateEngulfmentOffering");
 var DIE_RARITY_POWER = { common: 1, uncommon: 2, rare: 3, legendary: 4 };
-function intrinsicDiePower(die) {
-  if (!die.effects.length) return 1;
-  return die.effects.reduce((sum2, effect2) => sum2 + DIE_RARITY_POWER[SPECIAL_DICE[effect2.type].rarity] * effect2.level, 0);
+function intrinsicDiePower(die2) {
+  if (!die2.effects.length) return 1;
+  return die2.effects.reduce((sum2, effect2) => sum2 + DIE_RARITY_POWER[SPECIAL_DICE[effect2.type].rarity] * effect2.level, 0);
 }
 __name(intrinsicDiePower, "intrinsicDiePower");
-var infernoDieEligible = /* @__PURE__ */ __name((die) => !isCollectibleCursed(die) && (intrinsicDiePower(die) > 1 || die.effects.some((effect2) => effect2.type !== "basic")), "infernoDieEligible");
+var infernoDieEligible = /* @__PURE__ */ __name((die2) => !isCollectibleCursed(die2) && (intrinsicDiePower(die2) > 1 || die2.effects.some((effect2) => effect2.type !== "basic")), "infernoDieEligible");
 function dieEventIsMaterial(event, lineage) {
   if (event.kind === "special_die_activated" && lineage.has(event.dieId)) {
     if (event.dieType === "vintage") return false;
@@ -55357,10 +55360,10 @@ function dieEventIsMaterial(event, lineage) {
   return event.scoreOccurrences.some((score) => lineage.has(score.dieId)) || event.pipsContributions.some((contribution) => contribution.dieId !== void 0 && lineage.has(contribution.dieId) && contribution.amount !== 0) || event.sideEffects.some((effect2) => "dieId" in effect2 && effect2.dieId !== void 0 && lineage.has(effect2.dieId) && (effect2.type === "gold" ? effect2.amount !== 0 : effect2.type !== "special_die" || !/failed|no[- ]?op/i.test(effect2.detail)));
 }
 __name(dieEventIsMaterial, "dieEventIsMaterial");
-function recentDieRelevance(state, die, evidenceRounds) {
+function recentDieRelevance(state, die2, evidenceRounds) {
   const canonical = canonicalRunHistoryV2Events(state.historyV2, state.historyV2Coverage);
   const rounds = evidenceRounds ?? canonical.filter((event) => event.kind === "round_attempt_finished" && event.outcome === "cleared").slice(-ENGULFMENT_EVIDENCE_ROUNDS).map((event) => ({ round: event.round, attempt: event.attempt, timelineId: event.timelineId, handCount: 0, multiplier: 1 }));
-  const lineage = /* @__PURE__ */ new Set([...die.lineage?.length ? die.lineage : [], die.id]);
+  const lineage = /* @__PURE__ */ new Set([...die2.lineage?.length ? die2.lineage : [], die2.id]);
   const meaningfulRoundIds = [];
   const keyHandRoundIds = [];
   for (const round2 of rounds) {
@@ -55385,13 +55388,13 @@ function recentDieRelevance(state, die, evidenceRounds) {
   };
 }
 __name(recentDieRelevance, "recentDieRelevance");
-function infernoDieInterest(state, die, evidenceRounds) {
-  const rosterIndex = state.diceInventory.roster.indexOf(die.id);
-  const slot = rosterIndex >= 0 ? { area: "roster", index: rosterIndex } : { area: "storage", index: state.diceInventory.storage.indexOf(die.id) };
-  const relevance = recentDieRelevance(state, die, evidenceRounds);
-  const intrinsicPower = intrinsicDiePower(die);
+function infernoDieInterest(state, die2, evidenceRounds) {
+  const rosterIndex = state.diceInventory.roster.indexOf(die2.id);
+  const slot = rosterIndex >= 0 ? { area: "roster", index: rosterIndex } : { area: "storage", index: state.diceInventory.storage.indexOf(die2.id) };
+  const relevance = recentDieRelevance(state, die2, evidenceRounds);
+  const intrinsicPower = intrinsicDiePower(die2);
   return {
-    dieId: die.id,
+    dieId: die2.id,
     slot,
     intrinsicPower,
     relevance,
@@ -55402,9 +55405,9 @@ __name(infernoDieInterest, "infernoDieInterest");
 function rankInfernoDice(state, evidenceRounds) {
   const located = ["roster", "storage"].flatMap((area) => state.diceInventory[area].flatMap((dieId, index) => {
     if (dieId == null) return [];
-    const die = state.diceInventory.instances[dieId];
-    if (!die || !infernoDieEligible(die)) return [];
-    return [{ ...infernoDieInterest(state, die, evidenceRounds), slot: { area, index } }];
+    const die2 = state.diceInventory.instances[dieId];
+    if (!die2 || !infernoDieEligible(die2)) return [];
+    return [{ ...infernoDieInterest(state, die2, evidenceRounds), slot: { area, index } }];
   }));
   return located.sort((left, right) => right.interest - left.interest || right.intrinsicPower - left.intrinsicPower || (left.slot.area === right.slot.area ? 0 : left.slot.area === "roster" ? -1 : 1) || left.slot.index - right.slot.index || left.dieId - right.dieId);
 }
@@ -55694,7 +55697,7 @@ var DICE_RARITIES = {
 };
 
 // src/game/forge.ts
-var forgeRevealEligible = /* @__PURE__ */ __name((inventory, temper) => temper > 0 && Object.values(inventory.instances).filter((die) => die.effects.length > 0).length >= 2, "forgeRevealEligible");
+var forgeRevealEligible = /* @__PURE__ */ __name((inventory, temper) => temper > 0 && Object.values(inventory.instances).filter((die2) => die2.effects.length > 0).length >= 2, "forgeRevealEligible");
 
 // src/game/goals.ts
 var LOCAL_ROUND_GOAL_MULTIPLIERS = [1, 1.5, 2, 2.5, 3, 4];
@@ -56208,15 +56211,15 @@ var initialInfernoRewardState = /* @__PURE__ */ __name(() => ({
 // src/game/fetchTarget.ts
 function eligibleFetchDice(state) {
   const roster = new Set(state.diceInventory.roster.filter((id) => id !== null));
-  return activeEncounterDice(state).filter((die) => die.owner === "player" && roster.has(die.id));
+  return activeEncounterDice(state).filter((die2) => die2.owner === "player" && roster.has(die2.id));
 }
 __name(eligibleFetchDice, "eligibleFetchDice");
 function eligibleFetchTargets(state) {
-  return eligibleFetchDice(state).flatMap((die) => die.faces.map((_face, index) => ({ dieId: die.id, physicalFace: index + 1 })));
+  return eligibleFetchDice(state).flatMap((die2) => die2.faces.map((_face, index) => ({ dieId: die2.id, physicalFace: index + 1 })));
 }
 __name(eligibleFetchTargets, "eligibleFetchTargets");
 function fetchTargetIsEligible(state, target) {
-  return target !== null && eligibleFetchDice(state).some((die) => die.id === target.dieId && target.physicalFace >= 1 && target.physicalFace <= die.faces.length);
+  return target !== null && eligibleFetchDice(state).some((die2) => die2.id === target.dieId && target.physicalFace >= 1 && target.physicalFace <= die2.faces.length);
 }
 __name(fetchTargetIsEligible, "fetchTargetIsEligible");
 
@@ -56261,6 +56264,28 @@ function normalizeHexerState(value) {
   };
 }
 __name(normalizeHexerState, "normalizeHexerState");
+
+// src/game/effectLevel.ts
+function formatEffectLevel(level) {
+  const value = Math.max(1, Math.floor(level));
+  if (value > 20) return String(value);
+  const table2 = [
+    [10, "X"],
+    [9, "IX"],
+    [5, "V"],
+    [4, "IV"],
+    [1, "I"]
+  ];
+  let remaining = value;
+  let result = "";
+  while (remaining > 0) {
+    const [amount, numeral] = table2.find(([amount2]) => amount2 <= remaining);
+    result += numeral;
+    remaining -= amount;
+  }
+  return result;
+}
+__name(formatEffectLevel, "formatEffectLevel");
 
 // src/game/scenarios.ts
 var repeatedDice = /* @__PURE__ */ __name((count, effects) => Array.from({ length: count }, (_, rosterSlot) => ({ rosterSlot, effects })), "repeatedDice");
@@ -56378,8 +56403,8 @@ function validateScenarioDefinition(definition3) {
   const rosterCapacity = scenarioRosterCapacity(definition3);
   if (definition3.roster.length < 1 || definition3.roster.length > rosterCapacity)
     errors.push(`Roster must contain 1-${rosterCapacity} dice.`);
-  if (new Set(definition3.roster.map((die) => die.rosterSlot)).size !== definition3.roster.length) errors.push("Roster slots must be unique.");
-  if (definition3.roster.some((die) => !Number.isSafeInteger(die.rosterSlot) || die.rosterSlot < 0 || die.rosterSlot >= rosterCapacity))
+  if (new Set(definition3.roster.map((die2) => die2.rosterSlot)).size !== definition3.roster.length) errors.push("Roster slots must be unique.");
+  if (definition3.roster.some((die2) => !Number.isSafeInteger(die2.rosterSlot) || die2.rosterSlot < 0 || die2.rosterSlot >= rosterCapacity))
     errors.push("Roster slots must fit the starting Roster capacity.");
   const startingRewards = definition3.startingInfernoRewards ?? [];
   if (new Set(startingRewards).size !== startingRewards.length) errors.push("Starting Inferno Rewards must be unique.");
@@ -56389,7 +56414,7 @@ function validateScenarioDefinition(definition3) {
     else if (reward.category !== "hand" && id !== "expandedRoster" && id !== "expandedRoster2")
       errors.push(`${id} is not a structural Scenario reward.`);
   }
-  for (const die of definition3.roster) for (const effect2 of die.effects) {
+  for (const die2 of definition3.roster) for (const effect2 of die2.effects) {
     if (!Object.hasOwn(SPECIAL_DICE, effect2.key)) {
       errors.push(`Unknown die effect ${String(effect2.key)}.`);
       continue;
@@ -56658,7 +56683,7 @@ __name(normalizeInfernoRewards, "normalizeInfernoRewards");
 function normalizeBossRuntime(state) {
   if (state.boss?.type === "warden") {
     const legacyBoss = state.boss;
-    const rosterIds = state.dice.filter((die) => die.owner === "player").map((die) => die.id);
+    const rosterIds = state.dice.filter((die2) => die2.owner === "player").map((die2) => die2.id);
     const recordedIds = Array.isArray(legacyBoss.encounterDieIds) ? legacyBoss.encounterDieIds.filter((id) => Number.isInteger(id) && rosterIds.includes(id)) : [];
     const encounterIds = rosterIds.length ? rosterIds : [...new Set(recordedIds)];
     const activeIds = Array.isArray(legacyBoss.activeDieIds) ? legacyBoss.activeDieIds.filter((id) => Number.isInteger(id) && encounterIds.includes(id)) : [];
@@ -56862,22 +56887,22 @@ function normalizeGameState(state) {
   if (!next.diceInventory || !Array.isArray(next.encounterDice))
     throw new Error("Saved run does not match the current collectible-dice schema.");
   next.forgeUnlocked = next.forgeUnlocked === true || forgeRevealEligible(next.diceInventory, next.temper);
-  for (const die of Object.values(next.diceInventory.instances)) {
-    die.lineage = [...new Set((die.lineage?.length ? die.lineage : [die.id]).filter(Number.isSafeInteger))];
-    for (const effect2 of die.effects) {
+  for (const die2 of Object.values(next.diceInventory.instances)) {
+    die2.lineage = [...new Set((die2.lineage?.length ? die2.lineage : [die2.id]).filter(Number.isSafeInteger))];
+    for (const effect2 of die2.effects) {
       effect2.persistent ??= { vintageAppreciation: 0, greedyVintageInvestment: 0, weightedFace: 6, jumpingBeanNumber: 1 };
       effect2.persistent.vintageAppreciation ??= 0;
       effect2.persistent.greedyVintageInvestment ??= 0;
       effect2.persistent.weightedFace = [1, 2, 3, 4, 5, 6].includes(effect2.persistent.weightedFace) ? effect2.persistent.weightedFace : 6;
       effect2.persistent.jumpingBeanNumber = [1, 2, 3, 4, 5, 6].includes(effect2.persistent.jumpingBeanNumber) ? effect2.persistent.jumpingBeanNumber : 1;
     }
-    reconcileDieRankPool(die);
+    reconcileDieRankPool(die2);
   }
   assertDiceInventory(next.diceInventory, next.encounterDice);
   syncActiveDiceProjection(next);
   next.dieRoundState ??= {};
   normalizeInfernoRewards(next, next.diceInventory);
-  next.dieRoundState = Object.fromEntries(ownedDice(next).filter((die) => next.diceInventory.roster.includes(die.id)).map((die) => [die.id, normalizeDieRoundRuntime(die, next.dieRoundState[die.id])]));
+  next.dieRoundState = Object.fromEntries(ownedDice(next).filter((die2) => next.diceInventory.roster.includes(die2.id)).map((die2) => [die2.id, normalizeDieRoundRuntime(die2, next.dieRoundState[die2.id])]));
   if (next.scenario && next.phase === "round") next.target = authoritativeTargetForState(next);
   else if (typeof next.target === "number" && !Number.isSafeInteger(next.target))
     next.target = targetForRound(next.round, next.boss?.type ?? next.bossSchedule?.[next.round] ?? null);
@@ -56967,8 +56992,8 @@ function normalizeGameState(state) {
     checkpoint.infernoEvaluation ??= null;
     if (checkpoint.infernoEvaluation) checkpoint.infernoEvaluation.engulfed ??= false;
     checkpoint.infernoProgress.declinedAtEvidenceRoundId ??= null;
-    for (const die of Object.values(next.roundCheckpoint.diceInventory.instances)) {
-      die.lineage = [...new Set((die.lineage?.length ? die.lineage : [die.id]).filter(Number.isSafeInteger))];
+    for (const die2 of Object.values(next.roundCheckpoint.diceInventory.instances)) {
+      die2.lineage = [...new Set((die2.lineage?.length ? die2.lineage : [die2.id]).filter(Number.isSafeInteger))];
     }
     checkpoint.infernoEvaluationSuspendedUntilNewFlame = !!checkpoint.infernoEvaluationSuspendedUntilNewFlame;
     checkpoint.infernoDealCooldownRounds = Math.max(0, Math.min(
@@ -57008,7 +57033,7 @@ function normalizeGameState(state) {
     checkpoint.minigunLeftStreak = Math.max(0, Math.floor(checkpoint.minigunLeftStreak ?? 0));
     checkpoint.roundPlayCount = Math.max(0, Math.floor(checkpoint.roundPlayCount ?? 0));
     checkpoint.roundStartLives = Math.max(0, Math.floor(checkpoint.roundStartLives ?? checkpoint.lives));
-    checkpoint.roundStartRosterSize = Math.max(0, Math.floor(checkpoint.roundStartRosterSize ?? checkpoint.dice.filter((die) => die.owner === "player").length));
+    checkpoint.roundStartRosterSize = Math.max(0, Math.floor(checkpoint.roundStartRosterSize ?? checkpoint.dice.filter((die2) => die2.owner === "player").length));
     checkpoint.precedingShopDiePurchase = checkpoint.precedingShopDiePurchase === true;
     checkpoint.manualRerollsUsedThisRound = Math.max(0, Math.floor(checkpoint.manualRerollsUsedThisRound ?? 0));
     normalizeInteractiveFlameRuntime(checkpoint);
@@ -57285,6 +57310,351 @@ function validatePortableRunSnapshot(value) {
 }
 __name(validatePortableRunSnapshot, "validatePortableRunSnapshot");
 
+// src/game/runHistoryV2Renderer.ts
+var number4 = /* @__PURE__ */ __name((value) => typeof value === "bigint" ? formatExactScore(value) : formatPlayerNumber(value), "number");
+var signed = /* @__PURE__ */ __name((value) => `${value < 0 ? "\u2212" : "+"}${number4(Math.abs(value))}`, "signed");
+var chance = /* @__PURE__ */ __name((basisPoints) => `${number4((basisPoints ?? 0) / 100)}%`, "chance");
+var die = /* @__PURE__ */ __name((id) => `Die #${id}`, "die");
+var scoredDie = /* @__PURE__ */ __name((item) => item.face === item.pips ? `${die(item.dieId)}=${number4(item.pips)}` : `${die(item.dieId)} face ${number4(item.face)} \xB7 ${number4(item.pips)} Pips`, "scoredDie");
+var resolvedDie = /* @__PURE__ */ __name((item) => item.face.rank === item.totalPips ? `${die(item.dieId)}=${number4(item.totalPips)}` : `${die(item.dieId)} face ${number4(item.face.rank)} \xB7 ${number4(item.totalPips)} Pips`, "resolvedDie");
+var label = /* @__PURE__ */ __name((value) => value.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/\b\w/g, (character) => character.toUpperCase()), "label");
+var specialDieLabel = /* @__PURE__ */ __name((type) => SPECIAL_DICE[type].name, "specialDieLabel");
+var originLabel = {
+  ember: "Ember",
+  bonfire: "Bonfire",
+  charge: "Charge",
+  boss: "Boss",
+  special_offer: "Special Offer",
+  external: "External"
+};
+function xMultLabel(contribution) {
+  if (contribution.sourceId === "charge") return `Charge \xD7${number4(contribution.factor)}${contribution.chargeSources?.length ? ` [${contribution.chargeSources.map((source2) => `${FLAMES[source2.flame].name}${source2.instanceId === void 0 ? "" : ` #${number4(source2.instanceId)}`} \xD7${number4(source2.factor)}`).join(", ")}]` : ""}`;
+  const source = contribution.sourceId in FLAMES ? FLAMES[contribution.sourceId].name : label(String(contribution.sourceId));
+  const location = originLabel[contribution.origin];
+  return `${location} ${source} \xD7${number4(contribution.factor)}`;
+}
+__name(xMultLabel, "xMultLabel");
+function scoreEquation(event) {
+  const effectiveXMult = event.score.finalXMult * event.score.bossFactor;
+  const factors = [`${number4(event.score.finalPips)} Pips`, `${number4(event.score.finalMult)} Mult`];
+  if (effectiveXMult !== 1) factors.push(`${number4(effectiveXMult)} XMult`);
+  if ((event.score.infernoMultiplier ?? 1n) > 1n) factors.push(`${number4(event.score.infernoMultiplier ?? 1n)} Inferno`);
+  return `${factors.join(" \xD7 ")} = ${number4(event.score.awarded)}`;
+}
+__name(scoreEquation, "scoreEquation");
+function sideEffectLabel(effect2) {
+  switch (effect2.type) {
+    case "gold":
+      return `${effect2.dieId === void 0 ? "" : `${die(effect2.dieId)} `}${label(effect2.source)} +${number4(effect2.amount)}G`;
+    case "gold_spent":
+      return `${effect2.dieId === void 0 ? "" : `${die(effect2.dieId)} `}${label(effect2.source)} \u2212${number4(effect2.amount)}G`;
+    case "double_time":
+      return `${die(effect2.dieId)} Double Time ${effect2.succeeded ? "succeeded" : "failed"}`;
+    case "special_die":
+      return `${die(effect2.dieId)} ${specialDieLabel(effect2.dieType)} ${effect2.detail}`;
+    case "charge":
+      return `Charge ${label(effect2.operation)} \xD7${number4(effect2.before)}\u2192\xD7${number4(effect2.after)}`;
+    case "flame_activation":
+      return `${originLabel[effect2.origin]} ${FLAMES[effect2.flame].name}${effect2.factor === void 0 ? "" : ` \xD7${number4(effect2.factor)}`}`;
+    case "free_play":
+      return effect2.pipsMultiplier === void 0 ? `${die(effect2.dieId)} Free Play event ${effect2.rerollEventId}` : `${die(effect2.dieId)} Curtain Call Free Play before Manual Reroll \xB7 \xD7${number4(effect2.pipsMultiplier)} die Pips`;
+    case "sustainable":
+      return `${die(effect2.dieId)} Sustainable preserved ${HANDS[effect2.hand].name} (${number4(effect2.chargesRemaining)} left)`;
+    case "conjoined":
+      return `${die(effect2.dieId)} Conjoined duplicated itself for ${HANDS[effect2.hand].name} Qualification and Scoring`;
+    case "boss_state": {
+      if (effect2.boss === "caller" && effect2.change === "CALLER_CALLED" && effect2.hand) return `Caller called ${HANDS[effect2.hand].name}`;
+      if (effect2.boss === "fly" && effect2.state === "target" && effect2.hand) return `Fly moved to ${HANDS[effect2.hand].name}`;
+      if (effect2.boss === "fly" && effect2.state === "caught" && effect2.hand) return `Fly caught on ${HANDS[effect2.hand].name}`;
+      if (effect2.boss === "pendulum" && effect2.state?.startsWith("requested_")) return `Pendulum requested section: ${effect2.state.slice(10).toUpperCase()}`;
+      if (effect2.boss === "pendulum" && effect2.state?.startsWith("remained_")) return `Pendulum \xD70.5 \xB7 remained on ${effect2.state.slice(9).toUpperCase()}`;
+      return `${label(effect2.boss)} ${label(effect2.change)}`;
+    }
+  }
+}
+__name(sideEffectLabel, "sideEffectLabel");
+function renderHandScoredV2(event) {
+  const play = event.playSource === "manual" ? "PLAY" : "FREE PLAY";
+  const title = `${play} \xB7 ${HANDS[event.hand].name} Lv${number4(event.level)}`;
+  const meaningfulPips = event.pipsContributions.some((item) => item.source !== "die_base");
+  const meaningfulMult = event.multContributions.some((item) => item.source !== "hand");
+  const expanded = meaningfulPips || meaningfulMult || event.xMultContributions.length > 0 || event.sideEffects.length > 0;
+  const resolvedDice = event.resolvedDicePips.map(resolvedDie);
+  const unusualDice = event.resolvedDicePips.filter((item) => item.face.rank !== item.totalPips).map(resolvedDie);
+  if (!expanded) return `${title} \xB7 ${scoreEquation(event)}${unusualDice.length ? ` \xB7 Dice: ${unusualDice.join(", ")}` : ""}`;
+  const dice = resolvedDice.length ? resolvedDice.join(", ") : event.scoringDice.map(scoredDie).join(", ");
+  const pipsEffects = event.pipsContributions.filter((item) => item.source !== "die_base").map((item) => `${item.dieId === void 0 ? "" : `${die(item.dieId)} `}${label(item.source)} +${number4(item.amount)}`);
+  const multEffects = event.multContributions.filter((item) => item.source !== "hand").map((item) => `${label(item.source)} \xD7${number4(item.factor)}`);
+  const xMultEffects = event.xMultContributions.map(xMultLabel);
+  const other = event.sideEffects.map(sideEffectLabel);
+  return [
+    title,
+    `Dice: ${dice}`,
+    `Pips: ${number4(event.score.finalPips)} from dice${pipsEffects.length ? ` [${pipsEffects.join(", ")}]` : ""}`,
+    `Hand Mult: ${number4(event.score.handMult)}${event.score.finalMult !== event.score.handMult ? ` \u2192 ${number4(event.score.finalMult)}` : ""}${multEffects.length ? ` [${multEffects.join(", ")}]` : ""}`,
+    `XMult: 1 \u2192 ${number4(event.score.finalXMult * event.score.bossFactor)}${xMultEffects.length ? ` [${xMultEffects.join(", ")}]` : ""}`,
+    `Score: ${scoreEquation(event)}`,
+    ...other.length ? [`Other: ${other.join(" \xB7 ")}`] : []
+  ].join("\n");
+}
+__name(renderHandScoredV2, "renderHandScoredV2");
+function renderRunHistoryV2Event(event) {
+  switch (event.kind) {
+    case "run_started":
+      return `RUN \xB7 ${event.seed} \xB7 schema ${event.schemaVersion} \xB7 ${event.ruleset} \xB7 starting wallet ${number4(event.initialGold)}G / ${number4(event.initialTemper ?? 0)}T` + (event.runMode === "scenario" ? ` \xB7 SCENARIO ${event.scenarioName ?? event.scenarioId} (${event.scenarioId} v${event.scenarioVersion})` : "");
+    case "chapter_started":
+      return `CHAPTER ${number4(event.chapter)} \xB7 ${event.miniBoss} / ${event.boss}`;
+    case "round_attempt_started": {
+      const target = event.target;
+      return `ROUND ${number4(event.round)} \xB7 Attempt ${number4(event.attempt)} \xB7 Goal ${number4(target.finalGoal ?? target.final ?? 0)}${event.boss ? ` \xB7 ${event.boss}` : ""}`;
+    }
+    case "hand_scored":
+      return renderHandScoredV2(event);
+    case "special_die_activated":
+      return `SPECIAL DIE \xB7 ${specialDieLabel(event.dieType)} Lv${number4(event.level)} \xB7 ${die(event.dieId)} \xB7 ${event.detail}`;
+    case "fetch_target_changed": {
+      const target = event.target ? `Die #${number4(event.target.dieId)} \xB7 face ${number4(event.target.physicalFace)}` : "no target";
+      if (!event.previous) return `FETCH TARGET \xB7 ${target}`;
+      return `FETCH RETARGET \xB7 ${event.reason} \xB7 Die #${number4(event.previous.dieId)} face ${number4(event.previous.physicalFace)} \u2192 ${target}`;
+    }
+    case "inferno_reward_offered":
+      return `INFERNO REWARD \xB7 OFFERED \xB7 ${event.offers.map((offer2) => `${offer2.id} / ${offer2.name} / ${offer2.category} / ${offer2.rarity}${offer2.recycled ? " / recycled" : ""}`).join("; ")}`;
+    case "inferno_reward_claimed":
+      return `INFERNO REWARD \xB7 CLAIMED \xB7 ${event.offerId} / ${event.name} / ${event.category} / ${event.rarity} \xB7 ${event.effect}${event.recycled ? " \xB7 recycled" : ""}`;
+    case "roll_batch":
+      return `ROLL \xB7 ${event.reason} \xB7 ${event.results.map((result) => `${die(result.dieId)} ${number4(result.beforeFace)}\u2192${number4(result.afterFace)}`).join(" \xB7 ")}`;
+    case "shop_visit_started":
+      return `SHOP VISIT ${number4(event.shopVisitId)} \xB7 ${event.reason} \xB7 ${label(event.initialStage)}`;
+    case "shop_stage_changed":
+      return `SHOP ${number4(event.shopVisitId)} \xB7 ${label(event.from)} \u2192 ${label(event.to)}`;
+    case "temper_changed":
+      return `TEMPER \xB7 ${event.operation.toUpperCase()} \xB7 ${event.source === "fusion" ? "Forge" : label(event.source)} ${event.operation === "earned" ? "+" : "\u2212"}${number4(event.amount)}T \xB7 balance ${number4(event.balance)}T`;
+    case "training_session_started":
+      return `TRAINING SESSION \xB7 Shop ${number4(event.shopVisitId)} \xB7 Left baseline ${number4(event.leftBaseline)} \xB7 Right baseline ${number4(event.rightBaseline)}`;
+    case "team_training_applied":
+      return `TEAM TRAINING \xB7 Offer ${number4(event.offerId)} \xB7 all hands +1`;
+    case "shop_visit_completed":
+      return `SHOP ${number4(event.shopVisitId)} COMPLETE \xB7 ${label(event.progression)}`;
+    case "shop_offers_presented":
+      return `OFFERS \xB7 ${event.pool}${event.shopVisitId === void 0 ? "" : ` \xB7 Shop ${number4(event.shopVisitId)}`}${event.repetition ? ` \xB7 Screen ${number4(event.repetition.screenOrdinal)} \xB7 relaxed U${number4(event.repetition.relaxed.unselected.length)}/A${number4(event.repetition.relaxed.accepted.length)}` : ""} \xB7 ${event.offers.map((offer2) => `${offer2.identity ?? offer2.contentId} [${offer2.rarity}]`).join(", ")}`;
+    case "shop_transaction": {
+      const transaction = event.transaction;
+      switch (transaction.type) {
+        case "dice_purchased":
+          return `DICE PURCHASE \xB7 offer ${number4(transaction.offerId)} \xB7 Die #${number4(transaction.dieId)} ${specialDieLabel(transaction.dieType)} Lv${number4(transaction.level)} \xB7 ${number4(transaction.pricePaid)}G \xB7 ${label(transaction.destination.area)} ${number4(transaction.destination.index + 1)}`;
+        case "dice_sold": {
+          const liability = transaction.cursedLiability ?? Math.max(
+            0,
+            transaction.componentSalvage + transaction.complexityPremium + transaction.vintageAppreciation - transaction.proceeds
+          );
+          const disposition = transaction.proceeds > 0 ? `received ${number4(transaction.proceeds)}G` : transaction.proceeds < 0 ? `paid ${number4(-transaction.proceeds)}G` : "no Gold exchanged";
+          const reconciliation = `${signed(transaction.componentSalvage)} components ${signed(transaction.complexityPremium)} complexity ${signed(transaction.vintageAppreciation)} Vintage ${signed(-liability)} Cursed liability = ${signed(transaction.proceeds)}G`;
+          return `DICE ${transaction.proceeds < 0 ? "REMOVAL" : "SALE"} \xB7 Die #${number4(transaction.dieId)} ${transaction.effects.map((effect2) => `${specialDieLabel(effect2.type)} Lv${number4(effect2.level)}`).join(" + ") || "Normal"} \xB7 ${disposition} (${reconciliation}) \xB7 ${label(transaction.source.area)} ${number4(transaction.source.index + 1)}`;
+        }
+        case "dice_moved":
+          return `DICE MOVE \xB7 ${label(transaction.source.area)} ${number4(transaction.source.index + 1)} \u2192 ${label(transaction.destination.area)} ${number4(transaction.destination.index + 1)} \xB7 source #${number4(transaction.sourceDieId)}${transaction.destinationDieId === null ? "" : ` \xB7 destination #${number4(transaction.destinationDieId)}`}`;
+        case "dice_fused": {
+          let costAudit = `${transaction.temperCost}T transaction cost`;
+          if (transaction.normalCost !== void 0 && transaction.combinedHollowLevel !== void 0 && transaction.discountDivisor !== void 0 && transaction.rounding !== void 0) {
+            const rounding = transaction.rounding;
+            costAudit = `ordinary cost ${transaction.normalCost}T \xB7 Hollow ${number4(transaction.combinedHollowLevel)} discount \xF7${transaction.discountDivisor} \xB7 ${rounding.mode}(${rounding.numerator}/${rounding.denominator})=${rounding.roundedCost}T \xB7 actual spend ${transaction.temperCost}T`;
+          }
+          return `DICE FORGE \xB7 ingredients #${number4(transaction.ingredientIds[0])} + #${number4(transaction.ingredientIds[1])} \u2192 result #${number4(transaction.resultId)} \xB7 ${transaction.effects.map((effect2) => `${specialDieLabel(effect2.type)}${effect2.level > 1 ? ` ${formatEffectLevel(effect2.level)}` : ""}`).join(" + ")} \xB7 undiscounted Forge rating ${transaction.forgeRating} \xB7 ${costAudit} \xB7 ${label(transaction.destination.area)} ${number4(transaction.destination.index + 1)}`;
+        }
+        case "dice_offers_rerolled":
+          return `DICE OFFERS REROLLED \xB7 ${number4(transaction.cost)}G \xB7 ${transaction.oldOfferIds.join(",")} \u2192 ${transaction.newOfferIds.join(",")} \xB7 reroll ${number4(transaction.rerollCount)}`;
+        case "special_offer_selected":
+          return `SPECIAL OFFER ACCEPTED \xB7 Screen ${number4(transaction.screenOrdinal)} \xB7 ${transaction.identity} [${transaction.rarity}]`;
+        default:
+          return `SHOP \xB7 ${transaction.type} \xB7 ${"amount" in transaction ? number4(transaction.amount) : ""}`.trim();
+      }
+    }
+    case "flame_changed":
+      return `FLAME \xB7 ${event.change.type}${"flame" in event.change ? ` \xB7 ${FLAMES[event.change.flame].name}` : ""}`;
+    case "flame_runtime_changed":
+      return event.change === "sequence_stage" ? `FLAME \xB7 ${FLAMES[event.flame].name} \xB7 ${String(event.from).toUpperCase()} \u2192 ${String(event.to).toUpperCase()} \xB7 ${label(event.reason)}` : `FLAME \xB7 ${FLAMES[event.flame].name} \xB7 streak reset${event.hand ? ` by ${HANDS[event.hand].name}` : ""}`;
+    case "flame_sequence": {
+      if (event.resetReason) return `FLAME \xB7 ${FLAMES[event.flame].name} \xB7 sequence reset after scorecard refresh`;
+      if (!event.advanced || !event.playedHand) return "";
+      return `FLAME \xB7 ${FLAMES[event.flame].name} \xB7 ${HANDS[event.playedHand].name}${event.factorApplied ? ` \xD7${number4(event.factorApplied)}` : ""}${event.completed ? " \xB7 COMPLETE" : event.newRequiredHand ? ` \xB7 next ${HANDS[event.newRequiredHand].name}` : ""}`;
+    }
+    case "flame_action": {
+      const action = event.action;
+      if (action.type === "burn_it_down") return `FLAME ACTION \xB7 Burn It Down \xB7 sacrificed ${number4(action.scoreSacrificed)} / ${number4(action.target)} \xB7 Charge \xD7${number4(action.chargeRequested)}`;
+      if (action.type === "grease_the_engine") return `FLAME ACTION \xB7 Grease the Engine \xB7 ${number4(action.cost)}G \xB7 Charge \xD7${number4(action.chargeRequested)}`;
+      if (action.type === "grease_invested") return `FLAME${action.source === "on_command" ? " ACTION" : ""} \xB7 Grease the Engine \xB7 Gold spent ${number4(action.amount)}G${action.source === "greedy_shared_spend" ? " by Greedy" : ""} \xB7 activation multiplier \xD7${number4(action.chargeRequested)} \xB7 Charge \xD7${number4(action.chargeBefore)} \u2192 \xD7${number4(action.chargeAfter)} \xB7 ${action.armed ? "ARMED" : "not armed"}`;
+      if (action.type === "lightning_strike") return `FLAME ACTION \xB7 Lightning Strike \xB7 ${number4(action.hitDieIds.length)}/${number4(action.predictions.length)} correct \xB7 ${action.hit ? `Charge \xD7${number4(action.chargeBefore)} \u2192 \xD7${number4(action.chargeAfter)} \xB7 requested \xD7${number4(action.combinedFactorRequested)}` : "MISS \xB7 no Charge"}`;
+      if (action.type === "hot_potato_play") return `FLAME \xB7 Hot Potato Clock \xB7 ${die(action.targetBefore)} ${action.played ? "Played; streak reset" : `avoided; streak ${number4(action.streak)}`} \xB7 Charge \xD7${number4(action.chargeRequested)}${action.targetAfter === null ? "" : ` \xB7 moved to ${die(action.targetAfter)}`}`;
+      if (action.type === "dare_activated") return `FLAME ACTION \xB7 Dare Devil \xB7 Dare ${number4(action.dareCount)} \xB7 next Ultimate \xD7${number4(action.storedFactor)} \xB7 Rolled ${action.dieIds.map(die).join(", ")}`;
+      if (action.type === "dare_payoff") return `FLAME \xB7 Dare Devil payoff \xB7 ${HANDS[action.hand].name} \xD7${number4(action.factor)} \xB7 ${number4(action.dareCount)} Dare${action.dareCount === 1 ? "" : "s"} consumed`;
+      if (action.type === "bribery_invested") return `FLAME ACTION \xB7 Bribery \xB7 1G invested \xB7 ${number4(action.pendingGold)}G pending at \xD7${number4(action.pendingFactor)}`;
+      if (action.type === "bribery_consumed") return `FLAME \xB7 Bribery payoff \xB7 ${HANDS[action.hand].name} \xD7${number4(action.factor)} \xB7 ${number4(action.pendingGold)}G consumed`;
+      return `FLAME \xB7 Bribery reset \xB7 ${number4(action.spentGold)}G invested \xB7 ${number4(action.pendingGold)}G pending`;
+    }
+    case "score_package_completed":
+      return `SCORE PACKAGE \xB7 ${HANDS[event.hand].name} \xB7 ${number4(event.score)} Score`;
+    case "score_package_removed":
+      return `${event.reason === "double_or_nothing" ? "DOUBLE OR NOTHING" : "ALL IN FAILED"} \xB7 \u2212${number4(event.amount)} Score`;
+    case "double_or_nothing": {
+      if (event.phase === "offered") return `DOUBLE OR NOTHING \xB7 ${HANDS[event.hand].name} \xB7 ${number4(event.packageScore)} Score offered at \xD7${number4(event.factor)}`;
+      if (event.phase === "accepted") return `DOUBLE OR NOTHING \xB7 ${HANDS[event.hand].name} \xB7 \u2212${number4(event.scoreRemoved ?? event.packageScore)} Score \xB7 wager active`;
+      if (event.phase === "redeemed") return `DOUBLE OR NOTHING \xB7 ${HANDS[event.hand].name} replayed \xB7 \xD7${number4(event.factor)}`;
+      return `DOUBLE OR NOTHING \xB7 ${HANDS[event.hand].name} \xB7 ${event.phase.toUpperCase()}`;
+    }
+    case "all_in":
+      return event.phase === "armed" ? `ALL IN \xB7 armed at \xD7${number4(event.factor)}` : event.phase === "disarmed" ? "ALL IN \xB7 disarmed" : event.success ? `ALL IN \xB7 ${event.hand ? HANDS[event.hand].name : "manual Play"} \xB7 \xD7${number4(event.factor)} \xB7 Round cleared` : `ALL IN FAILED \xB7 ${event.hand ? HANDS[event.hand].name : "manual Play"} \xB7 \u2212${number4(event.scoreRemoved ?? 0n)} Score`;
+    case "charge_changed":
+      return `CHARGE \xB7 ${event.operation} \xB7 \xD7${number4(event.before)}\u2192\xD7${number4(event.after)}`;
+    case "flame_charge_generated":
+      return "";
+    case "engulfment_attempted":
+      return `ENGULFMENT \xB7 Shop ${number4(event.shopVisitId)} \xB7 ${event.success ? "SUCCESS" : "OFFERING REJECTED"} \xB7 selected Flames ${event.selectedInstanceIds.join(", ") || "none"} \xB7 joint power \xD7${number4(event.selectedEffectivePower)} \xB7 earned factor \xD7${number4(event.earnedInfernoFactor)} \xB7 Inferno \xD7${number4(event.infernoMultiplierBefore)} \u2192 \xD7${number4(event.infernoMultiplierAfter)}`;
+    case "inferno_evaluated":
+      return `INFERNO EVALUATION \xB7 ${event.evaluation.success ? "READY" : "NOT YET"} \xB7 effective \xD7${number4(event.evaluation.effectiveValue)} / \xD7${number4(event.evaluation.threshold)} \xB7 meter ${number4((event.evaluation.previousReadiness ?? 0) * 100)}% \u2192 ${number4(event.evaluation.readiness * 100)}% \xB7 ${event.evaluation.flames.length} Flame${event.evaluation.flames.length === 1 ? "" : "s"}`;
+    case "inferno_suspension_changed":
+      return `INFERNO \xB7 ${event.suspended ? "SUSPENDED" : "REACTIVATED"} \xB7 ${event.reason}`;
+    case "boss_state_changed": {
+      if (event.boss === "warden" && event.change === "warden_release") {
+        const die2 = event.dieIds[0] === void 0 ? "unknown die" : `die ${event.dieIds[0]}`;
+        if (event.state === "initial") return `BOSS \xB7 Warden initial ${die2} active`;
+        if (event.hand) return `BOSS \xB7 Warden released ${die2} after ${HANDS[event.hand].name} \xB7 ${number4(event.amount ?? 0)} active`;
+        return `BOSS \xB7 Warden released ${die2}`;
+      }
+      if (event.boss === "caller" && event.change === "called" && event.hand) return `BOSS \xB7 Caller called ${HANDS[event.hand].name}`;
+      if (event.boss === "fly" && event.change === "target" && event.hand) return `BOSS \xB7 Fly moved to ${HANDS[event.hand].name}`;
+      if (event.boss === "fly" && event.change === "caught" && event.hand) return `BOSS \xB7 Fly caught on ${HANDS[event.hand].name}`;
+      if (event.boss === "pendulum" && event.change === "requested" && event.state?.startsWith("requested_"))
+        return `BOSS \xB7 Pendulum requested section: ${event.state.slice(10).toUpperCase()}`;
+      if (event.boss === "pendulum" && event.change === "remained" && event.state?.startsWith("remained_"))
+        return `BOSS \xB7 Pendulum \xD70.5 \xB7 remained on ${event.state.slice(9).toUpperCase()}`;
+      return `BOSS \xB7 ${label(event.boss)} \xB7 ${label(event.change)}`;
+    }
+    case "ultimate_targets_changed":
+      return `ULTIMATE TARGETS \xB7 ${event.targets.map((hand) => HANDS[hand].name).join(", ")}`;
+    case "bench_warmer_target_changed":
+      return `BENCH WARMER \xB7 ${HANDS[event.target].name}`;
+    case "scorecard_refreshed":
+      return "SCORECARD \xB7 refreshed";
+    case "round_attempt_finished":
+      return `${event.outcome === "cleared" ? "CLEAR" : "BUST"} \xB7 ${number4(event.score)} / ${number4(event.target)}`;
+    case "hexer_lifecycle": {
+      const item = event.event;
+      if (item.kind === "activated") return `HEXER \xB7 ACTIVATED \xB7 cooldown ${number4(item.cooldownBefore ?? 0)}\u2192${number4(item.cooldownAfter ?? 0)} \xB7 Curse bag ${item.bagAfter?.map(specialDieLabel).join(" \u2192 ") ?? "empty"}`;
+      if (item.kind === "cooldown_advanced") return `HEXER \xB7 COOLDOWN \xB7 ${number4(item.cooldownBefore ?? 0)}\u2192${number4(item.cooldownAfter ?? 0)} \xB7 ${label(item.reason ?? "protected_round")} \xB7 committed Plays ${number4(item.committedHandPlayCount ?? 0)}`;
+      if (item.kind === "check") return `HEXER \xB7 ELIGIBLE CHECK \xB7 base ${chance(item.baseChanceBps)} + performance ${chance(item.performanceBonusBps)} (${number4(item.committedHandPlayCount ?? 0)} committed Plays) = ${chance(item.finalChanceBps)} \xB7 RNG ${number4((item.rngOutcome ?? 0) * 100)}% \xB7 ${item.success ? "HIT" : "MISS"} \xB7 accumulated base \u2192 ${chance(item.accumulatedBaseChanceAfter)}`;
+      if (item.kind === "deferred") return `HEXER \xB7 DEFERRED \xB7 ${label(item.reason ?? "unknown")} \xB7 base ${chance(item.baseChanceBps)} + performance ${chance(item.performanceBonusBps)} = ${chance(item.finalChanceBps)} \xB7 committed Plays ${number4(item.committedHandPlayCount ?? 0)}`;
+      const displaced = item.displacedDieId === void 0 ? "" : ` \xB7 displaced ${die(item.displacedDieId)} to ${item.displacedDestination ? `${label(item.displacedDestination.area)} ${number4(item.displacedDestination.index + 1)}` : "unknown destination"}`;
+      const bagRefill = item.bagRefilledAfterDraw ? " \xB7 Curse bag reshuffled after draw" : item.bagRefilledBeforeDraw ? " \xB7 Curse bag reshuffled before draw" : "";
+      return `HEXER \xB7 ${item.kind.toUpperCase()} \xB7 ${item.curse ? specialDieLabel(item.curse) : "unknown Curse"} Lv${number4(item.resultingLevel ?? 0)} \xB7 affected ${die(item.dieId ?? item.targetDieId ?? -1)}${displaced} \xB7 cooldown reset ${number4(item.cooldownBefore ?? 0)}\u2192${number4(item.cooldownAfter ?? 0)} \xB7 bag ${item.bagBefore?.map(specialDieLabel).join(" \u2192 ") ?? "empty"} \u2192 ${item.bagAfter?.map(specialDieLabel).join(" \u2192 ") ?? "empty"}${bagRefill}`;
+    }
+    case "item_lifecycle": {
+      const target = event.target ? ` \xB7 target ${event.target.kind}:${event.target.kind === "hand" ? event.target.hand : event.target.kind === "die" ? event.target.dieId : event.target.flameInstanceId}` : "";
+      const details = event.details ? ` \xB7 ${Object.entries(event.details).map(([key, value]) => `${key}=${String(value)}`).join(" \xB7 ")}` : "";
+      return `ITEM \xB7 ${event.itemType} #${number4(event.itemId)} \xB7 ${event.transition.toUpperCase()}${target}${details}`;
+    }
+    case "item_inventory_changed":
+      return `ITEM INVENTORY \xB7 ${event.change.toUpperCase()} \xB7 ${number4(event.beforeCapacity)}\u2192${number4(event.afterCapacity)} slots \xB7 ${label(event.source)}`;
+    case "checkpoint_restored": {
+      const retainedSideEffects = event.retainedHandSideEffects?.reduce((sum2, item) => sum2 + item.sideEffects.length, 0) ?? 0;
+      const retainedCarePackage = event.retainedCarePackageSpends?.reduce((sum2, item) => sum2 + item.charges, 0) ?? 0;
+      return `RESTORE \xB7 ${event.reason} \xB7 timeline ${event.fromTimelineId}\u2192${event.toTimelineId}${event.preservedState === "current_build" ? " \xB7 current build/wallet preserved" : ""}${retainedSideEffects ? ` \xB7 ${number4(retainedSideEffects)} retained Hand side effect${retainedSideEffects === 1 ? "" : "s"}` : ""}${retainedCarePackage ? ` \xB7 ${number4(retainedCarePackage)} retained Care Package spend${retainedCarePackage === 1 ? "" : "s"}` : ""}`;
+    }
+    case "run_finished":
+      return `RUN ${event.outcome.toUpperCase()} \xB7 Round ${number4(event.finalRound)} \xB7 ${number4(event.score)} / ${number4(event.target)}`;
+    case "error":
+      return `ERROR \xB7 ${event.detail}`;
+    case "map_transition":
+      return `MAP \xB7 ${event.fromNode ?? "start"} \u2192 ${event.toNode}`;
+  }
+}
+__name(renderRunHistoryV2Event, "renderRunHistoryV2Event");
+
+// server/runExplorer.ts
+var PLAYTEST_REACTIONS = [
+  "amazing",
+  "positive",
+  "neutral",
+  "negative",
+  "confused",
+  "frustrated"
+];
+var RunOwnershipError = class extends Error {
+  static {
+    __name(this, "RunOwnershipError");
+  }
+};
+var NoteIdempotencyError = class extends Error {
+  static {
+    __name(this, "NoteIdempotencyError");
+  }
+};
+var object2 = /* @__PURE__ */ __name((value) => value && typeof value === "object" && !Array.isArray(value) ? value : {}, "object");
+function deriveRunArchive(snapshot) {
+  const state = object2(decodePortableJson(snapshot.session.state));
+  const events = snapshot.chunks.flatMap((chunk) => chunk.events.map((value) => decodePortableJson(value))).sort((a, b) => a.seq - b.seq);
+  const started = events.find((event) => event.kind === "run_started");
+  const finished = [...events].reverse().find((event) => event.kind === "run_finished");
+  const round2 = Number.isSafeInteger(state.round) && Number(state.round) > 0 ? Number(state.round) : 1;
+  const phase = typeof state.phase === "string" ? state.phase : "unknown";
+  const shop = object2(state.shop);
+  const screen = phase === "shop" && typeof shop.stage === "string" ? `shop:${shop.stage}` : phase;
+  const status = finished?.kind === "run_finished" ? finished.outcome : phase === "lost" ? "lost" : "active";
+  return {
+    gameVersion: started?.kind === "run_started" && started.gameVersion ? started.gameVersion : snapshot.ruleset,
+    status,
+    furthestRoundCleared: events.reduce((furthest, event) => event.kind === "round_attempt_finished" && event.outcome === "cleared" ? Math.max(furthest, event.round) : furthest, 0),
+    currentRound: round2,
+    currentScreen: screen,
+    latestActionId: snapshot.committedActionId,
+    latestEventSeq: Math.max(0, snapshot.committedHistorySeq - 1),
+    events
+  };
+}
+__name(deriveRunArchive, "deriveRunArchive");
+function explorerEvents(snapshot) {
+  return deriveRunArchive(snapshot).events.map((event) => ({
+    seq: event.seq,
+    actionId: event.actionId,
+    round: event.round,
+    attempt: event.attempt,
+    kind: event.kind,
+    text: renderRunHistoryV2Event(event)
+  }));
+}
+__name(explorerEvents, "explorerEvents");
+function parseNoteInput(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_request");
+  const input = value;
+  if (typeof input.id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.id) || typeof input.runId !== "string" || !input.runId || input.scope !== "mid_run" && input.scope !== "overall") throw new Error("invalid_request");
+  const body = typeof input.body === "string" ? input.body.trim() : "";
+  if (body.length > 500) throw new Error("note_too_long");
+  const reaction = input.reaction === null || input.reaction === void 0 ? null : PLAYTEST_REACTIONS.includes(input.reaction) ? input.reaction : void 0;
+  if (reaction === void 0 || !body && reaction === null) throw new Error("invalid_request");
+  if (input.scope === "overall") return {
+    id: input.id,
+    runId: input.runId,
+    scope: "overall",
+    round: null,
+    screen: null,
+    latestActionId: null,
+    body,
+    reaction
+  };
+  if (!Number.isSafeInteger(input.round) || Number(input.round) < 1 || typeof input.screen !== "string" || !input.screen.trim() || input.screen.length > 100 || !Number.isSafeInteger(input.latestActionId) || Number(input.latestActionId) < 0)
+    throw new Error("invalid_request");
+  return {
+    id: input.id,
+    runId: input.runId,
+    scope: "mid_run",
+    round: Number(input.round),
+    screen: input.screen.trim(),
+    latestActionId: Number(input.latestActionId),
+    body,
+    reaction
+  };
+}
+__name(parseNoteInput, "parseNoteInput");
+
 // server/accountApi.ts
 var MAX_CLOUD_SAVE_SNAPSHOT_BYTES = 19e5;
 var MAX_CLOUD_SAVE_REQUEST_BYTES = 195e4;
@@ -57343,7 +57713,55 @@ function createRollCallAccountApi(options) {
       if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
       if (!options.configured || !options.auth) return json({ configured: false, user: null });
       const session2 = await options.auth.api.getSession({ headers: request.headers });
-      return json({ configured: true, user: session2?.user ?? null });
+      return json({
+        configured: true,
+        user: session2?.user ?? null,
+        ...session2 ? { admin: options.adminEmails?.has(session2.user.email.toLowerCase()) ?? false } : {}
+      });
+    }
+    if (path === "/api/playtest-notes") {
+      if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, { Allow: "POST" });
+      if (!options.configured || !options.auth || !options.archiveStore)
+        return json({ error: "accounts_not_configured" }, 503);
+      const session2 = await options.auth.api.getSession({ headers: request.headers });
+      if (!session2) return json({ error: "unauthorized" }, 401);
+      if (request.headers.get("x-roll-call-account-id") !== session2.user.id)
+        return json({ error: "account_mismatch" }, 403);
+      let input;
+      try {
+        input = parseNoteInput(await request.json());
+      } catch (error3) {
+        return json({ error: error3 instanceof Error ? error3.message : "invalid_request" }, 400);
+      }
+      try {
+        return json({ note: await options.archiveStore.saveNote(session2.user.id, input) }, 201);
+      } catch (error3) {
+        if (error3 instanceof RunOwnershipError) return json({ error: "run_not_owned" }, 403);
+        if (error3 instanceof NoteIdempotencyError) return json({ error: "note_id_reused" }, 409);
+        throw error3;
+      }
+    }
+    if (path === "/api/admin/runs" || path.startsWith("/api/admin/runs/")) {
+      if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
+      if (!options.configured || !options.auth || !options.archiveStore)
+        return json({ error: "accounts_not_configured" }, 503);
+      const session2 = await options.auth.api.getSession({ headers: request.headers });
+      if (!session2) return json({ error: "unauthorized" }, 401);
+      if (!options.adminEmails?.has(session2.user.email.toLowerCase())) return json({ error: "forbidden" }, 403);
+      if (path !== "/api/admin/runs") {
+        const runId = decodeURIComponent(path.slice("/api/admin/runs/".length));
+        const run = await options.archiveStore.getRun(runId);
+        return run ? json({ run }) : json({ error: "not_found" }, 404);
+      }
+      const url = new URL(request.url);
+      const reactionValue = url.searchParams.get("reaction");
+      const reaction = reactionValue && PLAYTEST_REACTIONS.includes(reactionValue) ? reactionValue : void 0;
+      const gameVersion = url.searchParams.get("gameVersion")?.trim() || void 0;
+      return json({ runs: await options.archiveStore.listRuns({
+        hasNotes: url.searchParams.get("hasNotes") === "true",
+        reaction,
+        gameVersion
+      }) });
     }
     if (path !== "/api/saves/active") return json({ error: "not_found" }, 404);
     if (!options.configured || !options.auth || !options.store)
@@ -57390,6 +57808,7 @@ function createRollCallAccountApi(options) {
         snapshot,
         snapshotJson
       });
+      await options.archiveStore?.syncRun(session.user.id, snapshot, snapshotJson, save.updatedAt);
       return json(saveResponse(save));
     } catch (error3) {
       if (error3 instanceof CloudSaveConflictError)
@@ -57539,7 +57958,7 @@ var R2CloudSaveStore = class {
     do {
       this.usage.r2Lists++;
       const page = await this.bucket.list({ prefix, ...cursor ? { cursor } : {}, limit: 1e3 });
-      const keys = page.objects.filter((object2) => object2.key !== active?.object_key && object2.uploaded.getTime() <= cutoff).map((object2) => object2.key);
+      const keys = page.objects.filter((object3) => object3.key !== active?.object_key && object3.uploaded.getTime() <= cutoff).map((object3) => object3.key);
       if (keys.length) {
         this.usage.r2Deletes++;
         await this.bucket.delete(keys);
@@ -57560,8 +57979,8 @@ var R2CloudSaveStore = class {
     let deleted = 0;
     do {
       this.usage.r2Lists++;
-      const page = await this.bucket.list({ ...cursor ? { cursor } : {}, limit: 1e3 });
-      const keys = page.objects.filter((object2) => !activeKeys.has(object2.key) && object2.uploaded.getTime() <= cutoff).map((object2) => object2.key);
+      const page = await this.bucket.list({ prefix: "active/", ...cursor ? { cursor } : {}, limit: 1e3 });
+      const keys = page.objects.filter((object3) => !activeKeys.has(object3.key) && object3.uploaded.getTime() <= cutoff).map((object3) => object3.key);
       if (keys.length) {
         this.usage.r2Deletes++;
         await this.bucket.delete(keys);
@@ -57581,9 +58000,9 @@ var R2CloudSaveStore = class {
     let snapshotJson = row.snapshot_json;
     if (row.object_key) {
       this.usage.r2Reads++;
-      const object2 = await this.bucket.get(row.object_key);
-      if (!object2) throw new Error(`Active save object is missing: ${row.object_key}`);
-      snapshotJson = await object2.text();
+      const object3 = await this.bucket.get(row.object_key);
+      if (!object3) throw new Error(`Active save object is missing: ${row.object_key}`);
+      snapshotJson = await object3.text();
       if (await sha2562(snapshotJson) !== row.snapshot_hash)
         throw new Error(`Active save object failed its integrity check: ${row.object_key}`);
     }
@@ -57620,6 +58039,211 @@ var R2CloudSaveStore = class {
     this.usage.durationMs += meta2.duration ?? 0;
     this.usage.rowsRead += meta2.rows_read ?? 0;
     this.usage.rowsWritten += meta2.rows_written ?? 0;
+  }
+};
+
+// worker/r2RunArchiveStore.ts
+async function sha2563(value) {
+  const digest2 = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest2)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+__name(sha2563, "sha256");
+var note = /* @__PURE__ */ __name((row) => ({
+  id: row.id,
+  runId: row.run_id,
+  scope: row.scope,
+  round: row.round,
+  screen: row.screen,
+  latestActionId: row.latest_action_id,
+  body: row.body,
+  reaction: row.reaction,
+  createdAt: row.created_at
+}), "note");
+var R2RunArchiveStore = class {
+  constructor(database, bucket) {
+    this.database = database;
+    this.bucket = bucket;
+  }
+  database;
+  bucket;
+  static {
+    __name(this, "R2RunArchiveStore");
+  }
+  async syncRun(userId, snapshot, snapshotJson, updatedAt) {
+    const derived2 = deriveRunArchive(snapshot);
+    const userKey = (await sha2563(userId)).slice(0, 32);
+    const runKey = (await sha2563(snapshot.runId)).slice(0, 32);
+    const archiveHash = await sha2563(snapshotJson);
+    const existing = await this.database.prepare(`select user_id, archive_object_key from run_summary
+      where run_id = ?`).bind(snapshot.runId).all();
+    if (existing.results[0] && existing.results[0].user_id !== userId) throw new RunOwnershipError();
+    const objectKey = `run-archives/${userKey}/${runKey}/${archiveHash.slice(0, 16)}-${crypto.randomUUID()}.json`;
+    const stored = await this.bucket.put(objectKey, snapshotJson, {
+      httpMetadata: { contentType: "application/json; charset=utf-8" },
+      customMetadata: { archiveHash, runId: snapshot.runId },
+      sha256: archiveHash
+    });
+    if (!stored) throw new Error("R2 rejected the run archive write.");
+    const committed = await this.database.prepare(`insert into run_summary
+      (run_id, user_id, archive_object_key, archive_hash, game_version, status,
+       furthest_round_cleared, current_round, current_screen, latest_action_id, latest_event_seq,
+       created_at, last_activity)
+      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      on conflict(run_id) do update set
+       archive_object_key = excluded.archive_object_key, archive_hash = excluded.archive_hash,
+       game_version = excluded.game_version, status = excluded.status,
+       furthest_round_cleared = excluded.furthest_round_cleared, current_round = excluded.current_round,
+       current_screen = excluded.current_screen, latest_action_id = excluded.latest_action_id,
+       latest_event_seq = excluded.latest_event_seq, last_activity = excluded.last_activity
+      where run_summary.user_id = excluded.user_id
+        and excluded.last_activity >= run_summary.last_activity
+        and (excluded.latest_action_id > run_summary.latest_action_id
+          or (excluded.latest_action_id = run_summary.latest_action_id
+            and excluded.latest_event_seq >= run_summary.latest_event_seq))
+      returning archive_object_key`).bind(
+      snapshot.runId,
+      userId,
+      objectKey,
+      archiveHash,
+      derived2.gameVersion,
+      derived2.status,
+      derived2.furthestRoundCleared,
+      derived2.currentRound,
+      derived2.currentScreen,
+      derived2.latestActionId,
+      derived2.latestEventSeq,
+      updatedAt,
+      updatedAt
+    ).all();
+    if (!committed.results[0]) {
+      await this.bucket.delete(objectKey).catch(() => void 0);
+      const current = await this.database.prepare("select user_id from run_summary where run_id = ?").bind(snapshot.runId).all();
+      if (current.results[0]?.user_id === userId) return;
+      throw new RunOwnershipError();
+    }
+    const previousKey = existing.results[0]?.archive_object_key;
+    if (previousKey && previousKey !== objectKey) await this.bucket.delete(previousKey).catch(() => void 0);
+  }
+  async saveNote(userId, input) {
+    const owner = await this.database.prepare("select user_id from run_summary where run_id = ?").bind(input.runId).all();
+    if (owner.results[0]?.user_id !== userId) throw new RunOwnershipError();
+    const createdAt = Date.now();
+    await this.database.prepare(`insert into playtest_note
+      (id, run_id, user_id, scope, round, screen, latest_action_id, body, reaction, created_at)
+      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict(id) do nothing`).bind(
+      input.id,
+      input.runId,
+      userId,
+      input.scope,
+      input.round,
+      input.screen,
+      input.latestActionId,
+      input.body,
+      input.reaction,
+      createdAt
+    ).run();
+    const saved = await this.database.prepare(`select id, run_id, scope, round, screen, latest_action_id,
+      body, reaction, created_at from playtest_note where id = ?`).bind(input.id).all();
+    const current = saved.results[0] ? note(saved.results[0]) : null;
+    if (!current || current.runId !== input.runId || current.scope !== input.scope || current.round !== input.round || current.screen !== input.screen || current.latestActionId !== input.latestActionId || current.body !== input.body || current.reaction !== input.reaction) throw new NoteIdempotencyError();
+    return current;
+  }
+  async listRuns(filters) {
+    const clauses = [];
+    const bindings = [];
+    if (filters.gameVersion) {
+      clauses.push("rs.game_version = ?");
+      bindings.push(filters.gameVersion);
+    }
+    if (filters.reaction) {
+      clauses.push("exists (select 1 from playtest_note pn where pn.run_id = rs.run_id and pn.reaction = ?)");
+      bindings.push(filters.reaction);
+    }
+    if (filters.hasNotes) clauses.push("exists (select 1 from playtest_note pn where pn.run_id = rs.run_id)");
+    const result = await this.database.prepare(`select rs.run_id, u.name tester_name, rs.last_activity,
+      rs.game_version, rs.furthest_round_cleared, rs.current_round, rs.current_screen, rs.status,
+      rs.archive_object_key, rs.archive_hash, count(pn.id) note_count,
+      coalesce(sum(pn.reaction = 'amazing'), 0) amazing_count,
+      coalesce(sum(pn.reaction = 'positive'), 0) positive_count,
+      coalesce(sum(pn.reaction = 'neutral'), 0) neutral_count,
+      coalesce(sum(pn.reaction = 'negative'), 0) negative_count,
+      coalesce(sum(pn.reaction = 'confused'), 0) confused_count,
+      coalesce(sum(pn.reaction = 'frustrated'), 0) frustrated_count
+      from run_summary rs join "user" u on u.id = rs.user_id
+      left join playtest_note pn on pn.run_id = rs.run_id
+      ${clauses.length ? `where ${clauses.join(" and ")}` : ""}
+      group by rs.run_id order by rs.last_activity desc limit 500`).bind(...bindings).all();
+    return result.results.map((row) => this.projectSummary(row));
+  }
+  async getRun(runId) {
+    const rows = await this.database.prepare(`select rs.run_id, u.name tester_name, rs.last_activity,
+      rs.game_version, rs.furthest_round_cleared, rs.current_round, rs.current_screen, rs.status,
+      rs.archive_object_key, rs.archive_hash, count(pn.id) note_count,
+      coalesce(sum(pn.reaction = 'amazing'), 0) amazing_count,
+      coalesce(sum(pn.reaction = 'positive'), 0) positive_count,
+      coalesce(sum(pn.reaction = 'neutral'), 0) neutral_count,
+      coalesce(sum(pn.reaction = 'negative'), 0) negative_count,
+      coalesce(sum(pn.reaction = 'confused'), 0) confused_count,
+      coalesce(sum(pn.reaction = 'frustrated'), 0) frustrated_count
+      from run_summary rs join "user" u on u.id = rs.user_id
+      left join playtest_note pn on pn.run_id = rs.run_id where rs.run_id = ? group by rs.run_id`).bind(runId).all();
+    const row = rows.results[0];
+    if (!row) return null;
+    const [summary, notes, archive] = await Promise.all([
+      this.projectSummary(row),
+      this.notes(runId),
+      this.bucket.get(row.archive_object_key)
+    ]);
+    if (!archive) throw new Error("Run archive object is missing.");
+    const archiveJson = await archive.text();
+    if (await sha2563(archiveJson) !== row.archive_hash) throw new Error("Run archive failed its integrity check.");
+    const snapshot = JSON.parse(archiveJson);
+    return { summary, notes, events: explorerEvents(snapshot) };
+  }
+  /** Removes abandoned immutable candidates without touching any referenced archive. */
+  async cleanupOrphans(minimumAgeMs = 24 * 60 * 6e4) {
+    const referenced = await this.database.prepare("select archive_object_key from run_summary").all();
+    const keys = new Set(referenced.results.map((row) => row.archive_object_key));
+    const cutoff = Date.now() - minimumAgeMs;
+    let cursor;
+    let deleted = 0;
+    do {
+      const page = await this.bucket.list({ prefix: "run-archives/", ...cursor ? { cursor } : {}, limit: 1e3 });
+      const stale = page.objects.filter((object3) => !keys.has(object3.key) && object3.uploaded.getTime() <= cutoff).map((object3) => object3.key);
+      if (stale.length) {
+        await this.bucket.delete(stale);
+        deleted += stale.length;
+      }
+      cursor = page.truncated ? page.cursor : void 0;
+    } while (cursor);
+    return deleted;
+  }
+  async notes(runId) {
+    const rows = await this.database.prepare(`select id, run_id, scope, round, screen, latest_action_id,
+      body, reaction, created_at from playtest_note where run_id = ? order by created_at, id`).bind(runId).all();
+    return rows.results.map(note);
+  }
+  projectSummary(row) {
+    const reactions = {
+      amazing: row.amazing_count,
+      positive: row.positive_count,
+      neutral: row.neutral_count,
+      negative: row.negative_count,
+      confused: row.confused_count,
+      frustrated: row.frustrated_count
+    };
+    return {
+      runId: row.run_id,
+      testerName: row.tester_name,
+      lastActivity: row.last_activity,
+      gameVersion: row.game_version,
+      furthestRoundCleared: row.furthest_round_cleared,
+      currentRound: row.current_round,
+      currentScreen: row.current_screen,
+      status: row.status,
+      noteCount: row.note_count,
+      reactions
+    };
   }
 };
 
@@ -57668,13 +58292,17 @@ function createRollCallWorker(localAuth) {
         localAuth?.bucket?.(env2) ?? env2.SNAPSHOTS,
         (promise) => context.waitUntil(promise)
       ) : null;
-      const handler = createRollCallAccountApi({ configured: hasAccounts, auth, store });
+      const bucket = localAuth?.bucket?.(env2) ?? env2.SNAPSHOTS;
+      const archiveStore = hasAccounts ? new R2RunArchiveStore(env2.DB, bucket) : null;
+      const adminEmails = new Set((env2.ROLL_CALL_ADMIN_EMAILS ?? "").split(",").map((email3) => email3.trim().toLowerCase()).filter(Boolean));
+      const handler = createRollCallAccountApi({ configured: hasAccounts, auth, store, archiveStore, adminEmails });
       const response = await handler(request);
       return store ? withUsage(response, store, env2.ROLL_CALL_DIAGNOSTICS === "true") : response;
     },
     scheduled(_controller, env2, context) {
       const store = new R2CloudSaveStore(env2.DB, env2.SNAPSHOTS);
       context.waitUntil(store.cleanupAllOrphans());
+      context.waitUntil(new R2RunArchiveStore(env2.DB, env2.SNAPSHOTS).cleanupOrphans());
     }
   };
 }

@@ -52,6 +52,8 @@ import { inspectRiveDiceContract, RiveDiceProvider, useSharedRiveDiceFile } from
 import { riveActivePoses } from './game/riveDicePresentation';
 import { useCloudAccount } from './cloud/useCloudAccount';
 import { CloudAccountControl } from './components/CloudAccountControl';
+import { PlaytestNoteDialog, type PlaytestNoteContext } from './components/PlaytestNoteDialog';
+import { RunExplorer } from './components/RunExplorer';
 
 const freshSeed = () => `roll-${Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(36)).join('-')}`;
 const query = new URLSearchParams(window.location.search);
@@ -88,6 +90,7 @@ export default function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [restoreLivesOpen, setRestoreLivesOpen] = useState(false);
   const [gameMenuOpen, setGameMenuOpen] = useState(false);
+  const [playtestNoteContext, setPlaytestNoteContext] = useState<PlaytestNoteContext | null>(null);
   const [itemInventoryOpen, setItemInventoryOpen] = useState(false);
   const [faceDetails, setFaceDetails] = useState<FaceDetailsTarget | null>(null);
   const [flameDetails, setFlameDetails] = useState<FlameDetailsTarget | null>(null);
@@ -124,10 +127,11 @@ export default function App() {
   const activeRivePoses = useMemo(() => riveActivePoses(diceBoard, selection), [diceBoard, selection]);
   const showingChapterSplash = event?.type === 'CHAPTER_STARTED';
   const showingMap = isChapterMapTransition(event);
+  const playtestNoteOpen = playtestNoteContext !== null;
   const dockActionsEnabled = !busy && !showingChapterSplash && !showingMap && !gameMenuOpen && !runInfoOpen && !helpOpen
-    && !restoreLivesOpen && !itemInventoryOpen && faceDetails === null && flameDetails === null;
+    && !restoreLivesOpen && !itemInventoryOpen && !playtestNoteOpen && faceDetails === null && flameDetails === null;
   const tutorialUiState = { selection, selectedOffer, selectedFlameOffer, flameDetailsOpen: flameDetails !== null };
-  const tutorialPaused = busy || showingChapterSplash || showingMap || showingBossIntro || gameMenuOpen || itemInventoryOpen || runInfoOpen || helpOpen || restoreLivesOpen || faceDetails !== null
+  const tutorialPaused = busy || showingChapterSplash || showingMap || showingBossIntro || gameMenuOpen || itemInventoryOpen || runInfoOpen || helpOpen || restoreLivesOpen || playtestNoteOpen || faceDetails !== null
     || (flameDetails !== null && !(tutorialGame.session.scenario.completedBeatIds.includes('flame-details')
       && tutorialGame.session.game.stats.flameStokes.length === 0));
   const currentTutorialBeat = runMode === 'tutorial' && !tutorialPaused
@@ -258,6 +262,18 @@ export default function App() {
     setGameMenuOpen(false);
     setRunMode(null);
   }
+  function noteScreen(): string {
+    return state.phase === 'shop' && state.shop?.stage ? `shop:${state.shop.stage}` : state.phase;
+  }
+  function openMidRunNote() {
+    setPlaytestNoteContext({ id: crypto.randomUUID(), runId: normalGame.runSession.ledger.runId,
+      scope: 'mid_run', round: normalGame.state.round, screen: noteScreen(),
+      latestActionId: normalGame.runSession.ledger.committedActionId });
+  }
+  function openOverallNote() {
+    setPlaytestNoteContext({ id: crypto.randomUUID(), runId: normalGame.runSession.ledger.runId,
+      scope: 'overall', round: null, screen: null, latestActionId: null });
+  }
   function finishTutorial() {
     const next = { ...onboarding, tutorialCompleted: true };
     saveOnboardingMetadata(window.localStorage, next);
@@ -265,6 +281,7 @@ export default function App() {
     tutorialGame.clearStored();
     setRunMode(null);
   }
+  if (window.location.pathname.startsWith('/admin/runs')) return <RunExplorer account={cloudAccount} />;
   if (runMode === 'scenario' && scenarioView === 'browser') return <RiveDiceProvider
     riveFile={riveEnabled ? riveFile.riveFile : null} status={riveUnavailable ? 'failed' : riveFile.status}
     showNumbers={diceDisplay === 'numerals'}>
@@ -327,6 +344,7 @@ export default function App() {
       diceRenderer={diceRenderer} setDiceRenderer={setDiceRenderer} rendererSwitchDisabled={busy}
       animatedDiceUnavailable={riveUnavailable}
       openRunInfo={() => setRunInfoOpen(true)} openHelp={() => setHelpOpen(true)}
+      openPlaytestNote={runMode === 'normal' && !!cloudAccount.user ? openMidRunNote : undefined}
       openRestoreLives={() => setRestoreLivesOpen(true)} openFlameDetails={openFlameDetails} onMenuOpenChange={setGameMenuOpen}
       onItemInventoryOpenChange={setItemInventoryOpen} busy={busy} submit={submit} returnToTitle={returnToTitle} />}
     {game.error && <Alert color="orange" withCloseButton onClose={game.clearError} my="xs" py={5} title="Action unavailable">{game.error}</Alert>}
@@ -368,6 +386,8 @@ export default function App() {
           onContinue={event?.type === 'ROUND_BUST' && (board.bust?.livesAfter ?? 0) > 0 ? game.continuePlayback : undefined}
           restartSame={() => restart(runMode === 'scenario' ? `scenario-${state.scenario?.id}-${freshSeed()}` : state.seed)}
           newRun={() => restart(freshSeed())} scenarioFailure={runMode === 'scenario'}
+          onAddPlaytestNote={runMode === 'normal' && !!cloudAccount.user && (board.bust?.livesAfter ?? 1) === 0
+            ? openOverallNote : undefined}
           backToScenarios={runMode === 'scenario' ? () => setScenarioView('browser') : undefined} />
         : board.phase === 'lost' || board.phase === 'error' ? <Stack gap="sm">
           <Paper p="xl" ta="center" className="end-state">
@@ -376,10 +396,11 @@ export default function App() {
             <Text size="sm" c="dimmed" mt="sm">Run details and event history are available in Run Info.</Text>
             {runMode === 'scenario' ? <Group justify="center" mt="lg"><Button onClick={() => restart(`scenario-${state.scenario?.id}-${freshSeed()}`)}>TRY AGAIN</Button>
               <Button variant="default" onClick={() => setScenarioView('browser')}>BACK TO SCENARIOS</Button></Group>
-              : <Group justify="center" mt="lg"><Button onClick={() => restart(state.seed)}>Restart same seed</Button><Button variant="default" onClick={() => restart(freshSeed())}>New seed</Button></Group>}
+              : <><Group justify="center" mt="lg"><Button onClick={() => restart(state.seed)}>Restart same seed</Button><Button variant="default" onClick={() => restart(freshSeed())}>New seed</Button></Group>
+                {cloudAccount.user && <Button mt="md" variant="light" onClick={openOverallNote}>Add a playtest note</Button>}</>}
           </Paper>
         </Stack>
-        : <RoundScreen board={board} event={event} busy={busy} inputBlocked={busy || gameMenuOpen || itemInventoryOpen || runInfoOpen || helpOpen || restoreLivesOpen || faceDetails !== null || flameDetails !== null}
+        : <RoundScreen board={board} event={event} busy={busy} inputBlocked={busy || gameMenuOpen || itemInventoryOpen || runInfoOpen || helpOpen || restoreLivesOpen || playtestNoteOpen || faceDetails !== null || flameDetails !== null}
           selection={selection} setSelection={setSelection} submit={submit} skip={game.skip} diceDisplay={diceDisplay} decisionTimer={decisionTimer}
           animatedDice={animatedDiceRequested}
           onFlamePresentationChange={updateFlamePresentation} />}
@@ -405,13 +426,15 @@ export default function App() {
       onClose={() => setFaceDetails(null)} submit={submit} />
     <FlameDetailsModal board={board} inventory={state.diceInventory} target={flameDetails} busy={busy} actionsEnabled={!busy && !showingChapterSplash && !showingMap}
       onClose={closeFlameDetails} submit={submit} />
+    {cloudAccount.user && <PlaytestNoteDialog opened={playtestNoteOpen} accountId={cloudAccount.user.id}
+      context={playtestNoteContext} onClose={() => setPlaytestNoteContext(null)} />}
     {runMode === 'tutorial' && <TutorialDirector session={tutorialGame.session}
       uiState={tutorialUiState}
       paused={tutorialPaused}
       onAcknowledge={tutorialGame.acknowledge} onRecover={tutorialGame.completeBeat} onFinish={finishTutorial} />}
     {contextualFlameCue && <TutorialDirector session={tutorialGame.session} uiState={tutorialUiState}
       beatOverride={contextualFlameCue}
-      paused={busy || showingChapterSplash || showingMap || gameMenuOpen || itemInventoryOpen || runInfoOpen || helpOpen || restoreLivesOpen
+      paused={busy || showingChapterSplash || showingMap || gameMenuOpen || itemInventoryOpen || runInfoOpen || helpOpen || restoreLivesOpen || playtestNoteOpen
         || faceDetails !== null || flameDetails !== null}
       onAcknowledge={() => submit({ type: 'DISMISS_FLAME_TUTORIAL' })}
       onRecover={() => submit({ type: 'DISMISS_FLAME_TUTORIAL' })} onFinish={() => undefined} />}

@@ -31,7 +31,8 @@
   },
   "vars": {
     "ROLL_CALL_DIAGNOSTICS": "true",
-    "ROLL_CALL_BASE_URL": "https://roll-call-staging.davidmash134.workers.dev"
+    "ROLL_CALL_BASE_URL": "https://roll-call-staging.davidmash134.workers.dev",
+    "ROLL_CALL_ADMIN_EMAILS": ""
   },
   "observability": {
     "enabled": true

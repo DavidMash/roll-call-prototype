@@ -38,6 +38,7 @@ export function CloudAccountControl({ account }: { account: CloudAccountControll
           {(account.sync.status === 'offline' || account.sync.status === 'too-large')
             && <Button size="compact-xs" variant="light" onClick={account.retry}>RETRY</Button>}</Group>
         {account.sync.message && <Text size="sm" c="orange">{account.sync.message}</Text>}
+        {account.admin && <Button component="a" href="/admin/runs" variant="light">RUN EXPLORER</Button>}
         <Button variant="default" color="gray" onClick={account.signOut}>SIGN OUT</Button>
       </Stack>}
       {account.accountError && <Text mt="sm" size="sm" c="red">{account.accountError}</Text>}

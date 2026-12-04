@@ -85,7 +85,7 @@ function SpeedDemonFlameBadge({ flame, presentation, resolved, openFlameDetails,
 export function TopHud({ board: resolvedBoard, state, event, flamePresentation = [], decisionTimer, speed, setSpeed,
   diceDisplay, setDiceDisplay, diceRenderer, setDiceRenderer, rendererSwitchDisabled = false,
   animatedDiceUnavailable = false, openRunInfo, openHelp, openRestoreLives, openFlameDetails,
-  returnToTitle, busy, submit, onMenuOpenChange, onItemInventoryOpenChange }: {
+  openPlaytestNote, returnToTitle, busy, submit, onMenuOpenChange, onItemInventoryOpenChange }: {
   board: Board;
   state: GameState;
   event?: GameEvent | null;
@@ -103,6 +103,7 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
   openHelp: () => void;
   openRestoreLives: () => void;
   openFlameDetails: (target: FlameDetailsTarget) => void;
+  openPlaytestNote?: () => void;
   returnToTitle: () => void;
   busy: boolean;
   submit: (action: Action) => boolean;
@@ -244,6 +245,7 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
       <Divider />
       <Button variant="default" fullWidth onClick={() => launch(openRunInfo)}>Run Info</Button>
       <Button variant="default" fullWidth onClick={() => launch(openHelp)}>How to Play</Button>
+      {openPlaytestNote && <Button variant="default" fullWidth onClick={() => launch(openPlaytestNote)}>Add a playtest note</Button>}
       <Button variant="subtle" color="gray" fullWidth onClick={() => launch(returnToTitle)}>Return to Title</Button>
     </Stack>
   </Drawer>

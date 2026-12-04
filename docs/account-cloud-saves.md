@@ -19,7 +19,8 @@ http://localhost:5173/api/auth/callback/google
 `ROLL_CALL_BASE_URL` must exactly match the browser origin and registered OAuth
 origin. `ROLL_CALL_DATABASE_PATH` defaults to
 `.roll-call/roll-call.sqlite`. The Vite development and preview servers create
-the database and apply `server/migrations/0001_accounts_and_active_saves.sql`.
+the database and apply both migrations in `server/migrations/`, including the
+Run Explorer tables and local archive mirror.
 
 ## Sync behavior
 
@@ -56,7 +57,7 @@ timer behavior.
 
 `npm run build` emits the browser app to `dist/` and the Node entry point to
 `dist-server/start.js`. `npm start` serves both the SPA and `/api/*` from one
-origin. Startup applies `server/migrations/0001_accounts_and_active_saves.sql`
+origin. Startup applies the account/save and Run Explorer migrations
 idempotently before listening. It fails if the base URL, Better Auth secret,
 Google client, or database path is absent, and requires HTTPS except in the
 explicit local smoke configuration. `npm run smoke:production` checks the
@@ -69,7 +70,9 @@ serves the Vite build from Workers Static Assets with SPA fallback. Better Auth
 1.7.29 receives the `DB` binding directly through its supported D1 database
 integration. The account/save schema is in
 `worker/migrations/0001_accounts_and_active_saves.sql`; migration
-`0002_r2_snapshot_pointers.sql` adds the private-R2 object pointer.
+`0002_r2_snapshot_pointers.sql` adds the private-R2 object pointer, and
+`0003_run_explorer_and_playtest_notes.sql` adds archived run summaries and
+playtest notes.
 
 The `SNAPSHOTS` binding targets `roll-call-staging-snapshots`. Each save first
 writes a new immutable key under an account-specific, one-way-hashed prefix.
@@ -81,11 +84,16 @@ previous active object is removed only after the new pointer commits. Conflict
 candidates are removed immediately. Per-account background cleanup and the
 hourly `17 * * * *` scheduled sweep remove age-gated objects left by interrupted
 or response-uncertain requests without touching any key currently referenced
-by D1.
+by D1. Full committed run archives use immutable `run-archives/` objects. D1
+stores the owner and current archive pointer for every run, so replacing the
+one active save does not remove older Run Explorer history. Active-save cleanup
+enumerates only `active/`; a separate archive sweep removes only unreferenced,
+day-old archive candidates.
 
 The separate `roll-call-staging` D1 database is provisioned in ENAM as
 `322f2746-9713-425e-8402-aee0a44f9ca2`; migrations 0001 and 0002 have been
-applied. The private `roll-call-staging-snapshots` R2 bucket is also provisioned.
+applied. Migration 0003 must be applied before deploying the Run Explorer. The
+private `roll-call-staging-snapshots` R2 bucket is also provisioned.
 Neither resource is shared with Party Mashup or any production service.
 
 For local Worker development, copy `.dev.vars.example` to `.dev.vars`, then:
@@ -159,6 +167,22 @@ npx wrangler secret put ROLL_CALL_GOOGLE_CLIENT_SECRET --config wrangler.jsonc
 
 Never reuse Party Mashup or production OAuth credentials, secrets, cookies, D1
 databases, or player data.
+
+Set `ROLL_CALL_ADMIN_EMAILS` in `wrangler.jsonc` to the comma-separated Google
+account email addresses that may use `/admin/runs`. Matching is
+case-insensitive. This allowlist is enforced by the Worker on both explorer API
+routes; hiding the client link is only a convenience. Before the next staging
+deploy, apply the new D1 migration:
+
+```powershell
+npm run worker:migrate:staging
+```
+
+Run summaries are created on successful signed-in cloud saves. Notes are kept
+in D1 and linked to the owning archived run; a client-generated note UUID makes
+retries idempotent. The full Run History ledger remains private in R2 and is
+rendered on demand in the explorer. The player-facing text-history copy action
+has been removed, but the structured ledger remains part of local/cloud resume.
 
 `npm run test:worker:browser` builds the SPA, applies the migration to local
 Wrangler D1, and tests the Worker-shaped account/save API. Its test-only auth

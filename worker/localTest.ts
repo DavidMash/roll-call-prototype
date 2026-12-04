@@ -51,7 +51,9 @@ const hooks: LocalAuthHooks = {
     if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, { status: 405 });
     if (url.pathname === '/__local-test/reset') {
       failNextR2Put = false;
-      await env.DB.exec(`delete from active_run_save;
+      await env.DB.exec(`delete from playtest_note;
+        delete from run_summary;
+        delete from active_run_save;
         delete from session;
         delete from account;
         delete from verification;
@@ -74,7 +76,7 @@ const hooks: LocalAuthHooks = {
       return json({ keys: page.objects.map(object => object.key) });
     }
     if (url.pathname === '/__local-test/create-r2-orphan') {
-      const key = `orphan-test/${crypto.randomUUID()}.json`;
+      const key = `active/orphan-test/${crypto.randomUUID()}.json`;
       await env.SNAPSHOTS.put(key, '{}');
       return json({ key });
     }

@@ -29,6 +29,7 @@ import { formatExactDecimal, formatExactScore, formatPlayerNumber } from './copy
 import { chapterEncounterRounds, chapterNumberForRound, chapterPosition, ensureChapterPlan } from './chapters';
 import { chapterRoundForRound } from './chapters';
 import { RUN_HISTORY_V2_RULESET, RUN_HISTORY_V2_SCHEMA_VERSION } from './runHistoryV2';
+import { ROLL_CALL_GAME_VERSION } from './gameVersion';
 import {
   createInfernoEvaluation,
   evaluateEngulfmentOffering,
@@ -226,6 +227,7 @@ export class Resolver {
 
   emitRunStarted(): void {
     this.emitV2({ kind: 'run_started', schemaVersion: RUN_HISTORY_V2_SCHEMA_VERSION, ruleset: RUN_HISTORY_V2_RULESET,
+      gameVersion: ROLL_CALL_GAME_VERSION,
       seed: this.state.seed, initialLives: this.state.lives, initialGold: this.state.gold,
       initialTemper: this.state.temper,
       initialHandLevels: structuredClone(this.state.handLevels),

@@ -1,8 +1,11 @@
 import { createAuthClient } from 'better-auth/react';
 import type { PortableRunSnapshot } from '../game/runRepository';
+import type {
+  PlaytestNoteRecord, RunDetailProjection, RunSummaryProjection, SavePlaytestNoteInput,
+} from '../../server/runExplorer';
 
 export interface AccountUser { id: string; name: string; email: string; image?: string | null }
-export interface AccountSessionResponse { configured: boolean; user: AccountUser | null }
+export interface AccountSessionResponse { configured: boolean; user: AccountUser | null; admin?: boolean }
 export interface RemoteSave {
   revision: number;
   runId: string;
@@ -53,6 +56,37 @@ export const browserCloudSaveApi: CloudSaveApi = {
     return body.save as RemoteSave;
   },
 };
+
+export async function savePlaytestNote(accountId: string, input: SavePlaytestNoteInput,
+  signal?: AbortSignal): Promise<PlaytestNoteRecord> {
+  const response = await fetch('/api/playtest-notes', { method: 'POST', credentials: 'same-origin', signal,
+    headers: { 'Content-Type': 'application/json', 'X-Roll-Call-Account-Id': accountId },
+    body: JSON.stringify(input) });
+  const body = await responseJson(response);
+  if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'note_save_failed'));
+  return body.note as PlaytestNoteRecord;
+}
+
+export async function listExplorerRuns(filters: { hasNotes?: boolean; reaction?: string; gameVersion?: string },
+  signal?: AbortSignal): Promise<RunSummaryProjection[]> {
+  const query = new URLSearchParams();
+  if (filters.hasNotes) query.set('hasNotes', 'true');
+  if (filters.reaction) query.set('reaction', filters.reaction);
+  if (filters.gameVersion) query.set('gameVersion', filters.gameVersion);
+  const response = await fetch(`/api/admin/runs${query.size ? `?${query}` : ''}`,
+    { credentials: 'same-origin', signal });
+  const body = await responseJson(response);
+  if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'explorer_read_failed'));
+  return body.runs as RunSummaryProjection[];
+}
+
+export async function getExplorerRun(runId: string, signal?: AbortSignal): Promise<RunDetailProjection> {
+  const response = await fetch(`/api/admin/runs/${encodeURIComponent(runId)}`,
+    { credentials: 'same-origin', signal });
+  const body = await responseJson(response);
+  if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'explorer_read_failed'));
+  return body.run as RunDetailProjection;
+}
 
 export async function lookupAccountSession(signal?: AbortSignal): Promise<AccountSessionResponse> {
   const response = await fetch('/api/account/session', { credentials: 'same-origin', signal });

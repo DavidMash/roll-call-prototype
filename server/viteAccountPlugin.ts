@@ -9,12 +9,13 @@ interface AccountPluginEnvironment {
   ROLL_CALL_GOOGLE_CLIENT_ID?: string;
   ROLL_CALL_GOOGLE_CLIENT_SECRET?: string;
   ROLL_CALL_DATABASE_PATH?: string;
+  ROLL_CALL_ADMIN_EMAILS?: string;
 }
 
 async function install(server: ViteDevServer | PreviewServer, environment: AccountPluginEnvironment): Promise<void> {
   const [{ createRollCallAccountApi, createRollCallAuth },
-    { openRollCallDatabase, SqliteCloudSaveStore }] = await Promise.all([
-    import('./accountApi.ts'), import('./database.ts'),
+    { openRollCallDatabase, SqliteCloudSaveStore }, { SqliteRunArchiveStore }] = await Promise.all([
+    import('./accountApi.ts'), import('./database.ts'), import('./sqliteRunArchiveStore.ts'),
   ]);
   const baseUrl = environment.ROLL_CALL_BASE_URL?.replace(/\/$/, '') ?? '';
   const secret = environment.ROLL_CALL_BETTER_AUTH_SECRET ?? '';
@@ -25,7 +26,10 @@ async function install(server: ViteDevServer | PreviewServer, environment: Accou
     ? openRollCallDatabase(environment.ROLL_CALL_DATABASE_PATH ?? '.roll-call/roll-call.sqlite') : null;
   const auth = database ? createRollCallAuth(database, { baseUrl, secret, googleClientId, googleClientSecret }) : null;
   const handler = createRollCallAccountApi({ configured, auth,
-    store: database ? new SqliteCloudSaveStore(database) : null });
+    store: database ? new SqliteCloudSaveStore(database) : null,
+    archiveStore: database ? new SqliteRunArchiveStore(database) : null,
+    adminEmails: new Set((environment.ROLL_CALL_ADMIN_EMAILS ?? '').split(',')
+      .map(email => email.trim().toLowerCase()).filter(Boolean)) });
   server.httpServer?.once('close', () => database?.close());
   server.middlewares.use(async (nodeRequest: IncomingMessage, nodeResponse: ServerResponse, next) => {
     const pathname = new URL(nodeRequest.url ?? '/', baseUrl || 'http://localhost').pathname;

@@ -12,6 +12,7 @@ export interface D1Result<T = Record<string, unknown>> {
 export interface D1PreparedStatement {
   bind(...values: unknown[]): D1PreparedStatement;
   all<T = Record<string, unknown>>(): Promise<D1Result<T>>;
+  run<T = Record<string, unknown>>(): Promise<D1Result<T>>;
 }
 
 export interface D1Database {

@@ -167,7 +167,9 @@ export class R2CloudSaveStore implements CloudSaveStore {
     let deleted = 0;
     do {
       this.usage.r2Lists++;
-      const page = await this.bucket.list({ ...(cursor ? { cursor } : {}), limit: 1_000 });
+      // Run archives share this private bucket but have independent retention.
+      // The active-save orphan sweep must never enumerate or delete them.
+      const page = await this.bucket.list({ prefix: 'active/', ...(cursor ? { cursor } : {}), limit: 1_000 });
       const keys = page.objects
         .filter(object => !activeKeys.has(object.key) && object.uploaded.getTime() <= cutoff)
         .map(object => object.key);
