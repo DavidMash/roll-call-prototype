@@ -1320,6 +1320,7 @@ body, #root { overflow: hidden; }
 .landing-records {
   display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; background: rgba(255,255,255,.025);
 }
+.landing-records.single-record { grid-template-columns: 1fr; }
 .landing-records > div { min-width: 0; padding: 12px 14px; display: grid; gap: 3px; text-align: center; }
 .landing-records > div + div { border-left: 1px solid var(--mantine-color-dark-4); }
 .landing-records span { color: var(--mantine-color-dimmed); font-size: .64rem; font-weight: 850; letter-spacing: .075em; text-transform: uppercase; }

@@ -36,6 +36,8 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
     ? `Continue Chapter ${position.chapterNumber} Round ${position.chapterRound}, ${formatPlayerNumber(resumableRun.gold)} Gold, ${formatPlayerNumber(resumableRun.lives)} ${resumableRun.lives === 1 ? 'life' : 'lives'}` : '';
   const tutorialProminent = !onboarding.tutorialCompleted && !onboarding.normalRunFinishedOnce;
   const tutorialLabel = resumableTutorial ? 'CONTINUE TUTORIAL' : onboarding.tutorialCompleted ? 'REPLAY TUTORIAL' : 'PLAY TUTORIAL';
+  const showHighestScore = records.highestScore !== null && BigInt(records.highestScore) > 0n;
+  const showFurthestRound = records.furthestRoundReached !== null && records.furthestRoundReached > 1;
   function requestNewRun() {
     if (resumableRun) setConfirmingNewRun(true);
     else onNewRun();
@@ -63,14 +65,14 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
             </span>
           </Title>
         </div>
-        <Paper withBorder className="landing-records" aria-label="Player records">
-          <div><Text component="span">Highest Score</Text>
-            <strong data-testid="highest-score-record">{records.highestScore === null ? '—'
-              : formatExactScore(records.highestScore)}</strong></div>
-          <div><Text component="span">Furthest Round Reached</Text>
-            <strong data-testid="furthest-round-record">{records.furthestRoundReached === null ? '—'
-              : formatPlayerNumber(records.furthestRoundReached)}</strong></div>
-        </Paper>
+        {(showHighestScore || showFurthestRound) && <Paper withBorder
+          className={`landing-records${showHighestScore !== showFurthestRound ? ' single-record' : ''}`}
+          aria-label="Player records">
+          {showHighestScore && <div><Text component="span">Highest Score</Text>
+            <strong data-testid="highest-score-record">{formatExactScore(records.highestScore!)}</strong></div>}
+          {showFurthestRound && <div><Text component="span">Furthest Round Reached</Text>
+            <strong data-testid="furthest-round-record">{formatPlayerNumber(records.furthestRoundReached!)}</strong></div>}
+        </Paper>}
         <Paper withBorder p="md" className="daily-run-card" data-testid="daily-run-card">
           <Group justify="space-between" align="flex-start" wrap="nowrap">
             <div><Text fw={900}>DAILY RUN</Text>
@@ -79,7 +81,9 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
               disabled={daily.phase === 'syncing' || daily.phase === 'completed'} onClick={onDaily}
               data-testid="daily-run-action">
               {daily.phase === 'completed' ? 'COMPLETED' : daily.status?.attempt?.save ? 'RESUME' : 'START'}
-            </Button> : <Text size="sm" fw={700}>Sign in to play</Text>}
+            </Button> : <Button color="violet" variant="light" onClick={onDaily} data-testid="daily-run-action">
+              SIGN IN TO PLAY
+            </Button>}
           </Group>
           {daily.message && <Text size="xs" c={daily.phase === 'error' ? 'orange' : 'dimmed'} mt="xs">
             {daily.message}</Text>}

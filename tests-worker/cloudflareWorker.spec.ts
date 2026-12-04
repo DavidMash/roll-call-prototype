@@ -471,21 +471,25 @@ test('keeps exact score and furthest round records independently across runs and
   try {
     const page = await anonymous.newPage();
     await page.goto('/');
-    await expect(page.getByTestId('highest-score-record')).toHaveText('—');
-    await expect(page.getByTestId('furthest-round-record')).toHaveText('—');
+    await expect(page.locator('.landing-records')).toHaveCount(0);
   } finally { await anonymous.close(); }
   const first = await browser.newContext();
   try {
     const emptyPage = await first.newPage();
     await emptyPage.goto('/');
-    await expect(emptyPage.locator('.landing-records strong')).toHaveText(['—', '—']);
+    await expect(emptyPage.locator('.landing-records')).toHaveCount(0);
     await emptyPage.close();
     await login(first, 'alice');
     const huge = 10n ** 180n + 12345n;
-    const scoreRun = await snapshot('record-score-run', { score: huge, round: 4 });
+    const scoreRun = await snapshot('record-score-run', { score: huge, round: 1 });
     const savedScore = await put(first.request, 'alice', saveBody(scoreRun,
       '45000000-0000-4000-8000-000000000001'));
     expect(savedScore.status(), await savedScore.text()).toBe(200);
+    const scoreOnlyPage = await first.newPage();
+    await scoreOnlyPage.goto('/');
+    await expect(scoreOnlyPage.getByTestId('highest-score-record')).toHaveText(huge.toLocaleString('en-US'));
+    await expect(scoreOnlyPage.getByTestId('furthest-round-record')).toHaveCount(0);
+    await scoreOnlyPage.close();
     const roundRun = await snapshot('record-round-run', { score: 75n, round: 18 });
     const savedRound = await put(first.request, 'alice', saveBody(roundRun,
       '45000000-0000-4000-8000-000000000002', 1, scoreRun.runId));
@@ -513,6 +517,19 @@ test('keeps exact score and furthest round records independently across runs and
       await expect(page.getByText('18', { exact: true })).toBeVisible();
     } finally { await fresh.close(); }
   } finally { await first.close(); }
+
+  const roundOnly = await browser.newContext();
+  try {
+    await login(roundOnly, 'bob');
+    const roundRun = await snapshot('record-round-only', { score: 0n, round: 12 });
+    const saved = await put(roundOnly.request, 'bob', saveBody(roundRun,
+      '45000000-0000-4000-8000-000000000004'));
+    expect(saved.status(), await saved.text()).toBe(200);
+    const page = await roundOnly.newPage();
+    await page.goto('/');
+    await expect(page.getByTestId('highest-score-record')).toHaveCount(0);
+    await expect(page.getByTestId('furthest-round-record')).toHaveText('12');
+  } finally { await roundOnly.close(); }
 });
 
 test('serves the SPA, routes the API, and initializes Better Auth directly on D1', async ({ browser, request }) => {
@@ -556,6 +573,10 @@ test('account avatars cover sign-in states, failures, switches, and the mobile H
     await expect(signedOut.getByTestId('profile-avatar')).toHaveAttribute('data-avatar-fallback', 'true');
     await signedOut.hover();
     await expect(page.getByRole('tooltip')).toHaveText('Sign in with Google');
+    await page.getByTestId('daily-run-action').click();
+    await expect(page.getByRole('dialog')).toContainText('Sign in to play the daily run and save your progress.');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
 
     const aliceImage = 'http://127.0.0.1:8787/__local-test/avatar/alice.svg';
     await login(context, 'alice', aliceImage);

@@ -91,6 +91,7 @@ export default function App() {
   const [restoreLivesOpen, setRestoreLivesOpen] = useState(false);
   const [gameMenuOpen, setGameMenuOpen] = useState(false);
   const [playtestNoteContext, setPlaytestNoteContext] = useState<PlaytestNoteContext | null>(null);
+  const [dailySignInPromptOpen, setDailySignInPromptOpen] = useState(false);
   const [itemInventoryOpen, setItemInventoryOpen] = useState(false);
   const [faceDetails, setFaceDetails] = useState<FaceDetailsTarget | null>(null);
   const [flameDetails, setFlameDetails] = useState<FlameDetailsTarget | null>(null);
@@ -284,6 +285,10 @@ export default function App() {
     setRunMode(null);
   }
   async function startDailyFromLanding() {
+    if (!cloudAccount.user) {
+      setDailySignInPromptOpen(true);
+      return;
+    }
     try {
       const start = await dailyRun.startOrResume();
       if (!start.resumed && !dailyGame.restartResolution(newRun(start.seed,
@@ -353,7 +358,9 @@ export default function App() {
       if (selector) document.querySelector<HTMLElement>(selector)?.focus();
     }, 0);
   }
-  if (atLanding) return <><CloudAccountControl account={cloudAccount} />
+  if (atLanding) return <><CloudAccountControl account={cloudAccount}
+    signInPrompt={dailySignInPromptOpen ? 'Sign in to play the daily run and save your progress.' : null}
+    onSignInPromptClose={() => setDailySignInPromptOpen(false)} />
     <Container size={1180} px={{ base: 6, sm: 'sm' }} py={8} className="landing-container">
       <LandingScreen resumableRun={resumableRun} resumableTutorial={resumableTutorial} onboarding={onboarding}
       records={playerRecordSync.records} daily={dailyRun} signedIn={!!cloudAccount.user}

@@ -15,7 +15,12 @@ const statusCopy = {
   conflict: 'Choose a save',
 } as const;
 
-export function CloudAccountControl({ account, embedded = false }: { account: CloudAccountController; embedded?: boolean }) {
+export function CloudAccountControl({ account, embedded = false, signInPrompt = null, onSignInPromptClose }: {
+  account: CloudAccountController;
+  embedded?: boolean;
+  signInPrompt?: string | null;
+  onSignInPromptClose?: () => void;
+}) {
   const [opened, setOpened] = useState(false);
   const conflict = account.sync.conflict;
   const working = conflict?.resolving !== null;
@@ -23,6 +28,10 @@ export function CloudAccountControl({ account, embedded = false }: { account: Cl
   const triggerLabel = account.user ? `${account.user.name} account` : account.configured ? 'Sign in with Google' : 'Roll Call account';
   const tooltip = account.user ? `${account.user.name} · ${statusCopy[account.sync.status]}`
     : account.configured ? 'Sign in with Google' : loading ? 'Loading account' : 'Roll Call account';
+  const closeAccountModal = () => {
+    setOpened(false);
+    onSignInPromptClose?.();
+  };
   return <>
     <Tooltip label={tooltip} withArrow>
       <ActionIcon className={`cloud-account-trigger${embedded ? ' is-embedded' : ''}`} variant="default"
@@ -31,13 +40,13 @@ export function CloudAccountControl({ account, embedded = false }: { account: Cl
         <ProfileAvatar image={account.user?.image} name={account.user?.name ?? 'Account'} />
       </ActionIcon>
     </Tooltip>
-    <Modal opened={opened} onClose={() => setOpened(false)} title="Roll Call account" centered>
+    <Modal opened={opened || signInPrompt !== null} onClose={closeAccountModal} title="Roll Call account" centered>
       {loading ? <Group justify="center" py="md"><Loader aria-label="Loading account" /></Group>
         : !account.configured ? <Stack gap="sm">
         <Text>Guest play is available. Google sign-in is not configured for this server.</Text>
         <Text size="xs" c="dimmed">Set Roll Call’s OAuth secret, Google client, callback URL, and database path to enable accounts.</Text>
       </Stack> : !account.user ? <Stack gap="md">
-        <Text>Sign in to carry one active standard run between browsers. Your guest run stays on this device.</Text>
+        <Text>{signInPrompt ?? 'Sign in to carry one active standard run between browsers. Your guest run stays on this device.'}</Text>
         <Button onClick={account.signIn}>CONTINUE WITH GOOGLE</Button>
       </Stack> : <Stack gap="md">
         <Group wrap="nowrap"><ProfileAvatar image={account.user.image} name={account.user.name} />
