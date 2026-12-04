@@ -504,6 +504,86 @@ test('plays, resumes, finishes, ranks, and enforces Daily Run ownership and cuto
   }
 });
 
+test('Daily sync preserves local progress on conflicts and retries a lost response idempotently', async ({ browser, request }) => {
+  await reset(request);
+  await request.post('/__local-test/daily-clock', { data: { now: Date.parse('2026-12-04T17:00:00.000Z') } });
+  const context = await browser.newContext();
+  try {
+    await login(context, 'daily-conflict-player');
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.getByTestId('daily-run-card').click();
+    await page.getByTestId('daily-run-action').click();
+    await expect(page.getByTestId('dice-dock')).toBeVisible();
+
+    const status = async () => await (await context.request.get('/api/daily', {
+      headers: { 'x-roll-call-account-id': 'daily-conflict-player' },
+    })).json() as { attempt: { id: string; save: { revision: number; runId: string;
+      snapshot: PortableRunSnapshot } } };
+    await expect.poll(async () => (await status()).attempt.save?.revision ?? 0).toBeGreaterThan(0);
+    const beforeConflict = await status();
+
+    const competingWrite = await context.request.put('/api/daily/save', {
+      headers: { 'x-roll-call-account-id': 'daily-conflict-player' }, data: {
+        attemptId: beforeConflict.attempt.id, expectedRevision: beforeConflict.attempt.save.revision,
+        expectedRunId: beforeConflict.attempt.save.runId, runId: beforeConflict.attempt.save.runId,
+        writeId: '63000000-0000-4000-8000-000000000001', snapshot: beforeConflict.attempt.save.snapshot,
+      },
+    });
+    expect(competingWrite.ok(), await competingWrite.text()).toBe(true);
+
+    const reroll = async () => {
+      await page.locator('.die').first().click();
+      await page.getByTestId('manual-reroll').click();
+    };
+    await reroll();
+    const conflict = page.getByRole('dialog', { name: 'Daily Run progress changed' });
+    await expect(conflict).toBeVisible();
+    await expect(conflict).toContainText('Your progress on this device is still intact.');
+
+    const localCommittedActionId = await page.evaluate(async ({ databaseName, databaseVersion }) => {
+      const database = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(databaseName, databaseVersion);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      return await new Promise<number>((resolve, reject) => {
+        const request = database.transaction('sessions').objectStore('sessions').get('daily');
+        request.onsuccess = () => { database.close(); resolve(request.result.committedActionId as number); };
+        request.onerror = () => reject(request.error);
+      });
+    }, { databaseName: RUN_DATABASE_NAME, databaseVersion: RUN_DATABASE_VERSION });
+    expect(localCommittedActionId).toBeGreaterThan(beforeConflict.attempt.save.snapshot.committedActionId);
+    await expect(page.getByTestId('daily-conflict-local')).toContainText(`${localCommittedActionId} committed actions`);
+
+    await conflict.getByRole('button', { name: 'KEEP THIS DEVICE' }).click();
+    await expect(conflict).toHaveCount(0);
+    await expect.poll(async () => (await status()).attempt.save.snapshot.committedActionId)
+      .toBe(localCommittedActionId);
+
+    const observedWriteIds: string[] = [];
+    let responseLost = false;
+    await page.route('**/api/daily/save', async route => {
+      const input = route.request().postDataJSON() as { writeId: string };
+      observedWriteIds.push(input.writeId);
+      if (!responseLost) {
+        responseLost = true;
+        const response = await route.fetch();
+        expect(response.ok(), await response.text()).toBe(true);
+        await route.abort('failed');
+      } else await route.continue();
+    });
+
+    await reroll();
+    await expect.poll(() => observedWriteIds.length).toBe(1);
+    await reroll();
+    await expect.poll(() => observedWriteIds.length).toBeGreaterThanOrEqual(3);
+    expect(observedWriteIds[1]).toBe(observedWriteIds[0]);
+    expect(observedWriteIds[2]).not.toBe(observedWriteIds[0]);
+    await expect(page.getByRole('dialog', { name: 'Daily Run progress changed' })).toHaveCount(0);
+  } finally { await context.close(); }
+});
+
 test('keeps exact score and furthest round records independently across runs and browsers', async ({ browser, request }) => {
   await reset(request);
   const anonymous = await browser.newContext();

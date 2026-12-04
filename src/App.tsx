@@ -57,6 +57,7 @@ import { EndRunFeedback } from './components/EndRunFeedback';
 import { useScenarioProgressSync } from './cloud/scenarioProgressSync';
 import { usePlayerRecordSync } from './cloud/playerRecordSync';
 import { useDailyRun } from './cloud/useDailyRun';
+import { DailyRunConflictDialog } from './components/DailyRunConflictDialog';
 
 const freshSeed = () => `roll-${Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(36)).join('-')}`;
 const query = new URLSearchParams(window.location.search);
@@ -361,6 +362,7 @@ export default function App() {
   if (atLanding) return <><CloudAccountControl account={cloudAccount}
     signInPrompt={dailySignInPromptOpen ? 'Sign in to play the Daily Run and to save your progress.' : null}
     onSignInPromptClose={() => setDailySignInPromptOpen(false)} />
+    <DailyRunConflictDialog daily={dailyRun} />
     <Container size={1180} px={{ base: 6, sm: 'sm' }} py={8} className="landing-container">
       <LandingScreen resumableRun={resumableRun} resumableTutorial={resumableTutorial} onboarding={onboarding}
       records={playerRecordSync.records} daily={dailyRun} signedIn={!!cloudAccount.user}
@@ -369,7 +371,7 @@ export default function App() {
       onContinue={() => setRunMode('normal')} onTutorial={startTutorialFromLanding} onNewRun={startNewRunFromLanding}
       onScenarios={openScenarios} onDiceAnimationTester={() => window.location.assign('/dice-animation-tester')} />
     </Container></>;
-  return <><RiveDiceProvider riveFile={riveEnabled ? riveFile.riveFile : null}
+  return <><DailyRunConflictDialog daily={dailyRun} /><RiveDiceProvider riveFile={riveEnabled ? riveFile.riveFile : null}
     status={riveUnavailable ? 'failed' : riveFile.status} activePoses={activeRivePoses}
     expandedTray={board.phase === 'round' || board.phase === 'flameSelection'}
     showNumbers={diceDisplay === 'numerals'}>
