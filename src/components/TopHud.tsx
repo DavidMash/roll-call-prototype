@@ -153,7 +153,7 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
           </strong>
         </div>
       </div>
-      <div className="hud-center">
+      <div className="hud-resources">
         <Group className="hud-stats" gap="xs" wrap="nowrap">
           <CurrencyHudStat currency="gold" label="Gold" committed={board.gold} />
           <CurrencyHudStat currency="temper" label="Temper" committed={board.temper} />
@@ -170,6 +170,8 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
                 <span className="hud-lives-overflow" aria-hidden="true">{board.lives}/{maxLives}</span>
               </div>}
         </Group>
+      </div>
+      <div className="hud-items">
         <ItemInventory board={board} state={state} busy={busy} submit={submit} onOpenChange={onItemInventoryOpenChange} />
       </div>
       <div className="hud-controls">

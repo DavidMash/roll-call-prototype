@@ -100,6 +100,7 @@ test('fresh round throws resolved Rive dice once and preserves ordinary rerolls'
 
   await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
   await expect(page.getByTestId('run-map-transition')).toBeVisible();
+  await expect(page.locator('.scorecard-row[data-state="playable"]')).toHaveCount(0);
   const pendingRow = page.getByTestId('dice-dock').locator('.dice-row');
   await expect(pendingRow.locator('.die-wrap[data-opening-hidden="true"]'))
     .toHaveCount(fixture.expected.dice.length);
@@ -114,6 +115,7 @@ test('fresh round throws resolved Rive dice once and preserves ordinary rerolls'
   await expect(row).toHaveAttribute('data-opening-throw', /.+/);
   const flight = slot.locator('.die-flight-visual');
   await expect(flight).toHaveAttribute('data-opening-flight', /launch|flying/);
+  await expect(page.locator('.scorecard-row[data-state="playable"]')).toHaveCount(0);
   await expect(slot).not.toHaveAttribute('data-opening-hidden', 'true');
   await expect(slot.locator('.die-selection-target')).toBeDisabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -152,6 +154,7 @@ test('fresh round throws resolved Rive dice once and preserves ordinary rerolls'
   expect(slotDuring).toEqual(slotAtLaunch);
   await expect(row).not.toHaveAttribute('data-opening-throw', /.+/, { timeout: 5_000 });
   await expect(row.locator('.die-wrap[data-opening-hidden="true"]')).toHaveCount(0);
+  await expect(page.locator('.scorecard-row[data-state="playable"]')).not.toHaveCount(0);
 
   const flightTrace = await page.evaluate(() => (window as typeof window & { __openingFlightTrace?: Array<{
     dieId: string; phase: 'start' | 'end'; time: number; left: number; slotLeft: number; duration: string;
@@ -244,6 +247,7 @@ test('refresh during the throw resumes settled without replay or horizontal over
   await installRunState(page, fixture.state, 'instant');
   await enterRun(page);
   await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
+  await expect(page.locator('.scorecard-row[data-state="playable"]')).toHaveCount(0);
   await continueMap(page);
   const flying = page.locator('.die-flight-visual[data-opening-flight="flying"]').first();
   await expect(flying).toBeVisible();
@@ -274,10 +278,12 @@ test('reduced motion renders the resolved opening faces directly', async ({ page
   await installRunState(page, fixture.state, 'instant');
   await enterRun(page);
   await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
+  await expect(page.locator('.scorecard-row[data-state="playable"]')).toHaveCount(0);
   await continueMap(page);
   await expect(page.locator('[data-opening-throw]')).toHaveCount(0);
   await expect(page.locator('[data-opening-flight]')).toHaveCount(0);
   await expect(page.getByText(/^EVENT \d+ \/ \d+$/)).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.locator('.scorecard-row[data-state="playable"]')).not.toHaveCount(0);
   const saved = await readRunState(page);
   expect(saved?.dice.map(die => die.value)).toEqual(fixture.expected.dice.map(die => die.value));
   for (const die of fixture.expected.dice) {
@@ -328,7 +334,7 @@ test('leaving the round cancels the throw and resume stays settled', async ({ pa
   await expect(page.locator('.die-flight-visual[data-opening-flight="flying"]').first()).toBeVisible();
   const menu = await openGameMenu(page);
   await menu.getByRole('button', { name: 'Return to Title', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'ROLL CALL', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Roll Call Inferno', exact: true })).toBeVisible();
   await page.waitForTimeout(800);
   await enterRun(page);
   await expect(page.locator('[data-opening-throw]')).toHaveCount(0);
@@ -343,22 +349,28 @@ test('a newly started Scenario uses the same opening throw', async ({ page }) =>
   await page.getByRole('button', { name: 'View Extra Die! Scenario', exact: true }).click();
   await page.getByRole('button', { name: 'Start Extra Die!', exact: true }).click();
   await expect(page.getByTestId('run-map-transition')).toBeVisible();
+  await expect(page.locator('.scorecard-row[data-state="playable"]')).toHaveCount(0);
   await expect(page.getByTestId('dice-dock').locator('.die-wrap[data-opening-hidden="true"]')).toHaveCount(6);
   await continueMap(page);
   const row = page.getByTestId('dice-dock').locator('.dice-row');
   await expect(row).toHaveAttribute('data-opening-throw', /.+/);
   await expect(row.locator('.die-flight-visual[data-opening-flight="flying"]')).toHaveCount(6);
+  await expect(page.locator('.scorecard-row[data-state="playable"]')).toHaveCount(0);
   await expect(row).not.toHaveAttribute('data-opening-throw', /.+/, { timeout: 5_000 });
+  await expect(page.locator('.scorecard-row[data-state="playable"]')).not.toHaveCount(0);
 });
 
 test('a newly started tutorial uses the same opening throw', async ({ page }) => {
   await page.goto('/?speed=instant');
   await page.getByRole('button', { name: 'PLAY TUTORIAL', exact: true }).click();
   await expect(page.getByTestId('run-map-transition')).toBeVisible();
+  await expect(page.locator('.scorecard-row[data-state="playable"]')).toHaveCount(0);
   await expect(page.getByTestId('dice-dock').locator('.die-wrap[data-opening-hidden="true"]')).toHaveCount(5);
   await continueMap(page);
   const row = page.getByTestId('dice-dock').locator('.dice-row');
   await expect(row).toHaveAttribute('data-opening-throw', /.+/);
   await expect(row.locator('.die-flight-visual[data-opening-flight="flying"]')).toHaveCount(5);
+  await expect(page.locator('.scorecard-row[data-state="playable"]')).toHaveCount(0);
   await expect(row).not.toHaveAttribute('data-opening-throw', /.+/, { timeout: 5_000 });
+  await expect(page.locator('.scorecard-row[data-state="playable"]')).not.toHaveCount(0);
 });

@@ -80,9 +80,6 @@ export function ScoreResolution({ event, busy, onSkip, idleText, scoreText }: {
   return <Paper className={`resolution ${busy ? 'active' : ''}${score ? ' is-score-resolution' : ''}`} p="xs">
     <Group justify={scoreText ? 'space-between' : 'flex-end'} className="resolution-meta is-round-score">
       {scoreText && <Text className="round-score-readout" data-testid="round-score-progress" data-tutorial="goal">{scoreText}</Text>}
-      {scoreText && <Text component="span" className="overkill-temper-help" role="img"
-        aria-label="Overkill: +1 Temper per 20% above target · max +5"
-        title="Overkill: +1 Temper per 20% above target · max +5">ⓘ</Text>}
       {busy && <Button size="compact-xs" variant="subtle" color="gray" onClick={onSkip}>Skip playback</Button>}
     </Group>
     {score ? <div className="score-resolution-stage" data-testid="hand-accumulator">

@@ -1,5 +1,5 @@
 import { Button, Group, Modal, Paper, Stack, Text, Title } from '@mantine/core';
-import { useRef, useState, type CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { chapterPosition } from '../game/chapters';
 import { formatExactScore, formatPlayerNumber } from '../game/copy';
 import type { PlayerRecords } from '../game/playerRecords';
@@ -28,7 +28,7 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
   onDiceAnimationTester: () => void;
 }) {
   const [confirmingNewRun, setConfirmingNewRun] = useState(false);
-  const newRunButton = useRef<HTMLButtonElement>(null);
+  const [dailyDetailsOpen, setDailyDetailsOpen] = useState(false);
   const position = resumableRun ? chapterPosition(resumableRun.round) : null;
   const summary = resumableRun && position
     ? `C${position.chapterNumber} R${position.chapterRound} · ${formatPlayerNumber(resumableRun.gold)}G · ${lifeDisplay(resumableRun.lives)}` : '';
@@ -38,6 +38,10 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
   const tutorialLabel = resumableTutorial ? 'CONTINUE TUTORIAL' : onboarding.tutorialCompleted ? 'REPLAY TUTORIAL' : 'PLAY TUTORIAL';
   const showHighestScore = records.highestScore !== null && BigInt(records.highestScore) > 0n;
   const showFurthestRound = records.furthestRoundReached !== null && records.furthestRoundReached > 1;
+  const hasSecondaryFreePlay = tutorialProminent || resumableRun !== null;
+  const dailyActionLabel = !signedIn ? 'SIGN IN' : daily.phase === 'completed' ? 'COMPLETED'
+    : daily.phase === 'loading' || daily.phase === 'syncing' ? 'LOADING'
+      : daily.status?.attempt?.save ? 'RESUME' : 'START';
   function requestNewRun() {
     if (resumableRun) setConfirmingNewRun(true);
     else onNewRun();
@@ -46,10 +50,18 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
     setConfirmingNewRun(false);
     onNewRun();
   }
+  function openDaily() {
+    if (!signedIn) onDaily();
+    else setDailyDetailsOpen(true);
+  }
+  function startDaily() {
+    setDailyDetailsOpen(false);
+    onDaily();
+  }
 
   return <>
     <main className="landing-screen" aria-labelledby="landing-title">
-      <Stack className="landing-content" gap="lg" align="stretch">
+      <Stack className="landing-content" gap="sm" align="stretch">
         <div className="landing-title-block">
           <Text className="landing-kicker" aria-hidden="true">HOW FAR WILL YOU GO?</Text>
           <Title id="landing-title" order={1} aria-label="Roll Call Inferno">
@@ -73,61 +85,70 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
           {showFurthestRound && <div><Text component="span">Furthest Round Reached</Text>
             <strong data-testid="furthest-round-record">{formatPlayerNumber(records.furthestRoundReached!)}</strong></div>}
         </Paper>}
-        <Paper withBorder p="md" className="daily-run-card" data-testid="daily-run-card">
-          <Group className={`daily-run-header${signedIn ? '' : ' is-signed-out'}`}
-            justify="space-between" align="flex-start" wrap="nowrap">
-            <div><Text fw={900}>DAILY RUN</Text>
-              <Text size="sm" c="dimmed">One ranked attempt · resets at 2:00 a.m. Eastern</Text></div>
-            {signedIn ? <Button color="violet" loading={daily.phase === 'loading'}
-              disabled={daily.phase === 'syncing' || daily.phase === 'completed'} onClick={onDaily}
-              data-testid="daily-run-action">
-              {daily.phase === 'completed' ? 'COMPLETED' : daily.status?.attempt?.save ? 'RESUME' : 'START'}
-            </Button> : <Button className="daily-sign-in-action" color="violet" variant="light"
-              onClick={onDaily} data-testid="daily-run-action">
-              SIGN IN TO PLAY
-            </Button>}
-          </Group>
-          {daily.message && <Text size="xs" c={daily.phase === 'error' ? 'orange' : 'dimmed'} mt="xs">
-            {daily.message}</Text>}
-          {signedIn && daily.status && <div className="daily-leaderboard" data-testid="daily-leaderboard">
-            <Group justify="space-between" mt="md" mb={4}><Text size="sm" fw={800}>TODAY'S LEADERBOARD</Text>
-              <Text size="xs" c="dimmed">{daily.status.challenge.id}</Text></Group>
-            {daily.status.leaderboard.length === 0 ? <Text size="sm" c="dimmed">No finished runs yet.</Text>
-              : daily.status.leaderboard.slice(0, 10).map(entry => <Group key={entry.attemptId}
-                justify="space-between" gap="xs" data-testid={entry.isPlayer ? 'daily-player-placement' : undefined}>
-                <Text size="sm" fw={entry.isPlayer ? 800 : 400}>#{entry.rank} {entry.displayName}</Text>
-                <Text size="sm">{formatExactScore(entry.score)} · Round {formatPlayerNumber(entry.furthestRoundReached)}</Text>
-              </Group>)}
-            {daily.status.placement && !daily.status.leaderboard.slice(0, 10)
-              .some(entry => entry.attemptId === daily.status!.placement!.attemptId)
-              && <Text size="sm" fw={800} mt="xs" data-testid="daily-player-placement">
-                Your placement: #{daily.status.placement.rank} · {formatExactScore(daily.status.placement.score)}
-                {' · '}Round {formatPlayerNumber(daily.status.placement.furthestRoundReached)}</Text>}
-          </div>}
-        </Paper>
-        {tutorialProminent && <Paper component="button" type="button" withBorder className="tutorial-card"
-          aria-label={tutorialLabel} onClick={onTutorial}>
-          <Text className="tutorial-card-title">{tutorialLabel}</Text>
-          <Text className="tutorial-card-copy">Learn the basics in a guided run.</Text>
-        </Paper>}
-        {resumableRun && <Paper component="button" type="button" withBorder className="continue-card"
-          aria-label={continueLabel} onClick={onContinue}>
-          <Text className="continue-card-title">CONTINUE FREE PLAY</Text>
-          <Text className="continue-card-summary" aria-hidden="true">{summary}</Text>
-        </Paper>}
-        {!tutorialProminent && <Button ref={newRunButton} size="lg" variant={resumableRun ? 'default' : 'filled'}
-          className="new-run-action" onClick={requestNewRun}>FREE PLAY</Button>}
-        <div className="landing-future-actions">
-          {tutorialProminent ? <Button ref={newRunButton} variant="subtle" color="gray" size="sm"
-            className="skip-tutorial-action" onClick={requestNewRun}>SKIP TO FREE PLAY</Button>
-            : <Button variant="subtle" color="gray" size="sm" className="secondary-tutorial-action"
-              onClick={onTutorial}>{tutorialLabel}</Button>}
+        <div className="landing-primary-action">
+          {tutorialProminent ? <Paper component="button" type="button" withBorder className="tutorial-card"
+            aria-label={tutorialLabel} onClick={onTutorial}>
+            <Text className="tutorial-card-title">{tutorialLabel}</Text>
+            <Text className="tutorial-card-copy">Learn the basics in a guided run.</Text>
+          </Paper> : resumableRun ? <Paper component="button" type="button" withBorder className="continue-card"
+            aria-label={continueLabel} onClick={onContinue}>
+            <Text className="continue-card-title">CONTINUE FREE PLAY</Text>
+            <Text className="continue-card-summary" aria-hidden="true">{summary}</Text>
+          </Paper> : <Paper component="button" type="button" withBorder className="free-play-card"
+            onClick={requestNewRun} aria-label="Free Play">
+            <Text className="free-play-card-title">FREE PLAY</Text>
+            <Text className="free-play-card-copy">Start a new run.</Text>
+          </Paper>}
         </div>
-        <Button variant="light" color="orange" size="md" className="scenarios-action" onClick={onScenarios}>PLAY SCENARIOS</Button>
-        {admin && <Button variant="subtle" color="cyan" size="sm" className="dice-animation-tester-action"
-          onClick={onDiceAnimationTester}>DICE ANIMATION TESTER</Button>}
+        <div className={`landing-mode-grid${hasSecondaryFreePlay ? ' has-free-play-secondary' : ''}`}>
+          {hasSecondaryFreePlay && <button type="button" className="landing-mode-card free-play-mode-card"
+            onClick={requestNewRun} aria-label={resumableRun ? 'NEW FREE PLAY' : 'FREE PLAY'}>
+            <strong>{resumableRun ? 'NEW FREE PLAY' : 'FREE PLAY'}</strong>
+            <span>{resumableRun ? 'Replace current run' : 'Skip the tutorial'}</span>
+          </button>}
+          <button type="button" className="landing-mode-card daily-mode-card" data-testid="daily-run-card"
+            onClick={openDaily} aria-label={`Daily Run, ${dailyActionLabel}`}>
+            <strong>DAILY RUN</strong><span data-testid="daily-run-status">{dailyActionLabel}</span>
+          </button>
+          <button type="button" className="landing-mode-card scenarios-mode-card" onClick={onScenarios}
+            aria-label="PLAY SCENARIOS">
+            <strong>PLAY SCENARIOS</strong><span>Challenge runs</span>
+          </button>
+        </div>
+        {(!tutorialProminent || admin) && <div className="landing-footer-actions">
+          {!tutorialProminent && <Button variant="subtle" color="gray" size="compact-sm"
+            className="secondary-tutorial-action" onClick={onTutorial}>{tutorialLabel}</Button>}
+          {admin && <Button variant="subtle" color="cyan" size="compact-sm" className="dice-animation-tester-action"
+            onClick={onDiceAnimationTester}>DICE ANIMATION TESTER</Button>}
+        </div>}
       </Stack>
     </main>
+    <Modal opened={dailyDetailsOpen} onClose={() => setDailyDetailsOpen(false)}
+      title="Daily Run" centered size="md" classNames={{ body: 'daily-run-modal-body' }}>
+      <Stack gap="sm">
+        <Text size="sm" c="dimmed">One ranked attempt · resets at 2:00 a.m. Eastern</Text>
+        {daily.message && <Text size="sm" c={daily.phase === 'error' ? 'orange' : 'dimmed'}>{daily.message}</Text>}
+        {daily.status && <div className="daily-leaderboard" data-testid="daily-leaderboard">
+          <Group justify="space-between" mb={6}><Text size="sm" fw={800}>TODAY'S LEADERBOARD</Text>
+            <Text size="xs" c="dimmed">{daily.status.challenge.id}</Text></Group>
+          {daily.status.leaderboard.length === 0 ? <Text size="sm" c="dimmed">No finished runs yet.</Text>
+            : daily.status.leaderboard.slice(0, 10).map(entry => <Group key={entry.attemptId}
+              justify="space-between" gap="xs" data-testid={entry.isPlayer ? 'daily-player-placement' : undefined}>
+              <Text size="sm" fw={entry.isPlayer ? 800 : 400}>#{entry.rank} {entry.displayName}</Text>
+              <Text size="sm">{formatExactScore(entry.score)} · Round {formatPlayerNumber(entry.furthestRoundReached)}</Text>
+            </Group>)}
+          {daily.status.placement && !daily.status.leaderboard.slice(0, 10)
+            .some(entry => entry.attemptId === daily.status!.placement!.attemptId)
+            && <Text size="sm" fw={800} mt="xs" data-testid="daily-player-placement">
+              Your placement: #{daily.status.placement.rank} · {formatExactScore(daily.status.placement.score)}
+              {' · '}Round {formatPlayerNumber(daily.status.placement.furthestRoundReached)}</Text>}
+        </div>}
+        <Button color="violet" loading={daily.phase === 'loading' || daily.phase === 'syncing'}
+          disabled={daily.phase === 'completed'} onClick={startDaily} data-testid="daily-run-action">
+          {daily.phase === 'completed' ? 'COMPLETED' : daily.status?.attempt?.save ? 'RESUME' : 'START'}
+        </Button>
+      </Stack>
+    </Modal>
     <Modal opened={confirmingNewRun} onClose={() => setConfirmingNewRun(false)}
       title="Start a new Free Play run?" centered returnFocus transitionProps={{ duration: 0 }}>
       <Text>Your current Free Play run will be replaced.</Text>

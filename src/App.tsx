@@ -451,7 +451,8 @@ export default function App() {
                   runId={normalGame.runSession.ledger.runId} />}</>}
           </Paper>
         </Stack>
-        : <RoundScreen board={board} event={event} busy={busy} inputBlocked={busy || gameMenuOpen || itemInventoryOpen || runInfoOpen || helpOpen || restoreLivesOpen || playtestNoteOpen || faceDetails !== null || flameDetails !== null}
+        : <RoundScreen board={board} event={event} busy={busy} openingRollPending={game.roundOpeningRollPending}
+          inputBlocked={busy || gameMenuOpen || itemInventoryOpen || runInfoOpen || helpOpen || restoreLivesOpen || playtestNoteOpen || faceDetails !== null || flameDetails !== null}
           selection={selection} setSelection={setSelection} submit={submit} skip={game.skip} diceDisplay={diceDisplay} decisionTimer={decisionTimer}
           animatedDice={animatedDiceRequested}
           onFlamePresentationChange={updateFlamePresentation} />}

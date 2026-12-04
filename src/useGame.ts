@@ -13,7 +13,7 @@ import { firstPresentedEventIndex, isChapterMapTransition, isPlaybackBarrier, is
   SCORECARD_REFRESH_HOLD_MS, SCORE_SUMMARY_HOLD_MS, scoreSummaryJump,
   type ScoreSummaryJump } from './game/playback';
 import { nextRiveInstantEventIndex, projectRiveDicePlayback, rivePlaybackDelay } from './game/riveDicePresentation';
-import { settledOpeningRollBoard } from './game/openingThrow';
+import { isRoundOpeningRoll, settledOpeningRollBoard } from './game/openingThrow';
 import { useOpeningThrowPlayback } from './useOpeningThrowPlayback';
 
 export type PlaybackSpeed = keyof typeof CONFIG.tickMs;
@@ -44,6 +44,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
   const retryAttempt = useRef(0);
   const initialSaveStarted = useRef(false);
   const playbackBusy = index < result.events.length;
+  const roundOpeningRollPending = playbackBusy && result.events.some(isRoundOpeningRoll);
   const busy = persistenceStatus.kind === 'loading' || saving || playbackBusy;
   const resultRef = useRef(result);
   resultRef.current = result;
@@ -227,7 +228,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
         : settledOpeningRollBoard(result.events, index, result.state)
       : result.state,
     event: playbackBusy ? result.events[index] : null,
-    busy, error,
+    busy, error, roundOpeningRollPending,
     hasStoredRun, persistenceStatus, retryPersistence, repository, session: result.session, runSession: result.session,
     progress: { current: Math.min(index + 1, result.events.length), total: result.events.length },
     submit: (action: Action, onAccepted?: (resolution: Resolution) => void) => {

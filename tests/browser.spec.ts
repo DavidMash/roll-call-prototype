@@ -297,7 +297,7 @@ test('scorecard keeps all fourteen categories visible with simplified actionable
   await expect(page.getByTestId('round-score-progress')).toHaveText('0 / 100');
   await expect(page.getByTestId('round-score-progress')).toHaveClass(/round-score-readout/);
   await expect(page.getByTestId('round-goal-progress')).toHaveAttribute('aria-valuetext', '0 of 100 points toward the Goal');
-  await expect(page.getByLabel('Overkill: +1 Temper per 20% above target · max +5')).toBeVisible();
+  await expect(page.getByLabel('Overkill: +1 Temper per 20% above target · max +5')).toHaveCount(0);
   await expect(page.locator('.hud-phase')).toHaveCount(0);
 
   const playable = page.locator('[data-state="playable"]').first();
@@ -955,6 +955,18 @@ test('mobile staged Shop keeps each section, navigation, and the compact Roster 
   await expect(page.getByTestId('boss-preview')).toHaveCount(0);
   const stageRow = page.getByTestId('shop-stage-indicator');
   await expect(stageRow).toBeVisible();
+  const shopHeaderGeometry = async () => page.locator('.app-container').evaluate(container => {
+    const header = container.querySelector<HTMLElement>('.top-hud')!.getBoundingClientRect();
+    const main = container.querySelector<HTMLElement>('.main-content')!.getBoundingClientRect();
+    const shopHeader = container.querySelector<HTMLElement>('[data-testid="shop-stage-indicator"]')!.getBoundingClientRect();
+    return { universalBottom: header.bottom, mainTop: main.top, shopHeaderTop: shopHeader.top };
+  });
+  const initialShopHeader = await shopHeaderGeometry();
+  expect(Math.abs(initialShopHeader.shopHeaderTop - initialShopHeader.mainTop)).toBeLessThan(2);
+  expect(initialShopHeader.shopHeaderTop - initialShopHeader.universalBottom).toBeLessThanOrEqual(10);
+  await page.locator('.main-content').evaluate(element => { element.scrollTop = 120; });
+  await expect.poll(async () => (await shopHeaderGeometry()).shopHeaderTop).toBeCloseTo(initialShopHeader.mainTop, 0);
+  await page.locator('.main-content').evaluate(element => { element.scrollTop = 0; });
   await expect(page.getByTestId('shop-encounter-badge')).toBeVisible();
   await expect(page.getByTestId('shop-encounter-badge')).toHaveAccessibleName(/View .* encounter details/);
   await expect(page.getByTestId('shop-encounter-badge')).toContainText('NEXT:');

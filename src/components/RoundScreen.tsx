@@ -39,9 +39,9 @@ interface PendingReroll {
   magicChoices: MagicRerollChoice[];
 }
 
-export function RoundScreen({ board, event, busy, inputBlocked, selection, setSelection, submit, skip, diceDisplay, animatedDice = false,
+export function RoundScreen({ board, event, busy, inputBlocked, openingRollPending = false, selection, setSelection, submit, skip, diceDisplay, animatedDice = false,
   decisionTimer, onFlamePresentationChange }: {
-  board: Board; event: GameEvent | null; busy: boolean; inputBlocked: boolean;
+  board: Board; event: GameEvent | null; busy: boolean; inputBlocked: boolean; openingRollPending?: boolean;
   selection: Selection; setSelection: (selection: Selection) => void; submit: (action: Action) => void; skip: () => void;
   onFlamePresentationChange?: (presentation: FlamePresentation[]) => void;
   decisionTimer: DecisionTimer;
@@ -275,7 +275,8 @@ export function RoundScreen({ board, event, busy, inputBlocked, selection, setSe
         doubleOrNothingWager.factor)}</strong></Text>}
     </Group></Paper>}
     <Paper className={`scorecard-panel${scorecardRefreshing ? ' is-refreshing' : ''}`} p="xs">
-      <HandScorecard board={board} selection={effectiveSelection} busy={roundBusy || awaitingWardenChoice} freezeAvailability={roundBusy}
+      <HandScorecard board={board} selection={effectiveSelection} busy={roundBusy || awaitingWardenChoice}
+        freezeAvailability={roundBusy} hideAvailability={openingRollPending}
         canSubmit={valid && !roundBusy && !awaitingWardenChoice}
         submitPreview={preview}
         onSelect={hand => changeSelection(selectBoardHand(board, effectiveSelection, hand, decisionMs))}

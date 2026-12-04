@@ -157,6 +157,7 @@ export interface HandScorecardProps {
   board: Board; selection: Selection; busy: boolean; canSubmit: boolean; submitPreview: HandSubmitPreview | null;
   onSelect: (hand: HandId) => void; onSubmit: () => void; onAcceptDoubleOrNothing: () => void;
   freezeAvailability?: boolean;
+  hideAvailability?: boolean;
 }
 
 export function HandScorecardView({ board, selection, busy, canSubmit, submitPreview, onSelect, onSubmit,
@@ -179,12 +180,14 @@ export function HandScorecardView({ board, selection, busy, canSubmit, submitPre
   </div>;
 }
 
-export function HandScorecard({ freezeAvailability = false, ...props }: HandScorecardProps) {
+const HIDDEN_AVAILABILITY: ScorecardAvailability = { playableHands: new Set(), hasExactHand: true };
+
+export function HandScorecard({ freezeAvailability = false, hideAvailability = false, ...props }: HandScorecardProps) {
   const gate = useRef(new ScorecardAvailabilityPlaybackGate());
   const interactiveBoard = freezeAvailability ? null : props.board;
   const selectionKey = `${props.selection.hand ?? ''}:${props.selection.intent ?? ''}:${props.selection.dieIds.join(',')}`;
   const availability = useMemo(() => gate.current.resolve(freezeAvailability,
     () => deriveScorecardAvailability(props.board, props.selection)),
   [freezeAvailability, interactiveBoard, selectionKey]);
-  return <HandScorecardView {...props} availability={availability} />;
+  return <HandScorecardView {...props} availability={hideAvailability ? HIDDEN_AVAILABILITY : availability} />;
 }

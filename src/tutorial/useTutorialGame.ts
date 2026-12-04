@@ -12,7 +12,7 @@ import { chunkForResolution, compactRuntimeLedger } from '../game/ledger';
 import { appendCriticalDiagnostic } from '../game/debugTrace';
 import { stringifyExactJson } from '../game/scoreMath';
 import { nextRiveInstantEventIndex, projectRiveDicePlayback, rivePlaybackDelay } from '../game/riveDicePresentation';
-import { settledOpeningRollBoard } from '../game/openingThrow';
+import { isRoundOpeningRoll, settledOpeningRollBoard } from '../game/openingThrow';
 import { useOpeningThrowPlayback } from '../useOpeningThrowPlayback';
 
 export function useTutorialGame(speed: PlaybackSpeed, active = true, suppliedRepository?: RunRepository,
@@ -34,6 +34,7 @@ export function useTutorialGame(speed: PlaybackSpeed, active = true, suppliedRep
   const retryAttempt = useRef(0);
   const initialSaveStarted = useRef(false);
   const playbackBusy = index < result.events.length;
+  const roundOpeningRollPending = playbackBusy && result.events.some(isRoundOpeningRoll);
   const busy = persistenceStatus.kind === 'loading' || saving || playbackBusy;
   const resultRef = useRef(result);
   resultRef.current = result;
@@ -224,7 +225,7 @@ export function useTutorialGame(speed: PlaybackSpeed, active = true, suppliedRep
         : settledOpeningRollBoard(result.events, index, session.game)
       : session.game,
     event: playbackBusy ? result.events[index] : null,
-    busy, error, hasStoredRun, persistenceStatus, retryPersistence, repository, runSession: result.session,
+    busy, error, roundOpeningRollPending, hasStoredRun, persistenceStatus, retryPersistence, repository, runSession: result.session,
     progress: { current: Math.min(index + 1, result.events.length), total: result.events.length },
     submit: (action: Action, onAccepted?: (resolution: Resolution) => void) => {
       if (busy || submitting.current) return false;
