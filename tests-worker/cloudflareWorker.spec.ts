@@ -12,6 +12,7 @@ import { MAX_CLOUD_SAVE_REQUEST_BYTES, MAX_CLOUD_SAVE_SNAPSHOT_BYTES } from '../
 import { SCENARIO_PROGRESS_STORAGE_KEY, SCENARIO_PROGRESS_VERSION } from '../src/game/scenarioProgress';
 import { scenarioAccountProgressKey } from '../src/cloud/scenarioProgressSync';
 import { decodePortableJson, encodePortableJson } from '../src/game/portableJson';
+import { SCENARIOS } from '../src/game/scenarios';
 import type { Action, GameState } from '../src/game/types';
 
 const utf8Bytes = (value: string) => new TextEncoder().encode(value).byteLength;
@@ -135,6 +136,15 @@ async function dailySnapshots(seed: string, score: bigint, round: number) {
   initial.state.phase = 'lost';
   await repository.commit('daily', sessionForState(initial.state), []);
   return { active, finished: (await repository.exportSnapshot('daily'))! };
+}
+
+async function localModeSnapshot(slot: 'scenario' | 'tutorial'): Promise<PortableRunSnapshot> {
+  const repository = new MemoryRunRepository();
+  const initial = slot === 'scenario'
+    ? newRun(`worker-${slot}`, undefined, { scenario: SCENARIOS[0] })
+    : newRun(`worker-${slot}`, undefined, { runMode: 'tutorial' });
+  await repository.commit(slot, initial.session, [initial.ledgerChunk]);
+  return (await repository.exportSnapshot(slot))!;
 }
 
 function sizedSnapshot(base: PortableRunSnapshot, targetBytes: number): PortableRunSnapshot {
@@ -936,6 +946,68 @@ test('a failed R2 candidate upload leaves the previous active save readable', as
   }
 });
 
+test('Daily saves and local-mode uploads create filterable summaries that accept notes', async ({ browser, request }) => {
+  await reset(request);
+  const alice = await browser.newContext();
+  const admin = await browser.newContext();
+  try {
+    await login(alice, 'alice');
+    await login(admin, 'admin');
+    const clock = await request.post('/__local-test/daily-clock', {
+      data: { now: Date.parse('2026-12-04T17:00:00.000Z') },
+    });
+    expect(clock.ok(), await clock.text()).toBe(true);
+    const status = await alice.request.get('/api/daily', {
+      headers: { 'x-roll-call-account-id': 'alice' },
+    });
+    const challenge = (await status.json() as { challenge: { seed: string } }).challenge;
+    const started = await alice.request.post('/api/daily/attempt', {
+      headers: { 'x-roll-call-account-id': 'alice' },
+    });
+    const attemptId = (await started.json() as { attempt: { id: string } }).attempt.id;
+    const daily = await dailySnapshots(challenge.seed, 777n, 2);
+    const dailyWrite = await alice.request.put('/api/daily/save', {
+      headers: { 'x-roll-call-account-id': 'alice' }, data: {
+        attemptId, expectedRevision: 0, expectedRunId: null, runId: daily.active.runId,
+        writeId: '43000000-0000-4000-8000-000000000001', snapshot: daily.active,
+      },
+    });
+    expect(dailyWrite.status(), await dailyWrite.text()).toBe(200);
+    const dailyStatus = await alice.request.get('/api/daily', {
+      headers: { 'x-roll-call-account-id': 'alice' },
+    });
+    expect((await dailyStatus.json() as { leaderboard: Array<{ score: string }> }).leaderboard)
+      .toEqual([expect.objectContaining({ score: '777' })]);
+
+    const snapshots = [daily.active, await localModeSnapshot('scenario'), await localModeSnapshot('tutorial')];
+    for (const value of snapshots.slice(1)) {
+      const archived = await alice.request.put('/api/run-archives', {
+        headers: { 'x-roll-call-account-id': 'alice' }, data: { snapshot: value },
+      });
+      expect(archived.status(), await archived.text()).toBe(200);
+    }
+    for (const [index, value] of snapshots.entries()) {
+      const note = await alice.request.post('/api/playtest-notes', {
+        headers: { 'x-roll-call-account-id': 'alice' }, data: {
+          id: `43000000-0000-4000-8000-00000000000${index + 2}`,
+          runId: value.runId, scope: 'overall', round: null, screen: null,
+          latestActionId: null, body: `Feedback for ${value.slot}.`, reaction: null,
+        },
+      });
+      expect(note.status(), await note.text()).toBe(201);
+    }
+    for (const mode of ['daily', 'scenario', 'tutorial'] as const) {
+      const filtered = await admin.request.get(`/api/admin/runs?mode=${mode}`);
+      expect(filtered.status(), await filtered.text()).toBe(200);
+      const runs = (await filtered.json() as { runs: Array<{ runMode: string; noteCount: number }> }).runs;
+      expect(runs).toEqual([expect.objectContaining({ runMode: mode, noteCount: 1 })]);
+    }
+  } finally {
+    await alice.close();
+    await admin.close();
+  }
+});
+
 test('playtest notes are retry-safe and archived runs remain explorable after active-run replacement', async ({ browser, request }) => {
   await reset(request);
   const alice = await browser.newContext();
@@ -1017,6 +1089,8 @@ test('playtest notes are retry-safe and archived runs remain explorable after ac
     const adminPage = await admin.newPage();
     await adminPage.goto('/admin/runs');
     await expect(adminPage.getByRole('heading', { name: 'Run Explorer' })).toBeVisible();
+    await expect(adminPage.getByRole('combobox', { name: 'Mode' })).toBeVisible();
+    await expect(adminPage.getByRole('cell', { name: 'Free Play' }).first()).toBeVisible();
     await expect(adminPage.getByRole('cell', { name: 'Alice' }).first()).toBeVisible();
     const firstRunLink = adminPage.locator(`a[href="/admin/runs/${encodeURIComponent(first.runId)}"]`);
     await expect(adminPage.getByRole('row').filter({ has: firstRunLink }).getByAltText('Alice profile image')).toBeVisible();

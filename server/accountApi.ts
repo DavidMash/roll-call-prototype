@@ -5,7 +5,7 @@ import {
 import { validatePortableRunSnapshot } from '../src/game/runRepository.ts';
 import {
   NoteIdempotencyError, parseNoteInput, PLAYTEST_REACTIONS, RunOwnershipError,
-  type PlaytestReaction, type RunArchiveStore,
+  validateRunArchiveSnapshot, type ArchivedRunMode, type PlaytestReaction, type RunArchiveStore,
 } from './runExplorer.ts';
 import { scenarioById } from '../src/game/scenarios.ts';
 import type { ScenarioCompletion, ScenarioCompletionStore } from './scenarioCompletionStore.ts';
@@ -161,6 +161,39 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
       return json({ configured: true, user: session?.user ?? null,
         ...(session ? { admin: options.adminEmails?.has(session.user.email.toLowerCase()) ?? false } : {}) });
     }
+    if (path === '/api/run-archives') {
+      if (request.method !== 'PUT') return json({ error: 'method_not_allowed' }, 405, { Allow: 'PUT' });
+      if (!options.configured || !options.auth || !options.archiveStore)
+        return json({ error: 'accounts_not_configured' }, 503);
+      const session = await options.auth.api.getSession({ headers: request.headers });
+      if (!session) return json({ error: 'unauthorized' }, 401);
+      if (request.headers.get('x-roll-call-account-id') !== session.user.id)
+        return json({ error: 'account_mismatch' }, 403);
+      let body: Record<string, unknown>;
+      try { body = await readSizedJson(request); }
+      catch (error) {
+        const tooLarge = error instanceof Error && error.message === 'save_too_large';
+        return json({ error: tooLarge ? 'save_too_large' : 'invalid_request' }, tooLarge ? 413 : 400);
+      }
+      let snapshot;
+      try {
+        snapshot = validatePortableRunSnapshot(body.snapshot);
+        validateRunArchiveSnapshot(snapshot);
+      } catch (error) {
+        return json({ error: 'invalid_snapshot',
+          message: error instanceof Error ? error.message : 'Invalid snapshot.' }, 400);
+      }
+      const snapshotJson = JSON.stringify(snapshot);
+      if (new TextEncoder().encode(snapshotJson).byteLength > MAX_CLOUD_SAVE_SNAPSHOT_BYTES)
+        return json({ error: 'save_too_large' }, 413);
+      try {
+        await options.archiveStore.syncRun(session.user.id, snapshot, snapshotJson, Date.now());
+        return json({ archived: true, runId: snapshot.runId });
+      } catch (error) {
+        if (error instanceof RunOwnershipError) return json({ error: 'run_not_owned' }, 403);
+        throw error;
+      }
+    }
     if (path === '/api/playtest-notes') {
       if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, { Allow: 'POST' });
       if (!options.configured || !options.auth || !options.archiveStore)
@@ -270,6 +303,7 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
             highestScore: progress.highestScore, furthestRoundReached: progress.furthestRoundReached,
           }, now);
           await options.playerRecordStore?.mergeSnapshot(session.user.id, snapshot);
+          await options.archiveStore?.syncRun(session.user.id, snapshot, snapshotJson, save.updatedAt);
           return json({ save });
         } catch (error) {
           if (error instanceof DailyAttemptNotFoundError) return json({ error: 'attempt_not_found' }, 404);
@@ -320,8 +354,11 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
       const reaction = reactionValue && PLAYTEST_REACTIONS.includes(reactionValue as PlaytestReaction)
         ? reactionValue as PlaytestReaction : undefined;
       const gameVersion = url.searchParams.get('gameVersion')?.trim() || undefined;
+      const modeValue = url.searchParams.get('mode');
+      const runMode = modeValue && ['normal', 'tutorial', 'scenario', 'daily'].includes(modeValue)
+        ? modeValue as ArchivedRunMode : undefined;
       return json({ runs: await options.archiveStore.listRuns({
-        hasNotes: url.searchParams.get('hasNotes') === 'true', reaction, gameVersion,
+        hasNotes: url.searchParams.get('hasNotes') === 'true', reaction, gameVersion, runMode,
       }) });
     }
     if (path !== '/api/saves/active') return json({ error: 'not_found' }, 404);

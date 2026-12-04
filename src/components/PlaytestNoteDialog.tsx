@@ -1,15 +1,16 @@
 import { Button, Group, Modal, SimpleGrid, Stack, Text, Textarea, UnstyledButton } from '@mantine/core';
 import { useEffect, useState } from 'react';
-import { savePlaytestNote } from '../cloud/cloudApi';
+import { savePlaytestNoteWithArchive } from '../cloud/cloudApi';
 import type { PlaytestReaction, SavePlaytestNoteInput } from '../../server/runExplorer';
 import { PLAYTEST_REACTIONS } from '../playtestFeedback';
 
 export type PlaytestNoteContext = Omit<SavePlaytestNoteInput, 'body' | 'reaction'>;
 
-export function PlaytestNoteDialog({ opened, accountId, context, onClose }: {
+export function PlaytestNoteDialog({ opened, accountId, context, ensureArchived, onClose }: {
   opened: boolean;
   accountId: string;
   context: PlaytestNoteContext | null;
+  ensureArchived: () => Promise<void>;
   onClose: () => void;
 }) {
   const [body, setBody] = useState('');
@@ -25,7 +26,7 @@ export function PlaytestNoteDialog({ opened, accountId, context, onClose }: {
     if (!context || (!body.trim() && !reaction) || saving) return;
     setSaving(true); setError(null);
     try {
-      await savePlaytestNote(accountId, { ...context, body, reaction });
+      await savePlaytestNoteWithArchive(accountId, { ...context, body, reaction }, ensureArchived);
       onClose();
     } catch {
       setError('The note could not be saved. Try again; your text is still here.');

@@ -21,3 +21,5 @@ await cp('server/migrations/0003_scenario_completions.sql',
   'dist-server/migrations/0003_scenario_completions.sql');
 await cp('server/migrations/0004_player_records.sql',
   'dist-server/migrations/0004_player_records.sql');
+await cp('server/migrations/0005_unified_run_summaries.sql',
+  'dist-server/migrations/0005_unified_run_summaries.sql');

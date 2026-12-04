@@ -1,7 +1,7 @@
 import { createAuthClient } from 'better-auth/react';
 import type { PortableRunSnapshot } from '../game/runRepository';
 import type {
-  PlaytestNoteRecord, RunDetailProjection, RunSummaryProjection, SavePlaytestNoteInput,
+  ArchivedRunMode, PlaytestNoteRecord, RunDetailProjection, RunSummaryProjection, SavePlaytestNoteInput,
 } from '../../server/runExplorer';
 import type { ScenarioCompletion } from '../../server/scenarioCompletionStore';
 import type { PlayerRecords } from '../game/playerRecords';
@@ -159,12 +159,33 @@ export async function savePlaytestNote(accountId: string, input: SavePlaytestNot
   return body.note as PlaytestNoteRecord;
 }
 
-export async function listExplorerRuns(filters: { hasNotes?: boolean; reaction?: string; gameVersion?: string },
+export async function savePlaytestNoteWithArchive(accountId: string, input: SavePlaytestNoteInput,
+  ensureArchived: () => Promise<void>): Promise<PlaytestNoteRecord> {
+  try { return await savePlaytestNote(accountId, input); }
+  catch (error) {
+    if (!(error instanceof CloudApiError) || error.status !== 403 || error.code !== 'run_not_owned') throw error;
+    await ensureArchived();
+    return savePlaytestNote(accountId, input);
+  }
+}
+
+export async function syncRunArchive(accountId: string, snapshot: PortableRunSnapshot,
+  signal?: AbortSignal): Promise<void> {
+  const response = await fetch('/api/run-archives', { method: 'PUT', credentials: 'same-origin', signal,
+    headers: { 'Content-Type': 'application/json', 'X-Roll-Call-Account-Id': accountId },
+    body: JSON.stringify({ snapshot }) });
+  const body = await responseJson(response);
+  if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'archive_write_failed'));
+}
+
+export async function listExplorerRuns(filters: { hasNotes?: boolean; reaction?: string; gameVersion?: string;
+  runMode?: ArchivedRunMode },
   signal?: AbortSignal): Promise<RunSummaryProjection[]> {
   const query = new URLSearchParams();
   if (filters.hasNotes) query.set('hasNotes', 'true');
   if (filters.reaction) query.set('reaction', filters.reaction);
   if (filters.gameVersion) query.set('gameVersion', filters.gameVersion);
+  if (filters.runMode) query.set('mode', filters.runMode);
   const response = await fetch(`/api/admin/runs${query.size ? `?${query}` : ''}`,
     { credentials: 'same-origin', signal });
   const body = await responseJson(response);

@@ -1,6 +1,6 @@
 import type { PortableRunSnapshot } from '../src/game/runRepository.ts';
 import {
-  deriveRunArchive, explorerEvents, type PlaytestNoteRecord, type PlaytestReaction,
+  deriveRunArchive, explorerEvents, type ArchivedRunMode, type PlaytestNoteRecord, type PlaytestReaction,
   NoteIdempotencyError, RunOwnershipError,
   type RunArchiveStore, type RunDetailProjection, type RunFilters, type RunSummaryProjection,
   type SavePlaytestNoteInput,
@@ -9,6 +9,7 @@ import type { D1Database, R2Bucket } from './cloudflareTypes.ts';
 
 interface SummaryRow {
   run_id: string; tester_name: string; tester_image: string | null; last_activity: number; game_version: string;
+  run_mode: ArchivedRunMode;
   furthest_round_cleared: number; current_round: number; current_screen: string; status: 'active' | 'lost' | 'completed';
   archive_object_key: string; archive_hash: string;
   note_count: number; amazing_count: number; positive_count: number; neutral_count: number;
@@ -47,13 +48,13 @@ export class R2RunArchiveStore implements RunArchiveStore {
     });
     if (!stored) throw new Error('R2 rejected the run archive write.');
     const committed = await this.database.prepare(`insert into run_summary
-      (run_id, user_id, archive_object_key, archive_hash, game_version, status,
+      (run_id, user_id, archive_object_key, archive_hash, game_version, run_mode, status,
        furthest_round_cleared, current_round, current_screen, latest_action_id, latest_event_seq,
        created_at, last_activity)
-      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       on conflict(run_id) do update set
        archive_object_key = excluded.archive_object_key, archive_hash = excluded.archive_hash,
-       game_version = excluded.game_version, status = excluded.status,
+       game_version = excluded.game_version, run_mode = excluded.run_mode, status = excluded.status,
        furthest_round_cleared = excluded.furthest_round_cleared, current_round = excluded.current_round,
        current_screen = excluded.current_screen, latest_action_id = excluded.latest_action_id,
        latest_event_seq = excluded.latest_event_seq, last_activity = excluded.last_activity
@@ -63,7 +64,7 @@ export class R2RunArchiveStore implements RunArchiveStore {
           or (excluded.latest_action_id = run_summary.latest_action_id
             and excluded.latest_event_seq >= run_summary.latest_event_seq))
       returning archive_object_key`)
-      .bind(snapshot.runId, userId, objectKey, archiveHash, derived.gameVersion, derived.status,
+      .bind(snapshot.runId, userId, objectKey, archiveHash, derived.gameVersion, derived.runMode, derived.status,
         derived.furthestRoundCleared, derived.currentRound, derived.currentScreen,
         derived.latestActionId, derived.latestEventSeq, updatedAt, updatedAt).all<{ archive_object_key: string }>();
     if (!committed.results[0]) {
@@ -100,13 +101,14 @@ export class R2RunArchiveStore implements RunArchiveStore {
     const clauses: string[] = [];
     const bindings: unknown[] = [];
     if (filters.gameVersion) { clauses.push('rs.game_version = ?'); bindings.push(filters.gameVersion); }
+    if (filters.runMode) { clauses.push('rs.run_mode = ?'); bindings.push(filters.runMode); }
     if (filters.reaction) {
       clauses.push('exists (select 1 from playtest_note pn where pn.run_id = rs.run_id and pn.reaction = ?)');
       bindings.push(filters.reaction);
     }
     if (filters.hasNotes) clauses.push('exists (select 1 from playtest_note pn where pn.run_id = rs.run_id)');
     const result = await this.database.prepare(`select rs.run_id, u.name tester_name, u.image tester_image, rs.last_activity,
-      rs.game_version, rs.furthest_round_cleared, rs.current_round, rs.current_screen, rs.status,
+      rs.game_version, rs.run_mode, rs.furthest_round_cleared, rs.current_round, rs.current_screen, rs.status,
       rs.archive_object_key, rs.archive_hash, count(pn.id) note_count,
       coalesce(sum(pn.reaction = 'amazing'), 0) amazing_count,
       coalesce(sum(pn.reaction = 'positive'), 0) positive_count,
@@ -124,7 +126,7 @@ export class R2RunArchiveStore implements RunArchiveStore {
 
   async getRun(runId: string): Promise<RunDetailProjection | null> {
     const rows = await this.database.prepare(`select rs.run_id, u.name tester_name, u.image tester_image, rs.last_activity,
-      rs.game_version, rs.furthest_round_cleared, rs.current_round, rs.current_screen, rs.status,
+      rs.game_version, rs.run_mode, rs.furthest_round_cleared, rs.current_round, rs.current_screen, rs.status,
       rs.archive_object_key, rs.archive_hash, count(pn.id) note_count,
       coalesce(sum(pn.reaction = 'amazing'), 0) amazing_count,
       coalesce(sum(pn.reaction = 'positive'), 0) positive_count,
@@ -177,7 +179,7 @@ export class R2RunArchiveStore implements RunArchiveStore {
       neutral: row.neutral_count, negative: row.negative_count, confused: row.confused_count,
       frustrated: row.frustrated_count };
     return { runId: row.run_id, testerName: row.tester_name, testerImage: row.tester_image,
-      lastActivity: row.last_activity,
+      lastActivity: row.last_activity, runMode: row.run_mode,
       gameVersion: row.game_version, furthestRoundCleared: row.furthest_round_cleared,
       currentRound: row.current_round, currentScreen: row.current_screen, status: row.status,
       noteCount: row.note_count, reactions };

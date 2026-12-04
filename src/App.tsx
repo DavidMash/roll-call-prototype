@@ -57,6 +57,8 @@ import { EndRunFeedback } from './components/EndRunFeedback';
 import { useScenarioProgressSync } from './cloud/scenarioProgressSync';
 import { usePlayerRecordSync } from './cloud/playerRecordSync';
 import { useDailyRun } from './cloud/useDailyRun';
+import { useRunArchiveSync } from './cloud/useRunArchiveSync';
+import type { RunSlot } from './game/runRepository';
 import { DailyRunConflictDialog } from './components/DailyRunConflictDialog';
 
 const freshSeed = () => `roll-${Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(36)).join('-')}`;
@@ -92,6 +94,7 @@ export default function App() {
   const [restoreLivesOpen, setRestoreLivesOpen] = useState(false);
   const [gameMenuOpen, setGameMenuOpen] = useState(false);
   const [playtestNoteContext, setPlaytestNoteContext] = useState<PlaytestNoteContext | null>(null);
+  const [tutorialEndFeedback, setTutorialEndFeedback] = useState(false);
   const [dailySignInPromptOpen, setDailySignInPromptOpen] = useState(false);
   const [itemInventoryOpen, setItemInventoryOpen] = useState(false);
   const [faceDetails, setFaceDetails] = useState<FaceDetailsTarget | null>(null);
@@ -106,15 +109,21 @@ export default function App() {
   const notifyCloudCommit = useCallback(() => cloudCommitObserver.current(), []);
   const dailyCommitObserver = useRef<() => void>(() => undefined);
   const notifyDailyCommit = useCallback(() => dailyCommitObserver.current(), []);
+  const archiveCommitObserver = useRef<(slot: RunSlot) => void>(() => undefined);
+  const notifyArchiveCommit = useCallback((slot: RunSlot) => archiveCommitObserver.current(slot), []);
+  const notifyTutorialArchive = useCallback(() => notifyArchiveCommit('tutorial'), [notifyArchiveCommit]);
+  const notifyScenarioArchive = useCallback(() => notifyArchiveCommit('scenario'), [notifyArchiveCommit]);
   const normalGame = useGame(requestedSeed, initialSeed, speed, runMode === 'normal', initialDebugTraceMode,
     undefined, 'normal', riveEnabled, notifyCloudCommit);
-  const tutorialGame = useTutorialGame(speed, runMode === 'tutorial', undefined, riveEnabled);
+  const tutorialGame = useTutorialGame(speed, runMode === 'tutorial', undefined, riveEnabled, notifyTutorialArchive);
   const scenarioGame = useGame(null, `scenario-${initialSeed}`, speed,
-    runMode === 'scenario' && scenarioView === 'playing', initialDebugTraceMode, undefined, 'scenario', riveEnabled);
+    runMode === 'scenario' && scenarioView === 'playing', initialDebugTraceMode, undefined, 'scenario', riveEnabled,
+    notifyScenarioArchive);
   const dailyGame = useGame(null, 'daily-not-started', speed, runMode === 'daily', initialDebugTraceMode,
     undefined, 'daily', riveEnabled, notifyDailyCommit);
   const cloudAccount = useCloudAccount(normalGame.repository,
     normalGame.persistenceStatus.kind !== 'loading', normalGame.reloadStored);
+  const runArchiveSync = useRunArchiveSync(normalGame.repository, cloudAccount.user?.id ?? null);
   const dailyRun = useDailyRun(dailyGame.repository, dailyGame.persistenceStatus.kind !== 'loading',
     cloudAccount.user?.id ?? null, dailyGame.reloadStored);
   const scenarioProgressSync = useScenarioProgressSync(cloudAccount.user?.id ?? null);
@@ -123,6 +132,7 @@ export default function App() {
   const scenarioProgress = scenarioProgressSync.progress;
   cloudCommitObserver.current = () => { cloudAccount.notifyCommitted(); playerRecordSync.notifyCommitted(); };
   dailyCommitObserver.current = dailyRun.notifyCommitted;
+  archiveCommitObserver.current = runArchiveSync.notifyCommitted;
   const game = runMode === 'tutorial' ? tutorialGame : runMode === 'scenario' ? scenarioGame
     : runMode === 'daily' ? dailyGame : normalGame;
   const [currencyTransfers] = useState(() => new CurrencyTransferController(game.state.gold, game.state.temper));
@@ -145,7 +155,7 @@ export default function App() {
   const dockActionsEnabled = !busy && !showingChapterSplash && !showingMap && !gameMenuOpen && !runInfoOpen && !helpOpen
     && !restoreLivesOpen && !itemInventoryOpen && !playtestNoteOpen && faceDetails === null && flameDetails === null;
   const tutorialUiState = { selection, selectedOffer, selectedFlameOffer, flameDetailsOpen: flameDetails !== null };
-  const tutorialPaused = busy || showingChapterSplash || showingMap || showingBossIntro || gameMenuOpen || itemInventoryOpen || runInfoOpen || helpOpen || restoreLivesOpen || playtestNoteOpen || faceDetails !== null
+  const tutorialPaused = busy || showingChapterSplash || showingMap || showingBossIntro || gameMenuOpen || itemInventoryOpen || runInfoOpen || helpOpen || restoreLivesOpen || playtestNoteOpen || tutorialEndFeedback || faceDetails !== null
     || (flameDetails !== null && !(tutorialGame.session.scenario.completedBeatIds.includes('flame-details')
       && tutorialGame.session.game.stats.flameStokes.length === 0));
   const currentTutorialBeat = runMode === 'tutorial' && !tutorialPaused
@@ -303,17 +313,27 @@ export default function App() {
     return state.phase === 'shop' && state.shop?.stage ? `shop:${state.shop.stage}` : state.phase;
   }
   function openMidRunNote() {
-    setPlaytestNoteContext({ id: crypto.randomUUID(), runId: normalGame.runSession.ledger.runId,
-      scope: 'mid_run', round: normalGame.state.round, screen: noteScreen(),
-      latestActionId: normalGame.runSession.ledger.committedActionId });
+    setPlaytestNoteContext({ id: crypto.randomUUID(), runId: game.runSession.ledger.runId,
+      scope: 'mid_run', round: state.round, screen: noteScreen(),
+      latestActionId: game.runSession.ledger.committedActionId });
   }
   function finishTutorial() {
+    tutorialGame.acknowledge('tutorial-run-over');
+    setTutorialEndFeedback(true);
+  }
+  function leaveFinishedTutorial() {
     const next = { ...onboarding, tutorialCompleted: true };
     saveOnboardingMetadata(window.localStorage, next);
     setOnboarding(next);
     tutorialGame.clearStored();
+    setTutorialEndFeedback(false);
     setRunMode(null);
   }
+  const ensureCurrentRunArchived = () => runMode
+    ? runArchiveSync.ensureArchived(runMode)
+    : Promise.reject(new Error('No run is active.'));
+  const overallFeedback = cloudAccount.user && runMode ? <EndRunFeedback accountId={cloudAccount.user.id}
+    runId={game.runSession.ledger.runId} ensureArchived={ensureCurrentRunArchived} /> : null;
   if (window.location.pathname.startsWith('/admin/runs')) return <RunExplorer account={cloudAccount} />;
   if (runMode === 'scenario' && scenarioView === 'browser') return <RiveDiceProvider
     riveFile={riveEnabled ? riveFile.riveFile : null} status={riveUnavailable ? 'failed' : riveFile.status}
@@ -384,7 +404,7 @@ export default function App() {
       animatedDiceUnavailable={riveUnavailable}
       accountControl={<CloudAccountControl account={cloudAccount} embedded />}
       openRunInfo={() => setRunInfoOpen(true)} openHelp={() => setHelpOpen(true)}
-      openPlaytestNote={runMode === 'normal' && !!cloudAccount.user ? openMidRunNote : undefined}
+      openPlaytestNote={cloudAccount.user ? openMidRunNote : undefined}
       openRestoreLives={() => setRestoreLivesOpen(true)} openFlameDetails={openFlameDetails} onMenuOpenChange={setGameMenuOpen}
       onItemInventoryOpenChange={setItemInventoryOpen} busy={busy} submit={submit} returnToTitle={returnToTitle} />}
     {game.error && <Alert color="orange" withCloseButton onClose={game.clearError} my="xs" py={5} title="Action unavailable">{game.error}</Alert>}
@@ -414,7 +434,7 @@ export default function App() {
           animatedDice={animatedDiceRequested} submit={submit} />
         : board.phase === 'scenarioComplete' && board.scenario ? <ScenarioCompleteScreen board={board}
           onScenarios={() => continueScenarioCompletion('scenarios')}
-          onHome={() => continueScenarioCompletion('home')} />
+          onHome={() => continueScenarioCompletion('home')} endRunFeedback={overallFeedback} />
         : board.phase === 'flameSelection' && board.flameSelection ? <FlameSelectionScreen board={board} event={event} busy={busy}
         selectedOffer={selectedFlameOffer} setSelectedOffer={setSelectedFlameOffer} submit={submit} skip={game.skip} openFlameDetails={openFlameDetails} />
         : board.phase === 'specialOffer' && board.specialOffer ? <SpecialOfferScreen board={board} busy={busy} submit={submit} />
@@ -424,33 +444,38 @@ export default function App() {
         tutorialProgressNudgeEligible={tutorialProgressNudgeEligible} />
       : (board.phase === 'bust' || (board.phase === 'lost' && board.bust)) ? <BustScreen board={board}
           onContinue={event?.type === 'ROUND_BUST' && (board.bust?.livesAfter ?? 0) > 0 ? game.continuePlayback : undefined}
-          restartSame={runMode === 'daily' ? undefined
+          restartSame={runMode === 'daily' || runMode === 'tutorial' ? undefined
             : () => restart(runMode === 'scenario' ? `scenario-${state.scenario?.id}-${freshSeed()}` : state.seed)}
-          newRun={runMode === 'daily' ? undefined : () => restart(freshSeed())} scenarioFailure={runMode === 'scenario'}
+          newRun={runMode === 'daily' || runMode === 'tutorial' ? undefined : () => restart(freshSeed())} scenarioFailure={runMode === 'scenario'}
           endRunFeedback={runMode === 'daily' && (board.bust?.livesAfter ?? 1) === 0
             ? <Stack align="center" mt="lg" gap="xs" data-testid="daily-result-status">
                 <Text fw={800}>{dailyRun.phase === 'completed' ? 'DAILY RESULT SUBMITTED'
                   : dailyRun.message ?? 'Submitting Daily Run…'}</Text>
                 {dailyRun.status?.placement && <Text>Your rank: #{dailyRun.status.placement.rank} · {formatExactScore(
                   dailyRun.status.placement.score)} · Round {dailyRun.status.placement.furthestRoundReached}</Text>}
+                {overallFeedback}
                 <Button variant="default" onClick={returnToTitle}>BACK TO HOME</Button>
               </Stack>
-            : runMode === 'normal' && cloudAccount.user && (board.bust?.livesAfter ?? 1) === 0
-              ? <EndRunFeedback accountId={cloudAccount.user.id} runId={normalGame.runSession.ledger.runId} /> : undefined}
+            : runMode === 'tutorial' && (board.bust?.livesAfter ?? 1) === 0 && tutorialEndFeedback
+              ? <Stack align="center" mt="lg" gap="xs">{overallFeedback}
+                  <Button variant="default" onClick={leaveFinishedTutorial}>BACK TO TITLE</Button></Stack>
+              : (runMode === 'normal' || runMode === 'scenario') && (board.bust?.livesAfter ?? 1) === 0
+                ? overallFeedback : undefined}
           backToScenarios={runMode === 'scenario' ? () => setScenarioView('browser') : undefined} />
         : board.phase === 'lost' || board.phase === 'error' ? <Stack gap="sm">
           <Paper p="xl" ta="center" className="end-state">
             <Title order={2}>{board.phase === 'lost' ? 'Run Over' : 'Resolution stopped'}</Title>
             <Text mt="sm">{board.phase === 'lost' && board.bust ? `Bust on ${chapterLabel(board.bust.round)}: ${formatScoreProgress(board.bust.score, board.bust.target)}. No lives remain.` : state.stats.resolutionError}</Text>
             <Text size="sm" c="dimmed" mt="sm">Run details and event history are available in Run Info.</Text>
-            {runMode === 'scenario' ? <Group justify="center" mt="lg"><Button onClick={() => restart(`scenario-${state.scenario?.id}-${freshSeed()}`)}>TRY AGAIN</Button>
+            {runMode === 'scenario' ? <><Group justify="center" mt="lg"><Button onClick={() => restart(`scenario-${state.scenario?.id}-${freshSeed()}`)}>TRY AGAIN</Button>
               <Button variant="default" onClick={() => setScenarioView('browser')}>BACK TO SCENARIOS</Button></Group>
+              {board.phase === 'lost' && overallFeedback}</>
               : runMode === 'daily' ? <Stack align="center" mt="lg" data-testid="daily-result-status"><Text fw={800}>{dailyRun.phase === 'completed'
                 ? 'DAILY RESULT SUBMITTED' : dailyRun.message ?? 'Submitting Daily Run…'}</Text>
+                {overallFeedback}
                 <Button variant="default" onClick={returnToTitle}>BACK TO HOME</Button></Stack>
               : <><Group justify="center" mt="lg"><Button onClick={() => restart(state.seed)}>Restart same seed</Button><Button variant="default" onClick={() => restart(freshSeed())}>Start Free Play</Button></Group>
-                {cloudAccount.user && board.phase === 'lost' && <EndRunFeedback accountId={cloudAccount.user.id}
-                  runId={normalGame.runSession.ledger.runId} />}</>}
+                {board.phase === 'lost' && overallFeedback}</>}
           </Paper>
         </Stack>
         : <RoundScreen board={board} event={event} busy={busy} openingRollPending={game.roundOpeningRollPending}
@@ -482,7 +507,8 @@ export default function App() {
     <FlameDetailsModal board={board} inventory={state.diceInventory} target={flameDetails} busy={busy} actionsEnabled={!busy && !showingChapterSplash && !showingMap}
       onClose={closeFlameDetails} submit={submit} />
     {cloudAccount.user && <PlaytestNoteDialog opened={playtestNoteOpen} accountId={cloudAccount.user.id}
-      context={playtestNoteContext} onClose={() => setPlaytestNoteContext(null)} />}
+      context={playtestNoteContext} ensureArchived={ensureCurrentRunArchived}
+      onClose={() => setPlaytestNoteContext(null)} />}
     {runMode === 'tutorial' && <TutorialDirector session={tutorialGame.session}
       uiState={tutorialUiState}
       paused={tutorialPaused}

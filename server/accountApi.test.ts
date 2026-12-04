@@ -6,6 +6,7 @@ import {
 import { openRollCallDatabase, SqliteCloudSaveStore } from './database';
 import { SqliteScenarioCompletionStore } from './sqliteScenarioCompletionStore';
 import { SqlitePlayerRecordStore } from './sqlitePlayerRecordStore';
+import { SqliteRunArchiveStore } from './sqliteRunArchiveStore';
 import { dispatch, newRun } from '../src/game/engine';
 import { MemoryRunRepository, type PortableRunSnapshot } from '../src/game/runRepository';
 
@@ -38,6 +39,7 @@ describe('Roll Call active-save API', () => {
       (id, name, email, emailVerified, createdAt, updatedAt) values (?, ?, ?, 1, ?, ?)`)
       .run(id, id, `${id}@example.test`, Date.now(), Date.now());
     handler = createRollCallAccountApi({ configured: true, auth, store: new SqliteCloudSaveStore(database),
+      archiveStore: new SqliteRunArchiveStore(database),
       scenarioStore: new SqliteScenarioCompletionStore(database),
       playerRecordStore: new SqlitePlayerRecordStore(database) });
   });
@@ -75,6 +77,36 @@ describe('Roll Call active-save API', () => {
       body: '{}',
     }));
     expect(tooLarge.status).toBe(413);
+  });
+
+  it('archives every valid run slot and rejects mismatched slot state', async () => {
+    const archive = async (value: PortableRunSnapshot, user = 'alice') => handler(new Request('http://roll-call.test/api/run-archives', {
+      method: 'PUT', headers: { 'x-test-user': user, 'x-roll-call-account-id': user,
+        'content-type': 'application/json' }, body: JSON.stringify({ snapshot: value }),
+    }));
+    const authValue = await snapshot('archive-auth');
+    expect((await handler(new Request('http://roll-call.test/api/run-archives', {
+      method: 'PUT', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ snapshot: authValue }),
+    }))).status).toBe(401);
+    expect((await handler(new Request('http://roll-call.test/api/run-archives', {
+      method: 'PUT', headers: { 'x-test-user': 'alice', 'x-roll-call-account-id': 'bob',
+        'content-type': 'application/json' }, body: JSON.stringify({ snapshot: authValue }),
+    }))).status).toBe(403);
+    for (const slot of ['normal', 'tutorial', 'scenario', 'daily'] as const) {
+      const repository = new MemoryRunRepository();
+      const resolution = newRun(`api-${slot}`, undefined, slot === 'tutorial' ? { runMode: 'tutorial' }
+        : slot === 'scenario' ? { scenario: (await import('../src/game/scenarios')).SCENARIOS[0] } : undefined);
+      await repository.commit(slot, resolution.session, [resolution.ledgerChunk]);
+      const value = (await repository.exportSnapshot(slot))!;
+      expect((await archive(value)).status).toBe(200);
+      expect((await archive(value, 'bob')).status).toBe(403);
+    }
+    const mismatched = new MemoryRunRepository();
+    const normal = newRun('wrong-mode');
+    await mismatched.commit('scenario', normal.session, [normal.ledgerChunk]);
+    expect((await archive((await mismatched.exportSnapshot('scenario'))!)).status).toBe(400);
+    expect((database.prepare('select count(*) count from run_summary where user_id=?').get('alice') as { count: number }).count).toBe(4);
   });
 
   it('allows one writer per revision and rejects a delayed write from the replaced run', async () => {

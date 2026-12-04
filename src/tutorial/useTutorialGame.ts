@@ -16,7 +16,7 @@ import { isRoundOpeningRoll, settledOpeningRollBoard } from '../game/openingThro
 import { useOpeningThrowPlayback } from '../useOpeningThrowPlayback';
 
 export function useTutorialGame(speed: PlaybackSpeed, active = true, suppliedRepository?: RunRepository,
-  rivePresentation = false) {
+  rivePresentation = false, onCommitted?: () => void) {
   const reducedMotion = useReducedMotion();
   const [repository] = useState(() => suppliedRepository ?? browserRunRepository());
   const [initial] = useState(newTutorialSession);
@@ -78,10 +78,11 @@ export function useTutorialGame(speed: PlaybackSpeed, active = true, suppliedRep
     void repository.commit('tutorial', result.session, pendingChunks.current, session.scenario).then(() => {
       pendingChunks.current = [];
       setHasStoredRun(true);
+      onCommitted?.();
     }).catch(cause => setPersistenceStatus({ kind: 'unsaved', partialHistory: false,
       message: cause instanceof Error ? cause.message : 'Tutorial storage is unavailable.' }))
       .finally(() => setSaving(false));
-  }, [active, hasStoredRun, persistenceStatus.kind, repository, result, session.scenario]);
+  }, [active, hasStoredRun, onCommitted, persistenceStatus.kind, repository, result, session.scenario]);
 
   useEffect(() => {
     if (result.events.length === 0 || playbackBusy) return;
@@ -172,6 +173,7 @@ export function useTutorialGame(speed: PlaybackSpeed, active = true, suppliedRep
       compactRuntimeLedger(nextSession.game);
       setHasStoredRun(true);
       setPersistenceStatus({ kind: 'saved' });
+      onCommitted?.();
     }).catch(cause => {
       retryAttempt.current++;
       setHasStoredRun(false);
@@ -197,6 +199,7 @@ export function useTutorialGame(speed: PlaybackSpeed, active = true, suppliedRep
       setHasStoredRun(true);
       setPersistenceStatus({ kind: 'saved' });
       setSession(next);
+      onCommitted?.();
     }).catch(cause => { retryAttempt.current++; setPersistenceStatus({ kind: 'unsaved', partialHistory: !result.session.ledger.coverage.complete,
       message: cause instanceof Error ? cause.message : 'Tutorial storage is unavailable.' }); })
       .finally(() => setSaving(false));
@@ -211,6 +214,7 @@ export function useTutorialGame(speed: PlaybackSpeed, active = true, suppliedRep
       compactRuntimeLedger(result.state);
       setHasStoredRun(true);
       setPersistenceStatus({ kind: 'saved' });
+      onCommitted?.();
     }).catch(cause => { retryAttempt.current++; setPersistenceStatus({ kind: 'unsaved', partialHistory: !result.session.ledger.coverage.complete,
       message: cause instanceof Error ? cause.message : 'Tutorial storage is unavailable.' }); })
       .finally(() => setSaving(false));

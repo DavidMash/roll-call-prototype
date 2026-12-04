@@ -1,10 +1,12 @@
 import { Button, Paper, SimpleGrid, Stack, Text, Textarea, Title, UnstyledButton } from '@mantine/core';
 import { useEffect, useMemo, useState } from 'react';
 import type { PlaytestReaction } from '../../server/runExplorer';
-import { savePlaytestNote } from '../cloud/cloudApi';
+import { savePlaytestNoteWithArchive } from '../cloud/cloudApi';
 import { PLAYTEST_REACTIONS } from '../playtestFeedback';
 
-export function EndRunFeedback({ accountId, runId }: { accountId: string; runId: string }) {
+export function EndRunFeedback({ accountId, runId, ensureArchived }: {
+  accountId: string; runId: string; ensureArchived: () => Promise<void>;
+}) {
   const [id, setId] = useState(() => crypto.randomUUID());
   const [body, setBody] = useState('');
   const [reaction, setReaction] = useState<PlaytestReaction | null>(null);
@@ -27,7 +29,7 @@ export function EndRunFeedback({ accountId, runId }: { accountId: string; runId:
     setSaving(true);
     setError(null);
     try {
-      await savePlaytestNote(accountId, {
+      await savePlaytestNoteWithArchive(accountId, {
         id,
         runId,
         scope: 'overall',
@@ -36,7 +38,7 @@ export function EndRunFeedback({ accountId, runId }: { accountId: string; runId:
         latestActionId: null,
         body,
         reaction,
-      });
+      }, ensureArchived);
       setSaved(true);
     } catch {
       setError('Feedback could not be saved. Try again; your note is still here.');

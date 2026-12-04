@@ -1,9 +1,10 @@
 import { Button, Group, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core';
+import type { ReactNode } from 'react';
 import type { Board } from '../game/types';
 import { formatExactScore, formatPlayerNumber } from '../game/copy';
 
-export function ScenarioCompleteScreen({ board, onScenarios, onHome }: {
-  board: Board; onScenarios: () => void; onHome: () => void;
+export function ScenarioCompleteScreen({ board, onScenarios, onHome, endRunFeedback }: {
+  board: Board; onScenarios: () => void; onHome: () => void; endRunFeedback?: ReactNode;
 }) {
   const scenario = board.scenario!;
   return <main className="scenario-complete-screen" aria-labelledby="scenario-complete-title" data-testid="scenario-complete-screen">
@@ -17,6 +18,7 @@ export function ScenarioCompleteScreen({ board, onScenarios, onHome }: {
           <div><small>ENGULFMENTS</small><strong>{formatPlayerNumber(board.engulfmentLevel)}</strong></div>
           <div><small>INFERNO MULTIPLIER</small><strong>×{formatExactScore(board.infernoMultiplier)}</strong></div>
         </SimpleGrid>
+        {endRunFeedback}
         <Group justify="center"><Button size="lg" color="orange" onClick={onScenarios}>BACK TO SCENARIOS</Button></Group>
         <Button variant="subtle" color="gray" onClick={onHome}>HOME</Button>
       </Stack>

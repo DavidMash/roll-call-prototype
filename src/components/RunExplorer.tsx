@@ -2,13 +2,18 @@ import { Badge, Button, Checkbox, Container, Group, Loader, Paper, Select, Stack
 import { useEffect, useMemo, useState } from 'react';
 import { getExplorerRun, listExplorerRuns } from '../cloud/cloudApi';
 import type { CloudAccountController } from '../cloud/useCloudAccount';
-import type { PlaytestNoteRecord, PlaytestReaction, RunDetailProjection, RunSummaryProjection } from '../../server/runExplorer';
+import type { ArchivedRunMode, PlaytestNoteRecord, PlaytestReaction, RunDetailProjection, RunSummaryProjection } from '../../server/runExplorer';
 import { CloudAccountControl } from './CloudAccountControl';
 import { PLAYTEST_REACTIONS } from '../playtestFeedback';
 import { ProfileAvatar } from './ProfileAvatar';
 
 const reaction = (value: PlaytestReaction | null) => PLAYTEST_REACTIONS.find(item => item.value === value);
 const date = (value: number) => new Date(value).toLocaleString();
+const RUN_MODES: Array<{ value: ArchivedRunMode; label: string }> = [
+  { value: 'normal', label: 'Free Play' }, { value: 'tutorial', label: 'Tutorial' },
+  { value: 'scenario', label: 'Scenario' }, { value: 'daily', label: 'Daily' },
+];
+const modeLabel = (value: ArchivedRunMode) => RUN_MODES.find(item => item.value === value)?.label ?? value;
 
 function NoteCard({ note }: { note: PlaytestNoteRecord }) {
   const item = reaction(note.reaction);
@@ -33,6 +38,7 @@ function SummaryFields({ summary }: { summary: RunSummaryProjection }) {
     <Group gap="xs" wrap="nowrap"><ProfileAvatar image={summary.testerImage} name={summary.testerName} />
       <div><Text size="xs" c="dimmed">Tester</Text><Text fw={700}>{summary.testerName}</Text></div></Group>
     <div><Text size="xs" c="dimmed">Last activity</Text><Text>{date(summary.lastActivity)}</Text></div>
+    <div><Text size="xs" c="dimmed">Mode</Text><Badge variant="light">{modeLabel(summary.runMode)}</Badge></div>
     <div><Text size="xs" c="dimmed">Game version</Text><Text>{summary.gameVersion}</Text></div>
     <div><Text size="xs" c="dimmed">Furthest cleared</Text><Text>Round {summary.furthestRoundCleared}</Text></div>
     <div><Text size="xs" c="dimmed">Status</Text><Badge>{summary.status}</Badge></div>
@@ -93,33 +99,37 @@ function RunList() {
   const [hasNotes, setHasNotes] = useState(false);
   const [reactionFilter, setReactionFilter] = useState<string | null>(null);
   const [gameVersion, setGameVersion] = useState<string | null>(null);
+  const [runMode, setRunMode] = useState<ArchivedRunMode | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     const controller = new AbortController(); setLoading(true); setError(null);
-    void listExplorerRuns({ hasNotes, reaction: reactionFilter ?? undefined, gameVersion: gameVersion ?? undefined },
+    void listExplorerRuns({ hasNotes, reaction: reactionFilter ?? undefined, gameVersion: gameVersion ?? undefined,
+      runMode: runMode ?? undefined },
       controller.signal).then(result => {
         setRuns(result); setKnownVersions(current => [...new Set([...current, ...result.map(run => run.gameVersion)])].sort());
       }).catch(() => setError('Runs could not be loaded.')).finally(() => setLoading(false));
     return () => controller.abort();
-  }, [gameVersion, hasNotes, reactionFilter]);
+  }, [gameVersion, hasNotes, reactionFilter, runMode]);
   return <Stack gap="lg">
     <div><Title order={1}>Run Explorer</Title><Text c="dimmed">Archived signed-in playtests and their notes.</Text></div>
     <Paper withBorder p="md"><Group align="flex-end">
       <Checkbox label="Has notes" checked={hasNotes} onChange={event => setHasNotes(event.currentTarget.checked)} />
+      <Select label="Mode" clearable value={runMode}
+        onChange={value => setRunMode(value as ArchivedRunMode | null)} data={RUN_MODES} />
       <Select label="Reaction" clearable value={reactionFilter} onChange={setReactionFilter}
         data={PLAYTEST_REACTIONS.map(item => ({ value: item.value, label: `${item.face} ${item.label}` }))} />
       <Select label="Game version" clearable searchable value={gameVersion} onChange={setGameVersion}
         data={knownVersions} /></Group></Paper>
     {error && <Text c="red" role="alert">{error}</Text>}
     {loading ? <Loader /> : <Table.ScrollContainer minWidth={900}><Table striped highlightOnHover>
-      <Table.Thead><Table.Tr><Table.Th>Tester</Table.Th><Table.Th>Last activity</Table.Th><Table.Th>Version</Table.Th>
+      <Table.Thead><Table.Tr><Table.Th>Tester</Table.Th><Table.Th>Last activity</Table.Th><Table.Th>Mode</Table.Th><Table.Th>Version</Table.Th>
         <Table.Th>Furthest round</Table.Th><Table.Th>Status</Table.Th><Table.Th>Notes</Table.Th>
         <Table.Th>Reactions</Table.Th><Table.Th /></Table.Tr></Table.Thead>
       <Table.Tbody>{runs.map(run => <Table.Tr key={run.runId}><Table.Td><Group gap="xs" wrap="nowrap">
         <ProfileAvatar image={run.testerImage} name={run.testerName} /><Text>{run.testerName}</Text>
       </Group></Table.Td>
-        <Table.Td>{date(run.lastActivity)}</Table.Td><Table.Td>{run.gameVersion}</Table.Td>
+        <Table.Td>{date(run.lastActivity)}</Table.Td><Table.Td><Badge variant="light">{modeLabel(run.runMode)}</Badge></Table.Td><Table.Td>{run.gameVersion}</Table.Td>
         <Table.Td>{run.furthestRoundCleared}</Table.Td><Table.Td><Badge>{run.status}</Badge></Table.Td>
         <Table.Td>{run.noteCount}</Table.Td><Table.Td><ReactionBreakdown summary={run} /></Table.Td>
         <Table.Td><Button component="a" href={`/admin/runs/${encodeURIComponent(run.runId)}`} size="compact-sm">OPEN</Button></Table.Td>

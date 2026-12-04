@@ -1,5 +1,5 @@
 import { decodePortableJson } from '../src/game/portableJson.ts';
-import type { PortableRunSnapshot } from '../src/game/runRepository.ts';
+import type { PortableRunSnapshot, RunSlot } from '../src/game/runRepository.ts';
 import type { RunHistoryV2Event } from '../src/game/runHistoryV2.ts';
 import { renderRunHistoryV2Event } from '../src/game/runHistoryV2Renderer.ts';
 
@@ -8,12 +8,14 @@ export const PLAYTEST_REACTIONS = [
 ] as const;
 export type PlaytestReaction = typeof PLAYTEST_REACTIONS[number];
 export type RunStatus = 'active' | 'lost' | 'completed';
+export type ArchivedRunMode = RunSlot;
 
 export interface RunSummaryProjection {
   runId: string;
   testerName: string;
   testerImage: string | null;
   lastActivity: number;
+  runMode: ArchivedRunMode;
   gameVersion: string;
   furthestRoundCleared: number;
   currentRound: number;
@@ -54,6 +56,7 @@ export interface RunFilters {
   hasNotes?: boolean;
   reaction?: PlaytestReaction;
   gameVersion?: string;
+  runMode?: ArchivedRunMode;
 }
 
 export interface SavePlaytestNoteInput {
@@ -78,6 +81,7 @@ export class RunOwnershipError extends Error {}
 export class NoteIdempotencyError extends Error {}
 
 export interface DerivedRunArchive {
+  runMode: ArchivedRunMode;
   gameVersion: string;
   status: RunStatus;
   furthestRoundCleared: number;
@@ -102,8 +106,10 @@ export function deriveRunArchive(snapshot: PortableRunSnapshot): DerivedRunArchi
   const shop = object(state.shop);
   const screen = phase === 'shop' && typeof shop.stage === 'string' ? `shop:${shop.stage}` : phase;
   const status: RunStatus = finished?.kind === 'run_finished' ? finished.outcome
-    : phase === 'lost' ? 'lost' : 'active';
+    : snapshot.slot === 'scenario' && phase === 'scenarioComplete' ? 'completed'
+      : phase === 'lost' ? 'lost' : 'active';
   return {
+    runMode: snapshot.slot,
     gameVersion: started?.kind === 'run_started' && started.gameVersion
       ? started.gameVersion : snapshot.ruleset,
     status,
@@ -115,6 +121,20 @@ export function deriveRunArchive(snapshot: PortableRunSnapshot): DerivedRunArchi
     latestEventSeq: Math.max(0, snapshot.committedHistorySeq - 1),
     events,
   };
+}
+
+export function validateRunArchiveSnapshot(snapshot: PortableRunSnapshot): void {
+  const state = object(decodePortableJson(snapshot.session.state));
+  const stateMode = state.runMode;
+  const scenario = state.scenario;
+  const valid = snapshot.slot === 'normal'
+    ? stateMode === 'normal' && scenario === null
+    : snapshot.slot === 'daily'
+      ? stateMode === 'normal' && scenario === null
+      : snapshot.slot === 'scenario'
+        ? stateMode === 'scenario' && !!scenario && typeof scenario === 'object' && !Array.isArray(scenario)
+        : stateMode === 'tutorial' && scenario === null;
+  if (!valid) throw new Error('Snapshot slot does not match its run mode.');
 }
 
 export function explorerEvents(snapshot: PortableRunSnapshot): RunExplorerEvent[] {
