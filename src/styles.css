@@ -1269,6 +1269,13 @@ body, #root { overflow: hidden; }
   line-height: .95; letter-spacing: .055em; text-shadow: 0 0 28px rgba(46, 214, 143, .16);
 }
 .landing-kicker { margin-bottom: 8px; color: var(--mantine-color-teal-4); font-size: .66rem; font-weight: 850; letter-spacing: .2em; }
+.landing-records {
+  display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; background: rgba(255,255,255,.025);
+}
+.landing-records > div { min-width: 0; padding: 12px 14px; display: grid; gap: 3px; text-align: center; }
+.landing-records > div + div { border-left: 1px solid var(--mantine-color-dark-4); }
+.landing-records span { color: var(--mantine-color-dimmed); font-size: .64rem; font-weight: 850; letter-spacing: .075em; text-transform: uppercase; }
+.landing-records strong { overflow-wrap: anywhere; color: var(--mantine-color-gray-0); font-size: 1.05rem; font-variant-numeric: tabular-nums; }
 .continue-card {
   width: 100%; min-height: 112px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
   padding: 20px 22px; border-color: rgba(46, 214, 143, .42); border-radius: var(--mantine-radius-md);

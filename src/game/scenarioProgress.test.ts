@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SCENARIO_PROGRESS_STORAGE_KEY, SCENARIO_PROGRESS_VERSION, loadScenarioProgress, recordScenarioCompletion } from './scenarioProgress';
+import { SCENARIO_PROGRESS_STORAGE_KEY, SCENARIO_PROGRESS_VERSION, loadScenarioProgress, mergeScenarioProgress,
+  recordScenarioCompletion } from './scenarioProgress';
 
 class StorageMock {
   values = new Map<string, string>();
@@ -36,5 +37,14 @@ describe('Scenario completion progress', () => {
     } }));
     expect(Object.keys(loadScenarioProgress(storage).completions))
       .toEqual(['loneliest-number', 'chicken-salesman']);
+  });
+
+  it('merges device progress without dropping either Scenario', () => {
+    const first = new StorageMock();
+    const second = new StorageMock();
+    recordScenarioCompletion(first, 'popcorn', 1, 'run-a', '2026-01-01T00:00:00.000Z');
+    recordScenarioCompletion(second, 'money-bags', 3, 'run-b', '2026-01-02T00:00:00.000Z');
+    expect(Object.keys(mergeScenarioProgress(loadScenarioProgress(first), loadScenarioProgress(second)).completions))
+      .toEqual(['popcorn', 'money-bags']);
   });
 });

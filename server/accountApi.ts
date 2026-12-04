@@ -7,6 +7,9 @@ import {
   NoteIdempotencyError, parseNoteInput, PLAYTEST_REACTIONS, RunOwnershipError,
   type PlaytestReaction, type RunArchiveStore,
 } from './runExplorer.ts';
+import { scenarioById } from '../src/game/scenarios.ts';
+import type { ScenarioCompletion, ScenarioCompletionStore } from './scenarioCompletionStore.ts';
+import { parsePlayerRecords, type PlayerRecordStore } from './playerRecordStore.ts';
 
 // Keep the first transport cap conservative and unchanged for browser clients.
 // Worker deployments put the validated snapshot in R2; D1 stores only its
@@ -36,6 +39,8 @@ export interface RollCallAccountApiOptions {
   auth: RollCallAuthFacade | null;
   store: CloudSaveStore | null;
   archiveStore?: RunArchiveStore | null;
+  scenarioStore?: ScenarioCompletionStore | null;
+  playerRecordStore?: PlayerRecordStore | null;
   adminEmails?: ReadonlySet<string>;
 }
 
@@ -97,6 +102,29 @@ const json = (body: unknown, status = 200, headers?: HeadersInit) => new Respons
 
 const saveResponse = (save: CloudSaveRecord | null) => ({ save });
 
+function parseScenarioCompletions(value: unknown): ScenarioCompletion[] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalid_request');
+  const input = (value as { completions?: unknown }).completions;
+  if (!Array.isArray(input) || input.length > 32) throw new Error('invalid_request');
+  const deduplicated = new Map<string, ScenarioCompletion>();
+  for (const item of input) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('invalid_request');
+    const candidate = item as Partial<ScenarioCompletion>;
+    const definition = typeof candidate.scenarioId === 'string' ? scenarioById(candidate.scenarioId) : null;
+    const completedAt = typeof candidate.completedAt === 'string' ? Date.parse(candidate.completedAt) : NaN;
+    if (!definition || !Number.isSafeInteger(candidate.scenarioVersion) || candidate.scenarioVersion! < 1
+      || !Number.isFinite(completedAt)) throw new Error('invalid_request');
+    const normalized = { scenarioId: definition.id, scenarioVersion: candidate.scenarioVersion!,
+      completedAt: new Date(completedAt).toISOString() };
+    const existing = deduplicated.get(definition.id);
+    deduplicated.set(definition.id, existing ? { scenarioId: definition.id,
+      scenarioVersion: Math.max(existing.scenarioVersion, normalized.scenarioVersion),
+      completedAt: existing.completedAt <= normalized.completedAt ? existing.completedAt : normalized.completedAt,
+    } : normalized);
+  }
+  return [...deduplicated.values()];
+}
+
 export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
   return async (request: Request): Promise<Response> => {
     const path = new URL(request.url).pathname;
@@ -130,6 +158,35 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
         if (error instanceof NoteIdempotencyError) return json({ error: 'note_id_reused' }, 409);
         throw error;
       }
+    }
+    if (path === '/api/scenarios/completions') {
+      if (!options.configured || !options.auth || !options.scenarioStore)
+        return json({ error: 'accounts_not_configured' }, 503);
+      const session = await options.auth.api.getSession({ headers: request.headers });
+      if (!session) return json({ error: 'unauthorized' }, 401);
+      if (request.headers.get('x-roll-call-account-id') !== session.user.id)
+        return json({ error: 'account_mismatch' }, 403);
+      if (request.method === 'GET')
+        return json({ completions: await options.scenarioStore.read(session.user.id) });
+      if (request.method !== 'PUT') return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET, PUT' });
+      let completions;
+      try { completions = parseScenarioCompletions(await request.json()); }
+      catch { return json({ error: 'invalid_request' }, 400); }
+      return json({ completions: await options.scenarioStore.merge(session.user.id, completions) });
+    }
+    if (path === '/api/player-records') {
+      if (!options.configured || !options.auth || !options.playerRecordStore)
+        return json({ error: 'accounts_not_configured' }, 503);
+      const session = await options.auth.api.getSession({ headers: request.headers });
+      if (!session) return json({ error: 'unauthorized' }, 401);
+      if (request.headers.get('x-roll-call-account-id') !== session.user.id)
+        return json({ error: 'account_mismatch' }, 403);
+      if (request.method === 'GET') return json({ records: await options.playerRecordStore.read(session.user.id) });
+      if (request.method !== 'PUT') return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET, PUT' });
+      let records;
+      try { records = parsePlayerRecords(await request.json()); }
+      catch { return json({ error: 'invalid_request' }, 400); }
+      return json({ records: await options.playerRecordStore.merge(session.user.id, records) });
     }
     if (path === '/api/admin/runs' || path.startsWith('/api/admin/runs/')) {
       if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET' });
@@ -202,6 +259,7 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
         snapshot,
         snapshotJson,
       });
+      await options.playerRecordStore?.mergeSnapshot(session.user.id, snapshot);
       await options.archiveStore?.syncRun(session.user.id, snapshot, snapshotJson, save.updatedAt);
       return json(saveResponse(save));
     } catch (error) {

@@ -19,8 +19,8 @@ http://localhost:5173/api/auth/callback/google
 `ROLL_CALL_BASE_URL` must exactly match the browser origin and registered OAuth
 origin. `ROLL_CALL_DATABASE_PATH` defaults to
 `.roll-call/roll-call.sqlite`. The Vite development and preview servers create
-the database and apply both migrations in `server/migrations/`, including the
-Run Explorer tables and local archive mirror.
+the database and apply all migrations in `server/migrations/`, including the
+Run Explorer tables, local archive mirror, and account Scenario completions.
 
 ## Sync behavior
 
@@ -40,6 +40,14 @@ considered resolved until its replacement write succeeds. Sign-out or account
 switch aborts and invalidates account-bound reads and queued uploads.
 Every save request also carries the initiating account ID, which the server
 checks against the authenticated session before reading or writing.
+
+Scenario completion remains local for guests. On sign-in, unclaimed guest
+completions are merged into an account-scoped browser cache and the account's
+D1 completion set. The `(user_id, scenario_id)` key makes uploads idempotent
+and allows different devices to add completions concurrently without a
+revision conflict. Failed writes remain visible from the local account cache
+and retry in the background. Account caches and guest claims are isolated so
+switching accounts cannot upload one account's completion set to another.
 
 The active-save API accepts only authenticated, current-ruleset, standard-slot
 portable snapshots up to 1,900,000 UTF-8 bytes. The whole JSON request is
@@ -72,7 +80,11 @@ integration. The account/save schema is in
 `worker/migrations/0001_accounts_and_active_saves.sql`; migration
 `0002_r2_snapshot_pointers.sql` adds the private-R2 object pointer, and
 `0003_run_explorer_and_playtest_notes.sql` adds archived run summaries and
-playtest notes.
+playtest notes. `0004_scenario_completions.sql` adds account-owned Scenario
+completion rows independently of active saves. `0005_player_records.sql` adds
+account-level exact high-score and furthest-round records; it seeds furthest
+rounds from existing run summaries on first read and backfills exact scores from
+active and archived snapshots in R2 where those objects are available.
 
 The `SNAPSHOTS` binding targets `roll-call-staging-snapshots`. Each save first
 writes a new immutable key under an account-specific, one-way-hashed prefix.
@@ -92,7 +104,7 @@ day-old archive candidates.
 
 The separate `roll-call-staging` D1 database is provisioned in ENAM as
 `322f2746-9713-425e-8402-aee0a44f9ca2`; migrations 0001 and 0002 have been
-applied. Migration 0003 must be applied before deploying the Run Explorer. The
+applied. Migrations 0003, 0004, and 0005 must be applied before the next staging deploy. The
 private `roll-call-staging-snapshots` R2 bucket is also provisioned.
 Neither resource is shared with Party Mashup or any production service.
 

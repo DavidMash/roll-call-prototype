@@ -82,5 +82,7 @@ export function openRollCallDatabase(path: string): Database.Database {
   database.pragma('foreign_keys = ON');
   database.exec(readFileSync(new URL('./migrations/0001_accounts_and_active_saves.sql', import.meta.url), 'utf8'));
   database.exec(readFileSync(new URL('./migrations/0002_run_explorer_and_playtest_notes.sql', import.meta.url), 'utf8'));
+  database.exec(readFileSync(new URL('./migrations/0003_scenario_completions.sql', import.meta.url), 'utf8'));
+  database.exec(readFileSync(new URL('./migrations/0004_player_records.sql', import.meta.url), 'utf8'));
   return database;
 }

@@ -6570,8 +6570,8 @@ function rewriteKeyNames(ctx) {
       bySchema.set(entry.schema, entry);
   }
   const rewrites = /* @__PURE__ */ new Map();
-  for (const record2 of pendingRecords.get(ctx) ?? []) {
-    const seen = ctx.seen.get(record2);
+  for (const record3 of pendingRecords.get(ctx) ?? []) {
+    const seen = ctx.seen.get(record3);
     const names = (seen?.def ?? seen?.schema)?.propertyNames;
     if (!names || names === true || rewrites.has(names))
       continue;
@@ -10195,56 +10195,56 @@ var init_dist = __esm({
                 logger.error(`[MemoryAdapter] Model ${model} not found in the DB`, Object.keys(activeDb));
                 throw new Error(`Model ${model} not found`);
               }
-              const evalClause = /* @__PURE__ */ __name((record2, clause) => {
+              const evalClause = /* @__PURE__ */ __name((record3, clause) => {
                 const { field, value, operator, mode = "sensitive" } = clause;
                 const isInsensitive = mode === "insensitive" && (typeof value === "string" || Array.isArray(value) && value.every((v) => typeof v === "string"));
                 switch (operator) {
                   case "in":
                     if (!Array.isArray(value)) throw new Error("Value must be an array");
-                    if (isInsensitive) return insensitiveIn(record2[field], value);
-                    return value.includes(record2[field]);
+                    if (isInsensitive) return insensitiveIn(record3[field], value);
+                    return value.includes(record3[field]);
                   case "not_in":
                     if (!Array.isArray(value)) throw new Error("Value must be an array");
-                    if (isInsensitive) return insensitiveNotIn(record2[field], value);
-                    return !value.includes(record2[field]);
+                    if (isInsensitive) return insensitiveNotIn(record3[field], value);
+                    return !value.includes(record3[field]);
                   case "contains":
-                    if (isInsensitive) return insensitiveContains(record2[field], value);
-                    return record2[field]?.includes(value);
+                    if (isInsensitive) return insensitiveContains(record3[field], value);
+                    return record3[field]?.includes(value);
                   case "starts_with":
-                    if (isInsensitive) return insensitiveStartsWith(record2[field], value);
-                    return record2[field].startsWith(value);
+                    if (isInsensitive) return insensitiveStartsWith(record3[field], value);
+                    return record3[field].startsWith(value);
                   case "ends_with":
-                    if (isInsensitive) return insensitiveEndsWith(record2[field], value);
-                    return record2[field].endsWith(value);
+                    if (isInsensitive) return insensitiveEndsWith(record3[field], value);
+                    return record3[field].endsWith(value);
                   case "ne":
-                    if (isInsensitive) return !insensitiveCompare(record2[field], value);
-                    if (value === null) return record2[field] != null;
-                    return record2[field] !== value;
+                    if (isInsensitive) return !insensitiveCompare(record3[field], value);
+                    if (value === null) return record3[field] != null;
+                    return record3[field] !== value;
                   case "gt":
-                    return value != null && Boolean(record2[field] > value);
+                    return value != null && Boolean(record3[field] > value);
                   case "gte":
-                    return value != null && Boolean(record2[field] >= value);
+                    return value != null && Boolean(record3[field] >= value);
                   case "lt":
-                    return value != null && Boolean(record2[field] < value);
+                    return value != null && Boolean(record3[field] < value);
                   case "lte":
-                    return value != null && Boolean(record2[field] <= value);
+                    return value != null && Boolean(record3[field] <= value);
                   default:
-                    if (isInsensitive) return insensitiveCompare(record2[field], value);
-                    if (value === null) return record2[field] == null;
-                    return record2[field] === value;
+                    if (isInsensitive) return insensitiveCompare(record3[field], value);
+                    if (value === null) return record3[field] == null;
+                    return record3[field] === value;
                 }
               }, "evalClause");
-              let records = table2.filter((record2) => {
+              let records = table2.filter((record3) => {
                 if (!where.length || where.length === 0) return true;
-                let result = evalClause(record2, where[0]);
+                let result = evalClause(record3, where[0]);
                 for (const clause of where) {
-                  const clauseResult = evalClause(record2, clause);
+                  const clauseResult = evalClause(record3, clause);
                   if (clause.connector === "OR") result = result || clauseResult;
                   else result = result && clauseResult;
                 }
                 return result;
               });
-              if (select?.length && select.length > 0) records = records.map((record2) => Object.fromEntries(Object.entries(record2).filter(([key]) => select.includes(getDefaultFieldName({
+              if (select?.length && select.length > 0) records = records.map((record3) => Object.fromEntries(Object.entries(record3).filter(([key]) => select.includes(getDefaultFieldName({
                 model: modelKey,
                 field: key
               })))));
@@ -10334,8 +10334,8 @@ var init_dist = __esm({
             update: /* @__PURE__ */ __name(async ({ model, modelKey = model, where, update }) => {
               if (where.length === 0) return null;
               const res = convertWhereClause(where, model, modelKey);
-              res.forEach((record2) => {
-                Object.assign(record2, update);
+              res.forEach((record3) => {
+                Object.assign(record3, update);
               });
               return res[0] || null;
             }, "update"),
@@ -10343,18 +10343,18 @@ var init_dist = __esm({
               if (where.length === 0) return;
               const table2 = activeDb[model];
               const res = convertWhereClause(where, model, modelKey);
-              activeDb[model] = table2.filter((record2) => !res.includes(record2));
+              activeDb[model] = table2.filter((record3) => !res.includes(record3));
             }, "delete"),
             deleteMany: /* @__PURE__ */ __name(async ({ model, modelKey = model, where }) => {
               const table2 = activeDb[model];
               const res = convertWhereClause(where, model, modelKey);
               let count = 0;
-              activeDb[model] = table2.filter((record2) => {
-                if (res.includes(record2)) {
+              activeDb[model] = table2.filter((record3) => {
+                if (res.includes(record3)) {
                   count++;
                   return false;
                 }
-                return !res.includes(record2);
+                return !res.includes(record3);
               });
               return count;
             }, "deleteMany"),
@@ -10362,7 +10362,7 @@ var init_dist = __esm({
               const table2 = activeDb[model];
               const target = convertWhereClause(where, model, modelKey)[0];
               if (!target) return null;
-              activeDb[model] = table2.filter((record2) => record2 !== target);
+              activeDb[model] = table2.filter((record3) => record3 !== target);
               return target;
             }, "consumeOne"),
             incrementOne: /* @__PURE__ */ __name(async ({ model, modelKey = model, where, increment, set }) => {
@@ -10374,8 +10374,8 @@ var init_dist = __esm({
             }, "incrementOne"),
             updateMany: /* @__PURE__ */ __name(async ({ model, modelKey = model, where, update }) => {
               const res = convertWhereClause(where, model, modelKey);
-              res.forEach((record2) => {
-                Object.assign(record2, update);
+              res.forEach((record3) => {
+                Object.assign(record3, update);
               });
               return res.length;
             }, "updateMany")
@@ -53843,7 +53843,7 @@ function createDebugTrace(mode = "bounded") {
 __name(createDebugTrace, "createDebugTrace");
 function normalizeDebugTrace(value) {
   if (!value) return createDebugTrace();
-  const records = Array.isArray(value.records) ? value.records.map((record2) => record2.kind === "scoring_step" && record2.stage === "final" ? { ...record2, before: scoreFromUnknown(record2.before), after: scoreFromUnknown(record2.after) } : record2) : [];
+  const records = Array.isArray(value.records) ? value.records.map((record3) => record3.kind === "scoring_step" && record3.stage === "final" ? { ...record3, before: scoreFromUnknown(record3.before), after: scoreFromUnknown(record3.after) } : record3) : [];
   return {
     schemaVersion: DEBUG_TRACE_SCHEMA_VERSION,
     mode: value.mode === "full" ? "full" : "bounded",
@@ -56949,7 +56949,7 @@ function normalizeGameState(state) {
   next.hexer = normalizeHexerState(next.hexer);
   next.nextFlameInstanceId = Math.max(1, Math.floor(next.nextFlameInstanceId ?? 1));
   normalizeFlameInstanceRuntime(next);
-  next.nextPlaybackEventId = Math.max(0, Math.floor(next.nextPlaybackEventId ?? (next.history.length ? Math.max(...next.history.map((record2) => record2.id)) + 1 : 0)));
+  next.nextPlaybackEventId = Math.max(0, Math.floor(next.nextPlaybackEventId ?? (next.history.length ? Math.max(...next.history.map((record3) => record3.id)) + 1 : 0)));
   next.historyV2 ??= [];
   for (const event of next.historyV2) if (event.kind === "hand_scored") event.score.infernoMultiplier ??= 1n;
   for (const score of next.stats.handScores) score.infernoMultiplier ??= 1n;
@@ -57655,6 +57655,82 @@ function parseNoteInput(value) {
 }
 __name(parseNoteInput, "parseNoteInput");
 
+// src/game/playerRecords.ts
+var emptyPlayerRecords = /* @__PURE__ */ __name(() => ({ highestScore: null, furthestRoundReached: null }), "emptyPlayerRecords");
+function normalizeExactScore(value) {
+  if (typeof value === "bigint" && value >= 0n) return value.toString();
+  if (typeof value !== "string" || !/^(?:0|[1-9]\d*)$/.test(value)) return null;
+  return value;
+}
+__name(normalizeExactScore, "normalizeExactScore");
+function higherExactScore(left, right) {
+  if (left === null) return right;
+  if (right === null) return left;
+  if (left.length !== right.length) return left.length > right.length ? left : right;
+  return left >= right ? left : right;
+}
+__name(higherExactScore, "higherExactScore");
+function mergePlayerRecords(left, right) {
+  return {
+    highestScore: higherExactScore(left.highestScore, right.highestScore),
+    furthestRoundReached: left.furthestRoundReached === null ? right.furthestRoundReached : right.furthestRoundReached === null ? left.furthestRoundReached : Math.max(left.furthestRoundReached, right.furthestRoundReached)
+  };
+}
+__name(mergePlayerRecords, "mergePlayerRecords");
+var record2 = /* @__PURE__ */ __name((value) => value !== null && typeof value === "object" && !Array.isArray(value) ? value : null, "record");
+function scoreFrom(value, current) {
+  return higherExactScore(current, normalizeExactScore(value));
+}
+__name(scoreFrom, "scoreFrom");
+function playerRecordsFromSnapshot(snapshot) {
+  if (snapshot.slot !== "normal") return emptyPlayerRecords();
+  const state = record2(decodePortableJson(snapshot.session.state));
+  if (!state || state.runMode !== "normal") return emptyPlayerRecords();
+  let highestScore = null;
+  let furthestRoundReached = null;
+  if (Number.isSafeInteger(state.round) && state.round >= 1)
+    furthestRoundReached = state.round;
+  highestScore = scoreFrom(state.score, highestScore);
+  const stats = record2(state.stats);
+  if (stats) {
+    if (Number.isSafeInteger(stats.roundReached) && stats.roundReached >= 1)
+      furthestRoundReached = Math.max(furthestRoundReached ?? 1, stats.roundReached);
+    if (Array.isArray(stats.rounds)) for (const item of stats.rounds) {
+      const round2 = record2(item);
+      if (round2) highestScore = scoreFrom(round2.finalScore, highestScore);
+    }
+  }
+  for (const chunk of snapshot.chunks) for (const encoded of chunk.events) {
+    const event = record2(decodePortableJson(encoded));
+    if (!event) continue;
+    if (Number.isSafeInteger(event.round) && event.round >= 1)
+      furthestRoundReached = Math.max(furthestRoundReached ?? 1, event.round);
+    if (event.kind === "hand_scored") {
+      const roundScore = record2(event.roundScore);
+      highestScore = scoreFrom(roundScore?.after, highestScore);
+      highestScore = scoreFrom(roundScore?.afterAward, highestScore);
+    } else if (event.kind === "round_attempt_finished") highestScore = scoreFrom(event.score, highestScore);
+    else if (event.kind === "score_package_removed") {
+      highestScore = scoreFrom(event.roundScoreBefore, highestScore);
+      highestScore = scoreFrom(event.roundScoreAfter, highestScore);
+    } else if (event.kind === "double_or_nothing") highestScore = scoreFrom(event.roundScore, highestScore);
+    else if (event.kind === "all_in") highestScore = scoreFrom(event.temporaryRoundScore, highestScore);
+  }
+  return { highestScore, furthestRoundReached };
+}
+__name(playerRecordsFromSnapshot, "playerRecordsFromSnapshot");
+
+// server/playerRecordStore.ts
+function parsePlayerRecords(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_request");
+  const candidate = value;
+  const highestScore = candidate.highestScore === null ? null : normalizeExactScore(candidate.highestScore);
+  const furthest = candidate.furthestRoundReached;
+  if (candidate.highestScore !== null && highestScore === null || !(furthest === null || Number.isSafeInteger(furthest) && furthest >= 1)) throw new Error("invalid_request");
+  return { highestScore, furthestRoundReached: furthest };
+}
+__name(parsePlayerRecords, "parsePlayerRecords");
+
 // server/accountApi.ts
 var MAX_CLOUD_SAVE_SNAPSHOT_BYTES = 19e5;
 var MAX_CLOUD_SAVE_REQUEST_BYTES = 195e4;
@@ -57702,6 +57778,32 @@ var json = /* @__PURE__ */ __name((body, status = 200, headers) => new Response(
   headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers }
 }), "json");
 var saveResponse = /* @__PURE__ */ __name((save) => ({ save }), "saveResponse");
+function parseScenarioCompletions(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_request");
+  const input = value.completions;
+  if (!Array.isArray(input) || input.length > 32) throw new Error("invalid_request");
+  const deduplicated = /* @__PURE__ */ new Map();
+  for (const item of input) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("invalid_request");
+    const candidate = item;
+    const definition3 = typeof candidate.scenarioId === "string" ? scenarioById(candidate.scenarioId) : null;
+    const completedAt = typeof candidate.completedAt === "string" ? Date.parse(candidate.completedAt) : NaN;
+    if (!definition3 || !Number.isSafeInteger(candidate.scenarioVersion) || candidate.scenarioVersion < 1 || !Number.isFinite(completedAt)) throw new Error("invalid_request");
+    const normalized = {
+      scenarioId: definition3.id,
+      scenarioVersion: candidate.scenarioVersion,
+      completedAt: new Date(completedAt).toISOString()
+    };
+    const existing = deduplicated.get(definition3.id);
+    deduplicated.set(definition3.id, existing ? {
+      scenarioId: definition3.id,
+      scenarioVersion: Math.max(existing.scenarioVersion, normalized.scenarioVersion),
+      completedAt: existing.completedAt <= normalized.completedAt ? existing.completedAt : normalized.completedAt
+    } : normalized);
+  }
+  return [...deduplicated.values()];
+}
+__name(parseScenarioCompletions, "parseScenarioCompletions");
 function createRollCallAccountApi(options) {
   return async (request) => {
     const path = new URL(request.url).pathname;
@@ -57740,6 +57842,41 @@ function createRollCallAccountApi(options) {
         if (error3 instanceof NoteIdempotencyError) return json({ error: "note_id_reused" }, 409);
         throw error3;
       }
+    }
+    if (path === "/api/scenarios/completions") {
+      if (!options.configured || !options.auth || !options.scenarioStore)
+        return json({ error: "accounts_not_configured" }, 503);
+      const session2 = await options.auth.api.getSession({ headers: request.headers });
+      if (!session2) return json({ error: "unauthorized" }, 401);
+      if (request.headers.get("x-roll-call-account-id") !== session2.user.id)
+        return json({ error: "account_mismatch" }, 403);
+      if (request.method === "GET")
+        return json({ completions: await options.scenarioStore.read(session2.user.id) });
+      if (request.method !== "PUT") return json({ error: "method_not_allowed" }, 405, { Allow: "GET, PUT" });
+      let completions;
+      try {
+        completions = parseScenarioCompletions(await request.json());
+      } catch {
+        return json({ error: "invalid_request" }, 400);
+      }
+      return json({ completions: await options.scenarioStore.merge(session2.user.id, completions) });
+    }
+    if (path === "/api/player-records") {
+      if (!options.configured || !options.auth || !options.playerRecordStore)
+        return json({ error: "accounts_not_configured" }, 503);
+      const session2 = await options.auth.api.getSession({ headers: request.headers });
+      if (!session2) return json({ error: "unauthorized" }, 401);
+      if (request.headers.get("x-roll-call-account-id") !== session2.user.id)
+        return json({ error: "account_mismatch" }, 403);
+      if (request.method === "GET") return json({ records: await options.playerRecordStore.read(session2.user.id) });
+      if (request.method !== "PUT") return json({ error: "method_not_allowed" }, 405, { Allow: "GET, PUT" });
+      let records;
+      try {
+        records = parsePlayerRecords(await request.json());
+      } catch {
+        return json({ error: "invalid_request" }, 400);
+      }
+      return json({ records: await options.playerRecordStore.merge(session2.user.id, records) });
     }
     if (path === "/api/admin/runs" || path.startsWith("/api/admin/runs/")) {
       if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
@@ -57808,6 +57945,7 @@ function createRollCallAccountApi(options) {
         snapshot,
         snapshotJson
       });
+      await options.playerRecordStore?.mergeSnapshot(session.user.id, snapshot);
       await options.archiveStore?.syncRun(session.user.id, snapshot, snapshotJson, save.updatedAt);
       return json(saveResponse(save));
     } catch (error3) {
@@ -58248,6 +58386,131 @@ var R2RunArchiveStore = class {
   }
 };
 
+// worker/d1ScenarioCompletionStore.ts
+var D1ScenarioCompletionStore = class {
+  constructor(database) {
+    this.database = database;
+  }
+  database;
+  static {
+    __name(this, "D1ScenarioCompletionStore");
+  }
+  async read(userId) {
+    const result = await this.database.prepare(`select scenario_id, scenario_version, first_completed_at
+      from scenario_completion where user_id = ? order by scenario_id`).bind(userId).all();
+    return result.results.map((row) => ({
+      scenarioId: row.scenario_id,
+      scenarioVersion: row.scenario_version,
+      completedAt: new Date(row.first_completed_at).toISOString()
+    }));
+  }
+  async merge(userId, completions) {
+    if (completions.length) {
+      const updatedAt = Date.now();
+      await this.database.batch(completions.map((completion) => this.database.prepare(`insert into scenario_completion
+        (user_id, scenario_id, scenario_version, first_completed_at, updated_at) values (?, ?, ?, ?, ?)
+        on conflict(user_id, scenario_id) do update set
+          scenario_version = max(scenario_completion.scenario_version, excluded.scenario_version),
+          first_completed_at = min(scenario_completion.first_completed_at, excluded.first_completed_at),
+          updated_at = excluded.updated_at`).bind(
+        userId,
+        completion.scenarioId,
+        completion.scenarioVersion,
+        Date.parse(completion.completedAt),
+        updatedAt
+      )));
+    }
+    return this.read(userId);
+  }
+};
+
+// worker/d1PlayerRecordStore.ts
+var D1PlayerRecordStore = class {
+  constructor(database, bucket) {
+    this.database = database;
+    this.bucket = bucket;
+  }
+  database;
+  bucket;
+  static {
+    __name(this, "D1PlayerRecordStore");
+  }
+  async read(userId) {
+    await this.ensureInitialized(userId);
+    return this.toRecords(await this.row(userId));
+  }
+  async merge(userId, records) {
+    await this.ensureInitialized(userId);
+    await this.writeMerged(userId, records, true);
+    return this.toRecords(await this.row(userId));
+  }
+  mergeSnapshot(userId, snapshot) {
+    return this.merge(userId, playerRecordsFromSnapshot(snapshot));
+  }
+  async ensureInitialized(userId) {
+    const current = await this.row(userId);
+    if (current?.initialized === 1) return;
+    let initial = this.toRecords(current);
+    const summary = await this.database.prepare(`select max(current_round) furthest_round
+      from run_summary where user_id = ?`).bind(userId).all();
+    const furthest = summary.results[0]?.furthest_round;
+    if (furthest) initial = mergePlayerRecords(
+      initial,
+      { highestScore: null, furthestRoundReached: furthest }
+    );
+    const objects = await this.database.prepare(`select object_key from active_run_save
+      where user_id = ? and object_key is not null
+      union select archive_object_key object_key from run_summary where user_id = ?`).bind(userId, userId).all();
+    for (const item of objects.results) {
+      const object3 = await this.bucket.get(item.object_key);
+      if (!object3) continue;
+      try {
+        initial = mergePlayerRecords(
+          initial,
+          playerRecordsFromSnapshot(validatePortableRunSnapshot(JSON.parse(await object3.text())))
+        );
+      } catch {
+      }
+    }
+    await this.writeMerged(userId, initial, true);
+  }
+  async writeMerged(userId, records, initialized) {
+    await this.database.prepare(`insert into player_record
+      (user_id, highest_score, furthest_round_reached, initialized, updated_at) values (?, ?, ?, ?, ?)
+      on conflict(user_id) do update set
+        highest_score = case
+          when excluded.highest_score is null then player_record.highest_score
+          when player_record.highest_score is null then excluded.highest_score
+          when length(excluded.highest_score) > length(player_record.highest_score) then excluded.highest_score
+          when length(excluded.highest_score) = length(player_record.highest_score)
+            and excluded.highest_score > player_record.highest_score then excluded.highest_score
+          else player_record.highest_score end,
+        furthest_round_reached = case
+          when excluded.furthest_round_reached is null then player_record.furthest_round_reached
+          when player_record.furthest_round_reached is null then excluded.furthest_round_reached
+          else max(player_record.furthest_round_reached, excluded.furthest_round_reached) end,
+        initialized = max(player_record.initialized, excluded.initialized),
+        updated_at = excluded.updated_at`).bind(
+      userId,
+      records.highestScore,
+      records.furthestRoundReached,
+      initialized ? 1 : 0,
+      Date.now()
+    ).run();
+  }
+  async row(userId) {
+    const result = await this.database.prepare(`select highest_score, furthest_round_reached, initialized
+      from player_record where user_id = ?`).bind(userId).all();
+    return result.results[0] ?? null;
+  }
+  toRecords(row) {
+    return {
+      highestScore: row?.highest_score ?? null,
+      furthestRoundReached: row?.furthest_round_reached ?? null
+    };
+  }
+};
+
 // worker/worker.ts
 var configured = /* @__PURE__ */ __name((env2) => !!env2.ROLL_CALL_BASE_URL && (env2.ROLL_CALL_BETTER_AUTH_SECRET?.length ?? 0) >= 32 && !!env2.ROLL_CALL_GOOGLE_CLIENT_ID && !!env2.ROLL_CALL_GOOGLE_CLIENT_SECRET, "configured");
 function createAuth(env2, context) {
@@ -58295,8 +58558,18 @@ function createRollCallWorker(localAuth) {
       ) : null;
       const bucket = localAuth?.bucket?.(env2) ?? env2.SNAPSHOTS;
       const archiveStore = hasAccounts ? new R2RunArchiveStore(env2.DB, bucket) : null;
+      const scenarioStore = hasAccounts ? localAuth?.scenarioStore?.(env2) ?? new D1ScenarioCompletionStore(env2.DB) : null;
+      const playerRecordStore = hasAccounts ? new D1PlayerRecordStore(env2.DB, bucket) : null;
       const adminEmails = new Set((env2.ROLL_CALL_ADMIN_EMAILS ?? "").split(",").map((email3) => email3.trim().toLowerCase()).filter(Boolean));
-      const handler = createRollCallAccountApi({ configured: hasAccounts, auth, store, archiveStore, adminEmails });
+      const handler = createRollCallAccountApi({
+        configured: hasAccounts,
+        auth,
+        store,
+        archiveStore,
+        scenarioStore,
+        playerRecordStore,
+        adminEmails
+      });
       const response = await handler(request);
       return store ? withUsage(response, store, env2.ROLL_CALL_DIAGNOSTICS === "true") : response;
     },

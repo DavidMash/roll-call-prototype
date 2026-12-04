@@ -44,7 +44,6 @@ import { ScenarioCompleteScreen } from './components/ScenarioCompleteScreen';
 import { HexerEncounterScreen } from './components/HexerEncounterScreen';
 import { BossEncounterScreen } from './components/BossEncounterScreen';
 import { SCENARIOS, scenarioById, type ScenarioDefinition } from './game/scenarios';
-import { emptyScenarioProgress, loadScenarioProgress, recordScenarioCompletion } from './game/scenarioProgress';
 import { newRun } from './game/engine';
 import { DecisionTimer } from './game/decisionTimer';
 import { CurrencyTransferController, CurrencyTransferLayer, CurrencyTransferProvider } from './components/CurrencyTransfers';
@@ -55,6 +54,8 @@ import { CloudAccountControl } from './components/CloudAccountControl';
 import { PlaytestNoteDialog, type PlaytestNoteContext } from './components/PlaytestNoteDialog';
 import { RunExplorer } from './components/RunExplorer';
 import { EndRunFeedback } from './components/EndRunFeedback';
+import { useScenarioProgressSync } from './cloud/scenarioProgressSync';
+import { usePlayerRecordSync } from './cloud/playerRecordSync';
 
 const freshSeed = () => `roll-${Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(36)).join('-')}`;
 const query = new URLSearchParams(window.location.search);
@@ -67,9 +68,6 @@ export default function App() {
   const [runMode, setRunMode] = useState<'normal' | 'tutorial' | 'scenario' | null>(null);
   const [scenarioView, setScenarioView] = useState<'browser' | 'details' | 'playing'>('browser');
   const [selectedScenario, setSelectedScenario] = useState<ScenarioDefinition>(SCENARIOS[0]);
-  const [scenarioProgress, setScenarioProgress] = useState(() => {
-    try { return loadScenarioProgress(window.localStorage); } catch { return emptyScenarioProgress(); }
-  });
   const atLanding = runMode === null;
   const [seedInput, setSeedInput] = useState(initialSeed);
   const [speed, setSpeed] = useState<PlaybackSpeed>(initialSpeed);
@@ -110,7 +108,11 @@ export default function App() {
     runMode === 'scenario' && scenarioView === 'playing', initialDebugTraceMode, undefined, 'scenario', riveEnabled);
   const cloudAccount = useCloudAccount(normalGame.repository,
     normalGame.persistenceStatus.kind !== 'loading', normalGame.reloadStored);
-  cloudCommitObserver.current = cloudAccount.notifyCommitted;
+  const scenarioProgressSync = useScenarioProgressSync(cloudAccount.user?.id ?? null);
+  const playerRecordSync = usePlayerRecordSync(normalGame.repository, cloudAccount.user?.id ?? null,
+    normalGame.persistenceStatus.kind !== 'loading' && cloudAccount.configured !== null);
+  const scenarioProgress = scenarioProgressSync.progress;
+  cloudCommitObserver.current = () => { cloudAccount.notifyCommitted(); playerRecordSync.notifyCommitted(); };
   const game = runMode === 'tutorial' ? tutorialGame : runMode === 'scenario' ? scenarioGame : normalGame;
   const [currencyTransfers] = useState(() => new CurrencyTransferController(game.state.gold, game.state.temper));
   const [onboarding, setOnboarding] = useState<OnboardingMetadata>(() => {
@@ -183,11 +185,9 @@ export default function App() {
   useEffect(() => {
     const scenario = scenarioGame.state.scenario;
     if (!scenario || (!scenario.completionPending && !scenario.completionAcknowledged)) return;
-    try {
-      setScenarioProgress(recordScenarioCompletion(window.localStorage, scenario.id, scenario.version,
-        scenarioGame.runSession.ledger.runId));
-    } catch { /* Scenario completion remains in the durable run even if local progress storage is unavailable. */ }
-  }, [scenarioGame.state.scenario, scenarioGame.runSession.ledger.runId]);
+    try { scenarioProgressSync.recordCompletion(scenario.id, scenario.version, scenarioGame.runSession.ledger.runId); }
+    catch { /* Scenario completion remains in the durable run even if local progress storage is unavailable. */ }
+  }, [scenarioGame.state.scenario, scenarioGame.runSession.ledger.runId, scenarioProgressSync.recordCompletion]);
   function submit(action: Action): boolean {
     if (busy) return false;
     const before = state;
@@ -242,7 +242,6 @@ export default function App() {
     setRunMode('tutorial');
   }
   function openScenarios() {
-    try { setScenarioProgress(loadScenarioProgress(window.localStorage)); } catch { /* keep in-memory progress */ }
     setScenarioView('browser');
     setRunMode('scenario');
   }
@@ -326,6 +325,7 @@ export default function App() {
   if (atLanding) return <><CloudAccountControl account={cloudAccount} />
     <Container size={1180} px={{ base: 6, sm: 'sm' }} py={8} className="landing-container">
       <LandingScreen resumableRun={resumableRun} resumableTutorial={resumableTutorial} onboarding={onboarding}
+      records={playerRecordSync.records}
       onContinue={() => setRunMode('normal')} onTutorial={startTutorialFromLanding} onNewRun={startNewRunFromLanding}
       onScenarios={openScenarios} onDiceAnimationTester={() => window.location.assign('/dice-animation-tester')} />
     </Container></>;

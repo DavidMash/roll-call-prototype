@@ -6,12 +6,19 @@ import {
   MemoryRunRepository, RUN_DATABASE_NAME, RUN_DATABASE_VERSION, type PortableRunSnapshot,
 } from '../src/game/runRepository';
 import { MAX_CLOUD_SAVE_REQUEST_BYTES, MAX_CLOUD_SAVE_SNAPSHOT_BYTES } from '../server/accountApi';
+import { SCENARIO_PROGRESS_STORAGE_KEY, SCENARIO_PROGRESS_VERSION } from '../src/game/scenarioProgress';
+import { scenarioAccountProgressKey } from '../src/cloud/scenarioProgressSync';
 
 const utf8Bytes = (value: string) => new TextEncoder().encode(value).byteLength;
 
-async function snapshot(seed: string, options?: { offer?: boolean; actions?: number }): Promise<PortableRunSnapshot> {
+async function snapshot(seed: string, options?: { offer?: boolean; actions?: number; score?: bigint; round?: number }): Promise<PortableRunSnapshot> {
   const repository = new MemoryRunRepository();
   const initial = newRun(seed, { next: () => .25 });
+  if (options?.score !== undefined) initial.state.score = options.score;
+  if (options?.round !== undefined) {
+    initial.state.round = options.round;
+    initial.state.stats.roundReached = options.round;
+  }
   if (options?.offer) {
     initial.state.round = 3;
     initial.state.phase = 'specialOffer';
@@ -102,7 +109,66 @@ async function archiveKeys(request: APIRequestContext): Promise<string[]> {
   return (await response.json() as { keys: string[] }).keys.filter(key => key.startsWith('run-archives/'));
 }
 
+async function scenarioIds(context: BrowserContext, accountId: string): Promise<string[]> {
+  const response = await context.request.get('/api/scenarios/completions', {
+    headers: { 'x-roll-call-account-id': accountId },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+  return ((await response.json() as { completions: Array<{ scenarioId: string }> }).completions)
+    .map(completion => completion.scenarioId).sort();
+}
+
 test.describe.configure({ mode: 'serial' });
+
+test('keeps exact score and furthest round records independently across runs and browsers', async ({ browser, request }) => {
+  await reset(request);
+  const anonymous = await browser.newContext();
+  try {
+    const page = await anonymous.newPage();
+    await page.goto('/');
+    await expect(page.getByTestId('highest-score-record')).toHaveText('—');
+    await expect(page.getByTestId('furthest-round-record')).toHaveText('—');
+  } finally { await anonymous.close(); }
+  const first = await browser.newContext();
+  try {
+    const emptyPage = await first.newPage();
+    await emptyPage.goto('/');
+    await expect(emptyPage.locator('.landing-records strong')).toHaveText(['—', '—']);
+    await emptyPage.close();
+    await login(first, 'alice');
+    const huge = 10n ** 180n + 12345n;
+    const scoreRun = await snapshot('record-score-run', { score: huge, round: 4 });
+    const savedScore = await put(first.request, 'alice', saveBody(scoreRun,
+      '45000000-0000-4000-8000-000000000001'));
+    expect(savedScore.status(), await savedScore.text()).toBe(200);
+    const roundRun = await snapshot('record-round-run', { score: 75n, round: 18 });
+    const savedRound = await put(first.request, 'alice', saveBody(roundRun,
+      '45000000-0000-4000-8000-000000000002', 1, scoreRun.runId));
+    expect(savedRound.status(), await savedRound.text()).toBe(200);
+    const startOver = await snapshot('record-start-over', { score: 0n, round: 1 });
+    const savedStart = await put(first.request, 'alice', saveBody(startOver,
+      '45000000-0000-4000-8000-000000000003', 2, roundRun.runId));
+    expect(savedStart.status(), await savedStart.text()).toBe(200);
+
+    const response = await first.request.get('/api/player-records', {
+      headers: { 'x-roll-call-account-id': 'alice' },
+    });
+    expect(await response.json()).toEqual({ records: {
+      highestScore: huge.toString(), furthestRoundReached: 18,
+    } });
+
+    const fresh = await browser.newContext();
+    try {
+      await login(fresh, 'alice');
+      const page = await fresh.newPage();
+      await page.goto('/');
+      await expect(page.getByText('Highest Score')).toBeVisible();
+      await expect(page.getByText(huge.toLocaleString('en-US'))).toBeVisible();
+      await expect(page.getByText('Furthest Round Reached')).toBeVisible();
+      await expect(page.getByText('18', { exact: true })).toBeVisible();
+    } finally { await fresh.close(); }
+  } finally { await first.close(); }
+});
 
 test('serves the SPA, routes the API, and initializes Better Auth directly on D1', async ({ browser, request }) => {
   await reset(request);
@@ -208,6 +274,77 @@ test('account avatars cover sign-in states, failures, switches, and the mobile H
     expect((await brokenButton.boundingBox())?.width).toBe(standaloneBox?.width);
   } finally {
     await context.close();
+  }
+});
+
+test('Scenario completions merge from guests and devices, retry, isolate accounts, and survive new runs', async ({ browser, request }) => {
+  await reset(request);
+  const first = await browser.newContext();
+  const second = await browser.newContext();
+  const fresh = await browser.newContext();
+  try {
+    const firstPage = await first.newPage();
+    await firstPage.goto('/');
+    await firstPage.evaluate(({ key, version }) => localStorage.setItem(key, JSON.stringify({ version, completions: {
+      'short-circuit': { scenarioId: 'short-circuit', scenarioVersion: 1, completed: true,
+        firstCompletedAt: '2026-12-04T12:00:00.000Z', completionCount: 1, completedRunIds: ['guest-run'] },
+    } })), { key: SCENARIO_PROGRESS_STORAGE_KEY, version: SCENARIO_PROGRESS_VERSION });
+    await firstPage.reload();
+    await firstPage.getByRole('button', { name: 'SCENARIOS', exact: true }).click();
+    await expect(firstPage.getByTestId('scenario-card-short-circuit').getByLabel('Completed')).toBeVisible();
+
+    await login(first, 'alice');
+    await firstPage.reload();
+    await expect.poll(() => scenarioIds(first, 'alice')).toContain('short-circuit');
+
+    await login(fresh, 'alice');
+    const freshPage = await fresh.newPage();
+    await freshPage.goto('/');
+    await freshPage.getByRole('button', { name: 'SCENARIOS', exact: true }).click();
+    await expect(freshPage.getByTestId('scenario-card-short-circuit').getByLabel('Completed')).toBeVisible();
+
+    await login(second, 'alice');
+    const popcorn = { scenarioId: 'popcorn', scenarioVersion: 1, completedAt: '2026-12-04T13:00:00.000Z' };
+    const moneyBags = { scenarioId: 'money-bags', scenarioVersion: 3, completedAt: '2026-12-04T14:00:00.000Z' };
+    const [firstWrite, secondWrite] = await Promise.all([
+      first.request.put('/api/scenarios/completions', { headers: { 'x-roll-call-account-id': 'alice' },
+        data: { completions: [popcorn] } }),
+      second.request.put('/api/scenarios/completions', { headers: { 'x-roll-call-account-id': 'alice' },
+        data: { completions: [moneyBags] } }),
+    ]);
+    expect(firstWrite.ok(), await firstWrite.text()).toBe(true);
+    expect(secondWrite.ok(), await secondWrite.text()).toBe(true);
+    await expect.poll(() => scenarioIds(first, 'alice'))
+      .toEqual(['money-bags', 'popcorn', 'short-circuit']);
+
+    await request.post('/__local-test/fail-next-scenario-write');
+    await firstPage.evaluate(({ key, version }) => localStorage.setItem(key, JSON.stringify({ version, completions: {
+      'house-rules': { scenarioId: 'house-rules', scenarioVersion: 4, completed: true,
+        firstCompletedAt: '2026-12-04T15:00:00.000Z', completionCount: 1, completedRunIds: ['failed-run'] },
+    } })), { key: scenarioAccountProgressKey('alice'), version: SCENARIO_PROGRESS_VERSION });
+    await firstPage.reload();
+    await firstPage.getByRole('button', { name: 'SCENARIOS', exact: true }).click();
+    await expect(firstPage.getByTestId('scenario-card-house-rules').getByLabel('Completed')).toBeVisible();
+    await expect.poll(() => scenarioIds(first, 'alice'), { timeout: 8_000 }).toContain('house-rules');
+
+    await login(first, 'bob');
+    await firstPage.reload();
+    await firstPage.getByRole('button', { name: 'SCENARIOS', exact: true }).click();
+    await expect(firstPage.getByTestId('scenario-card-house-rules').getByLabel('Completed')).toHaveCount(0);
+    expect(await scenarioIds(first, 'bob')).toEqual([]);
+
+    await login(first, 'alice');
+    await firstPage.reload();
+    await firstPage.getByRole('button', { name: 'SKIP TUTORIAL', exact: true }).click();
+    await expect(firstPage.getByRole('button', { name: 'Open menu' })).toBeVisible();
+    await firstPage.reload();
+    await firstPage.getByRole('button', { name: 'SCENARIOS', exact: true }).click();
+    await expect(firstPage.getByTestId('scenario-card-house-rules').getByLabel('Completed')).toBeVisible();
+    await expect(firstPage.getByTestId('scenario-card-short-circuit').getByLabel('Completed')).toBeVisible();
+  } finally {
+    await first.close();
+    await second.close();
+    await fresh.close();
   }
 });
 

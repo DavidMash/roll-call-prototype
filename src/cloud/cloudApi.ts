@@ -3,6 +3,8 @@ import type { PortableRunSnapshot } from '../game/runRepository';
 import type {
   PlaytestNoteRecord, RunDetailProjection, RunSummaryProjection, SavePlaytestNoteInput,
 } from '../../server/runExplorer';
+import type { ScenarioCompletion } from '../../server/scenarioCompletionStore';
+import type { PlayerRecords } from '../game/playerRecords';
 
 export interface AccountUser { id: string; name: string; email: string; image?: string | null }
 export interface AccountSessionResponse { configured: boolean; user: AccountUser | null; admin?: boolean }
@@ -31,6 +33,17 @@ export interface CloudSaveApi {
   }, signal?: AbortSignal): Promise<RemoteSave>;
 }
 
+export interface ScenarioCompletionApi {
+  getCompletions(accountId: string, signal?: AbortSignal): Promise<ScenarioCompletion[]>;
+  mergeCompletions(accountId: string, completions: readonly ScenarioCompletion[],
+    signal?: AbortSignal): Promise<ScenarioCompletion[]>;
+}
+
+export interface PlayerRecordApi {
+  getRecords(accountId: string, signal?: AbortSignal): Promise<PlayerRecords>;
+  mergeRecords(accountId: string, records: PlayerRecords, signal?: AbortSignal): Promise<PlayerRecords>;
+}
+
 async function responseJson(response: Response): Promise<Record<string, unknown>> {
   try { return await response.json() as Record<string, unknown>; }
   catch { throw new CloudApiError(response.status, 'invalid_server_response'); }
@@ -54,6 +67,44 @@ export const browserCloudSaveApi: CloudSaveApi = {
     if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'cloud_write_failed'),
       (body.save ?? null) as RemoteSave | null);
     return body.save as RemoteSave;
+  },
+};
+
+export const browserScenarioCompletionApi: ScenarioCompletionApi = {
+  async getCompletions(accountId, signal) {
+    const response = await fetch('/api/scenarios/completions', { credentials: 'same-origin', signal,
+      headers: { 'X-Roll-Call-Account-Id': accountId } });
+    const body = await responseJson(response);
+    if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'scenario_progress_read_failed'));
+    return body.completions as ScenarioCompletion[];
+  },
+  async mergeCompletions(accountId, completions, signal) {
+    const response = await fetch('/api/scenarios/completions', {
+      method: 'PUT', credentials: 'same-origin', signal,
+      headers: { 'Content-Type': 'application/json', 'X-Roll-Call-Account-Id': accountId },
+      body: JSON.stringify({ completions }),
+    });
+    const body = await responseJson(response);
+    if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'scenario_progress_write_failed'));
+    return body.completions as ScenarioCompletion[];
+  },
+};
+
+export const browserPlayerRecordApi: PlayerRecordApi = {
+  async getRecords(accountId, signal) {
+    const response = await fetch('/api/player-records', { credentials: 'same-origin', signal,
+      headers: { 'X-Roll-Call-Account-Id': accountId } });
+    const body = await responseJson(response);
+    if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'player_records_read_failed'));
+    return body.records as PlayerRecords;
+  },
+  async mergeRecords(accountId, records, signal) {
+    const response = await fetch('/api/player-records', { method: 'PUT', credentials: 'same-origin', signal,
+      headers: { 'Content-Type': 'application/json', 'X-Roll-Call-Account-Id': accountId },
+      body: JSON.stringify(records) });
+    const body = await responseJson(response);
+    if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'player_records_write_failed'));
+    return body.records as PlayerRecords;
   },
 };
 

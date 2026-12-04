@@ -4,6 +4,8 @@ import {
   createRollCallAccountApi, createRollCallAuth, MAX_CLOUD_SAVE_REQUEST_BYTES, type RollCallAuthFacade,
 } from './accountApi';
 import { openRollCallDatabase, SqliteCloudSaveStore } from './database';
+import { SqliteScenarioCompletionStore } from './sqliteScenarioCompletionStore';
+import { SqlitePlayerRecordStore } from './sqlitePlayerRecordStore';
 import { dispatch, newRun } from '../src/game/engine';
 import { MemoryRunRepository, type PortableRunSnapshot } from '../src/game/runRepository';
 
@@ -35,7 +37,9 @@ describe('Roll Call active-save API', () => {
     for (const id of ['alice', 'bob']) database.prepare(`insert into "user"
       (id, name, email, emailVerified, createdAt, updatedAt) values (?, ?, ?, 1, ?, ?)`)
       .run(id, id, `${id}@example.test`, Date.now(), Date.now());
-    handler = createRollCallAccountApi({ configured: true, auth, store: new SqliteCloudSaveStore(database) });
+    handler = createRollCallAccountApi({ configured: true, auth, store: new SqliteCloudSaveStore(database),
+      scenarioStore: new SqliteScenarioCompletionStore(database),
+      playerRecordStore: new SqlitePlayerRecordStore(database) });
   });
   afterEach(() => database.close());
 
@@ -61,6 +65,10 @@ describe('Roll Call active-save API', () => {
     expect((await stored.json()).save.revision).toBe(1);
     expect((await (await request('GET', 'alice')).json()).save.runId).toBe(save.runId);
     expect((await (await request('GET', 'bob')).json()).save).toBeNull();
+    const records = await handler(new Request('http://roll-call.test/api/player-records', {
+      headers: { 'x-test-user': 'alice', 'x-roll-call-account-id': 'alice' },
+    }));
+    expect((await records.json()).records).toEqual({ highestScore: '0', furthestRoundReached: 1 });
     const tooLarge = await handler(new Request('http://roll-call.test/api/saves/active', {
       method: 'PUT', headers: { 'x-test-user': 'alice', 'x-roll-call-account-id': 'alice',
         'content-length': String(MAX_CLOUD_SAVE_REQUEST_BYTES + 1) },
@@ -100,6 +108,45 @@ describe('Roll Call active-save API', () => {
     expect(retry.status).toBe(200);
     expect((await first.json()).save.revision).toBe(1);
     expect((await retry.json()).save.revision).toBe(1);
+  });
+
+  it('merges Scenario completions idempotently and preserves simultaneous device updates', async () => {
+    const scenarioRequest = (method: string, user: string | null, body?: unknown) => handler(new Request(
+      'http://roll-call.test/api/scenarios/completions', {
+        method, headers: { ...(user ? { 'x-test-user': user, 'x-roll-call-account-id': user } : {}),
+          ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }));
+    const popcorn = { scenarioId: 'popcorn', scenarioVersion: 1, completedAt: '2026-01-01T00:00:00.000Z' };
+    const moneyBags = { scenarioId: 'money-bags', scenarioVersion: 3, completedAt: '2026-01-02T00:00:00.000Z' };
+    expect((await scenarioRequest('GET', null)).status).toBe(401);
+    expect((await scenarioRequest('PUT', 'alice', { completions: [{ ...popcorn, scenarioId: 'unknown' }] })).status)
+      .toBe(400);
+    expect((await scenarioRequest('PUT', 'alice', { completions: [popcorn] })).status).toBe(200);
+    expect((await scenarioRequest('PUT', 'alice', { completions: [popcorn] })).status).toBe(200);
+    expect((await scenarioRequest('PUT', 'alice', { completions: [moneyBags] })).status).toBe(200);
+    const stored = await (await scenarioRequest('GET', 'alice')).json() as { completions: unknown[] };
+    expect(stored.completions).toEqual([moneyBags, popcorn]);
+    expect((await (await scenarioRequest('GET', 'bob')).json()).completions).toEqual([]);
+  });
+
+  it('merges exact player records independently and isolates accounts', async () => {
+    const recordsRequest = (method: string, user: string, body?: unknown) => handler(new Request(
+      'http://roll-call.test/api/player-records', {
+        method, headers: { 'x-test-user': user, 'x-roll-call-account-id': user,
+          ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }));
+    const huge = `1${'0'.repeat(250)}7`;
+    expect((await recordsRequest('PUT', 'alice', { highestScore: huge, furthestRoundReached: 3 })).status).toBe(200);
+    expect((await recordsRequest('PUT', 'alice', { highestScore: '99', furthestRoundReached: 21 })).status).toBe(200);
+    expect((await (await recordsRequest('GET', 'alice')).json()).records).toEqual({
+      highestScore: huge, furthestRoundReached: 21,
+    });
+    expect((await (await recordsRequest('GET', 'bob')).json()).records).toEqual({
+      highestScore: null, furthestRoundReached: null,
+    });
+    expect((await recordsRequest('PUT', 'alice', { highestScore: '01', furthestRoundReached: 1 })).status).toBe(400);
   });
 });
 

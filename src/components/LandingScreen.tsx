@@ -1,16 +1,18 @@
 import { Button, Group, Modal, Paper, Stack, Text, Title } from '@mantine/core';
 import { useRef, useState } from 'react';
 import { chapterPosition } from '../game/chapters';
-import { formatPlayerNumber } from '../game/copy';
+import { formatExactScore, formatPlayerNumber } from '../game/copy';
+import type { PlayerRecords } from '../game/playerRecords';
 import type { GameState } from '../game/types';
 import type { OnboardingMetadata, TutorialSession } from '../tutorial/types';
 
 const lifeDisplay = (lives: number) => '♥'.repeat(Math.max(0, lives));
 
-export function LandingScreen({ resumableRun, resumableTutorial, onboarding, onContinue, onTutorial, onNewRun, onScenarios, onDiceAnimationTester }: {
+export function LandingScreen({ resumableRun, resumableTutorial, onboarding, records, onContinue, onTutorial, onNewRun, onScenarios, onDiceAnimationTester }: {
   resumableRun: GameState | null;
   resumableTutorial: TutorialSession | null;
   onboarding: OnboardingMetadata;
+  records: PlayerRecords;
   onContinue: () => void;
   onTutorial: () => void;
   onNewRun: () => void;
@@ -42,6 +44,14 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, onC
           <Text className="landing-kicker" aria-hidden="true">HOW FAR WILL YOU GO?</Text>
           <Title id="landing-title" order={1}>ROLL CALL</Title>
         </div>
+        <Paper withBorder className="landing-records" aria-label="Player records">
+          <div><Text component="span">Highest Score</Text>
+            <strong data-testid="highest-score-record">{records.highestScore === null ? '—'
+              : formatExactScore(records.highestScore)}</strong></div>
+          <div><Text component="span">Furthest Round Reached</Text>
+            <strong data-testid="furthest-round-record">{records.furthestRoundReached === null ? '—'
+              : formatPlayerNumber(records.furthestRoundReached)}</strong></div>
+        </Paper>
         {tutorialProminent && <Paper component="button" type="button" withBorder className="tutorial-card"
           aria-label={tutorialLabel} onClick={onTutorial}>
           <Text className="tutorial-card-title">{tutorialLabel}</Text>

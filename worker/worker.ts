@@ -2,6 +2,9 @@ import { createRollCallAccountApi, createRollCallAuth } from '../server/accountA
 import type { RollCallAuthFacade } from '../server/accountApi';
 import { R2CloudSaveStore } from './r2CloudSaveStore';
 import { R2RunArchiveStore } from './r2RunArchiveStore';
+import { D1ScenarioCompletionStore } from './d1ScenarioCompletionStore';
+import { D1PlayerRecordStore } from './d1PlayerRecordStore';
+import type { ScenarioCompletionStore } from '../server/scenarioCompletionStore';
 import type { D1Database, ExecutionContext, Fetcher, R2Bucket, WorkerHandler } from './cloudflareTypes';
 
 export interface RollCallWorkerEnv {
@@ -19,6 +22,7 @@ export interface RollCallWorkerEnv {
 export interface LocalAuthHooks {
   auth(env: RollCallWorkerEnv, context: ExecutionContext): RollCallAuthFacade;
   bucket?(env: RollCallWorkerEnv): R2Bucket;
+  scenarioStore?(env: RollCallWorkerEnv): ScenarioCompletionStore;
   handle(request: Request, env: RollCallWorkerEnv, context: ExecutionContext,
     auth: RollCallAuthFacade): Promise<Response | null>;
 }
@@ -69,9 +73,13 @@ export function createRollCallWorker(localAuth?: LocalAuthHooks): WorkerHandler<
         localAuth?.bucket?.(env) ?? env.SNAPSHOTS, promise => context.waitUntil(promise)) : null;
       const bucket = localAuth?.bucket?.(env) ?? env.SNAPSHOTS;
       const archiveStore = hasAccounts ? new R2RunArchiveStore(env.DB, bucket) : null;
+      const scenarioStore = hasAccounts
+        ? (localAuth?.scenarioStore?.(env) ?? new D1ScenarioCompletionStore(env.DB)) : null;
+      const playerRecordStore = hasAccounts ? new D1PlayerRecordStore(env.DB, bucket) : null;
       const adminEmails = new Set((env.ROLL_CALL_ADMIN_EMAILS ?? '').split(',')
         .map(email => email.trim().toLowerCase()).filter(Boolean));
-      const handler = createRollCallAccountApi({ configured: hasAccounts, auth, store, archiveStore, adminEmails });
+      const handler = createRollCallAccountApi({ configured: hasAccounts, auth, store, archiveStore,
+        scenarioStore, playerRecordStore, adminEmails });
       const response = await handler(request);
       return store ? withUsage(response, store, env.ROLL_CALL_DIAGNOSTICS === 'true') : response;
     },

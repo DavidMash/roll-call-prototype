@@ -3,10 +3,13 @@ import { createRollCallAuth, type RollCallAuthFacade } from '../server/accountAp
 import { createRollCallWorker, type LocalAuthHooks, type RollCallWorkerEnv } from './worker';
 import type { ExecutionContext, R2Bucket } from './cloudflareTypes';
 import { R2CloudSaveStore } from './r2CloudSaveStore';
+import { D1ScenarioCompletionStore } from './d1ScenarioCompletionStore';
+import type { ScenarioCompletionStore } from '../server/scenarioCompletionStore';
 
 type TestAuth = RollCallAuthFacade & { $context: Promise<{ test: TestHelpers }> };
 
 let failNextR2Put = false;
+let failNextScenarioWrite = false;
 
 function testBucket(env: RollCallWorkerEnv): R2Bucket {
   return {
@@ -45,6 +48,19 @@ const json = (value: unknown, init?: ResponseInit) => {
 const hooks: LocalAuthHooks = {
   auth: localAuth,
   bucket: testBucket,
+  scenarioStore(env): ScenarioCompletionStore {
+    const store = new D1ScenarioCompletionStore(env.DB);
+    return {
+      read: userId => store.read(userId),
+      async merge(userId, completions) {
+        if (failNextScenarioWrite) {
+          failNextScenarioWrite = false;
+          throw new Error('Injected local Scenario completion write failure.');
+        }
+        return store.merge(userId, completions);
+      },
+    };
+  },
   async handle(request, env, _context, auth) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/__local-test/')) return null;
@@ -58,7 +74,10 @@ const hooks: LocalAuthHooks = {
     if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, { status: 405 });
     if (url.pathname === '/__local-test/reset') {
       failNextR2Put = false;
-      await env.DB.exec(`delete from playtest_note;
+      failNextScenarioWrite = false;
+      await env.DB.exec(`delete from scenario_completion;
+        delete from player_record;
+        delete from playtest_note;
         delete from run_summary;
         delete from active_run_save;
         delete from session;
@@ -76,6 +95,10 @@ const hooks: LocalAuthHooks = {
     }
     if (url.pathname === '/__local-test/fail-next-r2-put') {
       failNextR2Put = true;
+      return json({ ok: true });
+    }
+    if (url.pathname === '/__local-test/fail-next-scenario-write') {
+      failNextScenarioWrite = true;
       return json({ ok: true });
     }
     if (url.pathname === '/__local-test/r2-keys') {
