@@ -197,6 +197,36 @@ async function scenarioIds(context: BrowserContext, accountId: string): Promise<
 
 test.describe.configure({ mode: 'serial' });
 
+test('shows and serves the Dice Animation Tester only to administrators', async ({ browser, request }) => {
+  await reset(request);
+  const signedOut = await request.get('/dice-animation-tester', { maxRedirects: 0 });
+  expect(signedOut.status()).toBe(302);
+  expect(new URL(signedOut.headers().location).pathname).toBe('/');
+
+  const regular = await browser.newContext();
+  const admin = await browser.newContext();
+  try {
+    await login(regular, 'alice');
+    const regularHome = await regular.newPage();
+    await regularHome.goto('/');
+    await expect(regularHome.getByRole('button', { name: 'DICE ANIMATION TESTER' })).toHaveCount(0);
+    await regularHome.goto('/dice-animation-tester');
+    await expect(regularHome).toHaveURL('http://127.0.0.1:8787/');
+    await expect(regularHome.getByRole('heading', { name: 'Dice Animation Tester' })).toHaveCount(0);
+
+    await login(admin, 'admin');
+    const adminHome = await admin.newPage();
+    await adminHome.goto('/');
+    await expect(adminHome.getByRole('button', { name: 'DICE ANIMATION TESTER' })).toBeVisible();
+    await adminHome.goto('/dice-animation-tester');
+    await expect(adminHome.getByRole('heading', { name: 'Dice Animation Tester' })).toBeVisible();
+    await expect(adminHome.getByTestId('dice-animation-tester-editor')).toBeVisible();
+  } finally {
+    await regular.close();
+    await admin.close();
+  }
+});
+
 test('plays, resumes, finishes, ranks, and enforces Daily Run ownership and cutoff', async ({ browser, request }) => {
   await reset(request);
   const now = Date.parse('2026-12-04T17:00:00.000Z');

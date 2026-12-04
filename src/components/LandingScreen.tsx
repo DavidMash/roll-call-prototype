@@ -9,7 +9,7 @@ import type { DailyRunView } from '../cloud/useDailyRun';
 
 const lifeDisplay = (lives: number) => '♥'.repeat(Math.max(0, lives));
 
-export function LandingScreen({ resumableRun, resumableTutorial, onboarding, records, daily, signedIn,
+export function LandingScreen({ resumableRun, resumableTutorial, onboarding, records, daily, signedIn, admin,
   onDaily, onContinue, onTutorial, onNewRun, onScenarios, onDiceAnimationTester }: {
   resumableRun: GameState | null;
   resumableTutorial: TutorialSession | null;
@@ -17,6 +17,7 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
   records: PlayerRecords;
   daily: DailyRunView;
   signedIn: boolean;
+  admin: boolean;
   onDaily: () => void;
   onContinue: () => void;
   onTutorial: () => void;
@@ -104,8 +105,8 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
               onClick={onTutorial}>{tutorialLabel}</Button>}
         </div>
         <Button variant="light" color="orange" size="md" className="scenarios-action" onClick={onScenarios}>SCENARIOS</Button>
-        <Button variant="subtle" color="cyan" size="sm" className="dice-animation-tester-action"
-          onClick={onDiceAnimationTester}>DICE ANIMATION TESTER</Button>
+        {admin && <Button variant="subtle" color="cyan" size="sm" className="dice-animation-tester-action"
+          onClick={onDiceAnimationTester}>DICE ANIMATION TESTER</Button>}
       </Stack>
     </main>
     <Modal opened={confirmingNewRun} onClose={() => setConfirmingNewRun(false)}

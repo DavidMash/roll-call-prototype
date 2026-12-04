@@ -4,7 +4,7 @@ import { createTheme, MantineProvider } from '@mantine/core';
 import '@mantine/core/styles.css';
 import './styles.css';
 import App from './App';
-import DiceAnimationTester from './DiceAnimationTester';
+import AdminDiceAnimationTester from './AdminDiceAnimationTester';
 
 const theme = createTheme({
   primaryColor: 'teal',
@@ -19,6 +19,6 @@ const provider = (children: React.ReactNode) => <MantineProvider theme={theme} d
 
 // The shared RiveFile owns native WASM resources. React's development-only StrictMode
 // teardown/remount destroys that shared handle before the sibling canvases finish loading.
-root.render(window.location.pathname === '/dice-animation-tester'
-  ? provider(<DiceAnimationTester />)
+root.render(window.location.pathname.replace(/\/+$/, '') === '/dice-animation-tester'
+  ? provider(<AdminDiceAnimationTester />)
   : provider(<App />));

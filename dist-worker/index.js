@@ -59016,9 +59016,18 @@ function createRollCallWorker(localAuth) {
   return {
     async fetch(request, env2, context) {
       const path = new URL(request.url).pathname;
-      if (!path.startsWith("/api/") && !path.startsWith("/__local-test/")) return env2.ASSETS.fetch(request);
+      const diceTesterRoute = path.replace(/\/+$/, "") === "/dice-animation-tester";
+      if (!path.startsWith("/api/") && !path.startsWith("/__local-test/") && !diceTesterRoute)
+        return env2.ASSETS.fetch(request);
       const hasAccounts = configured(env2);
       const auth = hasAccounts ? localAuth?.auth(env2, context) ?? createAuth(env2, context) : null;
+      const adminEmails = new Set((env2.ROLL_CALL_ADMIN_EMAILS ?? "").split(",").map((email3) => email3.trim().toLowerCase()).filter(Boolean));
+      if (diceTesterRoute) {
+        const session = await auth?.api.getSession({ headers: request.headers });
+        if (!session || !adminEmails.has(session.user.email.toLowerCase()))
+          return Response.redirect(new URL("/", request.url), 302);
+        return env2.ASSETS.fetch(request);
+      }
       if (localAuth && auth) {
         const localResponse = await localAuth.handle(request, env2, context, auth);
         if (localResponse) return localResponse;
@@ -59033,7 +59042,6 @@ function createRollCallWorker(localAuth) {
       const scenarioStore = hasAccounts ? localAuth?.scenarioStore?.(env2) ?? new D1ScenarioCompletionStore(env2.DB) : null;
       const playerRecordStore = hasAccounts ? new D1PlayerRecordStore(env2.DB, bucket) : null;
       const dailyRunStore = hasAccounts ? localAuth?.dailyRunStore?.(env2) ?? new D1DailyRunStore(env2.DB, bucket) : null;
-      const adminEmails = new Set((env2.ROLL_CALL_ADMIN_EMAILS ?? "").split(",").map((email3) => email3.trim().toLowerCase()).filter(Boolean));
       const handler = createRollCallAccountApi({
         configured: hasAccounts,
         auth,

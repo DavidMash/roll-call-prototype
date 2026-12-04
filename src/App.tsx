@@ -357,6 +357,7 @@ export default function App() {
     <Container size={1180} px={{ base: 6, sm: 'sm' }} py={8} className="landing-container">
       <LandingScreen resumableRun={resumableRun} resumableTutorial={resumableTutorial} onboarding={onboarding}
       records={playerRecordSync.records} daily={dailyRun} signedIn={!!cloudAccount.user}
+      admin={cloudAccount.admin}
       onDaily={() => { void startDailyFromLanding(); }}
       onContinue={() => setRunMode('normal')} onTutorial={startTutorialFromLanding} onNewRun={startNewRunFromLanding}
       onScenarios={openScenarios} onDiceAnimationTester={() => window.location.assign('/dice-animation-tester')} />
