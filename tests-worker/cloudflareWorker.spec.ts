@@ -536,7 +536,13 @@ test('serves the SPA, routes the API, and initializes Better Auth directly on D1
   await reset(request);
   const root = await request.get('/');
   expect(root.ok()).toBe(true);
-  expect(await root.text()).toContain('<div id="root"></div>');
+  const rootHtml = await root.text();
+  expect(rootHtml).toContain('<div id="root"></div>');
+  expect(rootHtml).toContain('href="/favicon.svg"');
+  const favicon = await request.get('/favicon.svg');
+  expect(favicon.ok()).toBe(true);
+  expect(favicon.headers()['content-type']).toContain('image/svg+xml');
+  expect(await favicon.text()).toContain('>RC</text>');
   const fallback = await request.get('/resume/somewhere', { headers: { accept: 'text/html' } });
   expect(fallback.ok()).toBe(true);
   expect(await fallback.text()).toContain('<div id="root"></div>');
