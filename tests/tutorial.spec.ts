@@ -4,6 +4,7 @@ import { dispatchTutorial, newTutorialSession } from '../src/tutorial/scenario';
 import type { Action, Flame, HandId, Rank } from '../src/game/types';
 import type { TutorialSession } from '../src/tutorial/types';
 import { placeFlameInstance } from '../src/game/flames';
+import { newRun } from '../src/game/engine';
 import { clearRunDatabase, installRunState, readRunState, seedRunSession } from './uiHelpers';
 
 test.beforeEach(async ({ page }) => {
@@ -497,6 +498,19 @@ test('normal runs never install tutorial interaction gating', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Open menu', exact: true })).not.toHaveAttribute('data-tutorial-gated');
   await page.getByRole('button', { name: 'Open menu', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible();
+});
+
+test('an existing Free Play run remains resumable while the tutorial is still prominent', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await seedRunSession(page, newRun('free-play-before-tutorial').state, 'normal');
+  await page.reload();
+
+  const continueFreePlay = page.getByRole('button', { name: /^Continue Free Play,/ });
+  await expect(continueFreePlay).toBeVisible();
+  await expect(continueFreePlay).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'PLAY TUTORIAL', exact: true })).toBeVisible();
+  await continueFreePlay.click();
+  await expect(page.getByTestId('dice-dock')).toBeVisible();
 });
 
 test('normal and tutorial saves coexist and Skip Tutorial does not complete onboarding', async ({ page }) => {

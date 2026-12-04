@@ -359,7 +359,7 @@ export default function App() {
     }, 0);
   }
   if (atLanding) return <><CloudAccountControl account={cloudAccount}
-    signInPrompt={dailySignInPromptOpen ? 'Sign in to play the daily run and save your progress.' : null}
+    signInPrompt={dailySignInPromptOpen ? 'Sign in to play the Daily Run and to save your progress.' : null}
     onSignInPromptClose={() => setDailySignInPromptOpen(false)} />
     <Container size={1180} px={{ base: 6, sm: 'sm' }} py={8} className="landing-container">
       <LandingScreen resumableRun={resumableRun} resumableTutorial={resumableTutorial} onboarding={onboarding}

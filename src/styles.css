@@ -620,24 +620,26 @@ button { font: inherit; }
     gap: 5px !important; padding: 5px 6px;
   }
   .game-title-block {
-    grid-column: 1; min-width: 70px; height: 40px; align-content: space-between; gap: 0; padding-block: 3px;
+    grid-column: 1; min-width: 70px; height: 40px; grid-template-rows: repeat(2, 20px); align-content: normal; gap: 0; padding-block: 0;
     box-sizing: border-box; overflow: visible;
   }
-  .game-title { display: block; overflow: visible; font-size: .88rem; letter-spacing: .07em; }
-  .title-stage { display: block; font-size: .66rem; }
+  .game-title { display: block; overflow: visible; font-size: .88rem; line-height: 20px; letter-spacing: .07em; }
+  .title-stage { display: block; font-size: .66rem; line-height: 20px; }
   .hud-stage-value { gap: 3px; }
   .hud-resources { grid-column: 2; width: auto; height: 40px; display: flex; justify-content: center; gap: 4px; }
   .hud-stats {
     width: auto; height: 40px; display: grid !important; grid-template-columns: auto auto;
-    grid-template-rows: 1fr 1fr; grid-template-areas: "gold temper" "lives lives";
-    align-items: center; justify-content: center; justify-items: center; gap: 0 3px !important;
+    grid-template-rows: repeat(2, minmax(0, 20px)); grid-template-areas: "gold temper" "lives lives";
+    align-items: center; justify-content: center; justify-items: center; gap: 0 3px !important; overflow: visible;
   }
   .hud-stats [data-testid="stat-gold"] { grid-area: gold; }
   .hud-stats [data-testid="stat-temper"] { grid-area: temper; }
   .hud-stats [data-testid="stat-lives"] { grid-area: lives; }
-  .hud-stat { gap: 2px; padding: 2px; font-size: .82rem; }
+  .hud-stat { height: 20px; gap: 2px; padding: 0 2px; font-size: .82rem; line-height: 20px; box-sizing: border-box; }
   .hud-stat-value.is-large::after { content: attr(data-mobile-compact); }
-  .hud-lives { padding: 2px; font-size: .9rem; }
+  .hud-lives { height: 20px; min-height: 0; max-height: 20px; display: flex; align-items: center; justify-content: center; padding: 0 2px; font-size: .9rem; line-height: 20px; box-sizing: border-box; }
+  .hud-lives-full { display: block; line-height: 1; }
+  .hud-lives-overflow { line-height: 1; }
   .hud-lives[data-expanded="true"] .hud-lives-full { display: none; }
   .hud-lives[data-expanded="true"] .hud-lives-overflow { display: inline; }
   .header-item-slots { display: none; }
@@ -1394,7 +1396,7 @@ body, #root { overflow: hidden; }
   }
   .landing-screen { width: min(100%, 370px); }
   .landing-title-block { padding-block: 4px 2px; }
-  .landing-title-block h1 { font-size: clamp(2.35rem, 11vw, 3rem); }
+  .landing-title-block h1 { font-size: clamp(2.35rem, min(22vw, 10dvh), 5.5rem); }
   .landing-kicker { margin-bottom: 5px; font-size: .6rem; }
 }
 

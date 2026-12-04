@@ -101,14 +101,14 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
             <strong data-testid="furthest-round-record">{formatPlayerNumber(records.furthestRoundReached!)}</strong></div>}
         </Paper>}
         <div className="landing-primary-action">
-          {tutorialProminent ? <Paper component="button" type="button" withBorder className="tutorial-card"
-            aria-label={tutorialLabel} onClick={onTutorial}>
-            <Text className="tutorial-card-title">{tutorialLabel}</Text>
-            <Text className="tutorial-card-copy">Learn the basics in a guided run.</Text>
-          </Paper> : resumableRun ? <Paper component="button" type="button" withBorder className="continue-card"
+          {resumableRun ? <Paper component="button" type="button" withBorder className="continue-card"
             aria-label={continueLabel} onClick={onContinue}>
             <Text className="continue-card-title">CONTINUE FREE PLAY</Text>
             <Text className="continue-card-summary" aria-hidden="true">{summary}</Text>
+          </Paper> : tutorialProminent ? <Paper component="button" type="button" withBorder className="tutorial-card"
+            aria-label={tutorialLabel} onClick={onTutorial}>
+            <Text className="tutorial-card-title">{tutorialLabel}</Text>
+            <Text className="tutorial-card-copy">Learn the basics in a guided run.</Text>
           </Paper> : <Paper component="button" type="button" withBorder className="free-play-card"
             onClick={requestNewRun} aria-label="Free Play">
             <Text className="free-play-card-title">FREE PLAY</Text>
@@ -130,8 +130,8 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
             <strong>PLAY SCENARIOS</strong><span>Challenge runs</span>
           </button>
         </div>
-        {(!tutorialProminent || admin) && <div className="landing-footer-actions">
-          {!tutorialProminent && <Button variant="subtle" color="gray" size="compact-sm"
+        {(!tutorialProminent || resumableRun || admin) && <div className="landing-footer-actions">
+          {(!tutorialProminent || resumableRun) && <Button variant="subtle" color="gray" size="compact-sm"
             className="secondary-tutorial-action" onClick={onTutorial}>{tutorialLabel}</Button>}
           {admin && <Button variant="subtle" color="cyan" size="compact-sm" className="dice-animation-tester-action"
             onClick={onDiceAnimationTester}>DICE ANIMATION TESTER</Button>}

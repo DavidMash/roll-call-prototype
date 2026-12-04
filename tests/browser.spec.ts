@@ -262,6 +262,40 @@ async function reachShop(page: Page, seed: string) {
   return game;
 }
 
+test('mobile home title grows with available height without introducing page scroll', async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => localStorage.setItem('roll-call:player-records:guest', JSON.stringify({
+    highestScore: '12345678901234567890', furthestRoundReached: 12,
+  })));
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/');
+  const measure = () => page.locator('.landing-container').evaluate(container => ({
+    fontSize: Number.parseFloat(getComputedStyle(container.querySelector<HTMLElement>('.landing-title-block h1')!).fontSize),
+    fits: container.scrollHeight <= container.clientHeight && container.scrollWidth <= container.clientWidth,
+  }));
+  const compact = await measure();
+  expect(compact.fits).toBe(true);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const tall = await measure();
+  expect(tall.fits).toBe(true);
+  expect(tall.fontSize).toBeGreaterThan(compact.fontSize + 15);
+  expect(tall.fontSize).toBeGreaterThanOrEqual(80);
+  await page.screenshot({ path: testInfo.outputPath('mobile-home-tall-title.png'), fullPage: true });
+});
+
+test('signed-out Daily Run opens the specific Google sign-in prompt', async ({ page }) => {
+  await page.route('**/api/account/session', route => route.fulfill({ json: {
+    configured: true, user: null,
+  } }));
+  await page.goto('/');
+  await page.getByRole('button', { name: /Daily Run, Sign In/i }).click();
+
+  const accountDialog = page.getByRole('dialog', { name: 'Roll Call account' });
+  await expect(accountDialog).toContainText('Sign in to play the Daily Run and to save your progress.');
+  await expect(accountDialog.getByRole('button', { name: 'CONTINUE WITH GOOGLE' })).toBeVisible();
+});
+
 test('scorecard keeps all fourteen categories visible with simplified actionable states', async ({ page }) => {
   await page.goto('/?seed=persistent-scorecard&speed=instant');
   await ready(page);
