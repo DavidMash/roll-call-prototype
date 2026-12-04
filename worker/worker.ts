@@ -4,7 +4,9 @@ import { R2CloudSaveStore } from './r2CloudSaveStore';
 import { R2RunArchiveStore } from './r2RunArchiveStore';
 import { D1ScenarioCompletionStore } from './d1ScenarioCompletionStore';
 import { D1PlayerRecordStore } from './d1PlayerRecordStore';
+import { D1DailyRunStore } from './d1DailyRunStore';
 import type { ScenarioCompletionStore } from '../server/scenarioCompletionStore';
+import type { DailyRunStore } from '../server/dailyRunStore';
 import type { D1Database, ExecutionContext, Fetcher, R2Bucket, WorkerHandler } from './cloudflareTypes';
 
 export interface RollCallWorkerEnv {
@@ -23,6 +25,8 @@ export interface LocalAuthHooks {
   auth(env: RollCallWorkerEnv, context: ExecutionContext): RollCallAuthFacade;
   bucket?(env: RollCallWorkerEnv): R2Bucket;
   scenarioStore?(env: RollCallWorkerEnv): ScenarioCompletionStore;
+  dailyRunStore?(env: RollCallWorkerEnv): DailyRunStore;
+  now?(): number;
   handle(request: Request, env: RollCallWorkerEnv, context: ExecutionContext,
     auth: RollCallAuthFacade): Promise<Response | null>;
 }
@@ -76,10 +80,12 @@ export function createRollCallWorker(localAuth?: LocalAuthHooks): WorkerHandler<
       const scenarioStore = hasAccounts
         ? (localAuth?.scenarioStore?.(env) ?? new D1ScenarioCompletionStore(env.DB)) : null;
       const playerRecordStore = hasAccounts ? new D1PlayerRecordStore(env.DB, bucket) : null;
+      const dailyRunStore = hasAccounts
+        ? (localAuth?.dailyRunStore?.(env) ?? new D1DailyRunStore(env.DB, bucket)) : null;
       const adminEmails = new Set((env.ROLL_CALL_ADMIN_EMAILS ?? '').split(',')
         .map(email => email.trim().toLowerCase()).filter(Boolean));
       const handler = createRollCallAccountApi({ configured: hasAccounts, auth, store, archiveStore,
-        scenarioStore, playerRecordStore, adminEmails });
+        scenarioStore, playerRecordStore, dailyRunStore, adminEmails, now: localAuth?.now });
       const response = await handler(request);
       return store ? withUsage(response, store, env.ROLL_CALL_DIAGNOSTICS === 'true') : response;
     },
@@ -87,6 +93,7 @@ export function createRollCallWorker(localAuth?: LocalAuthHooks): WorkerHandler<
       const store = new R2CloudSaveStore(env.DB, env.SNAPSHOTS);
       context.waitUntil(store.cleanupAllOrphans());
       context.waitUntil(new R2RunArchiveStore(env.DB, env.SNAPSHOTS).cleanupOrphans());
+      context.waitUntil(new D1DailyRunStore(env.DB, env.SNAPSHOTS).cleanupOrphans());
     },
   };
 }

@@ -20,10 +20,12 @@ function OverviewStat({ label, value }: { label: string; value: string | number 
     <Text fw={700}>{typeof value === 'number' ? formatPlayerNumber(value) : value}</Text></div>;
 }
 
-export function RunInfoModal({ state, repository, runId, busy, opened, onClose, seedInput, setSeedInput, startSeed, restartSeed, newSeed }: {
+export function RunInfoModal({ state, repository, runId, busy, opened, onClose, seedInput, setSeedInput, startSeed, restartSeed, newSeed,
+  hideRunControls = false }: {
   state: GameState; busy: boolean; opened: boolean; onClose: () => void;
   repository: RunRepository; runId: string;
   seedInput: string; setSeedInput: (seed: string) => void; startSeed: () => void; restartSeed: () => void; newSeed: () => void;
+  hideRunControls?: boolean;
 }) {
   const [copied, setCopied] = useState<string | null>(null);
   const [fallback, setFallback] = useState<string | null>(null);
@@ -122,10 +124,10 @@ export function RunInfoModal({ state, repository, runId, busy, opened, onClose, 
           {copied && <Text size="xs" c={copied.includes('copied') ? 'teal' : 'orange'} mt="xs">{copied}</Text>}
         </Tabs.Panel>
         <Tabs.Panel value="debug" pt="md">
-          <TextInput label="Run seed" size="sm" value={seedInput} onChange={event => setSeedInput(event.currentTarget.value)} />
+          {!hideRunControls && <><TextInput label="Run seed" size="sm" value={seedInput} onChange={event => setSeedInput(event.currentTarget.value)} />
           <Group gap="xs" mt="sm"><Button size="xs" variant="default" disabled={busy || !seedInput.trim()} onClick={startSeed}>Start seed</Button>
             <Button size="xs" variant="default" disabled={busy} onClick={restartSeed}>Restart same seed</Button>
-            <Button size="xs" variant="light" disabled={busy} onClick={newSeed}>New seed</Button></Group>
+            <Button size="xs" variant="light" disabled={busy} onClick={newSeed}>New seed</Button></Group></>}
           <Text size="xs" c="dimmed" mt="md">Debug Trace: {state.debugTrace.mode} · {state.debugTrace.records.length} buffered · {state.debugTrace.bufferBytes} bytes · {state.debugTrace.droppedRecords} dropped{state.debugTrace.mode === 'bounded' ? ' · use ?debugTrace=full before reproduction for full retention' : ''}</Text>
           <Group gap="xs" mt="sm"><Button size="xs" variant="light" disabled={busy}
             onClick={() => copy(() => completeExport(full => JSON.stringify(exportRunHistoryV2(full), null, 2)), 'Run data copied')}>COPY RUN DATA</Button>

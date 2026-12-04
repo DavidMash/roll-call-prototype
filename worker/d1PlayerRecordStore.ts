@@ -35,8 +35,9 @@ export class D1PlayerRecordStore implements PlayerRecordStore {
       { highestScore: null, furthestRoundReached: furthest });
     const objects = await this.database.prepare(`select object_key from active_run_save
       where user_id = ? and object_key is not null
-      union select archive_object_key object_key from run_summary where user_id = ?`)
-      .bind(userId, userId).all<ObjectRow>();
+      union select archive_object_key object_key from run_summary where user_id = ?
+      union select object_key from daily_attempt where user_id = ? and object_key is not null`)
+      .bind(userId, userId, userId).all<ObjectRow>();
     for (const item of objects.results) {
       const object = await this.bucket.get(item.object_key);
       if (!object) continue;

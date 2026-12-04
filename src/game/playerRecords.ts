@@ -1,5 +1,6 @@
 import { decodePortableJson } from './portableJson';
 import type { PortableRunSnapshot } from './runRepository';
+import type { GameState } from './types';
 
 export interface PlayerRecords {
   highestScore: string | null;
@@ -37,10 +38,10 @@ function scoreFrom(value: unknown, current: string | null): string | null {
   return higherExactScore(current, normalizeExactScore(value));
 }
 
-/** Derives the two player-facing maxima from a committed standard-run snapshot. */
-export function playerRecordsFromSnapshot(snapshot: PortableRunSnapshot): PlayerRecords {
-  if (snapshot.slot !== 'normal') return emptyPlayerRecords();
-  const state = record(decodePortableJson(snapshot.session.state));
+/** Derives the two player-facing maxima from standard-rules state and its committed events. */
+export function playerRecordsFromCommittedState(stateValue: GameState | Record<string, unknown>,
+  events: readonly unknown[]): PlayerRecords {
+  const state = record(stateValue);
   if (!state || state.runMode !== 'normal') return emptyPlayerRecords();
   let highestScore: string | null = null;
   let furthestRoundReached: number | null = null;
@@ -56,8 +57,8 @@ export function playerRecordsFromSnapshot(snapshot: PortableRunSnapshot): Player
       if (round) highestScore = scoreFrom(round.finalScore, highestScore);
     }
   }
-  for (const chunk of snapshot.chunks) for (const encoded of chunk.events) {
-    const event = record(decodePortableJson(encoded));
+  for (const value of events) {
+    const event = record(value);
     if (!event) continue;
     if (Number.isSafeInteger(event.round) && (event.round as number) >= 1)
       furthestRoundReached = Math.max(furthestRoundReached ?? 1, event.round as number);
@@ -73,4 +74,18 @@ export function playerRecordsFromSnapshot(snapshot: PortableRunSnapshot): Player
     else if (event.kind === 'all_in') highestScore = scoreFrom(event.temporaryRoundScore, highestScore);
   }
   return { highestScore, furthestRoundReached };
+}
+
+/** Derives the two player-facing maxima from an eligible committed run snapshot. */
+export function playerRecordsFromSnapshot(snapshot: PortableRunSnapshot): PlayerRecords {
+  if (snapshot.slot !== 'normal' && snapshot.slot !== 'daily') return emptyPlayerRecords();
+  return runRecordsFromSnapshot(snapshot);
+}
+
+/** Derives the exact score and furthest round from any normal-rules run bundle. */
+export function runRecordsFromSnapshot(snapshot: PortableRunSnapshot): PlayerRecords {
+  const state = record(decodePortableJson(snapshot.session.state));
+  if (!state) return emptyPlayerRecords();
+  const events = snapshot.chunks.flatMap(chunk => chunk.events.map(decodePortableJson));
+  return playerRecordsFromCommittedState(state, events);
 }

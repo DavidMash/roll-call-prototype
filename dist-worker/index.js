@@ -55837,6 +55837,9 @@ var startingTargetForScenario = /* @__PURE__ */ __name((scenario) => scenario?.s
 // src/game/runHistoryV2.ts
 var RUN_HISTORY_V2_RULESET = "dice-pips-hand-mult-v1";
 
+// src/game/gameVersion.ts
+var ROLL_CALL_GAME_VERSION = "0.1.0";
+
 // src/game/infernoMeter.ts
 var initialInfernoMeterPresentation = /* @__PURE__ */ __name(() => ({
   revealedCheckpointCount: 0,
@@ -57184,7 +57187,7 @@ function snapshotError(message2) {
 }
 __name(snapshotError, "snapshotError");
 function requireSlot(value) {
-  if (value !== "normal" && value !== "tutorial" && value !== "scenario")
+  if (value !== "normal" && value !== "tutorial" && value !== "scenario" && value !== "daily")
     throw snapshotError("slot is not recognized.");
 }
 __name(requireSlot, "requireSlot");
@@ -57682,9 +57685,8 @@ function scoreFrom(value, current) {
   return higherExactScore(current, normalizeExactScore(value));
 }
 __name(scoreFrom, "scoreFrom");
-function playerRecordsFromSnapshot(snapshot) {
-  if (snapshot.slot !== "normal") return emptyPlayerRecords();
-  const state = record2(decodePortableJson(snapshot.session.state));
+function playerRecordsFromCommittedState(stateValue, events) {
+  const state = record2(stateValue);
   if (!state || state.runMode !== "normal") return emptyPlayerRecords();
   let highestScore = null;
   let furthestRoundReached = null;
@@ -57700,8 +57702,8 @@ function playerRecordsFromSnapshot(snapshot) {
       if (round2) highestScore = scoreFrom(round2.finalScore, highestScore);
     }
   }
-  for (const chunk of snapshot.chunks) for (const encoded of chunk.events) {
-    const event = record2(decodePortableJson(encoded));
+  for (const value of events) {
+    const event = record2(value);
     if (!event) continue;
     if (Number.isSafeInteger(event.round) && event.round >= 1)
       furthestRoundReached = Math.max(furthestRoundReached ?? 1, event.round);
@@ -57718,7 +57720,19 @@ function playerRecordsFromSnapshot(snapshot) {
   }
   return { highestScore, furthestRoundReached };
 }
+__name(playerRecordsFromCommittedState, "playerRecordsFromCommittedState");
+function playerRecordsFromSnapshot(snapshot) {
+  if (snapshot.slot !== "normal" && snapshot.slot !== "daily") return emptyPlayerRecords();
+  return runRecordsFromSnapshot(snapshot);
+}
 __name(playerRecordsFromSnapshot, "playerRecordsFromSnapshot");
+function runRecordsFromSnapshot(snapshot) {
+  const state = record2(decodePortableJson(snapshot.session.state));
+  if (!state) return emptyPlayerRecords();
+  const events = snapshot.chunks.flatMap((chunk) => chunk.events.map(decodePortableJson));
+  return playerRecordsFromCommittedState(state, events);
+}
+__name(runRecordsFromSnapshot, "runRecordsFromSnapshot");
 
 // server/playerRecordStore.ts
 function parsePlayerRecords(value) {
@@ -57730,6 +57744,112 @@ function parsePlayerRecords(value) {
   return { highestScore, furthestRoundReached: furthest };
 }
 __name(parsePlayerRecords, "parsePlayerRecords");
+
+// server/dailyRunVerifier.ts
+var DAILY_RUN_TIME_ZONE = "America/New_York";
+var DAILY_RUN_RESET_HOUR = 2;
+var DAILY_RUN_FORMAT_VERSION = 1;
+var DAILY_RUN_STARTING_SETUP = "standard-v1";
+var localFormatter = new Intl.DateTimeFormat("en-US-u-ca-gregory", {
+  timeZone: DAILY_RUN_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23"
+});
+function localParts(timestamp) {
+  const values = Object.fromEntries(localFormatter.formatToParts(new Date(timestamp)).filter((part) => part.type !== "literal").map((part) => [part.type, Number(part.value)]));
+  return values;
+}
+__name(localParts, "localParts");
+var dateId = /* @__PURE__ */ __name(({ year, month, day }) => `${year.toString().padStart(4, "0")}-${month.toString().padStart(2, "0")}-${day.toString().padStart(2, "0")}`, "dateId");
+function adjacentDate(id, days) {
+  const [year, month, day] = id.split("-").map(Number);
+  const date4 = new Date(Date.UTC(year, month - 1, day + days));
+  return date4.toISOString().slice(0, 10);
+}
+__name(adjacentDate, "adjacentDate");
+var resetCache = /* @__PURE__ */ new Map();
+function dailyResetForLocalDate(id) {
+  const cached2 = resetCache.get(id);
+  if (cached2 !== void 0) return cached2;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(id)) throw new Error("Invalid daily challenge date.");
+  const [year, month, day] = id.split("-").map(Number);
+  const searchStart = Date.UTC(year, month - 1, day) - 12 * 60 * 60 * 1e3;
+  const searchEnd = searchStart + 48 * 60 * 60 * 1e3;
+  for (let timestamp = searchStart; timestamp <= searchEnd; timestamp += 6e4) {
+    const parts = localParts(timestamp);
+    if (dateId(parts) === id && parts.hour * 60 + parts.minute >= DAILY_RUN_RESET_HOUR * 60) {
+      const exact2 = timestamp - parts.second * 1e3;
+      resetCache.set(id, exact2);
+      return exact2;
+    }
+  }
+  throw new Error(`Could not resolve the daily reset for ${id}.`);
+}
+__name(dailyResetForLocalDate, "dailyResetForLocalDate");
+function dailyChallengeAt(timestamp = Date.now()) {
+  const today = dateId(localParts(timestamp));
+  const challengeId = timestamp >= dailyResetForLocalDate(today) ? today : adjacentDate(today, -1);
+  const startsAt = dailyResetForLocalDate(challengeId);
+  const cutoffAt = dailyResetForLocalDate(adjacentDate(challengeId, 1));
+  return {
+    formatVersion: DAILY_RUN_FORMAT_VERSION,
+    id: challengeId,
+    seed: `daily:${challengeId}:${RUN_SNAPSHOT_RULESET}:${DAILY_RUN_STARTING_SETUP}`,
+    ruleset: RUN_SNAPSHOT_RULESET,
+    gameVersion: ROLL_CALL_GAME_VERSION,
+    startingSetup: DAILY_RUN_STARTING_SETUP,
+    startsAt,
+    cutoffAt
+  };
+}
+__name(dailyChallengeAt, "dailyChallengeAt");
+
+// server/dailyRunStore.ts
+var DailyAttemptNotFoundError = class extends Error {
+  static {
+    __name(this, "DailyAttemptNotFoundError");
+  }
+};
+var DailyAttemptOwnershipError = class extends Error {
+  static {
+    __name(this, "DailyAttemptOwnershipError");
+  }
+};
+var DailyCutoffError = class extends Error {
+  static {
+    __name(this, "DailyCutoffError");
+  }
+};
+var DailySaveConflictError = class extends Error {
+  constructor(current) {
+    super("daily_save_conflict");
+    this.current = current;
+  }
+  current;
+  static {
+    __name(this, "DailySaveConflictError");
+  }
+};
+var DailyIdempotencyError = class extends Error {
+  static {
+    __name(this, "DailyIdempotencyError");
+  }
+};
+var DailySnapshotMismatchError = class extends Error {
+  static {
+    __name(this, "DailySnapshotMismatchError");
+  }
+};
+var DailyResultConflictError = class extends Error {
+  static {
+    __name(this, "DailyResultConflictError");
+  }
+};
 
 // server/accountApi.ts
 var MAX_CLOUD_SAVE_SNAPSHOT_BYTES = 19e5;
@@ -57778,6 +57898,19 @@ var json = /* @__PURE__ */ __name((body, status = 200, headers) => new Response(
   headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers }
 }), "json");
 var saveResponse = /* @__PURE__ */ __name((save) => ({ save }), "saveResponse");
+var uuid2 = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+async function readSizedJson(request) {
+  const declaredLength = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_CLOUD_SAVE_REQUEST_BYTES)
+    throw new Error("save_too_large");
+  const text2 = await request.text();
+  if (new TextEncoder().encode(text2).byteLength > MAX_CLOUD_SAVE_REQUEST_BYTES)
+    throw new Error("save_too_large");
+  const parsed = JSON.parse(text2);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid_request");
+  return parsed;
+}
+__name(readSizedJson, "readSizedJson");
 function parseScenarioCompletions(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_request");
   const input = value.completions;
@@ -57877,6 +58010,101 @@ function createRollCallAccountApi(options) {
         return json({ error: "invalid_request" }, 400);
       }
       return json({ records: await options.playerRecordStore.merge(session2.user.id, records) });
+    }
+    if (path === "/api/daily" || path === "/api/daily/attempt" || path === "/api/daily/save" || path === "/api/daily/result") {
+      if (!options.configured || !options.auth || !options.dailyRunStore)
+        return json({ error: "accounts_not_configured" }, 503);
+      const session2 = await options.auth.api.getSession({ headers: request.headers });
+      if (!session2) return json({ error: "unauthorized" }, 401);
+      if (request.headers.get("x-roll-call-account-id") !== session2.user.id)
+        return json({ error: "account_mismatch" }, 403);
+      const now2 = options.now?.() ?? Date.now();
+      const challenge = dailyChallengeAt(now2);
+      if (path === "/api/daily") {
+        if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
+        return json(await options.dailyRunStore.status(session2.user.id, challenge));
+      }
+      if (path === "/api/daily/attempt") {
+        if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, { Allow: "POST" });
+        try {
+          return json(await options.dailyRunStore.start(session2.user.id, challenge, now2), 201);
+        } catch (error3) {
+          if (error3 instanceof DailyCutoffError) return json({ error: "daily_cutoff" }, 409);
+          throw error3;
+        }
+      }
+      let body2;
+      try {
+        body2 = await readSizedJson(request);
+      } catch (error3) {
+        return json({ error: error3 instanceof Error && error3.message === "save_too_large" ? "save_too_large" : "invalid_request" }, error3 instanceof Error && error3.message === "save_too_large" ? 413 : 400);
+      }
+      if (path === "/api/daily/save") {
+        if (request.method !== "PUT") return json({ error: "method_not_allowed" }, 405, { Allow: "PUT" });
+        if (typeof body2.attemptId !== "string" || !body2.attemptId || !Number.isSafeInteger(body2.expectedRevision) || body2.expectedRevision < 0 || !(body2.expectedRunId === null || typeof body2.expectedRunId === "string") || typeof body2.runId !== "string" || !body2.runId || typeof body2.writeId !== "string" || !uuid2.test(body2.writeId))
+          return json({ error: "invalid_request" }, 400);
+        let snapshot2;
+        try {
+          snapshot2 = validatePortableRunSnapshot(body2.snapshot);
+        } catch (error3) {
+          return json({
+            error: "invalid_snapshot",
+            message: error3 instanceof Error ? error3.message : "Invalid snapshot."
+          }, 400);
+        }
+        let savedState;
+        try {
+          savedState = decodePortableJson(snapshot2.session.state);
+        } catch {
+          return json({ error: "invalid_snapshot" }, 400);
+        }
+        if (snapshot2.slot !== "daily" || snapshot2.runId !== body2.runId || savedState.runMode !== "normal" || savedState.scenario !== null)
+          return json({ error: "invalid_snapshot", message: "Snapshot does not match the Daily Run attempt." }, 400);
+        const snapshotJson2 = JSON.stringify(snapshot2);
+        if (new TextEncoder().encode(snapshotJson2).byteLength > MAX_CLOUD_SAVE_SNAPSHOT_BYTES)
+          return json({ error: "save_too_large" }, 413);
+        try {
+          const save = await options.dailyRunStore.writeSave(session2.user.id, challenge, {
+            attemptId: body2.attemptId,
+            expectedRevision: body2.expectedRevision,
+            expectedRunId: body2.expectedRunId,
+            runId: body2.runId,
+            writeId: body2.writeId,
+            snapshot: snapshot2,
+            snapshotJson: snapshotJson2
+          }, now2);
+          await options.playerRecordStore?.mergeSnapshot(session2.user.id, snapshot2);
+          return json({ save });
+        } catch (error3) {
+          if (error3 instanceof DailyAttemptNotFoundError) return json({ error: "attempt_not_found" }, 404);
+          if (error3 instanceof DailyAttemptOwnershipError) return json({ error: "attempt_not_owned" }, 403);
+          if (error3 instanceof DailyCutoffError) return json({ error: "daily_cutoff" }, 409);
+          if (error3 instanceof DailySaveConflictError)
+            return json({ error: "revision_conflict", save: error3.current }, 409);
+          if (error3 instanceof DailyIdempotencyError) return json({ error: "write_id_reused" }, 409);
+          if (error3 instanceof DailySnapshotMismatchError)
+            return json({ error: "invalid_snapshot", message: "Snapshot seed does not match the Daily Run attempt." }, 400);
+          throw error3;
+        }
+      }
+      if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, { Allow: "POST" });
+      if (typeof body2.attemptId !== "string" || !body2.attemptId || typeof body2.submissionId !== "string" || !uuid2.test(body2.submissionId) || typeof body2.runId !== "string" || !body2.runId || typeof body2.score !== "string" || !/^(?:0|[1-9]\d{0,9999})$/.test(body2.score) || !Number.isSafeInteger(body2.furthestRoundReached) || body2.furthestRoundReached < 1)
+        return json({ error: "invalid_request" }, 400);
+      try {
+        return json(await options.dailyRunStore.submitResult(session2.user.id, challenge, {
+          attemptId: body2.attemptId,
+          submissionId: body2.submissionId,
+          runId: body2.runId,
+          score: body2.score,
+          furthestRoundReached: body2.furthestRoundReached
+        }, now2));
+      } catch (error3) {
+        if (error3 instanceof DailyAttemptNotFoundError) return json({ error: "attempt_not_found" }, 404);
+        if (error3 instanceof DailyAttemptOwnershipError) return json({ error: "attempt_not_owned" }, 403);
+        if (error3 instanceof DailyCutoffError) return json({ error: "daily_cutoff" }, 409);
+        if (error3 instanceof DailyResultConflictError) return json({ error: "result_conflict" }, 409);
+        throw error3;
+      }
     }
     if (path === "/api/admin/runs" || path.startsWith("/api/admin/runs/")) {
       if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
@@ -58460,7 +58688,8 @@ var D1PlayerRecordStore = class {
     );
     const objects = await this.database.prepare(`select object_key from active_run_save
       where user_id = ? and object_key is not null
-      union select archive_object_key object_key from run_summary where user_id = ?`).bind(userId, userId).all();
+      union select archive_object_key object_key from run_summary where user_id = ?
+      union select object_key from daily_attempt where user_id = ? and object_key is not null`).bind(userId, userId, userId).all();
     for (const item of objects.results) {
       const object3 = await this.bucket.get(item.object_key);
       if (!object3) continue;
@@ -58508,6 +58737,249 @@ var D1PlayerRecordStore = class {
       highestScore: row?.highest_score ?? null,
       furthestRoundReached: row?.furthest_round_reached ?? null
     };
+  }
+};
+
+// worker/d1DailyRunStore.ts
+async function sha2564(value) {
+  const digest2 = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest2)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+__name(sha2564, "sha256");
+function compareExact(left, right) {
+  return left.length === right.length ? left.localeCompare(right) : left.length - right.length;
+}
+__name(compareExact, "compareExact");
+var D1DailyRunStore = class {
+  constructor(database, bucket) {
+    this.database = database;
+    this.bucket = bucket;
+  }
+  database;
+  bucket;
+  static {
+    __name(this, "D1DailyRunStore");
+  }
+  async status(userId, challenge) {
+    await this.ensureChallenge(challenge);
+    const attempt = await this.attemptForUser(userId, challenge.id);
+    return this.buildStatus(userId, challenge, attempt);
+  }
+  async start(userId, challenge, now2) {
+    if (now2 >= challenge.cutoffAt) throw new DailyCutoffError();
+    await this.ensureChallenge(challenge);
+    await this.database.prepare(`insert into daily_attempt
+      (id, challenge_id, user_id, revision, updated_at)
+      values (?, ?, ?, 0, ?) on conflict(challenge_id, user_id) do nothing`).bind(crypto.randomUUID(), challenge.id, userId, now2).run();
+    return this.buildStatus(userId, challenge, await this.attemptForUser(userId, challenge.id));
+  }
+  async writeSave(userId, _challenge, input, now2) {
+    const before = await this.attemptById(input.attemptId);
+    if (!before) throw new DailyAttemptNotFoundError();
+    if (before.user_id !== userId) throw new DailyAttemptOwnershipError();
+    const snapshotHash = await sha2564(input.snapshotJson);
+    if (before.last_write_id === input.writeId) {
+      if (before.snapshot_hash !== snapshotHash || before.run_id !== input.runId)
+        throw new DailyIdempotencyError();
+      return this.saveFromRow(before);
+    }
+    if (before.completed_at !== null) throw new DailyCutoffError();
+    const state = decodePortableJson(input.snapshot.session.state);
+    if (state.seed !== before.seed) throw new DailySnapshotMismatchError();
+    const objectKey = `daily/${before.challenge_id}/${(await sha2564(userId)).slice(0, 32)}/${input.writeId}-${crypto.randomUUID()}.json`;
+    const object3 = await this.bucket.put(objectKey, input.snapshotJson, {
+      httpMetadata: { contentType: "application/json; charset=utf-8" },
+      customMetadata: { snapshotHash, runId: input.runId, attemptId: input.attemptId, writeId: input.writeId },
+      sha256: snapshotHash
+    });
+    if (!object3) throw new Error("R2 rejected the Daily Run snapshot.");
+    let committed = null;
+    try {
+      const result = await this.database.prepare(`update daily_attempt set revision = revision + 1,
+        run_id = ?, object_key = ?, snapshot_hash = ?, last_write_id = ?, updated_at = ?
+        where id = ? and user_id = ? and revision = ? and run_id is ? and completed_at is null
+        returning *`).bind(
+        input.runId,
+        objectKey,
+        snapshotHash,
+        input.writeId,
+        now2,
+        input.attemptId,
+        userId,
+        input.expectedRevision,
+        input.expectedRunId
+      ).all();
+      committed = result.results[0] ?? null;
+    } catch (error3) {
+      const current = await this.attemptById(input.attemptId);
+      if (current?.object_key === objectKey) committed = current;
+      else {
+        await this.safeDelete(objectKey);
+        throw error3;
+      }
+    }
+    if (!committed) {
+      const current = await this.attemptById(input.attemptId);
+      await this.safeDelete(objectKey);
+      if (current?.last_write_id === input.writeId) {
+        if (current.snapshot_hash !== snapshotHash || current.run_id !== input.runId)
+          throw new DailyIdempotencyError();
+        return this.saveFromRow(current);
+      }
+      throw new DailySaveConflictError(current?.revision ? await this.saveFromRow(current) : null);
+    }
+    if (before.object_key && before.object_key !== objectKey) await this.safeDelete(before.object_key);
+    return this.saveFromRow(committed);
+  }
+  async submitResult(userId, _challenge, input, now2) {
+    const attempt = await this.attemptById(input.attemptId);
+    if (!attempt) throw new DailyAttemptNotFoundError();
+    if (attempt.user_id !== userId) throw new DailyAttemptOwnershipError();
+    const challenge = this.challengeFromRow(attempt);
+    if (attempt.result_submission_id !== null) {
+      if (attempt.result_submission_id !== input.submissionId || attempt.run_id !== input.runId || attempt.result_score !== input.score || attempt.result_furthest_round !== input.furthestRoundReached) throw new DailyResultConflictError();
+      return this.buildStatus(userId, challenge, attempt);
+    }
+    if (now2 >= attempt.cutoff_at) throw new DailyCutoffError();
+    if (!attempt.run_id || attempt.run_id !== input.runId || attempt.revision < 1)
+      throw new DailyResultConflictError();
+    const save = await this.saveFromRow(attempt);
+    const state = decodePortableJson(save.snapshot.session.state);
+    if (state.phase !== "lost") throw new DailyResultConflictError();
+    await this.database.prepare(`update daily_attempt set result_submission_id = ?,
+      result_score = ?, result_furthest_round = ?, completed_at = ?, updated_at = ?
+      where id = ? and user_id = ? and result_submission_id is null and run_id = ?
+      returning *`).bind(
+      input.submissionId,
+      input.score,
+      input.furthestRoundReached,
+      now2,
+      now2,
+      input.attemptId,
+      userId,
+      input.runId
+    ).all();
+    const committed = await this.attemptById(input.attemptId);
+    if (!committed || committed.result_submission_id !== input.submissionId || committed.result_score !== input.score || committed.result_furthest_round !== input.furthestRoundReached) throw new DailyResultConflictError();
+    return this.buildStatus(userId, challenge, committed);
+  }
+  async cleanupOrphans(minimumAgeMs = 5 * 6e4) {
+    const rows = await this.database.prepare(`select object_key from daily_attempt where object_key is not null`).all();
+    const active = new Set(rows.results.map((row) => row.object_key));
+    const cutoff = Date.now() - minimumAgeMs;
+    let cursor;
+    let deleted = 0;
+    do {
+      const page = await this.bucket.list({ prefix: "daily/", ...cursor ? { cursor } : {}, limit: 1e3 });
+      const keys = page.objects.filter((item) => !active.has(item.key) && item.uploaded.getTime() <= cutoff).map((item) => item.key);
+      if (keys.length) {
+        await this.bucket.delete(keys);
+        deleted += keys.length;
+      }
+      cursor = page.truncated ? page.cursor : void 0;
+    } while (cursor);
+    return deleted;
+  }
+  async ensureChallenge(challenge) {
+    await this.database.prepare(`insert into daily_challenge
+      (id, seed, ruleset, game_version, starting_setup, starts_at, cutoff_at, created_at)
+      values (?, ?, ?, ?, ?, ?, ?, ?) on conflict(id) do nothing`).bind(
+      challenge.id,
+      challenge.seed,
+      challenge.ruleset,
+      challenge.gameVersion,
+      challenge.startingSetup,
+      challenge.startsAt,
+      challenge.cutoffAt,
+      Date.now()
+    ).run();
+    const row = await this.database.prepare(`select seed, ruleset, game_version, starting_setup, starts_at, cutoff_at
+      from daily_challenge where id = ?`).bind(challenge.id).all();
+    const saved = row.results[0];
+    if (!saved || saved.seed !== challenge.seed || saved.ruleset !== challenge.ruleset || saved.game_version !== challenge.gameVersion || saved.starting_setup !== challenge.startingSetup || saved.starts_at !== challenge.startsAt || saved.cutoff_at !== challenge.cutoffAt) throw new Error("Daily challenge definition mismatch.");
+  }
+  attemptQuery(where) {
+    return `select a.*, c.seed, c.ruleset, c.game_version, c.starting_setup, c.starts_at, c.cutoff_at
+      from daily_attempt a join daily_challenge c on c.id = a.challenge_id ${where}`;
+  }
+  async attemptById(id) {
+    const result = await this.database.prepare(this.attemptQuery("where a.id = ?")).bind(id).all();
+    return result.results[0] ?? null;
+  }
+  async attemptForUser(userId, challengeId) {
+    const result = await this.database.prepare(this.attemptQuery("where a.user_id = ? and a.challenge_id = ?")).bind(userId, challengeId).all();
+    return result.results[0] ?? null;
+  }
+  challengeFromRow(row) {
+    return {
+      formatVersion: 1,
+      id: row.challenge_id,
+      seed: row.seed,
+      ruleset: row.ruleset,
+      gameVersion: row.game_version,
+      startingSetup: row.starting_setup,
+      startsAt: row.starts_at,
+      cutoffAt: row.cutoff_at
+    };
+  }
+  async buildStatus(userId, challenge, row) {
+    const standings = await this.database.prepare(`${this.attemptQuery(
+      'join "user" u on u.id = a.user_id where a.challenge_id = ? and a.completed_at is not null'
+    ).replace("select a.*", "select a.*, u.name user_name")}`).bind(challenge.id).all();
+    const sorted = standings.results.sort((left, right) => {
+      const score = compareExact(right.result_score, left.result_score);
+      return score || right.result_furthest_round - left.result_furthest_round || left.completed_at - right.completed_at;
+    });
+    let previous = null;
+    let rank = 0;
+    const leaderboard = sorted.map((item, index) => {
+      if (!previous || item.result_score !== previous.result_score || item.result_furthest_round !== previous.result_furthest_round) rank = index + 1;
+      previous = item;
+      return {
+        attemptId: item.id,
+        displayName: item.user_name || "Player",
+        score: item.result_score,
+        furthestRoundReached: item.result_furthest_round,
+        rank,
+        isPlayer: item.user_id === userId
+      };
+    });
+    const attempt = row ? await this.toAttempt(row) : null;
+    return { challenge, attempt, leaderboard, placement: leaderboard.find((item) => item.isPlayer) ?? null };
+  }
+  async toAttempt(row) {
+    return {
+      id: row.id,
+      challengeId: row.challenge_id,
+      seed: row.seed,
+      status: row.completed_at === null ? "active" : "completed",
+      save: row.revision > 0 ? await this.saveFromRow(row) : null,
+      result: row.result_submission_id && row.result_score !== null && row.result_furthest_round !== null && row.completed_at !== null ? {
+        submissionId: row.result_submission_id,
+        score: row.result_score,
+        furthestRoundReached: row.result_furthest_round,
+        submittedAt: row.completed_at
+      } : null
+    };
+  }
+  async saveFromRow(row) {
+    if (!row.run_id || !row.object_key || !row.snapshot_hash) throw new Error("Daily save row is incomplete.");
+    const object3 = await this.bucket.get(row.object_key);
+    if (!object3) throw new Error("Daily save object is missing.");
+    const snapshotJson = await object3.text();
+    if (await sha2564(snapshotJson) !== row.snapshot_hash) throw new Error("Daily save integrity check failed.");
+    return {
+      revision: row.revision,
+      runId: row.run_id,
+      snapshot: JSON.parse(snapshotJson),
+      updatedAt: row.updated_at
+    };
+  }
+  async safeDelete(key) {
+    try {
+      await this.bucket.delete(key);
+    } catch {
+    }
   }
 };
 
@@ -58560,6 +59032,7 @@ function createRollCallWorker(localAuth) {
       const archiveStore = hasAccounts ? new R2RunArchiveStore(env2.DB, bucket) : null;
       const scenarioStore = hasAccounts ? localAuth?.scenarioStore?.(env2) ?? new D1ScenarioCompletionStore(env2.DB) : null;
       const playerRecordStore = hasAccounts ? new D1PlayerRecordStore(env2.DB, bucket) : null;
+      const dailyRunStore = hasAccounts ? localAuth?.dailyRunStore?.(env2) ?? new D1DailyRunStore(env2.DB, bucket) : null;
       const adminEmails = new Set((env2.ROLL_CALL_ADMIN_EMAILS ?? "").split(",").map((email3) => email3.trim().toLowerCase()).filter(Boolean));
       const handler = createRollCallAccountApi({
         configured: hasAccounts,
@@ -58568,7 +59041,9 @@ function createRollCallWorker(localAuth) {
         archiveStore,
         scenarioStore,
         playerRecordStore,
-        adminEmails
+        dailyRunStore,
+        adminEmails,
+        now: localAuth?.now
       });
       const response = await handler(request);
       return store ? withUsage(response, store, env2.ROLL_CALL_DIAGNOSTICS === "true") : response;
@@ -58577,6 +59052,7 @@ function createRollCallWorker(localAuth) {
       const store = new R2CloudSaveStore(env2.DB, env2.SNAPSHOTS);
       context.waitUntil(store.cleanupAllOrphans());
       context.waitUntil(new R2RunArchiveStore(env2.DB, env2.SNAPSHOTS).cleanupOrphans());
+      context.waitUntil(new D1DailyRunStore(env2.DB, env2.SNAPSHOTS).cleanupOrphans());
     }
   };
 }

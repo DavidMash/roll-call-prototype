@@ -6,7 +6,7 @@ import type { GameState, RunLedgerChunk, RunSession } from './types';
 import { RUN_HISTORY_V2_RULESET, type RunHistoryV2Coverage, type RunHistoryV2Event } from './runHistoryV2';
 import { decodePortableJson, encodePortableJson, type PortableJsonValue } from './portableJson';
 
-export type RunSlot = 'normal' | 'tutorial' | 'scenario';
+export type RunSlot = 'normal' | 'tutorial' | 'scenario' | 'daily';
 export type PersistenceStatus =
   | { kind: 'loading' }
   | { kind: 'saved' }
@@ -171,7 +171,7 @@ function snapshotError(message: string): Error {
 }
 
 function requireSlot(value: unknown): asserts value is RunSlot {
-  if (value !== 'normal' && value !== 'tutorial' && value !== 'scenario')
+  if (value !== 'normal' && value !== 'tutorial' && value !== 'scenario' && value !== 'daily')
     throw snapshotError('slot is not recognized.');
 }
 

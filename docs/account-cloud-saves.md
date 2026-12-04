@@ -85,6 +85,11 @@ completion rows independently of active saves. `0005_player_records.sql` adds
 account-level exact high-score and furthest-round records; it seeds furthest
 rounds from existing run summaries on first read and backfills exact scores from
 active and archived snapshots in R2 where those objects are available.
+`0006_daily_runs.sql` adds server-owned Daily challenge definitions and one
+attempt row per account and challenge. Daily snapshots use separate `daily/`
+R2 keys; their revisions, run IDs, results, and idempotency IDs never replace
+the active standard save. Committed Daily progress is merged separately into
+the shared account player-record row.
 
 The `SNAPSHOTS` binding targets `roll-call-staging-snapshots`. Each save first
 writes a new immutable key under an account-specific, one-way-hashed prefix.
@@ -104,7 +109,7 @@ day-old archive candidates.
 
 The separate `roll-call-staging` D1 database is provisioned in ENAM as
 `322f2746-9713-425e-8402-aee0a44f9ca2`; migrations 0001 and 0002 have been
-applied. Migrations 0003, 0004, and 0005 must be applied before the next staging deploy. The
+applied. Migrations 0003 through 0006 must be applied before the next staging deploy. The
 private `roll-call-staging-snapshots` R2 bucket is also provisioned.
 Neither resource is shared with Party Mashup or any production service.
 
@@ -195,6 +200,18 @@ in D1 and linked to the owning archived run; a client-generated note UUID makes
 retries idempotent. The full Run History ledger remains private in R2 and is
 rendered on demand in the explorer. The player-facing text-history copy action
 has been removed, but the structured ledger remains part of local/cloud resume.
+
+Daily challenge IDs and seeds are assigned by the Worker. The challenge window
+rolls at 2:00 a.m. `America/New_York`; the shared rollover helper uses the first
+valid local minute after 2:00 on a daylight-saving gap day. Daily progress is a
+portable snapshot in the separate `daily` IndexedDB/R2 slot. Each committed
+Daily save updates the same account-level Highest Score and Furthest Round
+Reached maxima as a standard run; the fields update independently and scores
+remain exact decimal text. The cutoff and result-submission state determine
+leaderboard eligibility only. Results rank by score, then furthest round, with
+shared ranks for exact ties. This first release accepts the completed game's
+reported result; replay verification and server-side Speed Demon timing remain
+follow-up work.
 
 `npm run test:worker:browser` builds the SPA, applies the migration to local
 Wrangler D1, and tests the Worker-shaped account/save API. Its test-only auth

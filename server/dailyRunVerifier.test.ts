@@ -1,0 +1,207 @@
+import { describe, expect, it } from 'vitest';
+import { activeEncounterDice, unavailableEncounterHands } from '../src/game/bosses';
+import { dispatch, newRun } from '../src/game/engine';
+import { handOptions } from '../src/game/hands';
+import { handScore } from '../src/game/scoring';
+import { placeFlameInstance } from '../src/game/flames';
+import { MemoryRunRepository, RUN_SNAPSHOT_RULESET } from '../src/game/runRepository';
+import { sessionForState } from '../src/game/ledger';
+import type { Action, GameState } from '../src/game/types';
+import {
+  DAILY_RUN_FORMAT_VERSION, DailyRunPrototype, dailyChallengeAt, dailyResetForLocalDate,
+  measureDailyReplay, rankDailyResults, replayDailyActions, type DailyChallenge, type DailySetupFactory,
+} from './dailyRunVerifier';
+
+function challenge(overrides: Partial<DailyChallenge> = {}): DailyChallenge {
+  return {
+    formatVersion: DAILY_RUN_FORMAT_VERSION, id: '2027-01-15', seed: 'daily-verifier-test',
+    ruleset: RUN_SNAPSHOT_RULESET, gameVersion: 'test', startingSetup: 'standard-v1',
+    startsAt: 1_000, cutoffAt: 2_000, ...overrides,
+  };
+}
+
+function fixedSetup(mutate: (state: GameState) => void): DailySetupFactory {
+  return definition => {
+    const initial = newRun(definition.seed);
+    mutate(initial.state);
+    return { ...initial, session: sessionForState(initial.state) };
+  };
+}
+
+function bestRoundAction(game: GameState): Action {
+  if (game.boss?.type === 'warden' && game.boss.startingDieId === null) {
+    const activeDieIds = game.boss.activeDieIds;
+    const die = game.dice.find(item => item.owner === 'player' && !activeDieIds.includes(item.id))!;
+    return { type: 'UNLOCK_WARDEN_DIE', dieId: die.id };
+  }
+  const dice = activeEncounterDice(game);
+  const caller = game.boss?.type === 'caller' && !game.boss.satisfied ? game.boss.calledHand : null;
+  const choice = handOptions(dice, unavailableEncounterHands(game)).filter(option => !option.consumed)
+    .flatMap(option => option.combinations.map(dieIds => ({ hand: option.id, dieIds,
+      score: handScore(dice, option.id, dieIds, game.handLevels[option.id]).score })))
+    .sort((left, right) => (caller ? Number(right.hand === caller) - Number(left.hand === caller) : 0)
+      || (right.score > left.score ? 1 : right.score < left.score ? -1 : 0))[0];
+  if (choice) return { type: 'PLAY', hand: choice.hand, dieIds: choice.dieIds };
+  return { type: 'MANUAL_REROLL', dieIds: [dice[0].id] };
+}
+
+function automaticAction(game: GameState): Action | null {
+  if (game.phase === 'round') return bestRoundAction(game);
+  if (game.phase === 'roundSummary') return { type: 'CONTINUE_ROUND_SUMMARY' };
+  if (game.phase === 'infernoMeter') return { type: 'CONTINUE_INFERNO_METER' };
+  if (game.phase === 'inferno') return { type: 'CONTINUE_INFERNO_EVALUATION' };
+  if (game.phase === 'shop') {
+    if (!game.bust && game.shop?.encounterIntro && !game.shop.encounterIntro.acknowledged)
+      return { type: 'CONTINUE_BOSS_INTRO' };
+    if (game.shop?.stage === 'shop') return { type: 'SET_SHOP_STAGE', stage: 'train' };
+    if (game.shop?.stage === 'train' && game.flameSlots.some(Boolean))
+      return { type: 'SET_SHOP_STAGE', stage: 'flames' };
+    if (game.shop?.exitUnlocked === false) return { type: 'UNLOCK_SHOP_EXIT' };
+    if (game.bust) return { type: 'RETRY_ROUND' };
+    return game.shop?.kind === 'post_boss' ? { type: 'NEXT_CHAPTER' } : { type: 'NEXT_ROUND' };
+  }
+  if (game.phase === 'specialOffer') {
+    if (game.specialOffer!.acquired) return { type: 'CONTINUE_SPECIAL_OFFER' };
+    const offer = game.specialOffer!.offers.find(item => item.type !== 'timeTravel') ?? game.specialOffer!.offers[0];
+    return { type: 'CHOOSE_SPECIAL_OFFER', offerId: offer.id };
+  }
+  if (game.phase === 'flameSelection') {
+    if (game.flameSelection!.acquired) return { type: 'CONTINUE_FLAME_SELECTION' };
+    return { type: 'CHOOSE_FLAME', offerId: game.flameSelection!.offers[0].id,
+      ...(game.flameSlots.every(Boolean) ? { replaceSlot: 0 as const } : {}) };
+  }
+  return null;
+}
+
+function automaticStream(seed: string, limit: number): Action[] {
+  let state = newRun(seed).state;
+  const actions: Action[] = [];
+  while (actions.length < limit) {
+    const action = automaticAction(state);
+    if (!action) break;
+    const next = dispatch(state, action);
+    if (next.error) throw new Error(next.error);
+    actions.push(action);
+    state = next.state;
+  }
+  return actions;
+}
+
+describe('Daily Run challenge boundary', () => {
+  it('uses the first valid local time after the missing spring 02:00 hour', () => {
+    expect(new Date(dailyResetForLocalDate('2027-03-14')).toISOString()).toBe('2027-03-14T07:00:00.000Z');
+    expect(new Date(dailyResetForLocalDate('2027-11-07')).toISOString()).toBe('2027-11-07T07:00:00.000Z');
+    expect(dailyChallengeAt(Date.parse('2027-03-14T06:59:59Z')).id).toBe('2027-03-13');
+    expect(dailyChallengeAt(Date.parse('2027-03-14T07:00:00Z')).id).toBe('2027-03-14');
+  });
+});
+
+describe('Daily Run authoritative replay', () => {
+  it('restores in a fresh repository and consumes the next RNG action identically', async () => {
+    const now = 1_100;
+    const definition = challenge();
+    const verifier = new DailyRunPrototype(undefined, () => now);
+    verifier.start('alice', definition);
+    const initial = newRun(definition.seed);
+    const first: Action = { type: 'MANUAL_REROLL', dieIds: [initial.state.dice[0].id] };
+    const accepted = verifier.submit('alice', definition,
+      { batchId: 'first', firstActionOrdinal: 0, actions: [first] });
+    expect(accepted.status).toBe('accepted');
+    const original = dispatch(initial.state, first).state;
+    const snapshot = await verifier.resumeSnapshot('alice', definition.id);
+    const fresh = new MemoryRunRepository();
+    await fresh.importSnapshot(snapshot, { replaceExisting: false });
+    const restored = (await fresh.load('normal'))!.session.state;
+    expect(restored.dice.map(die => die.value)).toEqual(original.dice.map(die => die.value));
+    const next: Action = { type: 'MANUAL_REROLL', dieIds: [restored.dice[1].id] };
+    expect(dispatch(restored, next).state.dice.map(die => die.value))
+      .toEqual(dispatch(original, next).state.dice.map(die => die.value));
+  });
+
+  it('replays a Special Offer choice and Time Travel without trusting resulting browser state', () => {
+    const definition = challenge({ startingSetup: 'time-travel-fixture-v1' });
+    const setup = fixedSetup(state => {
+      state.round = 9;
+      state.phase = 'specialOffer';
+      state.shop = null;
+      state.roundSummary = null;
+      state.flameSelection = null;
+      state.specialOffer = { offers: [{ id: 77, type: 'timeTravel' }], acquired: false };
+      state.handLevels.ones = 8;
+    });
+    const action: Action = { type: 'CHOOSE_SPECIAL_OFFER', offerId: 77 };
+    const browser = dispatch(setup(definition).state, action);
+    const worker = replayDailyActions(definition, [action], setup);
+    expect(worker.state.round).toBe(7);
+    expect(worker.state.phase).toBe('round');
+    expect(worker.state.handLevels.ones).toBe(8);
+    expect(worker.state.chapterLifecycle).toEqual(browser.state.chapterLifecycle);
+    expect(worker.highestScore).toBe(browser.state.score.toString());
+  });
+
+  it('keeps exact score maxima above Number.MAX_SAFE_INTEGER and ranks ties equally', () => {
+    const huge = 10n ** 180n + 987_654_321n;
+    const definition = challenge({ startingSetup: 'huge-score-fixture-v1' });
+    const setup = fixedSetup(state => {
+      state.score = huge;
+      state.target = huge * 2n;
+      state.stats.roundReached = 12;
+    });
+    const browserInitial = setup(definition);
+    const action = bestRoundAction(browserInitial.state);
+    const browser = dispatch(browserInitial.state, action);
+    const result = replayDailyActions(definition, [action], setup);
+    expect(result.highestScore).toBe(browser.state.score.toString());
+    expect(BigInt(result.highestScore!)).toBeGreaterThan(huge);
+    const verifiedScore = result.highestScore!;
+    const ranked = rankDailyResults([
+      { attemptId: 'a', highestScore: verifiedScore, furthestRoundReached: 12 },
+      { attemptId: 'b', highestScore: verifiedScore, furthestRoundReached: 12 },
+      { attemptId: 'c', highestScore: (BigInt(verifiedScore) - 1n).toString(), furthestRoundReached: 99 },
+    ]);
+    expect(ranked.map(item => [item.attemptId, item.rank])).toEqual([['a', 1], ['b', 1], ['c', 3]]);
+  });
+
+  it('replays the ledgered Speed Demon duration while exposing it as client-supplied evidence', () => {
+    const definition = challenge({ startingSetup: 'speed-demon-fixture-v1' });
+    const setup = fixedSetup(state => { placeFlameInstance(state, 'speedDemon', 100); });
+    const initial = setup(definition);
+    const base = bestRoundAction(initial.state);
+    expect(base.type).toBe('PLAY');
+    const fast = { ...base, decisionMs: 500 } as Action;
+    const slow = { ...base, decisionMs: 5_000 } as Action;
+    const fastReplay = replayDailyActions(definition, [fast], setup);
+    const slowReplay = replayDailyActions(definition, [slow], setup);
+    expect(fastReplay.chunks[1].action).toMatchObject({ type: 'PLAY', decisionMs: 500 });
+    expect(BigInt(fastReplay.highestScore!)).toBeGreaterThan(BigInt(slowReplay.highestScore!));
+  });
+
+  it('uses server receipt time at cutoff and makes a received batch retry idempotent', () => {
+    let now = 1_100;
+    const definition = challenge();
+    const verifier = new DailyRunPrototype(undefined, () => now);
+    verifier.start('alice', definition);
+    const dieId = newRun(definition.seed).state.dice[0].id;
+    const batch = { batchId: 'before-cutoff', firstActionOrdinal: 0,
+      actions: [{ type: 'MANUAL_REROLL', dieIds: [dieId] } satisfies Action] };
+    const before = verifier.submit('alice', definition, batch);
+    now = definition.cutoffAt + 1;
+    expect(verifier.submit('alice', definition, batch)).toEqual(before);
+    const after = verifier.submit('alice', definition, { batchId: 'after-cutoff', firstActionOrdinal: 1,
+      actions: [{ type: 'MANUAL_REROLL', dieIds: [dieId] }] });
+    expect(after).toMatchObject({ status: 'after_cutoff', acceptedActionCount: 1 });
+  });
+
+  it('measures whole replay and continuation from the last verified checkpoint', () => {
+    const definition = challenge({ seed: 'daily-performance-stream' });
+    const actions = automaticStream(definition.seed, 250);
+    expect(actions.length).toBeGreaterThan(30);
+    const early = measureDailyReplay(definition, actions.slice(0, 12), 10);
+    const long = measureDailyReplay(definition, actions, Math.max(0, actions.length - 10));
+    const earlyReplay = replayDailyActions(definition, actions.slice(0, 12));
+    expect(early.result).toEqual({ highestScore: earlyReplay.highestScore,
+      furthestRoundReached: earlyReplay.furthestRoundReached });
+    expect(long.result.highestScore).toBe(replayDailyActions(definition, actions).highestScore);
+    console.info('DAILY_REPLAY_MEASUREMENTS', JSON.stringify({ early, long }));
+  });
+});

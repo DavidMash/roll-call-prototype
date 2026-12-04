@@ -1,6 +1,9 @@
 import { expect, test, type APIRequestContext, type BrowserContext } from '@playwright/test';
 import { dispatch, newRun } from '../src/game/engine';
 import { Resolver } from '../src/game/effects';
+import { activeEncounterDice, unavailableEncounterHands } from '../src/game/bosses';
+import { handOptions } from '../src/game/hands';
+import { handScore } from '../src/game/scoring';
 import { ledgerForState, sessionForState } from '../src/game/ledger';
 import {
   MemoryRunRepository, RUN_DATABASE_NAME, RUN_DATABASE_VERSION, type PortableRunSnapshot,
@@ -8,10 +11,69 @@ import {
 import { MAX_CLOUD_SAVE_REQUEST_BYTES, MAX_CLOUD_SAVE_SNAPSHOT_BYTES } from '../server/accountApi';
 import { SCENARIO_PROGRESS_STORAGE_KEY, SCENARIO_PROGRESS_VERSION } from '../src/game/scenarioProgress';
 import { scenarioAccountProgressKey } from '../src/cloud/scenarioProgressSync';
+import { decodePortableJson, encodePortableJson } from '../src/game/portableJson';
+import type { Action, GameState } from '../src/game/types';
 
 const utf8Bytes = (value: string) => new TextEncoder().encode(value).byteLength;
 
-async function snapshot(seed: string, options?: { offer?: boolean; actions?: number; score?: bigint; round?: number }): Promise<PortableRunSnapshot> {
+function dailyBestAction(game: GameState): Action {
+  if (game.boss?.type === 'warden' && game.boss.startingDieId === null) {
+    const activeDieIds = game.boss.activeDieIds;
+    return { type: 'UNLOCK_WARDEN_DIE', dieId: game.dice.find(die => die.owner === 'player'
+      && !activeDieIds.includes(die.id))!.id };
+  }
+  const dice = activeEncounterDice(game);
+  const choice = handOptions(dice, unavailableEncounterHands(game)).filter(option => !option.consumed)
+    .flatMap(option => option.combinations.map(dieIds => ({ hand: option.id, dieIds,
+      score: handScore(dice, option.id, dieIds, game.handLevels[option.id]).score })))
+    .sort((left, right) => right.score > left.score ? 1 : right.score < left.score ? -1 : 0)[0];
+  return choice ? { type: 'PLAY', hand: choice.hand, dieIds: choice.dieIds }
+    : { type: 'MANUAL_REROLL', dieIds: [dice[0].id] };
+}
+
+function dailyAutomaticAction(game: GameState): Action | null {
+  if (game.phase === 'round') return dailyBestAction(game);
+  if (game.phase === 'roundSummary') return { type: 'CONTINUE_ROUND_SUMMARY' };
+  if (game.phase === 'infernoMeter') return { type: 'CONTINUE_INFERNO_METER' };
+  if (game.phase === 'inferno') return { type: 'CONTINUE_INFERNO_EVALUATION' };
+  if (game.phase === 'shop') {
+    if (!game.bust && game.shop?.encounterIntro && !game.shop.encounterIntro.acknowledged)
+      return { type: 'CONTINUE_BOSS_INTRO' };
+    if (game.shop?.stage === 'shop') return { type: 'SET_SHOP_STAGE', stage: 'train' };
+    if (game.shop?.stage === 'train' && game.flameSlots.some(Boolean))
+      return { type: 'SET_SHOP_STAGE', stage: 'flames' };
+    if (game.shop?.exitUnlocked === false) return { type: 'UNLOCK_SHOP_EXIT' };
+    if (game.bust) return { type: 'RETRY_ROUND' };
+    return game.shop?.kind === 'post_boss' ? { type: 'NEXT_CHAPTER' } : { type: 'NEXT_ROUND' };
+  }
+  if (game.phase === 'specialOffer') {
+    if (game.specialOffer!.acquired) return { type: 'CONTINUE_SPECIAL_OFFER' };
+    const offer = game.specialOffer!.offers.find(item => item.type !== 'timeTravel') ?? game.specialOffer!.offers[0];
+    return { type: 'CHOOSE_SPECIAL_OFFER', offerId: offer.id };
+  }
+  if (game.phase === 'flameSelection') return game.flameSelection!.acquired
+    ? { type: 'CONTINUE_FLAME_SELECTION' }
+    : { type: 'CHOOSE_FLAME', offerId: game.flameSelection!.offers[0].id,
+        ...(game.flameSlots.every(Boolean) ? { replaceSlot: 0 as const } : {}) };
+  return null;
+}
+
+function dailyActionStream(seed: string, limit: number): Action[] {
+  let state = newRun(seed).state;
+  const actions: Action[] = [];
+  while (actions.length < limit) {
+    const action = dailyAutomaticAction(state);
+    if (!action) break;
+    const next = dispatch(state, action);
+    if (next.error) throw new Error(next.error);
+    actions.push(action);
+    state = next.state;
+  }
+  return actions;
+}
+
+async function snapshot(seed: string, options?: { offer?: boolean; actions?: number; score?: bigint;
+  round?: number; slot?: 'normal' | 'daily'; lost?: boolean }): Promise<PortableRunSnapshot> {
   const repository = new MemoryRunRepository();
   const initial = newRun(seed, { next: () => .25 });
   if (options?.score !== undefined) initial.state.score = options.score;
@@ -27,6 +89,7 @@ async function snapshot(seed: string, options?: { offer?: boolean; actions?: num
     initial.state.flameSelection = null;
     initial.state.specialOffer = { offers: [{ id: 901, type: 'carePackage' }], acquired: false };
   }
+  if (options?.lost) initial.state.phase = 'lost';
   const chunks = [initial.ledgerChunk];
   let state = initial.state;
   if (options?.actions) {
@@ -45,8 +108,9 @@ async function snapshot(seed: string, options?: { offer?: boolean; actions?: num
       chunks.push(result.ledgerChunk);
     }
   }
-  await repository.commit('normal', sessionForState(state), chunks);
-  return (await repository.exportSnapshot('normal'))!;
+  const slot = options?.slot ?? 'normal';
+  await repository.commit(slot, sessionForState(state), chunks);
+  return (await repository.exportSnapshot(slot))!;
 }
 
 async function advanced(base: PortableRunSnapshot, dieId: number): Promise<PortableRunSnapshot> {
@@ -57,6 +121,19 @@ async function advanced(base: PortableRunSnapshot, dieId: number): Promise<Porta
   if (result.error) throw new Error(result.error);
   await repository.commit('normal', result.session, [result.ledgerChunk]);
   return (await repository.exportSnapshot('normal'))!;
+}
+
+async function dailySnapshots(seed: string, score: bigint, round: number) {
+  const repository = new MemoryRunRepository();
+  const initial = newRun(seed, { next: () => .25 });
+  await repository.commit('daily', initial.session, [initial.ledgerChunk]);
+  const active = (await repository.exportSnapshot('daily'))!;
+  initial.state.score = score;
+  initial.state.round = round;
+  initial.state.stats.roundReached = round;
+  initial.state.phase = 'lost';
+  await repository.commit('daily', sessionForState(initial.state), []);
+  return { active, finished: (await repository.exportSnapshot('daily'))! };
 }
 
 function sizedSnapshot(base: PortableRunSnapshot, targetBytes: number): PortableRunSnapshot {
@@ -119,6 +196,232 @@ async function scenarioIds(context: BrowserContext, accountId: string): Promise<
 }
 
 test.describe.configure({ mode: 'serial' });
+
+test('plays, resumes, finishes, ranks, and enforces Daily Run ownership and cutoff', async ({ browser, request }) => {
+  await reset(request);
+  const now = Date.parse('2026-12-04T17:00:00.000Z');
+  await request.post('/__local-test/daily-clock', { data: { now } });
+  const alice = await browser.newContext();
+  const bob = await browser.newContext();
+  const unfinished = await browser.newContext();
+  try {
+    await login(alice, 'alice');
+    const initialStatusResponse = await alice.request.get('/api/daily', {
+      headers: { 'x-roll-call-account-id': 'alice' },
+    });
+    expect(initialStatusResponse.ok(), await initialStatusResponse.text()).toBe(true);
+    const initialStatus = await initialStatusResponse.json() as {
+      challenge: { id: string; seed: string; cutoffAt: number }; attempt: null;
+    };
+    expect(initialStatus.attempt).toBeNull();
+    const startPage = await alice.newPage();
+    await startPage.goto('/');
+    await expect(startPage.getByTestId('daily-run-action')).toHaveText('START');
+    await startPage.getByTestId('daily-run-action').click();
+    await expect(startPage.locator('.main-content')).toBeVisible();
+    await expect.poll(async () => {
+      const response = await alice.request.get('/api/daily', {
+        headers: { 'x-roll-call-account-id': 'alice' },
+      });
+      const value = await response.json() as { attempt?: { save?: { revision?: number } | null } | null };
+      return value.attempt?.save?.revision ?? 0;
+    }).toBeGreaterThan(0);
+    await startPage.close();
+    const started = await (await alice.request.get('/api/daily', {
+      headers: { 'x-roll-call-account-id': 'alice' },
+    })).json() as { attempt: { id: string; save: { revision: number; runId: string } };
+      challenge: { seed: string } };
+    expect(started.challenge.seed).toBe(initialStatus.challenge.seed);
+
+    const exact = 10n ** 220n + 9007199254740993n;
+    const aliceRun = await dailySnapshots(initialStatus.challenge.seed, exact, 4);
+    const firstWrite = await alice.request.put('/api/daily/save', {
+      headers: { 'x-roll-call-account-id': 'alice' }, data: {
+        attemptId: started.attempt.id, expectedRevision: started.attempt.save.revision,
+        expectedRunId: started.attempt.save.runId,
+        runId: aliceRun.active.runId, writeId: '61000000-0000-4000-8000-000000000001',
+        snapshot: aliceRun.active,
+      },
+    });
+    expect(firstWrite.ok(), await firstWrite.text()).toBe(true);
+
+    const fresh = await browser.newContext();
+    try {
+      await login(fresh, 'alice');
+      const page = await fresh.newPage();
+      await page.goto('/');
+      await expect(page.getByTestId('daily-run-action')).toHaveText('RESUME');
+      await page.getByTestId('daily-run-action').click();
+      await expect(page.locator('.main-content')).toBeVisible();
+    } finally { await fresh.close(); }
+
+    const finishedWrite = await alice.request.put('/api/daily/save', {
+      headers: { 'x-roll-call-account-id': 'alice' }, data: {
+        attemptId: started.attempt.id, expectedRevision: started.attempt.save.revision + 1,
+        expectedRunId: aliceRun.active.runId,
+        runId: aliceRun.finished.runId, writeId: '61000000-0000-4000-8000-000000000002',
+        snapshot: aliceRun.finished,
+      },
+    });
+    expect(finishedWrite.ok(), await finishedWrite.text()).toBe(true);
+    const finisher = await browser.newContext();
+    try {
+      await login(finisher, 'alice');
+      const page = await finisher.newPage();
+      await page.goto('/');
+      await expect(page.getByTestId('daily-run-action')).toHaveText('RESUME');
+      await page.getByTestId('daily-run-action').click();
+      await expect(page.getByTestId('daily-result-status')).toContainText('DAILY RESULT SUBMITTED');
+      await page.getByRole('button', { name: 'BACK TO HOME' }).click();
+      await expect(page.getByTestId('daily-player-placement')).toContainText('#1 Alice');
+    } finally { await finisher.close(); }
+    const submitted = await (await alice.request.get('/api/daily', {
+      headers: { 'x-roll-call-account-id': 'alice' },
+    })).json() as { attempt: { result: { submissionId: string; score: string;
+      furthestRoundReached: number } }; placement: { rank: number; score: string } };
+    expect(submitted.placement).toMatchObject({ rank: 1, score: exact.toString() });
+    const standardRecords = await (await alice.request.get('/api/player-records', {
+      headers: { 'x-roll-call-account-id': 'alice' },
+    })).json();
+    expect(standardRecords).toEqual({ records: {
+      highestScore: exact.toString(), furthestRoundReached: 4,
+    } });
+    const standardSave = await (await alice.request.get('/api/saves/active', {
+      headers: { 'x-roll-call-account-id': 'alice' },
+    })).json();
+    expect(standardSave).toEqual({ save: null });
+    const submission = { attemptId: started.attempt.id,
+      submissionId: submitted.attempt.result.submissionId, runId: aliceRun.finished.runId,
+      score: submitted.attempt.result.score,
+      furthestRoundReached: submitted.attempt.result.furthestRoundReached };
+
+    await login(bob, 'bob');
+    const bobStart = await (await bob.request.post('/api/daily/attempt', {
+      headers: { 'x-roll-call-account-id': 'bob' },
+    })).json() as { attempt: { id: string } };
+    const bobRun = await dailySnapshots(initialStatus.challenge.seed, exact, 4);
+    const bobWrite = await bob.request.put('/api/daily/save', {
+      headers: { 'x-roll-call-account-id': 'bob' }, data: {
+        attemptId: bobStart.attempt.id, expectedRevision: 0, expectedRunId: null,
+        runId: bobRun.finished.runId, writeId: '61000000-0000-4000-8000-000000000003', snapshot: bobRun.finished,
+      },
+    });
+    expect(bobWrite.ok(), await bobWrite.text()).toBe(true);
+    const bobSubmitted = await bob.request.post('/api/daily/result', {
+      headers: { 'x-roll-call-account-id': 'bob' }, data: { attemptId: bobStart.attempt.id,
+        submissionId: '62000000-0000-4000-8000-000000000002', runId: bobRun.finished.runId,
+        score: exact.toString(), furthestRoundReached: 4 },
+    });
+    const bobBoard = await bobSubmitted.json() as { leaderboard: Array<{ rank: number; score: string }> };
+    expect(bobSubmitted.ok(), JSON.stringify(bobBoard)).toBe(true);
+    expect(bobBoard.leaderboard).toHaveLength(2);
+    expect(bobBoard.leaderboard.map(entry => entry.rank)).toEqual([1, 1]);
+    expect(bobBoard.leaderboard.every(entry => entry.score === exact.toString())).toBe(true);
+
+    const stolen = await bob.request.post('/api/daily/result', {
+      headers: { 'x-roll-call-account-id': 'bob' }, data: { ...submission,
+        submissionId: '62000000-0000-4000-8000-000000000003' },
+    });
+    expect(stolen.status()).toBe(403);
+
+    await login(unfinished, 'offer-player');
+    const pendingStart = await (await unfinished.request.post('/api/daily/attempt', {
+      headers: { 'x-roll-call-account-id': 'offer-player' },
+    })).json() as { attempt: { id: string } };
+    const pendingRun = await dailySnapshots(initialStatus.challenge.seed, 5n, 2);
+    const pendingWrite = await unfinished.request.put('/api/daily/save', {
+      headers: { 'x-roll-call-account-id': 'offer-player' }, data: {
+        attemptId: pendingStart.attempt.id, expectedRevision: 0, expectedRunId: null,
+        runId: pendingRun.finished.runId, writeId: '61000000-0000-4000-8000-000000000004',
+        snapshot: pendingRun.finished,
+      },
+    });
+    expect(pendingWrite.ok(), await pendingWrite.text()).toBe(true);
+
+    await request.post('/__local-test/daily-clock', { data: { now: initialStatus.challenge.cutoffAt + 1 } });
+
+    // Personal records follow committed Daily progress even after leaderboard cutoff.
+    const lateProgress = structuredClone(pendingRun.finished);
+    const lateState = decodePortableJson(lateProgress.session.state) as GameState;
+    lateState.score = 500n;
+    lateState.round = 9;
+    lateState.stats.roundReached = 9;
+    lateProgress.session.state = encodePortableJson(lateState);
+    const lateWrite = await unfinished.request.put('/api/daily/save', {
+      headers: { 'x-roll-call-account-id': 'offer-player' }, data: {
+        attemptId: pendingStart.attempt.id, expectedRevision: 1,
+        expectedRunId: pendingRun.finished.runId, runId: lateProgress.runId,
+        writeId: '61000000-0000-4000-8000-000000000005', snapshot: lateProgress,
+      },
+    });
+    expect(lateWrite.ok(), await lateWrite.text()).toBe(true);
+    expect(await (await unfinished.request.get('/api/player-records', {
+      headers: { 'x-roll-call-account-id': 'offer-player' },
+    })).json()).toEqual({ records: { highestScore: '500', furthestRoundReached: 9 } });
+
+    const retried = await alice.request.post('/api/daily/result', {
+      headers: { 'x-roll-call-account-id': 'alice' }, data: submission,
+    });
+    expect(retried.ok(), await retried.text()).toBe(true);
+    const retriedBody = await retried.json() as typeof submitted & { leaderboard: unknown[] };
+    expect(retriedBody.attempt.result).toEqual(submitted.attempt.result);
+    expect(retriedBody.placement).toEqual(submitted.placement);
+    expect(retriedBody.leaderboard).toHaveLength(2);
+    const changedRetry = await alice.request.post('/api/daily/result', {
+      headers: { 'x-roll-call-account-id': 'alice' }, data: { ...submission,
+        submissionId: '62000000-0000-4000-8000-000000000004' },
+    });
+    expect(changedRetry.status()).toBe(409);
+    const late = await unfinished.request.post('/api/daily/result', {
+      headers: { 'x-roll-call-account-id': 'offer-player' }, data: {
+        attemptId: pendingStart.attempt.id, submissionId: '62000000-0000-4000-8000-000000000005',
+        runId: pendingRun.finished.runId, score: '5', furthestRoundReached: 2,
+      },
+    });
+    expect(late.status()).toBe(409);
+    expect((await late.json() as { error: string }).error).toBe('daily_cutoff');
+
+    // The next Daily can beat only the round record; both account maxima survive independently.
+    const nextStatus = await (await alice.request.get('/api/daily', {
+      headers: { 'x-roll-call-account-id': 'alice' },
+    })).json() as { challenge: { seed: string }; attempt: null };
+    expect(nextStatus.attempt).toBeNull();
+    const nextStart = await (await alice.request.post('/api/daily/attempt', {
+      headers: { 'x-roll-call-account-id': 'alice' },
+    })).json() as { attempt: { id: string } };
+    const fartherRun = await snapshot(nextStatus.challenge.seed, { slot: 'daily', score: 7n, round: 22 });
+    const fartherWrite = await alice.request.put('/api/daily/save', {
+      headers: { 'x-roll-call-account-id': 'alice' }, data: {
+        attemptId: nextStart.attempt.id, expectedRevision: 0, expectedRunId: null,
+        runId: fartherRun.runId, writeId: '61000000-0000-4000-8000-000000000006', snapshot: fartherRun,
+      },
+    });
+    expect(fartherWrite.ok(), await fartherWrite.text()).toBe(true);
+    expect(await (await alice.request.get('/api/player-records', {
+      headers: { 'x-roll-call-account-id': 'alice' },
+    })).json()).toEqual({ records: {
+      highestScore: exact.toString(), furthestRoundReached: 22,
+    } });
+
+    const home = await alice.newPage();
+    await home.goto('/');
+    await home.reload();
+    await expect(home.getByTestId('highest-score-record')).toHaveText(exact.toLocaleString('en-US'));
+    await expect(home.getByTestId('furthest-round-record')).toHaveText('22');
+    await home.close();
+
+    const anotherDevice = await browser.newContext();
+    try {
+      await login(anotherDevice, 'alice');
+      const page = await anotherDevice.newPage();
+      await page.goto('/');
+      await expect(page.getByTestId('highest-score-record')).toHaveText(exact.toLocaleString('en-US'));
+      await expect(page.getByTestId('furthest-round-record')).toHaveText('22');
+    } finally { await anotherDevice.close(); }
+  } finally {
+    await alice.close(); await bob.close(); await unfinished.close();
+  }
+});
 
 test('keeps exact score and furthest round records independently across runs and browsers', async ({ browser, request }) => {
   await reset(request);
@@ -651,5 +954,99 @@ test('reports an event-heavy full-bundle sync and resumes an open Special Offer 
   } finally {
     await source.close();
     await destination.close();
+  }
+});
+
+test('replays Daily Run actions in the Worker, resumes RNG state, and seals progress at cutoff', async ({ browser, request }) => {
+  await reset(request);
+  const context = await browser.newContext();
+  try {
+    await login(context, 'daily-player');
+    const setClock = await context.request.post('/__local-test/daily-clock', {
+      data: { now: Date.parse('2027-01-15T17:00:00Z') },
+    });
+    expect(setClock.ok(), await setClock.text()).toBe(true);
+    const challengeResponse = await context.request.post('/__local-test/daily-challenge');
+    expect(challengeResponse.ok(), await challengeResponse.text()).toBe(true);
+    const challenge = (await challengeResponse.json() as { challenge: {
+      id: string; seed: string; cutoffAt: number;
+    } }).challenge;
+    const start = await context.request.post('/__local-test/daily-start', { data: { challengeId: challenge.id } });
+    expect(start.ok(), await start.text()).toBe(true);
+
+    const browserInitial = newRun(challenge.seed);
+    const first: Action = { type: 'MANUAL_REROLL', dieIds: [browserInitial.state.dice[0].id] };
+    const batch = { batchId: 'worker-before-cutoff', firstActionOrdinal: 0, actions: [first] };
+    const submitted = await context.request.post('/__local-test/daily-actions', {
+      data: { challengeId: challenge.id, batch },
+    });
+    expect(submitted.ok(), await submitted.text()).toBe(true);
+    const submittedBody = await submitted.json() as { receipt: { status: string; acceptedActionCount: number } };
+    const accepted = submittedBody.receipt;
+    expect(accepted).toMatchObject({ status: 'accepted', acceptedActionCount: 1 });
+
+    const resume = await context.request.post('/__local-test/daily-resume', {
+      data: { challengeId: challenge.id },
+    });
+    const transported = (await resume.json() as { snapshot: PortableRunSnapshot }).snapshot;
+    const fresh = new MemoryRunRepository();
+    await fresh.importSnapshot(transported, { replaceExisting: false });
+    const restored = (await fresh.load('normal'))!.session.state;
+    const browserAfterFirst = dispatch(browserInitial.state, first).state;
+    expect(restored.dice.map(die => die.value)).toEqual(browserAfterFirst.dice.map(die => die.value));
+    const next: Action = { type: 'MANUAL_REROLL', dieIds: [restored.dice[1].id] };
+    expect(dispatch(restored, next).state.dice.map(die => die.value))
+      .toEqual(dispatch(browserAfterFirst, next).state.dice.map(die => die.value));
+
+    const actions = dailyActionStream(challenge.seed, 250);
+    expect(actions.length).toBeGreaterThan(30);
+    const earlyMeasurementResponse = await context.request.post('/__local-test/daily-measure', {
+      data: { challengeId: challenge.id, actions: actions.slice(0, 12), checkpointActionCount: 10 },
+    });
+    expect(earlyMeasurementResponse.ok(), await earlyMeasurementResponse.text()).toBe(true);
+    const measurementResponse = await context.request.post('/__local-test/daily-measure', {
+      data: { challengeId: challenge.id, actions,
+        checkpointActionCount: Math.max(0, actions.length - 10) },
+    });
+    expect(measurementResponse.ok(), await measurementResponse.text()).toBe(true);
+    const earlyMeasurement = (await earlyMeasurementResponse.json() as { measurement: unknown }).measurement;
+    const measurement = (await measurementResponse.json() as { measurement: unknown }).measurement;
+    console.log(`daily verifier Worker replay: ${JSON.stringify({ early: earlyMeasurement, long: measurement })}`);
+
+    const travelChallengeResponse = await context.request.post('/__local-test/daily-challenge', {
+      data: { fixture: 'time-travel' },
+    });
+    const travelChallenge = (await travelChallengeResponse.json() as { challenge: { id: string } }).challenge;
+    await context.request.post('/__local-test/daily-start', { data: { challengeId: travelChallenge.id } });
+    const travel = await context.request.post('/__local-test/daily-actions', { data: {
+      challengeId: travelChallenge.id,
+      batch: { batchId: 'worker-time-travel', firstActionOrdinal: 0,
+        actions: [{ type: 'CHOOSE_SPECIAL_OFFER', offerId: 77 }] },
+    } });
+    expect(travel.ok(), await travel.text()).toBe(true);
+    const travelResume = await context.request.post('/__local-test/daily-resume', {
+      data: { challengeId: travelChallenge.id },
+    });
+    const travelSnapshot = (await travelResume.json() as { snapshot: PortableRunSnapshot }).snapshot;
+    const travelRepository = new MemoryRunRepository();
+    await travelRepository.importSnapshot(travelSnapshot, { replaceExisting: false });
+    expect((await travelRepository.load('normal'))!.session.state).toMatchObject({
+      round: 7, phase: 'round', handLevels: { ones: 8 },
+    });
+
+    await context.request.post('/__local-test/daily-clock', { data: { now: challenge.cutoffAt + 1 } });
+    const retry = await context.request.post('/__local-test/daily-actions', {
+      data: { challengeId: challenge.id, batch },
+    });
+    expect((await retry.json() as { receipt: unknown }).receipt).toEqual(submittedBody.receipt);
+    const late = await context.request.post('/__local-test/daily-actions', {
+      data: { challengeId: challenge.id, batch: {
+        batchId: 'worker-after-cutoff', firstActionOrdinal: 1, actions: [next],
+      } },
+    });
+    expect((await late.json() as { receipt: { status: string; acceptedActionCount: number } }).receipt)
+      .toMatchObject({ status: 'after_cutoff', acceptedActionCount: 1 });
+  } finally {
+    await context.close();
   }
 });

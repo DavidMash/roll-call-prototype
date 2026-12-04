@@ -31,4 +31,14 @@ describe('player records', () => {
     value.slot = 'scenario';
     expect(playerRecordsFromSnapshot(value)).toEqual({ highestScore: null, furthestRoundReached: null });
   });
+
+  it('counts Daily Run snapshots while preserving exact score precision', async () => {
+    const exact = 10n ** 300n + 9007199254740993n;
+    const value = await snapshot('records-daily', exact, 8);
+    value.slot = 'daily';
+    value.session.id.slot = 'daily';
+    expect(playerRecordsFromSnapshot(value)).toEqual({
+      highestScore: exact.toString(), furthestRoundReached: 8,
+    });
+  });
 });

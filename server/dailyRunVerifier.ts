@@ -1,0 +1,318 @@
+import { dispatch, newRun } from '../src/game/engine.ts';
+import { cloneGameState, ledgerForState, sessionForState } from '../src/game/ledger.ts';
+import {
+  higherExactScore, playerRecordsFromCommittedState, type PlayerRecords,
+} from '../src/game/playerRecords.ts';
+import {
+  MemoryRunRepository, RUN_SNAPSHOT_RULESET, type PortableRunSnapshot,
+} from '../src/game/runRepository.ts';
+import { ROLL_CALL_GAME_VERSION } from '../src/game/gameVersion.ts';
+import type { Action, Resolution, RunLedgerChunk } from '../src/game/types.ts';
+
+export const DAILY_RUN_TIME_ZONE = 'America/New_York';
+export const DAILY_RUN_RESET_HOUR = 2;
+export const DAILY_RUN_FORMAT_VERSION = 1 as const;
+export const DAILY_RUN_STARTING_SETUP = 'standard-v1' as const;
+
+export interface DailyChallenge {
+  formatVersion: typeof DAILY_RUN_FORMAT_VERSION;
+  id: string;
+  seed: string;
+  ruleset: typeof RUN_SNAPSHOT_RULESET;
+  gameVersion: string;
+  startingSetup: string;
+  startsAt: number;
+  cutoffAt: number;
+}
+
+export interface DailyActionBatch {
+  batchId: string;
+  firstActionOrdinal: number;
+  actions: Action[];
+}
+
+export interface DailyAttemptView {
+  attemptId: string;
+  challengeId: string;
+  acceptedActionCount: number;
+  highestScore: string | null;
+  furthestRoundReached: number | null;
+}
+
+export interface DailyBatchReceipt extends DailyAttemptView {
+  batchId: string;
+  receivedAt: number;
+  status: 'accepted' | 'after_cutoff' | 'rejected';
+  error?: string;
+}
+
+export type DailySetupFactory = (challenge: DailyChallenge) => Resolution;
+
+const localFormatter = new Intl.DateTimeFormat('en-US-u-ca-gregory', {
+  timeZone: DAILY_RUN_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+});
+
+interface LocalParts { year: number; month: number; day: number; hour: number; minute: number; second: number }
+
+function localParts(timestamp: number): LocalParts {
+  const values = Object.fromEntries(localFormatter.formatToParts(new Date(timestamp))
+    .filter(part => part.type !== 'literal').map(part => [part.type, Number(part.value)]));
+  return values as unknown as LocalParts;
+}
+
+const dateId = ({ year, month, day }: Pick<LocalParts, 'year' | 'month' | 'day'>) =>
+  `${year.toString().padStart(4, '0')}-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}`;
+
+function adjacentDate(id: string, days: number): string {
+  const [year, month, day] = id.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + days));
+  return date.toISOString().slice(0, 10);
+}
+
+const resetCache = new Map<string, number>();
+
+/** Returns 02:00 local, or the first valid local minute after it on a DST gap day. */
+export function dailyResetForLocalDate(id: string): number {
+  const cached = resetCache.get(id);
+  if (cached !== undefined) return cached;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(id)) throw new Error('Invalid daily challenge date.');
+  const [year, month, day] = id.split('-').map(Number);
+  const searchStart = Date.UTC(year, month - 1, day) - 12 * 60 * 60 * 1_000;
+  const searchEnd = searchStart + 48 * 60 * 60 * 1_000;
+  for (let timestamp = searchStart; timestamp <= searchEnd; timestamp += 60_000) {
+    const parts = localParts(timestamp);
+    if (dateId(parts) === id && parts.hour * 60 + parts.minute >= DAILY_RUN_RESET_HOUR * 60) {
+      const exact = timestamp - parts.second * 1_000;
+      resetCache.set(id, exact);
+      return exact;
+    }
+  }
+  throw new Error(`Could not resolve the daily reset for ${id}.`);
+}
+
+export function dailyChallengeAt(timestamp = Date.now()): DailyChallenge {
+  const today = dateId(localParts(timestamp));
+  const challengeId = timestamp >= dailyResetForLocalDate(today) ? today : adjacentDate(today, -1);
+  const startsAt = dailyResetForLocalDate(challengeId);
+  const cutoffAt = dailyResetForLocalDate(adjacentDate(challengeId, 1));
+  return {
+    formatVersion: DAILY_RUN_FORMAT_VERSION,
+    id: challengeId,
+    seed: `daily:${challengeId}:${RUN_SNAPSHOT_RULESET}:${DAILY_RUN_STARTING_SETUP}`,
+    ruleset: RUN_SNAPSHOT_RULESET,
+    gameVersion: ROLL_CALL_GAME_VERSION,
+    startingSetup: DAILY_RUN_STARTING_SETUP,
+    startsAt,
+    cutoffAt,
+  };
+}
+
+export const standardDailySetup: DailySetupFactory = challenge => {
+  if (challenge.ruleset !== RUN_SNAPSHOT_RULESET) throw new Error('Daily ruleset is incompatible.');
+  if (challenge.startingSetup !== DAILY_RUN_STARTING_SETUP)
+    throw new Error('Daily starting setup is incompatible.');
+  return newRun(challenge.seed);
+};
+
+function view(attempt: Attempt): DailyAttemptView {
+  return {
+    attemptId: attempt.id,
+    challengeId: attempt.challenge.id,
+    acceptedActionCount: attempt.actions.length,
+    highestScore: attempt.records.highestScore,
+    furthestRoundReached: attempt.records.furthestRoundReached,
+  };
+}
+
+function deriveRecords(resolution: Resolution): PlayerRecords {
+  return playerRecordsFromCommittedState(resolution.state, ledgerForState(resolution.state).events);
+}
+
+function fingerprint(batch: DailyActionBatch): string {
+  return JSON.stringify({ firstActionOrdinal: batch.firstActionOrdinal, actions: batch.actions });
+}
+
+function validateBatch(batch: DailyActionBatch): string | null {
+  if (!batch || typeof batch !== 'object') return 'Action batch must be an object.';
+  if (typeof batch.batchId !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(batch.batchId))
+    return 'Action batch ID is invalid.';
+  if (!Number.isSafeInteger(batch.firstActionOrdinal) || batch.firstActionOrdinal < 0)
+    return 'First action ordinal is invalid.';
+  if (!Array.isArray(batch.actions) || batch.actions.length === 0 || batch.actions.length > 2_000)
+    return 'Action batch must contain between 1 and 2,000 actions.';
+  if (batch.actions.some(action => !action || typeof action !== 'object' || typeof action.type !== 'string'))
+    return 'Action batch contains a malformed action.';
+  return null;
+}
+
+interface StoredReceipt { fingerprint: string; receipt: DailyBatchReceipt }
+interface Attempt {
+  id: string;
+  accountId: string;
+  challenge: DailyChallenge;
+  resolution: Resolution;
+  chunks: RunLedgerChunk[];
+  actions: Action[];
+  records: PlayerRecords;
+  receipts: Map<string, StoredReceipt>;
+}
+
+const attemptKey = (accountId: string, challengeId: string) => `${accountId}\u0000${challengeId}`;
+
+/** In-memory prototype of the server authority. No browser-provided score is accepted. */
+export class DailyRunPrototype {
+  private readonly attempts = new Map<string, Attempt>();
+
+  constructor(private readonly setup: DailySetupFactory = standardDailySetup,
+    private readonly now: () => number = Date.now) {}
+
+  start(accountId: string, challenge: DailyChallenge): DailyAttemptView {
+    if (!accountId) throw new Error('A signed-in account is required.');
+    if (challenge.formatVersion !== DAILY_RUN_FORMAT_VERSION || challenge.ruleset !== RUN_SNAPSHOT_RULESET)
+      throw new Error('Daily challenge is incompatible.');
+    const key = attemptKey(accountId, challenge.id);
+    const existing = this.attempts.get(key);
+    if (existing) return view(existing);
+    const receivedAt = this.now();
+    if (receivedAt < challenge.startsAt || receivedAt >= challenge.cutoffAt)
+      throw new Error('Daily challenge is not accepting new attempts.');
+    const resolution = this.setup(challenge);
+    if (resolution.state.runMode !== 'normal' || resolution.state.scenario)
+      throw new Error('Ranked Daily Runs require the fixed standard setup.');
+    const attempt: Attempt = {
+      id: crypto.randomUUID(), accountId, challenge, resolution,
+      chunks: [resolution.ledgerChunk], actions: [], records: deriveRecords(resolution), receipts: new Map(),
+    };
+    this.attempts.set(key, attempt);
+    return view(attempt);
+  }
+
+  submit(accountId: string, challenge: DailyChallenge, batch: DailyActionBatch): DailyBatchReceipt {
+    const key = attemptKey(accountId, challenge.id);
+    const attempt = this.attempts.get(key);
+    if (!attempt) throw new Error('Start or resume the ranked attempt before submitting actions.');
+    const malformed = validateBatch(batch);
+    if (malformed) throw new Error(malformed);
+    const serialized = fingerprint(batch);
+    const prior = attempt.receipts.get(batch.batchId);
+    if (prior) {
+      if (prior.fingerprint !== serialized) throw new Error('Batch ID was already used for different actions.');
+      return structuredClone(prior.receipt);
+    }
+    const receivedAt = this.now();
+    if (receivedAt >= attempt.challenge.cutoffAt) {
+      const receipt: DailyBatchReceipt = { ...view(attempt), batchId: batch.batchId, receivedAt,
+        status: 'after_cutoff' };
+      attempt.receipts.set(batch.batchId, { fingerprint: serialized, receipt });
+      return structuredClone(receipt);
+    }
+    if (batch.firstActionOrdinal !== attempt.actions.length)
+      throw new Error(`Expected action ordinal ${attempt.actions.length}.`);
+
+    let state = cloneGameState(attempt.resolution.state);
+    const chunks: RunLedgerChunk[] = [];
+    for (const action of batch.actions) {
+      const next = dispatch(state, structuredClone(action));
+      if (next.error) {
+        const receipt: DailyBatchReceipt = { ...view(attempt), batchId: batch.batchId, receivedAt,
+          status: 'rejected', error: next.error };
+        attempt.receipts.set(batch.batchId, { fingerprint: serialized, receipt });
+        return structuredClone(receipt);
+      }
+      state = next.state;
+      chunks.push(next.ledgerChunk);
+    }
+    const resolution: Resolution = {
+      state, session: sessionForState(state), events: [], ledgerChunk: chunks.at(-1)!,
+    };
+    attempt.resolution = resolution;
+    attempt.chunks.push(...chunks);
+    attempt.actions.push(...structuredClone(batch.actions));
+    attempt.records = deriveRecords(resolution);
+    const receipt: DailyBatchReceipt = { ...view(attempt), batchId: batch.batchId, receivedAt, status: 'accepted' };
+    attempt.receipts.set(batch.batchId, { fingerprint: serialized, receipt });
+    return structuredClone(receipt);
+  }
+
+  async resumeSnapshot(accountId: string, challengeId: string): Promise<PortableRunSnapshot | null> {
+    const attempt = this.attempts.get(attemptKey(accountId, challengeId));
+    if (!attempt) return null;
+    const repository = new MemoryRunRepository();
+    await repository.commit('normal', attempt.resolution.session, attempt.chunks);
+    return repository.exportSnapshot('normal');
+  }
+}
+
+export interface DailyReplayResult extends DailyAttemptView {
+  state: Resolution['state'];
+  chunks: RunLedgerChunk[];
+}
+
+export function replayDailyActions(challenge: DailyChallenge, actions: readonly Action[],
+  setup: DailySetupFactory = standardDailySetup): DailyReplayResult {
+  let resolution = setup(challenge);
+  const chunks = [resolution.ledgerChunk];
+  for (let index = 0; index < actions.length; index++) {
+    resolution = dispatch(resolution.state, structuredClone(actions[index]));
+    if (resolution.error) throw new Error(`Action ${index} was rejected: ${resolution.error}`);
+    chunks.push(resolution.ledgerChunk);
+  }
+  const records = deriveRecords(resolution);
+  return {
+    attemptId: 'replay', challengeId: challenge.id, acceptedActionCount: actions.length,
+    ...records, state: resolution.state, chunks,
+  };
+}
+
+export interface DailyReplayMeasurement {
+  actionCount: number;
+  checkpointActionCount: number;
+  wholeReplayMs: number;
+  checkpointContinueMs: number;
+  result: PlayerRecords;
+}
+
+export function measureDailyReplay(challenge: DailyChallenge, actions: readonly Action[],
+  checkpointActionCount: number, setup: DailySetupFactory = standardDailySetup): DailyReplayMeasurement {
+  if (!Number.isSafeInteger(checkpointActionCount) || checkpointActionCount < 0
+    || checkpointActionCount > actions.length) throw new Error('Checkpoint action count is invalid.');
+  const wholeStart = performance.now();
+  const whole = replayDailyActions(challenge, actions, setup);
+  const wholeReplayMs = performance.now() - wholeStart;
+
+  const checkpoint = replayDailyActions(challenge, actions.slice(0, checkpointActionCount), setup);
+  const continueStart = performance.now();
+  let state = cloneGameState(checkpoint.state);
+  for (let index = checkpointActionCount; index < actions.length; index++) {
+    const next = dispatch(state, structuredClone(actions[index]));
+    if (next.error) throw new Error(`Action ${index} was rejected: ${next.error}`);
+    state = next.state;
+  }
+  const continued = playerRecordsFromCommittedState(state, ledgerForState(state).events);
+  const checkpointContinueMs = performance.now() - continueStart;
+  if (higherExactScore(whole.highestScore, continued.highestScore) !== whole.highestScore
+    || higherExactScore(whole.highestScore, continued.highestScore) !== continued.highestScore
+    || whole.furthestRoundReached !== continued.furthestRoundReached)
+    throw new Error('Checkpoint continuation did not reproduce the whole replay result.');
+  return {
+    actionCount: actions.length, checkpointActionCount, wholeReplayMs, checkpointContinueMs,
+    result: { highestScore: whole.highestScore, furthestRoundReached: whole.furthestRoundReached },
+  };
+}
+
+export function rankDailyResults(results: readonly (PlayerRecords & { attemptId: string })[]) {
+  const sorted = [...results].sort((left, right) => {
+    const score = higherExactScore(left.highestScore, right.highestScore);
+    if (score !== left.highestScore) return 1;
+    if (score !== right.highestScore) return -1;
+    return (right.furthestRoundReached ?? 0) - (left.furthestRoundReached ?? 0);
+  });
+  let rank = 0;
+  return sorted.map((result, index) => {
+    const previous = sorted[index - 1];
+    if (!previous || previous.highestScore !== result.highestScore
+      || previous.furthestRoundReached !== result.furthestRoundReached) rank = index + 1;
+    return { ...result, rank };
+  });
+}

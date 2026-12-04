@@ -5,11 +5,32 @@ import type { ExecutionContext, R2Bucket } from './cloudflareTypes';
 import { R2CloudSaveStore } from './r2CloudSaveStore';
 import { D1ScenarioCompletionStore } from './d1ScenarioCompletionStore';
 import type { ScenarioCompletionStore } from '../server/scenarioCompletionStore';
+import {
+  DailyRunPrototype, dailyChallengeAt, measureDailyReplay, standardDailySetup,
+  type DailyActionBatch, type DailyChallenge, type DailySetupFactory,
+} from '../server/dailyRunVerifier';
+import { newRun } from '../src/game/engine';
+import { sessionForState } from '../src/game/ledger';
 
 type TestAuth = RollCallAuthFacade & { $context: Promise<{ test: TestHelpers }> };
 
 let failNextR2Put = false;
 let failNextScenarioWrite = false;
+let dailyNow = Date.now();
+const localDailySetup: DailySetupFactory = challenge => {
+  if (challenge.startingSetup !== 'local-time-travel-v1') return standardDailySetup(challenge);
+  const initial = newRun(challenge.seed);
+  initial.state.round = 9;
+  initial.state.phase = 'specialOffer';
+  initial.state.shop = null;
+  initial.state.roundSummary = null;
+  initial.state.flameSelection = null;
+  initial.state.specialOffer = { offers: [{ id: 77, type: 'timeTravel' }], acquired: false };
+  initial.state.handLevels.ones = 8;
+  return { ...initial, session: sessionForState(initial.state) };
+};
+let dailyPrototype = new DailyRunPrototype(localDailySetup, () => dailyNow);
+const dailyChallenges = new Map<string, DailyChallenge>();
 
 function testBucket(env: RollCallWorkerEnv): R2Bucket {
   return {
@@ -48,6 +69,7 @@ const json = (value: unknown, init?: ResponseInit) => {
 const hooks: LocalAuthHooks = {
   auth: localAuth,
   bucket: testBucket,
+  now: () => dailyNow,
   scenarioStore(env): ScenarioCompletionStore {
     const store = new D1ScenarioCompletionStore(env.DB);
     return {
@@ -75,7 +97,12 @@ const hooks: LocalAuthHooks = {
     if (url.pathname === '/__local-test/reset') {
       failNextR2Put = false;
       failNextScenarioWrite = false;
-      await env.DB.exec(`delete from scenario_completion;
+      dailyNow = Date.now();
+      dailyPrototype = new DailyRunPrototype(localDailySetup, () => dailyNow);
+      dailyChallenges.clear();
+      await env.DB.exec(`delete from daily_attempt;
+        delete from daily_challenge;
+        delete from scenario_completion;
         delete from player_record;
         delete from playtest_note;
         delete from run_summary;
@@ -92,6 +119,48 @@ const hooks: LocalAuthHooks = {
         cursor = page.truncated ? page.cursor : undefined;
       } while (cursor);
       return json({ ok: true });
+    }
+    if (url.pathname === '/__local-test/daily-clock') {
+      const input = await request.json() as { now?: unknown };
+      if (typeof input.now !== 'number' || !Number.isFinite(input.now))
+        return json({ error: 'invalid_request' }, { status: 400 });
+      dailyNow = input.now;
+      return json({ now: dailyNow });
+    }
+    if (url.pathname.startsWith('/__local-test/daily-')) {
+      const session = await auth.api.getSession({ headers: request.headers });
+      if (!session) return json({ error: 'unauthorized' }, { status: 401 });
+      try {
+        if (url.pathname === '/__local-test/daily-challenge') {
+          const input = await request.json().catch(() => ({})) as { fixture?: unknown };
+          const base = dailyChallengeAt(dailyNow);
+          const challenge = input.fixture === 'time-travel'
+            ? { ...base, id: `${base.id}:local-time-travel`, seed: `${base.seed}:local-time-travel`,
+                startingSetup: 'local-time-travel-v1' }
+            : base;
+          dailyChallenges.set(challenge.id, challenge);
+          return json({ challenge });
+        }
+        const input = await request.json() as Record<string, unknown>;
+        const challengeId = input.challengeId;
+        if (typeof challengeId !== 'string') return json({ error: 'invalid_request' }, { status: 400 });
+        const challenge = dailyChallenges.get(challengeId);
+        if (!challenge) return json({ error: 'unknown_challenge' }, { status: 404 });
+        if (url.pathname === '/__local-test/daily-start')
+          return json({ attempt: dailyPrototype.start(session.user.id, challenge) });
+        if (url.pathname === '/__local-test/daily-actions')
+          return json({ receipt: dailyPrototype.submit(session.user.id, challenge, input.batch as DailyActionBatch) });
+        if (url.pathname === '/__local-test/daily-resume')
+          return json({ snapshot: await dailyPrototype.resumeSnapshot(session.user.id, challenge.id) });
+        if (url.pathname === '/__local-test/daily-measure') {
+          if (!Array.isArray(input.actions) || typeof input.checkpointActionCount !== 'number')
+            return json({ error: 'invalid_request' }, { status: 400 });
+          return json({ measurement: measureDailyReplay(challenge, input.actions as DailyActionBatch['actions'],
+            input.checkpointActionCount) });
+        }
+      } catch (error) {
+        return json({ error: error instanceof Error ? error.message : String(error) }, { status: 400 });
+      }
     }
     if (url.pathname === '/__local-test/fail-next-r2-put') {
       failNextR2Put = true;

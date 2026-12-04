@@ -10,6 +10,12 @@ import {
 import { scenarioById } from '../src/game/scenarios.ts';
 import type { ScenarioCompletion, ScenarioCompletionStore } from './scenarioCompletionStore.ts';
 import { parsePlayerRecords, type PlayerRecordStore } from './playerRecordStore.ts';
+import { decodePortableJson } from '../src/game/portableJson.ts';
+import { dailyChallengeAt } from './dailyRunVerifier.ts';
+import {
+  DailyAttemptNotFoundError, DailyAttemptOwnershipError, DailyCutoffError, DailyIdempotencyError,
+  DailyResultConflictError, DailySaveConflictError, DailySnapshotMismatchError, type DailyRunStore,
+} from './dailyRunStore.ts';
 
 // Keep the first transport cap conservative and unchanged for browser clients.
 // Worker deployments put the validated snapshot in R2; D1 stores only its
@@ -41,7 +47,9 @@ export interface RollCallAccountApiOptions {
   archiveStore?: RunArchiveStore | null;
   scenarioStore?: ScenarioCompletionStore | null;
   playerRecordStore?: PlayerRecordStore | null;
+  dailyRunStore?: DailyRunStore | null;
   adminEmails?: ReadonlySet<string>;
+  now?: () => number;
 }
 
 export interface RollCallAuthConfig {
@@ -101,6 +109,19 @@ const json = (body: unknown, status = 200, headers?: HeadersInit) => new Respons
 });
 
 const saveResponse = (save: CloudSaveRecord | null) => ({ save });
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+async function readSizedJson(request: Request): Promise<Record<string, unknown>> {
+  const declaredLength = Number(request.headers.get('content-length') ?? '0');
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_CLOUD_SAVE_REQUEST_BYTES)
+    throw new Error('save_too_large');
+  const text = await request.text();
+  if (new TextEncoder().encode(text).byteLength > MAX_CLOUD_SAVE_REQUEST_BYTES)
+    throw new Error('save_too_large');
+  const parsed = JSON.parse(text) as unknown;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('invalid_request');
+  return parsed as Record<string, unknown>;
+}
 
 function parseScenarioCompletions(value: unknown): ScenarioCompletion[] {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalid_request');
@@ -187,6 +208,95 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
       try { records = parsePlayerRecords(await request.json()); }
       catch { return json({ error: 'invalid_request' }, 400); }
       return json({ records: await options.playerRecordStore.merge(session.user.id, records) });
+    }
+    if (path === '/api/daily' || path === '/api/daily/attempt'
+      || path === '/api/daily/save' || path === '/api/daily/result') {
+      if (!options.configured || !options.auth || !options.dailyRunStore)
+        return json({ error: 'accounts_not_configured' }, 503);
+      const session = await options.auth.api.getSession({ headers: request.headers });
+      if (!session) return json({ error: 'unauthorized' }, 401);
+      if (request.headers.get('x-roll-call-account-id') !== session.user.id)
+        return json({ error: 'account_mismatch' }, 403);
+      const now = options.now?.() ?? Date.now();
+      const challenge = dailyChallengeAt(now);
+      if (path === '/api/daily') {
+        if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET' });
+        return json(await options.dailyRunStore.status(session.user.id, challenge));
+      }
+      if (path === '/api/daily/attempt') {
+        if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, { Allow: 'POST' });
+        try { return json(await options.dailyRunStore.start(session.user.id, challenge, now), 201); }
+        catch (error) {
+          if (error instanceof DailyCutoffError) return json({ error: 'daily_cutoff' }, 409);
+          throw error;
+        }
+      }
+      let body: Record<string, unknown>;
+      try { body = await readSizedJson(request); }
+      catch (error) {
+        return json({ error: error instanceof Error && error.message === 'save_too_large'
+          ? 'save_too_large' : 'invalid_request' }, error instanceof Error && error.message === 'save_too_large' ? 413 : 400);
+      }
+      if (path === '/api/daily/save') {
+        if (request.method !== 'PUT') return json({ error: 'method_not_allowed' }, 405, { Allow: 'PUT' });
+        if (typeof body.attemptId !== 'string' || !body.attemptId
+          || !Number.isSafeInteger(body.expectedRevision) || (body.expectedRevision as number) < 0
+          || !(body.expectedRunId === null || typeof body.expectedRunId === 'string')
+          || typeof body.runId !== 'string' || !body.runId
+          || typeof body.writeId !== 'string' || !uuid.test(body.writeId))
+          return json({ error: 'invalid_request' }, 400);
+        let snapshot;
+        try { snapshot = validatePortableRunSnapshot(body.snapshot); }
+        catch (error) { return json({ error: 'invalid_snapshot',
+          message: error instanceof Error ? error.message : 'Invalid snapshot.' }, 400); }
+        let savedState: Record<string, unknown>;
+        try { savedState = decodePortableJson(snapshot.session.state) as Record<string, unknown>; }
+        catch { return json({ error: 'invalid_snapshot' }, 400); }
+        if (snapshot.slot !== 'daily' || snapshot.runId !== body.runId
+          || savedState.runMode !== 'normal' || savedState.scenario !== null)
+          return json({ error: 'invalid_snapshot', message: 'Snapshot does not match the Daily Run attempt.' }, 400);
+        const snapshotJson = JSON.stringify(snapshot);
+        if (new TextEncoder().encode(snapshotJson).byteLength > MAX_CLOUD_SAVE_SNAPSHOT_BYTES)
+          return json({ error: 'save_too_large' }, 413);
+        try {
+          const save = await options.dailyRunStore.writeSave(session.user.id, challenge, {
+            attemptId: body.attemptId, expectedRevision: body.expectedRevision as number,
+            expectedRunId: body.expectedRunId as string | null, runId: body.runId,
+            writeId: body.writeId, snapshot, snapshotJson,
+          }, now);
+          await options.playerRecordStore?.mergeSnapshot(session.user.id, snapshot);
+          return json({ save });
+        } catch (error) {
+          if (error instanceof DailyAttemptNotFoundError) return json({ error: 'attempt_not_found' }, 404);
+          if (error instanceof DailyAttemptOwnershipError) return json({ error: 'attempt_not_owned' }, 403);
+          if (error instanceof DailyCutoffError) return json({ error: 'daily_cutoff' }, 409);
+          if (error instanceof DailySaveConflictError)
+            return json({ error: 'revision_conflict', save: error.current }, 409);
+          if (error instanceof DailyIdempotencyError) return json({ error: 'write_id_reused' }, 409);
+          if (error instanceof DailySnapshotMismatchError)
+            return json({ error: 'invalid_snapshot', message: 'Snapshot seed does not match the Daily Run attempt.' }, 400);
+          throw error;
+        }
+      }
+      if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, { Allow: 'POST' });
+      if (typeof body.attemptId !== 'string' || !body.attemptId
+        || typeof body.submissionId !== 'string' || !uuid.test(body.submissionId)
+        || typeof body.runId !== 'string' || !body.runId
+        || typeof body.score !== 'string' || !/^(?:0|[1-9]\d{0,9999})$/.test(body.score)
+        || !Number.isSafeInteger(body.furthestRoundReached) || (body.furthestRoundReached as number) < 1)
+        return json({ error: 'invalid_request' }, 400);
+      try {
+        return json(await options.dailyRunStore.submitResult(session.user.id, challenge, {
+          attemptId: body.attemptId, submissionId: body.submissionId, runId: body.runId,
+          score: body.score, furthestRoundReached: body.furthestRoundReached as number,
+        }, now));
+      } catch (error) {
+        if (error instanceof DailyAttemptNotFoundError) return json({ error: 'attempt_not_found' }, 404);
+        if (error instanceof DailyAttemptOwnershipError) return json({ error: 'attempt_not_owned' }, 403);
+        if (error instanceof DailyCutoffError) return json({ error: 'daily_cutoff' }, 409);
+        if (error instanceof DailyResultConflictError) return json({ error: 'result_conflict' }, 409);
+        throw error;
+      }
     }
     if (path === '/api/admin/runs' || path.startsWith('/api/admin/runs/')) {
       if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET' });

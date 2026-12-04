@@ -5,6 +5,7 @@ import type {
 } from '../../server/runExplorer';
 import type { ScenarioCompletion } from '../../server/scenarioCompletionStore';
 import type { PlayerRecords } from '../game/playerRecords';
+import type { DailyRunStatus, DailySaveRecord } from '../../server/dailyRunStore';
 
 export interface AccountUser { id: string; name: string; email: string; image?: string | null }
 export interface AccountSessionResponse { configured: boolean; user: AccountUser | null; admin?: boolean }
@@ -42,6 +43,16 @@ export interface ScenarioCompletionApi {
 export interface PlayerRecordApi {
   getRecords(accountId: string, signal?: AbortSignal): Promise<PlayerRecords>;
   mergeRecords(accountId: string, records: PlayerRecords, signal?: AbortSignal): Promise<PlayerRecords>;
+}
+
+export interface DailyRunApi {
+  getStatus(accountId: string, signal?: AbortSignal): Promise<DailyRunStatus>;
+  start(accountId: string, signal?: AbortSignal): Promise<DailyRunStatus>;
+  putSave(input: { accountId: string; attemptId: string; expectedRevision: number;
+    expectedRunId: string | null; runId: string; writeId: string; snapshot: PortableRunSnapshot },
+    signal?: AbortSignal): Promise<DailySaveRecord>;
+  submitResult(input: { accountId: string; attemptId: string; submissionId: string;
+    runId: string; score: string; furthestRoundReached: number }, signal?: AbortSignal): Promise<DailyRunStatus>;
 }
 
 async function responseJson(response: Response): Promise<Record<string, unknown>> {
@@ -105,6 +116,36 @@ export const browserPlayerRecordApi: PlayerRecordApi = {
     const body = await responseJson(response);
     if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'player_records_write_failed'));
     return body.records as PlayerRecords;
+  },
+};
+
+async function dailyRequest(path: string, accountId: string, init: RequestInit = {}): Promise<Record<string, unknown>> {
+  const headers = new Headers(init.headers);
+  headers.set('X-Roll-Call-Account-Id', accountId);
+  const response = await fetch(path, { ...init, credentials: 'same-origin', headers });
+  const body = await responseJson(response);
+  if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'daily_run_failed'),
+    (body.save ?? null) as RemoteSave | null);
+  return body;
+}
+
+export const browserDailyRunApi: DailyRunApi = {
+  async getStatus(accountId, signal) {
+    return await dailyRequest('/api/daily', accountId, { signal }) as unknown as DailyRunStatus;
+  },
+  async start(accountId, signal) {
+    const body = await dailyRequest('/api/daily/attempt', accountId, { method: 'POST', signal });
+    return body as unknown as DailyRunStatus;
+  },
+  async putSave(input, signal) {
+    const body = await dailyRequest('/api/daily/save', input.accountId, { method: 'PUT', signal,
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+    return body.save as DailySaveRecord;
+  },
+  async submitResult(input, signal) {
+    const body = await dailyRequest('/api/daily/result', input.accountId, { method: 'POST', signal,
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+    return body as unknown as DailyRunStatus;
   },
 };
 

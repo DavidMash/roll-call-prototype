@@ -5,14 +5,19 @@ import { formatExactScore, formatPlayerNumber } from '../game/copy';
 import type { PlayerRecords } from '../game/playerRecords';
 import type { GameState } from '../game/types';
 import type { OnboardingMetadata, TutorialSession } from '../tutorial/types';
+import type { DailyRunView } from '../cloud/useDailyRun';
 
 const lifeDisplay = (lives: number) => '♥'.repeat(Math.max(0, lives));
 
-export function LandingScreen({ resumableRun, resumableTutorial, onboarding, records, onContinue, onTutorial, onNewRun, onScenarios, onDiceAnimationTester }: {
+export function LandingScreen({ resumableRun, resumableTutorial, onboarding, records, daily, signedIn,
+  onDaily, onContinue, onTutorial, onNewRun, onScenarios, onDiceAnimationTester }: {
   resumableRun: GameState | null;
   resumableTutorial: TutorialSession | null;
   onboarding: OnboardingMetadata;
   records: PlayerRecords;
+  daily: DailyRunView;
+  signedIn: boolean;
+  onDaily: () => void;
   onContinue: () => void;
   onTutorial: () => void;
   onNewRun: () => void;
@@ -51,6 +56,34 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
           <div><Text component="span">Furthest Round Reached</Text>
             <strong data-testid="furthest-round-record">{records.furthestRoundReached === null ? '—'
               : formatPlayerNumber(records.furthestRoundReached)}</strong></div>
+        </Paper>
+        <Paper withBorder p="md" className="daily-run-card" data-testid="daily-run-card">
+          <Group justify="space-between" align="flex-start" wrap="nowrap">
+            <div><Text fw={900}>DAILY RUN</Text>
+              <Text size="sm" c="dimmed">One ranked attempt · resets at 2:00 a.m. Eastern</Text></div>
+            {signedIn ? <Button color="violet" loading={daily.phase === 'loading'}
+              disabled={daily.phase === 'syncing' || daily.phase === 'completed'} onClick={onDaily}
+              data-testid="daily-run-action">
+              {daily.phase === 'completed' ? 'COMPLETED' : daily.status?.attempt?.save ? 'RESUME' : 'START'}
+            </Button> : <Text size="sm" fw={700}>Sign in to play</Text>}
+          </Group>
+          {daily.message && <Text size="xs" c={daily.phase === 'error' ? 'orange' : 'dimmed'} mt="xs">
+            {daily.message}</Text>}
+          {signedIn && daily.status && <div className="daily-leaderboard" data-testid="daily-leaderboard">
+            <Group justify="space-between" mt="md" mb={4}><Text size="sm" fw={800}>TODAY'S LEADERBOARD</Text>
+              <Text size="xs" c="dimmed">{daily.status.challenge.id}</Text></Group>
+            {daily.status.leaderboard.length === 0 ? <Text size="sm" c="dimmed">No finished runs yet.</Text>
+              : daily.status.leaderboard.slice(0, 10).map(entry => <Group key={entry.attemptId}
+                justify="space-between" gap="xs" data-testid={entry.isPlayer ? 'daily-player-placement' : undefined}>
+                <Text size="sm" fw={entry.isPlayer ? 800 : 400}>#{entry.rank} {entry.displayName}</Text>
+                <Text size="sm">{formatExactScore(entry.score)} · Round {formatPlayerNumber(entry.furthestRoundReached)}</Text>
+              </Group>)}
+            {daily.status.placement && !daily.status.leaderboard.slice(0, 10)
+              .some(entry => entry.attemptId === daily.status!.placement!.attemptId)
+              && <Text size="sm" fw={800} mt="xs" data-testid="daily-player-placement">
+                Your placement: #{daily.status.placement.rank} · {formatExactScore(daily.status.placement.score)}
+                {' · '}Round {formatPlayerNumber(daily.status.placement.furthestRoundReached)}</Text>}
+          </div>}
         </Paper>
         {tutorialProminent && <Paper component="button" type="button" withBorder className="tutorial-card"
           aria-label={tutorialLabel} onClick={onTutorial}>

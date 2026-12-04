@@ -19,7 +19,7 @@ import type { Action } from './game/types';
 import { useGame } from './useGame';
 import type { PlaybackSpeed } from './useGame';
 import { loadDiceDisplay, loadDiceRenderer, saveDiceDisplay, saveDiceRenderer } from './uiSettings';
-import { formatScoreProgress } from './game/copy';
+import { formatExactScore, formatScoreProgress } from './game/copy';
 import { chapterLabel, chapterNumberForRound } from './game/chapters';
 import { FaceDetailsModal } from './components/FaceDetailsModal';
 import type { FaceDetailsTarget } from './components/FaceDetailsModal';
@@ -56,6 +56,7 @@ import { RunExplorer } from './components/RunExplorer';
 import { EndRunFeedback } from './components/EndRunFeedback';
 import { useScenarioProgressSync } from './cloud/scenarioProgressSync';
 import { usePlayerRecordSync } from './cloud/playerRecordSync';
+import { useDailyRun } from './cloud/useDailyRun';
 
 const freshSeed = () => `roll-${Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(36)).join('-')}`;
 const query = new URLSearchParams(window.location.search);
@@ -65,7 +66,7 @@ const initialSpeed = ['normal', 'fast', 'instant'].includes(query.get('speed') ?
 const initialDebugTraceMode = query.get('debugTrace') === 'full' ? 'full' as const : 'bounded' as const;
 
 export default function App() {
-  const [runMode, setRunMode] = useState<'normal' | 'tutorial' | 'scenario' | null>(null);
+  const [runMode, setRunMode] = useState<'normal' | 'tutorial' | 'scenario' | 'daily' | null>(null);
   const [scenarioView, setScenarioView] = useState<'browser' | 'details' | 'playing'>('browser');
   const [selectedScenario, setSelectedScenario] = useState<ScenarioDefinition>(SCENARIOS[0]);
   const atLanding = runMode === null;
@@ -101,19 +102,27 @@ export default function App() {
   }, []);
   const cloudCommitObserver = useRef<() => void>(() => undefined);
   const notifyCloudCommit = useCallback(() => cloudCommitObserver.current(), []);
+  const dailyCommitObserver = useRef<() => void>(() => undefined);
+  const notifyDailyCommit = useCallback(() => dailyCommitObserver.current(), []);
   const normalGame = useGame(requestedSeed, initialSeed, speed, runMode === 'normal', initialDebugTraceMode,
     undefined, 'normal', riveEnabled, notifyCloudCommit);
   const tutorialGame = useTutorialGame(speed, runMode === 'tutorial', undefined, riveEnabled);
   const scenarioGame = useGame(null, `scenario-${initialSeed}`, speed,
     runMode === 'scenario' && scenarioView === 'playing', initialDebugTraceMode, undefined, 'scenario', riveEnabled);
+  const dailyGame = useGame(null, 'daily-not-started', speed, runMode === 'daily', initialDebugTraceMode,
+    undefined, 'daily', riveEnabled, notifyDailyCommit);
   const cloudAccount = useCloudAccount(normalGame.repository,
     normalGame.persistenceStatus.kind !== 'loading', normalGame.reloadStored);
+  const dailyRun = useDailyRun(dailyGame.repository, dailyGame.persistenceStatus.kind !== 'loading',
+    cloudAccount.user?.id ?? null, dailyGame.reloadStored);
   const scenarioProgressSync = useScenarioProgressSync(cloudAccount.user?.id ?? null);
   const playerRecordSync = usePlayerRecordSync(normalGame.repository, cloudAccount.user?.id ?? null,
     normalGame.persistenceStatus.kind !== 'loading' && cloudAccount.configured !== null);
   const scenarioProgress = scenarioProgressSync.progress;
   cloudCommitObserver.current = () => { cloudAccount.notifyCommitted(); playerRecordSync.notifyCommitted(); };
-  const game = runMode === 'tutorial' ? tutorialGame : runMode === 'scenario' ? scenarioGame : normalGame;
+  dailyCommitObserver.current = dailyRun.notifyCommitted;
+  const game = runMode === 'tutorial' ? tutorialGame : runMode === 'scenario' ? scenarioGame
+    : runMode === 'daily' ? dailyGame : normalGame;
   const [currencyTransfers] = useState(() => new CurrencyTransferController(game.state.gold, game.state.temper));
   const [onboarding, setOnboarding] = useState<OnboardingMetadata>(() => {
     try { return loadOnboardingMetadata(window.localStorage); }
@@ -142,7 +151,7 @@ export default function App() {
   const tutorialProgressNudgeEligible = runMode === 'tutorial' && board.phase === 'shop' && !!board.shop && !board.bust
     && chapterNumberForRound(board.round) <= 2 && !tutorialPaused && currentTutorialBeat === null
     && selectedOffer === null && selectedFlameOffer === null;
-  const contextualFlameCue: TutorialBeat | null = runMode === 'normal' && board.phase === 'shop' && board.shop?.stage === 'flames'
+  const contextualFlameCue: TutorialBeat | null = (runMode === 'normal' || runMode === 'daily') && board.phase === 'shop' && board.shop?.stage === 'flames'
     && board.flameTutorial.pendingFlameInstanceId !== null && !board.flameTutorial.completed ? {
       id: 'first-flame-ember', title: 'NEW EMBER',
       body: ['Stoke Flames in the Shop. At 100 Gold, they become Bonfires.'],
@@ -188,6 +197,17 @@ export default function App() {
     try { scenarioProgressSync.recordCompletion(scenario.id, scenario.version, scenarioGame.runSession.ledger.runId); }
     catch { /* Scenario completion remains in the durable run even if local progress storage is unavailable. */ }
   }, [scenarioGame.state.scenario, scenarioGame.runSession.ledger.runId, scenarioProgressSync.recordCompletion]);
+  const dailyAccount = useRef(cloudAccount.user?.id ?? null);
+  useEffect(() => {
+    const next = cloudAccount.user?.id ?? null;
+    if (dailyAccount.current !== next && runMode === 'daily') setRunMode(null);
+    dailyAccount.current = next;
+  }, [cloudAccount.user?.id, runMode]);
+  useEffect(() => {
+    if (runMode !== 'daily' || dailyGame.state.phase !== 'lost' || dailyGame.busy
+      || dailyGame.persistenceStatus.kind !== 'saved') return;
+    void dailyRun.finish();
+  }, [dailyGame.busy, dailyGame.persistenceStatus.kind, dailyGame.state.phase, dailyRun.finish, runMode]);
   function submit(action: Action): boolean {
     if (busy) return false;
     const before = state;
@@ -217,6 +237,7 @@ export default function App() {
       }
       return;
     }
+    if (runMode === 'daily') return;
     const url = new URL(window.location.href);
     url.searchParams.set('seed', seed);
     window.history.replaceState(window.history.state, '', url);
@@ -261,6 +282,16 @@ export default function App() {
   function returnToTitle() {
     setGameMenuOpen(false);
     setRunMode(null);
+  }
+  async function startDailyFromLanding() {
+    try {
+      const start = await dailyRun.startOrResume();
+      if (!start.resumed && !dailyGame.restartResolution(newRun(start.seed,
+        undefined, { debugTraceMode: initialDebugTraceMode }))) return;
+      setSelection(emptySelection()); setSelectedOffer(null); setSelectedFlameOffer(null);
+      setRunInfoOpen(false); setRestoreLivesOpen(false); setFaceDetails(null); setFlameDetails(null);
+      setRunMode('daily');
+    } catch { /* The Daily card displays the account/API error. */ }
   }
   function noteScreen(): string {
     return state.phase === 'shop' && state.shop?.stage ? `shop:${state.shop.stage}` : state.phase;
@@ -325,7 +356,8 @@ export default function App() {
   if (atLanding) return <><CloudAccountControl account={cloudAccount} />
     <Container size={1180} px={{ base: 6, sm: 'sm' }} py={8} className="landing-container">
       <LandingScreen resumableRun={resumableRun} resumableTutorial={resumableTutorial} onboarding={onboarding}
-      records={playerRecordSync.records}
+      records={playerRecordSync.records} daily={dailyRun} signedIn={!!cloudAccount.user}
+      onDaily={() => { void startDailyFromLanding(); }}
       onContinue={() => setRunMode('normal')} onTutorial={startTutorialFromLanding} onNewRun={startNewRunFromLanding}
       onScenarios={openScenarios} onDiceAnimationTester={() => window.location.assign('/dice-animation-tester')} />
     </Container></>;
@@ -382,10 +414,19 @@ export default function App() {
         tutorialProgressNudgeEligible={tutorialProgressNudgeEligible} />
       : (board.phase === 'bust' || (board.phase === 'lost' && board.bust)) ? <BustScreen board={board}
           onContinue={event?.type === 'ROUND_BUST' && (board.bust?.livesAfter ?? 0) > 0 ? game.continuePlayback : undefined}
-          restartSame={() => restart(runMode === 'scenario' ? `scenario-${state.scenario?.id}-${freshSeed()}` : state.seed)}
-          newRun={() => restart(freshSeed())} scenarioFailure={runMode === 'scenario'}
-          endRunFeedback={runMode === 'normal' && cloudAccount.user && (board.bust?.livesAfter ?? 1) === 0
-            ? <EndRunFeedback accountId={cloudAccount.user.id} runId={normalGame.runSession.ledger.runId} /> : undefined}
+          restartSame={runMode === 'daily' ? undefined
+            : () => restart(runMode === 'scenario' ? `scenario-${state.scenario?.id}-${freshSeed()}` : state.seed)}
+          newRun={runMode === 'daily' ? undefined : () => restart(freshSeed())} scenarioFailure={runMode === 'scenario'}
+          endRunFeedback={runMode === 'daily' && (board.bust?.livesAfter ?? 1) === 0
+            ? <Stack align="center" mt="lg" gap="xs" data-testid="daily-result-status">
+                <Text fw={800}>{dailyRun.phase === 'completed' ? 'DAILY RESULT SUBMITTED'
+                  : dailyRun.message ?? 'Submitting Daily Run…'}</Text>
+                {dailyRun.status?.placement && <Text>Your rank: #{dailyRun.status.placement.rank} · {formatExactScore(
+                  dailyRun.status.placement.score)} · Round {dailyRun.status.placement.furthestRoundReached}</Text>}
+                <Button variant="default" onClick={returnToTitle}>BACK TO HOME</Button>
+              </Stack>
+            : runMode === 'normal' && cloudAccount.user && (board.bust?.livesAfter ?? 1) === 0
+              ? <EndRunFeedback accountId={cloudAccount.user.id} runId={normalGame.runSession.ledger.runId} /> : undefined}
           backToScenarios={runMode === 'scenario' ? () => setScenarioView('browser') : undefined} />
         : board.phase === 'lost' || board.phase === 'error' ? <Stack gap="sm">
           <Paper p="xl" ta="center" className="end-state">
@@ -394,6 +435,9 @@ export default function App() {
             <Text size="sm" c="dimmed" mt="sm">Run details and event history are available in Run Info.</Text>
             {runMode === 'scenario' ? <Group justify="center" mt="lg"><Button onClick={() => restart(`scenario-${state.scenario?.id}-${freshSeed()}`)}>TRY AGAIN</Button>
               <Button variant="default" onClick={() => setScenarioView('browser')}>BACK TO SCENARIOS</Button></Group>
+              : runMode === 'daily' ? <Stack align="center" mt="lg" data-testid="daily-result-status"><Text fw={800}>{dailyRun.phase === 'completed'
+                ? 'DAILY RESULT SUBMITTED' : dailyRun.message ?? 'Submitting Daily Run…'}</Text>
+                <Button variant="default" onClick={returnToTitle}>BACK TO HOME</Button></Stack>
               : <><Group justify="center" mt="lg"><Button onClick={() => restart(state.seed)}>Restart same seed</Button><Button variant="default" onClick={() => restart(freshSeed())}>Start New Run</Button></Group>
                 {cloudAccount.user && board.phase === 'lost' && <EndRunFeedback accountId={cloudAccount.user.id}
                   runId={normalGame.runSession.ledger.runId} />}</>}
@@ -416,7 +460,8 @@ export default function App() {
     {runInfoOpen && <RunInfoModal state={state} repository={game.repository} runId={game.runSession.ledger.runId}
       busy={busy} opened onClose={() => setRunInfoOpen(false)}
       seedInput={seedInput} setSeedInput={setSeedInput} startSeed={() => restart(seedInput.trim())}
-      restartSeed={() => restart(state.seed)} newSeed={() => restart(freshSeed())} />}
+      restartSeed={() => restart(state.seed)} newSeed={() => restart(freshSeed())}
+      hideRunControls={runMode === 'daily'} />}
     <HelpModal opened={helpOpen} onClose={() => setHelpOpen(false)} />
     <RestoreLivesModal board={board} opened={restoreLivesOpen && board.phase === 'shop'} busy={busy}
       onClose={() => setRestoreLivesOpen(false)} submit={submit} />
