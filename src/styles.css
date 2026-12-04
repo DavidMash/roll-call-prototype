@@ -71,7 +71,8 @@ button { font: inherit; }
 .hud-stage-letter { color: var(--mantine-color-teal-4); }
 .hud-actions { flex: 0 0 auto; }
 .hud-actions .mantine-SegmentedControl-label { padding-inline: 8px; font-size: .61rem; font-weight: 700; }
-.menu-trigger { grid-column: 3; flex: 0 0 auto; justify-self: end; width: 58px; height: 58px; min-width: 58px; }
+.hud-controls { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 8px; }
+.menu-trigger { flex: 0 0 auto; width: 58px; height: 58px; min-width: 58px; }
 .hamburger-icon { width: 28px; display: grid; gap: 5px; }
 .hamburger-icon i { height: 3px; display: block; border-radius: 999px; background: currentColor; }
 .game-menu-drawer, .game-menu-header { background: var(--mantine-color-dark-8); }
@@ -620,7 +621,13 @@ button { font: inherit; }
   .title-stage { display: block; font-size: .66rem; }
   .hud-stage-value { gap: 3px; }
   .hud-center { grid-column: 2; width: auto; display: flex; justify-content: center; gap: 4px; }
-  .hud-stats { width: auto; justify-content: center; gap: 2px !important; }
+  .hud-stats {
+    width: auto; display: grid !important; grid-template-columns: auto auto; grid-template-areas: "gold temper" "lives lives";
+    justify-content: center; justify-items: center; gap: 0 3px !important;
+  }
+  .hud-stats [data-testid="stat-gold"] { grid-area: gold; }
+  .hud-stats [data-testid="stat-temper"] { grid-area: temper; }
+  .hud-stats [data-testid="stat-lives"] { grid-area: lives; }
   .hud-stat { gap: 2px; padding: 2px; font-size: .82rem; }
   .hud-stat-value.is-large::after { content: attr(data-mobile-compact); }
   .hud-lives { padding: 2px; font-size: .9rem; }
@@ -644,7 +651,9 @@ button { font: inherit; }
   .mobile-item-indicator.rarity-legendary { border-color: rgba(190,120,255,.82); color: #d8b4fe; }
   .mobile-item-indicator.state-active { border-color: var(--mantine-color-orange-4); color: var(--mantine-color-orange-2); box-shadow: 0 0 6px rgba(255,146,43,.4); }
   .mobile-item-indicator.overflow { border-style: dashed; color: var(--mantine-color-gray-2); font-size: .9rem; font-weight: 900; }
-  .menu-trigger { grid-column: 3; position: static; width: 40px; height: 40px; min-width: 40px; }
+  .hud-controls { grid-column: 3; gap: 2px; }
+  .menu-trigger { position: static; width: 40px; height: 40px; min-width: 40px; }
+  .cloud-account-trigger.is-embedded { width: 40px; height: 40px; min-width: 40px; }
   .hamburger-icon { width: 21px; gap: 3px; }
 }
 
@@ -1985,11 +1994,15 @@ body, #root { overflow: hidden; }
 }
 .cloud-account-trigger {
   position: fixed;
-  /* Stay below the fixed gameplay HUD and its menu target on narrow screens. */
-  top: max(4rem, calc(env(safe-area-inset-top) + 4rem));
+  top: max(0.75rem, calc(env(safe-area-inset-top) + 0.75rem));
   right: max(0.5rem, env(safe-area-inset-right));
   z-index: 190;
-  max-width: min(12rem, 42vw);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  width: 44px; height: 44px; min-width: 44px; padding: 0;
+}
+.cloud-account-trigger.is-embedded { position: static; width: 46px; height: 46px; min-width: 46px; }
+@media (max-width: 700px) {
+  .cloud-account-trigger.is-embedded { width: 40px; height: 40px; min-width: 40px; }
+}
+@media (max-width: 350px) {
+  .cloud-account-trigger.is-embedded { width: 34px; height: 34px; min-width: 34px; }
 }

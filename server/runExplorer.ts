@@ -12,6 +12,7 @@ export type RunStatus = 'active' | 'lost' | 'completed';
 export interface RunSummaryProjection {
   runId: string;
   testerName: string;
+  testerImage: string | null;
   lastActivity: number;
   gameVersion: string;
   furthestRoundCleared: number;

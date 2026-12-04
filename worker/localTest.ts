@@ -48,6 +48,13 @@ const hooks: LocalAuthHooks = {
   async handle(request, env, _context, auth) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/__local-test/')) return null;
+    if (request.method === 'GET' && url.pathname.startsWith('/__local-test/avatar/')) {
+      if (url.pathname.endsWith('/broken.svg')) return new Response('not found', { status: 404 });
+      return new Response(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">
+        <rect width="64" height="64" fill="#12b886"/><circle cx="32" cy="25" r="13" fill="#fff"/>
+        <path d="M10 64c2-17 10-25 22-25s20 8 22 25" fill="#fff"/></svg>`,
+      { headers: { 'content-type': 'image/svg+xml' } });
+    }
     if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, { status: 405 });
     if (url.pathname === '/__local-test/reset') {
       failNextR2Put = false;
@@ -85,13 +92,16 @@ const hooks: LocalAuthHooks = {
       return json({ deleted });
     }
     if (url.pathname === '/__local-test/login') {
-      const input = await request.json() as { id?: unknown; name?: unknown; email?: unknown };
+      const input = await request.json() as { id?: unknown; name?: unknown; email?: unknown; image?: unknown };
       if (typeof input.id !== 'string' || typeof input.name !== 'string' || typeof input.email !== 'string')
+        return json({ error: 'invalid_request' }, { status: 400 });
+      if (input.image !== undefined && input.image !== null && typeof input.image !== 'string')
         return json({ error: 'invalid_request' }, { status: 400 });
       const test = (await (auth as TestAuth).$context).test;
       const found = await env.DB.prepare('select id from user where id = ?').bind(input.id).all<{ id: string }>();
       if (!found.results[0]) {
-        const user = test.createUser({ id: input.id, name: input.name, email: input.email, emailVerified: true });
+        const user = test.createUser({ id: input.id, name: input.name, email: input.email, emailVerified: true,
+          image: typeof input.image === 'string' ? input.image : null });
         await test.saveUser(user);
       }
       const login = await test.login({ userId: input.id });

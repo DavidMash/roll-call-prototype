@@ -1,6 +1,6 @@
 import { ActionIcon, Badge, Box, Button, Divider, Drawer, Group, Progress, SegmentedControl, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core';
 import { useEffect, useState } from 'react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { Action, Board, FlameInstance, GameEvent, GameState } from '../game/types';
 import { flameInstances, FLAMES, FLAME_SLOT_COUNT } from '../game/flames';
 import type { PlaybackSpeed } from '../useGame';
@@ -85,7 +85,7 @@ function SpeedDemonFlameBadge({ flame, presentation, resolved, openFlameDetails,
 export function TopHud({ board: resolvedBoard, state, event, flamePresentation = [], decisionTimer, speed, setSpeed,
   diceDisplay, setDiceDisplay, diceRenderer, setDiceRenderer, rendererSwitchDisabled = false,
   animatedDiceUnavailable = false, openRunInfo, openHelp, openRestoreLives, openFlameDetails,
-  openPlaytestNote, returnToTitle, busy, submit, onMenuOpenChange, onItemInventoryOpenChange }: {
+  openPlaytestNote, accountControl, returnToTitle, busy, submit, onMenuOpenChange, onItemInventoryOpenChange }: {
   board: Board;
   state: GameState;
   event?: GameEvent | null;
@@ -104,6 +104,7 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
   openRestoreLives: () => void;
   openFlameDetails: (target: FlameDetailsTarget) => void;
   openPlaytestNote?: () => void;
+  accountControl?: ReactNode;
   returnToTitle: () => void;
   busy: boolean;
   submit: (action: Action) => boolean;
@@ -171,9 +172,12 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
         </Group>
         <ItemInventory board={board} state={state} busy={busy} submit={submit} onOpenChange={onItemInventoryOpenChange} />
       </div>
-      <ActionIcon className="menu-trigger" variant="subtle" color="gray" size="lg" aria-label="Open menu" onClick={() => setMenu(true)}>
-        <span aria-hidden="true" className="hamburger-icon"><i /><i /><i /></span>
-      </ActionIcon>
+      <div className="hud-controls">
+        {accountControl}
+        <ActionIcon className="menu-trigger" variant="subtle" color="gray" size="lg" aria-label="Open menu" onClick={() => setMenu(true)}>
+          <span aria-hidden="true" className="hamburger-icon"><i /><i /><i /></span>
+        </ActionIcon>
+      </div>
     </Group>
     {board.phase === 'round' && <Progress data-testid="round-goal-progress"
       value={board.target > 0n ? Math.min(100, exactRatioNumber(board.score, board.target) * 100) : 0} size={4} radius={0}

@@ -329,7 +329,7 @@ export default function App() {
       onContinue={() => setRunMode('normal')} onTutorial={startTutorialFromLanding} onNewRun={startNewRunFromLanding}
       onScenarios={openScenarios} onDiceAnimationTester={() => window.location.assign('/dice-animation-tester')} />
     </Container></>;
-  return <><CloudAccountControl account={cloudAccount} /><RiveDiceProvider riveFile={riveEnabled ? riveFile.riveFile : null}
+  return <><RiveDiceProvider riveFile={riveEnabled ? riveFile.riveFile : null}
     status={riveUnavailable ? 'failed' : riveFile.status} activePoses={activeRivePoses}
     expandedTray={board.phase === 'round' || board.phase === 'flameSelection'}
     showNumbers={diceDisplay === 'numerals'}>
@@ -340,6 +340,7 @@ export default function App() {
     {!showingChapterSplash && !showingBossIntro && <TopHud board={board} state={state} event={event} flamePresentation={board.phase === 'round' ? flamePresentation : []} decisionTimer={decisionTimer} speed={speed} setSpeed={setSpeed} diceDisplay={diceDisplay} setDiceDisplay={setDiceDisplay}
       diceRenderer={diceRenderer} setDiceRenderer={setDiceRenderer} rendererSwitchDisabled={busy}
       animatedDiceUnavailable={riveUnavailable}
+      accountControl={<CloudAccountControl account={cloudAccount} embedded />}
       openRunInfo={() => setRunInfoOpen(true)} openHelp={() => setHelpOpen(true)}
       openPlaytestNote={runMode === 'normal' && !!cloudAccount.user ? openMidRunNote : undefined}
       openRestoreLives={() => setRestoreLivesOpen(true)} openFlameDetails={openFlameDetails} onMenuOpenChange={setGameMenuOpen}

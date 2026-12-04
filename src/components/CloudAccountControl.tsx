@@ -1,7 +1,8 @@
-import { Badge, Button, Group, Modal, Paper, Stack, Text, Title } from '@mantine/core';
+import { ActionIcon, Badge, Button, Group, Loader, Modal, Paper, Stack, Text, Title, Tooltip } from '@mantine/core';
 import { useState } from 'react';
 import type { PortableRunSnapshot } from '../game/runRepository';
 import type { CloudAccountController } from '../cloud/useCloudAccount';
+import { ProfileAvatar } from './ProfileAvatar';
 
 function snapshotSummary(snapshot: PortableRunSnapshot): string {
   const state = snapshot.session.state as Record<string, unknown>;
@@ -14,25 +15,33 @@ const statusCopy = {
   conflict: 'Choose a save',
 } as const;
 
-export function CloudAccountControl({ account }: { account: CloudAccountController }) {
+export function CloudAccountControl({ account, embedded = false }: { account: CloudAccountController; embedded?: boolean }) {
   const [opened, setOpened] = useState(false);
   const conflict = account.sync.conflict;
   const working = conflict?.resolving !== null;
-  if (account.configured === null) return null;
+  const loading = account.configured === null;
+  const triggerLabel = account.user ? `${account.user.name} account` : account.configured ? 'Sign in with Google' : 'Roll Call account';
+  const tooltip = account.user ? `${account.user.name} · ${statusCopy[account.sync.status]}`
+    : account.configured ? 'Sign in with Google' : loading ? 'Loading account' : 'Roll Call account';
   return <>
-    <Button className="cloud-account-trigger" size="compact-sm" variant="default"
-      onClick={() => setOpened(true)} data-testid="cloud-account-button">
-      {account.user ? `${account.user.name} · ${statusCopy[account.sync.status]}` : account.configured ? 'SIGN IN' : 'GUEST'}
-    </Button>
+    <Tooltip label={tooltip} withArrow>
+      <ActionIcon className={`cloud-account-trigger${embedded ? ' is-embedded' : ''}`} variant="default"
+        onClick={() => setOpened(true)} data-testid="cloud-account-button" aria-label={triggerLabel}
+        disabled={loading} data-embedded={embedded || undefined}>
+        <ProfileAvatar image={account.user?.image} name={account.user?.name ?? 'Account'} />
+      </ActionIcon>
+    </Tooltip>
     <Modal opened={opened} onClose={() => setOpened(false)} title="Roll Call account" centered>
-      {!account.configured ? <Stack gap="sm">
+      {loading ? <Group justify="center" py="md"><Loader aria-label="Loading account" /></Group>
+        : !account.configured ? <Stack gap="sm">
         <Text>Guest play is available. Google sign-in is not configured for this server.</Text>
         <Text size="xs" c="dimmed">Set Roll Call’s OAuth secret, Google client, callback URL, and database path to enable accounts.</Text>
       </Stack> : !account.user ? <Stack gap="md">
         <Text>Sign in to carry one active standard run between browsers. Your guest run stays on this device.</Text>
         <Button onClick={account.signIn}>CONTINUE WITH GOOGLE</Button>
       </Stack> : <Stack gap="md">
-        <div><Title order={4}>{account.user.name}</Title><Text size="sm" c="dimmed">{account.user.email}</Text></div>
+        <Group wrap="nowrap"><ProfileAvatar image={account.user.image} name={account.user.name} />
+          <div><Title order={4}>{account.user.name}</Title><Text size="sm" c="dimmed">{account.user.email}</Text></div></Group>
         <Group gap="xs"><Badge color={account.sync.status === 'offline' || account.sync.status === 'too-large' ? 'orange'
           : account.sync.status === 'conflict' ? 'red' : 'teal'}>{statusCopy[account.sync.status]}</Badge>
           {(account.sync.status === 'offline' || account.sync.status === 'too-large')

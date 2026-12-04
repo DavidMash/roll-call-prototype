@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Route } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
 
 interface MockCloudSave { revision: number; runId: string; snapshot: unknown; updatedAt: number }
 
@@ -26,6 +26,13 @@ function installAccountRoutes(context: BrowserContext, state: { save: MockCloudS
   ]);
 }
 
+async function expectCloudStatus(page: Page, status: string) {
+  const button = page.getByRole('button', { name: 'Test Player account' });
+  await expect(button).toBeVisible();
+  await button.hover();
+  await expect(page.getByRole('tooltip')).toContainText(status);
+}
+
 test('guest mid-round save uploads on account arrival and resumes deterministically in a fresh browser', async ({ browser }) => {
   const cloud: { save: MockCloudSave | null } = { save: null };
   const sourceContext = await browser.newContext();
@@ -50,11 +57,11 @@ test('guest mid-round save uploads on account arrival and resumes deterministica
     });
     await source.goto('/');
     await expect.poll(() => cloud.save?.revision ?? 0).toBe(1);
-    await expect(source.getByTestId('cloud-account-button')).toContainText('Saved to cloud');
+    await expectCloudStatus(source, 'Saved to cloud');
 
     const destination = await destinationContext.newPage();
     await destination.goto('/');
-    await expect(destination.getByTestId('cloud-account-button')).toContainText('Saved to cloud');
+    await expectCloudStatus(destination, 'Saved to cloud');
     const readRestored = () => destination.evaluate(async () => {
       // @ts-expect-error Vite serves these browser-only module paths.
       const { IndexedDbRunRepository } = await import('/src/game/runRepository.ts');

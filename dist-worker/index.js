@@ -58160,7 +58160,7 @@ var R2RunArchiveStore = class {
       bindings.push(filters.reaction);
     }
     if (filters.hasNotes) clauses.push("exists (select 1 from playtest_note pn where pn.run_id = rs.run_id)");
-    const result = await this.database.prepare(`select rs.run_id, u.name tester_name, rs.last_activity,
+    const result = await this.database.prepare(`select rs.run_id, u.name tester_name, u.image tester_image, rs.last_activity,
       rs.game_version, rs.furthest_round_cleared, rs.current_round, rs.current_screen, rs.status,
       rs.archive_object_key, rs.archive_hash, count(pn.id) note_count,
       coalesce(sum(pn.reaction = 'amazing'), 0) amazing_count,
@@ -58176,7 +58176,7 @@ var R2RunArchiveStore = class {
     return result.results.map((row) => this.projectSummary(row));
   }
   async getRun(runId) {
-    const rows = await this.database.prepare(`select rs.run_id, u.name tester_name, rs.last_activity,
+    const rows = await this.database.prepare(`select rs.run_id, u.name tester_name, u.image tester_image, rs.last_activity,
       rs.game_version, rs.furthest_round_cleared, rs.current_round, rs.current_screen, rs.status,
       rs.archive_object_key, rs.archive_hash, count(pn.id) note_count,
       coalesce(sum(pn.reaction = 'amazing'), 0) amazing_count,
@@ -58235,6 +58235,7 @@ var R2RunArchiveStore = class {
     return {
       runId: row.run_id,
       testerName: row.tester_name,
+      testerImage: row.tester_image,
       lastActivity: row.last_activity,
       gameVersion: row.game_version,
       furthestRoundCleared: row.furthest_round_cleared,

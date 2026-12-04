@@ -8,7 +8,7 @@ import {
 import type { D1Database, R2Bucket } from './cloudflareTypes.ts';
 
 interface SummaryRow {
-  run_id: string; tester_name: string; last_activity: number; game_version: string;
+  run_id: string; tester_name: string; tester_image: string | null; last_activity: number; game_version: string;
   furthest_round_cleared: number; current_round: number; current_screen: string; status: 'active' | 'lost' | 'completed';
   archive_object_key: string; archive_hash: string;
   note_count: number; amazing_count: number; positive_count: number; neutral_count: number;
@@ -105,7 +105,7 @@ export class R2RunArchiveStore implements RunArchiveStore {
       bindings.push(filters.reaction);
     }
     if (filters.hasNotes) clauses.push('exists (select 1 from playtest_note pn where pn.run_id = rs.run_id)');
-    const result = await this.database.prepare(`select rs.run_id, u.name tester_name, rs.last_activity,
+    const result = await this.database.prepare(`select rs.run_id, u.name tester_name, u.image tester_image, rs.last_activity,
       rs.game_version, rs.furthest_round_cleared, rs.current_round, rs.current_screen, rs.status,
       rs.archive_object_key, rs.archive_hash, count(pn.id) note_count,
       coalesce(sum(pn.reaction = 'amazing'), 0) amazing_count,
@@ -123,7 +123,7 @@ export class R2RunArchiveStore implements RunArchiveStore {
   }
 
   async getRun(runId: string): Promise<RunDetailProjection | null> {
-    const rows = await this.database.prepare(`select rs.run_id, u.name tester_name, rs.last_activity,
+    const rows = await this.database.prepare(`select rs.run_id, u.name tester_name, u.image tester_image, rs.last_activity,
       rs.game_version, rs.furthest_round_cleared, rs.current_round, rs.current_screen, rs.status,
       rs.archive_object_key, rs.archive_hash, count(pn.id) note_count,
       coalesce(sum(pn.reaction = 'amazing'), 0) amazing_count,
@@ -176,7 +176,8 @@ export class R2RunArchiveStore implements RunArchiveStore {
     const reactions = { amazing: row.amazing_count, positive: row.positive_count,
       neutral: row.neutral_count, negative: row.negative_count, confused: row.confused_count,
       frustrated: row.frustrated_count };
-    return { runId: row.run_id, testerName: row.tester_name, lastActivity: row.last_activity,
+    return { runId: row.run_id, testerName: row.tester_name, testerImage: row.tester_image,
+      lastActivity: row.last_activity,
       gameVersion: row.game_version, furthestRoundCleared: row.furthest_round_cleared,
       currentRound: row.current_round, currentScreen: row.current_screen, status: row.status,
       noteCount: row.note_count, reactions };

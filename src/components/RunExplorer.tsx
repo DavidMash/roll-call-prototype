@@ -5,6 +5,7 @@ import type { CloudAccountController } from '../cloud/useCloudAccount';
 import type { PlaytestNoteRecord, PlaytestReaction, RunDetailProjection, RunSummaryProjection } from '../../server/runExplorer';
 import { CloudAccountControl } from './CloudAccountControl';
 import { PLAYTEST_REACTIONS } from '../playtestFeedback';
+import { ProfileAvatar } from './ProfileAvatar';
 
 const reaction = (value: PlaytestReaction | null) => PLAYTEST_REACTIONS.find(item => item.value === value);
 const date = (value: number) => new Date(value).toLocaleString();
@@ -29,7 +30,8 @@ function ReactionBreakdown({ summary }: { summary: RunSummaryProjection }) {
 
 function SummaryFields({ summary }: { summary: RunSummaryProjection }) {
   return <Group gap="lg" align="flex-start">
-    <div><Text size="xs" c="dimmed">Tester</Text><Text fw={700}>{summary.testerName}</Text></div>
+    <Group gap="xs" wrap="nowrap"><ProfileAvatar image={summary.testerImage} name={summary.testerName} />
+      <div><Text size="xs" c="dimmed">Tester</Text><Text fw={700}>{summary.testerName}</Text></div></Group>
     <div><Text size="xs" c="dimmed">Last activity</Text><Text>{date(summary.lastActivity)}</Text></div>
     <div><Text size="xs" c="dimmed">Game version</Text><Text>{summary.gameVersion}</Text></div>
     <div><Text size="xs" c="dimmed">Furthest cleared</Text><Text>Round {summary.furthestRoundCleared}</Text></div>
@@ -114,7 +116,9 @@ function RunList() {
       <Table.Thead><Table.Tr><Table.Th>Tester</Table.Th><Table.Th>Last activity</Table.Th><Table.Th>Version</Table.Th>
         <Table.Th>Furthest round</Table.Th><Table.Th>Status</Table.Th><Table.Th>Notes</Table.Th>
         <Table.Th>Reactions</Table.Th><Table.Th /></Table.Tr></Table.Thead>
-      <Table.Tbody>{runs.map(run => <Table.Tr key={run.runId}><Table.Td>{run.testerName}</Table.Td>
+      <Table.Tbody>{runs.map(run => <Table.Tr key={run.runId}><Table.Td><Group gap="xs" wrap="nowrap">
+        <ProfileAvatar image={run.testerImage} name={run.testerName} /><Text>{run.testerName}</Text>
+      </Group></Table.Td>
         <Table.Td>{date(run.lastActivity)}</Table.Td><Table.Td>{run.gameVersion}</Table.Td>
         <Table.Td>{run.furthestRoundCleared}</Table.Td><Table.Td><Badge>{run.status}</Badge></Table.Td>
         <Table.Td>{run.noteCount}</Table.Td><Table.Td><ReactionBreakdown summary={run} /></Table.Td>
