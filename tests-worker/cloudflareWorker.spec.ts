@@ -208,7 +208,19 @@ test('shows and serves the Dice Animation Tester only to administrators', async 
   try {
     await login(regular, 'alice');
     const regularHome = await regular.newPage();
+    await regularHome.setViewportSize({ width: 320, height: 740 });
     await regularHome.goto('/');
+    await expect(regularHome.getByRole('heading', { name: 'Roll Call Inferno' })).toBeVisible();
+    await expect(regularHome.getByText('HOW FAR WILL YOU GO?')).toBeVisible();
+    await regularHome.waitForTimeout(2_050);
+    const titleWidths = await regularHome.evaluate(() => ({
+      rollCall: document.querySelector<HTMLElement>('[data-testid="landing-roll-call-title"]')!.getBoundingClientRect().width,
+      inferno: document.querySelector<HTMLElement>('[data-testid="landing-inferno-title"]')!.getBoundingClientRect().width,
+      flickerIterations: getComputedStyle(document.querySelector<HTMLElement>(
+        '[data-testid="landing-inferno-title"] > span')!).animationIterationCount,
+    }));
+    expect(Math.abs(titleWidths.rollCall - titleWidths.inferno)).toBeLessThan(1);
+    expect(titleWidths.flickerIterations).toContain('infinite');
     await expect(regularHome.getByRole('button', { name: 'DICE ANIMATION TESTER' })).toHaveCount(0);
     await regularHome.goto('/dice-animation-tester');
     await expect(regularHome).toHaveURL('http://127.0.0.1:8787/');

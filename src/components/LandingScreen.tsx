@@ -1,11 +1,13 @@
 import { Button, Group, Modal, Paper, Stack, Text, Title } from '@mantine/core';
-import { useRef, useState } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import { chapterPosition } from '../game/chapters';
 import { formatExactScore, formatPlayerNumber } from '../game/copy';
 import type { PlayerRecords } from '../game/playerRecords';
 import type { GameState } from '../game/types';
 import type { OnboardingMetadata, TutorialSession } from '../tutorial/types';
 import type { DailyRunView } from '../cloud/useDailyRun';
+
+const infernoLetters = [...'INFERNO'];
 
 const lifeDisplay = (lives: number) => '♥'.repeat(Math.max(0, lives));
 
@@ -48,7 +50,18 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
       <Stack className="landing-content" gap="lg" align="stretch">
         <div className="landing-title-block">
           <Text className="landing-kicker" aria-hidden="true">HOW FAR WILL YOU GO?</Text>
-          <Title id="landing-title" order={1}>ROLL CALL</Title>
+          <Title id="landing-title" order={1} aria-label="Roll Call Inferno">
+            <span className="landing-title-main" aria-hidden="true" data-testid="landing-roll-call-title">
+              <span className="landing-title-word landing-title-roll">ROLL</span>
+              <span className="landing-title-word landing-title-call">CALL</span>
+            </span>
+            <span className="landing-inferno" aria-hidden="true" data-testid="landing-inferno-title">
+              {infernoLetters.map((letter, index) => <span key={`${letter}-${index}`} style={{
+                '--inferno-delay': `${.88 + index * .06}s`,
+                '--inferno-flicker-duration': `${1.55 + index * .08}s`,
+              } as CSSProperties}>{letter}</span>)}
+            </span>
+          </Title>
         </div>
         <Paper withBorder className="landing-records" aria-label="Player records">
           <div><Text component="span">Highest Score</Text>
