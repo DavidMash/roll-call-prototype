@@ -1269,7 +1269,10 @@ body, #root { overflow: hidden; }
   color: var(--mantine-color-gray-0); font-size: clamp(2.8rem, 13vw, 5rem); font-weight: 950;
   line-height: .95; letter-spacing: .055em;
 }
-.landing-title-main { display: flex; justify-content: center; gap: .26em; }
+.landing-title-main {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 0; line-height: .82;
+}
 .landing-title-word {
   opacity: 0; color: #f8f9fa; text-shadow: 0 0 28px rgba(46, 214, 143, .16);
   animation: landing-title-switch-on .62s steps(1, end) both;

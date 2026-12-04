@@ -213,13 +213,24 @@ test('shows and serves the Dice Animation Tester only to administrators', async 
     await expect(regularHome.getByRole('heading', { name: 'Roll Call Inferno' })).toBeVisible();
     await expect(regularHome.getByText('HOW FAR WILL YOU GO?')).toBeVisible();
     await regularHome.waitForTimeout(2_050);
-    const titleWidths = await regularHome.evaluate(() => ({
-      rollCall: document.querySelector<HTMLElement>('[data-testid="landing-roll-call-title"]')!.getBoundingClientRect().width,
-      inferno: document.querySelector<HTMLElement>('[data-testid="landing-inferno-title"]')!.getBoundingClientRect().width,
-      flickerIterations: getComputedStyle(document.querySelector<HTMLElement>(
-        '[data-testid="landing-inferno-title"] > span')!).animationIterationCount,
-    }));
+    const titleWidths = await regularHome.evaluate(() => {
+      const roll = document.querySelector<HTMLElement>('.landing-title-roll')!.getBoundingClientRect();
+      const call = document.querySelector<HTMLElement>('.landing-title-call')!.getBoundingClientRect();
+      const inferno = document.querySelector<HTMLElement>('[data-testid="landing-inferno-title"]')!.getBoundingClientRect();
+      return {
+        rollCall: document.querySelector<HTMLElement>('[data-testid="landing-roll-call-title"]')!.getBoundingClientRect().width,
+        inferno: inferno.width,
+        rollBottom: roll.bottom,
+        callTop: call.top,
+        callBottom: call.bottom,
+        infernoTop: inferno.top,
+        flickerIterations: getComputedStyle(document.querySelector<HTMLElement>(
+          '[data-testid="landing-inferno-title"] > span')!).animationIterationCount,
+      };
+    });
     expect(Math.abs(titleWidths.rollCall - titleWidths.inferno)).toBeLessThan(1);
+    expect(titleWidths.callTop).toBeGreaterThanOrEqual(titleWidths.rollBottom - 1);
+    expect(titleWidths.infernoTop).toBeGreaterThan(titleWidths.callBottom);
     expect(titleWidths.flickerIterations).toContain('infinite');
     await expect(regularHome.getByRole('button', { name: 'DICE ANIMATION TESTER' })).toHaveCount(0);
     await regularHome.goto('/dice-animation-tester');
