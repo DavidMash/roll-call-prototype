@@ -74,14 +74,16 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
             <strong data-testid="furthest-round-record">{formatPlayerNumber(records.furthestRoundReached!)}</strong></div>}
         </Paper>}
         <Paper withBorder p="md" className="daily-run-card" data-testid="daily-run-card">
-          <Group justify="space-between" align="flex-start" wrap="nowrap">
+          <Group className={`daily-run-header${signedIn ? '' : ' is-signed-out'}`}
+            justify="space-between" align="flex-start" wrap="nowrap">
             <div><Text fw={900}>DAILY RUN</Text>
               <Text size="sm" c="dimmed">One ranked attempt · resets at 2:00 a.m. Eastern</Text></div>
             {signedIn ? <Button color="violet" loading={daily.phase === 'loading'}
               disabled={daily.phase === 'syncing' || daily.phase === 'completed'} onClick={onDaily}
               data-testid="daily-run-action">
               {daily.phase === 'completed' ? 'COMPLETED' : daily.status?.attempt?.save ? 'RESUME' : 'START'}
-            </Button> : <Button color="violet" variant="light" onClick={onDaily} data-testid="daily-run-action">
+            </Button> : <Button className="daily-sign-in-action" color="violet" variant="light"
+              onClick={onDaily} data-testid="daily-run-action">
               SIGN IN TO PLAY
             </Button>}
           </Group>

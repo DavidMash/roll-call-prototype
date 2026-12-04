@@ -1328,6 +1328,12 @@ body, #root { overflow: hidden; }
 .landing-records > div + div { border-left: 1px solid var(--mantine-color-dark-4); }
 .landing-records span { color: var(--mantine-color-dimmed); font-size: .64rem; font-weight: 850; letter-spacing: .075em; text-transform: uppercase; }
 .landing-records strong { overflow-wrap: anywhere; color: var(--mantine-color-gray-0); font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.daily-run-header > div:first-child { min-width: 0; }
+.daily-run-header [data-testid="daily-run-action"] { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 440px) {
+  .daily-run-header.is-signed-out { flex-direction: column; align-items: stretch; }
+  .daily-run-header.is-signed-out .daily-sign-in-action { width: 100%; }
+}
 .continue-card {
   width: 100%; min-height: 112px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
   padding: 20px 22px; border-color: rgba(46, 214, 143, .42); border-radius: var(--mantine-radius-md);

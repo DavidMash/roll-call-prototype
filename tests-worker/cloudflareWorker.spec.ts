@@ -590,7 +590,16 @@ test('account avatars cover sign-in states, failures, switches, and the mobile H
     await expect(signedOut.getByTestId('profile-avatar')).toHaveAttribute('data-avatar-fallback', 'true');
     await signedOut.hover();
     await expect(page.getByRole('tooltip')).toHaveText('Sign in with Google');
-    await page.getByTestId('daily-run-action').click();
+    const dailySignIn = page.getByTestId('daily-run-action');
+    await expect(dailySignIn).toHaveText('SIGN IN TO PLAY');
+    expect(await dailySignIn.evaluate(button => button.scrollWidth <= button.clientWidth)).toBe(true);
+    const [dailyCardBox, dailyButtonBox] = await Promise.all([
+      page.getByTestId('daily-run-card').boundingBox(), dailySignIn.boundingBox(),
+    ]);
+    expect(dailyCardBox).not.toBeNull(); expect(dailyButtonBox).not.toBeNull();
+    expect(dailyButtonBox!.x).toBeGreaterThanOrEqual(dailyCardBox!.x);
+    expect(dailyButtonBox!.x + dailyButtonBox!.width).toBeLessThanOrEqual(dailyCardBox!.x + dailyCardBox!.width);
+    await dailySignIn.click();
     await expect(page.getByRole('dialog')).toContainText('Sign in to play the daily run and save your progress.');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
