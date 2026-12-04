@@ -309,6 +309,7 @@ test('playtest notes are retry-safe and archived runs remain explorable after ac
     await expect(adminPage.getByRole('heading', { name: 'Run Explorer' })).toBeVisible();
     await expect(adminPage.getByRole('cell', { name: 'Alice' }).first()).toBeVisible();
     await adminPage.locator(`a[href="/admin/runs/${encodeURIComponent(first.runId)}"]`).click();
+    await expect(adminPage.getByRole('heading', { name: 'Overall feedback' })).toBeVisible();
     await expect(adminPage.getByText('Overall written note.')).toBeVisible();
     await adminPage.getByRole('switch', { name: 'Notes only' }).check();
     await expect(adminPage.getByText('Written without a reaction.')).toBeVisible();

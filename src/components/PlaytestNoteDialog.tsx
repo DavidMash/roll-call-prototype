@@ -2,15 +2,7 @@ import { Button, Group, Modal, SimpleGrid, Stack, Text, Textarea, UnstyledButton
 import { useEffect, useState } from 'react';
 import { savePlaytestNote } from '../cloud/cloudApi';
 import type { PlaytestReaction, SavePlaytestNoteInput } from '../../server/runExplorer';
-
-const REACTIONS: Array<{ value: PlaytestReaction; face: string; label: string; message: string }> = [
-  { value: 'amazing', face: '🤩', label: 'Amazing', message: 'This message is about something surprisingly amazing!' },
-  { value: 'positive', face: '🙂', label: 'Positive', message: 'This message is about something positive.' },
-  { value: 'neutral', face: '😐', label: 'Neutral', message: 'This message is just a note.' },
-  { value: 'negative', face: '🙁', label: 'Negative', message: 'This message is about something negative.' },
-  { value: 'confused', face: '😕', label: 'Confused', message: 'This message is about something confusing.' },
-  { value: 'frustrated', face: '😠', label: 'Frustrated', message: 'This message is about something frustrating.' },
-];
+import { PLAYTEST_REACTIONS } from '../playtestFeedback';
 
 export type PlaytestNoteContext = Omit<SavePlaytestNoteInput, 'body' | 'reaction'>;
 
@@ -28,7 +20,7 @@ export function PlaytestNoteDialog({ opened, accountId, context, onClose }: {
     if (!opened) return;
     setBody(''); setReaction(null); setSaving(false); setError(null);
   }, [context?.id, opened]);
-  const selected = REACTIONS.find(item => item.value === reaction);
+  const selected = PLAYTEST_REACTIONS.find(item => item.value === reaction);
   const save = async () => {
     if (!context || (!body.trim() && !reaction) || saving) return;
     setSaving(true); setError(null);
@@ -45,7 +37,7 @@ export function PlaytestNoteDialog({ opened, accountId, context, onClose }: {
       <div>
         <Text fw={800} mb="xs">What’s this feedback about?</Text>
         <SimpleGrid cols={6} spacing="xs">
-          {REACTIONS.map(item => <UnstyledButton key={item.value} type="button"
+          {PLAYTEST_REACTIONS.map(item => <UnstyledButton key={item.value} type="button"
             aria-label={item.label} aria-pressed={reaction === item.value}
             data-selected={reaction === item.value || undefined}
             onClick={() => setReaction(current => current === item.value ? null : item.value)}

@@ -4,13 +4,9 @@ import { getExplorerRun, listExplorerRuns } from '../cloud/cloudApi';
 import type { CloudAccountController } from '../cloud/useCloudAccount';
 import type { PlaytestNoteRecord, PlaytestReaction, RunDetailProjection, RunSummaryProjection } from '../../server/runExplorer';
 import { CloudAccountControl } from './CloudAccountControl';
+import { PLAYTEST_REACTIONS } from '../playtestFeedback';
 
-const REACTIONS: Array<{ value: PlaytestReaction; label: string; face: string }> = [
-  { value: 'amazing', label: 'Amazing', face: '🤩' }, { value: 'positive', label: 'Positive', face: '🙂' },
-  { value: 'neutral', label: 'Neutral', face: '😐' }, { value: 'negative', label: 'Negative', face: '🙁' },
-  { value: 'confused', label: 'Confused', face: '😕' }, { value: 'frustrated', label: 'Frustrated', face: '😠' },
-];
-const reaction = (value: PlaytestReaction | null) => REACTIONS.find(item => item.value === value);
+const reaction = (value: PlaytestReaction | null) => PLAYTEST_REACTIONS.find(item => item.value === value);
 const date = (value: number) => new Date(value).toLocaleString();
 
 function NoteCard({ note }: { note: PlaytestNoteRecord }) {
@@ -26,7 +22,7 @@ function NoteCard({ note }: { note: PlaytestNoteRecord }) {
 }
 
 function ReactionBreakdown({ summary }: { summary: RunSummaryProjection }) {
-  const values = REACTIONS.filter(item => summary.reactions[item.value] > 0);
+  const values = PLAYTEST_REACTIONS.filter(item => summary.reactions[item.value] > 0);
   return values.length ? <Group gap={4}>{values.map(item => <Badge key={item.value} size="sm" variant="light">
     {item.face} {summary.reactions[item.value]}</Badge>)}</Group> : <Text size="sm" c="dimmed">—</Text>;
 }
@@ -61,9 +57,9 @@ function RunDetail({ runId }: { runId: string }) {
       <Switch label="Notes only" checked={notesOnly} onChange={event => setNotesOnly(event.currentTarget.checked)} /></Group>
     <Paper withBorder p="md"><SummaryFields summary={run.summary} />
       <Text size="xs" c="dimmed" mt="md">Reactions</Text><ReactionBreakdown summary={run.summary} /></Paper>
-    <section><Title order={3} mb="sm">Overall notes</Title>
+    <section><Title order={3} mb="sm">Overall feedback</Title>
       <Stack gap="xs">{overall.length ? overall.map(item => <NoteCard key={item.id} note={item} />)
-        : <Text c="dimmed">No overall notes.</Text>}</Stack></section>
+        : <Text c="dimmed">No overall feedback.</Text>}</Stack></section>
     <section><Title order={3} mb="sm">{notesOnly ? 'Mid-run notes' : 'Run timeline'}</Title>
       <Stack gap="xs">
         {notesOnly ? midRun.map(item => <NoteCard key={item.id} note={item} />) : <Timeline run={run} />}
@@ -110,7 +106,7 @@ function RunList() {
     <Paper withBorder p="md"><Group align="flex-end">
       <Checkbox label="Has notes" checked={hasNotes} onChange={event => setHasNotes(event.currentTarget.checked)} />
       <Select label="Reaction" clearable value={reactionFilter} onChange={setReactionFilter}
-        data={REACTIONS.map(item => ({ value: item.value, label: `${item.face} ${item.label}` }))} />
+        data={PLAYTEST_REACTIONS.map(item => ({ value: item.value, label: `${item.face} ${item.label}` }))} />
       <Select label="Game version" clearable searchable value={gameVersion} onChange={setGameVersion}
         data={knownVersions} /></Group></Paper>
     {error && <Text c="red" role="alert">{error}</Text>}

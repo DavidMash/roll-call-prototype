@@ -54,6 +54,7 @@ import { useCloudAccount } from './cloud/useCloudAccount';
 import { CloudAccountControl } from './components/CloudAccountControl';
 import { PlaytestNoteDialog, type PlaytestNoteContext } from './components/PlaytestNoteDialog';
 import { RunExplorer } from './components/RunExplorer';
+import { EndRunFeedback } from './components/EndRunFeedback';
 
 const freshSeed = () => `roll-${Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(36)).join('-')}`;
 const query = new URLSearchParams(window.location.search);
@@ -270,10 +271,6 @@ export default function App() {
       scope: 'mid_run', round: normalGame.state.round, screen: noteScreen(),
       latestActionId: normalGame.runSession.ledger.committedActionId });
   }
-  function openOverallNote() {
-    setPlaytestNoteContext({ id: crypto.randomUUID(), runId: normalGame.runSession.ledger.runId,
-      scope: 'overall', round: null, screen: null, latestActionId: null });
-  }
   function finishTutorial() {
     const next = { ...onboarding, tutorialCompleted: true };
     saveOnboardingMetadata(window.localStorage, next);
@@ -386,8 +383,8 @@ export default function App() {
           onContinue={event?.type === 'ROUND_BUST' && (board.bust?.livesAfter ?? 0) > 0 ? game.continuePlayback : undefined}
           restartSame={() => restart(runMode === 'scenario' ? `scenario-${state.scenario?.id}-${freshSeed()}` : state.seed)}
           newRun={() => restart(freshSeed())} scenarioFailure={runMode === 'scenario'}
-          onAddPlaytestNote={runMode === 'normal' && !!cloudAccount.user && (board.bust?.livesAfter ?? 1) === 0
-            ? openOverallNote : undefined}
+          endRunFeedback={runMode === 'normal' && cloudAccount.user && (board.bust?.livesAfter ?? 1) === 0
+            ? <EndRunFeedback accountId={cloudAccount.user.id} runId={normalGame.runSession.ledger.runId} /> : undefined}
           backToScenarios={runMode === 'scenario' ? () => setScenarioView('browser') : undefined} />
         : board.phase === 'lost' || board.phase === 'error' ? <Stack gap="sm">
           <Paper p="xl" ta="center" className="end-state">
@@ -396,8 +393,9 @@ export default function App() {
             <Text size="sm" c="dimmed" mt="sm">Run details and event history are available in Run Info.</Text>
             {runMode === 'scenario' ? <Group justify="center" mt="lg"><Button onClick={() => restart(`scenario-${state.scenario?.id}-${freshSeed()}`)}>TRY AGAIN</Button>
               <Button variant="default" onClick={() => setScenarioView('browser')}>BACK TO SCENARIOS</Button></Group>
-              : <><Group justify="center" mt="lg"><Button onClick={() => restart(state.seed)}>Restart same seed</Button><Button variant="default" onClick={() => restart(freshSeed())}>New seed</Button></Group>
-                {cloudAccount.user && <Button mt="md" variant="light" onClick={openOverallNote}>Add a playtest note</Button>}</>}
+              : <><Group justify="center" mt="lg"><Button onClick={() => restart(state.seed)}>Restart same seed</Button><Button variant="default" onClick={() => restart(freshSeed())}>Start New Run</Button></Group>
+                {cloudAccount.user && board.phase === 'lost' && <EndRunFeedback accountId={cloudAccount.user.id}
+                  runId={normalGame.runSession.ledger.runId} />}</>}
           </Paper>
         </Stack>
         : <RoundScreen board={board} event={event} busy={busy} inputBlocked={busy || gameMenuOpen || itemInventoryOpen || runInfoOpen || helpOpen || restoreLivesOpen || playtestNoteOpen || faceDetails !== null || flameDetails !== null}

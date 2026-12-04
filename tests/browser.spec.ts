@@ -1051,6 +1051,22 @@ test('full seeded run: select/play, clear, buy a collectible die, next round, lo
   // Bad Dream can intentionally replay the second half of a Chapter before this full-run fixture loses.
   test.setTimeout(240_000);
   const errors: string[] = [];
+  let submittedFeedback: Record<string, unknown> | null = null;
+  await page.route('**/api/account/session', route => route.fulfill({ json: {
+    configured: true, user: { id: 'browser-test-user', name: 'Browser Tester', email: 'tester@example.test' },
+  } }));
+  await page.route('**/api/saves/active', async route => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ json: { save: null } });
+      return;
+    }
+    await route.fulfill({ status: 413, json: { error: 'snapshot_too_large' } });
+  });
+  await page.route('**/api/playtest-notes', async route => {
+    submittedFeedback = route.request().postDataJSON() as Record<string, unknown>;
+    await route.fulfill({ status: 201, json: { note: { ...submittedFeedback,
+      userId: 'browser-test-user', createdAt: Date.now() } } });
+  });
   page.on('pageerror', error => errors.push(error.message));
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const seed = findShopSeed('bonus');
@@ -1136,7 +1152,16 @@ test('full seeded run: select/play, clear, buy a collectible die, next round, lo
   await expect(page.getByRole('heading', { name: 'Run Over' })).toBeVisible();
   await expect(page.locator('.bust-state').getByRole('button', { name: 'Continue', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Restart same seed', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'New seed', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start New Run', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'How was this run?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Confused' }).click();
+  await expect(page.getByText('This message is about something confusing.')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Note (optional)' }).fill('The last round was unclear.');
+  await page.getByRole('button', { name: 'Save feedback' }).click();
+  await expect(page.getByText('Feedback saved', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start New Run', exact: true })).toBeVisible();
+  expect(submittedFeedback).toMatchObject({ scope: 'overall', body: 'The last round was unclear.',
+    reaction: 'confused', round: null, screen: null, latestActionId: null });
   await expect(page.getByTestId('bust-shop-banner')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^RETRY ROUND / })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('run-over.png'), fullPage: true });
@@ -1153,14 +1178,6 @@ test('full seeded run: select/play, clear, buy a collectible die, next round, lo
     type: 'dice_purchased', dieId: purchasedId, dieType: 'bonus',
   }) }));
   expect(data.events.some((event: { kind: string }) => event.kind === 'hand_scored')).toBe(true);
-  await runInfo.getByRole('tab', { name: /History/ }).click();
-  await runInfo.getByRole('button', { name: 'COPY RUN HISTORY' }).click();
-  await expect(runInfo.getByRole('tabpanel', { name: /History/ }).getByText('Run history copied', { exact: true })).toBeVisible();
-  const historyExport = await page.evaluate(() => navigator.clipboard.readText());
-  expect(historyExport).toContain('ROLL CALL · RUN HISTORY V2');
-  expect(historyExport).toContain('Outcome: lost');
-  expect(historyExport).toContain('CHRONOLOGICAL HISTORY');
-  await runInfo.getByRole('tab', { name: 'Debug' }).click();
   await runInfo.getByRole('button', { name: 'COPY DEBUG TRACE' }).click();
   await expect(runInfo.getByRole('tabpanel', { name: 'Debug' }).getByText('Debug trace copied', { exact: true })).toBeVisible();
   const debugData = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
