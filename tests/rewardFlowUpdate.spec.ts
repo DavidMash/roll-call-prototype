@@ -15,7 +15,6 @@ function flameReward(flame: Flame = 'ultimate'): GameState {
   state.roundSummary = null;
   state.specialOffer = null;
   state.flameSelection = { offers: [{ id: 801, flame }], acquired: false };
-  state.flameTutorial.completed = true;
   return state;
 }
 

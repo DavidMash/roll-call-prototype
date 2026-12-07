@@ -4,25 +4,21 @@ import { chapterPosition } from '../game/chapters';
 import { formatExactScore, formatPlayerNumber } from '../game/copy';
 import type { PlayerRecords } from '../game/playerRecords';
 import type { GameState } from '../game/types';
-import type { OnboardingMetadata, TutorialSession } from '../tutorial/types';
 import type { DailyRunController } from '../cloud/useDailyRun';
 
 const infernoLetters = [...'INFERNO'];
 
 const lifeDisplay = (lives: number) => '♥'.repeat(Math.max(0, lives));
 
-export function LandingScreen({ resumableRun, resumableTutorial, onboarding, records, daily, signedIn, admin,
-  onDaily, onContinue, onTutorial, onNewRun, onScenarios, onDiceAnimationTester }: {
+export function LandingScreen({ resumableRun, records, daily, signedIn, admin,
+  onDaily, onContinue, onNewRun, onScenarios, onDiceAnimationTester }: {
   resumableRun: GameState | null;
-  resumableTutorial: TutorialSession | null;
-  onboarding: OnboardingMetadata;
   records: PlayerRecords;
   daily: DailyRunController;
   signedIn: boolean;
   admin: boolean;
   onDaily: () => void;
   onContinue: () => void;
-  onTutorial: () => void;
   onNewRun: () => void;
   onScenarios: () => void;
   onDiceAnimationTester: () => void;
@@ -35,11 +31,9 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
     ? `C${position.chapterNumber} R${position.chapterRound} · ${formatPlayerNumber(resumableRun.gold)}G · ${lifeDisplay(resumableRun.lives)}` : '';
   const continueLabel = resumableRun && position
     ? `Continue Free Play, Chapter ${position.chapterNumber} Round ${position.chapterRound}, ${formatPlayerNumber(resumableRun.gold)} Gold, ${formatPlayerNumber(resumableRun.lives)} ${resumableRun.lives === 1 ? 'life' : 'lives'}` : '';
-  const tutorialProminent = !onboarding.tutorialCompleted && !onboarding.normalRunFinishedOnce;
-  const tutorialLabel = resumableTutorial ? 'CONTINUE TUTORIAL' : onboarding.tutorialCompleted ? 'REPLAY TUTORIAL' : 'PLAY TUTORIAL';
   const showHighestScore = records.highestScore !== null && BigInt(records.highestScore) > 0n;
   const showFurthestRound = records.furthestRoundReached !== null && records.furthestRoundReached > 1;
-  const hasSecondaryFreePlay = tutorialProminent || resumableRun !== null;
+  const hasSecondaryFreePlay = resumableRun !== null;
   const dailyActionLabel = !signedIn ? 'SIGN IN' : daily.phase === 'completed' ? 'COMPLETED'
     : daily.phase === 'loading' || daily.phase === 'syncing' ? 'LOADING'
       : daily.status?.attempt?.save ? 'RESUME' : 'START';
@@ -105,12 +99,8 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
             aria-label={continueLabel} onClick={onContinue}>
             <Text className="continue-card-title">CONTINUE FREE PLAY</Text>
             <Text className="continue-card-summary" aria-hidden="true">{summary}</Text>
-          </Paper> : tutorialProminent ? <Paper component="button" type="button" withBorder className="tutorial-card"
-            aria-label={tutorialLabel} onClick={onTutorial}>
-            <Text className="tutorial-card-title">{tutorialLabel}</Text>
-            <Text className="tutorial-card-copy">Learn the basics in a guided run.</Text>
           </Paper> : <Paper component="button" type="button" withBorder className="free-play-card"
-            onClick={requestNewRun} aria-label="Free Play">
+            onClick={requestNewRun} aria-label="FREE PLAY">
             <Text className="free-play-card-title">FREE PLAY</Text>
             <Text className="free-play-card-copy">Start a new run.</Text>
           </Paper>}
@@ -119,7 +109,7 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
           {hasSecondaryFreePlay && <button type="button" className="landing-mode-card free-play-mode-card"
             onClick={requestNewRun} aria-label={resumableRun ? 'NEW FREE PLAY' : 'FREE PLAY'}>
             <strong>{resumableRun ? 'NEW FREE PLAY' : 'FREE PLAY'}</strong>
-            <span>{resumableRun ? 'Replace current run' : 'Skip the tutorial'}</span>
+            <span>{resumableRun ? 'Replace current run' : 'Start a new run'}</span>
           </button>}
           <button type="button" className="landing-mode-card daily-mode-card" data-testid="daily-run-card"
             onClick={openDaily} aria-label={`Daily Run, ${dailyActionLabel}`}>
@@ -130,12 +120,8 @@ export function LandingScreen({ resumableRun, resumableTutorial, onboarding, rec
             <strong>PLAY SCENARIOS</strong><span>Challenge runs</span>
           </button>
         </div>
-        {(!tutorialProminent || resumableRun || admin) && <div className="landing-footer-actions">
-          {(!tutorialProminent || resumableRun) && <Button variant="subtle" color="gray" size="compact-sm"
-            className="secondary-tutorial-action" onClick={onTutorial}>{tutorialLabel}</Button>}
-          {admin && <Button variant="subtle" color="cyan" size="compact-sm" className="dice-animation-tester-action"
-            onClick={onDiceAnimationTester}>DICE ANIMATION TESTER</Button>}
-        </div>}
+        {admin && <div className="landing-footer-actions"><Button variant="subtle" color="cyan" size="compact-sm" className="dice-animation-tester-action"
+          onClick={onDiceAnimationTester}>DICE ANIMATION TESTER</Button></div>}
       </Stack>
     </main>
     <Modal opened={dailyDetailsOpen} onClose={() => setDailyDetailsOpen(false)}

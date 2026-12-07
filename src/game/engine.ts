@@ -630,7 +630,8 @@ export function normalizeGameState(state: GameState): GameState {
   next.lives = Math.max(0, Math.min(next.infernoRewards.upgrades.maxLives, Math.floor(next.lives ?? CONFIG.maxLives)));
   next.roundAttemptNumber = Math.max(1, Math.floor(next.roundAttemptNumber ?? 1));
   next.bust ??= null;
-  next.flameTutorial ??= { pendingFlameInstanceId: null, completed: false };
+  // Old tutorial saves may carry this retired presentation-only field. It is never converted into a real run.
+  delete (next as GameState & { flameTutorial?: unknown }).flameTutorial;
   next.roundCheckpoint ??= null;
   next.badDreamCheckpoint ??= null;
   next.stats.mapTransitions ??= [];
@@ -1152,7 +1153,7 @@ function execute(state: GameState, run: (resolver: Resolver) => void, random?: R
 const IMMEDIATE_MUTATION_ACTIONS = new Set<Action['type']>([
   'BUY_DIE', 'MOVE_DIE', 'SET_FORGE_INGREDIENT', 'CONFIRM_FORGE', 'SELL_DIE',
   'TRAIN_HAND', 'STOKE_FLAME', 'REROLL_OFFERS', 'SET_SHOP_STAGE', 'SHOP_BACK',
-  'RESTORE_LIFE', 'UNLOCK_SHOP_EXIT', 'DISMISS_FLAME_TUTORIAL',
+  'RESTORE_LIFE', 'UNLOCK_SHOP_EXIT',
   'CHOOSE_INFERNO_REWARD', 'PLACE_INFERNO_DIE', 'CANCEL_INFERNO_MAKE_ROOM',
   'CHOOSE_SPECIAL_OFFER', 'CONFIRM_ITEM_REPLACEMENT', 'CANCEL_ITEM_REPLACEMENT',
   'CONTINUE_SPECIAL_OFFER', 'SKIP_SPECIAL_OFFER',
@@ -1197,7 +1198,7 @@ export function newRun(seed: string, random?: RandomSource, options?: NewRunOpti
     randomState: { ruleset: RUN_RANDOM_RULESET, roundOrdinals: {} },
     hexer: initialHexerState(), itemInventory: initialItemInventory(), itemDiscovery: initialItemDiscovery(),
     bossSchedule: {}, chapterPlans: {}, presentedChapters: [], chapterLifecycle: {}, boss: null, bossSilenced: false, currentNodeId: '',
-    bust: null, bustPresentationDice: null, flameTutorial: { pendingFlameInstanceId: null, completed: false },
+    bust: null, bustPresentationDice: null,
     diceInventory, encounterDice: [], dice: [], dieRoundState: resetDieRoundState(Object.values(diceInventory.instances)), flameSlots: emptyFlameSlots(),
     chargeAttribution: {}, chargeEvents: [], infernoProgress: { evaluationIndex: 0, previousReadiness: null, recentMessageIds: [], recentAction: 'none', declinedAtEvidenceRoundId: null },
     infernoEvaluation: null, infernoEvaluationSuspendedUntilNewFlame: false,
@@ -1402,7 +1403,6 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
       }
       case 'CHOOSE_FLAME': {
         const offer = next.flameSelection!.offers.find(item => item.id === action.offerId)!;
-        const firstFlame = ownedFlameIds(next).size === 0;
         const emptySlot = next.flameSlots.findIndex(item => item === null);
         const slot = (emptySlot >= 0 ? emptySlot : action.replaceSlot!) as FlameSlotIndex;
         const replaced = next.flameSlots[slot] ? structuredClone(next.flameSlots[slot]!) : null;
@@ -1423,7 +1423,6 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         next.stats.flameAcquisitions.push({ round: next.round, slot, instanceId, flame: offer.flame,
           replaced: replaced ? { instanceId: replaced.instanceId, flame: replaced.type,
             stage: replaced.stage, investedGold: replaced.investedGold } : null });
-        if (firstFlame && !next.flameTutorial.completed) next.flameTutorial.pendingFlameInstanceId = instanceId;
         resolver.emit({ type: replaced ? 'FLAME_REPLACED' : 'FLAME_ACQUIRED', flame: offer.flame, rarity: FLAMES[offer.flame].rarity,
           message: replaced ? `Flame slot ${slot + 1} replaced ${FLAMES[replaced.type].name} with ${FLAMES[offer.flame].name}; prior investment was lost`
             : `Flame slot ${slot + 1} acquired ${FLAMES[offer.flame].name} as a 0-Gold Ember` });
@@ -1565,10 +1564,6 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
           message: `Restore #${formatPlayerNumber(purchaseNumber)}: ${formatPlayerNumber(cost)} Gold · lives ${formatPlayerNumber(livesBefore)} → ${formatPlayerNumber(next.lives)} · lifetime shop spend +${formatPlayerNumber(cost)}` });
         break;
       }
-      case 'DISMISS_FLAME_TUTORIAL':
-        next.flameTutorial = { pendingFlameInstanceId: null, completed: true };
-        resolver.emit({ type: 'FLAME_TUTORIAL_COMPLETED', message: 'First-Flame shop tutorial completed' });
-        break;
       case 'RETRY_ROUND':
         resolver.emitV2({ kind: 'shop_visit_completed', shopVisitId: next.shop!.visitId!,
           stage: next.shop!.stage as Exclude<NonNullable<Shop['stage']>, 'shop'>, progression: 'retry_round' });
@@ -1576,12 +1571,10 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
       case 'NEXT_CHAPTER':
         resolver.emitV2({ kind: 'shop_visit_completed', shopVisitId: next.shop!.visitId!,
           stage: next.shop!.stage as Exclude<NonNullable<Shop['stage']>, 'shop'>, progression: 'next_chapter' });
-        if (next.flameTutorial.pendingFlameInstanceId !== null && !next.flameTutorial.completed) next.flameTutorial = { pendingFlameInstanceId: null, completed: true };
         next.round++; next.roundAttemptNumber = 1; resolver.startRound(); break;
       case 'NEXT_ROUND':
         resolver.emitV2({ kind: 'shop_visit_completed', shopVisitId: next.shop!.visitId!,
           stage: next.shop!.stage as Exclude<NonNullable<Shop['stage']>, 'shop'>, progression: 'next_round' });
-        if (next.flameTutorial.pendingFlameInstanceId !== null && !next.flameTutorial.completed) next.flameTutorial = { pendingFlameInstanceId: null, completed: true };
         next.round++; next.roundAttemptNumber = 1; resolver.startRound(); break;
     }
   }, random, options, action, true);

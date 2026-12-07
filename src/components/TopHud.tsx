@@ -1,4 +1,4 @@
-import { ActionIcon, Badge, Box, Button, Divider, Drawer, Group, Progress, SegmentedControl, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Badge, Box, Button, Divider, Drawer, Group, Progress, SegmentedControl, Stack, Switch, Text, Tooltip, UnstyledButton } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { Action, Board, FlameInstance, GameEvent, GameState } from '../game/types';
@@ -85,7 +85,8 @@ function SpeedDemonFlameBadge({ flame, presentation, resolved, openFlameDetails,
 export function TopHud({ board: resolvedBoard, state, event, flamePresentation = [], decisionTimer, speed, setSpeed,
   diceDisplay, setDiceDisplay, diceRenderer, setDiceRenderer, rendererSwitchDisabled = false,
   animatedDiceUnavailable = false, openRunInfo, openHelp, openRestoreLives, openFlameDetails,
-  openPlaytestNote, accountControl, returnToTitle, busy, submit, onMenuOpenChange, onItemInventoryOpenChange }: {
+  openPlaytestNote, accountControl, returnToTitle, busy, submit, onMenuOpenChange, onItemInventoryOpenChange,
+  tipsEnabled, setTipsEnabled }: {
   board: Board;
   state: GameState;
   event?: GameEvent | null;
@@ -110,6 +111,8 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
   submit: (action: Action) => boolean;
   onMenuOpenChange?: (opened: boolean) => void;
   onItemInventoryOpenChange?: (opened: boolean) => void;
+  tipsEnabled: boolean;
+  setTipsEnabled: (enabled: boolean) => void;
 }) {
   const pendingSpend = usePendingSpendPresentation();
   const board = pendingSpend?.actionType === 'RESTORE_LIFE' ? pendingSpend.before : resolvedBoard;
@@ -247,6 +250,10 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
         <SegmentedControl fullWidth aria-label="Dice display" value={diceDisplay}
           onChange={value => setDiceDisplay(value as DiceDisplay)}
           data={[{ label: 'NUMERALS', value: 'numerals' }, { label: 'PIPS', value: 'pips' }]} />
+      </div>
+      <div><Text size="xs" fw={800} tt="uppercase" mb={6}>Tips</Text>
+        <Switch checked={tipsEnabled} onChange={event => setTipsEnabled(event.currentTarget.checked)}
+          label={tipsEnabled ? 'Tips on' : 'Tips off'} aria-label="Tips" />
       </div>
       <Divider />
       <Button variant="default" fullWidth onClick={() => launch(openRunInfo)}>Run Info</Button>

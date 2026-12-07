@@ -169,7 +169,7 @@ export function HandScorecardView({ board, selection, busy, canSubmit, submitPre
   const rightHands = activeHands.filter(hand => !leftHand(hand));
   const activeDiceCount = activeEncounterDice(board).length;
   const currentlyUnavailable = new Set(unavailableEncounterHands(board));
-  return <div className="scorecard" data-tutorial="scorecard">
+  return <div className="scorecard" data-tutorial="scorecard" data-tip-anchor="scorecard">
     <div className="scorecard-grid">
       <ScorecardSection title="Left" hands={leftHands} {...{ board, selection, availability, activeDiceCount, currentlyUnavailable, busy, canSubmit, submitPreview, onSelect, onSubmit, onAcceptDoubleOrNothing }} />
       <ScorecardSection title="Right" hands={rightHands} {...{ board, selection, availability, activeDiceCount, currentlyUnavailable, busy, canSubmit, submitPreview, onSelect, onSubmit, onAcceptDoubleOrNothing }} />

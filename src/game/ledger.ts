@@ -122,7 +122,7 @@ export function compactRuntimeLedger(state: GameState): void {
 
 /** Detailed telemetry is already represented in V2 ledger events. */
 export function compactRuntimeStats(state: GameState): void {
-  // Keep only the active gameplay horizon needed by rules and tutorial gates.
+  // Keep only the active gameplay horizon needed by rules and presentation.
   const currentAttempt = <T extends { round: number; attempt?: number }>(items: T[]) => items.filter(item =>
     item.round === state.round && (item.attempt === undefined || item.attempt === state.roundAttemptNumber));
   const activeRounds = currentAttempt(state.stats.rounds).slice(-1);

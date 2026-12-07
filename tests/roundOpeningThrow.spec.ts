@@ -240,7 +240,6 @@ test('fresh round throws resolved Rive dice once and preserves ordinary rerolls'
   expect(rerollDiagnostics.some(entry => entry.kind === 'face_event'
     && entry.dieId === fixture.clockworkId && entry.eventType === 'DICE_REROLL_STARTED')).toBe(true);
 });
-
 test('refresh during the throw resumes settled without replay or horizontal overflow', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const fixture = openingShopState('opening-throw-refresh');
@@ -355,21 +354,6 @@ test('a newly started Scenario uses the same opening throw', async ({ page }) =>
   const row = page.getByTestId('dice-dock').locator('.dice-row');
   await expect(row).toHaveAttribute('data-opening-throw', /.+/);
   await expect(row.locator('.die-flight-visual[data-opening-flight="flying"]')).toHaveCount(6);
-  await expect(page.locator('.scorecard-row[data-state="playable"]')).toHaveCount(0);
-  await expect(row).not.toHaveAttribute('data-opening-throw', /.+/, { timeout: 5_000 });
-  await expect(page.locator('.scorecard-row[data-state="playable"]')).not.toHaveCount(0);
-});
-
-test('a newly started tutorial uses the same opening throw', async ({ page }) => {
-  await page.goto('/?speed=instant');
-  await page.getByRole('button', { name: 'PLAY TUTORIAL', exact: true }).click();
-  await expect(page.getByTestId('run-map-transition')).toBeVisible();
-  await expect(page.locator('.scorecard-row[data-state="playable"]')).toHaveCount(0);
-  await expect(page.getByTestId('dice-dock').locator('.die-wrap[data-opening-hidden="true"]')).toHaveCount(5);
-  await continueMap(page);
-  const row = page.getByTestId('dice-dock').locator('.dice-row');
-  await expect(row).toHaveAttribute('data-opening-throw', /.+/);
-  await expect(row.locator('.die-flight-visual[data-opening-flight="flying"]')).toHaveCount(5);
   await expect(page.locator('.scorecard-row[data-state="playable"]')).toHaveCount(0);
   await expect(row).not.toHaveAttribute('data-opening-throw', /.+/, { timeout: 5_000 });
   await expect(page.locator('.scorecard-row[data-state="playable"]')).not.toHaveCount(0);

@@ -10,7 +10,7 @@ import { ProfileAvatar } from './ProfileAvatar';
 const reaction = (value: PlaytestReaction | null) => PLAYTEST_REACTIONS.find(item => item.value === value);
 const date = (value: number) => new Date(value).toLocaleString();
 const RUN_MODES: Array<{ value: ArchivedRunMode; label: string }> = [
-  { value: 'normal', label: 'Free Play' }, { value: 'tutorial', label: 'Tutorial' },
+  { value: 'normal', label: 'Free Play' }, { value: 'tutorial', label: 'Legacy Tutorial Archive' },
   { value: 'scenario', label: 'Scenario' }, { value: 'daily', label: 'Daily' },
 ];
 const modeLabel = (value: ArchivedRunMode) => RUN_MODES.find(item => item.value === value)?.label ?? value;

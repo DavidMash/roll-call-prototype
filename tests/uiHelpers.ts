@@ -2,8 +2,6 @@ import type { Page } from '@playwright/test';
 import type { GameState } from '../src/game/types';
 import { ledgerForState } from '../src/game/ledger';
 import { RUN_DATABASE_NAME, RUN_DATABASE_VERSION, SESSION_FORMAT_VERSION } from '../src/game/runRepository';
-import { ONBOARDING_STORAGE_KEY, ONBOARDING_STORAGE_VERSION } from '../src/tutorial/tutorialPersistence';
-import { TUTORIAL_VERSION } from '../src/tutorial/types';
 
 export async function seedRunSession(page: Page, state: GameState, slot: 'normal' | 'tutorial' | 'scenario' = 'normal', scenario?: unknown) {
   const ledger = ledgerForState(state);
@@ -107,21 +105,9 @@ export async function installRunState(page: Page, state: GameState, speed: 'norm
 export async function enterRun(page: Page) {
   const title = page.getByRole('heading', { name: 'Roll Call Inferno', exact: true });
   if (!await title.count()) return;
-  let continueButton = page.getByRole('button', { name: /^Continue Free Play, Chapter / });
-  if (!await continueButton.count() && await page.getByRole('button', { name: 'NEW FREE PLAY', exact: true }).count()) {
-    await page.evaluate(({ key, storageVersion, tutorialVersion }) => localStorage.setItem(key, JSON.stringify({
-      version: storageVersion,
-      metadata: { tutorialVersion, tutorialCompleted: true, normalRunFinishedOnce: false },
-    })), { key: ONBOARDING_STORAGE_KEY, storageVersion: ONBOARDING_STORAGE_VERSION, tutorialVersion: TUTORIAL_VERSION });
-    await page.reload();
-    continueButton = page.getByRole('button', { name: /^Continue Free Play, Chapter / });
-  }
+  const continueButton = page.getByRole('button', { name: /^Continue Free Play, Chapter / });
   if (await continueButton.count()) await continueButton.click();
-  else {
-    const newRun = page.getByRole('button', { name: 'FREE PLAY', exact: true });
-    if (await newRun.count()) await newRun.click();
-    else await page.getByRole('button', { name: 'SKIP TO FREE PLAY', exact: true }).click();
-  }
+  else await page.getByRole('button', { name: 'FREE PLAY', exact: true }).click();
   await title.waitFor({ state: 'detached' });
 }
 

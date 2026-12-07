@@ -93,9 +93,9 @@ function EffectDetails({ die }: { die: CollectibleDie }) {
 }
 
 export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory, event: resolvedEvent, busy, submit, openFlameDetails,
-  tutorialProgressNudgeEligible = false, animatedDice = false }: {
+  animatedDice = false }: {
   board: Board; inventory: DiceInventory; event: GameEvent | null; busy: boolean; submit: (action: Action) => void;
-  tutorialProgressNudgeEligible?: boolean; animatedDice?: boolean; openFlameDetails: (target: FlameDetailsTarget) => void;
+  animatedDice?: boolean; openFlameDetails: (target: FlameDetailsTarget) => void;
 }) {
   const pendingSpend = usePendingSpendPresentation();
   const frozen = pendingSpend?.before.phase === 'shop' ? pendingSpend.before : null;
@@ -111,7 +111,6 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
   const upcomingBoss = board.bossSchedule[preparationRound];
   const preparationName = upcomingBoss ? BOSSES[upcomingBoss].name : chapterLabel(preparationRound);
   const retryRound = chapterRoundForRound(board.round);
-  const [showProgressNudge, setShowProgressNudge] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<DiceSlotRef | null>(null);
   const [draggingSlot, setDraggingSlot] = useState<DiceSlotRef | null>(null);
   const [dragTargetSlot, setDragTargetSlot] = useState<DiceSlotRef | null>(null);
@@ -145,12 +144,6 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
     const timer = window.setTimeout(() => submit({ type: 'UNLOCK_SHOP_EXIT' }), remaining);
     return () => window.clearTimeout(timer);
   }, [busy, shop.exitUnlocked, submit]);
-  useEffect(() => {
-    setShowProgressNudge(false);
-    if (!tutorialProgressNudgeEligible) return;
-    const timer = window.setTimeout(() => setShowProgressNudge(true), 5000);
-    return () => window.clearTimeout(timer);
-  }, [tutorialProgressNudgeEligible]);
   useEffect(() => {
     if (stage !== 'shop') { setSelectedSlot(null); setSaleSlot(null); setDetailDie(null); }
     if (stage !== 'forge') { setResultPlacementArmed(false); setDraggingResult(false); setForgeDetailsOpen(false); }
@@ -476,8 +469,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
       ? <Button size="sm" disabled={busy} data-testid="shop-stage-continue" onClick={() => submit({ type: 'SET_SHOP_STAGE', stage: forwardStage })}>{forwardLabel}</Button>
       : <Button size="sm" disabled={busy || shop.exitUnlocked === false || rosterCount === 0}
         aria-label={returnedFromBust ? `RETRY ROUND ${formatPlayerNumber(retryRound)}` : nextChapter ? 'NEXT CHAPTER' : 'NEXT ROUND'}
-        className={showProgressNudge ? 'tutorial-progression-nudge' : undefined}
-        data-tutorial-nudge={showProgressNudge ? 'true' : undefined} data-testid="shop-progression-action"
+        data-testid="shop-progression-action"
         color={returnedFromBust ? 'red' : undefined} onClick={requestProgression}>
         {returnedFromBust ? `RETRY ROUND ${formatPlayerNumber(retryRound)}` : nextChapter ? 'NEXT CHAPTER' : 'NEXT ROUND'} →</Button>} /></RunActionPortal>
 

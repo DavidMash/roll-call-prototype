@@ -834,7 +834,7 @@ test('scales tester dice independently and presents commanded Tank deployment, b
 
 test('does not mutate a saved normal run', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'SKIP TUTORIAL' }).click();
+  await page.getByRole('button', { name: 'FREE PLAY', exact: true }).click();
   await expect.poll(() => savedRunSnapshot(page)).not.toBeNull();
   const before = await savedRunSnapshot(page);
 

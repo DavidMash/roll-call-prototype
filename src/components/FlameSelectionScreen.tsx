@@ -34,7 +34,7 @@ export function FlameSelectionScreen({ board, event, busy, selectedOffer, setSel
       <Text fw={800}>FLAME SELECTION</Text>
     </Group>
     {busy && <ScoreResolution event={event} busy={busy} onSkip={skip} />}
-    <Paper p="xs" className="shop-section flame-offers-section" data-tutorial="flame-offers">
+    <Paper p="xs" className="shop-section flame-offers-section" data-tip-anchor="flame-offers">
       <Group justify="space-between" className="section-heading"><Text fw={700} size="sm" tt="uppercase">Flame Offers</Text></Group>
       {reward.offers.length === 0 && <Text ta="center" fw={900} py="md" data-testid="all-flames-collected">ALL FLAMES COLLECTED</Text>}
       <div className="shop-grid flame-offers">{reward.offers.map(item => <Card key={item.id} p="sm"

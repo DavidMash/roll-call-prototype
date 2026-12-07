@@ -108,8 +108,6 @@ type HandResolution = {
   consumesHand: boolean;
 };
 export interface ResolverOptions {
-  tutorialFinalLifeSafeguard?: boolean;
-  nonPayingManualRerolls?: number;
   /** Test-only parity switch; gameplay and playback instrumentation must remain identical when V2 is disabled. */
   disableHistoryV2?: boolean;
   /** Test-only legacy path used to prove optimized playback snapshots are equivalent. */
@@ -769,7 +767,7 @@ export class Resolver {
         this.state.scorecardCycleConsumed = this.state.scorecardCycleConsumed.filter(hand => !unlocked.has(hand));
         this.commitImmediateItem(item, target, `Refreshment restored ${restored.length} Hand use${restored.length === 1 ? '' : 's'}`,
           { handsRestored: restored.length });
-        this.emit({ type: 'SCORECARD_REFRESHED', amount: restored.length,
+        this.emit({ type: 'SCORECARD_REFRESHED', amount: restored.length, refreshCause: 'item',
           message: `Refreshment · restored ${restored.length} consumed Hand use${restored.length === 1 ? '' : 's'}` });
         break;
       }
@@ -1738,7 +1736,7 @@ export class Resolver {
     this.resetSpentHandFamilyFlames('scorecard_refresh');
     this.resetCompletedFullSequences();
     this.addTemper(2, 'boardRefresh', 'BOARD REFRESH');
-    this.emit({ type: 'SCORECARD_REFRESHED', amount: 2, message: 'BOARD REFRESH \u00b7 +2 TEMPER \u00b7 all Hands refreshed' });
+    this.emit({ type: 'SCORECARD_REFRESHED', amount: 2, refreshCause: 'all_hands_used', message: 'BOARD REFRESH \u00b7 +2 TEMPER \u00b7 all Hands refreshed' });
     return true;
   }
 
@@ -2839,10 +2837,12 @@ export class Resolver {
       shortfall: this.state.target > this.state.score ? this.state.target - this.state.score : 0n, livesBefore: this.state.lives,
       livesAfter: reason === 'retreat' ? this.state.lives : Math.max(0, this.state.lives - 1),
       lifeInsuranceGold: 0, lifeInsuranceHandPlays: 0, lifeInsuranceTriggered: false,
+      reason, manualRerollsRemaining: this.state.manualRerollsRemaining,
+      playableHandsRemaining: currentlyPlayableManualHands(this.state).length,
     };
     const badDreamContinues = reason === 'bust' && failure.livesAfter === 0 && this.state.specialOfferEffects.badDreamRounds > 0
       && !!this.state.badDreamCheckpoint;
-    if (failure.livesAfter > 0 || badDreamContinues || this.options.tutorialFinalLifeSafeguard)
+    if (failure.livesAfter > 0 || badDreamContinues)
       this.repairBrokenBrittleDice();
     const insurancePolicies = activeItems(this.state, 'lifeInsurance');
     const insuranceHandPlays = this.state.roundPlayCount;
@@ -2889,25 +2889,6 @@ export class Resolver {
       if (insurancePayout) this.addGold(insurancePayout,
         `Life Insurance: +${insurancePayout} Gold for ${Math.min(10, insuranceHandPlays)} Hand plays`, 'lifeInsurance');
       this.emit({ type: 'SPECIAL_EFFECT_TRIGGERED', message: 'Bad Dream returned the current build to the post-R3 Shop with 1 Life' });
-      return;
-    }
-    if (failure.livesAfter === 0 && this.options.tutorialFinalLifeSafeguard) {
-      const safeguardRerolls = this.state.infernoRewards.upgrades.manualRerolls;
-      this.state.manualRerollsRemaining = safeguardRerolls;
-      this.state.consumed = [];
-      this.state.scorecardCycleConsumed = [];
-      if (this.state.boss) {
-        this.state.bossSilenced = true;
-        if (this.state.boss.type === 'warden') {
-          this.state.boss.activeDieIds = this.state.dice.filter(die => die.owner === 'player').map(die => die.id);
-          this.state.boss.startingDieId ??= this.state.boss.activeDieIds[0] ?? null;
-        }
-      }
-      current.manualRerollsGranted += safeguardRerolls;
-      this.emit({ type: 'TUTORIAL_SAFEGUARD', amount: safeguardRerolls,
-        boss: this.state.boss?.type,
-        message: `Tutorial safety refill: ${this.format(safeguardRerolls)} Rerolls; Used hands refreshed${this.state.boss ? `; ${this.state.boss.type.toUpperCase()} suppressed` : ''}` });
-      this.state.decisionId++;
       return;
     }
     if (reason === 'bust') this.emitV2({ kind: 'round_attempt_finished', outcome: 'bust', score: failure.score, target: failure.target,
@@ -3804,7 +3785,7 @@ export class Resolver {
         this.state.itemDiscovery.chapterOneCompleted = true;
       const bossRewardLabel = bossType && isMiniBossType(bossType) ? 'Mini-Boss Reward' : 'Boss Reward';
       const heldGoldSnapshot = this.state.gold;
-      const payout = { baseGold: roundReward(), unusedRerollGold: Math.max(0, this.state.manualRerollsRemaining - Math.max(0, this.options.nonPayingManualRerolls ?? 0)),
+      const payout = { baseGold: roundReward(), unusedRerollGold: this.state.manualRerollsRemaining,
         interestGold: interestForGoldAtCap(heldGoldSnapshot, this.state.infernoRewards.upgrades.interestCap)
           * (this.state.specialOfferEffects.taxEvasionRounds > 0 ? 2 : 1),
         bossRewardGold: bossType ? bossRewardForEncounter(isMiniBossType(bossType)) : 0,

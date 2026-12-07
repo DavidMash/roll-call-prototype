@@ -1,0 +1,119 @@
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { TIPS_ENABLED_STORAGE_KEY } from '../src/uiSettings';
+import { openGameMenu } from './uiHelpers';
+
+async function enterFreshRound(page: Page) {
+  await page.goto('/?speed=instant');
+  await expect(page.getByText(/Tutorial/i)).toHaveCount(0);
+  await page.getByRole('button', { name: 'FREE PLAY', exact: true }).click();
+  await expect(page.getByTestId('chapter-splash')).toHaveCount(0, { timeout: 5_000 });
+  const map = page.getByTestId('run-map-transition');
+  await expect(map).toBeVisible();
+  await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(map).toHaveCount(0);
+  await expect(page.getByTestId('tip-card')).toBeVisible({ timeout: 5_000 });
+}
+
+test('fresh runs show the nonmodal opening sequence and shared Tips control', async ({ page }) => {
+  await enterFreshRound(page);
+  const card = page.getByTestId('tip-card');
+  await expect(card).toContainText('WELCOME TO ROLL CALL');
+  await expect(page.getByTestId('tips-layer')).toHaveCSS('pointer-events', 'none');
+  await expect(card).toHaveCSS('pointer-events', 'none');
+  await expect(card.getByRole('button', { name: 'GOT IT', exact: true })).toHaveCSS('pointer-events', 'auto');
+
+  await card.getByRole('button', { name: 'GOT IT', exact: true }).click();
+  await expect(card).toContainText('ROUND GOAL');
+  await expect(page.getByTestId('tip-highlight')).toBeVisible();
+
+  await card.getByRole('button', { name: 'GOT IT', exact: true }).click();
+  await expect(card).toContainText('PLAY A HAND');
+
+  const cardToggle = card.getByRole('switch', { name: 'Tips', exact: true });
+  await cardToggle.focus();
+  await page.keyboard.press('Space');
+  await expect(card).toHaveCount(0);
+
+  const menu = await openGameMenu(page);
+  await expect(menu.getByRole('switch', { name: 'Tips', exact: true })).not.toBeChecked();
+  await menu.getByRole('switch', { name: 'Tips', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(card).toContainText('PLAY A HAND');
+  await expect(card).not.toContainText('WELCOME TO ROLL CALL');
+});
+
+test('Tips preference persists and can be changed in Settings without starting an opening', async ({ page }) => {
+  await enterFreshRound(page);
+  const menu = await openGameMenu(page);
+  const toggle = menu.getByRole('switch', { name: 'Tips', exact: true });
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await page.reload();
+  await page.getByRole('button', { name: /^Continue Free Play, Chapter / }).click();
+  const reopened = await openGameMenu(page);
+  await expect(reopened.getByRole('switch', { name: 'Tips', exact: true })).not.toBeChecked();
+});
+
+test('acting before the opening guidance skips ahead to frozen scoring and Used-hand guidance', async ({ page }) => {
+  await enterFreshRound(page);
+  const playable = page.locator('.scorecard-row[data-state="playable"]').first();
+  await playable.click();
+  await page.getByTestId('play-action').click();
+
+  const card = page.getByTestId('tip-card');
+  await expect(card).toContainText('READ THE SCORE', { timeout: 10_000 });
+  await expect(card).toContainText(/The Pips total was \d+, and .+ Hand Mult was x\d/);
+  await card.getByRole('button', { name: 'GOT IT', exact: true }).click();
+  await expect(card).toContainText('USED HANDS');
+});
+
+test('the mobile tip card leaves the gameplay action dock usable', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await enterFreshRound(page);
+  const card = page.getByTestId('tip-card');
+  const play = page.getByTestId('play-action');
+  const [cardBox, playBox] = await Promise.all([card.boundingBox(), play.boundingBox()]);
+  expect(cardBox).not.toBeNull();
+  expect(playBox).not.toBeNull();
+  expect(cardBox!.y + cardBox!.height).toBeLessThan(playBox!.y);
+  await expect(play).toBeVisible();
+});
+
+test('a fresh Scenario uses the same opening Tips sequence', async ({ page }) => {
+  await page.goto('/?speed=instant');
+  await page.getByRole('button', { name: 'PLAY SCENARIOS', exact: true }).click();
+  await page.getByRole('button', { name: 'View Extra Die! Scenario', exact: true }).click();
+  await page.getByRole('button', { name: 'Start Extra Die!', exact: true }).click();
+  await expect(page.getByTestId('chapter-splash')).toHaveCount(0, { timeout: 5_000 });
+  await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByTestId('tip-card')).toContainText('WELCOME TO ROLL CALL');
+});
+
+async function playFirstHand(browser: Browser, tipsEnabled: boolean) {
+  const context = await browser.newContext();
+  await context.addInitScript(({ key, value }) => localStorage.setItem(key, value),
+    { key: TIPS_ENABLED_STORAGE_KEY, value: String(tipsEnabled) });
+  const page = await context.newPage();
+  await page.goto('/?seed=tips-determinism&speed=instant');
+  await page.getByRole('button', { name: 'FREE PLAY', exact: true }).click();
+  await expect(page.getByTestId('chapter-splash')).toHaveCount(0, { timeout: 5_000 });
+  await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.locator('.scorecard-row[data-state="playable"]').first().click();
+  await page.getByTestId('play-action').click();
+  await expect(page.getByTestId('round-score-progress')).toHaveText(/^[1-9]/, { timeout: 10_000 });
+  const projection = {
+    score: await page.getByTestId('round-score-progress').textContent(),
+    gold: await page.getByTestId('stat-gold').getAttribute('aria-label'),
+    temper: await page.getByTestId('stat-temper').getAttribute('aria-label'),
+    lives: await page.getByTestId('stat-lives').getAttribute('aria-label'),
+    rerolls: await page.getByTestId('manual-reroll').getAttribute('aria-label'),
+    consumed: await page.locator('.scorecard-row[data-state="used"]').evaluateAll(rows => rows.map(row => row.getAttribute('aria-label'))),
+    dice: await page.locator('.die-selection-target').evaluateAll(dice => dice.map(die => die.getAttribute('aria-label'))),
+  };
+  await context.close();
+  return projection;
+}
+
+test('Tips on and off produce identical gameplay for the same seed and action', async ({ browser }) => {
+  expect(await playFirstHand(browser, true)).toEqual(await playFirstHand(browser, false));
+});

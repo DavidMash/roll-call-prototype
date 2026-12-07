@@ -3,6 +3,7 @@ export type DiceRenderer = 'animated' | 'classic';
 
 export const DICE_DISPLAY_STORAGE_KEY = 'roll-call:dice-display';
 export const DICE_RENDERER_STORAGE_KEY = 'roll-call:dice-renderer';
+export const TIPS_ENABLED_STORAGE_KEY = 'roll-call:tips-enabled';
 
 export function loadDiceDisplay(): DiceDisplay {
   try {
@@ -32,6 +33,22 @@ export function loadDiceRenderer(): DiceRenderer {
 export function saveDiceRenderer(value: DiceRenderer): void {
   try {
     window.localStorage.setItem(DICE_RENDERER_STORAGE_KEY, value);
+  } catch {
+    // The preference is nonessential when browser storage is unavailable.
+  }
+}
+
+export function loadTipsEnabled(): boolean {
+  try {
+    return window.localStorage.getItem(TIPS_ENABLED_STORAGE_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+export function saveTipsEnabled(value: boolean): void {
+  try {
+    window.localStorage.setItem(TIPS_ENABLED_STORAGE_KEY, String(value));
   } catch {
     // The preference is nonessential when browser storage is unavailable.
   }

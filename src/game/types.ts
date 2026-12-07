@@ -813,7 +813,6 @@ export interface Board {
   bust: BustSummary | null;
   /** Playback-only terminal dice. Never used as authoritative gameplay state. */
   bustPresentationDice: Die[] | null;
-  flameTutorial: { pendingFlameInstanceId: FlameInstanceId | null; completed: boolean };
   manualRerollsRemaining: number;
   manualRerollsUsedThisRound: number;
   specialOfferEffects: SpecialOfferEffects;
@@ -1132,11 +1131,11 @@ export type EventType =
   | 'SPEED_DEMON_REVEALED' | 'SIX_PACK_CHANGED'
   | 'FETCH_TARGET_CHANGED'
   | 'JUMPING_BEAN_FREE_PLAY' | 'JUMPING_BEAN_FOLLOWUP'
-  | 'ROUND_BUST' | 'SHOP_REOPENED_AFTER_BUST' | 'ROUND_RETRY_STARTED' | 'LIFE_RESTORED' | 'FLAME_TUTORIAL_COMPLETED'
+  | 'ROUND_BUST' | 'SHOP_REOPENED_AFTER_BUST' | 'ROUND_RETRY_STARTED' | 'LIFE_RESTORED'
   | 'CALLER_CALLED' | 'CALLER_CHANGED' | 'WARDEN_UNLOCK_TARGET' | 'WARDEN_REINFORCEMENT' | 'WARDEN_DIE_RELEASED'
   | 'BOSS_HAND_CHANGED' | 'BOSS_FACE_CHANGED'
   | 'RUN_LOST' | 'RESOLUTION_ERROR' | 'MANUAL_REROLL_STARTED' | 'DEAD_BOARD' | 'DEAD_BOARD_RESCUED'
-  | 'TUTORIAL_SAFEGUARD' | 'INFERNO_EVALUATED' | 'INFERNO_REWARD_OFFERED' | 'INFERNO_REWARD_CLAIMED'
+  | 'INFERNO_EVALUATED' | 'INFERNO_REWARD_OFFERED' | 'INFERNO_REWARD_CLAIMED'
   | 'SPECIAL_DIE_EFFECT' | 'BRITTLE_BROKEN' | 'BRITTLE_REPAIRED' | 'TEMPER_CHANGED' | 'DICE_FORGED'
   | 'ITEM_ACQUIRED' | 'ITEM_REPLACED' | 'ITEM_CAPACITY_INCREASED'
   | 'ITEM_ACTIVATED' | 'ITEM_RESOLVED' | 'ITEM_EXPIRED' | 'ITEM_SCORE_AWARDED' | 'ROUND_RETREATED';
@@ -1223,6 +1222,8 @@ export interface EventRecord {
   /** Ordered canonical Pips resolution for presentation and diagnostics. */
   resolvedDiePips?: ResolvedDiePips;
   resolvedDicePips?: ResolvedDiePips[];
+  /** Presentation fact distinguishing an ordinary full-card refresh from item or effect refreshes. */
+  refreshCause?: 'all_hands_used' | 'item';
 }
 export interface GameEvent extends EventRecord { board: Board }
 export interface BustSummary {
@@ -1233,6 +1234,10 @@ export interface BustSummary {
   shortfall: ExactScore;
   livesBefore: number;
   livesAfter: number;
+  /** Frozen terminal facts used by result presentation and read-only tips. */
+  reason?: 'bust' | 'retreat';
+  manualRerollsRemaining?: number;
+  playableHandsRemaining?: number;
   lifeInsuranceGold?: number;
   lifeInsuranceHandPlays?: number;
   lifeInsuranceTriggered?: boolean;
@@ -1326,7 +1331,6 @@ export type Action =
   | { type: 'CONTINUE_SPECIAL_OFFER' }
   | { type: 'SKIP_SPECIAL_OFFER' }
   | { type: 'RESTORE_LIFE' }
-  | { type: 'DISMISS_FLAME_TUTORIAL' }
   | { type: 'RETRY_ROUND' }
   | { type: 'RETREAT' }
   | { type: 'REROLL_OFFERS' }

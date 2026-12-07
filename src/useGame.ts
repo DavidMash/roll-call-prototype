@@ -228,6 +228,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
         : settledOpeningRollBoard(result.events, index, result.state)
       : result.state,
     event: playbackBusy ? result.events[index] : null,
+    events: result.events,
     busy, error, roundOpeningRollPending,
     hasStoredRun, persistenceStatus, retryPersistence, repository, session: result.session, runSession: result.session,
     progress: { current: Math.min(index + 1, result.events.length), total: result.events.length },

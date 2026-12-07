@@ -9,7 +9,6 @@ function reward(flame: Flame = 'ultimate'): GameState {
   state.phase = 'flameSelection';
   state.shop = null;
   state.flameSelection = { offers: [{ id: 51, flame }], acquired: false };
-  state.flameTutorial.completed = true;
   return state;
 }
 
