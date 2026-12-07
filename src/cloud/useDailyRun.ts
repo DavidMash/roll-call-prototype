@@ -283,8 +283,7 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
       setView(value => ({ ...value, phase: 'syncing', message: 'Submitting Daily Run…' }));
       try {
         const status = await api.submitResult({ accountId, attemptId: attempt.id, submissionId,
-          runId: snapshot.runId, score: records.highestScore,
-          furthestRoundReached: records.furthestRoundReached });
+          runId: snapshot.runId });
         const nextView: DailyRunView = { phase: 'completed', status,
           message: 'Daily Run result submitted.', conflict: null };
         viewRef.current = nextView;

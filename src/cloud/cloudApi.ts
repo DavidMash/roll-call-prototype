@@ -6,6 +6,7 @@ import type {
 import type { ScenarioCompletion } from '../../server/scenarioCompletionStore';
 import type { PlayerRecords } from '../game/playerRecords';
 import type { DailyRunStatus, DailySaveRecord } from '../../server/dailyRunStore';
+import type { OwnerPlayerProfile, PublicPlayerProfile } from '../../server/playerProfileStore';
 
 export interface AccountUser { id: string; name: string; email: string; image?: string | null }
 export interface AccountSessionResponse { configured: boolean; user: AccountUser | null; admin?: boolean }
@@ -20,6 +21,11 @@ export class CloudApiError extends Error {
   constructor(readonly status: number, readonly code: string, readonly save: RemoteSave | null = null) {
     super(code);
   }
+}
+
+export const ACCOUNT_WRITE_EVENT = 'roll-call:account-write';
+function accountWriteCompleted(accountId: string): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(ACCOUNT_WRITE_EVENT, { detail: accountId }));
 }
 
 export interface CloudSaveApi {
@@ -52,7 +58,36 @@ export interface DailyRunApi {
     expectedRunId: string | null; runId: string; writeId: string; snapshot: PortableRunSnapshot },
     signal?: AbortSignal): Promise<DailySaveRecord>;
   submitResult(input: { accountId: string; attemptId: string; submissionId: string;
-    runId: string; score: string; furthestRoundReached: number }, signal?: AbortSignal): Promise<DailyRunStatus>;
+    runId: string }, signal?: AbortSignal): Promise<DailyRunStatus>;
+}
+
+export async function getOwnerPlayerProfile(accountId: string, signal?: AbortSignal): Promise<OwnerPlayerProfile> {
+  const response = await fetch('/api/players/me', { credentials: 'same-origin', signal,
+    headers: { 'X-Roll-Call-Account-Id': accountId } });
+  const body = await responseJson(response);
+  if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'profile_read_failed'));
+  return body as unknown as OwnerPlayerProfile;
+}
+export async function getPublicPlayerProfile(playerId: string, signal?: AbortSignal): Promise<PublicPlayerProfile> {
+  const response = await fetch(`/api/players/${encodeURIComponent(playerId)}`, { credentials: 'same-origin', signal });
+  const body = await responseJson(response);
+  if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'profile_read_failed'));
+  return body as unknown as PublicPlayerProfile;
+}
+export async function updatePlayerDisplayName(accountId: string, displayName: string): Promise<OwnerPlayerProfile> {
+  const response = await fetch('/api/players/me/display-name', { method: 'PATCH', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-Roll-Call-Account-Id': accountId },
+    body: JSON.stringify({ displayName }) });
+  const body = await responseJson(response);
+  if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'display_name_update_failed'));
+  return body as unknown as OwnerPlayerProfile;
+}
+export async function markBadgeNotificationSeen(accountId: string, badgeKey: string): Promise<void> {
+  const response = await fetch(`/api/achievement-notifications/${encodeURIComponent(badgeKey)}/seen`, {
+    method: 'POST', credentials: 'same-origin', headers: { 'X-Roll-Call-Account-Id': accountId },
+  });
+  if (!response.ok) { const body = await responseJson(response);
+    throw new CloudApiError(response.status, String(body.error ?? 'notification_update_failed')); }
 }
 
 async function responseJson(response: Response): Promise<Record<string, unknown>> {
@@ -77,6 +112,7 @@ export const browserCloudSaveApi: CloudSaveApi = {
     const body = await responseJson(response);
     if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'cloud_write_failed'),
       (body.save ?? null) as RemoteSave | null);
+    accountWriteCompleted(input.accountId);
     return body.save as RemoteSave;
   },
 };
@@ -97,6 +133,7 @@ export const browserScenarioCompletionApi: ScenarioCompletionApi = {
     });
     const body = await responseJson(response);
     if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'scenario_progress_write_failed'));
+    accountWriteCompleted(accountId);
     return body.completions as ScenarioCompletion[];
   },
 };
@@ -115,6 +152,7 @@ export const browserPlayerRecordApi: PlayerRecordApi = {
       body: JSON.stringify(records) });
     const body = await responseJson(response);
     if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'player_records_write_failed'));
+    accountWriteCompleted(accountId);
     return body.records as PlayerRecords;
   },
 };
@@ -140,11 +178,13 @@ export const browserDailyRunApi: DailyRunApi = {
   async putSave(input, signal) {
     const body = await dailyRequest('/api/daily/save', input.accountId, { method: 'PUT', signal,
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+    accountWriteCompleted(input.accountId);
     return body.save as DailySaveRecord;
   },
   async submitResult(input, signal) {
     const body = await dailyRequest('/api/daily/result', input.accountId, { method: 'POST', signal,
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+    accountWriteCompleted(input.accountId);
     return body as unknown as DailyRunStatus;
   },
 };

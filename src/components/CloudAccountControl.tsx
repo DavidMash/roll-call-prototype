@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { PortableRunSnapshot } from '../game/runRepository';
 import type { CloudAccountController } from '../cloud/useCloudAccount';
 import { ProfileAvatar } from './ProfileAvatar';
+import type { OwnerPlayerProfile } from '../../server/playerProfileStore';
 
 function snapshotSummary(snapshot: PortableRunSnapshot): string {
   const state = snapshot.session.state as Record<string, unknown>;
@@ -15,8 +16,11 @@ const statusCopy = {
   conflict: 'Choose a save',
 } as const;
 
-export function CloudAccountControl({ account, embedded = false, signInPrompt = null, onSignInPromptClose }: {
+export function CloudAccountControl({ account, profile = null, onOpenProfile, embedded = false,
+  signInPrompt = null, onSignInPromptClose }: {
   account: CloudAccountController;
+  profile?: OwnerPlayerProfile | null;
+  onOpenProfile?: () => void;
   embedded?: boolean;
   signInPrompt?: string | null;
   onSignInPromptClose?: () => void;
@@ -25,8 +29,8 @@ export function CloudAccountControl({ account, embedded = false, signInPrompt = 
   const conflict = account.sync.conflict;
   const working = conflict?.resolving !== null;
   const loading = account.configured === null;
-  const triggerLabel = account.user ? `${account.user.name} account` : account.configured ? 'Sign in with Google' : 'Roll Call account';
-  const tooltip = account.user ? `${account.user.name} · ${statusCopy[account.sync.status]}`
+  const triggerLabel = account.user ? `${profile?.displayName ?? 'Player'} account` : account.configured ? 'Sign in with Google' : 'Roll Call account';
+  const tooltip = account.user ? `${profile?.displayName ?? 'Player'} · ${statusCopy[account.sync.status]}`
     : account.configured ? 'Sign in with Google' : loading ? 'Loading account' : 'Roll Call account';
   const closeAccountModal = () => {
     setOpened(false);
@@ -35,12 +39,12 @@ export function CloudAccountControl({ account, embedded = false, signInPrompt = 
   return <>
     <Tooltip label={tooltip} withArrow>
       <ActionIcon className={`cloud-account-trigger${embedded ? ' is-embedded' : ''}`} variant="default"
-        onClick={() => setOpened(true)} data-testid="cloud-account-button" aria-label={triggerLabel}
+        onClick={() => account.user && onOpenProfile ? onOpenProfile() : setOpened(true)} data-testid="cloud-account-button" aria-label={triggerLabel}
         disabled={loading} data-embedded={embedded || undefined}>
-        <ProfileAvatar image={account.user?.image} name={account.user?.name ?? 'Account'} />
+        <ProfileAvatar avatarKey={profile?.avatarKey} name={profile?.displayName ?? 'Account'} />
       </ActionIcon>
     </Tooltip>
-    <Modal opened={opened || signInPrompt !== null} onClose={closeAccountModal} title="Roll Call account" centered>
+    <Modal opened={(opened || signInPrompt !== null) && !(account.user && onOpenProfile)} onClose={closeAccountModal} title="Roll Call account" centered>
       {loading ? <Group justify="center" py="md"><Loader aria-label="Loading account" /></Group>
         : !account.configured ? <Stack gap="sm">
         <Text>Guest play is available. Google sign-in is not configured for this server.</Text>

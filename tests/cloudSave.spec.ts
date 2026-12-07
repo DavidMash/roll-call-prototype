@@ -7,6 +7,10 @@ function installAccountRoutes(context: BrowserContext, state: { save: MockCloudS
     context.route('**/api/account/session', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({
       configured: true, user: { id: 'test-account', name: 'Test Player', email: 'player@example.test' },
     }) })),
+    context.route('**/api/players/me', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({
+      playerId: 'TESTPLAYER01', displayName: 'Player TEST01', avatarKey: 'die-1', earnedBadgeKeys: [],
+      achievements: [], pendingNotifications: [],
+    }) })),
     context.route('**/api/saves/active', async (route: Route) => {
       if (route.request().method() === 'GET') {
         await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ save: state.save }) });
@@ -27,7 +31,7 @@ function installAccountRoutes(context: BrowserContext, state: { save: MockCloudS
 }
 
 async function expectCloudStatus(page: Page, status: string) {
-  const button = page.getByRole('button', { name: 'Test Player account' });
+  const button = page.getByRole('button', { name: 'Player TEST01 account' });
   await expect(button).toBeVisible();
   await button.hover();
   await expect(page.getByRole('tooltip')).toContainText(status);

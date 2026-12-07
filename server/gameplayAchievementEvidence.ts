@@ -1,0 +1,59 @@
+import { decodePortableJson } from '../src/game/portableJson.ts';
+import type { PortableRunSnapshot } from '../src/game/runRepository.ts';
+import { isCursedEffect, isSpecialDieType } from '../src/game/specialDice.ts';
+import type { PlayerAchievementFacts } from './playerProfileStore.ts';
+
+const object = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === 'object'
+  && !Array.isArray(value) ? value as Record<string, unknown> : null;
+const values = (value: unknown): number[] => object(value) ? Object.values(object(value)!)
+  .filter((item): item is number => Number.isFinite(item)) : [];
+const cursedEffects = (dice: unknown): boolean => Array.isArray(dice) && dice.some(value => {
+  const die = object(value); if (!die || die.owner !== 'player' || !Array.isArray(die.effects)) return false;
+  return die.effects.some(value => { const effect = object(value); return effect && isSpecialDieType(effect.type)
+    && isCursedEffect(effect.type); });
+});
+
+export function gameplayAchievementEvidence(snapshot: PortableRunSnapshot): {
+  facts: Partial<PlayerAchievementFacts>; forgedEffectCount: number; cursedBossClear: boolean;
+} {
+  if (snapshot.slot !== 'normal' && snapshot.slot !== 'daily')
+    return { facts: {}, forgedEffectCount: 0, cursedBossClear: false };
+  const state = object(decodePortableJson(snapshot.session.state));
+  const decoded = snapshot.chunks.flatMap(chunk => chunk.events.map(decodePortableJson));
+  const history = Array.isArray(state?.historyV2) ? state.historyV2 : [];
+  const events = [...decoded, ...history].map(object).filter((item): item is Record<string, unknown> => !!item);
+  let highestChapterCleared = 0;
+  let highestHandLevel = Math.max(0, ...values(state?.handLevels));
+  let maxSimultaneousBonfires = Array.isArray(state?.flameSlots)
+    ? state.flameSlots.filter(value => object(value)?.stage === 'bonfire').length : 0;
+  let highestInferno = Number.isFinite(state?.engulfmentLevel) ? Number(state?.engulfmentLevel) : 0;
+  let forgedEffectCount = 0; let cursedBossClear = false;
+  const cursedAttempts = new Set<string>();
+  const attemptKey = (event: Record<string, unknown>) => `${event.timelineId ?? ''}:${event.round ?? ''}:${event.attempt ?? ''}`;
+  for (const event of events) {
+    highestHandLevel = Math.max(highestHandLevel, ...values(event.finalHandLevels));
+    if (event.kind === 'round_attempt_started') {
+      if (cursedEffects(event.dice)) cursedAttempts.add(attemptKey(event));
+      if (Array.isArray(event.flames)) maxSimultaneousBonfires = Math.max(maxSimultaneousBonfires,
+        event.flames.filter(value => object(value)?.stage === 'bonfire').length);
+    }
+    if (event.kind === 'round_attempt_finished' && event.outcome === 'cleared' && event.boss !== null) {
+      const chapter = Number.isSafeInteger(event.chapter) ? Number(event.chapter)
+        : Number.isSafeInteger(event.round) ? Math.ceil(Number(event.round) / 6) : 0;
+      highestChapterCleared = Math.max(highestChapterCleared, chapter);
+      if (cursedAttempts.has(attemptKey(event))) cursedBossClear = true;
+    }
+    if (event.kind === 'engulfment_attempted') highestInferno = Math.max(highestInferno,
+      Number(event.infernoLevelBefore ?? 0), Number(event.infernoLevelAfter ?? 0));
+    const transaction = object(event.transaction);
+    if (event.kind === 'shop_transaction' && transaction?.type === 'training')
+      highestHandLevel = Math.max(highestHandLevel, Number(transaction.toLevel ?? 0));
+    if (event.kind === 'shop_transaction' && transaction?.type === 'dice_fused'
+      && transaction.operation === 'forge' && Array.isArray(transaction.effects)) {
+      forgedEffectCount = Math.max(forgedEffectCount, new Set(transaction.effects.map(value => object(value)?.type)
+        .filter((value): value is string => typeof value === 'string')).size);
+    }
+  }
+  return { facts: { highestChapterCleared, highestHandLevel, maxSimultaneousBonfires, highestInferno },
+    forgedEffectCount, cursedBossClear };
+}

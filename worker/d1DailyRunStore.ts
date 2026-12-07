@@ -9,10 +9,14 @@ import {
 import { DAILY_RUN_FORMAT_VERSION, type DailyChallenge } from '../server/dailyRunVerifier.ts';
 import type { D1Database, R2Bucket } from './cloudflareTypes.ts';
 import { decodePortableJson } from '../src/game/portableJson.ts';
+import { runRecordsFromSnapshot } from '../src/game/playerRecords.ts';
+import { dailyPercentileBadgeKeys, rankDailyProgress } from '../server/achievementEvaluator.ts';
+import { BADGE_CATALOG } from '../src/achievements/catalog.ts';
 
 interface AttemptRow {
   id: string; challenge_id: string; seed: string; ruleset: string; game_version: string;
   starting_setup: string; starts_at: number; cutoff_at: number; user_id: string; user_name?: string;
+  public_id?: string; display_name?: string; avatar_key?: `die-${1 | 2 | 3 | 4 | 5 | 6}`;
   revision: number; run_id: string | null; object_key: string | null; snapshot_hash: string | null;
   last_write_id: string | null; updated_at: number; result_submission_id: string | null;
   result_score: string | null; result_furthest_round: number | null; completed_at: number | null;
@@ -22,10 +26,6 @@ interface AttemptRow {
 async function sha256(value: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
-function compareExact(left: string, right: string): number {
-  return left.length === right.length ? left.localeCompare(right) : left.length - right.length;
 }
 
 export class D1DailyRunStore implements DailyRunStore {
@@ -94,6 +94,21 @@ export class D1DailyRunStore implements DailyRunStore {
       throw new DailySaveConflictError(current?.revision ? await this.saveFromRow(current) : null);
     }
     if (before.object_key && before.object_key !== objectKey) await this.safeDelete(before.object_key);
+    if (now < before.cutoff_at) {
+      await this.database.prepare(`insert into daily_leaderboard_progress
+        (challenge_id, user_id, score, furthest_round, source_revision, accepted_at)
+        select ?, ?, ?, ?, ?, ? from daily_challenge where id = ? and cutoff_at > ?
+        on conflict(challenge_id, user_id) do update set score = excluded.score,
+          furthest_round = excluded.furthest_round, source_revision = excluded.source_revision,
+          accepted_at = excluded.accepted_at
+        where length(excluded.score) > length(daily_leaderboard_progress.score)
+          or (length(excluded.score) = length(daily_leaderboard_progress.score)
+            and (excluded.score > daily_leaderboard_progress.score
+              or (excluded.score = daily_leaderboard_progress.score
+                and excluded.furthest_round > daily_leaderboard_progress.furthest_round)))`)
+        .bind(before.challenge_id, userId, input.highestScore, input.furthestRoundReached,
+          committed.revision, now, before.challenge_id, now).run();
+    }
     return this.saveFromRow(committed);
   }
 
@@ -105,8 +120,7 @@ export class D1DailyRunStore implements DailyRunStore {
     const challenge = this.challengeFromRow(attempt);
     if (attempt.result_submission_id !== null) {
       if (attempt.result_submission_id !== input.submissionId || attempt.run_id !== input.runId
-        || attempt.result_score !== input.score
-        || attempt.result_furthest_round !== input.furthestRoundReached) throw new DailyResultConflictError();
+        ) throw new DailyResultConflictError();
       return this.buildStatus(userId, challenge, attempt, now < challenge.cutoffAt);
     }
     if (now >= attempt.cutoff_at) throw new DailyCutoffError();
@@ -115,15 +129,17 @@ export class D1DailyRunStore implements DailyRunStore {
     const save = await this.saveFromRow(attempt);
     const state = decodePortableJson(save.snapshot.session.state) as { phase?: unknown };
     if (state.phase !== 'lost') throw new DailyResultConflictError();
+    const result = runRecordsFromSnapshot(save.snapshot);
+    if (result.highestScore === null || result.furthestRoundReached === null) throw new DailyResultConflictError();
     await this.database.prepare(`update daily_attempt set result_submission_id = ?,
       result_score = ?, result_furthest_round = ?, completed_at = ?, updated_at = ?
       where id = ? and user_id = ? and result_submission_id is null and run_id = ?
-      returning *`).bind(input.submissionId, input.score, input.furthestRoundReached, now, now,
+      returning *`).bind(input.submissionId, result.highestScore, result.furthestRoundReached, now, now,
         input.attemptId, userId, input.runId).all<AttemptRow>();
     const committed = await this.attemptById(input.attemptId);
     if (!committed || committed.result_submission_id !== input.submissionId
-      || committed.result_score !== input.score
-      || committed.result_furthest_round !== input.furthestRoundReached) throw new DailyResultConflictError();
+      || committed.result_score !== result.highestScore
+      || committed.result_furthest_round !== result.furthestRoundReached) throw new DailyResultConflictError();
     return this.buildStatus(userId, challenge, committed, now < challenge.cutoffAt);
   }
 
@@ -142,6 +158,86 @@ export class D1DailyRunStore implements DailyRunStore {
       cursor = page.truncated ? page.cursor : undefined;
     } while (cursor);
     return deleted;
+  }
+
+  async finalizeClosedDailies(now: number): Promise<{ finalized: number; awarded: number; errors: number }> {
+    const activation = await this.database.prepare(`select value from feature_state
+      where key = 'competitive_daily_start_id'`).all<{ value: string }>();
+    const startId = activation.results[0]?.value;
+    if (!startId) return { finalized: 0, awarded: 0, errors: 0 };
+    const challenges = await this.database.prepare(`select id from daily_challenge where cutoff_at <= ? and id >= ?
+      order by cutoff_at`).bind(now, startId).all<{ id: string }>();
+    let finalized = 0; let awarded = 0; let errors = 0;
+    for (const challenge of challenges.results) {
+      try {
+        const state = await this.database.prepare(`select status, awards_completed_at from daily_finalization
+          where challenge_id = ?`).bind(challenge.id).all<{ status: string; awards_completed_at: number | null }>();
+        if (state.results[0]?.status !== 'complete') {
+          await this.database.prepare(`insert into daily_finalization
+            (challenge_id, status, eligible_count, started_at) values (?, 'staging', 0, ?)
+            on conflict(challenge_id) do update set status = 'staging'`).bind(challenge.id, now).run();
+          const progress = await this.database.prepare(`select user_id, score, furthest_round, accepted_at
+            from daily_leaderboard_progress where challenge_id = ?`).bind(challenge.id)
+            .all<{ user_id: string; score: string; furthest_round: number; accepted_at: number }>();
+          const ranked = rankDailyProgress(progress.results.map(row => ({ userId: row.user_id, score: row.score,
+            furthestRound: row.furthest_round, acceptedAt: row.accepted_at })));
+          await this.database.prepare('delete from daily_official_finish where challenge_id = ?')
+            .bind(challenge.id).run();
+          for (const finish of ranked) await this.database.prepare(`insert into daily_official_finish
+            (challenge_id, user_id, score, furthest_round, official_rank, eligible_count)
+            values (?, ?, ?, ?, ?, ?)`).bind(challenge.id, finish.userId, finish.score,
+              finish.furthestRound, finish.rank, ranked.length).run();
+          const standingsHash = await sha256(JSON.stringify(ranked.map(item =>
+            [item.userId, item.score, item.furthestRound, item.rank])));
+          await this.database.prepare(`update daily_finalization set status = 'complete', eligible_count = ?,
+            standings_hash = ?, completed_at = ? where challenge_id = ?`)
+            .bind(ranked.length, standingsHash, now, challenge.id).run();
+          finalized += 1;
+        }
+        if (state.results[0]?.awards_completed_at === null || !state.results.length) {
+          awarded += await this.materializeAwards(challenge.id, now);
+          await this.database.prepare(`update daily_finalization set awards_completed_at = coalesce(awards_completed_at, ?)
+            where challenge_id = ? and status = 'complete'`).bind(now, challenge.id).run();
+        }
+      } catch (error) {
+        errors += 1;
+        console.error('[daily-finalizer:challenge]', challenge.id, error);
+      }
+    }
+    return { finalized, awarded, errors };
+  }
+
+  private async materializeAwards(challengeId: string, now: number): Promise<number> {
+    const rows = await this.database.prepare(`select user_id, score, furthest_round, official_rank,
+      eligible_count from daily_official_finish where challenge_id = ? order by official_rank, user_id`)
+      .bind(challengeId).all<{ user_id: string; score: string; furthest_round: number;
+        official_rank: number; eligible_count: number }>();
+    const standings = rows.results.map((row, index) => ({ userId: row.user_id, score: row.score,
+      furthestRound: row.furthest_round, rank: row.official_rank, acceptedAt: index }));
+    let added = 0;
+    for (const finish of standings) {
+      const keys = dailyPercentileBadgeKeys(finish, standings);
+      if (finish.rank === 1) {
+        const wins = await this.database.prepare(`select count(*) wins from daily_official_finish f
+          join daily_finalization d on d.challenge_id = f.challenge_id and d.status = 'complete'
+          where f.user_id = ? and f.official_rank = 1`).bind(finish.userId).all<{ wins: number }>();
+        const count = wins.results[0]?.wins ?? 0;
+        for (const badge of BADGE_CATALOG.filter(item => item.metric === 'dailyWins' && BigInt(count) >= item.target))
+          keys.push(badge.key);
+      }
+      for (const key of keys) {
+        const result = await this.database.prepare(`insert into earned_badge
+          (user_id, badge_key, earned_at, source_kind, source_id) values (?, ?, ?, 'daily', ?)
+          on conflict(user_id, badge_key) do nothing`).bind(finish.userId, key, now, challengeId).run();
+        if ((result.meta.rows_written ?? 0) > 0) added += 1;
+        await this.database.prepare(`insert into badge_notification (user_id, badge_key, created_at)
+          select ?, ?, ? where exists (select 1 from earned_badge where user_id = ? and badge_key = ?
+            and source_kind = 'daily' and source_id = ?)
+          on conflict(user_id, badge_key) do nothing`).bind(finish.userId, key, now,
+            finish.userId, key, challengeId).run();
+      }
+    }
+    return added;
   }
 
   private async ensureChallenge(challenge: DailyChallenge): Promise<void> {
@@ -187,34 +283,23 @@ export class D1DailyRunStore implements DailyRunStore {
 
   private async buildStatus(userId: string, challenge: DailyChallenge,
     row: AttemptRow | null, includeActive = true): Promise<DailyRunStatus> {
-    const activeProgress = includeActive
-      ? `or (a.completed_at is null and a.live_score is not null and a.live_furthest_round is not null)` : '';
-    const standings = await this.database.prepare(`${this.attemptQuery(
-      `join "user" u on u.id = a.user_id where a.challenge_id = ? and
-        ((a.completed_at is not null and a.result_score is not null and a.result_furthest_round is not null)
-        ${activeProgress})`)
-      .replace('select a.*', 'select a.*, u.name user_name')}`).bind(challenge.id).all<AttemptRow>();
-    const sorted = standings.results.sort((left, right) => {
-      const leftScore = left.completed_at === null ? left.live_score! : left.result_score!;
-      const rightScore = right.completed_at === null ? right.live_score! : right.result_score!;
-      const score = compareExact(rightScore, leftScore);
-      const leftRound = left.completed_at === null ? left.live_furthest_round! : left.result_furthest_round!;
-      const rightRound = right.completed_at === null ? right.live_furthest_round! : right.result_furthest_round!;
-      return score || rightRound - leftRound || left.updated_at - right.updated_at;
-    });
-    let previous: AttemptRow | null = null;
-    let rank = 0;
-    const leaderboard: DailyLeaderboardEntry[] = sorted.map((item, index) => {
-      const score = item.completed_at === null ? item.live_score! : item.result_score!;
-      const furthestRoundReached = item.completed_at === null
-        ? item.live_furthest_round! : item.result_furthest_round!;
-      const previousScore = previous && (previous.completed_at === null ? previous.live_score : previous.result_score);
-      const previousRound = previous && (previous.completed_at === null
-        ? previous.live_furthest_round : previous.result_furthest_round);
-      if (!previous || score !== previousScore || furthestRoundReached !== previousRound) rank = index + 1;
-      previous = item;
-      return { attemptId: item.id, displayName: item.user_name || 'Player', score,
-        furthestRoundReached, rank, isPlayer: item.user_id === userId,
+    void includeActive;
+    const standings = await this.database.prepare(`select a.*, c.seed, c.ruleset, c.game_version,
+      c.starting_setup, c.starts_at, c.cutoff_at, p.score live_score, p.furthest_round live_furthest_round,
+      pp.public_id, pp.display_name, pp.avatar_key
+      from daily_leaderboard_progress p join daily_attempt a
+        on a.challenge_id = p.challenge_id and a.user_id = p.user_id
+      join daily_challenge c on c.id = a.challenge_id join player_profile pp on pp.user_id = a.user_id
+      where p.challenge_id = ?`).bind(challenge.id).all<AttemptRow>();
+    const byUser = new Map(standings.results.map(item => [item.user_id, item]));
+    const ranked = rankDailyProgress(standings.results.map(item => ({ userId: item.user_id,
+      score: item.live_score!, furthestRound: item.live_furthest_round!, acceptedAt: item.updated_at })));
+    const leaderboard: DailyLeaderboardEntry[] = ranked.map(finish => {
+      const item = byUser.get(finish.userId)!;
+      const score = item.live_score!;
+      const furthestRoundReached = item.live_furthest_round!;
+      return { playerId: item.public_id!, displayName: item.display_name!, avatarKey: item.avatar_key!, score,
+        furthestRoundReached, rank: finish.rank, isPlayer: item.user_id === userId,
         status: item.completed_at === null ? 'active' : 'completed' };
     });
     const attempt = row ? await this.toAttempt(row) : null;

@@ -5,13 +5,14 @@ import { formatExactScore, formatPlayerNumber } from '../game/copy';
 import type { PlayerRecords } from '../game/playerRecords';
 import type { GameState } from '../game/types';
 import type { DailyRunController } from '../cloud/useDailyRun';
+import { ProfileAvatar } from './ProfileAvatar';
 
 const infernoLetters = [...'INFERNO'];
 
 const lifeDisplay = (lives: number) => '♥'.repeat(Math.max(0, lives));
 
 export function LandingScreen({ resumableRun, records, daily, signedIn, admin,
-  onDaily, onContinue, onNewRun, onScenarios, onDiceAnimationTester }: {
+  onDaily, onContinue, onNewRun, onScenarios, onDiceAnimationTester, onOpenPlayer }: {
   resumableRun: GameState | null;
   records: PlayerRecords;
   daily: DailyRunController;
@@ -22,6 +23,7 @@ export function LandingScreen({ resumableRun, records, daily, signedIn, admin,
   onNewRun: () => void;
   onScenarios: () => void;
   onDiceAnimationTester: () => void;
+  onOpenPlayer: (playerId: string) => void;
 }) {
   const [confirmingNewRun, setConfirmingNewRun] = useState(false);
   const [dailyDetailsOpen, setDailyDetailsOpen] = useState(false);
@@ -128,7 +130,7 @@ export function LandingScreen({ resumableRun, records, daily, signedIn, admin,
       title="Daily Run" centered size="md" classNames={{ body: 'daily-run-modal-body' }}>
       <Stack gap="sm">
         <Text size="sm" c="dimmed">One ranked attempt · resets at 2:00 a.m. Eastern</Text>
-        <Text size="xs" c="dimmed">In-progress positions are provisional. Only finished runs rank at cutoff.</Text>
+        <Text size="xs" c="dimmed">In-progress positions are provisional. Best progress saved before cutoff ranks.</Text>
         {daily.message && <Text size="sm" c={daily.phase === 'error' ? 'orange' : 'dimmed'}>{daily.message}</Text>}
         {daily.status && <div className="daily-leaderboard" data-testid="daily-leaderboard">
           <Group justify="space-between" mb={6} wrap="nowrap"><div>
@@ -138,20 +140,24 @@ export function LandingScreen({ resumableRun, records, daily, signedIn, admin,
               onClick={() => void refreshDaily()} data-testid="daily-leaderboard-refresh">REFRESH</Button>
           </Group>
           {daily.status.leaderboard.length === 0 ? <Text size="sm" c="dimmed">No scores yet.</Text>
-            : daily.status.leaderboard.slice(0, 10).map(entry => <Group key={entry.attemptId}
+            : daily.status.leaderboard.slice(0, 10).map(entry => <Group key={entry.playerId}
               justify="space-between" gap="xs" wrap="nowrap"
               data-testid={entry.isPlayer ? 'daily-player-placement' : undefined}>
               <Group gap={6} wrap="nowrap">
+                <button type="button" className="leaderboard-avatar-button"
+                  aria-label={`Open ${entry.displayName} player profile`} onClick={() => onOpenPlayer(entry.playerId)}>
+                  <ProfileAvatar avatarKey={entry.avatarKey} name={entry.displayName} size={28} />
+                </button>
                 <Text size="sm" fw={entry.isPlayer ? 800 : 400}>#{entry.rank} {entry.displayName}</Text>
                 <Badge size="xs" variant="light" color={entry.status === 'completed' ? 'green' : 'orange'}
-                  data-testid={`daily-entry-status-${entry.attemptId}`}>
+                  data-testid={`daily-entry-status-${entry.playerId}`}>
                   {entry.status === 'completed' ? 'FINISHED' : 'IN PROGRESS'}
                 </Badge>
               </Group>
               <Text size="sm">{formatExactScore(entry.score)} · Round {formatPlayerNumber(entry.furthestRoundReached)}</Text>
             </Group>)}
           {daily.status.placement && !daily.status.leaderboard.slice(0, 10)
-            .some(entry => entry.attemptId === daily.status!.placement!.attemptId)
+            .some(entry => entry.playerId === daily.status!.placement!.playerId)
             && <Text size="sm" fw={800} mt="xs" data-testid="daily-player-placement">
               Your placement: #{daily.status.placement.rank} · {formatExactScore(daily.status.placement.score)}
               {' · '}Round {formatPlayerNumber(daily.status.placement.furthestRoundReached)}

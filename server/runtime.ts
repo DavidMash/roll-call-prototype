@@ -7,6 +7,7 @@ import { openRollCallDatabase, SqliteCloudSaveStore } from './database.ts';
 import { SqliteRunArchiveStore } from './sqliteRunArchiveStore.ts';
 import { SqliteScenarioCompletionStore } from './sqliteScenarioCompletionStore.ts';
 import { SqlitePlayerRecordStore } from './sqlitePlayerRecordStore.ts';
+import { SqlitePlayerProfileStore } from './sqlitePlayerProfileStore.ts';
 import { RequestBodyTooLargeError, toFetchRequest, writeFetchResponse, writeJson } from './nodeHttp.ts';
 
 export interface ProductionRuntimeConfig {
@@ -84,6 +85,7 @@ export function createProductionRuntime(config: ProductionRuntimeConfig): Produc
     store: new SqliteCloudSaveStore(database), archiveStore: new SqliteRunArchiveStore(database),
     scenarioStore: new SqliteScenarioCompletionStore(database),
     playerRecordStore: new SqlitePlayerRecordStore(database),
+    playerProfileStore: new SqlitePlayerProfileStore(database),
     adminEmails: config.adminEmails ?? new Set() });
   const staticRoot = resolve(config.staticDirectory);
   const server = createServer(async (request, response) => {

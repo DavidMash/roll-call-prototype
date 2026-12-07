@@ -7,6 +7,7 @@ import { openRollCallDatabase, SqliteCloudSaveStore } from './database';
 import { SqliteScenarioCompletionStore } from './sqliteScenarioCompletionStore';
 import { SqlitePlayerRecordStore } from './sqlitePlayerRecordStore';
 import { SqliteRunArchiveStore } from './sqliteRunArchiveStore';
+import { SqlitePlayerProfileStore } from './sqlitePlayerProfileStore';
 import { dispatch, newRun } from '../src/game/engine';
 import { MemoryRunRepository, type PortableRunSnapshot } from '../src/game/runRepository';
 
@@ -41,9 +42,38 @@ describe('Roll Call active-save API', () => {
     handler = createRollCallAccountApi({ configured: true, auth, store: new SqliteCloudSaveStore(database),
       archiveStore: new SqliteRunArchiveStore(database),
       scenarioStore: new SqliteScenarioCompletionStore(database),
-      playerRecordStore: new SqlitePlayerRecordStore(database) });
+      playerRecordStore: new SqlitePlayerRecordStore(database),
+      playerProfileStore: new SqlitePlayerProfileStore(database) });
   });
   afterEach(() => database.close());
+
+  it('projects privacy-safe public profiles and moderates duplicate display names', async () => {
+    const headers = { 'x-test-user': 'alice', 'x-roll-call-account-id': 'alice' };
+    const ownerResponse = await handler(new Request('http://roll-call.test/api/players/me', { headers }));
+    const owner = await ownerResponse.json() as Record<string, unknown>;
+    expect(owner).toMatchObject({ displayName: expect.stringMatching(/^Player [A-Z0-9]{6}$/),
+      avatarKey: expect.stringMatching(/^die-[1-6]$/), earnedBadgeKeys: [] });
+    expect(owner).not.toHaveProperty('email'); expect(owner).not.toHaveProperty('image');
+    expect(owner).not.toHaveProperty('userId');
+    const publicResponse = await handler(new Request(`http://roll-call.test/api/players/${owner.playerId}`));
+    expect(await publicResponse.json()).toEqual({ playerId: owner.playerId, displayName: owner.displayName,
+      avatarKey: owner.avatarKey, earnedBadgeKeys: [] });
+    const rejected = await handler(new Request('http://roll-call.test/api/players/me/display-name', {
+      method: 'PATCH', headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ displayName: 'Roll Call Support' }),
+    }));
+    expect(rejected.status).toBe(422);
+    const accepted = await handler(new Request('http://roll-call.test/api/players/me/display-name', {
+      method: 'PATCH', headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ displayName: 'Lucky Player' }),
+    }));
+    expect((await accepted.json()).displayName).toBe('Lucky Player');
+    const bobHeaders = { 'x-test-user': 'bob', 'x-roll-call-account-id': 'bob', 'content-type': 'application/json' };
+    const duplicate = await handler(new Request('http://roll-call.test/api/players/me/display-name', {
+      method: 'PATCH', headers: bobHeaders, body: JSON.stringify({ displayName: 'Lucky Player' }),
+    }));
+    expect(duplicate.status).toBe(200);
+  });
 
   const request = (method: string, user: string | null, body?: unknown) => handler(new Request(
     'http://roll-call.test/api/saves/active', {

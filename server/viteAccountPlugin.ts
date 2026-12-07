@@ -15,10 +15,11 @@ interface AccountPluginEnvironment {
 async function install(server: ViteDevServer | PreviewServer, environment: AccountPluginEnvironment): Promise<void> {
   const [{ createRollCallAccountApi, createRollCallAuth },
     { openRollCallDatabase, SqliteCloudSaveStore }, { SqliteRunArchiveStore },
-    { SqliteScenarioCompletionStore }, { SqlitePlayerRecordStore }] = await Promise.all([
+    { SqliteScenarioCompletionStore }, { SqlitePlayerRecordStore }, { SqlitePlayerProfileStore }] = await Promise.all([
     import('./accountApi.ts'), import('./database.ts'), import('./sqliteRunArchiveStore.ts'),
     import('./sqliteScenarioCompletionStore.ts'),
     import('./sqlitePlayerRecordStore.ts'),
+    import('./sqlitePlayerProfileStore.ts'),
   ]);
   const baseUrl = environment.ROLL_CALL_BASE_URL?.replace(/\/$/, '') ?? '';
   const secret = environment.ROLL_CALL_BETTER_AUTH_SECRET ?? '';
@@ -33,6 +34,7 @@ async function install(server: ViteDevServer | PreviewServer, environment: Accou
     archiveStore: database ? new SqliteRunArchiveStore(database) : null,
     scenarioStore: database ? new SqliteScenarioCompletionStore(database) : null,
     playerRecordStore: database ? new SqlitePlayerRecordStore(database) : null,
+    playerProfileStore: database ? new SqlitePlayerProfileStore(database) : null,
     adminEmails: new Set((environment.ROLL_CALL_ADMIN_EMAILS ?? '').split(',')
       .map(email => email.trim().toLowerCase()).filter(Boolean)) });
   server.httpServer?.once('close', () => database?.close());

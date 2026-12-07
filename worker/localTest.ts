@@ -4,6 +4,7 @@ import { createRollCallWorker, type LocalAuthHooks, type RollCallWorkerEnv } fro
 import type { ExecutionContext, R2Bucket } from './cloudflareTypes';
 import { R2CloudSaveStore } from './r2CloudSaveStore';
 import { D1ScenarioCompletionStore } from './d1ScenarioCompletionStore';
+import { D1DailyRunStore } from './d1DailyRunStore';
 import type { ScenarioCompletionStore } from '../server/scenarioCompletionStore';
 import {
   DailyRunPrototype, dailyChallengeAt, measureDailyReplay, standardDailySetup,
@@ -102,6 +103,7 @@ const hooks: LocalAuthHooks = {
       dailyChallenges.clear();
       await env.DB.exec(`delete from daily_attempt;
         delete from daily_challenge;
+        delete from feature_state;
         delete from scenario_completion;
         delete from player_record;
         delete from playtest_note;
@@ -126,6 +128,27 @@ const hooks: LocalAuthHooks = {
         return json({ error: 'invalid_request' }, { status: 400 });
       dailyNow = input.now;
       return json({ now: dailyNow });
+    }
+    if (url.pathname === '/__local-test/finalize-dailies') {
+      const result = await new D1DailyRunStore(env.DB, env.SNAPSHOTS).finalizeClosedDailies(dailyNow);
+      return json(result);
+    }
+    if (url.pathname === '/__local-test/stage-finalization-interruption') {
+      const input = await request.json() as { challengeId?: unknown };
+      if (typeof input.challengeId !== 'string') return json({ error: 'invalid_request' }, { status: 400 });
+      const progress = await env.DB.prepare(`select user_id, score, furthest_round from daily_leaderboard_progress
+        where challenge_id = ? order by user_id limit 1`).bind(input.challengeId)
+        .all<{ user_id: string; score: string; furthest_round: number }>();
+      const row = progress.results[0];
+      if (!row) return json({ error: 'no_progress' }, { status: 400 });
+      await env.DB.prepare(`insert into daily_finalization (challenge_id, status, eligible_count, started_at)
+        values (?, 'staging', 1, ?) on conflict(challenge_id) do update set status = 'staging'`)
+        .bind(input.challengeId, dailyNow).run();
+      await env.DB.prepare(`insert into daily_official_finish
+        (challenge_id, user_id, score, furthest_round, official_rank, eligible_count)
+        values (?, ?, ?, ?, 99, 1) on conflict(challenge_id, user_id) do update set official_rank = 99`)
+        .bind(input.challengeId, row.user_id, row.score, row.furthest_round).run();
+      return json({ staged: true });
     }
     if (url.pathname.startsWith('/__local-test/daily-')) {
       const session = await auth.api.getSession({ headers: request.headers });

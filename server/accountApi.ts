@@ -17,6 +17,9 @@ import {
   DailyAttemptNotFoundError, DailyAttemptOwnershipError, DailyCutoffError, DailyIdempotencyError,
   DailyResultConflictError, DailySaveConflictError, DailySnapshotMismatchError, type DailyRunStore,
 } from './dailyRunStore.ts';
+import { InvalidDisplayNameError } from './displayNameModeration.ts';
+import type { PlayerProfileStore } from './playerProfileStore.ts';
+import { gameplayAchievementEvidence } from './gameplayAchievementEvidence.ts';
 
 // Keep the first transport cap conservative and unchanged for browser clients.
 // Worker deployments put the validated snapshot in R2; D1 stores only its
@@ -49,6 +52,7 @@ export interface RollCallAccountApiOptions {
   scenarioStore?: ScenarioCompletionStore | null;
   playerRecordStore?: PlayerRecordStore | null;
   dailyRunStore?: DailyRunStore | null;
+  playerProfileStore?: PlayerProfileStore | null;
   adminEmails?: ReadonlySet<string>;
   now?: () => number;
 }
@@ -150,6 +154,8 @@ function parseScenarioCompletions(value: unknown): ScenarioCompletion[] {
 export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
   return async (request: Request): Promise<Response> => {
     const path = new URL(request.url).pathname;
+    const nowForRequest = options.now?.() ?? Date.now();
+    await options.playerProfileStore?.initializeCompetitiveStart?.(nowForRequest);
     if (path === '/api/auth' || path.startsWith('/api/auth/')) {
       if (!options.configured || !options.auth) return json({ error: 'accounts_not_configured' }, 503);
       return options.auth.handler(request);
@@ -160,6 +166,48 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
       const session = await options.auth.api.getSession({ headers: request.headers });
       return json({ configured: true, user: session?.user ?? null,
         ...(session ? { admin: options.adminEmails?.has(session.user.email.toLowerCase()) ?? false } : {}) });
+    }
+    if (path.startsWith('/api/players/')) {
+      if (!options.configured || !options.auth || !options.playerProfileStore)
+        return json({ error: 'accounts_not_configured' }, 503);
+      if (path !== '/api/players/me' && path !== '/api/players/me/display-name') {
+        if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET' });
+        const playerId = decodeURIComponent(path.slice('/api/players/'.length));
+        const profile = await options.playerProfileStore.publicById(playerId);
+        return profile ? json(profile) : json({ error: 'not_found' }, 404);
+      }
+      const session = await options.auth.api.getSession({ headers: request.headers });
+      if (!session) return json({ error: 'unauthorized' }, 401);
+      if (request.headers.get('x-roll-call-account-id') !== session.user.id)
+        return json({ error: 'account_mismatch' }, 403);
+      if (path === '/api/players/me') {
+        if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET' });
+        return json(await options.playerProfileStore.owner(session.user.id, nowForRequest));
+      }
+      if (request.method !== 'PATCH') return json({ error: 'method_not_allowed' }, 405, { Allow: 'PATCH' });
+      let body: Record<string, unknown>;
+      try { body = await readSizedJson(request); } catch { return json({ error: 'invalid_request' }, 400); }
+      try {
+        return json(await options.playerProfileStore.updateDisplayName(session.user.id,
+          body.displayName as string, nowForRequest));
+      } catch (error) {
+        if (error instanceof InvalidDisplayNameError) return json({ error: 'display_name_rejected' }, 422);
+        throw error;
+      }
+    }
+    if (path.startsWith('/api/achievement-notifications/')) {
+      if (!options.configured || !options.auth || !options.playerProfileStore)
+        return json({ error: 'accounts_not_configured' }, 503);
+      if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, { Allow: 'POST' });
+      const session = await options.auth.api.getSession({ headers: request.headers });
+      if (!session) return json({ error: 'unauthorized' }, 401);
+      if (request.headers.get('x-roll-call-account-id') !== session.user.id)
+        return json({ error: 'account_mismatch' }, 403);
+      const suffix = path.slice('/api/achievement-notifications/'.length);
+      if (!suffix.endsWith('/seen')) return json({ error: 'not_found' }, 404);
+      await options.playerProfileStore.markNotificationSeen(session.user.id,
+        decodeURIComponent(suffix.slice(0, -'/seen'.length)), nowForRequest);
+      return json({ seen: true });
     }
     if (path === '/api/run-archives') {
       if (request.method !== 'PUT') return json({ error: 'method_not_allowed' }, 405, { Allow: 'PUT' });
@@ -227,7 +275,10 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
       let completions;
       try { completions = parseScenarioCompletions(await request.json()); }
       catch { return json({ error: 'invalid_request' }, 400); }
-      return json({ completions: await options.scenarioStore.merge(session.user.id, completions) });
+      const merged = await options.scenarioStore.merge(session.user.id, completions);
+      await options.playerProfileStore?.recordProgress?.(session.user.id,
+        { scenarioIds: merged.map(item => item.scenarioId) }, nowForRequest);
+      return json({ completions: merged });
     }
     if (path === '/api/player-records') {
       if (!options.configured || !options.auth || !options.playerRecordStore)
@@ -241,7 +292,10 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
       let records;
       try { records = parsePlayerRecords(await request.json()); }
       catch { return json({ error: 'invalid_request' }, 400); }
-      return json({ records: await options.playerRecordStore.merge(session.user.id, records) });
+      const merged = await options.playerRecordStore.merge(session.user.id, records);
+      await options.playerProfileStore?.recordProgress?.(session.user.id,
+        { ...(merged.highestScore === null ? {} : { score: merged.highestScore }) }, nowForRequest);
+      return json({ records: merged });
     }
     if (path === '/api/daily' || path === '/api/daily/attempt'
       || path === '/api/daily/save' || path === '/api/daily/result') {
@@ -252,6 +306,7 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
       if (request.headers.get('x-roll-call-account-id') !== session.user.id)
         return json({ error: 'account_mismatch' }, 403);
       const now = options.now?.() ?? Date.now();
+      await options.playerProfileStore?.ensure(session.user.id, now);
       const challenge = dailyChallengeAt(now);
       if (path === '/api/daily') {
         if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET' });
@@ -303,6 +358,8 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
             highestScore: progress.highestScore, furthestRoundReached: progress.furthestRoundReached,
           }, now);
           await options.playerRecordStore?.mergeSnapshot(session.user.id, snapshot);
+          await options.playerProfileStore?.recordProgress?.(session.user.id,
+            { score: progress.highestScore, ...gameplayAchievementEvidence(snapshot) }, now);
           await options.archiveStore?.syncRun(session.user.id, snapshot, snapshotJson, save.updatedAt);
           return json({ save });
         } catch (error) {
@@ -320,14 +377,11 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
       if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, { Allow: 'POST' });
       if (typeof body.attemptId !== 'string' || !body.attemptId
         || typeof body.submissionId !== 'string' || !uuid.test(body.submissionId)
-        || typeof body.runId !== 'string' || !body.runId
-        || typeof body.score !== 'string' || !/^(?:0|[1-9]\d{0,9999})$/.test(body.score)
-        || !Number.isSafeInteger(body.furthestRoundReached) || (body.furthestRoundReached as number) < 1)
+        || typeof body.runId !== 'string' || !body.runId)
         return json({ error: 'invalid_request' }, 400);
       try {
         return json(await options.dailyRunStore.submitResult(session.user.id, challenge, {
           attemptId: body.attemptId, submissionId: body.submissionId, runId: body.runId,
-          score: body.score, furthestRoundReached: body.furthestRoundReached as number,
         }, now));
       } catch (error) {
         if (error instanceof DailyAttemptNotFoundError) return json({ error: 'attempt_not_found' }, 404);
@@ -412,6 +466,10 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
         snapshotJson,
       });
       await options.playerRecordStore?.mergeSnapshot(session.user.id, snapshot);
+      const progress = runRecordsFromSnapshot(snapshot);
+      await options.playerProfileStore?.recordProgress?.(session.user.id,
+        { ...(progress.highestScore === null ? {} : { score: progress.highestScore }),
+          ...gameplayAchievementEvidence(snapshot) }, nowForRequest);
       await options.archiveStore?.syncRun(session.user.id, snapshot, snapshotJson, save.updatedAt);
       return json(saveResponse(save));
     } catch (error) {

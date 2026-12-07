@@ -29,6 +29,8 @@ test('320px scorecard removes Hand Pips, keeps inline MULT, and shows the canoni
   await expect(pairStats).not.toContainText('PIPS');
   await expect(pairStats).toContainText('×2MULT');
   expect(await pairStats.locator('.hand-mult-stat').evaluate(element => getComputedStyle(element).flexDirection)).toBe('row');
+  const tip = page.getByTestId('tip-card');
+  if (await tip.isVisible().catch(() => false)) await tip.getByRole('button', { name: 'GOT IT' }).click();
   await page.getByTestId('scorecard-row-pair').click();
   const badge = page.locator('[data-testid^="active-flame-"]').first();
   await expect(badge).toHaveAttribute('data-flame-state', 'active');

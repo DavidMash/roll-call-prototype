@@ -5,6 +5,7 @@ import { R2RunArchiveStore } from './r2RunArchiveStore';
 import { D1ScenarioCompletionStore } from './d1ScenarioCompletionStore';
 import { D1PlayerRecordStore } from './d1PlayerRecordStore';
 import { D1DailyRunStore } from './d1DailyRunStore';
+import { D1PlayerProfileStore } from './d1PlayerProfileStore';
 import type { ScenarioCompletionStore } from '../server/scenarioCompletionStore';
 import type { DailyRunStore } from '../server/dailyRunStore';
 import type { D1Database, ExecutionContext, Fetcher, R2Bucket, WorkerHandler } from './cloudflareTypes';
@@ -92,8 +93,9 @@ export function createRollCallWorker(localAuth?: LocalAuthHooks): WorkerHandler<
       const playerRecordStore = hasAccounts ? new D1PlayerRecordStore(env.DB, bucket) : null;
       const dailyRunStore = hasAccounts
         ? (localAuth?.dailyRunStore?.(env) ?? new D1DailyRunStore(env.DB, bucket)) : null;
+      const playerProfileStore = hasAccounts ? new D1PlayerProfileStore(env.DB, bucket ?? undefined) : null;
       const handler = createRollCallAccountApi({ configured: hasAccounts, auth, store, archiveStore,
-        scenarioStore, playerRecordStore, dailyRunStore, adminEmails, now: localAuth?.now });
+        scenarioStore, playerRecordStore, dailyRunStore, playerProfileStore, adminEmails, now: localAuth?.now });
       const response = await handler(request);
       return store ? withUsage(response, store, env.ROLL_CALL_DIAGNOSTICS === 'true') : response;
     },
@@ -102,6 +104,12 @@ export function createRollCallWorker(localAuth?: LocalAuthHooks): WorkerHandler<
       context.waitUntil(store.cleanupAllOrphans());
       context.waitUntil(new R2RunArchiveStore(env.DB, env.SNAPSHOTS).cleanupOrphans());
       context.waitUntil(new D1DailyRunStore(env.DB, env.SNAPSHOTS).cleanupOrphans());
+      context.waitUntil(new D1DailyRunStore(env.DB, env.SNAPSHOTS).finalizeClosedDailies(Date.now())
+        .then(result => console.log('[daily-finalizer]', JSON.stringify(result)))
+        .catch(error => console.error('[daily-finalizer]', error)));
+      context.waitUntil(new D1PlayerProfileStore(env.DB, env.SNAPSHOTS).backfillRecoverableAccounts(Date.now())
+        .then(result => console.log('[achievement-backfill]', JSON.stringify(result)))
+        .catch(error => console.error('[achievement-backfill]', error)));
     },
   };
 }

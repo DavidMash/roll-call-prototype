@@ -25,8 +25,9 @@ export interface DailyAttemptRecord {
 }
 
 export interface DailyLeaderboardEntry {
-  attemptId: string;
+  playerId: string;
   displayName: string;
+  avatarKey: `die-${1 | 2 | 3 | 4 | 5 | 6}`;
   score: string;
   furthestRoundReached: number;
   rank: number;
@@ -57,8 +58,6 @@ export interface DailyResultWrite {
   attemptId: string;
   submissionId: string;
   runId: string;
-  score: string;
-  furthestRoundReached: number;
 }
 
 export class DailyAttemptNotFoundError extends Error {}

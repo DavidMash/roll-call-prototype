@@ -57,6 +57,8 @@ import type { RunSlot } from './game/runRepository';
 import { DailyRunConflictDialog } from './components/DailyRunConflictDialog';
 import { TipCard } from './tips/TipCard';
 import { useAnyDialogOpen, useTips } from './tips/useTips';
+import { usePlayerProfiles } from './cloud/usePlayerProfiles';
+import { AchievementNotification, PlayerProfileModal } from './components/PlayerProfileModal';
 
 const freshSeed = () => `roll-${Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(36)).join('-')}`;
 const query = new URLSearchParams(window.location.search);
@@ -118,6 +120,7 @@ export default function App() {
     undefined, 'daily', riveEnabled, notifyDailyCommit);
   const cloudAccount = useCloudAccount(normalGame.repository,
     normalGame.persistenceStatus.kind !== 'loading', normalGame.reloadStored);
+  const playerProfiles = usePlayerProfiles(cloudAccount.user?.id ?? null);
   const runArchiveSync = useRunArchiveSync(normalGame.repository, cloudAccount.user?.id ?? null);
   const dailyRun = useDailyRun(dailyGame.repository, dailyGame.persistenceStatus.kind !== 'loading',
     cloudAccount.user?.id ?? null, dailyGame.reloadStored);
@@ -125,8 +128,9 @@ export default function App() {
   const playerRecordSync = usePlayerRecordSync(normalGame.repository, cloudAccount.user?.id ?? null,
     normalGame.persistenceStatus.kind !== 'loading' && cloudAccount.configured !== null);
   const scenarioProgress = scenarioProgressSync.progress;
-  cloudCommitObserver.current = () => { cloudAccount.notifyCommitted(); playerRecordSync.notifyCommitted(); };
-  dailyCommitObserver.current = dailyRun.notifyCommitted;
+  cloudCommitObserver.current = () => { cloudAccount.notifyCommitted(); playerRecordSync.notifyCommitted();
+    void playerProfiles.refresh().catch(() => undefined); };
+  dailyCommitObserver.current = () => { dailyRun.notifyCommitted(); void playerProfiles.refresh().catch(() => undefined); };
   archiveCommitObserver.current = runArchiveSync.notifyCommitted;
   const game = runMode === 'scenario' ? scenarioGame
     : runMode === 'daily' ? dailyGame : normalGame;
@@ -326,7 +330,8 @@ export default function App() {
       if (selector) document.querySelector<HTMLElement>(selector)?.focus();
     }, 0);
   }
-  if (atLanding) return <><CloudAccountControl account={cloudAccount}
+  if (atLanding) return <><CloudAccountControl account={cloudAccount} profile={playerProfiles.ownerProfile}
+    onOpenProfile={() => void playerProfiles.openOwner()}
     signInPrompt={dailySignInPromptOpen ? 'Sign in to play the Daily Run and to save your progress.' : null}
     onSignInPromptClose={() => setDailySignInPromptOpen(false)} />
     <DailyRunConflictDialog daily={dailyRun} />
@@ -336,9 +341,12 @@ export default function App() {
       admin={cloudAccount.admin}
       onDaily={() => { void startDailyFromLanding(); }}
       onContinue={() => { setFreshRunEntry(false); setRunMode('normal'); }} onNewRun={startNewRunFromLanding}
-      onScenarios={openScenarios} onDiceAnimationTester={() => window.location.assign('/dice-animation-tester')} />
-    </Container></>;
-  return <><DailyRunConflictDialog daily={dailyRun} /><RiveDiceProvider riveFile={riveEnabled ? riveFile.riveFile : null}
+      onScenarios={openScenarios} onDiceAnimationTester={() => window.location.assign('/dice-animation-tester')}
+      onOpenPlayer={playerId => void playerProfiles.openPublic(playerId)} />
+    </Container><PlayerProfileModal controller={playerProfiles} account={cloudAccount} />
+    <AchievementNotification controller={playerProfiles} /></>;
+  return <><DailyRunConflictDialog daily={dailyRun} /><PlayerProfileModal controller={playerProfiles} account={cloudAccount} />
+    <AchievementNotification controller={playerProfiles} /><RiveDiceProvider riveFile={riveEnabled ? riveFile.riveFile : null}
     status={riveUnavailable ? 'failed' : riveFile.status} activePoses={activeRivePoses}
     expandedTray={board.phase === 'round' || board.phase === 'flameSelection'}
     showNumbers={diceDisplay === 'numerals'}>
@@ -349,7 +357,8 @@ export default function App() {
     {!showingChapterSplash && !showingBossIntro && <TopHud board={board} state={state} event={event} flamePresentation={board.phase === 'round' ? flamePresentation : []} decisionTimer={decisionTimer} speed={speed} setSpeed={setSpeed} diceDisplay={diceDisplay} setDiceDisplay={setDiceDisplay}
       diceRenderer={diceRenderer} setDiceRenderer={setDiceRenderer} rendererSwitchDisabled={busy}
       animatedDiceUnavailable={riveUnavailable}
-      accountControl={<CloudAccountControl account={cloudAccount} embedded />}
+      accountControl={<CloudAccountControl account={cloudAccount} profile={playerProfiles.ownerProfile}
+        onOpenProfile={() => void playerProfiles.openOwner()} embedded />}
       openRunInfo={() => setRunInfoOpen(true)} openHelp={() => setHelpOpen(true)}
       openPlaytestNote={cloudAccount.user ? openMidRunNote : undefined}
       openRestoreLives={() => setRestoreLivesOpen(true)} openFlameDetails={openFlameDetails} onMenuOpenChange={setGameMenuOpen}

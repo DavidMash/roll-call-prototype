@@ -1446,8 +1446,8 @@ function assert(_) {
 }
 function getEnumValues(entries) {
   const numericValues = Object.values(entries).filter((v) => typeof v === "number");
-  const values = Object.entries(entries).filter(([k, _]) => numericValues.indexOf(+k) === -1).map(([_, v]) => v);
-  return values;
+  const values2 = Object.entries(entries).filter(([k, _]) => numericValues.indexOf(+k) === -1).map(([_, v]) => v);
+  return values2;
 }
 function joinValues(array2, separator = "|") {
   return array2.map((val) => stringifyPrimitive(val)).join(separator);
@@ -1476,9 +1476,9 @@ function floatSafeRemainder(val, step) {
     return 0;
   return ratio - roundedRatio;
 }
-function defineLazy(object3, key, getter) {
+function defineLazy(object4, key, getter) {
   let value = void 0;
-  Object.defineProperty(object3, key, {
+  Object.defineProperty(object4, key, {
     get() {
       if (value === EVALUATING) {
         return void 0;
@@ -1490,7 +1490,7 @@ function defineLazy(object3, key, getter) {
       return value;
     },
     set(v) {
-      Object.defineProperty(object3, key, {
+      Object.defineProperty(object4, key, {
         value: v
         // configurable: true,
       });
@@ -4442,11 +4442,11 @@ var init_schemas = __esm({
           return payload;
         }
         const proms = [];
-        const values = def.keyType._zod.values;
-        if (values && !def.partial) {
+        const values2 = def.keyType._zod.values;
+        if (values2 && !def.partial) {
           payload.value = memo2 ? memo2.alloc(inst, payload, {}, ctx) : {};
           const recordKeys = /* @__PURE__ */ new Set();
-          for (const key of values) {
+          for (const key of values2) {
             if (typeof key === "string" || typeof key === "number" || typeof key === "symbol") {
               recordKeys.add(typeof key === "number" ? key.toString() : key);
               if (key === "__proto__")
@@ -4532,7 +4532,7 @@ var init_schemas = __esm({
             if (keyResult.issues.length) {
               if (def.mode === "loose") {
                 payload.value[key] = input[key];
-              } else if (values) {
+              } else if (values2) {
                 unrecognized = unrecognized ?? [];
                 unrecognized.push(key);
               } else {
@@ -4583,8 +4583,8 @@ var init_schemas = __esm({
     });
     $ZodEnum = /* @__PURE__ */ $constructor("$ZodEnum", (inst, def) => {
       $ZodType.init(inst, def);
-      const values = getEnumValues(def.entries);
-      const valuesSet = new Set(values);
+      const values2 = getEnumValues(def.entries);
+      const valuesSet = new Set(values2);
       inst._zod.values = valuesSet;
       defineLazyInternal(inst, "pattern", (zod) => {
         const patternValues = getEnumValues(zod.def.entries).filter((k) => propertyKeyTypes.has(typeof k));
@@ -4597,7 +4597,7 @@ var init_schemas = __esm({
         }
         payload.issues.push({
           code: "invalid_value",
-          values,
+          values: values2,
           input,
           inst
         });
@@ -4606,15 +4606,15 @@ var init_schemas = __esm({
     });
     $ZodLiteral = /* @__PURE__ */ $constructor("$ZodLiteral", (inst, def) => {
       $ZodType.init(inst, def);
-      const values = new Set(def.values);
-      inst._zod.values = values;
+      const values2 = new Set(def.values);
+      inst._zod.values = values2;
       defineLazyInternal(inst, "pattern", (zod) => {
         const vals = zod.def.values;
         return new RegExp(vals.length ? `^(${vals.map((o) => typeof o === "string" ? escapeRegex(o) : o ? escapeRegex(o.toString()) : String(o)).join("|")})$` : "^[^\\s\\S]$");
       });
       inst._zod.parse = (payload, _ctx) => {
         const input = payload.value;
-        if (values.has(input)) {
+        if (values2.has(input)) {
           return payload;
         }
         payload.issues.push({
@@ -4655,8 +4655,8 @@ var init_schemas = __esm({
       defineLazyInternal(inst, "optin", (zod) => zod.def.innerType._zod.optin === "defaulted" ? "defaulted" : "optional");
       inst._zod.optout = "optional";
       defineLazyInternal(inst, "values", (zod) => {
-        const values = zod.def.innerType._zod.values;
-        return values ? /* @__PURE__ */ new Set([...values, void 0]) : void 0;
+        const values2 = zod.def.innerType._zod.values;
+        return values2 ? /* @__PURE__ */ new Set([...values2, void 0]) : void 0;
       });
       defineLazyInternal(inst, "pattern", (zod) => {
         const pattern = zod.def.innerType._zod.pattern;
@@ -6178,8 +6178,8 @@ function foldObjects(members2) {
   }
   const properties = {};
   const required2 = /* @__PURE__ */ new Set();
-  for (const object3 of objects) {
-    for (const key in object3.properties) {
+  for (const object4 of objects) {
+    for (const key in object4.properties) {
       if (Object.prototype.hasOwnProperty.call(properties, key))
         continue;
       const parts = [];
@@ -6193,18 +6193,18 @@ function foldObjects(members2) {
       const merged = parts.length === 1 ? parts[0] : foldObjects(parts) ?? { allOf: parts };
       assignProp(properties, key, merged);
     }
-    for (const key of object3.required ?? [])
+    for (const key of object4.required ?? [])
       required2.add(key);
   }
   const folded = { type: "object", properties };
   if (required2.size)
     folded.required = [...required2];
-  if (objects.every((object3) => object3.additionalProperties === false)) {
+  if (objects.every((object4) => object4.additionalProperties === false)) {
     folded.additionalProperties = false;
   } else {
     const constraints = [];
-    for (const object3 of objects) {
-      const constraint = undeclaredConstraint(object3);
+    for (const object4 of objects) {
+      const constraint = undeclaredConstraint(object4);
       if (constraint && !constraints.some((seen) => JSON.stringify(seen) === JSON.stringify(constraint)))
         constraints.push(constraint);
     }
@@ -6548,8 +6548,8 @@ function stringifyKeyNames(bySchema, json2, visited) {
   }
   const types = Array.isArray(json2.type) ? json2.type : [json2.type];
   const numericType = !types.includes("string") && types.some((t) => t === "number" || t === "integer");
-  const values = json2.enum ?? (json2.const !== void 0 ? [json2.const] : void 0);
-  if (!numericType && !values?.some((v) => typeof v === "number"))
+  const values2 = json2.enum ?? (json2.const !== void 0 ? [json2.const] : void 0);
+  if (!numericType && !values2?.some((v) => typeof v === "number"))
     return json2;
   const { minimum, maximum, exclusiveMinimum, exclusiveMaximum, multipleOf, format, id, ...rest } = json2;
   if (rest.enum)
@@ -6559,7 +6559,7 @@ function stringifyKeyNames(bySchema, json2, visited) {
   if (!numericType)
     return rest;
   rest.type = "string";
-  if (!values)
+  if (!values2)
     rest.pattern = (types.includes("number") ? number : integer).source;
   return rest;
 }
@@ -6775,16 +6775,16 @@ var init_json_schema_processors = __esm({
     }, "dateProcessor");
     enumProcessor = /* @__PURE__ */ __name((schema2, _ctx, json2, _params) => {
       const def = schema2._zod.def;
-      const values = getEnumValues(def.entries);
-      if (values.length === 0) {
+      const values2 = getEnumValues(def.entries);
+      if (values2.length === 0) {
         json2.not = {};
         return;
       }
-      if (values.every((v) => typeof v === "number"))
+      if (values2.every((v) => typeof v === "number"))
         json2.type = "number";
-      if (values.every((v) => typeof v === "string"))
+      if (values2.every((v) => typeof v === "string"))
         json2.type = "string";
-      json2.enum = values;
+      json2.enum = values2;
     }, "enumProcessor");
     literalProcessor = /* @__PURE__ */ __name((schema2, ctx, json2, params) => {
       const def = schema2._zod.def;
@@ -7249,8 +7249,8 @@ function record(keyType, valueType, params) {
     ...util_exports.normalizeParams(params)
   });
 }
-function _enum(values, params) {
-  const entries = Array.isArray(values) ? Object.fromEntries(values.map((v) => [v, v])) : values;
+function _enum(values2, params) {
+  const entries = Array.isArray(values2) ? Object.fromEntries(values2.map((v) => [v, v])) : values2;
   return new ZodEnum({
     type: "enum",
     entries,
@@ -8043,9 +8043,9 @@ var init_schemas2 = __esm({
       inst.enum = def.entries;
       inst.options = [...inst._zod.values];
       const keys = new Set(Object.keys(def.entries));
-      inst.extract = (values, params) => {
+      inst.extract = (values2, params) => {
         const newEntries = {};
-        for (const value of values) {
+        for (const value of values2) {
           if (keys.has(value)) {
             newEntries[value] = def.entries[value];
           } else
@@ -8058,9 +8058,9 @@ var init_schemas2 = __esm({
           entries: newEntries
         });
       };
-      inst.exclude = (values, params) => {
+      inst.exclude = (values2, params) => {
         const newEntries = { ...def.entries };
-        for (const value of values) {
+        for (const value of values2) {
           if (keys.has(value)) {
             delete newEntries[value];
           } else
@@ -9038,9 +9038,9 @@ var init_atomic_fallback = __esm({
       date2()
     ]).nullable();
     readSchema = record(string2(), unknown()).nullish();
-    setSchema = record(string2(), unknown()).transform((values) => {
+    setSchema = record(string2(), unknown()).transform((values2) => {
       const assignments = {};
-      for (const [field, value] of Object.entries(values)) if (value !== void 0) assignments[field] = value;
+      for (const [field, value] of Object.entries(values2)) if (value !== void 0) assignments[field] = value;
       return assignments;
     });
     mutationSchema = object({
@@ -10072,12 +10072,12 @@ function insensitiveCompare(a, b) {
   if (typeof a === "string" && typeof b === "string") return a.toLowerCase() === b.toLowerCase();
   return a === b;
 }
-function insensitiveIn(recordVal, values) {
-  if (typeof recordVal !== "string") return values.includes(recordVal);
-  return values.some((v) => typeof v === "string" && recordVal.toLowerCase() === v.toLowerCase());
+function insensitiveIn(recordVal, values2) {
+  if (typeof recordVal !== "string") return values2.includes(recordVal);
+  return values2.some((v) => typeof v === "string" && recordVal.toLowerCase() === v.toLowerCase());
 }
-function insensitiveNotIn(recordVal, values) {
-  return !insensitiveIn(recordVal, values);
+function insensitiveNotIn(recordVal, values2) {
+  return !insensitiveIn(recordVal, values2);
 }
 function insensitiveContains(recordVal, value) {
   if (typeof recordVal !== "string" || typeof value !== "string") return false;
@@ -11620,10 +11620,10 @@ var init_primitive_value_list_node = __esm({
       is(node2) {
         return node2.kind === "PrimitiveValueListNode";
       },
-      create(values) {
+      create(values2) {
         return freeze({
           kind: "PrimitiveValueListNode",
-          values: freeze([...values])
+          values: freeze([...values2])
         });
       }
     });
@@ -11639,10 +11639,10 @@ var init_value_list_node = __esm({
       is(node2) {
         return node2.kind === "ValueListNode";
       },
-      create(values) {
+      create(values2) {
         return freeze({
           kind: "ValueListNode",
-          values: freeze(values)
+          values: freeze(values2)
         });
       }
     });
@@ -12744,10 +12744,10 @@ var init_values_node = __esm({
       is(node2) {
         return node2.kind === "ValuesNode";
       },
-      create(values) {
+      create(values2) {
         return freeze({
           kind: "ValuesNode",
-          values: freeze(values)
+          values: freeze(values2)
         });
       }
     });
@@ -13555,12 +13555,12 @@ var init_insert_query_builder = __esm({
        * ```
        */
       values(insert) {
-        const [columns, values] = parseInsertExpression(insert);
+        const [columns, values2] = parseInsertExpression(insert);
         return new _InsertQueryBuilder({
           ...this.#props,
           queryNode: InsertQueryNode.cloneWith(this.#props.queryNode, {
             columns,
-            values
+            values: values2
           })
         });
       }
@@ -18029,12 +18029,12 @@ var init_merge_query_builder = __esm({
         });
       }
       thenInsertValues(insert) {
-        const [columns, values] = parseInsertExpression(insert);
+        const [columns, values2] = parseInsertExpression(insert);
         return new WheneableMergeQueryBuilder({
           ...this.#props,
           queryNode: MergeQueryNode.cloneWithThen(this.#props.queryNode, parseMergeThen(InsertQueryNode.cloneWith(InsertQueryNode.createWithoutInto(), {
             columns,
-            values
+            values: values2
           })))
         });
       }
@@ -19742,8 +19742,8 @@ function createFunctionModule() {
     avg(column) {
       return agg("avg", [column]);
     },
-    coalesce(...values) {
-      return fn("coalesce", values);
+    coalesce(...values2) {
+      return fn("coalesce", values2);
     },
     count(column) {
       return agg("count", [column]);
@@ -20239,10 +20239,10 @@ var init_tuple_node = __esm({
       is(node2) {
         return node2.kind === "TupleNode";
       },
-      create(values) {
+      create(values2) {
         return freeze({
           kind: "TupleNode",
-          values: freeze(values)
+          values: freeze(values2)
         });
       }
     });
@@ -20410,11 +20410,11 @@ function createExpressionBuilder(executor = NOOP_QUERY_EXECUTOR) {
     val(value) {
       return new ExpressionWrapper(parseValueExpression(value));
     },
-    refTuple(...values) {
-      return new ExpressionWrapper(TupleNode.create(values.map(parseReferenceExpression)));
+    refTuple(...values2) {
+      return new ExpressionWrapper(TupleNode.create(values2.map(parseReferenceExpression)));
     },
-    tuple(...values) {
-      return new ExpressionWrapper(TupleNode.create(values.map(parseValueExpression)));
+    tuple(...values2) {
+      return new ExpressionWrapper(TupleNode.create(values2.map(parseValueExpression)));
     },
     lit(value) {
       return new ExpressionWrapper(parseSafeImmediateValue(value));
@@ -23753,10 +23753,10 @@ var init_create_type_node = __esm({
           name
         });
       },
-      cloneWithEnum(createType, values) {
+      cloneWithEnum(createType, values2) {
         return freeze({
           ...createType,
-          enum: ValueListNode.create(values.map(ValueNode.createImmediate))
+          enum: ValueListNode.create(values2.map(ValueNode.createImmediate))
         });
       }
     });
@@ -23789,10 +23789,10 @@ var init_create_type_builder = __esm({
        * db.schema.createType('species').asEnum(['cat', 'dog', 'frog'])
        * ```
        */
-      asEnum(values) {
+      asEnum(values2) {
         return new _CreateTypeBuilder({
           ...this.#props,
-          node: CreateTypeNode.cloneWithEnum(this.#props.node, values)
+          node: CreateTypeNode.cloneWithEnum(this.#props.node, values2)
         });
       }
       /**
@@ -26957,10 +26957,10 @@ var init_default_query_compiler = __esm({
       }
       visitPrimitiveValueList(node2) {
         this.append("(");
-        const { values } = node2;
-        for (let i = 0; i < values.length; ++i) {
-          this.appendValue(values[i]);
-          if (i !== values.length - 1) {
+        const { values: values2 } = node2;
+        for (let i = 0; i < values2.length; ++i) {
+          this.appendValue(values2[i]);
+          if (i !== values2.length - 1) {
             this.append(", ");
           }
         }
@@ -30362,11 +30362,11 @@ function rewriteInPlace(target, secrets, seen, depth) {
 function hasSecret(value, secrets) {
   const seen = /* @__PURE__ */ new WeakSet();
   const pending = [value];
-  let values = 0;
+  let values2 = 0;
   let characters = 0;
   const enqueue = /* @__PURE__ */ __name((entry) => {
     pending.push(entry);
-    return ++values <= MAX_SCANNED_VALUES;
+    return ++values2 <= MAX_SCANNED_VALUES;
   }, "enqueue");
   while (pending.length) {
     const current = pending.pop();
@@ -30390,13 +30390,13 @@ function hasSecret(value, secrets) {
       const collection = tag3 === "[object Map]" ? Map.prototype : tag3 === "[object Set]" ? Set.prototype : void 0;
       if (collection) {
         const size = Reflect.getOwnPropertyDescriptor(collection, "size")?.get?.call(current);
-        if (typeof size !== "number" || values + size * 2 > MAX_SCANNED_VALUES) return true;
+        if (typeof size !== "number" || values2 + size * 2 > MAX_SCANNED_VALUES) return true;
         Reflect.apply(collection.forEach, current, [(entry, key) => {
           enqueue(key);
           enqueue(entry);
         }]);
       }
-      if (Array.isArray(current) && values + current.length > MAX_SCANNED_VALUES) return true;
+      if (Array.isArray(current) && values2 + current.length > MAX_SCANNED_VALUES) return true;
       for (const key of ownKeysOf(current)) {
         const keyText = String(key);
         if (keyText.length >= MIN_SUBSTRING_LENGTH && stringHasSecret(keyText, secrets)) return true;
@@ -31141,16 +31141,16 @@ function checkSchemaName(schemaName, databaseType) {
 function insensitiveIlike(columnRef, pattern, dbType) {
   return dbType === "postgres" ? sql`${sql.ref(columnRef)} ILIKE ${pattern}` : sql`LOWER(${sql.ref(columnRef)}) LIKE LOWER(${pattern})`;
 }
-function insensitiveIn2(columnRef, values) {
+function insensitiveIn2(columnRef, values2) {
   return {
     lhs: sql`LOWER(${sql.ref(columnRef)})`,
-    values: values.map((v) => v.toLowerCase())
+    values: values2.map((v) => v.toLowerCase())
   };
 }
-function insensitiveNotIn2(columnRef, values) {
+function insensitiveNotIn2(columnRef, values2) {
   return {
     lhs: sql`LOWER(${sql.ref(columnRef)})`,
-    values: values.map((v) => v.toLowerCase())
+    values: values2.map((v) => v.toLowerCase())
   };
 }
 function insensitiveEq(columnRef, value) {
@@ -31431,10 +31431,10 @@ var init_dist3 = __esm({
               allSelects
             };
           }, "selectAllJoins");
-          const encodeJSONArrays = /* @__PURE__ */ __name((modelKey, values) => {
-            if (config4?.type !== "postgres") return values;
+          const encodeJSONArrays = /* @__PURE__ */ __name((modelKey, values2) => {
+            if (config4?.type !== "postgres") return values2;
             const fields = schema2[getDefaultModelName(modelKey)]?.fields;
-            if (!fields) return values;
+            if (!fields) return values2;
             let encoded;
             for (const [field, attributes] of Object.entries(fields)) {
               if (attributes.type !== "json") continue;
@@ -31442,13 +31442,13 @@ var init_dist3 = __esm({
                 model: modelKey,
                 field
               });
-              if (!Array.isArray(values[column])) continue;
-              encoded ??= { ...values };
-              encoded[column] = JSON.stringify(values[column]);
+              if (!Array.isArray(values2[column])) continue;
+              encoded ??= { ...values2 };
+              encoded[column] = JSON.stringify(values2[column]);
             }
-            return encoded ?? values;
+            return encoded ?? values2;
           }, "encodeJSONArrays");
-          const withReturning = /* @__PURE__ */ __name(async (values, builder, model, modelKey, where) => {
+          const withReturning = /* @__PURE__ */ __name(async (values2, builder, model, modelKey, where) => {
             if (config4?.type === "mysql") {
               if (where.length > 0) {
                 const updateResult = await builder.executeTakeFirst();
@@ -31456,15 +31456,15 @@ var init_dist3 = __esm({
                 const idEqualityWhere = where.find((w) => w.field === "id" && (w.operator === void 0 || w.operator === "eq") && w.connector !== "OR" && w.value !== void 0 && w.value !== null);
                 let reselectField;
                 let reselectValue;
-                if (values.id !== void 0 && values.id !== null) {
+                if (values2.id !== void 0 && values2.id !== null) {
                   reselectField = "id";
-                  reselectValue = values.id;
+                  reselectValue = values2.id;
                 } else if (idEqualityWhere) {
                   reselectField = "id";
                   reselectValue = idEqualityWhere.value;
                 } else if (where[0]?.field) {
                   reselectField = where[0].field;
-                  reselectValue = values[reselectField] !== void 0 ? values[reselectField] : where[0].value;
+                  reselectValue = values2[reselectField] !== void 0 ? values2[reselectField] : where[0].value;
                 } else return null;
                 return await db2.selectFrom(model).selectAll().where(getFieldName({
                   model: modelKey,
@@ -31473,10 +31473,10 @@ var init_dist3 = __esm({
               }
               const fetchInserted = /* @__PURE__ */ __name(async (trx) => {
                 const insertId = (await trx.executeQuery(builder)).insertId;
-                if (values.id) return await trx.selectFrom(model).selectAll().where(getFieldName({
+                if (values2.id) return await trx.selectFrom(model).selectAll().where(getFieldName({
                   model: modelKey,
                   field: "id"
-                }), "=", values.id).limit(1).executeTakeFirst();
+                }), "=", values2.id).limit(1).executeTakeFirst();
                 if (options.advanced?.database?.generateId === "serial") {
                   if (insertId === void 0) throw new BetterAuthError(`[Kysely Adapter] MySQL did not report an auto-increment id for the inserted "${model}" row. With generateId: "serial" the "id" column must be AUTO_INCREMENT.`);
                   return await trx.selectFrom(model).selectAll().where(getFieldName({
@@ -31491,14 +31491,14 @@ var init_dist3 = __esm({
                     model: modelKey,
                     field: fieldKey
                   });
-                  const val = values[dbFieldName];
+                  const val = values2[dbFieldName];
                   if (val === void 0 || val === null) continue;
                   const row = await trx.selectFrom(model).selectAll().where(dbFieldName, "=", val).limit(1).executeTakeFirst();
                   if (row) return row;
                 }
                 let query = trx.selectFrom(model).selectAll();
                 let hasConditions = false;
-                for (const [key, val] of Object.entries(values)) {
+                for (const [key, val] of Object.entries(values2)) {
                   if (val === void 0) continue;
                   query = query.where(key, val === null ? "is" : "=", val);
                   hasConditions = true;
@@ -31536,15 +31536,15 @@ var init_dist3 = __esm({
                 const f = `${model}.${field}`;
                 if (operator.toLowerCase() === "in") {
                   if (isInsensitive) {
-                    const { lhs, values } = insensitiveIn2(f, Array.isArray(value) ? value : [value]);
-                    return eb(lhs, "in", values);
+                    const { lhs, values: values2 } = insensitiveIn2(f, Array.isArray(value) ? value : [value]);
+                    return eb(lhs, "in", values2);
                   }
                   return eb(f, "in", Array.isArray(value) ? value : [value]);
                 }
                 if (operator.toLowerCase() === "not_in") {
                   if (isInsensitive) {
-                    const { lhs, values } = insensitiveNotIn2(f, Array.isArray(value) ? value : [value]);
-                    return eb(lhs, "not in", values);
+                    const { lhs, values: values2 } = insensitiveNotIn2(f, Array.isArray(value) ? value : [value]);
+                    return eb(lhs, "not in", values2);
                   }
                   return eb(f, "not in", Array.isArray(value) ? value : [value]);
                 }
@@ -31726,17 +31726,17 @@ var init_dist3 = __esm({
               if (join) return processJoinedResults(res, join, allSelectsStr);
               return res;
             },
-            async update({ model, modelKey = model, where, update: values }) {
+            async update({ model, modelKey = model, where, update: values2 }) {
               if (where.length === 0) return null;
               const { and, or } = convertWhereClause(model, modelKey, where);
-              let query = db2.updateTable(model).set(encodeJSONArrays(modelKey, values));
+              let query = db2.updateTable(model).set(encodeJSONArrays(modelKey, values2));
               if (and) query = query.where((eb) => eb.and(and.map((expr) => expr(eb))));
               if (or) query = query.where((eb) => eb.or(or.map((expr) => expr(eb))));
-              return await withReturning(values, query, model, modelKey, where);
+              return await withReturning(values2, query, model, modelKey, where);
             },
-            async updateMany({ model, modelKey = model, where, update: values }) {
+            async updateMany({ model, modelKey = model, where, update: values2 }) {
               const { and, or } = convertWhereClause(model, modelKey, where);
-              let query = db2.updateTable(model).set(encodeJSONArrays(modelKey, values));
+              let query = db2.updateTable(model).set(encodeJSONArrays(modelKey, values2));
               if (and) query = query.where((eb) => eb.and(and.map((expr) => expr(eb))));
               if (or) query = query.where((eb) => eb.or(or.map((expr) => expr(eb))));
               const res = (await query.executeTakeFirst()).numUpdatedRows;
@@ -31985,8 +31985,8 @@ var require_react_production = __commonJS({
       return ReactElement(oldElement.type, newKey, oldElement.props);
     }
     __name(cloneAndReplaceKey, "cloneAndReplaceKey");
-    function isValidElement(object3) {
-      return "object" === typeof object3 && null !== object3 && object3.$$typeof === REACT_ELEMENT_TYPE;
+    function isValidElement(object4) {
+      return "object" === typeof object4 && null !== object4 && object4.$$typeof === REACT_ELEMENT_TYPE;
     }
     __name(isValidElement, "isValidElement");
     function escape(key) {
@@ -35577,8 +35577,8 @@ async function getBody(request, allowedMediaTypes) {
   const normalizedContentType = contentType.toLowerCase();
   if (!request.body) return;
   if (allowedMediaTypes && allowedMediaTypes.length > 0) {
-    if (!allowedMediaTypes.some((allowed) => {
-      return normalizedContentType.split(";")[0].trim() === allowed.toLowerCase().trim();
+    if (!allowedMediaTypes.some((allowed2) => {
+      return normalizedContentType.split(";")[0].trim() === allowed2.toLowerCase().trim();
     })) {
       if (!normalizedContentType) {
         const reader = request.body.getReader();
@@ -40423,8 +40423,8 @@ async function onRequestRateLimit(req, ctx) {
     window: currentWindow,
     max: currentMax
   };
-  const { allowed, retryAfter } = await storage.consume(key, rule);
-  if (!allowed) return rateLimitResponse(retryAfter ?? currentWindow);
+  const { allowed: allowed2, retryAfter } = await storage.consume(key, rule);
+  if (!allowed2) return rateLimitResponse(retryAfter ?? currentWindow);
 }
 __name(onRequestRateLimit, "onRequestRateLimit");
 function getDefaultSpecialRules() {
@@ -41838,7 +41838,7 @@ function _defu(baseObject, defaults, namespace = ".", merger) {
   if (!isPlainObject2(defaults)) {
     return _defu(baseObject, {}, namespace, merger);
   }
-  const object3 = { ...defaults };
+  const object4 = { ...defaults };
   for (const key of Object.keys(baseObject)) {
     if (key === "__proto__" || key === "constructor") {
       continue;
@@ -41847,23 +41847,23 @@ function _defu(baseObject, defaults, namespace = ".", merger) {
     if (value === null || value === void 0) {
       continue;
     }
-    if (merger && merger(object3, key, value, namespace)) {
+    if (merger && merger(object4, key, value, namespace)) {
       continue;
     }
-    if (Array.isArray(value) && Array.isArray(object3[key])) {
-      object3[key] = [...value, ...object3[key]];
-    } else if (isPlainObject2(value) && isPlainObject2(object3[key])) {
-      object3[key] = _defu(
+    if (Array.isArray(value) && Array.isArray(object4[key])) {
+      object4[key] = [...value, ...object4[key]];
+    } else if (isPlainObject2(value) && isPlainObject2(object4[key])) {
+      object4[key] = _defu(
         value,
-        object3[key],
+        object4[key],
         (namespace ? `${namespace}.` : "") + key.toString(),
         merger
       );
     } else {
-      object3[key] = value;
+      object4[key] = value;
     }
   }
-  return object3;
+  return object4;
 }
 __name(_defu, "_defu");
 function createDefu(merger) {
@@ -41874,15 +41874,15 @@ function createDefu(merger) {
 }
 __name(createDefu, "createDefu");
 var defu = createDefu();
-var defuFn = createDefu((object3, key, currentValue) => {
-  if (object3[key] !== void 0 && typeof currentValue === "function") {
-    object3[key] = currentValue(object3[key]);
+var defuFn = createDefu((object4, key, currentValue) => {
+  if (object4[key] !== void 0 && typeof currentValue === "function") {
+    object4[key] = currentValue(object4[key]);
     return true;
   }
 });
-var defuArrayFn = createDefu((object3, key, currentValue) => {
-  if (Array.isArray(object3[key]) && typeof currentValue === "function") {
-    object3[key] = currentValue(object3[key]);
+var defuArrayFn = createDefu((object4, key, currentValue) => {
+  if (Array.isArray(object4[key]) && typeof currentValue === "function") {
+    object4[key] = currentValue(object4[key]);
     return true;
   }
 });
@@ -53766,8 +53766,8 @@ function significantDigits(value) {
   return Math.max(1, value.replace(/[-+.eE]/g, "").replace(/^0+/, "").length);
 }
 __name(significantDigits, "significantDigits");
-function decimalContext(values, extra = 24) {
-  const precision = Math.max(80, values.reduce((sum2, value) => sum2 + significantDigits(value), 0) + extra);
+function decimalContext(values2, extra = 24) {
+  const precision = Math.max(80, values2.reduce((sum2, value) => sum2 + significantDigits(value), 0) + extra);
   if (precision > MAX_EXACT_DIGITS) throw new Error("Exact score exceeds the supported resource guard.");
   return decimal_default.clone({ precision, rounding: decimal_default.ROUND_HALF_UP, toExpNeg: -1e6, toExpPos: 1e6 });
 }
@@ -53779,9 +53779,9 @@ function exactInferno(level) {
   return 25n ** BigInt(level);
 }
 __name(exactInferno, "exactInferno");
-function finalizeExactScore(inferno, pips, multiplier, xMult) {
-  if (inferno < 0n) throw new Error("Inferno cannot be negative.");
-  const parts = [scoreToString(inferno), canonicalPips(pips), canonicalFactor(multiplier), canonicalFactor(xMult)];
+function finalizeExactScore(inferno2, pips, multiplier, xMult) {
+  if (inferno2 < 0n) throw new Error("Inferno cannot be negative.");
+  const parts = [scoreToString(inferno2), canonicalPips(pips), canonicalFactor(multiplier), canonicalFactor(xMult)];
   const D = decimalContext(parts);
   const raw = new D(parts[0]).times(parts[1]).times(parts[2]).times(parts[3]);
   return { rawScore: raw.toFixed(), finalScore: BigInt(raw.toDecimalPlaces(0, D.ROUND_HALF_UP).toFixed(0)) };
@@ -53805,8 +53805,8 @@ __name(exactRatioNumber, "exactRatioNumber");
 function exactWeightedFactorAverage(observations) {
   const positive = observations.filter((item) => item.weight > 0n);
   if (!positive.length) return 1;
-  const values = positive.flatMap((item) => [item.weight.toString(), canonicalFactor(Math.max(1, item.factor))]);
-  const D = decimalContext(values);
+  const values2 = positive.flatMap((item) => [item.weight.toString(), canonicalFactor(Math.max(1, item.factor))]);
+  const D = decimalContext(values2);
   const totalWeight = positive.reduce((sum2, item) => sum2 + item.weight, 0n);
   const weighted = positive.reduce((sum2, item) => sum2.plus(new D(item.weight.toString()).times(canonicalFactor(Math.max(1, item.factor)))), new D(0));
   return Number(weighted.div(totalWeight.toString()).toDecimalPlaces(12, D.ROUND_HALF_UP).toFixed());
@@ -53892,6 +53892,7 @@ var HEXER_CONFIG = {
 };
 
 // src/game/rng.ts
+var RUN_RANDOM_RULESET = "addressed-v1";
 function hashSeed(seed) {
   let value = 2166136261;
   for (let i = 0; i < seed.length; i++) value = Math.imul(value ^ seed.charCodeAt(i), 16777619);
@@ -53914,6 +53915,27 @@ var SeededRng = class {
     return ((t ^ t >>> 14) >>> 0) / 4294967296;
   }
 };
+function serializeAddressPart(value) {
+  if (value === null) return "n";
+  if (typeof value === "boolean") return value ? "b1" : "b0";
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new Error("Random addresses require finite numbers.");
+    return `d${Object.is(value, -0) ? "-0" : String(value)};`;
+  }
+  if (typeof value === "string") return `s${value.length}:${value}`;
+  if (Array.isArray(value)) return `a${value.length}:[${value.map(serializeAddressPart).join("")}]`;
+  const entries = Object.entries(value).sort(([left], [right]) => left.localeCompare(right));
+  return `o${entries.length}:{${entries.map(([key, item]) => `${serializeAddressPart(key)}${serializeAddressPart(item)}`).join("")}}`;
+}
+__name(serializeAddressPart, "serializeAddressPart");
+function serializeRandomAddress(parts) {
+  return serializeAddressPart(parts);
+}
+__name(serializeRandomAddress, "serializeRandomAddress");
+function addressedRng(seed, domain, ...address) {
+  return new SeededRng(hashSeed(serializeRandomAddress([RUN_RANDOM_RULESET, seed, domain, ...address])));
+}
+__name(addressedRng, "addressedRng");
 
 // node_modules/@tabler/icons-react/dist/esm/createReactComponent.mjs
 var import_react = __toESM(require_react(), 1);
@@ -54707,12 +54729,12 @@ var FINAL_RIGHT_HAND_ORDER = [
 ];
 var availableHandIds = /* @__PURE__ */ __name((state) => {
   const unlocked = new Set(state.unlockedHands ?? state.infernoRewards?.unlockedHands ?? []);
-  return [...FINAL_LEFT_HAND_ORDER, ...FINAL_RIGHT_HAND_ORDER].filter((hand) => HAND_IDS.includes(hand) || unlocked.has(hand));
+  return [...FINAL_LEFT_HAND_ORDER, ...FINAL_RIGHT_HAND_ORDER].filter((hand2) => HAND_IDS.includes(hand2) || unlocked.has(hand2));
 }, "availableHandIds");
-var availableLeftHandIds = /* @__PURE__ */ __name((state) => availableHandIds(state).filter((hand) => FINAL_LEFT_HAND_ORDER.includes(hand)), "availableLeftHandIds");
-var availableRightHandIds = /* @__PURE__ */ __name((state) => availableHandIds(state).filter((hand) => FINAL_RIGHT_HAND_ORDER.includes(hand)), "availableRightHandIds");
-var leftHand = /* @__PURE__ */ __name((hand) => FINAL_LEFT_HAND_ORDER.includes(hand) || hand === "sevens" || hand === "eights" || hand === "nines", "leftHand");
-var initialHandLevels = /* @__PURE__ */ __name(() => Object.fromEntries([...ALL_HAND_IDS, "sevens"].map((hand) => [hand, 1])), "initialHandLevels");
+var availableLeftHandIds = /* @__PURE__ */ __name((state) => availableHandIds(state).filter((hand2) => FINAL_LEFT_HAND_ORDER.includes(hand2)), "availableLeftHandIds");
+var availableRightHandIds = /* @__PURE__ */ __name((state) => availableHandIds(state).filter((hand2) => FINAL_RIGHT_HAND_ORDER.includes(hand2)), "availableRightHandIds");
+var leftHand = /* @__PURE__ */ __name((hand2) => FINAL_LEFT_HAND_ORDER.includes(hand2) || hand2 === "sevens" || hand2 === "eights" || hand2 === "nines", "leftHand");
+var initialHandLevels = /* @__PURE__ */ __name(() => Object.fromEntries([...ALL_HAND_IDS, "sevens"].map((hand2) => [hand2, 1])), "initialHandLevels");
 
 // src/game/bosses.ts
 var BOSS_TYPES = ["magician", "juggler", "caller", "warden", "marathon", "fly", "snakeEyes", "infected"];
@@ -54730,17 +54752,17 @@ var isBigBossRound = /* @__PURE__ */ __name((round2) => round2 > 0 && round2 % 6
 var isBossRound = /* @__PURE__ */ __name((round2) => isMiniBossRound(round2) || isBigBossRound(round2), "isBossRound");
 var isMiniBossType = /* @__PURE__ */ __name((type) => MINI_BOSS_TYPES.includes(type), "isMiniBossType");
 var isBigBossType = /* @__PURE__ */ __name((type) => BOSS_TYPES.includes(type), "isBigBossType");
-var miniBossesUnlockedIn = /* @__PURE__ */ __name((chapter) => chapter < 2 ? ["capitalReturn", "crawler", "quickdraw", "pendulum"] : MINI_BOSS_TYPES, "miniBossesUnlockedIn");
-var bossesUnlockedIn = /* @__PURE__ */ __name((chapter) => chapter < 2 ? ["magician", "snakeEyes"] : chapter < 3 ? ["magician", "snakeEyes", "juggler", "warden", "caller", "fly", "infected"] : BOSS_TYPES, "bossesUnlockedIn");
+var miniBossesUnlockedIn = /* @__PURE__ */ __name((chapter2) => chapter2 < 2 ? ["capitalReturn", "crawler", "quickdraw", "pendulum"] : MINI_BOSS_TYPES, "miniBossesUnlockedIn");
+var bossesUnlockedIn = /* @__PURE__ */ __name((chapter2) => chapter2 < 2 ? ["magician", "snakeEyes"] : chapter2 < 3 ? ["magician", "snakeEyes", "juggler", "warden", "caller", "fly", "infected"] : BOSS_TYPES, "bossesUnlockedIn");
 function encounterForChapter(seed, tier, throughChapter, unlocked) {
   const seen = /* @__PURE__ */ new Set();
   let previous = null;
-  for (let chapter = 1; chapter <= throughChapter; chapter++) {
-    const eligible = [...unlocked(chapter)];
+  for (let chapter2 = 1; chapter2 <= throughChapter; chapter2++) {
+    const eligible = [...unlocked(chapter2)];
     if (eligible.every((type) => seen.has(type))) seen.clear();
     let candidates = eligible.filter((type) => !seen.has(type));
     if (candidates.length > 1 && previous) candidates = candidates.filter((type) => type !== previous);
-    const rng = new SeededRng(hashSeed(`${seed}:${tier}-boss-pick:${chapter}`));
+    const rng = addressedRng(seed, "boss.schedule", tier, chapter2);
     previous = candidates[Math.floor(rng.next() * candidates.length)];
     seen.add(previous);
   }
@@ -54749,8 +54771,8 @@ function encounterForChapter(seed, tier, throughChapter, unlocked) {
 __name(encounterForChapter, "encounterForChapter");
 function bossTypeForRound(seed, round2) {
   if (!isBossRound(round2)) return null;
-  const chapter = Math.ceil(round2 / 6);
-  return isMiniBossRound(round2) ? encounterForChapter(seed, "mini", chapter, miniBossesUnlockedIn) : encounterForChapter(seed, "big", chapter, bossesUnlockedIn);
+  const chapter2 = Math.ceil(round2 / 6);
+  return isMiniBossRound(round2) ? encounterForChapter(seed, "mini", chapter2, miniBossesUnlockedIn) : encounterForChapter(seed, "big", chapter2, bossesUnlockedIn);
 }
 __name(bossTypeForRound, "bossTypeForRound");
 function bossSchedule(seed, throughRound = 60) {
@@ -54797,16 +54819,16 @@ function chapterEncounterRounds(chapterNumber) {
 }
 __name(chapterEncounterRounds, "chapterEncounterRounds");
 function ensureChapterPlan(state, chapterNumber) {
-  const chapter = positiveInteger(chapterNumber);
-  const existing = state.chapterPlans[chapter];
+  const chapter2 = positiveInteger(chapterNumber);
+  const existing = state.chapterPlans[chapter2];
   if (existing) return existing;
-  const { miniBossRound, bossRound } = chapterEncounterRounds(chapter);
+  const { miniBossRound, bossRound } = chapterEncounterRounds(chapter2);
   const scheduledMiniBoss = state.bossSchedule[miniBossRound];
   const scheduledBoss = state.bossSchedule[bossRound];
   const selectedMiniBoss = isMiniBossType(scheduledMiniBoss) ? scheduledMiniBoss : bossTypeForRound(state.seed, miniBossRound);
   const selectedBoss = isBigBossType(scheduledBoss) ? scheduledBoss : bossTypeForRound(state.seed, bossRound);
-  const plan = { chapterNumber: chapter, miniBoss: selectedMiniBoss, boss: selectedBoss };
-  state.chapterPlans[chapter] = plan;
+  const plan = { chapterNumber: chapter2, miniBoss: selectedMiniBoss, boss: selectedBoss };
+  state.chapterPlans[chapter2] = plan;
   state.bossSchedule[miniBossRound] ??= selectedMiniBoss;
   state.bossSchedule[bossRound] ??= selectedBoss;
   return plan;
@@ -55113,8 +55135,8 @@ __name(classifyRunHistoryV2Timelines, "classifyRunHistoryV2Timelines");
 var canonicalRunHistoryV2Events = /* @__PURE__ */ __name((events, coverage) => classifyRunHistoryV2Timelines(events, coverage).canonicalEvents(), "canonicalRunHistoryV2Events");
 
 // src/game/scoring.ts
-function finalizeScore(pips, multiplier, xMult = 1, inferno = 1n) {
-  return finalizeExactScore(inferno, pips, multiplier, xMult);
+function finalizeScore(pips, multiplier, xMult = 1, inferno2 = 1n) {
+  return finalizeExactScore(inferno2, pips, multiplier, xMult);
 }
 __name(finalizeScore, "finalizeScore");
 function scoreWeightedMultiplier(observations) {
@@ -55210,9 +55232,9 @@ function flameWindowMetrics(clearEvents, handsByAttempt, removedPackagesByAttemp
     const key = attemptKey(clear);
     const removed = removedPackagesByAttempt.get(key) ?? /* @__PURE__ */ new Set();
     const lastBurn = lastBurnByAttempt.get(key) ?? -1;
-    const hands = (handsByAttempt.get(key) ?? []).filter((hand) => hand.seq > lastBurn && !removed.has(hand.scorePackageId));
-    if (hands.some((hand) => selectedOfferingFactor(hand, selected) > 1 + 1e-9)) utilized++;
-    return scoreWeightedMultiplier(hands.map((hand) => offeringHandObservation(hand, selected)));
+    const hands = (handsByAttempt.get(key) ?? []).filter((hand2) => hand2.seq > lastBurn && !removed.has(hand2.scorePackageId));
+    if (hands.some((hand2) => selectedOfferingFactor(hand2, selected) > 1 + 1e-9)) utilized++;
+    return scoreWeightedMultiplier(hands.map((hand2) => offeringHandObservation(hand2, selected)));
   });
   const power = powers.length ? powers.reduce((sum2, value) => sum2 + value, 0) / powers.length : 1;
   return { asset, clears: clearEvents.length, utilized, power: Number(power.toFixed(12)) };
@@ -55323,8 +55345,8 @@ function evaluateEngulfmentOffering(state, assets) {
     const key = attemptKey(clear);
     const removed = removedPackagesByAttempt.get(key) ?? /* @__PURE__ */ new Set();
     const lastBurn = lastBurnByAttempt.get(key) ?? -1;
-    const hands = (handsByAttempt.get(key) ?? []).filter((hand) => hand.seq > lastBurn && !removed.has(hand.scorePackageId));
-    const multiplier = scoreWeightedMultiplier(hands.map((hand) => offeringHandObservation(hand, selectedInstanceIds)));
+    const hands = (handsByAttempt.get(key) ?? []).filter((hand2) => hand2.seq > lastBurn && !removed.has(hand2.scorePackageId));
+    const multiplier = scoreWeightedMultiplier(hands.map((hand2) => offeringHandObservation(hand2, selectedInstanceIds)));
     return {
       round: clear.round,
       attempt: clear.attempt,
@@ -55357,7 +55379,7 @@ function dieEventIsMaterial(event, lineage) {
   }
   if (event.kind === "roll_batch") return event.effects.some((effect2) => effect2.type === "special_die" && lineage.has(effect2.dieId)) || event.results.some((result) => result.controllerDieId !== void 0 && lineage.has(result.controllerDieId) || result.magneticAnchorIds.some((id) => lineage.has(id)));
   if (event.kind !== "hand_scored") return false;
-  return event.scoreOccurrences.some((score) => lineage.has(score.dieId)) || event.pipsContributions.some((contribution) => contribution.dieId !== void 0 && lineage.has(contribution.dieId) && contribution.amount !== 0) || event.sideEffects.some((effect2) => "dieId" in effect2 && effect2.dieId !== void 0 && lineage.has(effect2.dieId) && (effect2.type === "gold" ? effect2.amount !== 0 : effect2.type !== "special_die" || !/failed|no[- ]?op/i.test(effect2.detail)));
+  return event.scoreOccurrences.some((score2) => lineage.has(score2.dieId)) || event.pipsContributions.some((contribution) => contribution.dieId !== void 0 && lineage.has(contribution.dieId) && contribution.amount !== 0) || event.sideEffects.some((effect2) => "dieId" in effect2 && effect2.dieId !== void 0 && lineage.has(effect2.dieId) && (effect2.type === "gold" ? effect2.amount !== 0 : effect2.type !== "special_die" || !/failed|no[- ]?op/i.test(effect2.detail)));
 }
 __name(dieEventIsMaterial, "dieEventIsMaterial");
 function recentDieRelevance(state, die2, evidenceRounds) {
@@ -55372,8 +55394,8 @@ function recentDieRelevance(state, die2, evidenceRounds) {
     if (events.some((event) => dieEventIsMaterial(event, lineage))) meaningfulRoundIds.push(id);
     const hands = events.filter((event) => event.kind === "hand_scored");
     if (hands.length) {
-      const maximum = hands.reduce((score, hand) => hand.score.awarded > score ? hand.score.awarded : score, 0n);
-      if (hands.some((hand) => hand.score.awarded === maximum && hand.scoreOccurrences.some((score) => lineage.has(score.dieId)))) keyHandRoundIds.push(id);
+      const maximum = hands.reduce((score2, hand2) => hand2.score.awarded > score2 ? hand2.score.awarded : score2, 0n);
+      if (hands.some((hand2) => hand2.score.awarded === maximum && hand2.scoreOccurrences.some((score2) => lineage.has(score2.dieId)))) keyHandRoundIds.push(id);
     }
   }
   const count = rounds.length;
@@ -55418,13 +55440,13 @@ var HAND_FAMILY_PAYOFFS = {
   threesCompany: "fullHouse",
   boxSet: "fiveKind"
 };
-function maximumFlameFactorOnHand(flame, hand) {
+function maximumFlameFactorOnHand(flame, hand2) {
   if (isChargeFlame(flame)) return 1;
-  if (flame === "minigun" && !leftHand(hand)) return 1;
-  if (flame === "hotStreak" && !HOT_STREAK_SEQUENCE.includes(hand)) return 1;
-  if (flame === "missingPair" && hand !== "pair" && hand !== "threeKind") return 1;
-  if (flame === "oneShort" && hand !== "smallStraight" && hand !== "fourKind") return 1;
-  if (HAND_FAMILY_PAYOFFS[flame] && HAND_FAMILY_PAYOFFS[flame] !== hand) return 1;
+  if (flame === "minigun" && !leftHand(hand2)) return 1;
+  if (flame === "hotStreak" && !HOT_STREAK_SEQUENCE.includes(hand2)) return 1;
+  if (flame === "missingPair" && hand2 !== "pair" && hand2 !== "threeKind") return 1;
+  if (flame === "oneShort" && hand2 !== "smallStraight" && hand2 !== "fourKind") return 1;
+  if (HAND_FAMILY_PAYOFFS[flame] && HAND_FAMILY_PAYOFFS[flame] !== hand2) return 1;
   if (flame === "targetPractice") return targetPracticeMultiplier(100);
   if (flame === "hotStreak") return hotStreakMultiplier(100, HOT_STREAK_SEQUENCE.length);
   if (flame === "speedDemon") return speedDemonMultiplier(100, 0);
@@ -55451,7 +55473,7 @@ function maximumFlameFactorOnHand(flame, hand) {
   if (flame === "doubleOrNothing") return doubleOrNothingMultiplier(100);
   if (flame === "allIn") return allInMultiplier(100);
   if (flame === "topDown" || flame === "countDown") {
-    const step = PROGRESSIVE_FLAME_SEQUENCES[flame].hands.indexOf(hand);
+    const step = PROGRESSIVE_FLAME_SEQUENCES[flame].hands.indexOf(hand2);
     return step < 0 ? 1 : progressiveSequenceMultiplier(flame, 100, step);
   }
   if (isHandFamilyFlame(flame)) return handFamilyFlameMultiplier(flame, 100);
@@ -55465,10 +55487,10 @@ function maximumPossibleEngulfmentReadiness(state, assets = ownedEngulfmentAsset
     type: asset.flame,
     investedGold: 100
   })));
-  const best = availableHandIds(state).reduce((maximum, hand) => {
+  const best = availableHandIds(state).reduce((maximum, hand2) => {
     const directFactor = assets.reduce((product, asset) => {
       if (isChargeFlame(asset.flame)) return product;
-      return product * maximumFlameFactorOnHand(asset.flame, hand);
+      return product * maximumFlameFactorOnHand(asset.flame, hand2);
     }, 1);
     return Math.max(maximum, directFactor * chargeFactor);
   }, 1);
@@ -55476,7 +55498,7 @@ function maximumPossibleEngulfmentReadiness(state, assets = ownedEngulfmentAsset
 }
 __name(maximumPossibleEngulfmentReadiness, "maximumPossibleEngulfmentReadiness");
 function handLevelNormalization(levels2, hands) {
-  const levelsBefore = hands.map((hand) => ({ hand, level: levels2[hand] }));
+  const levelsBefore = hands.map((hand2) => ({ hand: hand2, level: levels2[hand2] }));
   const average = levelsBefore.reduce((sum2, item) => sum2 + item.level, 0) / hands.length;
   return { levelsBefore, average, unifiedLevel: Math.max(1, Math.round(average)) };
 }
@@ -55703,8 +55725,8 @@ var forgeRevealEligible = /* @__PURE__ */ __name((inventory, temper) => temper >
 var LOCAL_ROUND_GOAL_MULTIPLIERS = [1, 1.5, 2, 2.5, 3, 4];
 var positiveInteger2 = /* @__PURE__ */ __name((value) => Math.max(1, Math.floor(value)), "positiveInteger");
 var NORMAL_STARTING_TARGET = BigInt(CONFIG.baseTarget);
-function goalContext(chapter, startingTarget = NORMAL_STARTING_TARGET) {
-  const exponent = ROUNDS_PER_CHAPTER * (positiveInteger2(chapter) - 1);
+function goalContext(chapter2, startingTarget = NORMAL_STARTING_TARGET) {
+  const exponent = ROUNDS_PER_CHAPTER * (positiveInteger2(chapter2) - 1);
   const startingDigits = Math.max(1, startingTarget.toString().replace("-", "").length);
   const estimatedDigits = Math.max(3, Math.floor(startingDigits + exponent * Math.log10(CONFIG.targetGrowth)) + 3);
   return decimalConstructorForDigits(estimatedDigits);
@@ -55724,8 +55746,8 @@ function exactBossGoal(D, type, raw) {
   return raw;
 }
 __name(exactBossGoal, "exactBossGoal");
-function getChapterBaseGoal(chapter, startingTarget = NORMAL_STARTING_TARGET) {
-  const normalized = positiveInteger2(chapter);
+function getChapterBaseGoal(chapter2, startingTarget = NORMAL_STARTING_TARGET) {
+  const normalized = positiveInteger2(chapter2);
   const D = goalContext(normalized, startingTarget);
   return new D(startingTarget.toString()).times(new D(String(CONFIG.targetGrowth)).pow(ROUNDS_PER_CHAPTER * (normalized - 1))).toFixed();
 }
@@ -56386,10 +56408,10 @@ var SCENARIOS = [
 var scenarioById = /* @__PURE__ */ __name((id) => SCENARIOS.find((scenario) => scenario.id === id) ?? null, "scenarioById");
 function handLevelsForScenario(definition3) {
   const levels2 = initialHandLevels();
-  if (definition3.handTraining.all !== void 0) for (const hand of HAND_IDS) levels2[hand] = definition3.handTraining.all;
-  if (definition3.handTraining.left !== void 0) for (const hand of LEFT_HAND_IDS) levels2[hand] = definition3.handTraining.left;
-  if (definition3.handTraining.right !== void 0) for (const hand of RIGHT_HAND_IDS) levels2[hand] = definition3.handTraining.right;
-  for (const [hand, level] of Object.entries(definition3.handTraining.overrides ?? {})) levels2[hand] = level;
+  if (definition3.handTraining.all !== void 0) for (const hand2 of HAND_IDS) levels2[hand2] = definition3.handTraining.all;
+  if (definition3.handTraining.left !== void 0) for (const hand2 of LEFT_HAND_IDS) levels2[hand2] = definition3.handTraining.left;
+  if (definition3.handTraining.right !== void 0) for (const hand2 of RIGHT_HAND_IDS) levels2[hand2] = definition3.handTraining.right;
+  for (const [hand2, level] of Object.entries(definition3.handTraining.overrides ?? {})) levels2[hand2] = level;
   return levels2;
 }
 __name(handLevelsForScenario, "handLevelsForScenario");
@@ -56461,7 +56483,7 @@ function normalizeBoardScores(board) {
   board.score = exact(board.score);
   board.target = exact(board.target, BigInt(CONFIG.baseTarget));
   board.effectScore = exact(board.effectScore);
-  board.scoreByHand = Object.fromEntries(Object.entries(board.scoreByHand ?? {}).map(([hand, score]) => [hand, exact(score)]));
+  board.scoreByHand = Object.fromEntries(Object.entries(board.scoreByHand ?? {}).map(([hand2, score2]) => [hand2, exact(score2)]));
   if (board.roundSummary) {
     board.roundSummary.score = exact(board.roundSummary.score);
     board.roundSummary.target = exact(board.roundSummary.target);
@@ -56499,18 +56521,18 @@ function normalizeHistoricalScores(state) {
     round2.firstCrossedScore = round2.firstCrossedScore === null ? null : exact(round2.firstCrossedScore);
     round2.finalScore = exact(round2.finalScore);
     round2.clearMargin = round2.clearMargin === null ? null : exact(round2.clearMargin);
-    round2.scoreByHand = Object.fromEntries(Object.entries(round2.scoreByHand ?? {}).map(([hand, score]) => [hand, exact(score)]));
+    round2.scoreByHand = Object.fromEntries(Object.entries(round2.scoreByHand ?? {}).map(([hand2, score2]) => [hand2, exact(score2)]));
     round2.effectScore = exact(round2.effectScore);
   }
-  state.stats.scoreBySource = Object.fromEntries(Object.entries(state.stats.scoreBySource).map(([source, score]) => [source, exact(score)]));
-  for (const score of state.stats.handScores) {
-    score.infernoMultiplier = exactHistoricalInferno(score.infernoMultiplier);
-    score.rawScore = exactDecimal(score.rawScore);
-    score.score = exact(score.score);
+  state.stats.scoreBySource = Object.fromEntries(Object.entries(state.stats.scoreBySource).map(([source, score2]) => [source, exact(score2)]));
+  for (const score2 of state.stats.handScores) {
+    score2.infernoMultiplier = exactHistoricalInferno(score2.infernoMultiplier);
+    score2.rawScore = exactDecimal(score2.rawScore);
+    score2.score = exact(score2.score);
   }
-  for (const score of state.stats.standaloneScores) {
-    score.rawScore = exactDecimal(score.rawScore);
-    score.score = exact(score.score);
+  for (const score2 of state.stats.standaloneScores) {
+    score2.rawScore = exactDecimal(score2.rawScore);
+    score2.score = exact(score2.score);
   }
   for (const play of state.stats.jumpingBeanFreePlays) play.score = exact(play.score);
   for (const bust of state.stats.busts) {
@@ -56605,9 +56627,9 @@ function normalizeShop(shop, state) {
   shop.navigationHistory = shop.navigationHistory.filter((stage, index, entries) => index === 0 || stage !== entries[index - 1]);
   shop.forgeSelection ??= { dieAId: null, dieBId: null };
   if (shop.trainingSession) {
-    for (const hand of availableHandIds(state)) shop.trainingSession.purchasesByHand[hand] = Math.max(
+    for (const hand2 of availableHandIds(state)) shop.trainingSession.purchasesByHand[hand2] = Math.max(
       0,
-      Math.floor(shop.trainingSession.purchasesByHand[hand] ?? 0)
+      Math.floor(shop.trainingSession.purchasesByHand[hand2] ?? 0)
     );
     shop.trainingSession.freeTrainingAvailable = shop.trainingSession.freeTrainingAvailable === true;
   }
@@ -56651,7 +56673,7 @@ function normalizeInfernoRewards(state, inventory) {
     upgrades: { ...defaults.upgrades, ...state.infernoRewards?.upgrades ?? {} },
     claimedOfferIds: [...new Set(state.infernoRewards?.claimedOfferIds ?? [])].filter((id) => INFERNO_REWARD_IDS.includes(id)),
     deferredOffers: state.infernoRewards?.deferredOffers ?? {},
-    unlockedHands: [...new Set(state.infernoRewards?.unlockedHands ?? [])].filter((hand) => ALL_HAND_IDS.includes(hand)),
+    unlockedHands: [...new Set(state.infernoRewards?.unlockedHands ?? [])].filter((hand2) => ALL_HAND_IDS.includes(hand2)),
     pending: state.infernoRewards?.pending ?? null
   };
   const upgrades = state.infernoRewards.upgrades;
@@ -56667,9 +56689,9 @@ function normalizeInfernoRewards(state, inventory) {
     if (inventory.roster.length > upgrades.rosterCap && inventory.roster.slice(upgrades.rosterCap).every((id) => id === null))
       inventory.roster.length = upgrades.rosterCap;
   }
-  for (const hand of ALL_HAND_IDS) {
-    state.handLevels[hand] = Math.max(1, Math.floor(state.handLevels[hand] ?? 1));
-    state.handPlayCounts[hand] = Math.max(0, Math.floor(state.handPlayCounts[hand] ?? 0));
+  for (const hand2 of ALL_HAND_IDS) {
+    state.handLevels[hand2] = Math.max(1, Math.floor(state.handLevels[hand2] ?? 1));
+    state.handPlayCounts[hand2] = Math.max(0, Math.floor(state.handPlayCounts[hand2] ?? 0));
   }
   if (state.infernoRewards.pending) {
     state.infernoRewards.pending.claimedOnScreen = (state.infernoRewards.pending.claimedOnScreen ?? []).filter((id) => INFERNO_REWARD_IDS.includes(id));
@@ -56859,7 +56881,14 @@ function repairFetchTargetOnLoad(state) {
   if (fetchTargetIsEligible(state, state.fetchTarget)) return;
   const previous = state.fetchTarget ? { ...state.fetchTarget } : null;
   const targets = eligibleFetchTargets(state);
-  const repairRng = new SeededRng(hashSeed(`${state.seed}:fetch:load:${state.nextActionId}:${previous?.dieId ?? "none"}:${previous?.physicalFace ?? "none"}`));
+  const repairRng = addressedRng(
+    state.seed,
+    "flame.fetch.loadRepair",
+    state.round,
+    state.roundAttemptNumber,
+    previous?.dieId ?? "none",
+    previous?.physicalFace ?? "none"
+  );
   state.fetchTarget = targets.length ? targets[Math.floor(repairRng.next() * targets.length)] : null;
   if (previous || state.fetchTarget) state.historyV2.push({
     kind: "fetch_target_changed",
@@ -56876,6 +56905,7 @@ function repairFetchTargetOnLoad(state) {
 __name(repairFetchTargetOnLoad, "repairFetchTargetOnLoad");
 function normalizeGameState(state) {
   const next = cloneGameState(state);
+  next.randomState = next.randomState?.ruleset === RUN_RANDOM_RULESET ? { ruleset: RUN_RANDOM_RULESET, roundOrdinals: { ...next.randomState.roundOrdinals ?? {} } } : { ruleset: RUN_RANDOM_RULESET, roundOrdinals: {} };
   next.runMode ??= "normal";
   next.itemInventory = normalizeItemInventory(next.itemInventory);
   next.itemDiscovery = { ...initialItemDiscovery(), ...next.itemDiscovery ?? {} };
@@ -56955,7 +56985,7 @@ function normalizeGameState(state) {
   next.nextPlaybackEventId = Math.max(0, Math.floor(next.nextPlaybackEventId ?? (next.history.length ? Math.max(...next.history.map((record3) => record3.id)) + 1 : 0)));
   next.historyV2 ??= [];
   for (const event of next.historyV2) if (event.kind === "hand_scored") event.score.infernoMultiplier ??= 1n;
-  for (const score of next.stats.handScores) score.infernoMultiplier ??= 1n;
+  for (const score2 of next.stats.handScores) score2.infernoMultiplier ??= 1n;
   next.historyV2TimelineId = Math.max(0, Math.floor(next.historyV2TimelineId ?? 0));
   next.historyV2Coverage ??= next.historyV2.some((event) => event.kind === "run_started") ? { complete: true, firstRound: 1, firstActionId: 0, firstSeq: 0 } : {
     complete: false,
@@ -56965,7 +56995,7 @@ function normalizeGameState(state) {
   };
   next.debugTrace = normalizeDebugTrace(next.debugTrace);
   normalizeBossRuntime(next);
-  next.scorecardCycleConsumed ??= next.consumed.filter((hand) => next.bossSilenced || next.boss?.type !== "neglected" || next.boss.restored || !next.boss.neglectedHands.includes(hand));
+  next.scorecardCycleConsumed ??= next.consumed.filter((hand2) => next.bossSilenced || next.boss?.type !== "neglected" || next.boss.restored || !next.boss.neglectedHands.includes(hand2));
   normalizeSpecialRuntime(next);
   next.specialOfferRepetition = normalizeSpecialOfferRepetitionState(next.specialOfferRepetition);
   normalizeSilencedBossGoal(next);
@@ -56980,6 +57010,7 @@ function normalizeGameState(state) {
       throw new Error("Saved checkpoint does not match the current rollback schema.");
     assertDiceInventory(next.roundCheckpoint.diceInventory, next.roundCheckpoint.encounterDice);
     const checkpoint = next.roundCheckpoint.board;
+    checkpoint.randomState = checkpoint.randomState?.ruleset === RUN_RANDOM_RULESET ? { ruleset: RUN_RANDOM_RULESET, roundOrdinals: { ...checkpoint.randomState.roundOrdinals ?? {} } } : { ruleset: RUN_RANDOM_RULESET, roundOrdinals: {} };
     normalizeScenarioTargetState(checkpoint);
     delete checkpoint.goalProgressionOffset;
     checkpoint.dice = [...rosterDice({ diceInventory: next.roundCheckpoint.diceInventory }), ...next.roundCheckpoint.encounterDice];
@@ -57011,7 +57042,7 @@ function normalizeGameState(state) {
     checkpoint.chargeEvents ??= [];
     normalizeFlameInstanceRuntime(checkpoint);
     normalizeBossRuntime(checkpoint);
-    checkpoint.scorecardCycleConsumed ??= checkpoint.consumed.filter((hand) => checkpoint.bossSilenced || checkpoint.boss?.type !== "neglected" || checkpoint.boss.restored || !checkpoint.boss.neglectedHands.includes(hand));
+    checkpoint.scorecardCycleConsumed ??= checkpoint.consumed.filter((hand2) => checkpoint.bossSilenced || checkpoint.boss?.type !== "neglected" || checkpoint.boss.restored || !checkpoint.boss.neglectedHands.includes(hand2));
     checkpoint.chapterPlans ??= structuredClone(next.chapterPlans ?? {});
     checkpoint.presentedChapters ??= Array.from(
       { length: chapterNumberForRound(checkpoint.round) },
@@ -57047,7 +57078,12 @@ function normalizeGameState(state) {
     if (!flameByType(checkpoint, "fetch")) checkpoint.fetchTarget = null;
     else if (!fetchTargetIsEligible({ ...checkpoint, diceInventory: next.roundCheckpoint.diceInventory }, checkpoint.fetchTarget)) {
       const targets = eligibleFetchTargets({ ...checkpoint, diceInventory: next.roundCheckpoint.diceInventory });
-      const repairRng = new SeededRng(hashSeed(`${next.seed}:fetch:checkpoint:${next.nextActionId}`));
+      const repairRng = addressedRng(
+        next.seed,
+        "flame.fetch.checkpointRepair",
+        checkpoint.round,
+        checkpoint.roundAttemptNumber
+      );
       checkpoint.fetchTarget = targets.length ? targets[Math.floor(repairRng.next() * targets.length)] : null;
     }
   }
@@ -57068,7 +57104,7 @@ function normalizeGameState(state) {
   next.lives = Math.max(0, Math.min(next.infernoRewards.upgrades.maxLives, Math.floor(next.lives ?? CONFIG.maxLives)));
   next.roundAttemptNumber = Math.max(1, Math.floor(next.roundAttemptNumber ?? 1));
   next.bust ??= null;
-  next.flameTutorial ??= { pendingFlameInstanceId: null, completed: false };
+  delete next.flameTutorial;
   next.roundCheckpoint ??= null;
   next.badDreamCheckpoint ??= null;
   next.stats.mapTransitions ??= [];
@@ -57177,9 +57213,9 @@ function decodePortableJson(value) {
 __name(decodePortableJson, "decodePortableJson");
 
 // src/game/runRepository.ts
-var SESSION_FORMAT_VERSION = 2;
+var SESSION_FORMAT_VERSION = 3;
 var RUN_SNAPSHOT_FORMAT_VERSION = 1;
-var RUN_SNAPSHOT_RULESET = RUN_HISTORY_V2_RULESET;
+var RUN_SNAPSHOT_RULESET = `${RUN_HISTORY_V2_RULESET}:${RUN_RANDOM_RULESET}`;
 var isRecord = /* @__PURE__ */ __name((value) => value !== null && typeof value === "object" && !Array.isArray(value), "isRecord");
 var isSafeCounter = /* @__PURE__ */ __name((value) => Number.isSafeInteger(value) && value >= 0, "isSafeCounter");
 function snapshotError(message2) {
@@ -57533,7 +57569,7 @@ function renderRunHistoryV2Event(event) {
       return `BOSS \xB7 ${label(event.boss)} \xB7 ${label(event.change)}`;
     }
     case "ultimate_targets_changed":
-      return `ULTIMATE TARGETS \xB7 ${event.targets.map((hand) => HANDS[hand].name).join(", ")}`;
+      return `ULTIMATE TARGETS \xB7 ${event.targets.map((hand2) => HANDS[hand2].name).join(", ")}`;
     case "bench_warmer_target_changed":
       return `BENCH WARMER \xB7 ${HANDS[event.target].name}`;
     case "scorecard_refreshed":
@@ -57601,8 +57637,9 @@ function deriveRunArchive(snapshot) {
   const phase = typeof state.phase === "string" ? state.phase : "unknown";
   const shop = object2(state.shop);
   const screen = phase === "shop" && typeof shop.stage === "string" ? `shop:${shop.stage}` : phase;
-  const status = finished?.kind === "run_finished" ? finished.outcome : phase === "lost" ? "lost" : "active";
+  const status = finished?.kind === "run_finished" ? finished.outcome : snapshot.slot === "scenario" && phase === "scenarioComplete" ? "completed" : phase === "lost" ? "lost" : "active";
   return {
+    runMode: snapshot.slot,
     gameVersion: started?.kind === "run_started" && started.gameVersion ? started.gameVersion : snapshot.ruleset,
     status,
     furthestRoundCleared: events.reduce((furthest, event) => event.kind === "round_attempt_finished" && event.outcome === "cleared" ? Math.max(furthest, event.round) : furthest, 0),
@@ -57614,6 +57651,14 @@ function deriveRunArchive(snapshot) {
   };
 }
 __name(deriveRunArchive, "deriveRunArchive");
+function validateRunArchiveSnapshot(snapshot) {
+  const state = object2(decodePortableJson(snapshot.session.state));
+  const stateMode = state.runMode;
+  const scenario = state.scenario;
+  const valid = snapshot.slot === "normal" ? stateMode === "normal" && scenario === null : snapshot.slot === "daily" ? stateMode === "normal" && scenario === null : snapshot.slot === "scenario" ? stateMode === "scenario" && !!scenario && typeof scenario === "object" && !Array.isArray(scenario) : stateMode === "tutorial" && scenario === null;
+  if (!valid) throw new Error("Snapshot slot does not match its run mode.");
+}
+__name(validateRunArchiveSnapshot, "validateRunArchiveSnapshot");
 function explorerEvents(snapshot) {
   return deriveRunArchive(snapshot).events.map((event) => ({
     seq: event.seq,
@@ -57748,8 +57793,8 @@ __name(parsePlayerRecords, "parsePlayerRecords");
 // server/dailyRunVerifier.ts
 var DAILY_RUN_TIME_ZONE = "America/New_York";
 var DAILY_RUN_RESET_HOUR = 2;
-var DAILY_RUN_FORMAT_VERSION = 1;
-var DAILY_RUN_STARTING_SETUP = "standard-v1";
+var DAILY_RUN_FORMAT_VERSION = 2;
+var DAILY_RUN_STARTING_SETUP = "standard-v2";
 var localFormatter = new Intl.DateTimeFormat("en-US-u-ca-gregory", {
   timeZone: DAILY_RUN_TIME_ZONE,
   year: "numeric",
@@ -57761,8 +57806,8 @@ var localFormatter = new Intl.DateTimeFormat("en-US-u-ca-gregory", {
   hourCycle: "h23"
 });
 function localParts(timestamp) {
-  const values = Object.fromEntries(localFormatter.formatToParts(new Date(timestamp)).filter((part) => part.type !== "literal").map((part) => [part.type, Number(part.value)]));
-  return values;
+  const values2 = Object.fromEntries(localFormatter.formatToParts(new Date(timestamp)).filter((part) => part.type !== "literal").map((part) => [part.type, Number(part.value)]));
+  return values2;
 }
 __name(localParts, "localParts");
 var dateId = /* @__PURE__ */ __name(({ year, month, day }) => `${year.toString().padStart(4, "0")}-${month.toString().padStart(2, "0")}-${day.toString().padStart(2, "0")}`, "dateId");
@@ -57793,13 +57838,15 @@ function dailyResetForLocalDate(id) {
 __name(dailyResetForLocalDate, "dailyResetForLocalDate");
 function dailyChallengeAt(timestamp = Date.now()) {
   const today = dateId(localParts(timestamp));
-  const challengeId = timestamp >= dailyResetForLocalDate(today) ? today : adjacentDate(today, -1);
-  const startsAt = dailyResetForLocalDate(challengeId);
-  const cutoffAt = dailyResetForLocalDate(adjacentDate(challengeId, 1));
+  const challengeDate = timestamp >= dailyResetForLocalDate(today) ? today : adjacentDate(today, -1);
+  const challengeId = `${challengeDate}@v${DAILY_RUN_FORMAT_VERSION}`;
+  const startsAt = dailyResetForLocalDate(challengeDate);
+  const cutoffAt = dailyResetForLocalDate(adjacentDate(challengeDate, 1));
   return {
     formatVersion: DAILY_RUN_FORMAT_VERSION,
+    date: challengeDate,
     id: challengeId,
-    seed: `daily:${challengeId}:${RUN_SNAPSHOT_RULESET}:${DAILY_RUN_STARTING_SETUP}`,
+    seed: `daily:${challengeDate}:${RUN_SNAPSHOT_RULESET}:${DAILY_RUN_STARTING_SETUP}`,
     ruleset: RUN_SNAPSHOT_RULESET,
     gameVersion: ROLL_CALL_GAME_VERSION,
     startingSetup: DAILY_RUN_STARTING_SETUP,
@@ -57850,6 +57897,141 @@ var DailyResultConflictError = class extends Error {
     __name(this, "DailyResultConflictError");
   }
 };
+
+// server/displayNameModeration.ts
+var DISPLAY_NAME_MODERATION_VERSION = 1;
+var forbiddenSkeletons = [
+  "admin",
+  "administrator",
+  "moderator",
+  "mod",
+  "staff",
+  "support",
+  "rollcall",
+  "fuck",
+  "shit",
+  "bitch",
+  "cunt",
+  "nigger",
+  "faggot"
+];
+var ignorable = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}]/u;
+var allowed = /^[\p{L}\p{N} '\u2019_-]+$/u;
+var confusables = {
+  "\u0430": "a",
+  "\u0435": "e",
+  "\u043E": "o",
+  "\u0440": "p",
+  "\u0441": "c",
+  "\u0443": "y",
+  "\u0445": "x",
+  "\u0456": "i",
+  "\u0458": "j",
+  "\u0391": "a",
+  "\u0392": "b",
+  "\u0395": "e",
+  "\u0396": "z",
+  "\u0397": "h",
+  "\u0399": "i",
+  "\u039A": "k",
+  "\u039C": "m",
+  "\u039D": "n",
+  "\u039F": "o",
+  "\u03A1": "p",
+  "\u03A4": "t",
+  "\u03A5": "y",
+  "\u03A7": "x",
+  "\u03B1": "a",
+  "\u03B2": "b",
+  "\u03B5": "e",
+  "\u03B9": "i",
+  "\u03BA": "k",
+  "\u03BF": "o",
+  "\u03C1": "p",
+  "\u03C4": "t",
+  "\u03C5": "y",
+  "\u03C7": "x"
+};
+var InvalidDisplayNameError = class extends Error {
+  static {
+    __name(this, "InvalidDisplayNameError");
+  }
+  constructor() {
+    super("invalid_display_name");
+  }
+};
+function normalizeDisplayName(input) {
+  if (typeof input !== "string" || ignorable.test(input)) throw new InvalidDisplayNameError();
+  const value = input.normalize("NFKC").trim().replace(/\s+/gu, " ");
+  if (!value || ignorable.test(value) || !allowed.test(value)) throw new InvalidDisplayNameError();
+  const graphemes = [...new Intl.Segmenter(void 0, { granularity: "grapheme" }).segment(value)].length;
+  if (graphemes < 3 || graphemes > 24) throw new InvalidDisplayNameError();
+  if (/\b(?:https?|www)\b|\.[a-z]{2,}(?:\b|\/)/iu.test(value)) throw new InvalidDisplayNameError();
+  const skeleton = [...value.normalize("NFKD")].map((character) => confusables[character] ?? character).join("").toLocaleLowerCase("en-US").replace(/\p{M}/gu, "").replace(/[013457@$!]/g, (char) => ({ "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s", "!": "i" })[char]).replace(/[^a-z0-9]/g, "");
+  if (forbiddenSkeletons.some((term2) => skeleton === term2 || skeleton.includes(term2))) throw new InvalidDisplayNameError();
+  return value;
+}
+__name(normalizeDisplayName, "normalizeDisplayName");
+
+// server/gameplayAchievementEvidence.ts
+var object3 = /* @__PURE__ */ __name((value) => value !== null && typeof value === "object" && !Array.isArray(value) ? value : null, "object");
+var values = /* @__PURE__ */ __name((value) => object3(value) ? Object.values(object3(value)).filter((item) => Number.isFinite(item)) : [], "values");
+var cursedEffects = /* @__PURE__ */ __name((dice) => Array.isArray(dice) && dice.some((value) => {
+  const die2 = object3(value);
+  if (!die2 || die2.owner !== "player" || !Array.isArray(die2.effects)) return false;
+  return die2.effects.some((value2) => {
+    const effect2 = object3(value2);
+    return effect2 && isSpecialDieType(effect2.type) && isCursedEffect(effect2.type);
+  });
+}), "cursedEffects");
+function gameplayAchievementEvidence(snapshot) {
+  if (snapshot.slot !== "normal" && snapshot.slot !== "daily")
+    return { facts: {}, forgedEffectCount: 0, cursedBossClear: false };
+  const state = object3(decodePortableJson(snapshot.session.state));
+  const decoded = snapshot.chunks.flatMap((chunk) => chunk.events.map(decodePortableJson));
+  const history = Array.isArray(state?.historyV2) ? state.historyV2 : [];
+  const events = [...decoded, ...history].map(object3).filter((item) => !!item);
+  let highestChapterCleared = 0;
+  let highestHandLevel = Math.max(0, ...values(state?.handLevels));
+  let maxSimultaneousBonfires = Array.isArray(state?.flameSlots) ? state.flameSlots.filter((value) => object3(value)?.stage === "bonfire").length : 0;
+  let highestInferno = Number.isFinite(state?.engulfmentLevel) ? Number(state?.engulfmentLevel) : 0;
+  let forgedEffectCount = 0;
+  let cursedBossClear = false;
+  const cursedAttempts = /* @__PURE__ */ new Set();
+  const attemptKey2 = /* @__PURE__ */ __name((event) => `${event.timelineId ?? ""}:${event.round ?? ""}:${event.attempt ?? ""}`, "attemptKey");
+  for (const event of events) {
+    highestHandLevel = Math.max(highestHandLevel, ...values(event.finalHandLevels));
+    if (event.kind === "round_attempt_started") {
+      if (cursedEffects(event.dice)) cursedAttempts.add(attemptKey2(event));
+      if (Array.isArray(event.flames)) maxSimultaneousBonfires = Math.max(
+        maxSimultaneousBonfires,
+        event.flames.filter((value) => object3(value)?.stage === "bonfire").length
+      );
+    }
+    if (event.kind === "round_attempt_finished" && event.outcome === "cleared" && event.boss !== null) {
+      const chapter2 = Number.isSafeInteger(event.chapter) ? Number(event.chapter) : Number.isSafeInteger(event.round) ? Math.ceil(Number(event.round) / 6) : 0;
+      highestChapterCleared = Math.max(highestChapterCleared, chapter2);
+      if (cursedAttempts.has(attemptKey2(event))) cursedBossClear = true;
+    }
+    if (event.kind === "engulfment_attempted") highestInferno = Math.max(
+      highestInferno,
+      Number(event.infernoLevelBefore ?? 0),
+      Number(event.infernoLevelAfter ?? 0)
+    );
+    const transaction = object3(event.transaction);
+    if (event.kind === "shop_transaction" && transaction?.type === "training")
+      highestHandLevel = Math.max(highestHandLevel, Number(transaction.toLevel ?? 0));
+    if (event.kind === "shop_transaction" && transaction?.type === "dice_fused" && transaction.operation === "forge" && Array.isArray(transaction.effects)) {
+      forgedEffectCount = Math.max(forgedEffectCount, new Set(transaction.effects.map((value) => object3(value)?.type).filter((value) => typeof value === "string")).size);
+    }
+  }
+  return {
+    facts: { highestChapterCleared, highestHandLevel, maxSimultaneousBonfires, highestInferno },
+    forgedEffectCount,
+    cursedBossClear
+  };
+}
+__name(gameplayAchievementEvidence, "gameplayAchievementEvidence");
 
 // server/accountApi.ts
 var MAX_CLOUD_SAVE_SNAPSHOT_BYTES = 19e5;
@@ -57940,6 +58122,8 @@ __name(parseScenarioCompletions, "parseScenarioCompletions");
 function createRollCallAccountApi(options) {
   return async (request) => {
     const path = new URL(request.url).pathname;
+    const nowForRequest = options.now?.() ?? Date.now();
+    await options.playerProfileStore?.initializeCompetitiveStart?.(nowForRequest);
     if (path === "/api/auth" || path.startsWith("/api/auth/")) {
       if (!options.configured || !options.auth) return json({ error: "accounts_not_configured" }, 503);
       return options.auth.handler(request);
@@ -57953,6 +58137,94 @@ function createRollCallAccountApi(options) {
         user: session2?.user ?? null,
         ...session2 ? { admin: options.adminEmails?.has(session2.user.email.toLowerCase()) ?? false } : {}
       });
+    }
+    if (path.startsWith("/api/players/")) {
+      if (!options.configured || !options.auth || !options.playerProfileStore)
+        return json({ error: "accounts_not_configured" }, 503);
+      if (path !== "/api/players/me" && path !== "/api/players/me/display-name") {
+        if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
+        const playerId = decodeURIComponent(path.slice("/api/players/".length));
+        const profile = await options.playerProfileStore.publicById(playerId);
+        return profile ? json(profile) : json({ error: "not_found" }, 404);
+      }
+      const session2 = await options.auth.api.getSession({ headers: request.headers });
+      if (!session2) return json({ error: "unauthorized" }, 401);
+      if (request.headers.get("x-roll-call-account-id") !== session2.user.id)
+        return json({ error: "account_mismatch" }, 403);
+      if (path === "/api/players/me") {
+        if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
+        return json(await options.playerProfileStore.owner(session2.user.id, nowForRequest));
+      }
+      if (request.method !== "PATCH") return json({ error: "method_not_allowed" }, 405, { Allow: "PATCH" });
+      let body2;
+      try {
+        body2 = await readSizedJson(request);
+      } catch {
+        return json({ error: "invalid_request" }, 400);
+      }
+      try {
+        return json(await options.playerProfileStore.updateDisplayName(
+          session2.user.id,
+          body2.displayName,
+          nowForRequest
+        ));
+      } catch (error3) {
+        if (error3 instanceof InvalidDisplayNameError) return json({ error: "display_name_rejected" }, 422);
+        throw error3;
+      }
+    }
+    if (path.startsWith("/api/achievement-notifications/")) {
+      if (!options.configured || !options.auth || !options.playerProfileStore)
+        return json({ error: "accounts_not_configured" }, 503);
+      if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, { Allow: "POST" });
+      const session2 = await options.auth.api.getSession({ headers: request.headers });
+      if (!session2) return json({ error: "unauthorized" }, 401);
+      if (request.headers.get("x-roll-call-account-id") !== session2.user.id)
+        return json({ error: "account_mismatch" }, 403);
+      const suffix = path.slice("/api/achievement-notifications/".length);
+      if (!suffix.endsWith("/seen")) return json({ error: "not_found" }, 404);
+      await options.playerProfileStore.markNotificationSeen(
+        session2.user.id,
+        decodeURIComponent(suffix.slice(0, -"/seen".length)),
+        nowForRequest
+      );
+      return json({ seen: true });
+    }
+    if (path === "/api/run-archives") {
+      if (request.method !== "PUT") return json({ error: "method_not_allowed" }, 405, { Allow: "PUT" });
+      if (!options.configured || !options.auth || !options.archiveStore)
+        return json({ error: "accounts_not_configured" }, 503);
+      const session2 = await options.auth.api.getSession({ headers: request.headers });
+      if (!session2) return json({ error: "unauthorized" }, 401);
+      if (request.headers.get("x-roll-call-account-id") !== session2.user.id)
+        return json({ error: "account_mismatch" }, 403);
+      let body2;
+      try {
+        body2 = await readSizedJson(request);
+      } catch (error3) {
+        const tooLarge = error3 instanceof Error && error3.message === "save_too_large";
+        return json({ error: tooLarge ? "save_too_large" : "invalid_request" }, tooLarge ? 413 : 400);
+      }
+      let snapshot2;
+      try {
+        snapshot2 = validatePortableRunSnapshot(body2.snapshot);
+        validateRunArchiveSnapshot(snapshot2);
+      } catch (error3) {
+        return json({
+          error: "invalid_snapshot",
+          message: error3 instanceof Error ? error3.message : "Invalid snapshot."
+        }, 400);
+      }
+      const snapshotJson2 = JSON.stringify(snapshot2);
+      if (new TextEncoder().encode(snapshotJson2).byteLength > MAX_CLOUD_SAVE_SNAPSHOT_BYTES)
+        return json({ error: "save_too_large" }, 413);
+      try {
+        await options.archiveStore.syncRun(session2.user.id, snapshot2, snapshotJson2, Date.now());
+        return json({ archived: true, runId: snapshot2.runId });
+      } catch (error3) {
+        if (error3 instanceof RunOwnershipError) return json({ error: "run_not_owned" }, 403);
+        throw error3;
+      }
     }
     if (path === "/api/playtest-notes") {
       if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, { Allow: "POST" });
@@ -57992,7 +58264,13 @@ function createRollCallAccountApi(options) {
       } catch {
         return json({ error: "invalid_request" }, 400);
       }
-      return json({ completions: await options.scenarioStore.merge(session2.user.id, completions) });
+      const merged = await options.scenarioStore.merge(session2.user.id, completions);
+      await options.playerProfileStore?.recordProgress?.(
+        session2.user.id,
+        { scenarioIds: merged.map((item) => item.scenarioId) },
+        nowForRequest
+      );
+      return json({ completions: merged });
     }
     if (path === "/api/player-records") {
       if (!options.configured || !options.auth || !options.playerRecordStore)
@@ -58009,7 +58287,13 @@ function createRollCallAccountApi(options) {
       } catch {
         return json({ error: "invalid_request" }, 400);
       }
-      return json({ records: await options.playerRecordStore.merge(session2.user.id, records) });
+      const merged = await options.playerRecordStore.merge(session2.user.id, records);
+      await options.playerProfileStore?.recordProgress?.(
+        session2.user.id,
+        { ...merged.highestScore === null ? {} : { score: merged.highestScore } },
+        nowForRequest
+      );
+      return json({ records: merged });
     }
     if (path === "/api/daily" || path === "/api/daily/attempt" || path === "/api/daily/save" || path === "/api/daily/result") {
       if (!options.configured || !options.auth || !options.dailyRunStore)
@@ -58019,6 +58303,7 @@ function createRollCallAccountApi(options) {
       if (request.headers.get("x-roll-call-account-id") !== session2.user.id)
         return json({ error: "account_mismatch" }, 403);
       const now2 = options.now?.() ?? Date.now();
+      await options.playerProfileStore?.ensure(session2.user.id, now2);
       const challenge = dailyChallengeAt(now2);
       if (path === "/api/daily") {
         if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
@@ -58079,6 +58364,12 @@ function createRollCallAccountApi(options) {
             furthestRoundReached: progress.furthestRoundReached
           }, now2);
           await options.playerRecordStore?.mergeSnapshot(session2.user.id, snapshot2);
+          await options.playerProfileStore?.recordProgress?.(
+            session2.user.id,
+            { score: progress.highestScore, ...gameplayAchievementEvidence(snapshot2) },
+            now2
+          );
+          await options.archiveStore?.syncRun(session2.user.id, snapshot2, snapshotJson2, save.updatedAt);
           return json({ save });
         } catch (error3) {
           if (error3 instanceof DailyAttemptNotFoundError) return json({ error: "attempt_not_found" }, 404);
@@ -58093,15 +58384,13 @@ function createRollCallAccountApi(options) {
         }
       }
       if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, { Allow: "POST" });
-      if (typeof body2.attemptId !== "string" || !body2.attemptId || typeof body2.submissionId !== "string" || !uuid2.test(body2.submissionId) || typeof body2.runId !== "string" || !body2.runId || typeof body2.score !== "string" || !/^(?:0|[1-9]\d{0,9999})$/.test(body2.score) || !Number.isSafeInteger(body2.furthestRoundReached) || body2.furthestRoundReached < 1)
+      if (typeof body2.attemptId !== "string" || !body2.attemptId || typeof body2.submissionId !== "string" || !uuid2.test(body2.submissionId) || typeof body2.runId !== "string" || !body2.runId)
         return json({ error: "invalid_request" }, 400);
       try {
         return json(await options.dailyRunStore.submitResult(session2.user.id, challenge, {
           attemptId: body2.attemptId,
           submissionId: body2.submissionId,
-          runId: body2.runId,
-          score: body2.score,
-          furthestRoundReached: body2.furthestRoundReached
+          runId: body2.runId
         }, now2));
       } catch (error3) {
         if (error3 instanceof DailyAttemptNotFoundError) return json({ error: "attempt_not_found" }, 404);
@@ -58127,10 +58416,13 @@ function createRollCallAccountApi(options) {
       const reactionValue = url.searchParams.get("reaction");
       const reaction = reactionValue && PLAYTEST_REACTIONS.includes(reactionValue) ? reactionValue : void 0;
       const gameVersion = url.searchParams.get("gameVersion")?.trim() || void 0;
+      const modeValue = url.searchParams.get("mode");
+      const runMode = modeValue && ["normal", "tutorial", "scenario", "daily"].includes(modeValue) ? modeValue : void 0;
       return json({ runs: await options.archiveStore.listRuns({
         hasNotes: url.searchParams.get("hasNotes") === "true",
         reaction,
-        gameVersion
+        gameVersion,
+        runMode
       }) });
     }
     if (path !== "/api/saves/active") return json({ error: "not_found" }, 404);
@@ -58179,6 +58471,15 @@ function createRollCallAccountApi(options) {
         snapshotJson
       });
       await options.playerRecordStore?.mergeSnapshot(session.user.id, snapshot);
+      const progress = runRecordsFromSnapshot(snapshot);
+      await options.playerProfileStore?.recordProgress?.(
+        session.user.id,
+        {
+          ...progress.highestScore === null ? {} : { score: progress.highestScore },
+          ...gameplayAchievementEvidence(snapshot)
+        },
+        nowForRequest
+      );
       await options.archiveStore?.syncRun(session.user.id, snapshot, snapshotJson, save.updatedAt);
       return json(saveResponse(save));
     } catch (error3) {
@@ -58329,7 +58630,7 @@ var R2CloudSaveStore = class {
     do {
       this.usage.r2Lists++;
       const page = await this.bucket.list({ prefix, ...cursor ? { cursor } : {}, limit: 1e3 });
-      const keys = page.objects.filter((object3) => object3.key !== active?.object_key && object3.uploaded.getTime() <= cutoff).map((object3) => object3.key);
+      const keys = page.objects.filter((object4) => object4.key !== active?.object_key && object4.uploaded.getTime() <= cutoff).map((object4) => object4.key);
       if (keys.length) {
         this.usage.r2Deletes++;
         await this.bucket.delete(keys);
@@ -58351,7 +58652,7 @@ var R2CloudSaveStore = class {
     do {
       this.usage.r2Lists++;
       const page = await this.bucket.list({ prefix: "active/", ...cursor ? { cursor } : {}, limit: 1e3 });
-      const keys = page.objects.filter((object3) => !activeKeys.has(object3.key) && object3.uploaded.getTime() <= cutoff).map((object3) => object3.key);
+      const keys = page.objects.filter((object4) => !activeKeys.has(object4.key) && object4.uploaded.getTime() <= cutoff).map((object4) => object4.key);
       if (keys.length) {
         this.usage.r2Deletes++;
         await this.bucket.delete(keys);
@@ -58371,9 +58672,9 @@ var R2CloudSaveStore = class {
     let snapshotJson = row.snapshot_json;
     if (row.object_key) {
       this.usage.r2Reads++;
-      const object3 = await this.bucket.get(row.object_key);
-      if (!object3) throw new Error(`Active save object is missing: ${row.object_key}`);
-      snapshotJson = await object3.text();
+      const object4 = await this.bucket.get(row.object_key);
+      if (!object4) throw new Error(`Active save object is missing: ${row.object_key}`);
+      snapshotJson = await object4.text();
       if (await sha2562(snapshotJson) !== row.snapshot_hash)
         throw new Error(`Active save object failed its integrity check: ${row.object_key}`);
     }
@@ -58456,13 +58757,13 @@ var R2RunArchiveStore = class {
     });
     if (!stored) throw new Error("R2 rejected the run archive write.");
     const committed = await this.database.prepare(`insert into run_summary
-      (run_id, user_id, archive_object_key, archive_hash, game_version, status,
+      (run_id, user_id, archive_object_key, archive_hash, game_version, run_mode, status,
        furthest_round_cleared, current_round, current_screen, latest_action_id, latest_event_seq,
        created_at, last_activity)
-      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       on conflict(run_id) do update set
        archive_object_key = excluded.archive_object_key, archive_hash = excluded.archive_hash,
-       game_version = excluded.game_version, status = excluded.status,
+       game_version = excluded.game_version, run_mode = excluded.run_mode, status = excluded.status,
        furthest_round_cleared = excluded.furthest_round_cleared, current_round = excluded.current_round,
        current_screen = excluded.current_screen, latest_action_id = excluded.latest_action_id,
        latest_event_seq = excluded.latest_event_seq, last_activity = excluded.last_activity
@@ -58477,6 +58778,7 @@ var R2RunArchiveStore = class {
       objectKey,
       archiveHash,
       derived2.gameVersion,
+      derived2.runMode,
       derived2.status,
       derived2.furthestRoundCleared,
       derived2.currentRound,
@@ -58526,13 +58828,17 @@ var R2RunArchiveStore = class {
       clauses.push("rs.game_version = ?");
       bindings.push(filters.gameVersion);
     }
+    if (filters.runMode) {
+      clauses.push("rs.run_mode = ?");
+      bindings.push(filters.runMode);
+    }
     if (filters.reaction) {
       clauses.push("exists (select 1 from playtest_note pn where pn.run_id = rs.run_id and pn.reaction = ?)");
       bindings.push(filters.reaction);
     }
     if (filters.hasNotes) clauses.push("exists (select 1 from playtest_note pn where pn.run_id = rs.run_id)");
     const result = await this.database.prepare(`select rs.run_id, u.name tester_name, u.image tester_image, rs.last_activity,
-      rs.game_version, rs.furthest_round_cleared, rs.current_round, rs.current_screen, rs.status,
+      rs.game_version, rs.run_mode, rs.furthest_round_cleared, rs.current_round, rs.current_screen, rs.status,
       rs.archive_object_key, rs.archive_hash, count(pn.id) note_count,
       coalesce(sum(pn.reaction = 'amazing'), 0) amazing_count,
       coalesce(sum(pn.reaction = 'positive'), 0) positive_count,
@@ -58548,7 +58854,7 @@ var R2RunArchiveStore = class {
   }
   async getRun(runId) {
     const rows = await this.database.prepare(`select rs.run_id, u.name tester_name, u.image tester_image, rs.last_activity,
-      rs.game_version, rs.furthest_round_cleared, rs.current_round, rs.current_screen, rs.status,
+      rs.game_version, rs.run_mode, rs.furthest_round_cleared, rs.current_round, rs.current_screen, rs.status,
       rs.archive_object_key, rs.archive_hash, count(pn.id) note_count,
       coalesce(sum(pn.reaction = 'amazing'), 0) amazing_count,
       coalesce(sum(pn.reaction = 'positive'), 0) positive_count,
@@ -58580,7 +58886,7 @@ var R2RunArchiveStore = class {
     let deleted = 0;
     do {
       const page = await this.bucket.list({ prefix: "run-archives/", ...cursor ? { cursor } : {}, limit: 1e3 });
-      const stale = page.objects.filter((object3) => !keys.has(object3.key) && object3.uploaded.getTime() <= cutoff).map((object3) => object3.key);
+      const stale = page.objects.filter((object4) => !keys.has(object4.key) && object4.uploaded.getTime() <= cutoff).map((object4) => object4.key);
       if (stale.length) {
         await this.bucket.delete(stale);
         deleted += stale.length;
@@ -58608,6 +58914,7 @@ var R2RunArchiveStore = class {
       testerName: row.tester_name,
       testerImage: row.tester_image,
       lastActivity: row.last_activity,
+      runMode: row.run_mode,
       gameVersion: row.game_version,
       furthestRoundCleared: row.furthest_round_cleared,
       currentRound: row.current_round,
@@ -58696,12 +59003,12 @@ var D1PlayerRecordStore = class {
       union select archive_object_key object_key from run_summary where user_id = ?
       union select object_key from daily_attempt where user_id = ? and object_key is not null`).bind(userId, userId, userId).all();
     for (const item of objects.results) {
-      const object3 = await this.bucket.get(item.object_key);
-      if (!object3) continue;
+      const object4 = await this.bucket.get(item.object_key);
+      if (!object4) continue;
       try {
         initial = mergePlayerRecords(
           initial,
-          playerRecordsFromSnapshot(validatePortableRunSnapshot(JSON.parse(await object3.text())))
+          playerRecordsFromSnapshot(validatePortableRunSnapshot(JSON.parse(await object4.text())))
         );
       } catch {
       }
@@ -58745,16 +59052,261 @@ var D1PlayerRecordStore = class {
   }
 };
 
+// src/achievements/catalog.ts
+var LAUNCH_SCENARIO_IDS = [
+  "scared-straight",
+  "short-circuit",
+  "popcorn",
+  "money-bags",
+  "extra-die",
+  "house-rules"
+];
+var championGoal = "Be #1 on the daily run leaderboard when the day ends.";
+var percentile = /* @__PURE__ */ __name((percent, minimumBoardSize, accent) => ({
+  key: `daily-top-${percent}`,
+  name: `Daily Top ${percent}%`,
+  goal: `Finish a Daily Run in the top ${percent}%.`,
+  notification: `You finished a Daily Run in the top ${percent}%.`,
+  icon: "medal",
+  accent,
+  metric: "dailyPercentile",
+  target: BigInt(percent),
+  milestone: `${percent}%`,
+  minimumBoardSize
+}), "percentile");
+var chapter = /* @__PURE__ */ __name((value, revealAfter) => ({
+  key: `chapter-${value}`,
+  name: `Chapter ${value}`,
+  goal: `Clear Chapter ${value} in Free Play or a Daily Run.`,
+  notification: `You cleared Chapter ${value}.`,
+  icon: "shield",
+  accent: value < 5 ? "green" : value < 15 ? "cyan" : value < 30 ? "blue" : "violet",
+  metric: "chapter",
+  target: BigInt(value),
+  milestone: String(value),
+  revealAfter
+}), "chapter");
+var score = /* @__PURE__ */ __name((key, name, goalAmount, target, revealAfter) => ({
+  key,
+  name,
+  goal: `Score ${goalAmount} in one Free Play or Daily Run.`,
+  notification: `You scored ${goalAmount} in one run.`,
+  icon: "target",
+  accent: target < 1000000n ? "green" : target < 1000000000n ? "cyan" : target < 1000000000000n ? "blue" : target < 1000000000000000n ? "violet" : target < 1000000000000000000n ? "orange" : "red",
+  metric: "score",
+  target,
+  milestone: name.slice(6),
+  revealAfter
+}), "score");
+var hand = /* @__PURE__ */ __name((key, name, value, revealAfter) => ({
+  key,
+  name,
+  goal: `Get a Hand to level ${value}.`,
+  notification: `You got a Hand to level ${value}.`,
+  icon: "barbell",
+  accent: value === 25 ? "green" : value === 50 ? "blue" : "violet",
+  metric: "hand",
+  target: BigInt(value),
+  milestone: String(value),
+  revealAfter
+}), "hand");
+var inferno = /* @__PURE__ */ __name((value, numeral, revealAfter) => ({
+  key: `inferno-${value}`,
+  name: `Inferno ${numeral}`,
+  goal: `Reach Inferno ${value} in one run.`,
+  notification: `You reached Inferno ${value}.`,
+  icon: "flame",
+  accent: value === 1 ? "orange" : value === 5 ? "red" : "violet",
+  metric: "inferno",
+  target: BigInt(value),
+  milestone: numeral,
+  revealAfter
+}), "inferno");
+var BADGE_CATALOG = [
+  {
+    key: "daily-champion",
+    name: "Daily Champion",
+    goal: championGoal,
+    notification: "You finished #1 on the daily run leaderboard.",
+    icon: "trophy",
+    accent: "gold",
+    metric: "dailyWins",
+    target: 1n
+  },
+  {
+    key: "five-time-champion",
+    name: "Five-Time Champion",
+    goal: `${championGoal.slice(0, -1)} five times.`,
+    notification: "You finished #1 on the daily run leaderboard five times.",
+    icon: "trophy",
+    accent: "orange",
+    metric: "dailyWins",
+    target: 5n,
+    milestone: "5",
+    revealAfter: "daily-champion"
+  },
+  {
+    key: "twenty-time-champion",
+    name: "Twenty-Time Champion",
+    goal: `${championGoal.slice(0, -1)} twenty times.`,
+    notification: "You finished #1 on the daily run leaderboard twenty times.",
+    icon: "trophy",
+    accent: "red",
+    metric: "dailyWins",
+    target: 20n,
+    milestone: "20",
+    revealAfter: "five-time-champion"
+  },
+  percentile(50, 2, "green"),
+  percentile(25, 4, "cyan"),
+  percentile(10, 10, "blue"),
+  percentile(5, 20, "violet"),
+  chapter(1),
+  chapter(5, "chapter-1"),
+  chapter(15, "chapter-5"),
+  chapter(30, "chapter-15"),
+  score("score-1k", "Score 1K", "1 thousand", 10n ** 3n),
+  score("score-1m", "Score 1M", "1 million", 10n ** 6n, "score-1k"),
+  score("score-1b", "Score 1B", "1 billion", 10n ** 9n, "score-1m"),
+  score("score-1t", "Score 1T", "1 trillion", 10n ** 12n, "score-1b"),
+  score("score-1qa", "Score 1Qa", "1 quadrillion", 10n ** 15n, "score-1t"),
+  score("score-1qi", "Score 1Qi", "1 quintillion", 10n ** 18n, "score-1qa"),
+  hand("hand-25", "Hand in Training", 25),
+  hand("hand-50", "Hand Specialist", 50, "hand-25"),
+  hand("hand-100", "Hand Master", 100, "hand-50"),
+  {
+    key: "five-bonfires",
+    name: "Five Bonfires",
+    goal: "Have 5 Bonfires at once.",
+    notification: "You had 5 Bonfires at once.",
+    icon: "campfire",
+    accent: "orange",
+    metric: "bonfires",
+    target: 5n,
+    milestone: "5"
+  },
+  inferno(1, "I"),
+  inferno(5, "V", "inferno-1"),
+  inferno(10, "X", "inferno-5"),
+  {
+    key: "scenario-master",
+    name: "Scenario Master",
+    goal: "Complete every scenario in the launch collection.",
+    notification: "You completed every scenario in the launch collection.",
+    icon: "puzzle",
+    accent: "gold",
+    metric: "scenarios",
+    target: 6n,
+    milestone: "6"
+  },
+  {
+    key: "its-alive",
+    name: "It\u2019s Alive!",
+    goal: "Forge a die with 6 different effects.",
+    notification: "You forged a die with 6 different effects.",
+    icon: "bolt",
+    accent: "green",
+    metric: "forgedEffects",
+    target: 6n,
+    secret: true
+  },
+  {
+    key: "gift-from-the-hexer",
+    name: "Gift From the Hexer",
+    goal: "Clear a boss round with a Cursed die in your Roster.",
+    notification: "You cleared a boss round with a Cursed die in your Roster.",
+    icon: "gift",
+    accent: "green",
+    metric: "cursedBossClear",
+    target: 1n,
+    secret: true
+  }
+];
+var BADGES_BY_KEY = new Map(BADGE_CATALOG.map((badge) => [badge.key, badge]));
+function visibleBadgeDefinitions(earned) {
+  return BADGE_CATALOG.filter((badge) => earned.has(badge.key) || !badge.secret && (!badge.revealAfter || earned.has(badge.revealAfter)));
+}
+__name(visibleBadgeDefinitions, "visibleBadgeDefinitions");
+
+// server/achievementEvaluator.ts
+var EMPTY_ACHIEVEMENT_PROGRESS = {
+  score: "0",
+  highestChapterCleared: 0,
+  highestHandLevel: 0,
+  maxSimultaneousBonfires: 0,
+  highestInferno: 0,
+  completedScenarioIds: [],
+  forgedEffectCount: 0,
+  cursedBossClear: false,
+  dailyWins: 0
+};
+function eligibleGameplayBadgeKeys(progress) {
+  const launchCompleted = new Set(progress.completedScenarioIds.filter((id) => LAUNCH_SCENARIO_IDS.includes(id))).size;
+  const values2 = {
+    score: /^\d+$/.test(progress.score) ? BigInt(progress.score) : 0n,
+    chapter: BigInt(progress.highestChapterCleared),
+    hand: BigInt(progress.highestHandLevel),
+    bonfires: BigInt(progress.maxSimultaneousBonfires),
+    inferno: BigInt(progress.highestInferno),
+    scenarios: BigInt(launchCompleted),
+    forgedEffects: BigInt(progress.forgedEffectCount),
+    cursedBossClear: progress.cursedBossClear ? 1n : 0n,
+    dailyWins: BigInt(progress.dailyWins),
+    dailyPercentile: 0n
+  };
+  return BADGE_CATALOG.filter((badge) => badge.metric !== "dailyPercentile" && values2[badge.metric] >= badge.target).map((badge) => badge.key);
+}
+__name(eligibleGameplayBadgeKeys, "eligibleGameplayBadgeKeys");
+function achievementRows(progress, earnedAt) {
+  const earned = new Set(earnedAt.keys());
+  const launchCompleted = new Set(progress.completedScenarioIds.filter((id) => LAUNCH_SCENARIO_IDS.includes(id))).size;
+  const current = {
+    score: progress.score,
+    chapter: String(progress.highestChapterCleared),
+    hand: String(progress.highestHandLevel),
+    bonfires: String(progress.maxSimultaneousBonfires),
+    inferno: String(progress.highestInferno),
+    scenarios: String(launchCompleted),
+    forgedEffects: String(progress.forgedEffectCount),
+    cursedBossClear: progress.cursedBossClear ? "1" : "0",
+    dailyWins: String(progress.dailyWins),
+    dailyPercentile: "0"
+  };
+  return visibleBadgeDefinitions(earned).map((badge) => ({
+    ...badge,
+    target: badge.target.toString(),
+    progress: current[badge.metric],
+    earnedAt: earnedAt.get(badge.key) ?? null
+  }));
+}
+__name(achievementRows, "achievementRows");
+function rankDailyProgress(entries) {
+  const compareScore = /* @__PURE__ */ __name((left, right) => left.length === right.length ? left.localeCompare(right) : left.length - right.length, "compareScore");
+  const sorted = [...entries].sort((left, right) => compareScore(right.score, left.score) || right.furthestRound - left.furthestRound || left.acceptedAt - right.acceptedAt || left.userId.localeCompare(right.userId));
+  let rank = 0;
+  return sorted.map((entry, index) => {
+    const prior = sorted[index - 1];
+    if (!prior || prior.score !== entry.score || prior.furthestRound !== entry.furthestRound) rank = index + 1;
+    return { ...entry, rank };
+  });
+}
+__name(rankDailyProgress, "rankDailyProgress");
+function dailyPercentileBadgeKeys(finish, standings) {
+  return BADGE_CATALOG.filter((badge) => badge.metric === "dailyPercentile" && standings.length >= (badge.minimumBoardSize ?? Infinity)).filter((badge) => {
+    const boundaryPosition = Math.floor(standings.length * Number(badge.target) / 100);
+    if (boundaryPosition < 1) return false;
+    const boundary = standings[boundaryPosition - 1];
+    return finish.rank <= boundary.rank;
+  }).map((badge) => badge.key);
+}
+__name(dailyPercentileBadgeKeys, "dailyPercentileBadgeKeys");
+
 // worker/d1DailyRunStore.ts
 async function sha2564(value) {
   const digest2 = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(digest2)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 __name(sha2564, "sha256");
-function compareExact(left, right) {
-  return left.length === right.length ? left.localeCompare(right) : left.length - right.length;
-}
-__name(compareExact, "compareExact");
 var D1DailyRunStore = class {
   constructor(database, bucket) {
     this.database = database;
@@ -58792,12 +59344,12 @@ var D1DailyRunStore = class {
     const state = decodePortableJson(input.snapshot.session.state);
     if (state.seed !== before.seed) throw new DailySnapshotMismatchError();
     const objectKey = `daily/${before.challenge_id}/${(await sha2564(userId)).slice(0, 32)}/${input.writeId}-${crypto.randomUUID()}.json`;
-    const object3 = await this.bucket.put(objectKey, input.snapshotJson, {
+    const object4 = await this.bucket.put(objectKey, input.snapshotJson, {
       httpMetadata: { contentType: "application/json; charset=utf-8" },
       customMetadata: { snapshotHash, runId: input.runId, attemptId: input.attemptId, writeId: input.writeId },
       sha256: snapshotHash
     });
-    if (!object3) throw new Error("R2 rejected the Daily Run snapshot.");
+    if (!object4) throw new Error("R2 rejected the Daily Run snapshot.");
     let committed = null;
     try {
       const result = await this.database.prepare(`update daily_attempt set revision = revision + 1,
@@ -58837,6 +59389,28 @@ var D1DailyRunStore = class {
       throw new DailySaveConflictError(current?.revision ? await this.saveFromRow(current) : null);
     }
     if (before.object_key && before.object_key !== objectKey) await this.safeDelete(before.object_key);
+    if (now2 < before.cutoff_at) {
+      await this.database.prepare(`insert into daily_leaderboard_progress
+        (challenge_id, user_id, score, furthest_round, source_revision, accepted_at)
+        select ?, ?, ?, ?, ?, ? from daily_challenge where id = ? and cutoff_at > ?
+        on conflict(challenge_id, user_id) do update set score = excluded.score,
+          furthest_round = excluded.furthest_round, source_revision = excluded.source_revision,
+          accepted_at = excluded.accepted_at
+        where length(excluded.score) > length(daily_leaderboard_progress.score)
+          or (length(excluded.score) = length(daily_leaderboard_progress.score)
+            and (excluded.score > daily_leaderboard_progress.score
+              or (excluded.score = daily_leaderboard_progress.score
+                and excluded.furthest_round > daily_leaderboard_progress.furthest_round)))`).bind(
+        before.challenge_id,
+        userId,
+        input.highestScore,
+        input.furthestRoundReached,
+        committed.revision,
+        now2,
+        before.challenge_id,
+        now2
+      ).run();
+    }
     return this.saveFromRow(committed);
   }
   async submitResult(userId, _challenge, input, now2) {
@@ -58845,7 +59419,7 @@ var D1DailyRunStore = class {
     if (attempt.user_id !== userId) throw new DailyAttemptOwnershipError();
     const challenge = this.challengeFromRow(attempt);
     if (attempt.result_submission_id !== null) {
-      if (attempt.result_submission_id !== input.submissionId || attempt.run_id !== input.runId || attempt.result_score !== input.score || attempt.result_furthest_round !== input.furthestRoundReached) throw new DailyResultConflictError();
+      if (attempt.result_submission_id !== input.submissionId || attempt.run_id !== input.runId) throw new DailyResultConflictError();
       return this.buildStatus(userId, challenge, attempt, now2 < challenge.cutoffAt);
     }
     if (now2 >= attempt.cutoff_at) throw new DailyCutoffError();
@@ -58854,13 +59428,15 @@ var D1DailyRunStore = class {
     const save = await this.saveFromRow(attempt);
     const state = decodePortableJson(save.snapshot.session.state);
     if (state.phase !== "lost") throw new DailyResultConflictError();
+    const result = runRecordsFromSnapshot(save.snapshot);
+    if (result.highestScore === null || result.furthestRoundReached === null) throw new DailyResultConflictError();
     await this.database.prepare(`update daily_attempt set result_submission_id = ?,
       result_score = ?, result_furthest_round = ?, completed_at = ?, updated_at = ?
       where id = ? and user_id = ? and result_submission_id is null and run_id = ?
       returning *`).bind(
       input.submissionId,
-      input.score,
-      input.furthestRoundReached,
+      result.highestScore,
+      result.furthestRoundReached,
       now2,
       now2,
       input.attemptId,
@@ -58868,7 +59444,7 @@ var D1DailyRunStore = class {
       input.runId
     ).all();
     const committed = await this.attemptById(input.attemptId);
-    if (!committed || committed.result_submission_id !== input.submissionId || committed.result_score !== input.score || committed.result_furthest_round !== input.furthestRoundReached) throw new DailyResultConflictError();
+    if (!committed || committed.result_submission_id !== input.submissionId || committed.result_score !== result.highestScore || committed.result_furthest_round !== result.furthestRoundReached) throw new DailyResultConflictError();
     return this.buildStatus(userId, challenge, committed, now2 < challenge.cutoffAt);
   }
   async cleanupOrphans(minimumAgeMs = 5 * 6e4) {
@@ -58887,6 +59463,101 @@ var D1DailyRunStore = class {
       cursor = page.truncated ? page.cursor : void 0;
     } while (cursor);
     return deleted;
+  }
+  async finalizeClosedDailies(now2) {
+    const activation = await this.database.prepare(`select value from feature_state
+      where key = 'competitive_daily_start_id'`).all();
+    const startId = activation.results[0]?.value;
+    if (!startId) return { finalized: 0, awarded: 0, errors: 0 };
+    const challenges = await this.database.prepare(`select id from daily_challenge where cutoff_at <= ? and id >= ?
+      order by cutoff_at`).bind(now2, startId).all();
+    let finalized = 0;
+    let awarded = 0;
+    let errors = 0;
+    for (const challenge of challenges.results) {
+      try {
+        const state = await this.database.prepare(`select status, awards_completed_at from daily_finalization
+          where challenge_id = ?`).bind(challenge.id).all();
+        if (state.results[0]?.status !== "complete") {
+          await this.database.prepare(`insert into daily_finalization
+            (challenge_id, status, eligible_count, started_at) values (?, 'staging', 0, ?)
+            on conflict(challenge_id) do update set status = 'staging'`).bind(challenge.id, now2).run();
+          const progress = await this.database.prepare(`select user_id, score, furthest_round, accepted_at
+            from daily_leaderboard_progress where challenge_id = ?`).bind(challenge.id).all();
+          const ranked = rankDailyProgress(progress.results.map((row) => ({
+            userId: row.user_id,
+            score: row.score,
+            furthestRound: row.furthest_round,
+            acceptedAt: row.accepted_at
+          })));
+          await this.database.prepare("delete from daily_official_finish where challenge_id = ?").bind(challenge.id).run();
+          for (const finish of ranked) await this.database.prepare(`insert into daily_official_finish
+            (challenge_id, user_id, score, furthest_round, official_rank, eligible_count)
+            values (?, ?, ?, ?, ?, ?)`).bind(
+            challenge.id,
+            finish.userId,
+            finish.score,
+            finish.furthestRound,
+            finish.rank,
+            ranked.length
+          ).run();
+          const standingsHash = await sha2564(JSON.stringify(ranked.map((item) => [item.userId, item.score, item.furthestRound, item.rank])));
+          await this.database.prepare(`update daily_finalization set status = 'complete', eligible_count = ?,
+            standings_hash = ?, completed_at = ? where challenge_id = ?`).bind(ranked.length, standingsHash, now2, challenge.id).run();
+          finalized += 1;
+        }
+        if (state.results[0]?.awards_completed_at === null || !state.results.length) {
+          awarded += await this.materializeAwards(challenge.id, now2);
+          await this.database.prepare(`update daily_finalization set awards_completed_at = coalesce(awards_completed_at, ?)
+            where challenge_id = ? and status = 'complete'`).bind(now2, challenge.id).run();
+        }
+      } catch (error3) {
+        errors += 1;
+        console.error("[daily-finalizer:challenge]", challenge.id, error3);
+      }
+    }
+    return { finalized, awarded, errors };
+  }
+  async materializeAwards(challengeId, now2) {
+    const rows = await this.database.prepare(`select user_id, score, furthest_round, official_rank,
+      eligible_count from daily_official_finish where challenge_id = ? order by official_rank, user_id`).bind(challengeId).all();
+    const standings = rows.results.map((row, index) => ({
+      userId: row.user_id,
+      score: row.score,
+      furthestRound: row.furthest_round,
+      rank: row.official_rank,
+      acceptedAt: index
+    }));
+    let added = 0;
+    for (const finish of standings) {
+      const keys = dailyPercentileBadgeKeys(finish, standings);
+      if (finish.rank === 1) {
+        const wins = await this.database.prepare(`select count(*) wins from daily_official_finish f
+          join daily_finalization d on d.challenge_id = f.challenge_id and d.status = 'complete'
+          where f.user_id = ? and f.official_rank = 1`).bind(finish.userId).all();
+        const count = wins.results[0]?.wins ?? 0;
+        for (const badge of BADGE_CATALOG.filter((item) => item.metric === "dailyWins" && BigInt(count) >= item.target))
+          keys.push(badge.key);
+      }
+      for (const key of keys) {
+        const result = await this.database.prepare(`insert into earned_badge
+          (user_id, badge_key, earned_at, source_kind, source_id) values (?, ?, ?, 'daily', ?)
+          on conflict(user_id, badge_key) do nothing`).bind(finish.userId, key, now2, challengeId).run();
+        if ((result.meta.rows_written ?? 0) > 0) added += 1;
+        await this.database.prepare(`insert into badge_notification (user_id, badge_key, created_at)
+          select ?, ?, ? where exists (select 1 from earned_badge where user_id = ? and badge_key = ?
+            and source_kind = 'daily' and source_id = ?)
+          on conflict(user_id, badge_key) do nothing`).bind(
+          finish.userId,
+          key,
+          now2,
+          finish.userId,
+          key,
+          challengeId
+        ).run();
+      }
+    }
+    return added;
   }
   async ensureChallenge(challenge) {
     await this.database.prepare(`insert into daily_challenge
@@ -58920,7 +59591,8 @@ var D1DailyRunStore = class {
   }
   challengeFromRow(row) {
     return {
-      formatVersion: 1,
+      formatVersion: DAILY_RUN_FORMAT_VERSION,
+      date: row.challenge_id.split("@")[0],
       id: row.challenge_id,
       seed: row.seed,
       ruleset: row.ruleset,
@@ -58931,35 +59603,32 @@ var D1DailyRunStore = class {
     };
   }
   async buildStatus(userId, challenge, row, includeActive = true) {
-    const activeProgress = includeActive ? `or (a.completed_at is null and a.live_score is not null and a.live_furthest_round is not null)` : "";
-    const standings = await this.database.prepare(`${this.attemptQuery(
-      `join "user" u on u.id = a.user_id where a.challenge_id = ? and
-        ((a.completed_at is not null and a.result_score is not null and a.result_furthest_round is not null)
-        ${activeProgress})`
-    ).replace("select a.*", "select a.*, u.name user_name")}`).bind(challenge.id).all();
-    const sorted = standings.results.sort((left, right) => {
-      const leftScore = left.completed_at === null ? left.live_score : left.result_score;
-      const rightScore = right.completed_at === null ? right.live_score : right.result_score;
-      const score = compareExact(rightScore, leftScore);
-      const leftRound = left.completed_at === null ? left.live_furthest_round : left.result_furthest_round;
-      const rightRound = right.completed_at === null ? right.live_furthest_round : right.result_furthest_round;
-      return score || rightRound - leftRound || left.updated_at - right.updated_at;
-    });
-    let previous = null;
-    let rank = 0;
-    const leaderboard = sorted.map((item, index) => {
-      const score = item.completed_at === null ? item.live_score : item.result_score;
-      const furthestRoundReached = item.completed_at === null ? item.live_furthest_round : item.result_furthest_round;
-      const previousScore = previous && (previous.completed_at === null ? previous.live_score : previous.result_score);
-      const previousRound = previous && (previous.completed_at === null ? previous.live_furthest_round : previous.result_furthest_round);
-      if (!previous || score !== previousScore || furthestRoundReached !== previousRound) rank = index + 1;
-      previous = item;
+    void includeActive;
+    const standings = await this.database.prepare(`select a.*, c.seed, c.ruleset, c.game_version,
+      c.starting_setup, c.starts_at, c.cutoff_at, p.score live_score, p.furthest_round live_furthest_round,
+      pp.public_id, pp.display_name, pp.avatar_key
+      from daily_leaderboard_progress p join daily_attempt a
+        on a.challenge_id = p.challenge_id and a.user_id = p.user_id
+      join daily_challenge c on c.id = a.challenge_id join player_profile pp on pp.user_id = a.user_id
+      where p.challenge_id = ?`).bind(challenge.id).all();
+    const byUser = new Map(standings.results.map((item) => [item.user_id, item]));
+    const ranked = rankDailyProgress(standings.results.map((item) => ({
+      userId: item.user_id,
+      score: item.live_score,
+      furthestRound: item.live_furthest_round,
+      acceptedAt: item.updated_at
+    })));
+    const leaderboard = ranked.map((finish) => {
+      const item = byUser.get(finish.userId);
+      const score2 = item.live_score;
+      const furthestRoundReached = item.live_furthest_round;
       return {
-        attemptId: item.id,
-        displayName: item.user_name || "Player",
-        score,
+        playerId: item.public_id,
+        displayName: item.display_name,
+        avatarKey: item.avatar_key,
+        score: score2,
         furthestRoundReached,
-        rank,
+        rank: finish.rank,
         isPlayer: item.user_id === userId,
         status: item.completed_at === null ? "active" : "completed"
       };
@@ -58984,9 +59653,9 @@ var D1DailyRunStore = class {
   }
   async saveFromRow(row) {
     if (!row.run_id || !row.object_key || !row.snapshot_hash) throw new Error("Daily save row is incomplete.");
-    const object3 = await this.bucket.get(row.object_key);
-    if (!object3) throw new Error("Daily save object is missing.");
-    const snapshotJson = await object3.text();
+    const object4 = await this.bucket.get(row.object_key);
+    if (!object4) throw new Error("Daily save object is missing.");
+    const snapshotJson = await object4.text();
     if (await sha2564(snapshotJson) !== row.snapshot_hash) throw new Error("Daily save integrity check failed.");
     return {
       revision: row.revision,
@@ -59000,6 +59669,255 @@ var D1DailyRunStore = class {
       await this.bucket.delete(key);
     } catch {
     }
+  }
+};
+
+// worker/d1PlayerProfileStore.ts
+function publicId() {
+  return crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase();
+}
+__name(publicId, "publicId");
+function avatarFor(value) {
+  let sum2 = 0;
+  for (const char of value) sum2 = sum2 * 31 + char.charCodeAt(0) >>> 0;
+  return `die-${sum2 % 6 + 1}`;
+}
+__name(avatarFor, "avatarFor");
+var D1PlayerProfileStore = class {
+  constructor(database, bucket) {
+    this.database = database;
+    this.bucket = bucket;
+  }
+  database;
+  bucket;
+  static {
+    __name(this, "D1PlayerProfileStore");
+  }
+  async ensure(userId, now2) {
+    let row = await this.byUser(userId);
+    if (!row) {
+      const id = publicId();
+      await this.database.prepare(`insert into player_profile
+        (user_id, public_id, display_name, avatar_key, moderation_version, created_at, updated_at)
+        values (?, ?, ?, ?, ?, ?, ?) on conflict(user_id) do nothing`).bind(userId, id, `Player ${id.slice(0, 6)}`, avatarFor(id), DISPLAY_NAME_MODERATION_VERSION, now2, now2).run();
+      row = await this.byUser(userId);
+    }
+    if (!row) throw new Error("Unable to create player profile.");
+    await this.database.prepare(`insert into player_achievement_facts (user_id, updated_at)
+      values (?, ?) on conflict(user_id) do nothing`).bind(userId, now2).run();
+    return this.project(row);
+  }
+  async publicById(playerId) {
+    const result = await this.database.prepare(`select user_id, public_id, display_name, avatar_key
+      from player_profile where public_id = ?`).bind(playerId).all();
+    return result.results[0] ? this.project(result.results[0]) : null;
+  }
+  async owner(userId, now2) {
+    await this.ensure(userId, now2);
+    await this.backfillRecoverable(userId, now2);
+    const row = await this.byUser(userId);
+    if (!row) throw new Error("Player profile missing.");
+    const [earnedResult, notificationResult, factsResult, recordResult, winsResult] = await Promise.all([
+      this.database.prepare("select badge_key, earned_at from earned_badge where user_id = ? order by earned_at, badge_key").bind(userId).all(),
+      this.database.prepare(`select badge_key, created_at from badge_notification
+        where user_id = ? and seen_at is null order by created_at, badge_key`).bind(userId).all(),
+      this.database.prepare("select * from player_achievement_facts where user_id = ?").bind(userId).all(),
+      this.database.prepare("select highest_score from player_record where user_id = ?").bind(userId).all(),
+      this.database.prepare(`select count(*) wins from daily_official_finish f
+        join daily_finalization d on d.challenge_id = f.challenge_id and d.status = 'complete'
+        where f.user_id = ? and f.official_rank = 1`).bind(userId).all()
+    ]);
+    const earned = new Map(earnedResult.results.map((item) => [item.badge_key, item.earned_at]));
+    const facts = factsResult.results[0];
+    const scenarios = facts ? this.parseScenarios(facts.completed_scenarios) : [];
+    const progress = {
+      ...EMPTY_ACHIEVEMENT_PROGRESS,
+      score: recordResult.results[0]?.highest_score ?? "0",
+      highestChapterCleared: facts?.highest_chapter_cleared ?? 0,
+      highestHandLevel: facts?.highest_hand_level ?? 0,
+      maxSimultaneousBonfires: facts?.max_simultaneous_bonfires ?? 0,
+      highestInferno: facts?.highest_inferno ?? 0,
+      completedScenarioIds: scenarios,
+      forgedEffectCount: facts?.forged_effect_count ?? 0,
+      cursedBossClear: Boolean(facts?.cursed_boss_clear),
+      dailyWins: winsResult.results[0]?.wins ?? 0
+    };
+    return {
+      ...await this.project(row),
+      achievements: achievementRows(progress, earned),
+      pendingNotifications: notificationResult.results.map((item) => ({
+        badgeKey: item.badge_key,
+        createdAt: item.created_at
+      }))
+    };
+  }
+  async updateDisplayName(userId, displayName, now2) {
+    const normalized = normalizeDisplayName(displayName);
+    await this.ensure(userId, now2);
+    await this.database.prepare(`update player_profile set display_name = ?, moderation_version = ?, updated_at = ?
+      where user_id = ?`).bind(normalized, DISPLAY_NAME_MODERATION_VERSION, now2, userId).run();
+    return this.owner(userId, now2);
+  }
+  async markNotificationSeen(userId, badgeKey, now2) {
+    await this.database.prepare(`update badge_notification set seen_at = coalesce(seen_at, ?)
+      where user_id = ? and badge_key = ?`).bind(now2, userId, badgeKey).run();
+  }
+  async recordProgress(userId, input, now2, notify = true) {
+    await this.ensure(userId, now2);
+    const factsResult = await this.database.prepare("select * from player_achievement_facts where user_id = ?").bind(userId).all();
+    const old = factsResult.results[0];
+    const scenarios = [.../* @__PURE__ */ new Set([...this.parseScenarios(old.completed_scenarios), ...input.scenarioIds ?? []])].filter((id) => LAUNCH_SCENARIO_IDS.includes(id));
+    const highestChapter = Math.max(old.highest_chapter_cleared, input.facts?.highestChapterCleared ?? 0);
+    const highestHand = Math.max(old.highest_hand_level, input.facts?.highestHandLevel ?? 0);
+    const bonfires = Math.max(old.max_simultaneous_bonfires, input.facts?.maxSimultaneousBonfires ?? 0);
+    const inferno2 = Math.max(old.highest_inferno, input.facts?.highestInferno ?? 0);
+    const forged = Math.max(old.forged_effect_count, input.forgedEffectCount ?? 0);
+    const cursed = old.cursed_boss_clear || input.cursedBossClear ? 1 : 0;
+    await this.database.prepare(`update player_achievement_facts set highest_chapter_cleared = ?,
+      highest_hand_level = ?, max_simultaneous_bonfires = ?, highest_inferno = ?, completed_scenarios = ?,
+      forged_effect_count = ?, cursed_boss_clear = ?, updated_at = ? where user_id = ?`).bind(highestChapter, highestHand, bonfires, inferno2, JSON.stringify(scenarios), forged, cursed, now2, userId).run();
+    const recordResult = await this.database.prepare("select highest_score from player_record where user_id = ?").bind(userId).all();
+    const progress = {
+      ...EMPTY_ACHIEVEMENT_PROGRESS,
+      score: input.score ?? recordResult.results[0]?.highest_score ?? "0",
+      highestChapterCleared: highestChapter,
+      highestHandLevel: highestHand,
+      maxSimultaneousBonfires: bonfires,
+      highestInferno: inferno2,
+      completedScenarioIds: scenarios,
+      forgedEffectCount: forged,
+      cursedBossClear: Boolean(cursed)
+    };
+    const eligible = eligibleGameplayBadgeKeys(progress);
+    const existing = await this.database.prepare("select badge_key from earned_badge where user_id = ?").bind(userId).all();
+    const prior = new Set(existing.results.map((item) => item.badge_key));
+    const added = eligible.filter((key) => !prior.has(key));
+    for (const key of added) {
+      await this.database.prepare(`insert into earned_badge (user_id, badge_key, earned_at, source_kind)
+        values (?, ?, ?, 'gameplay') on conflict(user_id, badge_key) do nothing`).bind(userId, key, now2).run();
+      if (notify) await this.database.prepare(`insert into badge_notification (user_id, badge_key, created_at)
+        values (?, ?, ?) on conflict(user_id, badge_key) do nothing`).bind(userId, key, now2).run();
+    }
+    return added;
+  }
+  async initializeCompetitiveStart(now2) {
+    const current = dailyChallengeAt(now2);
+    const next = dailyChallengeAt(current.cutoffAt + 1).id;
+    await this.database.prepare(`insert into feature_state (key, value, updated_at)
+      values ('competitive_daily_start_id', ?, ?) on conflict(key) do nothing`).bind(next, now2).run();
+    const result = await this.database.prepare(`select value from feature_state
+      where key = 'competitive_daily_start_id'`).all();
+    return result.results[0]?.value ?? next;
+  }
+  async backfillRecoverableAccounts(now2, limit = 50) {
+    const candidates = await this.database.prepare(`select u.id from "user" u
+      left join achievement_backfill_state b on b.user_id = u.id
+      where b.status is null or b.status != 'complete' order by u.createdAt, u.id limit ?`).bind(limit).all();
+    let completed = 0;
+    let errors = 0;
+    for (const candidate of candidates.results) {
+      try {
+        await this.ensure(candidate.id, now2);
+        await this.backfillRecoverable(candidate.id, now2);
+        completed += 1;
+      } catch {
+        errors += 1;
+      }
+    }
+    const remaining = await this.database.prepare(`select count(*) count from "user" u
+      left join achievement_backfill_state b on b.user_id = u.id
+      where b.status is null or b.status != 'complete'`).all();
+    return { attempted: candidates.results.length, completed, errors, remaining: remaining.results[0]?.count ?? 0 };
+  }
+  parseScenarios(value) {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string") : [];
+    } catch {
+      return [];
+    }
+  }
+  async backfillRecoverable(userId, now2) {
+    const state = await this.database.prepare("select status from achievement_backfill_state where user_id = ?").bind(userId).all();
+    if (state.results[0]?.status === "complete") return;
+    await this.database.prepare(`insert into achievement_backfill_state (user_id, status, attempts, updated_at)
+      values (?, 'pending', 1, ?) on conflict(user_id) do update set status = 'pending',
+      attempts = attempts + 1, updated_at = excluded.updated_at`).bind(userId, now2).run();
+    try {
+      const [runs, scenarios, record3, archives] = await Promise.all([
+        this.database.prepare(`select max(furthest_round_cleared) furthest from run_summary
+          where user_id = ? and run_mode in ('normal','daily')`).bind(userId).all(),
+        this.database.prepare("select scenario_id from scenario_completion where user_id = ?").bind(userId).all(),
+        this.database.prepare("select highest_score from player_record where user_id = ?").bind(userId).all(),
+        this.database.prepare(`select archive_object_key from run_summary
+          where user_id = ? and run_mode in ('normal','daily') order by last_activity`).bind(userId).all()
+      ]);
+      const furthest = runs.results[0]?.furthest ?? 0;
+      const retained = {
+        highestChapterCleared: Math.floor(furthest / 6),
+        highestHandLevel: 0,
+        maxSimultaneousBonfires: 0,
+        highestInferno: 0,
+        forgedEffectCount: 0,
+        cursedBossClear: false
+      };
+      if (this.bucket) for (const archive of archives.results) {
+        const object4 = await this.bucket.get(archive.archive_object_key).catch(() => null);
+        if (!object4) continue;
+        try {
+          const evidence = gameplayAchievementEvidence(JSON.parse(await object4.text()));
+          retained.highestChapterCleared = Math.max(
+            retained.highestChapterCleared,
+            evidence.facts.highestChapterCleared ?? 0
+          );
+          retained.highestHandLevel = Math.max(retained.highestHandLevel, evidence.facts.highestHandLevel ?? 0);
+          retained.maxSimultaneousBonfires = Math.max(
+            retained.maxSimultaneousBonfires,
+            evidence.facts.maxSimultaneousBonfires ?? 0
+          );
+          retained.highestInferno = Math.max(retained.highestInferno, evidence.facts.highestInferno ?? 0);
+          retained.forgedEffectCount = Math.max(retained.forgedEffectCount, evidence.forgedEffectCount);
+          retained.cursedBossClear ||= evidence.cursedBossClear;
+        } catch {
+        }
+      }
+      await this.recordProgress(userId, {
+        ...record3.results[0]?.highest_score ? { score: record3.results[0].highest_score } : {},
+        facts: {
+          highestChapterCleared: retained.highestChapterCleared,
+          highestHandLevel: retained.highestHandLevel,
+          maxSimultaneousBonfires: retained.maxSimultaneousBonfires,
+          highestInferno: retained.highestInferno
+        },
+        forgedEffectCount: retained.forgedEffectCount,
+        cursedBossClear: retained.cursedBossClear,
+        scenarioIds: scenarios.results.map((item) => item.scenario_id)
+      }, now2, false);
+      await this.database.prepare(`update achievement_backfill_state set status = 'complete', last_error = null,
+        updated_at = ? where user_id = ?`).bind(now2, userId).run();
+    } catch (error3) {
+      await this.database.prepare(`update achievement_backfill_state set status = 'error', last_error = ?,
+        updated_at = ? where user_id = ?`).bind(
+        error3 instanceof Error ? error3.message.slice(0, 500) : "unknown",
+        now2,
+        userId
+      ).run();
+      throw error3;
+    }
+  }
+  async byUser(userId) {
+    const result = await this.database.prepare(`select user_id, public_id, display_name, avatar_key
+      from player_profile where user_id = ?`).bind(userId).all();
+    return result.results[0] ?? null;
+  }
+  async project(row) {
+    const earned = await this.database.prepare("select badge_key from earned_badge where user_id = ? order by earned_at, badge_key").bind(row.user_id).all();
+    return {
+      playerId: row.public_id,
+      displayName: row.display_name,
+      avatarKey: row.avatar_key,
+      earnedBadgeKeys: earned.results.map((item) => item.badge_key).filter((key) => BADGE_CATALOG.some((badge) => badge.key === key))
+    };
   }
 };
 
@@ -59062,6 +59980,7 @@ function createRollCallWorker(localAuth) {
       const scenarioStore = hasAccounts ? localAuth?.scenarioStore?.(env2) ?? new D1ScenarioCompletionStore(env2.DB) : null;
       const playerRecordStore = hasAccounts ? new D1PlayerRecordStore(env2.DB, bucket) : null;
       const dailyRunStore = hasAccounts ? localAuth?.dailyRunStore?.(env2) ?? new D1DailyRunStore(env2.DB, bucket) : null;
+      const playerProfileStore = hasAccounts ? new D1PlayerProfileStore(env2.DB, bucket ?? void 0) : null;
       const handler = createRollCallAccountApi({
         configured: hasAccounts,
         auth,
@@ -59070,6 +59989,7 @@ function createRollCallWorker(localAuth) {
         scenarioStore,
         playerRecordStore,
         dailyRunStore,
+        playerProfileStore,
         adminEmails,
         now: localAuth?.now
       });
@@ -59081,6 +60001,8 @@ function createRollCallWorker(localAuth) {
       context.waitUntil(store.cleanupAllOrphans());
       context.waitUntil(new R2RunArchiveStore(env2.DB, env2.SNAPSHOTS).cleanupOrphans());
       context.waitUntil(new D1DailyRunStore(env2.DB, env2.SNAPSHOTS).cleanupOrphans());
+      context.waitUntil(new D1DailyRunStore(env2.DB, env2.SNAPSHOTS).finalizeClosedDailies(Date.now()).then((result) => console.log("[daily-finalizer]", JSON.stringify(result))).catch((error3) => console.error("[daily-finalizer]", error3)));
+      context.waitUntil(new D1PlayerProfileStore(env2.DB, env2.SNAPSHOTS).backfillRecoverableAccounts(Date.now()).then((result) => console.log("[achievement-backfill]", JSON.stringify(result))).catch((error3) => console.error("[achievement-backfill]", error3)));
     }
   };
 }
