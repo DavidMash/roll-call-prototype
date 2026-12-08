@@ -8,7 +8,9 @@ function installAccountRoutes(context: BrowserContext, state: { save: MockCloudS
       configured: true, user: { id: 'test-account', name: 'Test Player', email: 'player@example.test' },
     }) })),
     context.route('**/api/players/me', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({
-      playerId: 'TESTPLAYER01', displayName: 'Player TEST01', avatarKey: 'die-1', earnedBadgeKeys: [],
+      playerId: 'TESTPLAYER01', displayName: 'Player TEST01',
+      avatar: { source: 'themed', themeKey: 'die-1', imageUrl: null }, earnedBadgeKeys: [],
+      avatarOptions: { googleAvailable: false, googlePreviewUrl: null },
       achievements: [], pendingNotifications: [],
     }) })),
     context.route('**/api/saves/active', async (route: Route) => {

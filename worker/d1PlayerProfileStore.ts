@@ -2,23 +2,27 @@ import { BADGE_CATALOG, LAUNCH_SCENARIO_IDS } from '../src/achievements/catalog.
 import { achievementRows, eligibleGameplayBadgeKeys, EMPTY_ACHIEVEMENT_PROGRESS,
   type AchievementProgress } from '../server/achievementEvaluator.ts';
 import { DISPLAY_NAME_MODERATION_VERSION, normalizeDisplayName } from '../server/displayNameModeration.ts';
-import type { AvatarKey, OwnerPlayerProfile, PlayerAchievementFacts, PlayerProfileStore,
-  PublicPlayerProfile } from '../server/playerProfileStore.ts';
+import { isGoogleProfileImageUrl, PLAYER_AVATAR_THEME_KEYS, type OwnerPlayerProfile,
+  type PlayerAchievementFacts, type PlayerAvatarSource, type PlayerAvatarThemeKey,
+  type PlayerProfileStore, type PublicPlayerProfile } from '../server/playerProfileStore.ts';
 import type { D1Database } from './cloudflareTypes.ts';
 import { dailyChallengeAt } from '../server/dailyRunVerifier.ts';
 import type { R2Bucket } from './cloudflareTypes.ts';
 import type { PortableRunSnapshot } from '../src/game/runRepository.ts';
 import { gameplayAchievementEvidence } from '../server/gameplayAchievementEvidence.ts';
 
-interface ProfileRow { user_id: string; public_id: string; display_name: string; avatar_key: AvatarKey }
+interface ProfileRow { user_id: string; public_id: string; display_name: string;
+  avatar_source: PlayerAvatarSource; avatar_theme_key: PlayerAvatarThemeKey; display_name_source: string;
+  updated_at: number }
+interface UserRow { name: string; image: string | null; updatedAt: number }
 interface FactRow { highest_chapter_cleared: number; highest_hand_level: number;
   max_simultaneous_bonfires: number; highest_inferno: number; completed_scenarios: string;
   forged_effect_count: number; cursed_boss_clear: number }
 
 function publicId(): string { return crypto.randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase(); }
-function avatarFor(value: string): AvatarKey {
+function avatarFor(value: string): PlayerAvatarThemeKey {
   let sum = 0; for (const char of value) sum = (sum * 31 + char.charCodeAt(0)) >>> 0;
-  return `die-${sum % 6 + 1}` as AvatarKey;
+  return `die-${sum % 6 + 1}` as PlayerAvatarThemeKey;
 }
 
 export class D1PlayerProfileStore implements PlayerProfileStore {
@@ -26,22 +30,38 @@ export class D1PlayerProfileStore implements PlayerProfileStore {
 
   async ensure(userId: string, now: number): Promise<PublicPlayerProfile> {
     let row = await this.byUser(userId);
+    const identity = await this.identity(userId);
     if (!row) {
       const id = publicId();
+      const generated = `Player ${id.slice(0, 6)}`;
+      let displayName = generated; let nameSource = 'generated';
+      try { if (identity?.name) { displayName = normalizeDisplayName(identity.name); nameSource = 'google'; } }
+      catch { /* Provider names still have to pass public-name moderation. */ }
+      const themeKey = avatarFor(id);
       await this.database.prepare(`insert into player_profile
-        (user_id, public_id, display_name, avatar_key, moderation_version, created_at, updated_at)
-        values (?, ?, ?, ?, ?, ?, ?) on conflict(user_id) do nothing`)
-        .bind(userId, id, `Player ${id.slice(0, 6)}`, avatarFor(id), DISPLAY_NAME_MODERATION_VERSION, now, now).run();
+        (user_id, public_id, display_name, avatar_key, avatar_source, avatar_theme_key,
+          display_name_source, moderation_version, created_at, updated_at)
+        values (?, ?, ?, ?, 'google', ?, ?, ?, ?, ?) on conflict(user_id) do nothing`)
+        .bind(userId, id, displayName, themeKey, themeKey, nameSource,
+          DISPLAY_NAME_MODERATION_VERSION, now, now).run();
       row = await this.byUser(userId);
     }
     if (!row) throw new Error('Unable to create player profile.');
+    if (row.display_name_source === 'generated' && identity?.name) try {
+      const displayName = normalizeDisplayName(identity.name);
+      await this.database.prepare(`update player_profile set display_name = ?, display_name_source = 'google',
+        moderation_version = ?, updated_at = ? where user_id = ? and display_name_source = 'generated'`)
+        .bind(displayName, DISPLAY_NAME_MODERATION_VERSION, now, userId).run();
+      row = (await this.byUser(userId))!;
+    } catch { /* Keep the safe generated name. */ }
     await this.database.prepare(`insert into player_achievement_facts (user_id, updated_at)
       values (?, ?) on conflict(user_id) do nothing`).bind(userId, now).run();
     return this.project(row);
   }
 
   async publicById(playerId: string): Promise<PublicPlayerProfile | null> {
-    const result = await this.database.prepare(`select user_id, public_id, display_name, avatar_key
+    const result = await this.database.prepare(`select user_id, public_id, display_name, avatar_source,
+      avatar_theme_key, display_name_source, updated_at
       from player_profile where public_id = ?`).bind(playerId).all<ProfileRow>();
     return result.results[0] ? this.project(result.results[0]) : null;
   }
@@ -75,7 +95,11 @@ export class D1PlayerProfileStore implements PlayerProfileStore {
       highestInferno: facts?.highest_inferno ?? 0, completedScenarioIds: scenarios,
       forgedEffectCount: facts?.forged_effect_count ?? 0, cursedBossClear: Boolean(facts?.cursed_boss_clear),
       dailyWins: winsResult.results[0]?.wins ?? 0 };
+    const identity = await this.identity(userId);
     return { ...(await this.project(row)), achievements: achievementRows(progress, earned),
+      avatarOptions: { googleAvailable: isGoogleProfileImageUrl(identity?.image),
+        googlePreviewUrl: isGoogleProfileImageUrl(identity?.image)
+          ? `/api/players/me/google-avatar?v=${identity?.updatedAt ?? row.updated_at}` : null },
       pendingNotifications: notificationResult.results.map(item => ({ badgeKey: item.badge_key,
         createdAt: item.created_at })) };
   }
@@ -83,9 +107,35 @@ export class D1PlayerProfileStore implements PlayerProfileStore {
   async updateDisplayName(userId: string, displayName: string, now: number): Promise<OwnerPlayerProfile> {
     const normalized = normalizeDisplayName(displayName);
     await this.ensure(userId, now);
-    await this.database.prepare(`update player_profile set display_name = ?, moderation_version = ?, updated_at = ?
-      where user_id = ?`).bind(normalized, DISPLAY_NAME_MODERATION_VERSION, now, userId).run();
+    await this.database.prepare(`update player_profile set display_name = ?, display_name_source = 'custom',
+      moderation_version = ?, updated_at = ? where user_id = ?`)
+      .bind(normalized, DISPLAY_NAME_MODERATION_VERSION, now, userId).run();
     return this.owner(userId, now);
+  }
+
+  async updateAvatar(userId: string, source: PlayerAvatarSource, themeKey: PlayerAvatarThemeKey | undefined,
+    now: number): Promise<OwnerPlayerProfile> {
+    await this.ensure(userId, now);
+    if (source === 'google' && !isGoogleProfileImageUrl((await this.identity(userId))?.image))
+      throw new Error('google_avatar_unavailable');
+    if (source === 'themed' && (!themeKey || !PLAYER_AVATAR_THEME_KEYS.includes(themeKey)))
+      throw new Error('invalid_avatar');
+    await this.database.prepare(`update player_profile set avatar_source = ?,
+      avatar_theme_key = coalesce(?, avatar_theme_key), updated_at = ? where user_id = ?`)
+      .bind(source, themeKey ?? null, now, userId).run();
+    return this.owner(userId, now);
+  }
+
+  async googleImageForPlayer(playerId: string): Promise<string | null> {
+    const result = await this.database.prepare(`select u.image from player_profile p join "user" u on u.id = p.user_id
+      where p.public_id = ? and p.avatar_source = 'google'`).bind(playerId).all<{ image: string | null }>();
+    const image = result.results[0]?.image;
+    return isGoogleProfileImageUrl(image) ? image : null;
+  }
+
+  async googleImageForOwner(userId: string): Promise<string | null> {
+    const image = (await this.identity(userId))?.image;
+    return isGoogleProfileImageUrl(image) ? image : null;
   }
 
   async markNotificationSeen(userId: string, badgeKey: string, now: number): Promise<void> {
@@ -221,14 +271,24 @@ export class D1PlayerProfileStore implements PlayerProfileStore {
     }
   }
   private async byUser(userId: string): Promise<ProfileRow | null> {
-    const result = await this.database.prepare(`select user_id, public_id, display_name, avatar_key
+    const result = await this.database.prepare(`select user_id, public_id, display_name, avatar_source,
+      avatar_theme_key, display_name_source, updated_at
       from player_profile where user_id = ?`).bind(userId).all<ProfileRow>();
+    return result.results[0] ?? null;
+  }
+  private async identity(userId: string): Promise<UserRow | null> {
+    const result = await this.database.prepare(`select name, image, updatedAt from "user" where id = ?`)
+      .bind(userId).all<UserRow>();
     return result.results[0] ?? null;
   }
   private async project(row: ProfileRow): Promise<PublicPlayerProfile> {
     const earned = await this.database.prepare('select badge_key from earned_badge where user_id = ? order by earned_at, badge_key')
       .bind(row.user_id).all<{ badge_key: string }>();
-    return { playerId: row.public_id, displayName: row.display_name, avatarKey: row.avatar_key,
+    const identity = await this.identity(row.user_id);
+    const imageAvailable = row.avatar_source === 'google' && isGoogleProfileImageUrl(identity?.image);
+    return { playerId: row.public_id, displayName: row.display_name,
+      avatar: { source: row.avatar_source, themeKey: row.avatar_theme_key,
+        imageUrl: imageAvailable ? `/api/players/${encodeURIComponent(row.public_id)}/avatar?v=${identity?.updatedAt ?? row.updated_at}` : null },
       earnedBadgeKeys: earned.results.map(item => item.badge_key).filter(key => BADGE_CATALOG.some(badge => badge.key === key)) };
   }
 }

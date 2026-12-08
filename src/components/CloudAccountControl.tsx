@@ -41,7 +41,7 @@ export function CloudAccountControl({ account, profile = null, onOpenProfile, em
       <ActionIcon className={`cloud-account-trigger${embedded ? ' is-embedded' : ''}`} variant="default"
         onClick={() => account.user && onOpenProfile ? onOpenProfile() : setOpened(true)} data-testid="cloud-account-button" aria-label={triggerLabel}
         disabled={loading} data-embedded={embedded || undefined}>
-        <ProfileAvatar avatarKey={profile?.avatarKey} name={profile?.displayName ?? 'Account'} />
+        <ProfileAvatar avatar={profile?.avatar} name={profile?.displayName ?? 'Account'} />
       </ActionIcon>
     </Tooltip>
     <Modal opened={(opened || signInPrompt !== null) && !(account.user && onOpenProfile)} onClose={closeAccountModal} title="Roll Call account" centered>

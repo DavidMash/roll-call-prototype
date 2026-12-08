@@ -23,3 +23,9 @@ await cp('server/migrations/0004_player_records.sql',
   'dist-server/migrations/0004_player_records.sql');
 await cp('server/migrations/0005_unified_run_summaries.sql',
   'dist-server/migrations/0005_unified_run_summaries.sql');
+await cp('server/migrations/0006_player_profiles_and_achievements.sql',
+  'dist-server/migrations/0006_player_profiles_and_achievements.sql');
+await cp('server/migrations/0007_player_tip_progress.sql',
+  'dist-server/migrations/0007_player_tip_progress.sql');
+await cp('server/migrations/0008_player_avatar_preferences.sql',
+  'dist-server/migrations/0008_player_avatar_preferences.sql');

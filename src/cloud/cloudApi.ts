@@ -6,7 +6,8 @@ import type {
 import type { ScenarioCompletion } from '../../server/scenarioCompletionStore';
 import type { PlayerRecords } from '../game/playerRecords';
 import type { DailyRunStatus, DailySaveRecord } from '../../server/dailyRunStore';
-import type { OwnerPlayerProfile, PublicPlayerProfile } from '../../server/playerProfileStore';
+import type { OwnerPlayerProfile, PlayerAvatarSource, PlayerAvatarThemeKey,
+  PublicPlayerProfile } from '../../server/playerProfileStore';
 import type { AccountTipProgress } from '../../server/tipProgressStore';
 
 export interface AccountUser { id: string; name: string; email: string; image?: string | null }
@@ -87,6 +88,15 @@ export async function updatePlayerDisplayName(accountId: string, displayName: st
     body: JSON.stringify({ displayName }) });
   const body = await responseJson(response);
   if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'display_name_update_failed'));
+  return body as unknown as OwnerPlayerProfile;
+}
+export async function updatePlayerAvatar(accountId: string, source: PlayerAvatarSource,
+  themeKey?: PlayerAvatarThemeKey): Promise<OwnerPlayerProfile> {
+  const response = await fetch('/api/players/me/avatar', { method: 'PATCH', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-Roll-Call-Account-Id': accountId },
+    body: JSON.stringify({ source, ...(themeKey ? { themeKey } : {}) }) });
+  const body = await responseJson(response);
+  if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'avatar_update_failed'));
   return body as unknown as OwnerPlayerProfile;
 }
 export async function markBadgeNotificationSeen(accountId: string, badgeKey: string): Promise<void> {

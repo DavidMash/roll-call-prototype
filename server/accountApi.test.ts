@@ -38,14 +38,17 @@ describe('Roll Call active-save API', () => {
   beforeEach(() => {
     database = openRollCallDatabase(':memory:');
     for (const id of ['alice', 'bob']) database.prepare(`insert into "user"
-      (id, name, email, emailVerified, createdAt, updatedAt) values (?, ?, ?, 1, ?, ?)`)
-      .run(id, id, `${id}@example.test`, Date.now(), Date.now());
+      (id, name, email, emailVerified, image, createdAt, updatedAt) values (?, ?, ?, 1, ?, ?, ?)`)
+      .run(id, `${id[0].toUpperCase()}${id.slice(1)} Example`, `${id}@example.test`,
+        id === 'alice' ? 'https://lh3.googleusercontent.com/a/alice=s96-c' : null, Date.now(), Date.now());
     handler = createRollCallAccountApi({ configured: true, auth, store: new SqliteCloudSaveStore(database),
       archiveStore: new SqliteRunArchiveStore(database),
       scenarioStore: new SqliteScenarioCompletionStore(database),
       playerRecordStore: new SqlitePlayerRecordStore(database),
       playerProfileStore: new SqlitePlayerProfileStore(database),
-      tipProgressStore: new SqliteTipProgressStore(database) });
+      tipProgressStore: new SqliteTipProgressStore(database),
+      imageFetch: async () => new Response(new Uint8Array([1, 2, 3]),
+        { headers: { 'content-type': 'image/png' } }) });
   });
   afterEach(() => database.close());
 
@@ -53,13 +56,24 @@ describe('Roll Call active-save API', () => {
     const headers = { 'x-test-user': 'alice', 'x-roll-call-account-id': 'alice' };
     const ownerResponse = await handler(new Request('http://roll-call.test/api/players/me', { headers }));
     const owner = await ownerResponse.json() as Record<string, unknown>;
-    expect(owner).toMatchObject({ displayName: expect.stringMatching(/^Player [A-Z0-9]{6}$/),
-      avatarKey: expect.stringMatching(/^die-[1-6]$/), earnedBadgeKeys: [] });
+    expect(owner).toMatchObject({ displayName: 'Alice Example', avatar: { source: 'google',
+      themeKey: expect.stringMatching(/^die-[1-6]$/), imageUrl: expect.stringContaining('/avatar?v=') },
+      avatarOptions: { googleAvailable: true, googlePreviewUrl: expect.stringContaining('/google-avatar?v=') },
+      earnedBadgeKeys: [] });
     expect(owner).not.toHaveProperty('email'); expect(owner).not.toHaveProperty('image');
     expect(owner).not.toHaveProperty('userId');
     const publicResponse = await handler(new Request(`http://roll-call.test/api/players/${owner.playerId}`));
-    expect(await publicResponse.json()).toEqual({ playerId: owner.playerId, displayName: owner.displayName,
-      avatarKey: owner.avatarKey, earnedBadgeKeys: [] });
+    const publicProfile = await publicResponse.json();
+    expect(publicProfile).toEqual({ playerId: owner.playerId, displayName: owner.displayName,
+      avatar: owner.avatar, earnedBadgeKeys: [] });
+    expect(JSON.stringify(publicProfile)).not.toContain('googleusercontent.com');
+    const image = await handler(new Request(`http://roll-call.test/api/players/${owner.playerId}/avatar`));
+    expect(image.status).toBe(200); expect(image.headers.get('content-type')).toBe('image/png');
+    const themed = await handler(new Request('http://roll-call.test/api/players/me/avatar', {
+      method: 'PATCH', headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ source: 'themed', themeKey: 'bonfire' }),
+    }));
+    expect((await themed.json()).avatar).toEqual({ source: 'themed', themeKey: 'bonfire', imageUrl: null });
     const rejected = await handler(new Request('http://roll-call.test/api/players/me/display-name', {
       method: 'PATCH', headers: { ...headers, 'content-type': 'application/json' },
       body: JSON.stringify({ displayName: 'Roll Call Support' }),
@@ -70,11 +84,18 @@ describe('Roll Call active-save API', () => {
       body: JSON.stringify({ displayName: 'Lucky Player' }),
     }));
     expect((await accepted.json()).displayName).toBe('Lucky Player');
+    database.prepare(`update "user" set name = 'Alice Renamed', updatedAt = ? where id = 'alice'`).run(Date.now() + 1);
+    const preserved = await handler(new Request('http://roll-call.test/api/players/me', { headers }));
+    expect((await preserved.json()).displayName).toBe('Lucky Player');
     const bobHeaders = { 'x-test-user': 'bob', 'x-roll-call-account-id': 'bob', 'content-type': 'application/json' };
     const duplicate = await handler(new Request('http://roll-call.test/api/players/me/display-name', {
       method: 'PATCH', headers: bobHeaders, body: JSON.stringify({ displayName: 'Lucky Player' }),
     }));
     expect(duplicate.status).toBe(200);
+    const unavailable = await handler(new Request('http://roll-call.test/api/players/me/avatar', {
+      method: 'PATCH', headers: bobHeaders, body: JSON.stringify({ source: 'google' }),
+    }));
+    expect(unavailable.status).toBe(422);
   });
 
   const request = (method: string, user: string | null, body?: unknown) => handler(new Request(

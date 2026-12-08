@@ -70,6 +70,13 @@ const json = (value: unknown, init?: ResponseInit) => {
 const hooks: LocalAuthHooks = {
   auth: localAuth,
   bucket: testBucket,
+  imageFetch: async input => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+    if (url.pathname.includes('broken')) return new Response('not found', { status: 404 });
+    const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),
+      character => character.charCodeAt(0));
+    return new Response(bytes, { headers: { 'content-type': 'image/png' } });
+  },
   now: () => dailyNow,
   scenarioStore(env): ScenarioCompletionStore {
     const store = new D1ScenarioCompletionStore(env.DB);

@@ -28,6 +28,7 @@ export interface LocalAuthHooks {
   bucket?(env: RollCallWorkerEnv): R2Bucket;
   scenarioStore?(env: RollCallWorkerEnv): ScenarioCompletionStore;
   dailyRunStore?(env: RollCallWorkerEnv): DailyRunStore;
+  imageFetch?: typeof fetch;
   now?(): number;
   handle(request: Request, env: RollCallWorkerEnv, context: ExecutionContext,
     auth: RollCallAuthFacade): Promise<Response | null>;
@@ -98,7 +99,7 @@ export function createRollCallWorker(localAuth?: LocalAuthHooks): WorkerHandler<
       const tipProgressStore = hasAccounts ? new D1TipProgressStore(env.DB) : null;
       const handler = createRollCallAccountApi({ configured: hasAccounts, auth, store, archiveStore,
         scenarioStore, playerRecordStore, dailyRunStore, playerProfileStore, tipProgressStore,
-        adminEmails, now: localAuth?.now });
+        adminEmails, now: localAuth?.now, imageFetch: localAuth?.imageFetch });
       const response = await handler(request);
       return store ? withUsage(response, store, env.ROLL_CALL_DIAGNOSTICS === 'true') : response;
     },

@@ -151,7 +151,7 @@ export function LandingScreen({ resumableRun, records, daily, signedIn, admin,
                   <Table.Td><Group gap={6} wrap="nowrap">
                     <UnstyledButton className="leaderboard-avatar-button"
                       aria-label={`Open ${entry.displayName} player profile`} onClick={() => onOpenPlayer(entry.playerId)}>
-                      <ProfileAvatar avatarKey={entry.avatarKey} name={entry.displayName} size={28} />
+                      <ProfileAvatar avatar={entry.avatar} name={entry.displayName} size={28} />
                     </UnstyledButton>
                     <Text size="sm" fw={entry.isPlayer ? 800 : 400}>{entry.displayName}</Text>
                   </Group></Table.Td>

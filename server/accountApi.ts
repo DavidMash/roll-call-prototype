@@ -18,7 +18,8 @@ import {
   DailyResultConflictError, DailySaveConflictError, DailySnapshotMismatchError, type DailyRunStore,
 } from './dailyRunStore.ts';
 import { InvalidDisplayNameError } from './displayNameModeration.ts';
-import type { PlayerProfileStore } from './playerProfileStore.ts';
+import { PLAYER_AVATAR_THEME_KEYS, type PlayerAvatarSource, type PlayerAvatarThemeKey,
+  type PlayerProfileStore } from './playerProfileStore.ts';
 import { gameplayAchievementEvidence } from './gameplayAchievementEvidence.ts';
 import { MAX_TIP_SEEN_KEYS, parseTipSeen, type TipProgressStore } from './tipProgressStore.ts';
 
@@ -57,6 +58,7 @@ export interface RollCallAccountApiOptions {
   tipProgressStore?: TipProgressStore | null;
   adminEmails?: ReadonlySet<string>;
   now?: () => number;
+  imageFetch?: typeof fetch;
 }
 
 export interface RollCallAuthConfig {
@@ -117,6 +119,24 @@ const json = (body: unknown, status = 200, headers?: HeadersInit) => new Respons
 
 const saveResponse = (save: CloudSaveRecord | null) => ({ save });
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SAFE_AVATAR_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif']);
+const MAX_GOOGLE_AVATAR_BYTES = 5 * 1024 * 1024;
+
+async function proxyGoogleImage(source: string, fetchImage: typeof fetch, isPublic: boolean): Promise<Response> {
+  let upstream: Response;
+  try { upstream = await fetchImage(source, { redirect: 'follow' }); }
+  catch { return json({ error: 'avatar_unavailable' }, 502); }
+  const contentType = upstream.headers.get('content-type')?.split(';')[0].trim().toLowerCase() ?? '';
+  const declared = Number(upstream.headers.get('content-length') ?? '0');
+  if (!upstream.ok || !SAFE_AVATAR_TYPES.has(contentType)
+    || (Number.isFinite(declared) && declared > MAX_GOOGLE_AVATAR_BYTES))
+    return json({ error: 'avatar_unavailable' }, 502);
+  const body = await upstream.arrayBuffer();
+  if (body.byteLength > MAX_GOOGLE_AVATAR_BYTES) return json({ error: 'avatar_unavailable' }, 502);
+  return new Response(body, { headers: { 'Content-Type': contentType, 'Content-Length': String(body.byteLength),
+    'Cache-Control': isPublic ? 'public, max-age=300' : 'private, max-age=300',
+    'X-Content-Type-Options': 'nosniff' } });
+}
 
 async function readSizedJson(request: Request): Promise<Record<string, unknown>> {
   const declaredLength = Number(request.headers.get('content-length') ?? '0');
@@ -166,13 +186,22 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
       if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET' });
       if (!options.configured || !options.auth) return json({ configured: false, user: null });
       const session = await options.auth.api.getSession({ headers: request.headers });
+      if (session) await options.playerProfileStore?.ensure(session.user.id, nowForRequest);
       return json({ configured: true, user: session?.user ?? null,
         ...(session ? { admin: options.adminEmails?.has(session.user.email.toLowerCase()) ?? false } : {}) });
     }
     if (path.startsWith('/api/players/')) {
       if (!options.configured || !options.auth || !options.playerProfileStore)
         return json({ error: 'accounts_not_configured' }, 503);
-      if (path !== '/api/players/me' && path !== '/api/players/me/display-name') {
+      const publicAvatarMatch = path.match(/^\/api\/players\/([^/]+)\/avatar$/);
+      if (publicAvatarMatch && publicAvatarMatch[1] !== 'me') {
+        if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET' });
+        const source = await options.playerProfileStore.googleImageForPlayer(decodeURIComponent(publicAvatarMatch[1]));
+        return source ? proxyGoogleImage(source, options.imageFetch ?? fetch, true)
+          : json({ error: 'not_found' }, 404);
+      }
+      if (path !== '/api/players/me' && path !== '/api/players/me/display-name'
+        && path !== '/api/players/me/avatar' && path !== '/api/players/me/google-avatar') {
         if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET' });
         const playerId = decodeURIComponent(path.slice('/api/players/'.length));
         const profile = await options.playerProfileStore.publicById(playerId);
@@ -180,6 +209,12 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
       }
       const session = await options.auth.api.getSession({ headers: request.headers });
       if (!session) return json({ error: 'unauthorized' }, 401);
+      if (path === '/api/players/me/google-avatar') {
+        if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET' });
+        const source = await options.playerProfileStore.googleImageForOwner(session.user.id);
+        return source ? proxyGoogleImage(source, options.imageFetch ?? fetch, false)
+          : json({ error: 'not_found' }, 404);
+      }
       if (request.headers.get('x-roll-call-account-id') !== session.user.id)
         return json({ error: 'account_mismatch' }, 403);
       if (path === '/api/players/me') {
@@ -189,6 +224,16 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
       if (request.method !== 'PATCH') return json({ error: 'method_not_allowed' }, 405, { Allow: 'PATCH' });
       let body: Record<string, unknown>;
       try { body = await readSizedJson(request); } catch { return json({ error: 'invalid_request' }, 400); }
+      if (path === '/api/players/me/avatar') {
+        const source = body.source as PlayerAvatarSource;
+        const themeKey = body.themeKey as PlayerAvatarThemeKey | undefined;
+        if ((source !== 'google' && source !== 'themed')
+          || (themeKey !== undefined && !PLAYER_AVATAR_THEME_KEYS.includes(themeKey)))
+          return json({ error: 'invalid_avatar' }, 422);
+        try { return json(await options.playerProfileStore.updateAvatar(session.user.id, source, themeKey, nowForRequest)); }
+        catch (error) { return json({ error: error instanceof Error && error.message === 'google_avatar_unavailable'
+          ? 'google_avatar_unavailable' : 'invalid_avatar' }, 422); }
+      }
       try {
         return json(await options.playerProfileStore.updateDisplayName(session.user.id,
           body.displayName as string, nowForRequest));

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { OwnerPlayerProfile, PublicPlayerProfile } from '../../server/playerProfileStore';
+import type { OwnerPlayerProfile, PlayerAvatarSource, PlayerAvatarThemeKey,
+  PublicPlayerProfile } from '../../server/playerProfileStore';
 import { getOwnerPlayerProfile, getPublicPlayerProfile, markBadgeNotificationSeen,
-  updatePlayerDisplayName, ACCOUNT_WRITE_EVENT } from './cloudApi';
+  updatePlayerAvatar, updatePlayerDisplayName, ACCOUNT_WRITE_EVENT } from './cloudApi';
 
 export function usePlayerProfiles(accountId: string | null) {
   const [profile, setProfile] = useState<OwnerPlayerProfile | PublicPlayerProfile | null>(null);
@@ -72,7 +73,14 @@ export function usePlayerProfiles(accountId: string | null) {
     const next = await updatePlayerDisplayName(accountId, value);
     if (token === generation.current) { setOwnerProfile(next); setProfile(next); }
   }, [accountId]);
+  const updateAvatar = useCallback(async (source: PlayerAvatarSource, themeKey?: PlayerAvatarThemeKey) => {
+    if (!accountId) throw new Error('Not signed in.');
+    const token = generation.current;
+    const next = await updatePlayerAvatar(accountId, source, themeKey);
+    if (token === generation.current) { setOwnerProfile(next); setProfile(next); }
+    window.dispatchEvent(new CustomEvent(ACCOUNT_WRITE_EVENT, { detail: accountId }));
+  }, [accountId]);
   return { profile, ownerProfile, opened, ownerMode, tab, focusBadgeKey, loading,
-    accountId, setTab, setOpened, openOwner, openPublic, acknowledge, updateName, refresh };
+    accountId, setTab, setOpened, openOwner, openPublic, acknowledge, updateName, updateAvatar, refresh };
 }
 export type PlayerProfilesController = ReturnType<typeof usePlayerProfiles>;

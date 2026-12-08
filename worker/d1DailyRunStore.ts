@@ -12,11 +12,14 @@ import { decodePortableJson } from '../src/game/portableJson.ts';
 import { runRecordsFromSnapshot } from '../src/game/playerRecords.ts';
 import { dailyPercentileBadgeKeys, rankDailyProgress } from '../server/achievementEvaluator.ts';
 import { BADGE_CATALOG } from '../src/achievements/catalog.ts';
+import { isGoogleProfileImageUrl, type PlayerAvatarSource,
+  type PlayerAvatarThemeKey } from '../server/playerProfileStore.ts';
 
 interface AttemptRow {
   id: string; challenge_id: string; seed: string; ruleset: string; game_version: string;
   starting_setup: string; starts_at: number; cutoff_at: number; user_id: string; user_name?: string;
-  public_id?: string; display_name?: string; avatar_key?: `die-${1 | 2 | 3 | 4 | 5 | 6}`;
+  public_id?: string; display_name?: string; avatar_source?: PlayerAvatarSource;
+  avatar_theme_key?: PlayerAvatarThemeKey; provider_image?: string | null; provider_updated_at?: number;
   revision: number; run_id: string | null; object_key: string | null; snapshot_hash: string | null;
   last_write_id: string | null; updated_at: number; result_submission_id: string | null;
   result_score: string | null; result_furthest_round: number | null; completed_at: number | null;
@@ -286,10 +289,12 @@ export class D1DailyRunStore implements DailyRunStore {
     void includeActive;
     const standings = await this.database.prepare(`select a.*, c.seed, c.ruleset, c.game_version,
       c.starting_setup, c.starts_at, c.cutoff_at, p.score live_score, p.furthest_round live_furthest_round,
-      pp.public_id, pp.display_name, pp.avatar_key
+      pp.public_id, pp.display_name, pp.avatar_source, pp.avatar_theme_key,
+      u.image provider_image, u.updatedAt provider_updated_at
       from daily_leaderboard_progress p join daily_attempt a
         on a.challenge_id = p.challenge_id and a.user_id = p.user_id
       join daily_challenge c on c.id = a.challenge_id join player_profile pp on pp.user_id = a.user_id
+      join "user" u on u.id = a.user_id
       where p.challenge_id = ?`).bind(challenge.id).all<AttemptRow>();
     const byUser = new Map(standings.results.map(item => [item.user_id, item]));
     const ranked = rankDailyProgress(standings.results.map(item => ({ userId: item.user_id,
@@ -298,7 +303,11 @@ export class D1DailyRunStore implements DailyRunStore {
       const item = byUser.get(finish.userId)!;
       const score = item.live_score!;
       const furthestRoundReached = item.live_furthest_round!;
-      return { playerId: item.public_id!, displayName: item.display_name!, avatarKey: item.avatar_key!, score,
+      const imageAvailable = item.avatar_source === 'google' && isGoogleProfileImageUrl(item.provider_image);
+      return { playerId: item.public_id!, displayName: item.display_name!,
+        avatar: { source: item.avatar_source!, themeKey: item.avatar_theme_key!,
+          imageUrl: imageAvailable
+            ? `/api/players/${encodeURIComponent(item.public_id!)}/avatar?v=${item.provider_updated_at ?? item.updated_at}` : null }, score,
         furthestRoundReached, rank: finish.rank, isPlayer: item.user_id === userId,
         status: item.completed_at === null ? 'active' : 'completed' };
     });

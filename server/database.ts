@@ -89,5 +89,8 @@ export function openRollCallDatabase(path: string): Database.Database {
     database.exec(readFileSync(new URL('./migrations/0005_unified_run_summaries.sql', import.meta.url), 'utf8'));
   database.exec(readFileSync(new URL('./migrations/0006_player_profiles_and_achievements.sql', import.meta.url), 'utf8'));
   database.exec(readFileSync(new URL('./migrations/0007_player_tip_progress.sql', import.meta.url), 'utf8'));
+  const profileColumns = database.pragma('table_info(player_profile)') as Array<{ name: string }>;
+  if (!profileColumns.some(column => column.name === 'avatar_source'))
+    database.exec(readFileSync(new URL('./migrations/0008_player_avatar_preferences.sql', import.meta.url), 'utf8'));
   return database;
 }

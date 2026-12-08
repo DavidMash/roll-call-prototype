@@ -57973,6 +57973,32 @@ function normalizeDisplayName(input) {
 }
 __name(normalizeDisplayName, "normalizeDisplayName");
 
+// server/playerProfileStore.ts
+var PLAYER_AVATAR_THEME_KEYS = [
+  "die-1",
+  "die-2",
+  "die-3",
+  "die-4",
+  "die-5",
+  "die-6",
+  "flame",
+  "hand",
+  "forge",
+  "hexer",
+  "bonfire",
+  "inferno"
+];
+function isGoogleProfileImageUrl(value) {
+  if (typeof value !== "string" || !value) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && (url.hostname === "googleusercontent.com" || url.hostname.endsWith(".googleusercontent.com"));
+  } catch {
+    return false;
+  }
+}
+__name(isGoogleProfileImageUrl, "isGoogleProfileImageUrl");
+
 // server/gameplayAchievementEvidence.ts
 var object3 = /* @__PURE__ */ __name((value) => value !== null && typeof value === "object" && !Array.isArray(value) ? value : null, "object");
 var values = /* @__PURE__ */ __name((value) => object3(value) ? Object.values(object3(value)).filter((item) => Number.isFinite(item)) : [], "values");
@@ -58093,6 +58119,29 @@ var json = /* @__PURE__ */ __name((body, status = 200, headers) => new Response(
 }), "json");
 var saveResponse = /* @__PURE__ */ __name((save) => ({ save }), "saveResponse");
 var uuid2 = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+var SAFE_AVATAR_TYPES = /* @__PURE__ */ new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
+var MAX_GOOGLE_AVATAR_BYTES = 5 * 1024 * 1024;
+async function proxyGoogleImage(source, fetchImage, isPublic) {
+  let upstream;
+  try {
+    upstream = await fetchImage(source, { redirect: "follow" });
+  } catch {
+    return json({ error: "avatar_unavailable" }, 502);
+  }
+  const contentType = upstream.headers.get("content-type")?.split(";")[0].trim().toLowerCase() ?? "";
+  const declared = Number(upstream.headers.get("content-length") ?? "0");
+  if (!upstream.ok || !SAFE_AVATAR_TYPES.has(contentType) || Number.isFinite(declared) && declared > MAX_GOOGLE_AVATAR_BYTES)
+    return json({ error: "avatar_unavailable" }, 502);
+  const body = await upstream.arrayBuffer();
+  if (body.byteLength > MAX_GOOGLE_AVATAR_BYTES) return json({ error: "avatar_unavailable" }, 502);
+  return new Response(body, { headers: {
+    "Content-Type": contentType,
+    "Content-Length": String(body.byteLength),
+    "Cache-Control": isPublic ? "public, max-age=300" : "private, max-age=300",
+    "X-Content-Type-Options": "nosniff"
+  } });
+}
+__name(proxyGoogleImage, "proxyGoogleImage");
 async function readSizedJson(request) {
   const declaredLength = Number(request.headers.get("content-length") ?? "0");
   if (Number.isFinite(declaredLength) && declaredLength > MAX_CLOUD_SAVE_REQUEST_BYTES)
@@ -58144,6 +58193,7 @@ function createRollCallAccountApi(options) {
       if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
       if (!options.configured || !options.auth) return json({ configured: false, user: null });
       const session2 = await options.auth.api.getSession({ headers: request.headers });
+      if (session2) await options.playerProfileStore?.ensure(session2.user.id, nowForRequest);
       return json({
         configured: true,
         user: session2?.user ?? null,
@@ -58153,7 +58203,13 @@ function createRollCallAccountApi(options) {
     if (path.startsWith("/api/players/")) {
       if (!options.configured || !options.auth || !options.playerProfileStore)
         return json({ error: "accounts_not_configured" }, 503);
-      if (path !== "/api/players/me" && path !== "/api/players/me/display-name") {
+      const publicAvatarMatch = path.match(/^\/api\/players\/([^/]+)\/avatar$/);
+      if (publicAvatarMatch && publicAvatarMatch[1] !== "me") {
+        if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
+        const source = await options.playerProfileStore.googleImageForPlayer(decodeURIComponent(publicAvatarMatch[1]));
+        return source ? proxyGoogleImage(source, options.imageFetch ?? fetch, true) : json({ error: "not_found" }, 404);
+      }
+      if (path !== "/api/players/me" && path !== "/api/players/me/display-name" && path !== "/api/players/me/avatar" && path !== "/api/players/me/google-avatar") {
         if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
         const playerId = decodeURIComponent(path.slice("/api/players/".length));
         const profile = await options.playerProfileStore.publicById(playerId);
@@ -58161,6 +58217,11 @@ function createRollCallAccountApi(options) {
       }
       const session2 = await options.auth.api.getSession({ headers: request.headers });
       if (!session2) return json({ error: "unauthorized" }, 401);
+      if (path === "/api/players/me/google-avatar") {
+        if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
+        const source = await options.playerProfileStore.googleImageForOwner(session2.user.id);
+        return source ? proxyGoogleImage(source, options.imageFetch ?? fetch, false) : json({ error: "not_found" }, 404);
+      }
       if (request.headers.get("x-roll-call-account-id") !== session2.user.id)
         return json({ error: "account_mismatch" }, 403);
       if (path === "/api/players/me") {
@@ -58173,6 +58234,17 @@ function createRollCallAccountApi(options) {
         body2 = await readSizedJson(request);
       } catch {
         return json({ error: "invalid_request" }, 400);
+      }
+      if (path === "/api/players/me/avatar") {
+        const source = body2.source;
+        const themeKey = body2.themeKey;
+        if (source !== "google" && source !== "themed" || themeKey !== void 0 && !PLAYER_AVATAR_THEME_KEYS.includes(themeKey))
+          return json({ error: "invalid_avatar" }, 422);
+        try {
+          return json(await options.playerProfileStore.updateAvatar(session2.user.id, source, themeKey, nowForRequest));
+        } catch (error3) {
+          return json({ error: error3 instanceof Error && error3.message === "google_avatar_unavailable" ? "google_avatar_unavailable" : "invalid_avatar" }, 422);
+        }
       }
       try {
         return json(await options.playerProfileStore.updateDisplayName(
@@ -59651,10 +59723,12 @@ var D1DailyRunStore = class {
     void includeActive;
     const standings = await this.database.prepare(`select a.*, c.seed, c.ruleset, c.game_version,
       c.starting_setup, c.starts_at, c.cutoff_at, p.score live_score, p.furthest_round live_furthest_round,
-      pp.public_id, pp.display_name, pp.avatar_key
+      pp.public_id, pp.display_name, pp.avatar_source, pp.avatar_theme_key,
+      u.image provider_image, u.updatedAt provider_updated_at
       from daily_leaderboard_progress p join daily_attempt a
         on a.challenge_id = p.challenge_id and a.user_id = p.user_id
       join daily_challenge c on c.id = a.challenge_id join player_profile pp on pp.user_id = a.user_id
+      join "user" u on u.id = a.user_id
       where p.challenge_id = ?`).bind(challenge.id).all();
     const byUser = new Map(standings.results.map((item) => [item.user_id, item]));
     const ranked = rankDailyProgress(standings.results.map((item) => ({
@@ -59667,10 +59741,15 @@ var D1DailyRunStore = class {
       const item = byUser.get(finish.userId);
       const score2 = item.live_score;
       const furthestRoundReached = item.live_furthest_round;
+      const imageAvailable = item.avatar_source === "google" && isGoogleProfileImageUrl(item.provider_image);
       return {
         playerId: item.public_id,
         displayName: item.display_name,
-        avatarKey: item.avatar_key,
+        avatar: {
+          source: item.avatar_source,
+          themeKey: item.avatar_theme_key,
+          imageUrl: imageAvailable ? `/api/players/${encodeURIComponent(item.public_id)}/avatar?v=${item.provider_updated_at ?? item.updated_at}` : null
+        },
         score: score2,
         furthestRoundReached,
         rank: finish.rank,
@@ -59740,20 +59819,51 @@ var D1PlayerProfileStore = class {
   }
   async ensure(userId, now2) {
     let row = await this.byUser(userId);
+    const identity = await this.identity(userId);
     if (!row) {
       const id = publicId();
+      const generated = `Player ${id.slice(0, 6)}`;
+      let displayName = generated;
+      let nameSource = "generated";
+      try {
+        if (identity?.name) {
+          displayName = normalizeDisplayName(identity.name);
+          nameSource = "google";
+        }
+      } catch {
+      }
+      const themeKey = avatarFor(id);
       await this.database.prepare(`insert into player_profile
-        (user_id, public_id, display_name, avatar_key, moderation_version, created_at, updated_at)
-        values (?, ?, ?, ?, ?, ?, ?) on conflict(user_id) do nothing`).bind(userId, id, `Player ${id.slice(0, 6)}`, avatarFor(id), DISPLAY_NAME_MODERATION_VERSION, now2, now2).run();
+        (user_id, public_id, display_name, avatar_key, avatar_source, avatar_theme_key,
+          display_name_source, moderation_version, created_at, updated_at)
+        values (?, ?, ?, ?, 'google', ?, ?, ?, ?, ?) on conflict(user_id) do nothing`).bind(
+        userId,
+        id,
+        displayName,
+        themeKey,
+        themeKey,
+        nameSource,
+        DISPLAY_NAME_MODERATION_VERSION,
+        now2,
+        now2
+      ).run();
       row = await this.byUser(userId);
     }
     if (!row) throw new Error("Unable to create player profile.");
+    if (row.display_name_source === "generated" && identity?.name) try {
+      const displayName = normalizeDisplayName(identity.name);
+      await this.database.prepare(`update player_profile set display_name = ?, display_name_source = 'google',
+        moderation_version = ?, updated_at = ? where user_id = ? and display_name_source = 'generated'`).bind(displayName, DISPLAY_NAME_MODERATION_VERSION, now2, userId).run();
+      row = await this.byUser(userId);
+    } catch {
+    }
     await this.database.prepare(`insert into player_achievement_facts (user_id, updated_at)
       values (?, ?) on conflict(user_id) do nothing`).bind(userId, now2).run();
     return this.project(row);
   }
   async publicById(playerId) {
-    const result = await this.database.prepare(`select user_id, public_id, display_name, avatar_key
+    const result = await this.database.prepare(`select user_id, public_id, display_name, avatar_source,
+      avatar_theme_key, display_name_source, updated_at
       from player_profile where public_id = ?`).bind(playerId).all();
     return result.results[0] ? this.project(result.results[0]) : null;
   }
@@ -59787,9 +59897,14 @@ var D1PlayerProfileStore = class {
       cursedBossClear: Boolean(facts?.cursed_boss_clear),
       dailyWins: winsResult.results[0]?.wins ?? 0
     };
+    const identity = await this.identity(userId);
     return {
       ...await this.project(row),
       achievements: achievementRows(progress, earned),
+      avatarOptions: {
+        googleAvailable: isGoogleProfileImageUrl(identity?.image),
+        googlePreviewUrl: isGoogleProfileImageUrl(identity?.image) ? `/api/players/me/google-avatar?v=${identity?.updatedAt ?? row.updated_at}` : null
+      },
       pendingNotifications: notificationResult.results.map((item) => ({
         badgeKey: item.badge_key,
         createdAt: item.created_at
@@ -59799,9 +59914,29 @@ var D1PlayerProfileStore = class {
   async updateDisplayName(userId, displayName, now2) {
     const normalized = normalizeDisplayName(displayName);
     await this.ensure(userId, now2);
-    await this.database.prepare(`update player_profile set display_name = ?, moderation_version = ?, updated_at = ?
-      where user_id = ?`).bind(normalized, DISPLAY_NAME_MODERATION_VERSION, now2, userId).run();
+    await this.database.prepare(`update player_profile set display_name = ?, display_name_source = 'custom',
+      moderation_version = ?, updated_at = ? where user_id = ?`).bind(normalized, DISPLAY_NAME_MODERATION_VERSION, now2, userId).run();
     return this.owner(userId, now2);
+  }
+  async updateAvatar(userId, source, themeKey, now2) {
+    await this.ensure(userId, now2);
+    if (source === "google" && !isGoogleProfileImageUrl((await this.identity(userId))?.image))
+      throw new Error("google_avatar_unavailable");
+    if (source === "themed" && (!themeKey || !PLAYER_AVATAR_THEME_KEYS.includes(themeKey)))
+      throw new Error("invalid_avatar");
+    await this.database.prepare(`update player_profile set avatar_source = ?,
+      avatar_theme_key = coalesce(?, avatar_theme_key), updated_at = ? where user_id = ?`).bind(source, themeKey ?? null, now2, userId).run();
+    return this.owner(userId, now2);
+  }
+  async googleImageForPlayer(playerId) {
+    const result = await this.database.prepare(`select u.image from player_profile p join "user" u on u.id = p.user_id
+      where p.public_id = ? and p.avatar_source = 'google'`).bind(playerId).all();
+    const image = result.results[0]?.image;
+    return isGoogleProfileImageUrl(image) ? image : null;
+  }
+  async googleImageForOwner(userId) {
+    const image = (await this.identity(userId))?.image;
+    return isGoogleProfileImageUrl(image) ? image : null;
   }
   async markNotificationSeen(userId, badgeKey, now2) {
     await this.database.prepare(`update badge_notification set seen_at = coalesce(seen_at, ?)
@@ -59951,16 +60086,27 @@ var D1PlayerProfileStore = class {
     }
   }
   async byUser(userId) {
-    const result = await this.database.prepare(`select user_id, public_id, display_name, avatar_key
+    const result = await this.database.prepare(`select user_id, public_id, display_name, avatar_source,
+      avatar_theme_key, display_name_source, updated_at
       from player_profile where user_id = ?`).bind(userId).all();
+    return result.results[0] ?? null;
+  }
+  async identity(userId) {
+    const result = await this.database.prepare(`select name, image, updatedAt from "user" where id = ?`).bind(userId).all();
     return result.results[0] ?? null;
   }
   async project(row) {
     const earned = await this.database.prepare("select badge_key from earned_badge where user_id = ? order by earned_at, badge_key").bind(row.user_id).all();
+    const identity = await this.identity(row.user_id);
+    const imageAvailable = row.avatar_source === "google" && isGoogleProfileImageUrl(identity?.image);
     return {
       playerId: row.public_id,
       displayName: row.display_name,
-      avatarKey: row.avatar_key,
+      avatar: {
+        source: row.avatar_source,
+        themeKey: row.avatar_theme_key,
+        imageUrl: imageAvailable ? `/api/players/${encodeURIComponent(row.public_id)}/avatar?v=${identity?.updatedAt ?? row.updated_at}` : null
+      },
       earnedBadgeKeys: earned.results.map((item) => item.badge_key).filter((key) => BADGE_CATALOG.some((badge) => badge.key === key))
     };
   }
@@ -60072,7 +60218,8 @@ function createRollCallWorker(localAuth) {
         playerProfileStore,
         tipProgressStore,
         adminEmails,
-        now: localAuth?.now
+        now: localAuth?.now,
+        imageFetch: localAuth?.imageFetch
       });
       const response = await handler(request);
       return store ? withUsage(response, store, env2.ROLL_CALL_DIAGNOSTICS === "true") : response;

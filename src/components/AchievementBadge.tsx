@@ -1,7 +1,9 @@
-import { Badge, Group, Paper, Progress, Stack, Text } from '@mantine/core';
-import { IconBarbell, IconBolt, IconCampfire, IconFlame, IconGift, IconMedal, IconPuzzle,
-  IconShield, IconTargetArrow, IconTrophy } from '@tabler/icons-react';
-import type { BadgeDefinition, BadgeIcon } from '../achievements/catalog';
+import { Group, Paper, Progress, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core';
+import { useClickOutside } from '@mantine/hooks';
+import { IconBarbell, IconBolt, IconCampfire, IconCheck, IconFlame, IconGift, IconMedal,
+  IconPuzzle, IconQuestionMark, IconShield, IconTargetArrow, IconTrophy } from '@tabler/icons-react';
+import { useState } from 'react';
+import { BADGES_BY_KEY, type BadgeDefinition, type BadgeIcon } from '../achievements/catalog';
 import type { AchievementRow } from '../../server/playerProfileStore';
 
 const icons: Record<BadgeIcon, typeof IconTrophy> = { trophy: IconTrophy, medal: IconMedal,
@@ -15,27 +17,63 @@ export function AchievementBadgeIcon({ badge, size = 24 }: {
   return <Icon size={size} stroke={1.8} aria-hidden="true" />;
 }
 
-export function AchievementBadge({ badge, progress, earned = true, compact = false, highlighted = false }: {
-  badge: BadgeDefinition | AchievementRow; progress?: string; earned?: boolean; compact?: boolean; highlighted?: boolean;
-}) {
-  const target = BigInt(badge.target);
-  const scaledProgress = progress === undefined || target <= 0n ? null : BigInt(progress) * 10_000n / target;
-  const progressValue = scaledProgress === null ? null : Number(scaledProgress > 10_000n ? 10_000n : scaledProgress) / 100;
-  return <Paper withBorder p={compact ? 'xs' : 'sm'} className={`achievement-badge accent-${badge.accent}${highlighted ? ' is-highlighted' : ''}`}
-    data-badge-key={badge.key} data-earned={earned || undefined}>
+function BadgeDescription({ badge }: { badge: Pick<BadgeDefinition, 'goal' | 'minimumBoardSize'> }) {
+  return <>
+    <Text size="xs">{badge.goal}</Text>
+    {badge.minimumBoardSize && <Text size="xs">Minimum board: {badge.minimumBoardSize} players</Text>}
+  </>;
+}
+
+export function EarnedBadges({ keys }: { keys: readonly string[] }) {
+  const [active, setActive] = useState<string | null>(null);
+  const [pinned, setPinned] = useState<string | null>(null);
+  function close() { setActive(null); setPinned(null); }
+  const shelf = useClickOutside<HTMLDivElement>(close);
+  if (!keys.length) return <Text c="dimmed">No badges earned yet.</Text>;
+  return <div className="profile-badges" ref={shelf}>
+    {keys.map(key => {
+      const badge = BADGES_BY_KEY.get(key);
+      if (!badge) return null;
+      const open = (active ?? pinned) === key;
+      return <Tooltip key={key} opened={open} withArrow multiline maw="min(16rem, 85vw)"
+        label={<><Text fw={700} size="sm">{badge.name}</Text><BadgeDescription badge={badge} /></>}>
+        <UnstyledButton type="button" aria-label={badge.name} className={`achievement-badge badge-tile accent-${badge.accent}`}
+          onPointerEnter={event => { if (event.pointerType === 'mouse') setActive(key); }}
+          onPointerLeave={() => setActive(null)} onFocus={() => setActive(key)} onBlur={close}
+          onClick={() => { setActive(null); setPinned(pinned === key ? null : key); }}
+          onKeyDown={event => { if (event.key === 'Escape' && open) {
+            event.stopPropagation(); close();
+          } }}>
+          <AchievementBadgeIcon badge={badge} />
+        </UnstyledButton>
+      </Tooltip>;
+    })}
+  </div>;
+}
+
+export function AchievementBadge({ row, highlighted }: { row: AchievementRow; highlighted: boolean }) {
+  const earned = row.earnedAt !== null;
+  const showProgress = !earned && (row.metric === 'scenarios' || (row.metric === 'dailyWins' && row.target !== '1'));
+  return <Paper withBorder p="xs" className={`achievement-badge accent-${row.accent}${highlighted ? ' is-highlighted' : ''}`}
+    data-earned={earned || undefined}>
     <Group wrap="nowrap" align="flex-start" gap="sm">
-      <div className="achievement-badge-icon"><AchievementBadgeIcon badge={badge} size={compact ? 23 : 28} />
-        {badge.milestone && <Badge size="xs" variant="filled">{badge.milestone}</Badge>}</div>
-      <Stack gap={2} style={{ minWidth: 0 }}><Text fw={800} size={compact ? 'sm' : undefined}>{badge.name}</Text>
-        <Text size="xs" c="dimmed">{badge.goal}</Text>
-        {badge.minimumBoardSize && <Text size="xs">Minimum board: {badge.minimumBoardSize} players</Text>}
-        {progress !== undefined && <Stack gap={3} mt={2}>
-          <Group justify="space-between" gap="xs"><Text size="xs" fw={700}>Progress</Text>
-            <Text size="xs" fw={700}>{progress}/{badge.target.toString()}</Text></Group>
-          <Progress value={progressValue ?? 0} size="xs" radius="xl" color="var(--badge-color)"
-            aria-label={`${badge.name} progress: ${progress} of ${badge.target.toString()}`} />
-        </Stack>}
+      <span className="achievement-badge-icon"><AchievementBadgeIcon badge={row} /></span>
+      <Stack gap={3} className="achievement-copy">
+        <Group gap={5}><Text fw={700} size="sm">{row.name}</Text>
+          {earned && <IconCheck size={16} role="img" aria-label="Completed" className="achievement-check" />}</Group>
+        <BadgeDescription badge={row} />
+        {showProgress && <Group wrap="nowrap" gap="xs">
+          <Progress flex={1} value={100 * Number(row.progress) / Number(row.target)} size="xs"
+            color="var(--achievement-accent)" aria-label={`${row.name} progress`} aria-valuetext={`${row.progress} of ${row.target}`} />
+          <Text size="xs">{row.progress}/{row.target}</Text>
+        </Group>}
       </Stack>
     </Group>
+  </Paper>;
+}
+
+export function SecretPlaceholder({ accent }: Pick<BadgeDefinition, 'accent'>) {
+  return <Paper withBorder p="xs" className={`achievement-badge accent-${accent}`}>
+    <IconQuestionMark size={24} className="achievement-badge-icon" role="img" aria-label="Secret achievement" />
   </Paper>;
 }

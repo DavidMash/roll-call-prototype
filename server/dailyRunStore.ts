@@ -1,5 +1,6 @@
 import type { PortableRunSnapshot } from '../src/game/runRepository.ts';
 import type { DailyChallenge } from './dailyRunVerifier.ts';
+import type { PlayerAvatar } from './playerProfileStore.ts';
 
 export interface DailySaveRecord {
   revision: number;
@@ -27,7 +28,7 @@ export interface DailyAttemptRecord {
 export interface DailyLeaderboardEntry {
   playerId: string;
   displayName: string;
-  avatarKey: `die-${1 | 2 | 3 | 4 | 5 | 6}`;
+  avatar: PlayerAvatar;
   score: string;
   furthestRoundReached: number;
   rank: number;

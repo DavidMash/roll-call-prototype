@@ -404,7 +404,7 @@ test('plays, resumes, finishes, ranks, and enforces Daily Run ownership and cuto
       await page.getByTestId('daily-run-card').click();
       const placement = page.getByTestId('daily-player-placement');
       await expect(placement.getByRole('cell').nth(0)).toHaveText('#1');
-      await expect(placement.getByRole('cell').nth(1)).toContainText('Player ');
+      await expect(placement.getByRole('cell').nth(1)).toContainText('Alice');
     } finally { await finisher.close(); }
     const submitted = await (await alice.request.get('/api/daily', {
       headers: { 'x-roll-call-account-id': 'alice' },
@@ -474,8 +474,7 @@ test('plays, resumes, finishes, ranks, and enforces Daily Run ownership and cuto
     });
     expect(pendingWrite.ok(), await pendingWrite.text()).toBe(true);
     await liveBoardPage.getByTestId('daily-leaderboard-refresh').click();
-    await expect(liveBoardPage.getByTestId('daily-leaderboard')).not.toContainText('Offer Player');
-    await expect(liveBoardPage.getByTestId('daily-leaderboard')).toContainText('Player ');
+    await expect(liveBoardPage.getByTestId('daily-leaderboard')).toContainText('Offer Player');
     await expect(liveBoardPage.getByTestId('daily-leaderboard')).toContainText('IN PROGRESS');
     await expect(liveBoardPage.getByTestId('daily-leaderboard')).toContainText('5 · Round 2');
     await liveBoardPage.close();
@@ -589,11 +588,12 @@ test('public profiles, official Daily awards, and durable notifications converge
     expect(rename.ok(), await rename.text()).toBe(true);
     const bobOwner = await (await bob.request.get('/api/players/me', {
       headers: { 'x-roll-call-account-id': 'bob' },
-    })).json() as { playerId: string; displayName: string; avatarKey: string; earnedBadgeKeys: string[] };
+    })).json() as { playerId: string; displayName: string;
+      avatar: { source: string; themeKey: string; imageUrl: string | null }; earnedBadgeKeys: string[] };
     const publicResponse = await alice.request.get(`/api/players/${bobOwner.playerId}`);
     const publicProfile = await publicResponse.json() as Record<string, unknown>;
-    expect(Object.keys(publicProfile).sort()).toEqual(['avatarKey', 'displayName', 'earnedBadgeKeys', 'playerId']);
-    expect(publicProfile).toMatchObject({ displayName: 'Lucky Dice', avatarKey: bobOwner.avatarKey });
+    expect(Object.keys(publicProfile).sort()).toEqual(['avatar', 'displayName', 'earnedBadgeKeys', 'playerId']);
+    expect(publicProfile).toMatchObject({ displayName: 'Lucky Dice', avatar: bobOwner.avatar });
     expect(JSON.stringify(publicProfile)).not.toContain('bob@example.test');
 
     const saveProgress = async (context: BrowserContext, userId: string, score: bigint, round: number) => {
@@ -896,7 +896,7 @@ test('account avatars cover sign-in states, failures, switches, and the mobile H
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
-    const aliceImage = 'http://127.0.0.1:8787/__local-test/avatar/alice.svg';
+    const aliceImage = 'https://lh3.googleusercontent.com/a/alice.png';
     await login(context, 'alice', aliceImage);
     const active = await snapshot('avatar-mobile-run');
     const created = await put(context.request, 'alice', saveBody(active,
@@ -905,10 +905,19 @@ test('account avatars cover sign-in states, failures, switches, and the mobile H
     await page.reload();
     const aliceProfile = await (await context.request.get('/api/players/me', {
       headers: { 'x-roll-call-account-id': 'alice' },
-    })).json() as { displayName: string; avatarKey: string };
+    })).json() as { displayName: string; avatar: { themeKey: string } };
     const aliceButton = page.getByRole('button', { name: `${aliceProfile.displayName} account` });
-    await expect(aliceButton.getByTestId('profile-avatar')).toHaveAttribute('data-avatar-key', aliceProfile.avatarKey);
+    expect(aliceProfile.displayName).toBe('Alice');
+    await expect(aliceButton.getByTestId('profile-avatar')).toHaveAttribute('data-avatar-key', aliceProfile.avatar.themeKey);
+    await expect(aliceButton.locator('img')).toHaveCount(1);
+    await aliceButton.click();
+    const ownerDialog = page.getByRole('dialog', { name: 'Your player profile' });
+    await ownerDialog.getByRole('button', { name: 'EDIT AVATAR' }).click();
+    await ownerDialog.getByRole('button', { name: 'Use Bonfire avatar' }).click();
+    await ownerDialog.getByRole('button', { name: 'SAVE AVATAR' }).click();
+    await expect(aliceButton.getByTestId('profile-avatar')).toHaveAttribute('data-avatar-key', 'bonfire');
     await expect(aliceButton.locator('img')).toHaveCount(0);
+    await page.keyboard.press('Escape');
     const standaloneBox = await aliceButton.boundingBox();
     await page.getByRole('button', { name: /Continue Free Play, Chapter 1 Round 1/i }).click();
 
@@ -952,18 +961,18 @@ test('account avatars cover sign-in states, failures, switches, and the mobile H
     await page.goto('/');
     const bobProfile = await (await context.request.get('/api/players/me', {
       headers: { 'x-roll-call-account-id': 'bob' },
-    })).json() as { displayName: string; avatarKey: string };
+    })).json() as { displayName: string; avatar: { themeKey: string } };
     const bobButton = page.getByRole('button', { name: `${bobProfile.displayName} account` });
-    await expect(bobButton.getByTestId('profile-avatar')).toHaveAttribute('data-avatar-key', bobProfile.avatarKey);
+    await expect(bobButton.getByTestId('profile-avatar')).toHaveAttribute('data-avatar-key', bobProfile.avatar.themeKey);
     expect((await bobButton.boundingBox())?.width).toBe(standaloneBox?.width);
 
-    await login(context, 'offer-player', 'http://127.0.0.1:8787/__local-test/avatar/broken.svg');
+    await login(context, 'offer-player', 'https://lh3.googleusercontent.com/a/broken.png');
     await page.reload();
     const offerProfile = await (await context.request.get('/api/players/me', {
       headers: { 'x-roll-call-account-id': 'offer-player' },
-    })).json() as { displayName: string; avatarKey: string };
+    })).json() as { displayName: string; avatar: { themeKey: string } };
     const brokenButton = page.getByRole('button', { name: `${offerProfile.displayName} account` });
-    await expect(brokenButton.getByTestId('profile-avatar')).toHaveAttribute('data-avatar-key', offerProfile.avatarKey);
+    await expect(brokenButton.getByTestId('profile-avatar')).toHaveAttribute('data-avatar-key', offerProfile.avatar.themeKey);
     await expect(brokenButton.locator('img')).toHaveCount(0);
     expect((await brokenButton.boundingBox())?.width).toBe(standaloneBox?.width);
   } finally {
@@ -1404,7 +1413,7 @@ test('reports an event-heavy full-bundle sync and resumes an open Special Offer 
     }).toEqual({ rerolls: 3, accepts: 1 });
 
     await page.reload();
-    const accountButton = page.getByRole('button', { name: /Player [A-Z0-9]{6} account/ });
+    const accountButton = page.getByRole('button', { name: 'Offer Player account' });
     await accountButton.hover();
     await expect(page.getByRole('tooltip')).toContainText('Saved to cloud');
   } finally {
