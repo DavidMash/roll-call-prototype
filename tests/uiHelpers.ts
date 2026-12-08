@@ -106,8 +106,7 @@ export async function enterRun(page: Page) {
   const title = page.getByRole('heading', { name: 'Roll Call Inferno', exact: true });
   if (!await title.count()) return;
   const continueButton = page.getByRole('button', { name: /^Continue Free Play, Chapter / });
-  if (await continueButton.count()) await continueButton.click();
-  else await page.getByRole('button', { name: 'FREE PLAY', exact: true }).click();
+  await continueButton.or(page.getByRole('button', { name: 'FREE PLAY', exact: true })).click();
   await title.waitFor({ state: 'detached' });
 }
 

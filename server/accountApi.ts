@@ -59,6 +59,7 @@ export interface RollCallAccountApiOptions {
   playerProfileStore?: PlayerProfileStore | null;
   tipProgressStore?: TipProgressStore | null;
   gamePreferences?: GamePreferenceStore | null;
+  welcomeStore?: import('./accountWelcome').AccountWelcomeStore | null;
   adminEmails?: ReadonlySet<string>;
   now?: () => number;
   imageFetch?: typeof fetch;
@@ -191,7 +192,17 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
       const session = await options.auth.api.getSession({ headers: request.headers });
       if (session) await options.playerProfileStore?.ensure(session.user.id, nowForRequest);
       return json({ configured: true, user: session?.user ?? null,
-        ...(session ? { admin: options.adminEmails?.has(session.user.email.toLowerCase()) ?? false } : {}) });
+        ...(session ? { admin: options.adminEmails?.has(session.user.email.toLowerCase()) ?? false,
+          welcomeDismissed: await options.welcomeStore?.dismissed(session.user.id) ?? false } : {}) });
+    }
+    if (path === '/api/account/welcome/dismiss') {
+      if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, { Allow: 'POST' });
+      if (!options.configured || !options.auth || !options.welcomeStore) return json({ error: 'accounts_not_configured' }, 503);
+      const session = await options.auth.api.getSession({ headers: request.headers });
+      if (!session) return json({ error: 'unauthorized' }, 401);
+      if (request.headers.get('x-roll-call-account-id') !== session.user.id) return json({ error: 'account_mismatch' }, 403);
+      await options.welcomeStore.dismiss(session.user.id);
+      return json({ welcomeDismissed: true });
     }
     if (path.startsWith('/api/players/')) {
       if (!options.configured || !options.auth || !options.playerProfileStore)

@@ -93,5 +93,6 @@ export function openRollCallDatabase(path: string): Database.Database {
   if (!profileColumns.some(column => column.name === 'avatar_source'))
     database.exec(readFileSync(new URL('./migrations/0008_player_avatar_preferences.sql', import.meta.url), 'utf8'));
   database.exec(readFileSync(new URL('./migrations/0009_game_preferences.sql', import.meta.url), 'utf8'));
+  database.exec(readFileSync(new URL('./migrations/0010_account_welcome.sql', import.meta.url), 'utf8'));
   return database;
 }

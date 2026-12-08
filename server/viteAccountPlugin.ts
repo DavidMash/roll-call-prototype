@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin, PreviewServer, ViteDevServer } from 'vite';
 import { MAX_CLOUD_SAVE_REQUEST_BYTES } from './accountApi';
 import { sqliteGamePreferences } from './gamePreferenceStore.ts';
+import { sqliteAccountWelcome } from './accountWelcome.ts';
 import { RequestBodyTooLargeError, toFetchRequest, writeFetchResponse, writeJson } from './nodeHttp';
 
 interface AccountPluginEnvironment {
@@ -40,6 +41,7 @@ async function install(server: ViteDevServer | PreviewServer, environment: Accou
     playerProfileStore: database ? new SqlitePlayerProfileStore(database) : null,
     tipProgressStore: database ? new SqliteTipProgressStore(database) : null,
     gamePreferences: database ? sqliteGamePreferences(database) : null,
+    welcomeStore: database ? sqliteAccountWelcome(database) : null,
     adminEmails: new Set((environment.ROLL_CALL_ADMIN_EMAILS ?? '').split(',')
       .map(email => email.trim().toLowerCase()).filter(Boolean)) });
   server.httpServer?.once('close', () => database?.close());

@@ -1,5 +1,5 @@
 import { Alert, Button, Group, Modal, Paper, Stack, Text, Title, UnstyledButton } from '@mantine/core';
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { chapterPosition } from '../game/chapters';
 import { formatExactScore, formatPlayerNumber } from '../game/copy';
 import type { PlayerRecords } from '../game/playerRecords';
@@ -12,13 +12,14 @@ const infernoLetters = [...'INFERNO'];
 
 const lifeDisplay = (lives: number) => '♥'.repeat(Math.max(0, lives));
 
-export function LandingScreen({ resumableRun, records, daily, signedIn, admin,
+export function LandingScreen({ resumableRun, records, daily, signedIn, admin, gate,
   onDaily, onContinue, onNewRun, onScenarios, onDiceAnimationTester, onOpenPlayer }: {
   resumableRun: GameState | null;
   records: PlayerRecords;
   daily: DailyRunController;
   signedIn: boolean;
   admin: boolean;
+  gate?: ReactNode;
   onDaily: () => void;
   onContinue: () => void;
   onNewRun: () => void;
@@ -89,7 +90,7 @@ export function LandingScreen({ resumableRun, records, daily, signedIn, admin,
             </span>
           </Title>
         </div>
-        {(showHighestScore || showFurthestRound) && <Paper withBorder
+        {gate ?? <>{(showHighestScore || showFurthestRound) && <Paper withBorder
           className={`landing-records${showHighestScore !== showFurthestRound ? ' single-record' : ''}`}
           aria-label="Player records">
           {showHighestScore && <div><Text component="span">Highest Score</Text>
@@ -125,9 +126,10 @@ export function LandingScreen({ resumableRun, records, daily, signedIn, admin,
         </div>
         {admin && <div className="landing-footer-actions"><Button variant="subtle" color="cyan" size="compact-sm" className="dice-animation-tester-action"
           onClick={onDiceAnimationTester}>DICE ANIMATION TESTER</Button></div>}
+        </>}
       </Stack>
     </main>
-    <Modal.Root opened={dailyDetailsOpen} onClose={() => setDailyDetailsOpen(false)} centered size="lg" xOffset="0.75rem" yOffset="0.75rem">
+    <Modal.Root opened={dailyDetailsOpen && !gate} onClose={() => setDailyDetailsOpen(false)} centered size="lg" xOffset="0.75rem" yOffset="0.75rem">
       <Modal.Overlay />
       <Modal.Content className="daily-modal">
         <Modal.Header className="daily-modal-header">
@@ -164,7 +166,7 @@ export function LandingScreen({ resumableRun, records, daily, signedIn, admin,
         </Modal.Body>
       </Modal.Content>
     </Modal.Root>
-    <Modal opened={confirmingNewRun} onClose={() => setConfirmingNewRun(false)}
+    <Modal opened={confirmingNewRun && !gate} onClose={() => setConfirmingNewRun(false)}
       title="Start a new Free Play run?" centered returnFocus transitionProps={{ duration: 0 }}>
       <Text>Your current Free Play run will be replaced.</Text>
       <Group justify="flex-end" mt="lg">

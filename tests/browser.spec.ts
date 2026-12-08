@@ -287,16 +287,14 @@ test('mobile home title grows with available height without introducing page scr
   await page.screenshot({ path: testInfo.outputPath('mobile-home-tall-title.png'), fullPage: true });
 });
 
-test('signed-out Daily Run opens the specific Google sign-in prompt', async ({ page }) => {
+test('signed-out players see one Google sign-in action instead of game modes', async ({ page }) => {
   await page.route('**/api/account/session', route => route.fulfill({ json: {
     configured: true, user: null,
   } }));
   await page.goto('/');
-  await page.getByRole('button', { name: /Daily Run, Sign In/i }).click();
-
-  const accountDialog = page.getByRole('dialog', { name: 'Roll Call account' });
-  await expect(accountDialog).toContainText('Sign in to play the Daily Run and to save your progress.');
-  await expect(accountDialog.getByRole('button', { name: 'CONTINUE WITH GOOGLE' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+  await expect(page.getByTestId('daily-run-card')).toHaveCount(0);
+  await expect(page.getByRole('button')).toHaveCount(1);
 });
 
 test('scorecard keeps all fourteen categories visible with simplified actionable states', async ({ page }) => {
@@ -1114,7 +1112,7 @@ test('full seeded run: select/play, clear, buy a collectible die, next round, lo
   const errors: string[] = [];
   let submittedFeedback: Record<string, unknown> | null = null;
   await page.route('**/api/account/session', route => route.fulfill({ json: {
-    configured: true, user: { id: 'browser-test-user', name: 'Browser Tester', email: 'tester@example.test' },
+    configured: true, welcomeDismissed: true, user: { id: 'browser-test-user', name: 'Browser Tester', email: 'tester@example.test' },
   } }));
   await page.route('**/api/saves/active', async route => {
     if (route.request().method() === 'GET') {

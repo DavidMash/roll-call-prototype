@@ -1272,6 +1272,9 @@ body, #root { overflow: hidden; }
 }
 .landing-screen { width: min(100%, 430px); }
 .landing-content { width: 100%; gap: 12px !important; }
+.playtest-welcome { display: flex; flex-direction: column; height: min(29rem, calc(100dvh - 1.5rem)); overflow: hidden; }
+.playtest-welcome-body { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: .75rem; }
+.playtest-welcome-copy { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .landing-title-block { padding-block: 14px 6px; text-align: center; }
 .landing-title-block h1 {
   display: inline-flex; flex-direction: column; align-items: stretch; margin: 0;

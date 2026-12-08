@@ -15,7 +15,7 @@ for (const width of [1024, 320]) {
         pendingNotifications: pendingSecret ? [{ badgeKey: 'its-alive', createdAt: 103 }] : [],
         achievements: achievementRows({ ...EMPTY_ACHIEVEMENT_PROGRESS, dailyWins: 5 }, earned),
       });
-      await page.route('**/api/account/session', route => route.fulfill({ json: { configured: true, admin: true,
+      await page.route('**/api/account/session', route => route.fulfill({ json: { configured: true, welcomeDismissed: true, admin: true,
         user: { id: 'fixture', name: 'Taylor', email: 'player@example.test' } } }));
       await page.route('**/api/players/me', route => route.fulfill({ json: owner() }));
       await page.route('**/api/achievement-notifications/its-alive/seen', route => {

@@ -45,7 +45,7 @@ When the score is below the target and no legal hand or reroll remains, the atte
 
 The browser stores one active current-schema run. Persistence is deliberately versioned without old-prototype migration. A mismatched schema or random ruleset is rejected and a new run may be started. Rollback snapshots preserve inventory slots, stable die IDs, Shop session state, global Flames, and addressed ordinal state.
 
-Optional Roll Call accounts add one active standard cloud save while retaining the local IndexedDB path and guest play. Google sign-in, revision-checked writes, conflict choices, local setup, and deployment requirements are documented in [docs/account-cloud-saves.md](docs/account-cloud-saves.md). The transported run format is documented in [docs/portable-run-snapshots.md](docs/portable-run-snapshots.md).
+The playtest requires Google sign-in and preserves the local IndexedDB save alongside the account’s active cloud save. For local development without OAuth, set `VITE_LOCAL_GUEST_PLAY=true` and leave accounts unconfigured. This option is ignored in production builds. See [account setup and sync](docs/account-cloud-saves.md) and [the portable run format](docs/portable-run-snapshots.md).
 
 Cloudflare staging uses one Worker for the same-origin account/save API and Workers Static Assets for the SPA, backed by a separate D1 database. Build-check it with `npm run build:worker`, run its Wrangler/D1 browser checks with `npm run test:worker:browser`, and see [docs/account-cloud-saves.md](docs/account-cloud-saves.md) for migration, secrets, OAuth redirect, and deployment commands. The Node/SQLite runtime remains available for local and non-Cloudflare use.
 

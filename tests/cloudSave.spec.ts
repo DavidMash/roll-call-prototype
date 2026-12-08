@@ -5,7 +5,7 @@ interface MockCloudSave { revision: number; runId: string; snapshot: unknown; up
 function installAccountRoutes(context: BrowserContext, state: { save: MockCloudSave | null }) {
   return Promise.all([
     context.route('**/api/account/session', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({
-      configured: true, user: { id: 'test-account', name: 'Test Player', email: 'player@example.test' },
+      configured: true, welcomeDismissed: true, user: { id: 'test-account', name: 'Test Player', email: 'player@example.test' },
     }) })),
     context.route('**/api/players/me', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify({
       playerId: 'TESTPLAYER01', displayName: 'Player TEST01',

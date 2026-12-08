@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/account/session', route => route.fulfill({ json: {
-    configured: true,
+    configured: true, welcomeDismissed: true,
     admin: true,
     user: { id: 'animation-admin', name: 'Animation Admin', email: 'animation-admin@example.test' },
   } }));

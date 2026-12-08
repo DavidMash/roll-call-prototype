@@ -10,6 +10,7 @@ import { SqliteRunArchiveStore } from './sqliteRunArchiveStore';
 import { SqlitePlayerProfileStore } from './sqlitePlayerProfileStore';
 import { SqliteTipProgressStore } from './sqliteTipProgressStore';
 import { sqliteGamePreferences } from './gamePreferenceStore';
+import { sqliteAccountWelcome } from './accountWelcome';
 import { dispatch, newRun } from '../src/game/engine';
 import { MemoryRunRepository, type PortableRunSnapshot } from '../src/game/runRepository';
 
@@ -49,10 +50,26 @@ describe('Roll Call active-save API', () => {
       playerProfileStore: new SqlitePlayerProfileStore(database),
       tipProgressStore: new SqliteTipProgressStore(database),
       gamePreferences: sqliteGamePreferences(database),
+      welcomeStore: sqliteAccountWelcome(database),
       imageFetch: async () => new Response(new Uint8Array([1, 2, 3]),
         { headers: { 'content-type': 'image/png' } }) });
   });
   afterEach(() => database.close());
+
+  it('acknowledges the welcome privately, once per authenticated account', async () => {
+    const visit = async (user: string) => (await handler(new Request('http://roll-call.test/api/account/session',
+      { headers: { 'x-test-user': user } }))).json();
+    const dismiss = (user: string, accountId: string) => handler(new Request('http://roll-call.test/api/account/welcome/dismiss',
+      { method: 'POST', headers: { 'x-test-user': user, 'x-roll-call-account-id': accountId } }));
+    expect(await visit('')).not.toHaveProperty('welcomeDismissed');
+    expect(await visit('alice')).toMatchObject({ welcomeDismissed: false });
+    expect((await dismiss('', 'alice')).status).toBe(401);
+    expect((await dismiss('alice', 'bob')).status).toBe(403);
+    for (let i = 0; i < 2; i++) expect((await dismiss('alice', 'alice')).status).toBe(200);
+    expect(await visit('alice')).toMatchObject({ welcomeDismissed: true });
+    expect(await visit('bob')).toMatchObject({ welcomeDismissed: false });
+    expect(database.prepare('select count(*) as n from account_welcome').get()).toEqual({ n: 1 });
+  });
 
   it('seeds private game settings once, rejects invalid edits, and merges only changed fields', async () => {
     const prefs = (method: string, body?: unknown, user = 'alice', boundUser = user) =>

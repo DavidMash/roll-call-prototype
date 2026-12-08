@@ -101,8 +101,8 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
     uploading.current = null;
     finishing.current = null;
     if (!accountId) {
-      writeBinding(null);
-      void repository.remove('daily');
+      // Leave the bound save intact during session lookup and sign-out. The next
+      // authenticated bind already checks ownership before restoring the slot.
       setView({ phase: 'signed-out', status: null, message: null, conflict: null });
       return;
     }

@@ -15,18 +15,28 @@ export function useCloudAccount(repository: RunRepository, localReady: boolean,
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [user, setUser] = useState<AccountUser | null>(null);
   const [admin, setAdmin] = useState(false);
+  const [welcomeDismissed, setWelcomeDismissed] = useState(false);
+  const [sessionAttempt, setSessionAttempt] = useState(0);
+  const [sessionFailed, setSessionFailed] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
   const [accountError, setAccountError] = useState<string | null>(null);
 
   useEffect(() => coordinator.subscribe(setSync), [coordinator]);
   useEffect(() => {
     const controller = new AbortController();
     void lookupAccountSession(controller.signal).then(session => {
+      if (controller.signal.aborted) return;
+      setSessionFailed(false);
+      setWelcomeDismissed(session.welcomeDismissed === true);
       setConfigured(session.configured);
       setUser(session.user);
       setAdmin(session.admin === true);
-    }).catch(() => { setConfigured(false); setUser(null); setAdmin(false); });
+    }).catch(() => {
+      if (controller.signal.aborted) return;
+      setSessionFailed(true); setConfigured(false); setUser(null); setAdmin(false);
+    });
     return () => controller.abort();
-  }, []);
+  }, [sessionAttempt]);
   useEffect(() => {
     if (!localReady || configured === null) return;
     void coordinator.bindAccount(user?.id ?? null);
@@ -40,8 +50,10 @@ export function useCloudAccount(repository: RunRepository, localReady: boolean,
 
   const signIn = useCallback(async () => {
     setAccountError(null);
+    setSigningIn(true);
     try { await signInWithGoogle(); }
     catch (error) { setAccountError(error instanceof Error ? error.message : 'Google sign-in failed.'); }
+    finally { setSigningIn(false); }
   }, []);
   const signOut = useCallback(async () => {
     setAccountError(null);
@@ -53,7 +65,8 @@ export function useCloudAccount(repository: RunRepository, localReady: boolean,
   }, [coordinator]);
 
   return {
-    configured, user, admin, sync, accountError, signIn, signOut,
+    configured, user, admin, sync, accountError, signIn, signOut, welcomeDismissed, sessionFailed, signingIn,
+    retrySession: () => { setConfigured(null); setAccountError(null); setSessionAttempt(n => n + 1); },
     notifyCommitted: useCallback(() => { void coordinator.committed(); }, [coordinator]),
     chooseLocal: useCallback(() => { void coordinator.chooseLocal(); }, [coordinator]),
     chooseCloud: useCallback(() => { void coordinator.chooseCloud(); }, [coordinator]),

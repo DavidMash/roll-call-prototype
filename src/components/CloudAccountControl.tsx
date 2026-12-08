@@ -16,12 +16,13 @@ const statusCopy = {
   conflict: 'Choose a save',
 } as const;
 
-export function CloudAccountControl({ account, profile = null, onOpenProfile, embedded = false,
+export function CloudAccountControl({ account, profile = null, onOpenProfile, embedded = false, disabled = false,
   signInPrompt = null, onSignInPromptClose }: {
   account: CloudAccountController;
   profile?: OwnerPlayerProfile | null;
   onOpenProfile?: () => void;
   embedded?: boolean;
+  disabled?: boolean;
   signInPrompt?: string | null;
   onSignInPromptClose?: () => void;
 }) {
@@ -40,7 +41,7 @@ export function CloudAccountControl({ account, profile = null, onOpenProfile, em
     <Tooltip label={tooltip} withArrow>
       <ActionIcon className={`cloud-account-trigger${embedded ? ' is-embedded' : ''}`} variant="default"
         onClick={() => account.user && onOpenProfile ? onOpenProfile() : setOpened(true)} data-testid="cloud-account-button" aria-label={triggerLabel}
-        disabled={loading} data-embedded={embedded || undefined}>
+        disabled={loading || disabled} data-embedded={embedded || undefined}>
         <ProfileAvatar avatar={profile?.avatar} name={profile?.displayName ?? 'Account'} />
       </ActionIcon>
     </Tooltip>

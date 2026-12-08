@@ -12,7 +12,7 @@ for (const width of [320, 390, 1024]) {
       playerId: 'PLAYER' + index, displayName: index ? 'Player ' + index : 'ABCDEFGHIJKLMNOPQRSTUVWX',
       score: '1000000000000000001', furthestRoundReached: 42, rank: index + 1, status: index ? 'completed' : 'active',
       isPlayer: index === 1 }));
-    await page.route('**/api/account/session', route => route.fulfill({ json: { configured: true,
+    await page.route('**/api/account/session', route => route.fulfill({ json: { configured: true, welcomeDismissed: true,
       user: { id: 'fixture', name: 'Alex', email: 'player@example.test' } } }));
     await page.route('**/api/players/me', route => route.fulfill({ json: { ...profile, avatarOptions: {},
       achievements: [], pendingNotifications: [] } }));

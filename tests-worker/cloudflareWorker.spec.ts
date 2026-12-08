@@ -162,7 +162,7 @@ async function reset(request: APIRequestContext) {
   expect(response.ok(), await response.text()).toBe(true);
 }
 
-async function login(context: BrowserContext, id: string, image?: string | null) {
+async function loginNewTester(context: BrowserContext, id: string, image?: string | null) {
   const response = await context.request.post('/__local-test/login', {
     data: { id, name: id === 'alice' ? 'Alice' : id === 'bob' ? 'Bob' : id === 'admin' ? 'Run Admin' : 'Offer Player',
       email: id === 'admin' ? 'admin@roll-call.local' : `${id}@example.test`, image },
@@ -174,6 +174,13 @@ async function login(context: BrowserContext, id: string, image?: string | null)
   const separator = nameValue.indexOf('=');
   await context.addCookies([{ name: nameValue.slice(0, separator), value: nameValue.slice(separator + 1),
     url: 'http://127.0.0.1:8787' }]);
+}
+
+// Gameplay fixtures represent returning testers. Welcome tests exercise the real first visit.
+async function login(context: BrowserContext, id: string, image?: string | null) {
+  await loginNewTester(context, id, image);
+  const response = await context.request.post('/api/account/welcome/dismiss', { headers: { 'x-roll-call-account-id': id } });
+  expect(response.ok(), await response.text()).toBe(true);
 }
 
 function saveBody(value: PortableRunSnapshot, writeId: string, expectedRevision = 0,
@@ -207,6 +214,89 @@ async function scenarioIds(context: BrowserContext, accountId: string): Promise<
 }
 
 test.describe.configure({ mode: 'serial' });
+
+test('the sign-in gate and two-page welcome preserve runs and remember dismissal across devices', async ({ browser, request }) => {
+  await reset(request);
+  const first = await browser.newContext({ viewport: { width: 320, height: 568 } });
+  const second = await browser.newContext();
+  try {
+    const page = await first.newPage();
+    const google = page.getByRole('button', { name: 'Continue with Google' });
+    const welcome = page.getByRole('dialog', { name: 'Welcome to the Roll Call playtest!' });
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    await page.route('**/api/account/session', async route => { await wait; await route.fulfill({ status: 503, body: '' }); });
+    await page.goto('/?seed=test-gate&speed=instant');
+    await expect(page.getByText('Checking sign-in…')).toBeVisible();
+    await expect(page.getByRole('button')).toHaveCount(0);
+    release();
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await page.route('**/api/account/session', route => route.fulfill({ json: { configured: false, user: null } }));
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByText('Sign-in is currently unavailable.')).toBeVisible();
+    await expect(page.getByRole('button')).toHaveCount(1);
+    await page.unroute('**/api/account/session');
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(google).toBeVisible();
+    await page.route('**/api/auth/sign-in/social', async route => {
+      expect(route.request().postDataJSON().provider).toBe('google');
+      await route.fulfill({ status: 400, json: { code: 'SIGN_IN_FAILED', message: 'Sign-in test failure' } });
+    });
+    await google.click();
+    await expect(page.getByRole('alert')).toContainText('Sign-in test failure');
+
+    await loginNewTester(first, 'alice');
+    const saved = await snapshot('welcome-run');
+    expect((await put(first.request, 'alice', saveBody(saved, crypto.randomUUID()))).ok()).toBe(true);
+    await page.goto('/');
+    await expect(welcome).toContainText('Add a playtest note');
+    await welcome.getByRole('button', { name: 'Next: Game modes' }).click();
+    await expect(welcome).toContainText('Scenarios');
+    const finish = welcome.getByRole('button', { name: 'Let’s play' });
+    for (const width of [320, 390, 1024]) {
+      await page.setViewportSize({ width, height: width === 320 ? 568 : 740 });
+      await expect(finish).toBeInViewport({ ratio: 1 });
+      expect(await welcome.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    await welcome.getByRole('button', { name: 'Back' }).click();
+    await expect(welcome).toContainText('Page 1 of 2');
+    await page.reload();
+    await expect(welcome).toContainText('Page 1 of 2');
+    await page.route('**/api/account/welcome/dismiss', route => route.abort());
+    await welcome.getByRole('button', { name: 'Next: Game modes' }).click();
+    await finish.click();
+    await expect(welcome).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole('button', { name: /Continue Free Play/ })).toBeVisible();
+    await expect(welcome).toHaveCount(0);
+    const seen = async () => (await (await first.request.get('/api/account/session')).json()).welcomeDismissed;
+    expect(await seen()).toBe(false);
+    await page.unroute('**/api/account/welcome/dismiss');
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect.poll(seen).toBe(true);
+    await loginNewTester(second, 'alice');
+    const other = await second.newPage();
+    await other.goto('/');
+    await other.getByRole('button', { name: /Continue Free Play/ }).click();
+    await other.getByRole('button', { name: 'Alice account' }).click();
+    await other.getByRole('button', { name: 'SIGN OUT' }).click();
+    await expect(other.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+    await expect(other.getByRole('button', { name: 'Open menu' })).toHaveCount(0);
+    expect((await (await first.request.get('/api/saves/active', { headers: { 'x-roll-call-account-id': 'alice' } })).json()).save.runId)
+      .toBe(saved.runId);
+    await loginNewTester(first, 'bob');
+    const remoteRun = await snapshot('other-cloud-run');
+    expect((await put(first.request, 'bob', saveBody(remoteRun, crypto.randomUUID()))).ok()).toBe(true);
+    await page.reload();
+    const conflict = page.getByRole('dialog', { name: 'Choose your active run' });
+    await expect(conflict).toBeVisible();
+    await expect(welcome).toHaveCount(0);
+    await conflict.getByRole('button', { name: 'LOAD CLOUD SAVE' }).click();
+    await expect(welcome).toContainText('Page 1 of 2');
+    await page.keyboard.press('Escape');
+    await expect.poll(seen).toBe(true);
+  } finally { await first.close(); await second.close(); }
+});
 
 test('game preferences follow the account to a fresh device and menu shortcuts work on mobile', async ({ browser, request }) => {
   await reset(request);
@@ -626,7 +716,7 @@ test('public profiles, official Daily awards, and durable notifications converge
   const bob = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const tied = await browser.newContext();
   try {
-    await login(alice, 'alice'); await login(bob, 'bob'); await login(tied, 'offer-player');
+    await login(alice, 'alice'); await loginNewTester(bob, 'bob'); await login(tied, 'offer-player');
     const activation = await (await alice.request.get('/api/daily', {
       headers: { 'x-roll-call-account-id': 'alice' },
     })).json() as { challenge: { cutoffAt: number } };
@@ -714,6 +804,10 @@ test('public profiles, official Daily awards, and durable notifications converge
     const notificationPage = await bob.newPage();
     await notificationPage.goto('/');
     const notification = notificationPage.getByTestId('achievement-notification');
+    const welcome = notificationPage.getByRole('dialog', { name: 'Welcome to the Roll Call playtest!' });
+    await expect(welcome).toBeVisible();
+    await expect(notification).toHaveCount(0);
+    await welcome.getByRole('button', { name: 'Close welcome' }).click();
     await expect(notification).toContainText('Daily Champion');
     await notification.locator('.achievement-notification-main').click();
     await expect(notificationPage.getByRole('dialog')).toContainText('Your player profile');
@@ -935,18 +1029,11 @@ test('account avatars cover sign-in states, failures, switches, and the mobile H
   try {
     const page = await context.newPage();
     await page.goto('/');
-    const signedOut = page.getByRole('button', { name: 'Sign in with Google' });
+    const signedOut = page.getByRole('button', { name: 'Continue with Google' });
     await expect(signedOut).toBeVisible();
-    await expect(signedOut.getByTestId('profile-avatar')).toHaveAttribute('data-avatar-fallback', 'true');
-    await signedOut.hover();
-    await expect(page.getByRole('tooltip')).toHaveText('Sign in with Google');
-    const dailySignIn = page.getByTestId('daily-run-card');
-    await expect(page.getByTestId('daily-run-status')).toHaveText('SIGN IN');
-    expect(await dailySignIn.evaluate(button => button.scrollWidth <= button.clientWidth)).toBe(true);
+    await expect(page.getByTestId('cloud-account-button')).toHaveCount(0);
+    await expect(page.getByTestId('daily-run-card')).toHaveCount(0);
     expect(await page.locator('.landing-container').evaluate(home => home.scrollHeight <= home.clientHeight)).toBe(true);
-    await dailySignIn.click();
-    await expect(page.getByRole('dialog')).toContainText('Sign in to play the Daily Run and to save your progress.');
-    await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
     const aliceImage = 'https://lh3.googleusercontent.com/a/alice.png';
@@ -1047,8 +1134,8 @@ test('Scenario completions merge from guests and devices, retry, isolate account
         firstCompletedAt: '2026-12-04T12:00:00.000Z', completionCount: 1, completedRunIds: ['guest-run'] },
     } })), { key: SCENARIO_PROGRESS_STORAGE_KEY, version: SCENARIO_PROGRESS_VERSION });
     await firstPage.reload();
-    await firstPage.getByRole('button', { name: 'PLAY SCENARIOS', exact: true }).click();
-    await expect(firstPage.getByTestId('scenario-card-short-circuit').getByLabel('Completed')).toBeVisible();
+    await expect(firstPage.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+    await expect(firstPage.getByRole('button', { name: 'PLAY SCENARIOS', exact: true })).toHaveCount(0);
 
     await login(first, 'alice');
     await firstPage.reload();

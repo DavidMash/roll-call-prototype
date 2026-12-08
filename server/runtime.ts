@@ -10,6 +10,7 @@ import { SqlitePlayerRecordStore } from './sqlitePlayerRecordStore.ts';
 import { SqlitePlayerProfileStore } from './sqlitePlayerProfileStore.ts';
 import { SqliteTipProgressStore } from './sqliteTipProgressStore.ts';
 import { sqliteGamePreferences } from './gamePreferenceStore.ts';
+import { sqliteAccountWelcome } from './accountWelcome.ts';
 import { RequestBodyTooLargeError, toFetchRequest, writeFetchResponse, writeJson } from './nodeHttp.ts';
 
 export interface ProductionRuntimeConfig {
@@ -90,6 +91,7 @@ export function createProductionRuntime(config: ProductionRuntimeConfig): Produc
     playerProfileStore: new SqlitePlayerProfileStore(database),
     tipProgressStore: new SqliteTipProgressStore(database),
     gamePreferences: sqliteGamePreferences(database),
+    welcomeStore: sqliteAccountWelcome(database),
     adminEmails: config.adminEmails ?? new Set() });
   const staticRoot = resolve(config.staticDirectory);
   const server = createServer(async (request, response) => {

@@ -1,10 +1,15 @@
 # Accounts and active cloud saves
 
-Roll Call accounts are optional. With no account configuration, guest play and
-the existing IndexedDB save continue to work and the account control reports
-that accounts are unavailable. With configuration present, Better Auth owns the
-Google OAuth session and Roll Call stores its own users, sessions, provider
-accounts, rate limits, and one active standard-run snapshot per user.
+Deployed playtest builds require Google sign-in before playing. When account
+configuration or the connection is unavailable, the home screen offers a retry.
+Only the Vite development server supports guest play: opt in with
+`VITE_LOCAL_GUEST_PLAY=true` and leave OAuth unconfigured. Existing IndexedDB
+runs are retained and reconciled with the cloud save when the player signs in.
+
+New and existing testers see a two-page welcome on their first signed-in home
+visit after rollout. Its dismissal is private and belongs to the account.
+Apply `worker/migrations/0013_account_welcome.sql` before deploying the Worker
+and client. Local Node applies `server/migrations/0010_account_welcome.sql` on startup.
 
 ## Local Node setup
 
@@ -234,8 +239,8 @@ helpers.
 
 These checks require the final HTTPS host and real Google credentials:
 
-1. Start a guest run, open a Special Offer, sign in, and confirm the cloud
-   status becomes saved without another game action.
+1. On a device with a retained local run, sign in and dismiss the welcome.
+   Confirm the cloud status becomes saved without another game action.
 2. In a clean second-device browser, sign in and verify the same offer; accept
    it once and confirm the first device is offered the advanced cloud revision
    instead of overwriting it.

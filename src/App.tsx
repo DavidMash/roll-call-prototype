@@ -27,6 +27,8 @@ import type { FaceDetailsTarget } from './components/FaceDetailsModal';
 import { FlameDetailsModal } from './components/FlameDetailsModal';
 import type { FlameDetailsTarget } from './components/FlameDetailsModal';
 import { LandingScreen } from './components/LandingScreen';
+import { PlaytestWelcome } from './components/PlaytestWelcome';
+import { usePlaytestWelcome } from './cloud/usePlaytestWelcome';
 import { isResumableRun } from './game/persistence';
 import { isChapterMapTransition } from './game/playback';
 import { RunActionRow, RunActionRowContext } from './components/RunActionRow';
@@ -122,6 +124,10 @@ export default function App() {
     undefined, 'daily', riveEnabled, notifyDailyCommit);
   const cloudAccount = useCloudAccount(normalGame.repository,
     normalGame.persistenceStatus.kind !== 'loading', normalGame.reloadStored);
+  const localGuest = import.meta.env.DEV && import.meta.env.VITE_LOCAL_GUEST_PLAY === 'true'
+    && cloudAccount.configured === false && !cloudAccount.sessionFailed;
+  const canPlay = !!cloudAccount.user || localGuest;
+  const welcome = usePlaytestWelcome(cloudAccount.user?.id ?? null, cloudAccount.welcomeDismissed);
   const changePreference = useGamePreferenceSync(cloudAccount.user?.id ?? null, setPreferences);
   const tipProgress = useTipProgressSync(cloudAccount.user?.id ?? null, cloudAccount.configured !== null);
   const tipsEnabled = tipProgress.enabled;
@@ -194,12 +200,16 @@ export default function App() {
     try { scenarioProgressSync.recordCompletion(scenario.id, scenario.version, scenarioGame.runSession.ledger.runId); }
     catch { /* Scenario completion remains in the durable run even if local progress storage is unavailable. */ }
   }, [scenarioGame.state.scenario, scenarioGame.runSession.ledger.runId, scenarioProgressSync.recordCompletion]);
-  const dailyAccount = useRef(cloudAccount.user?.id ?? null);
+  const previousAccount = useRef(cloudAccount.user?.id ?? null);
   useEffect(() => {
     const next = cloudAccount.user?.id ?? null;
-    if (dailyAccount.current !== next && runMode === 'daily') setRunMode(null);
-    dailyAccount.current = next;
-  }, [cloudAccount.user?.id, runMode]);
+    if (previousAccount.current !== null && previousAccount.current !== next) {
+      setRunMode(null);
+      setGameMenuOpen(false);
+      setPlaytestNoteContext(null);
+    }
+    previousAccount.current = next;
+  }, [cloudAccount.user?.id]);
   useEffect(() => {
     if (runMode !== 'daily' || dailyGame.state.phase !== 'lost' || dailyGame.busy
       || dailyGame.persistenceStatus.kind !== 'saved') return;
@@ -298,7 +308,7 @@ export default function App() {
   const overallFeedback = cloudAccount.user && runMode ? <EndRunFeedback accountId={cloudAccount.user.id}
     runId={game.runSession.ledger.runId} ensureArchived={ensureCurrentRunArchived} /> : null;
   if (window.location.pathname.startsWith('/admin/runs')) return <RunExplorer account={cloudAccount} />;
-  if (runMode === 'scenario' && scenarioView === 'browser') return <RiveDiceProvider
+  if (canPlay && runMode === 'scenario' && scenarioView === 'browser') return <RiveDiceProvider
     riveFile={riveEnabled ? riveFile.riveFile : null} status={riveUnavailable ? 'failed' : riveFile.status}
     showNumbers={diceDisplay === 'numerals'}>
     <Container size={1180} px={{ base: 8, sm: 'sm' }} py="md" className="scenario-page-container">
@@ -309,7 +319,7 @@ export default function App() {
       onResume={() => { const definition = scenarioById(scenarioGame.state.scenario?.id); if (definition) setSelectedScenario(definition); setScenarioView('playing'); }}
       onBack={() => setRunMode(null)} />
   </Container></RiveDiceProvider>;
-  if (runMode === 'scenario' && scenarioView === 'details') return <RiveDiceProvider
+  if (canPlay && runMode === 'scenario' && scenarioView === 'details') return <RiveDiceProvider
     riveFile={riveEnabled ? riveFile.riveFile : null} status={riveUnavailable ? 'failed' : riveFile.status}
     showNumbers={diceDisplay === 'numerals'}>
     <Container size={1050} px={{ base: 8, sm: 'sm' }} py="md" className="scenario-page-container">
@@ -335,21 +345,36 @@ export default function App() {
       if (selector) document.querySelector<HTMLElement>(selector)?.focus();
     }, 0);
   }
-  if (atLanding) return <><CloudAccountControl account={cloudAccount} profile={playerProfiles.ownerProfile}
+  const welcomeReady = cloudAccount.sync.accountId === cloudAccount.user?.id
+    && cloudAccount.sync.status !== 'checking' && !cloudAccount.sync.conflict && !dailyRun.conflict;
+  const gate = !canPlay ? <Stack gap="sm" align="stretch" ta="center">
+    {cloudAccount.configured === null ? <Text role="status" c="dimmed">Checking sign-in…</Text>
+      : cloudAccount.configured ? <>
+        <Text>Sign in to join the Roll Call playtest, save your runs, and leave feedback.</Text>
+        <Button loading={cloudAccount.signingIn} onClick={cloudAccount.signIn}>Continue with Google</Button>
+      </> : <>
+        <Text role="status">Sign-in is currently unavailable.</Text>
+        <Button onClick={cloudAccount.retrySession}>Try again</Button>
+      </>}
+    {cloudAccount.accountError && <Alert color="red" role="alert">{cloudAccount.accountError}</Alert>}
+  </Stack> : undefined;
+  if (atLanding || !canPlay) return <>{canPlay && <CloudAccountControl account={cloudAccount} profile={playerProfiles.ownerProfile}
+    disabled={welcome.needed}
     onOpenProfile={() => void playerProfiles.openOwner()}
     signInPrompt={dailySignInPromptOpen ? 'Sign in to play the Daily Run and to save your progress.' : null}
-    onSignInPromptClose={() => setDailySignInPromptOpen(false)} />
-    <DailyRunConflictDialog daily={dailyRun} />
-    <Container size={1180} px={{ base: 6, sm: 'sm' }} py={8} className="landing-container">
-      <LandingScreen resumableRun={resumableRun}
+    onSignInPromptClose={() => setDailySignInPromptOpen(false)} />}
+    {canPlay && <DailyRunConflictDialog daily={dailyRun} />}
+    <Container size={1180} px={{ base: 6, sm: 'sm' }} py={8} className="landing-container" inert={welcome.needed}>
+      <LandingScreen resumableRun={resumableRun} gate={gate}
       records={playerRecordSync.records} daily={dailyRun} signedIn={!!cloudAccount.user}
       admin={cloudAccount.admin}
       onDaily={() => { void startDailyFromLanding(); }}
       onContinue={() => { setFreshRunEntry(false); setRunMode('normal'); }} onNewRun={startNewRunFromLanding}
       onScenarios={openScenarios} onDiceAnimationTester={() => window.location.assign('/dice-animation-tester')}
       onOpenPlayer={playerId => void playerProfiles.openPublic(playerId)} />
-    </Container><PlayerProfileModal controller={playerProfiles} account={cloudAccount} />
-    <AchievementNotification controller={playerProfiles} /></>;
+    </Container>{canPlay && <PlayerProfileModal controller={playerProfiles} account={cloudAccount} />}
+    {welcome.needed && welcomeReady && <PlaytestWelcome key={cloudAccount.user?.id} onDismiss={welcome.dismiss} />}
+    {canPlay && !welcome.needed && <AchievementNotification controller={playerProfiles} />}</>;
   return <><DailyRunConflictDialog daily={dailyRun} /><PlayerProfileModal controller={playerProfiles} account={cloudAccount} />
     <AchievementNotification controller={playerProfiles} /><RiveDiceProvider riveFile={riveEnabled ? riveFile.riveFile : null}
     status={riveUnavailable ? 'failed' : riveFile.status} activePoses={activeRivePoses}

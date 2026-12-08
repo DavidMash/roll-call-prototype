@@ -12,7 +12,7 @@ import type { AccountTipProgress } from '../../server/tipProgressStore';
 import { isGamePreferences, type GamePreferences } from '../uiSettings';
 
 export interface AccountUser { id: string; name: string; email: string; image?: string | null }
-export interface AccountSessionResponse { configured: boolean; user: AccountUser | null; admin?: boolean }
+export interface AccountSessionResponse { configured: boolean; user: AccountUser | null; admin?: boolean; welcomeDismissed?: boolean }
 export interface RemoteSave {
   revision: number;
   runId: string;
@@ -301,7 +301,7 @@ export async function getExplorerRun(runId: string, signal?: AbortSignal): Promi
 
 export async function lookupAccountSession(signal?: AbortSignal): Promise<AccountSessionResponse> {
   const response = await fetch('/api/account/session', { credentials: 'same-origin', signal });
-  if (!response.ok) return { configured: false, user: null };
+  if (!response.ok) throw new Error('Could not check your account. Try again.');
   return response.json() as Promise<AccountSessionResponse>;
 }
 
