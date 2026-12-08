@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  emptyPlayerRecords, mergePlayerRecords, normalizeExactScore, playerRecordsFromSnapshot, type PlayerRecords,
+  emptyPlayerRecords, mergePlayerRecords, normalizeExactScore, recordsForSaveUpdate, type PlayerRecords,
 } from '../game/playerRecords';
-import type { RunRepository } from '../game/runRepository';
+import type { PortableRunSnapshot, RunRepository } from '../game/runRepository';
+import { sharedChunkCount } from './saveTransfer';
 import { browserPlayerRecordApi, type PlayerRecordApi } from './cloudApi';
 
 export const GUEST_PLAYER_RECORDS_KEY = 'roll-call:player-records:guest';
@@ -45,6 +46,7 @@ export class PlayerRecordCoordinator {
   private records: PlayerRecords;
   private accountId: string | null = null;
   private generation = 0;
+  private previous?: { snapshot: PortableRunSnapshot; events: PlayerRecords };
   private abortController = new AbortController();
   private syncing = false;
   private syncRequested = false;
@@ -65,6 +67,7 @@ export class PlayerRecordCoordinator {
   bindAccount(accountId: string | null): void {
     if (this.accountId === accountId) return;
     this.generation++;
+    this.previous = undefined;
     this.abortController.abort(); this.abortController = new AbortController();
     this.clearRetry(); this.accountId = accountId; this.syncing = false; this.syncRequested = false;
     if (!accountId) { this.publish(load(this.storage, GUEST_PLAYER_RECORDS_KEY)); return; }
@@ -89,9 +92,14 @@ export class PlayerRecordCoordinator {
   }
 
   async committed(): Promise<void> {
-    const snapshot = await this.repository.exportSnapshot('normal');
-    if (!snapshot) return;
-    const candidate = playerRecordsFromSnapshot(snapshot);
+    const generation = this.generation;
+    const snapshot = await this.repository.exportSnapshot('normal', { reuseHistory: true });
+    if (!snapshot || generation !== this.generation) return;
+    const previous = this.previous;
+    const reuse = previous && sharedChunkCount(snapshot, previous.snapshot) === previous.snapshot.chunks.length;
+    const { progress: candidate, eventRecords } = recordsForSaveUpdate(snapshot,
+      reuse ? previous.snapshot.chunks.length : 0, reuse ? previous.events : undefined);
+    this.previous = { snapshot, events: eventRecords };
     const key = this.accountId ? playerRecordAccountKey(this.accountId) : GUEST_PLAYER_RECORDS_KEY;
     const next = mergePlayerRecords(load(this.storage, key), candidate);
     save(this.storage, key, next); this.publish(next);

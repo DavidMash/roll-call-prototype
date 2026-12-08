@@ -32,3 +32,4 @@ await cp('server/migrations/0008_player_avatar_preferences.sql',
 await cp('server/migrations/0009_game_preferences.sql',
   'dist-server/migrations/0009_game_preferences.sql');
 await cp('server/migrations/0010_account_welcome.sql', 'dist-server/migrations/0010_account_welcome.sql');
+await cp('server/migrations/0011_save_upload_parts.sql', 'dist-server/migrations/0011_save_upload_parts.sql');

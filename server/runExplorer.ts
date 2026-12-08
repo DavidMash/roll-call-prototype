@@ -97,7 +97,10 @@ const object = (value: unknown): Record<string, unknown> => value && typeof valu
 
 export function deriveRunArchive(snapshot: PortableRunSnapshot): DerivedRunArchive {
   const state = object(decodePortableJson(snapshot.session.state));
-  const events = snapshot.chunks.flatMap(chunk => chunk.events.map(value =>
+  const events = snapshot.chunks.flatMap(chunk => chunk.events.filter(value => {
+    const kind = object(value).kind;
+    return kind === 'run_started' || kind === 'run_finished' || kind === 'round_attempt_finished';
+  }).map(value =>
     decodePortableJson(value) as RunHistoryV2Event)).sort((a, b) => a.seq - b.seq);
   const started = events.find(event => event.kind === 'run_started');
   const finished = [...events].reverse().find(event => event.kind === 'run_finished');
@@ -119,7 +122,10 @@ export function deriveRunArchive(snapshot: PortableRunSnapshot): DerivedRunArchi
     currentScreen: screen,
     latestActionId: snapshot.committedActionId,
     latestEventSeq: Math.max(0, snapshot.committedHistorySeq - 1),
-    events,
+    get events() {
+      return snapshot.chunks.flatMap(chunk => chunk.events.map(value =>
+        decodePortableJson(value) as RunHistoryV2Event)).sort((a, b) => a.seq - b.seq);
+    },
   };
 }
 

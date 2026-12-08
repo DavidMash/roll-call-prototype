@@ -1,6 +1,7 @@
 import { RUN_SNAPSHOT_FORMAT_VERSION, RUN_SNAPSHOT_RULESET, SESSION_FORMAT_VERSION,
   type PortableRunSnapshot, type RunRepository } from '../game/runRepository';
 import { CloudApiError, type CloudSaveApi, type RemoteSave } from './cloudApi';
+import { sharedChunkCount } from './saveTransfer';
 
 export type CloudSyncStatus = 'signed-out' | 'checking' | 'syncing' | 'saved' | 'offline' | 'too-large' | 'conflict';
 export interface CloudSaveConflict {
@@ -91,6 +92,9 @@ export class CloudSaveCoordinator {
       if (!local || !cloud) return;
       if (local.runId !== cloud.runId) { this.openConflict('different_run', local, cloud); return; }
       if (newerThan(cloud.snapshot, local)) { this.openConflict('cloud_advanced', local, cloud); return; }
+      if (sharedChunkCount(local, cloud.snapshot) < cloud.snapshot.chunks.length) {
+        this.openConflict('cloud_advanced', local, cloud); return;
+      }
       if (newerThan(local, cloud.snapshot)) { this.queue(local); return; }
       this.setStatus('saved');
     } catch (error) {
@@ -101,8 +105,9 @@ export class CloudSaveCoordinator {
 
   async committed(): Promise<void> {
     if (!this.state.accountId || this.state.conflict || this.sizePaused) return;
-    const snapshot = await this.repository.exportSnapshot('normal');
-    if (snapshot && this.state.accountId) this.queue(snapshot);
+    const generation = this.generation;
+    const snapshot = await this.repository.exportSnapshot('normal', { reuseHistory: true });
+    if (snapshot && this.generation === generation && this.state.accountId) this.queue(snapshot);
   }
 
   retry(): void {
@@ -172,7 +177,7 @@ export class CloudSaveCoordinator {
       const saved = await this.api.putActiveSave({
         accountId,
         expectedRevision: pending.expectedRevision, expectedRunId: pending.expectedRunId,
-        runId: pending.snapshot.runId, writeId: pending.writeId, snapshot: pending.snapshot,
+        runId: pending.snapshot.runId, writeId: pending.writeId, snapshot: pending.snapshot, base: this.cloud,
       }, this.abortController.signal);
       if (!this.current(generation, accountId)) return;
       this.cloud = saved;
@@ -191,7 +196,7 @@ export class CloudSaveCoordinator {
         this.pending = null; this.queued = null; this.resolvingLocal = false; this.sizePaused = true;
         const conflict = this.state.conflict ? { ...this.state.conflict, resolving: null } : null;
         this.publish({ ...this.state, conflict, status: conflict ? 'conflict' : 'too-large',
-          message: 'Cloud upload stopped: this save exceeds the 2 MiB limit. Your run is still saved and playable on this device.' });
+          message: 'This update is too large to upload. Your run is still saved and playable on this device.' });
       } else {
         this.publish({ ...this.state, status: 'offline', message: 'Waiting for a connection.' });
       }

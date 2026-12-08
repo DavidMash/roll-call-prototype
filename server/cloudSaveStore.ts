@@ -1,6 +1,8 @@
 import type { PortableRunSnapshot } from '../src/game/runRepository';
 
 export interface CloudSaveRecord {
+  incremental?: boolean;
+  writeId?: string;
   revision: number;
   runId: string;
   snapshot: PortableRunSnapshot;

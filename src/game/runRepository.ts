@@ -1,5 +1,5 @@
 import { createDebugTrace } from './debugTrace';
-import { attachLedger, compactRuntimeLedger, compactRuntimeStats, createRunLedger, ledgerForState, sessionForState } from './ledger';
+import { attachLedger, compactRuntimeLedger, compactRuntimeStats, createRunLedger, freezeHistory, ledgerForState, sessionForState } from './ledger';
 import { normalizeGameState } from './engine';
 import { createStats } from './telemetry';
 import type { GameState, RunLedgerChunk, RunSession } from './types';
@@ -21,7 +21,7 @@ export interface StoredRunSession {
 export interface RunRepository {
   load(slot: RunSlot): Promise<StoredRunSession | null>;
   commit(slot: RunSlot, session: RunSession, chunks: RunLedgerChunk[], scenario?: unknown): Promise<void>;
-  exportSnapshot(slot: RunSlot): Promise<PortableRunSnapshot | null>;
+  exportSnapshot(slot: RunSlot, options?: { reuseHistory: boolean }): Promise<PortableRunSnapshot | null>;
   importSnapshot(snapshot: unknown, options: ImportRunSnapshotOptions): Promise<void>;
   remove(slot: RunSlot): Promise<void>;
   recentHistory(runId: string, limit?: number): Promise<RunHistoryV2Event[]>;
@@ -38,6 +38,7 @@ const LEDGER_STORE = 'ledgerChunks';
 const RUN_INDEX = 'runId';
 
 interface SessionRecord {
+  historyGeneration?: string;
   slot: RunSlot;
   formatVersion: typeof SESSION_FORMAT_VERSION;
   runId: string;
@@ -205,7 +206,7 @@ function snapshotFromRecords(record: SessionRecord, chunks: StoredChunk[]): Port
   };
 }
 
-function recordsFromSnapshot(value: unknown): { record: SessionRecord; chunks: StoredChunk[] } {
+function recordsFromSnapshot(value: unknown, base?: PortableRunSnapshot): { record: SessionRecord; chunks: StoredChunk[] } {
   if (!isRecord(value)) throw snapshotError('root must be an object.');
   if (value.formatVersion !== RUN_SNAPSHOT_FORMAT_VERSION)
     throw snapshotError('transport format is incompatible.');
@@ -254,7 +255,14 @@ function recordsFromSnapshot(value: unknown): { record: SessionRecord; chunks: S
     throw snapshotError('state and session ledger coverage differ.');
 
   if (!Array.isArray(value.chunks)) throw snapshotError('ledger chunks are missing.');
-  const chunks: StoredChunk[] = value.chunks.map((item, index) => {
+  // A server-reconstructed prefix has already passed validation. Require the
+  // exact stored chunk objects before using its committed sequence boundary.
+  const reuseBase = base && base.runId === value.runId && base.slot === value.slot
+    && base.ruleset === value.ruleset && base.formatVersion === value.formatVersion
+    && base.chunks.every((chunk, index) => chunk === (value.chunks as unknown[])[index]);
+  const firstOrdinal = reuseBase ? base.chunks.length : 0;
+  const firstSeq = reuseBase ? base.committedHistorySeq : 0;
+  const chunks: StoredChunk[] = value.chunks.slice(firstOrdinal).map((item, index) => {
     if (!isRecord(item) || !isRecord(item.id)) throw snapshotError(`chunk ${index} is malformed.`);
     if (item.runId !== value.runId || item.id.runId !== value.runId)
       throw snapshotError(`chunk ${index} belongs to a different run.`);
@@ -280,11 +288,12 @@ function recordsFromSnapshot(value: unknown): { record: SessionRecord; chunks: S
     };
   }).sort((a, b) => a.ordinal - b.ordinal);
 
-  if (chunks.length !== value.committedActionId + 1)
+  if (firstOrdinal + chunks.length !== value.committedActionId + 1)
     throw snapshotError('ledger chunk set is incomplete.');
   const eventSeqs: number[] = [];
-  for (let ordinal = 0; ordinal < chunks.length; ordinal++) {
-    const chunk = chunks[ordinal];
+  for (let index = 0; index < chunks.length; index++) {
+    const chunk = chunks[index];
+    const ordinal = index + firstOrdinal;
     if (chunk.ordinal !== ordinal) throw snapshotError('ledger chunk ordinals are incomplete or duplicated.');
     if (ordinal === 0) {
       if (chunk.actionId !== null || chunk.action !== null)
@@ -299,8 +308,8 @@ function recordsFromSnapshot(value: unknown): { record: SessionRecord; chunks: S
     }
   }
   eventSeqs.sort((a, b) => a - b);
-  if (eventSeqs.length !== value.committedHistorySeq
-    || eventSeqs.some((seq, index) => seq !== index))
+  if (firstSeq + eventSeqs.length !== value.committedHistorySeq
+    || eventSeqs.some((seq, index) => seq !== index + firstSeq))
     throw snapshotError('ledger event sequence is incomplete or duplicated.');
 
   const ledger = createRunLedger(decodedState.seed, value.runId);
@@ -331,8 +340,8 @@ function recordsFromSnapshot(value: unknown): { record: SessionRecord; chunks: S
 }
 
 /** Validates an untrusted transport payload without reading or writing a repository. */
-export function validatePortableRunSnapshot(value: unknown): PortableRunSnapshot {
-  recordsFromSnapshot(value);
+export function validatePortableRunSnapshot(value: unknown, trustedBase?: PortableRunSnapshot): PortableRunSnapshot {
+  recordsFromSnapshot(value, trustedBase);
   return value as PortableRunSnapshot;
 }
 
@@ -356,6 +365,7 @@ function storedSessionFromRecords(record: SessionRecord, chunks: RunLedgerChunk[
 
 export class IndexedDbRunRepository implements RunRepository {
   private database: Promise<IDBDatabase> | null = null;
+  private readonly exports = new Map<RunSlot, { generation: string; chunks: PortableRunSnapshot['chunks'] }>();
 
   private open(): Promise<IDBDatabase> {
     if (this.database) return this.database;
@@ -417,7 +427,13 @@ export class IndexedDbRunRepository implements RunRepository {
       committedHistorySeq: session.state.nextHistorySeq,
       ...(scenario === undefined ? {} : { scenario: structuredClone(scenario) }),
     };
-    sessionStore.put(record);
+    previousRequest.onsuccess = () => {
+      const previous = previousRequest.result as SessionRecord | undefined;
+      const appending = previous?.runId === record.runId && previous.committedActionId <= record.committedActionId
+        && chunks.every(chunk => chunk.ordinal > previous.committedActionId);
+      record.historyGeneration = appending && previous.historyGeneration ? previous.historyGeneration : globalThis.crypto?.randomUUID?.();
+      sessionStore.put(record);
+    };
     await transactionDone(transaction);
     ledger.committedActionId = record.committedActionId;
     ledger.committedHistorySeq = record.committedHistorySeq;
@@ -425,7 +441,7 @@ export class IndexedDbRunRepository implements RunRepository {
     if (previous && previous.runId !== record.runId) scheduleOrphanCleanup(database);
   }
 
-  async exportSnapshot(slot: RunSlot): Promise<PortableRunSnapshot | null> {
+  async exportSnapshot(slot: RunSlot, options?: { reuseHistory: boolean }): Promise<PortableRunSnapshot | null> {
     const database = await this.open();
     // One transaction is the consistency boundary. If a write is queued or in
     // flight, IndexedDB serializes this read wholly before or after that commit.
@@ -436,10 +452,19 @@ export class IndexedDbRunRepository implements RunRepository {
       await done;
       return null;
     }
-    const chunks = await requestValue(transaction.objectStore(LEDGER_STORE).index(RUN_INDEX)
-      .getAll(IDBKeyRange.only(record.runId))) as StoredChunk[];
+    const cached = options?.reuseHistory ? this.exports.get(slot) : undefined;
+    const prefix = cached && cached.generation === record.historyGeneration ? cached.chunks : [];
+    const chunks = await requestValue(transaction.objectStore(LEDGER_STORE).getAll(
+      IDBKeyRange.bound([record.runId, prefix.length], [record.runId, Number.MAX_SAFE_INTEGER]))) as StoredChunk[];
     await done;
-    return snapshotFromRecords(record, chunks);
+    const snapshot = snapshotFromRecords(record, chunks);
+    if (options?.reuseHistory && record.historyGeneration) {
+      // Sync consumers share immutable chunks. Ordinary portable exports remain independent.
+      for (const chunk of snapshot.chunks) freezeHistory(chunk);
+      snapshot.chunks = prefix.concat(snapshot.chunks);
+      this.exports.set(slot, { generation: record.historyGeneration, chunks: snapshot.chunks.slice() });
+    }
+    return snapshot;
   }
 
   async importSnapshot(snapshot: unknown, options: ImportRunSnapshotOptions): Promise<void> {
@@ -465,7 +490,7 @@ export class IndexedDbRunRepository implements RunRepository {
       if (existing) chunkStore.delete(IDBKeyRange.bound(
         [existing.runId, 0], [existing.runId, Number.MAX_SAFE_INTEGER]));
       for (const chunk of chunks) chunkStore.put(structuredClone(chunk));
-      sessionStore.put(structuredClone(record));
+      sessionStore.put({ ...record, historyGeneration: globalThis.crypto?.randomUUID?.() });
     };
     try {
       await done;
@@ -476,6 +501,7 @@ export class IndexedDbRunRepository implements RunRepository {
   }
 
   async remove(slot: RunSlot): Promise<void> {
+    this.exports.delete(slot);
     const database = await this.open();
     const read = database.transaction(SESSION_STORE, 'readonly');
     const readDone = transactionDone(read);

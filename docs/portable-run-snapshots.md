@@ -9,9 +9,9 @@ The envelope is transport format `1` and carries the current gameplay ruleset,
 slot, run ID, committed action/history IDs, one identifiable session, and
 individually identifiable chunks. Bigints use an explicit tagged decimal value;
 plain `JSON.stringify` and `JSON.parse` therefore preserve their type and value.
-This full envelope is the initial transfer unit. Chunk identities are retained
-for a later incremental sync protocol, but cloud revisions and conflict policy
-are intentionally not part of this format.
+The envelope is the import and export format. Cloud sync uses its chunk
+identities to transfer only the suffix following an acknowledged common prefix.
+Cloud revisions and conflict handling are described in `account-cloud-saves.md`.
 
 Import with `RunRepository.importSnapshot(snapshot, { replaceExisting })`.
 Replacement permission is mandatory and explicit. The repository validates the

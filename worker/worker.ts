@@ -97,10 +97,12 @@ export function createRollCallWorker(localAuth?: LocalAuthHooks): WorkerHandler<
         ? (localAuth?.scenarioStore?.(env) ?? new D1ScenarioCompletionStore(env.DB)) : null;
       const playerRecordStore = hasAccounts ? new D1PlayerRecordStore(env.DB, bucket) : null;
       const dailyRunStore = hasAccounts
-        ? (localAuth?.dailyRunStore?.(env) ?? new D1DailyRunStore(env.DB, bucket)) : null;
+        ? (localAuth?.dailyRunStore?.(env) ?? new D1DailyRunStore(env.DB, bucket, localAuth?.now)) : null;
       const playerProfileStore = hasAccounts ? new D1PlayerProfileStore(env.DB, bucket ?? undefined) : null;
       const tipProgressStore = hasAccounts ? new D1TipProgressStore(env.DB) : null;
       const handler = createRollCallAccountApi({ configured: hasAccounts, auth, store, archiveStore,
+        saveParts: { async get(key) { return (await bucket.get(key))?.text() ?? null; },
+          async put(key, value) { if (!await bucket.put(key, value)) throw new Error('Failed to stage save part.'); } },
         scenarioStore, playerRecordStore, dailyRunStore, playerProfileStore, tipProgressStore,
         welcomeStore: hasAccounts ? d1AccountWelcome(env.DB) : null,
         gamePreferences: hasAccounts ? new GamePreferenceStore(async (sql, values) =>
@@ -110,6 +112,7 @@ export function createRollCallWorker(localAuth?: LocalAuthHooks): WorkerHandler<
       return store ? withUsage(response, store, env.ROLL_CALL_DIAGNOSTICS === 'true') : response;
     },
     scheduled(_controller, env, context) {
+      context.waitUntil(expireSaveParts(env.SNAPSHOTS));
       const store = new R2CloudSaveStore(env.DB, env.SNAPSHOTS);
       context.waitUntil(store.cleanupAllOrphans());
       context.waitUntil(new R2RunArchiveStore(env.DB, env.SNAPSHOTS).cleanupOrphans());
@@ -122,4 +125,15 @@ export function createRollCallWorker(localAuth?: LocalAuthHooks): WorkerHandler<
         .catch(error => console.error('[achievement-backfill]', error)));
     },
   };
+}
+
+async function expireSaveParts(bucket: R2Bucket) {
+  const cutoff = Date.now() - 86_400_000;
+  let cursor: string | undefined;
+  do {
+    const page = await bucket.list({ prefix: 'save-uploads/', cursor, limit: 1000 });
+    const expired = page.objects.filter(object => object.uploaded.getTime() < cutoff).map(object => object.key);
+    if (expired.length) await bucket.delete(expired);
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
 }

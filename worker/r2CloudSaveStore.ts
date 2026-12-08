@@ -119,7 +119,8 @@ export class R2CloudSaveStore implements CloudSaveStore {
     if (committed) {
       await this.deletePrevious(before?.object_key, objectKey);
       this.scheduleOrphanCleanup(userId);
-      return this.toRecord(committed);
+      return { revision: committed.revision, runId: input.runId, writeId: input.writeId,
+        updatedAt: committed.updated_at, snapshot: input.snapshot };
     }
 
     const current = await this.readRow(userId);
@@ -201,7 +202,7 @@ export class R2CloudSaveStore implements CloudSaveStore {
       if (await sha256(snapshotJson) !== row.snapshot_hash)
         throw new Error(`Active save object failed its integrity check: ${row.object_key}`);
     }
-    return { revision: row.revision, runId: row.run_id,
+    return { revision: row.revision, runId: row.run_id, writeId: row.last_write_id,
       snapshot: JSON.parse(snapshotJson) as CloudSaveRecord['snapshot'], updatedAt: row.updated_at };
   }
 

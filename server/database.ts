@@ -69,7 +69,7 @@ export class SqliteCloudSaveStore implements CloudSaveStore {
   }
 
   private toRecord(row: StoredSaveRow): CloudSaveRecord {
-    return { revision: row.revision, runId: row.run_id,
+    return { revision: row.revision, runId: row.run_id, writeId: row.last_write_id,
       snapshot: JSON.parse(row.snapshot_json) as PortableRunSnapshot, updatedAt: row.updated_at };
   }
 }
@@ -94,5 +94,21 @@ export function openRollCallDatabase(path: string): Database.Database {
     database.exec(readFileSync(new URL('./migrations/0008_player_avatar_preferences.sql', import.meta.url), 'utf8'));
   database.exec(readFileSync(new URL('./migrations/0009_game_preferences.sql', import.meta.url), 'utf8'));
   database.exec(readFileSync(new URL('./migrations/0010_account_welcome.sql', import.meta.url), 'utf8'));
+  database.exec(readFileSync(new URL('./migrations/0011_save_upload_parts.sql', import.meta.url), 'utf8'));
   return database;
+}
+
+export function sqliteSaveParts(database: Database.Database): import('./saveTransfer').SavePartStore {
+  return {
+    async put(key, value) {
+      const now = Date.now();
+      database.prepare('delete from save_upload_part where expires_at <= ?').run(now);
+      database.prepare('insert or replace into save_upload_part values (?, ?, ?)').run(key, value, now + 86_400_000);
+    },
+    async get(key) {
+      const row = database.prepare('select value from save_upload_part where key = ? and expires_at > ?')
+        .get(key, Date.now()) as { value: string } | undefined;
+      return row?.value ?? null;
+    },
+  };
 }

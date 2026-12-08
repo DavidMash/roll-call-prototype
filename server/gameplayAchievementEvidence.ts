@@ -19,7 +19,11 @@ export function gameplayAchievementEvidence(snapshot: PortableRunSnapshot): {
   if (snapshot.slot !== 'normal' && snapshot.slot !== 'daily')
     return { facts: {}, forgedEffectCount: 0, cursedBossClear: false };
   const state = object(decodePortableJson(snapshot.session.state));
-  const decoded = snapshot.chunks.flatMap(chunk => chunk.events.map(decodePortableJson));
+  const decoded = snapshot.chunks.flatMap(chunk => chunk.events.filter(value => {
+    const event = object(value);
+    return event?.finalHandLevels !== undefined || event?.kind === 'round_attempt_started'
+      || event?.kind === 'round_attempt_finished' || event?.kind === 'engulfment_attempted' || event?.kind === 'shop_transaction';
+  }).map(decodePortableJson));
   const history = Array.isArray(state?.historyV2) ? state.historyV2 : [];
   const events = [...decoded, ...history].map(object).filter((item): item is Record<string, unknown> => !!item);
   let highestChapterCleared = 0;

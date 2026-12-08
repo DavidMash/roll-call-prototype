@@ -14,8 +14,126 @@ import { scenarioAccountProgressKey } from '../src/cloud/scenarioProgressSync';
 import { decodePortableJson, encodePortableJson } from '../src/game/portableJson';
 import { SCENARIOS } from '../src/game/scenarios';
 import type { Action, GameState } from '../src/game/types';
+import { browserDailyRunApi } from '../src/cloud/cloudApi';
+import { MAX_SAVE_UPDATE_BYTES } from '../src/cloud/saveTransfer';
+import { runRecordsFromSnapshot } from '../src/game/playerRecords';
+import { rosterDice, syncActiveDiceProjection } from '../src/game/inventory';
+import { createDieEffect, effectOf, resetDieRoundState } from '../src/game/specialDice';
 
 const utf8Bytes = (value: string) => new TextEncoder().encode(value).byteLength;
+
+test('resumes an interrupted oversized Daily upload and ranks its incremental update', async ({ browser, request }) => {
+  await reset(request);
+  const now = Date.parse('2026-12-08T17:00:00Z');
+  await request.post('/__local-test/daily-clock', { data: { now } });
+  const context = await browser.newContext();
+  const nativeFetch = globalThis.fetch;
+  try {
+    await login(context, 'alice');
+    const cookie = (await context.cookies()).map(item => item.name + '=' + item.value).join('; ');
+    let parts = 0, interrupted = false, loseAcknowledgement = false, gzipBytes = 0;
+    let lastBody: Record<string, unknown> = {};
+    globalThis.fetch = async (path, init) => {
+      const headers = new Headers(init?.headers);
+      headers.set('cookie', cookie);
+      if (String(path).includes('/parts/')) {
+        if (++parts === 3 && !interrupted) { interrupted = true; throw new Error('interrupted part'); }
+        if (headers.get('content-encoding') === 'gzip') gzipBytes += (init?.body as Blob).size;
+      } else if (String(path).endsWith('/daily/save')) {
+        const payload = new Response(init?.body as BodyInit);
+        lastBody = headers.get('content-encoding') === 'gzip'
+          ? await new Response(payload.body!.pipeThrough(new DecompressionStream('gzip'))).json() : await payload.json();
+      }
+      const response = await nativeFetch(new URL(String(path), 'http://127.0.0.1:8787'), { ...init, headers });
+      if (String(path).endsWith('/daily/save') && loseAcknowledgement && response.ok) {
+        loseAcknowledgement = false; await response.arrayBuffer(); throw new Error('lost acknowledgement');
+      }
+      return response;
+    };
+    const activation = await browserDailyRunApi.getStatus('alice');
+    await request.post('/__local-test/daily-clock', { data: { now: activation.challenge.cutoffAt + 1 } });
+    const status = await browserDailyRunApi.start('alice');
+    const repository = new MemoryRunRepository();
+    let result = newRun(status.challenge.seed);
+    // Sustain an effect-heavy round so the genuine event stream exceeds the legacy cap quickly.
+    result.state.target = 10n ** 40n;
+    result.state.manualRerollsRemaining = 1000;
+    const dice = rosterDice(result.state).slice(0, 2);
+    for (const die of dice) {
+      die.effects = (['jumpingBean', 'bonus', 'golden', 'workout'] as const)
+        .map(type => createDieEffect(die.id, type, 3));
+      die.faces.forEach(face => { face.rank = 1; });
+      effectOf(die, 'jumpingBean')!.persistent.jumpingBeanNumber = 1;
+    }
+    syncActiveDiceProjection(result.state);
+    const action: Action = { type: 'MANUAL_REROLL', dieIds: dice.map(die => die.id) };
+    await repository.commit('daily', result.session, [result.ledgerChunk]);
+    for (let index = 0; index < 35; index++) {
+      result.state.dieRoundState = resetDieRoundState(rosterDice(result.state));
+      result = dispatch(result.state, action);
+      expect(result.error).toBeUndefined();
+      await repository.commit('daily', result.session, [result.ledgerChunk]);
+    }
+    const snapshot = (await repository.exportSnapshot('daily'))!;
+    const rawBytes = utf8Bytes(JSON.stringify(snapshot));
+    expect(rawBytes).toBeGreaterThan(MAX_CLOUD_SAVE_SNAPSHOT_BYTES);
+    const input = { ...saveBody(snapshot, crypto.randomUUID()), accountId: 'alice', attemptId: status.attempt!.id };
+    await expect(browserDailyRunApi.putSave(input)).rejects.toThrow('interrupted part');
+    const partial = await browserDailyRunApi.getStatus('alice');
+    expect(partial.attempt?.save).toBeNull();
+    expect(partial.placement).toBeNull();
+    const saved = await browserDailyRunApi.putSave(input);
+    expect(gzipBytes).toBeGreaterThan(0);
+    const initialGzipBytes = gzipBytes;
+    expect(saved.revision).toBe(1);
+    const restored = new MemoryRunRepository();
+    const remote = (await browserDailyRunApi.getStatus('alice')).attempt!.save!;
+    await restored.importSnapshot(remote.snapshot, { replaceExisting: false });
+    const next = dispatch(result.state, action);
+    const restoredNext = dispatch((await restored.load('daily'))!.session.state, action);
+    expect(restoredNext.ledgerChunk).toEqual(next.ledgerChunk);
+    expect(restoredNext.state.rngState).toBe(next.state.rngState);
+    await repository.commit('daily', next.session, [next.ledgerChunk]);
+    const updated = (await repository.exportSnapshot('daily'))!;
+    const delta = { ...saveBody(updated, crypto.randomUUID(), saved.revision, saved.runId),
+      accountId: 'alice', attemptId: input.attemptId, base: saved };
+    loseAcknowledgement = true;
+    await expect(browserDailyRunApi.putSave(delta)).rejects.toThrow('lost acknowledgement');
+    expect((await browserDailyRunApi.putSave(delta)).revision).toBe(2);
+    expect(lastBody.baseChunks).toBe(snapshot.chunks.length);
+    const ranked = await browserDailyRunApi.getStatus('alice');
+    const expected = runRecordsFromSnapshot(updated);
+    expect(ranked.placement).toMatchObject({ rank: 1, score: expected.highestScore, furthestRoundReached: expected.furthestRoundReached });
+    expect(ranked.attempt?.save?.snapshot).toEqual(updated);
+    const incrementalRequest = utf8Bytes(JSON.stringify(lastBody));
+    let checkpoint = ranked.attempt!.save!;
+    result = next;
+    for (let batch = 0; batch < 3; batch++) {
+      for (let index = 0; index < 20; index++) {
+        result.state.dieRoundState = resetDieRoundState(rosterDice(result.state));
+        result = dispatch(result.state, action);
+        expect(result.error).toBeUndefined();
+        await repository.commit('daily', result.session, [result.ledgerChunk]);
+      }
+      const longer = (await repository.exportSnapshot('daily'))!;
+      checkpoint = await browserDailyRunApi.putSave({ ...saveBody(longer, crypto.randomUUID(), checkpoint.revision, checkpoint.runId),
+        accountId: 'alice', attemptId: input.attemptId, base: checkpoint });
+    }
+    const final = await browserDailyRunApi.getStatus('alice');
+    const finalBytes = utf8Bytes(JSON.stringify(final.attempt!.save!.snapshot));
+    expect(finalBytes).toBeGreaterThan(MAX_SAVE_UPDATE_BYTES);
+    expect(final.placement?.score).toBe(runRecordsFromSnapshot(checkpoint.snapshot).highestScore);
+    expect(final.attempt?.save?.snapshot.committedHistorySeq).toBe(result.state.nextHistorySeq);
+    const refreshed = await browserDailyRunApi.getStatus('alice', undefined, final);
+    expect(refreshed.attempt?.save).toBe(final.attempt?.save);
+    expect(refreshed.placement).toEqual(final.placement);
+    await request.post('/__local-test/daily-clock', { data: { now: status.challenge.cutoffAt + 1 } });
+    expect(await (await request.post('/__local-test/finalize-dailies')).json()).toMatchObject({ finalized: 1, errors: 0 });
+    const profile = await context.request.get('/api/players/me', { headers: { 'x-roll-call-account-id': 'alice' } });
+    expect((await profile.json()).earnedBadgeKeys).toContain('daily-champion');
+    console.log('Daily transfer bytes', { rawBytes, initialGzipBytes, incrementalRequest, finalBytes });
+  } finally { globalThis.fetch = nativeFetch; await context.close(); }
+});
 
 function dailyBestAction(game: GameState): Action {
   if (game.boss?.type === 'warden' && game.boss.startingDieId === null) {

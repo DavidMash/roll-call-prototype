@@ -89,3 +89,17 @@ export function runRecordsFromSnapshot(snapshot: PortableRunSnapshot): PlayerRec
   const events = snapshot.chunks.flatMap(chunk => chunk.events.map(decodePortableJson));
   return playerRecordsFromCommittedState(state, events);
 }
+
+// Only event maxima are reusable. Score and round in the replaceable session
+// may go down after a rollback or a conflict resolved in favor of this device.
+export function recordsForSaveUpdate(snapshot: PortableRunSnapshot, firstChunk = 0, prior = emptyPlayerRecords()) {
+  const state = decodePortableJson(snapshot.session.state) as Record<string, unknown>;
+  if (state?.runMode !== 'normal') return { progress: emptyPlayerRecords(), eventRecords: emptyPlayerRecords() };
+  let eventRecords = prior;
+  for (let index = firstChunk; index < snapshot.chunks.length; index++) {
+    const events = snapshot.chunks[index].events.map(decodePortableJson);
+    eventRecords = mergePlayerRecords(eventRecords, playerRecordsFromCommittedState({ runMode: 'normal' }, events));
+  }
+  const progress = mergePlayerRecords(eventRecords, playerRecordsFromCommittedState(state, []));
+  return { progress, eventRecords };
+}

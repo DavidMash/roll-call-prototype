@@ -32,9 +32,10 @@ Run Explorer tables, local archive mirror, and account Scenario completions.
 Signing in observes the latest committed IndexedDB snapshot immediately; no
 new game action is required. A fresh browser imports a cloud snapshot through
 `RunRepository.importSnapshot()` and resumes through the normal load path.
-Committed progress queues full snapshot bundles, coalesces newer commits, and
-allows only one request in flight. Network-uncertain writes retain their write
-ID, making a retry idempotent.
+Each upload includes the current session and the history following the shared
+prefix of the acknowledged revision. The browser coalesces newer commits and
+retains the write ID when a response is lost. A fresh device receives the
+complete portable snapshot, including every history chunk.
 
 Each write supplies the expected server revision and expected run ID. The
 server performs the check and update in one database transaction, then issues
@@ -66,17 +67,26 @@ revision conflict. Failed writes remain visible from the local account cache
 and retry in the background. Account caches and guest claims are isolated so
 switching accounts cannot upload one account's completion set to another.
 
-The active-save API accepts only authenticated, current-ruleset, standard-slot
-portable snapshots up to 1,900,000 UTF-8 bytes. The whole JSON request is
-limited to 1,950,000 UTF-8 bytes. The Worker stores the snapshot body in a
-private R2 bucket and only ownership, revision, run ID, object key, content
-hash, write ID, and timestamp in D1. The API limits are intentionally unchanged
-for existing browser clients. It fully validates the portable envelope,
-session, and ledger before storing it. An oversized-save rejection pauses cloud upload
-and tells the player that the run is still saved and playable on this device;
-it does not remove or replace IndexedDB progress. See
-`portable-run-snapshots.md` for the transport format and the open Speed Demon
-timer behavior.
+Standard, Daily, and archive uploads support the `parts-v1` protocol. Browsers
+gzip payloads of at least 32,768 characters when compression is available.
+Updates longer than 524,288 UTF-16 code units are split, including across one
+large event. Each part is acknowledged by digest and scoped to the signed-in
+account and write ID. Only the final request changes the save revision. An
+interrupted upload can resend a missing part. The Worker sweeps temporary R2
+parts after 24 hours. SQLite clears expired parts on subsequent writes.
+
+Each request allows 1,950,000 bytes on the wire and up to 4 MiB after gzip
+decoding. One staged update allows up to 16 MiB of UTF-8 JSON. A first upload
+must fit that update budget. Continuing runs can grow beyond it because later
+updates reuse accepted history. The Worker still materializes the complete
+snapshot for durable storage, archive reads, and cross-device restore. Actual
+capacity also depends on available Worker memory and CPU.
+Daily standings refreshes reuse the browser's saved snapshot when the server
+confirms the same attempt and revision.
+
+Legacy JSON clients retain their 1,900,000-byte snapshot limit. Both protocols
+use the same portable format, revision checks and save slots. A rejected upload
+leaves the committed device save available for play.
 
 ## Node runtime
 
@@ -229,6 +239,15 @@ leaderboard eligibility only. Results rank by score, then furthest round, with
 shared ranks for exact ties. This first release accepts the completed game's
 reported result; replay verification and server-side Speed Demon timing remain
 follow-up work.
+
+Apply D1 migration `0014_daily_event_records.sql` before deploying the updated
+Worker. It stores the exact score and round maxima from committed events.
+An append combines those maxima with new events and the current session.
+Existing attempts and replacement branches rebuild their maxima from history.
+The save revision and eligible standing commit in a single D1 transaction.
+Eligibility uses the server time when the validated final update is ready to
+commit, after its snapshot is durable in R2. Staged parts do not reserve a place.
+Once finalization starts, the standings for that challenge are closed.
 
 `npm run test:worker:browser` builds the SPA, applies the migration to local
 Wrangler D1, and tests the Worker-shaped account/save API. Its test-only auth

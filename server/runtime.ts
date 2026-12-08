@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import type Database from 'better-sqlite3';
 import { createRollCallAccountApi, createRollCallAuth, MAX_CLOUD_SAVE_REQUEST_BYTES } from './accountApi.ts';
-import { openRollCallDatabase, SqliteCloudSaveStore } from './database.ts';
+import { openRollCallDatabase, sqliteSaveParts, SqliteCloudSaveStore } from './database.ts';
 import { SqliteRunArchiveStore } from './sqliteRunArchiveStore.ts';
 import { SqliteScenarioCompletionStore } from './sqliteScenarioCompletionStore.ts';
 import { SqlitePlayerRecordStore } from './sqlitePlayerRecordStore.ts';
@@ -85,6 +85,7 @@ export function createProductionRuntime(config: ProductionRuntimeConfig): Produc
   const auth = createRollCallAuth(database, { baseUrl, secret: config.betterAuthSecret,
     googleClientId: config.googleClientId, googleClientSecret: config.googleClientSecret });
   const accountApi = createRollCallAccountApi({ configured: true, auth,
+    saveParts: sqliteSaveParts(database),
     store: new SqliteCloudSaveStore(database), archiveStore: new SqliteRunArchiveStore(database),
     scenarioStore: new SqliteScenarioCompletionStore(database),
     playerRecordStore: new SqlitePlayerRecordStore(database),

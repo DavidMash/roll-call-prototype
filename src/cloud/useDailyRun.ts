@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DailyRunStatus, DailySaveRecord } from '../../server/dailyRunStore';
-import { runRecordsFromSnapshot } from '../game/playerRecords';
 import type { PortableRunSnapshot, RunRepository } from '../game/runRepository';
 import { browserDailyRunApi, CloudApiError, type DailyRunApi } from './cloudApi';
+import { sharedChunkCount } from './saveTransfer';
 
 export type DailySyncPhase = 'signed-out' | 'loading' | 'ready' | 'syncing' | 'completed' | 'conflict' | 'error';
 export interface DailyRunConflict {
@@ -27,6 +27,7 @@ export interface DailyRunController extends DailyRunView {
 const BINDING_KEY = 'roll-call.daily-run-binding.v1';
 interface Binding { accountId: string; challengeId: string; attemptId: string }
 interface PendingDailyWrite {
+  base?: DailySaveRecord | null;
   attemptId: string;
   expectedRevision: number;
   expectedRunId: string | null;
@@ -60,6 +61,7 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
   const uploading = useRef<Promise<void> | null>(null);
   const pending = useRef(false);
   const pendingWrite = useRef<PendingDailyWrite | null>(null);
+  const sizeRejected = useRef(false);
   const finishing = useRef<Promise<void> | null>(null);
   viewRef.current = view;
   reloadRef.current = reloadStored;
@@ -80,7 +82,8 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
         const local = await repository.exportSnapshot('daily');
         const cloud = next.attempt.save;
         if (local && (local.runId !== cloud.runId || local.committedActionId !== cloud.snapshot.committedActionId
-          || local.committedHistorySeq !== cloud.snapshot.committedHistorySeq)) {
+          || local.committedHistorySeq !== cloud.snapshot.committedHistorySeq
+          || sharedChunkCount(local, cloud.snapshot) !== cloud.snapshot.chunks.length)) {
           return { local, cloud, status: next, resolving: null };
         }
         if (local) return null;
@@ -98,6 +101,7 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
     const token = ++generation.current;
     pending.current = false;
     pendingWrite.current = null;
+    sizeRejected.current = false;
     uploading.current = null;
     finishing.current = null;
     if (!accountId) {
@@ -132,6 +136,7 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
   }, [accountId, api, localReady, replaceFromStatus, repository]);
 
   const flush = useCallback(async () => {
+    if (sizeRejected.current) return;
     if (viewRef.current.conflict) { pending.current = true; return; }
     if (uploading.current) { pending.current = true; return uploading.current; }
     const token = generation.current;
@@ -144,9 +149,9 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
         if (!accountId || !attempt || attempt.status === 'completed') return;
         let write = pendingWrite.current;
         if (!write) {
-          const snapshot = await repository.exportSnapshot('daily');
+          const snapshot = await repository.exportSnapshot('daily', { reuseHistory: true });
           if (!snapshot) return;
-          write = { attemptId: attempt.id, expectedRevision: attempt.save?.revision ?? 0,
+          write = { attemptId: attempt.id, expectedRevision: attempt.save?.revision ?? 0, base: attempt.save,
             expectedRunId: attempt.save?.runId ?? null, runId: snapshot.runId,
             writeId: crypto.randomUUID(), snapshot };
           pendingWrite.current = write;
@@ -163,6 +168,12 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
           setView(nextView);
         } catch (error) {
           if (generation.current !== token) return;
+          if (error instanceof CloudApiError && error.status === 413) {
+            sizeRejected.current = true;
+            setView(value => ({ ...value, phase: 'error',
+              message: 'This Daily update was too large to upload. Your run is saved on this device. Standings show your last accepted progress.' }));
+            return;
+          }
           if (error instanceof CloudApiError && error.status === 409 && error.code === 'revision_conflict') {
             const latest = await api.getStatus(accountId);
             const cloud = latest.attempt?.save;
@@ -194,6 +205,7 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
   }, [accountId, api, repository]);
 
   const notifyCommitted = useCallback(() => {
+    if (sizeRejected.current) { sizeRejected.current = false; pendingWrite.current = null; }
     pending.current = true;
     if (!viewRef.current.conflict) void flush();
   }, [flush]);
@@ -221,7 +233,7 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
       const attempt = conflict.status.attempt;
       if (!snapshot || !attempt || attempt.status === 'completed')
         throw new Error('Local Daily progress is no longer available.');
-      pendingWrite.current = { attemptId: attempt.id, expectedRevision: conflict.cloud.revision,
+      pendingWrite.current = { attemptId: attempt.id, expectedRevision: conflict.cloud.revision, base: conflict.cloud,
         expectedRunId: conflict.cloud.runId, runId: snapshot.runId,
         writeId: crypto.randomUUID(), snapshot };
       pending.current = true;
@@ -257,8 +269,18 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
     setView({ phase: status.attempt?.status === 'completed' ? 'completed' : 'ready', status, message: null,
       conflict: null });
     if (!status.attempt) throw new Error('The Daily Run attempt could not be created.');
+    if (!status.attempt.save) {
+      const local = await repository.load('daily');
+      if (local?.session.state.seed === status.challenge.seed) {
+        await reloadRef.current();
+        pending.current = true;
+        viewRef.current = { phase: 'ready', status, message: null, conflict: null };
+        void flush();
+        return { seed: status.challenge.seed, resumed: true };
+      }
+    }
     return { seed: status.challenge.seed, resumed: !!status.attempt.save };
-  }, [accountId, api, replaceFromStatus]);
+  }, [accountId, api, replaceFromStatus, repository, flush]);
 
   const finish = useCallback(async () => {
     if (finishing.current) return finishing.current;
@@ -270,10 +292,7 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
       await flush();
       if (pendingWrite.current || viewRef.current.conflict) return;
       const latest = viewRef.current.status?.attempt;
-      const snapshot = await repository.exportSnapshot('daily');
-      if (!latest || !snapshot) return;
-      const records = runRecordsFromSnapshot(snapshot);
-      if (records.highestScore === null || records.furthestRoundReached === null) return;
+      if (!latest?.save) return;
       const submissionKey = `${BINDING_KEY}.submission.${accountId}.${attempt.id}`;
       let submissionId: string;
       try {
@@ -283,7 +302,7 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
       setView(value => ({ ...value, phase: 'syncing', message: 'Submitting Daily Run…' }));
       try {
         const status = await api.submitResult({ accountId, attemptId: attempt.id, submissionId,
-          runId: snapshot.runId });
+          runId: latest.save.runId });
         const nextView: DailyRunView = { phase: 'completed', status,
           message: 'Daily Run result submitted.', conflict: null };
         viewRef.current = nextView;
@@ -297,12 +316,12 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
     })().finally(() => { finishing.current = null; });
     finishing.current = work;
     return work;
-  }, [accountId, api, flush, repository]);
+  }, [accountId, api, flush]);
 
   const refresh = useCallback(async () => {
     if (!accountId) return;
     const token = generation.current;
-    const status = await api.getStatus(accountId);
+    const status = await api.getStatus(accountId, undefined, viewRef.current.status);
     if (generation.current !== token) return;
     const nextView: DailyRunView = { phase: status.attempt?.status === 'completed' ? 'completed' : 'ready',
       status, message: null, conflict: null };

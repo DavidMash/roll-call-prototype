@@ -1,5 +1,7 @@
 import { createAuthClient } from 'better-auth/react';
 import type { PortableRunSnapshot } from '../game/runRepository';
+import { MAX_SAVE_PARTS, MAX_SAVE_UPDATE_BYTES, SAVE_PART_CHARS, SAVE_PROTOCOL, SAVE_PROTOCOL_HEADER,
+  saveDigest, sharedChunkCount } from './saveTransfer';
 import type {
   ArchivedRunMode, PlaytestNoteRecord, RunDetailProjection, RunSummaryProjection, SavePlaytestNoteInput,
 } from '../../server/runExplorer';
@@ -14,6 +16,7 @@ import { isGamePreferences, type GamePreferences } from '../uiSettings';
 export interface AccountUser { id: string; name: string; email: string; image?: string | null }
 export interface AccountSessionResponse { configured: boolean; user: AccountUser | null; admin?: boolean; welcomeDismissed?: boolean }
 export interface RemoteSave {
+  incremental?: boolean;
   revision: number;
   runId: string;
   snapshot: PortableRunSnapshot;
@@ -52,6 +55,7 @@ export interface CloudSaveApi {
     runId: string;
     writeId: string;
     snapshot: PortableRunSnapshot;
+    base?: RemoteSave | null;
   }, signal?: AbortSignal): Promise<RemoteSave>;
 }
 
@@ -73,10 +77,10 @@ export interface TipProgressApi {
 }
 
 export interface DailyRunApi {
-  getStatus(accountId: string, signal?: AbortSignal): Promise<DailyRunStatus>;
+  getStatus(accountId: string, signal?: AbortSignal, previous?: DailyRunStatus | null): Promise<DailyRunStatus>;
   start(accountId: string, signal?: AbortSignal): Promise<DailyRunStatus>;
   putSave(input: { accountId: string; attemptId: string; expectedRevision: number;
-    expectedRunId: string | null; runId: string; writeId: string; snapshot: PortableRunSnapshot },
+    expectedRunId: string | null; runId: string; writeId: string; snapshot: PortableRunSnapshot; base?: RemoteSave | null },
     signal?: AbortSignal): Promise<DailySaveRecord>;
   submitResult(input: { accountId: string; attemptId: string; submissionId: string;
     runId: string }, signal?: AbortSignal): Promise<DailyRunStatus>;
@@ -125,25 +129,77 @@ async function responseJson(response: Response): Promise<Record<string, unknown>
   catch { throw new CloudApiError(response.status, 'invalid_server_response'); }
 }
 
+async function sendSaveJson(path: string, accountId: string, text: string, signal?: AbortSignal) {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json',
+    'X-Roll-Call-Account-Id': accountId, [SAVE_PROTOCOL_HEADER]: SAVE_PROTOCOL };
+  let body: BodyInit = text;
+  if (text.length >= 32 * 1024 && typeof CompressionStream !== 'undefined') {
+    body = await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+    headers['Content-Encoding'] = 'gzip';
+  }
+  const response = await fetch(path, { method: 'PUT', credentials: 'same-origin', signal, headers, body });
+  const result = await responseJson(response);
+  if (!response.ok) throw new CloudApiError(response.status, String(result.error ?? 'cloud_write_failed'),
+    (result.save ?? null) as RemoteSave | null);
+  return result;
+}
+
+const stagedWrites = new WeakMap<PortableRunSnapshot, { accountId: string; writeId: string; confirmed: Set<string> }>();
+
+async function uploadSnapshot(path: string, input: { accountId: string; writeId: string;
+  expectedRevision?: number; snapshot: PortableRunSnapshot; base?: RemoteSave | null }, signal?: AbortSignal) {
+  const { base, snapshot, ...metadata } = input;
+  const count = base?.incremental && base.revision === input.expectedRevision ? sharedChunkCount(snapshot, base.snapshot) : 0;
+  const update = count ? { ...metadata, baseChunks: count, snapshot: { ...snapshot, chunks: snapshot.chunks.slice(count) } }
+    : { ...metadata, snapshot };
+  const text = JSON.stringify(update);
+  if (text.length <= SAVE_PART_CHARS) return sendSaveJson(path, input.accountId, text, signal);
+  const parts = Math.ceil(text.length / SAVE_PART_CHARS);
+  if (parts > MAX_SAVE_PARTS || new Blob([text]).size > MAX_SAVE_UPDATE_BYTES) throw new CloudApiError(413, 'save_too_large');
+  let staged = stagedWrites.get(snapshot);
+  if (!staged || staged.writeId !== input.writeId || staged.accountId !== input.accountId) {
+    staged = { accountId: input.accountId, writeId: input.writeId, confirmed: new Set() };
+    stagedWrites.set(snapshot, staged);
+  }
+  for (let attempt = 0; ; attempt++) {
+    const hashes: string[] = [];
+    for (let index = 0; index < parts; index++) {
+      const piece = text.slice(index * SAVE_PART_CHARS, (index + 1) * SAVE_PART_CHARS);
+      const hash = await saveDigest(JSON.stringify(piece));
+      hashes.push(hash);
+      if (staged.confirmed.has(hash)) continue;
+      const result = await sendSaveJson('/api/saves/parts/' + input.writeId, input.accountId,
+        JSON.stringify({ text: piece }), signal);
+      if (result.hash !== hash) throw new Error('Invalid save part acknowledgement.');
+      staged.confirmed.add(hash);
+    }
+    try {
+      return await sendSaveJson(path, input.accountId,
+        JSON.stringify({ writeId: input.writeId, parts: hashes }), signal);
+    } catch (error) {
+      if (attempt || !(error instanceof CloudApiError) || error.code !== 'upload_parts_missing') throw error;
+      staged.confirmed.clear();
+    }
+  }
+}
+
+function savedSnapshot(body: Record<string, unknown>, snapshot: PortableRunSnapshot): RemoteSave {
+  const save = body.save as RemoteSave;
+  return { ...save, snapshot: save.snapshot ?? snapshot };
+}
+
 export const browserCloudSaveApi: CloudSaveApi = {
   async getActiveSave(accountId, signal) {
     const response = await fetch('/api/saves/active', { credentials: 'same-origin', signal,
-      headers: { 'X-Roll-Call-Account-Id': accountId } });
+      headers: { 'X-Roll-Call-Account-Id': accountId, [SAVE_PROTOCOL_HEADER]: SAVE_PROTOCOL } });
     const body = await responseJson(response);
     if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'cloud_read_failed'));
     return (body.save ?? null) as RemoteSave | null;
   },
   async putActiveSave(input, signal) {
-    const response = await fetch('/api/saves/active', {
-      method: 'PUT', credentials: 'same-origin', signal,
-      headers: { 'Content-Type': 'application/json', 'X-Roll-Call-Account-Id': input.accountId },
-      body: JSON.stringify(input),
-    });
-    const body = await responseJson(response);
-    if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'cloud_write_failed'),
-      (body.save ?? null) as RemoteSave | null);
+    const body = await uploadSnapshot('/api/saves/active', input, signal);
     accountWriteCompleted(input.accountId);
-    return body.save as RemoteSave;
+    return savedSnapshot(body, input.snapshot);
   },
 };
 
@@ -218,6 +274,7 @@ export const browserTipProgressApi: TipProgressApi = {
 async function dailyRequest(path: string, accountId: string, init: RequestInit = {}): Promise<Record<string, unknown>> {
   const headers = new Headers(init.headers);
   headers.set('X-Roll-Call-Account-Id', accountId);
+  headers.set(SAVE_PROTOCOL_HEADER, SAVE_PROTOCOL);
   const response = await fetch(path, { ...init, credentials: 'same-origin', headers });
   const body = await responseJson(response);
   if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'daily_run_failed'),
@@ -226,18 +283,23 @@ async function dailyRequest(path: string, accountId: string, init: RequestInit =
 }
 
 export const browserDailyRunApi: DailyRunApi = {
-  async getStatus(accountId, signal) {
-    return await dailyRequest('/api/daily', accountId, { signal }) as unknown as DailyRunStatus;
+  async getStatus(accountId, signal, previous) {
+    const attempt = previous?.attempt;
+    const known = attempt?.save ? attempt.id + ':' + attempt.save.revision : undefined;
+    const status = await dailyRequest('/api/daily', accountId, { signal,
+      headers: known ? { 'x-roll-call-known-save': known } : undefined }) as unknown as DailyRunStatus;
+    if (status.unchangedSave && status.unchangedSave === known && status.attempt?.id === attempt?.id
+      && status.attempt && attempt?.save) status.attempt.save = attempt.save;
+    return status;
   },
   async start(accountId, signal) {
     const body = await dailyRequest('/api/daily/attempt', accountId, { method: 'POST', signal });
     return body as unknown as DailyRunStatus;
   },
   async putSave(input, signal) {
-    const body = await dailyRequest('/api/daily/save', input.accountId, { method: 'PUT', signal,
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+    const body = await uploadSnapshot('/api/daily/save', input, signal);
     accountWriteCompleted(input.accountId);
-    return body.save as DailySaveRecord;
+    return savedSnapshot(body, input.snapshot);
   },
   async submitResult(input, signal) {
     const body = await dailyRequest('/api/daily/result', input.accountId, { method: 'POST', signal,
@@ -269,11 +331,7 @@ export async function savePlaytestNoteWithArchive(accountId: string, input: Save
 
 export async function syncRunArchive(accountId: string, snapshot: PortableRunSnapshot,
   signal?: AbortSignal): Promise<void> {
-  const response = await fetch('/api/run-archives', { method: 'PUT', credentials: 'same-origin', signal,
-    headers: { 'Content-Type': 'application/json', 'X-Roll-Call-Account-Id': accountId },
-    body: JSON.stringify({ snapshot }) });
-  const body = await responseJson(response);
-  if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'archive_write_failed'));
+  await uploadSnapshot('/api/run-archives', { accountId, writeId: crypto.randomUUID(), snapshot }, signal);
 }
 
 export async function listExplorerRuns(filters: { hasNotes?: boolean; reaction?: string; gameVersion?: string;

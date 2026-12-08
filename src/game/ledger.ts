@@ -82,13 +82,14 @@ export function chunkForResolution(state: GameState, action: Action | null,
     action: action ? structuredClone(action) : null,
     events: structuredClone(ledger.events.filter(event => event.seq >= eventStartSeq)),
   };
-  const freeze = (value: unknown): void => {
-    if (!value || typeof value !== 'object' || Object.isFrozen(value)) return;
-    for (const child of Object.values(value)) freeze(child);
-    Object.freeze(value);
-  };
-  freeze(chunk);
+  freezeHistory(chunk);
   return chunk;
+}
+
+export function freezeHistory(value: unknown): void {
+  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return;
+  for (const child of Object.values(value)) freezeHistory(child);
+  Object.freeze(value);
 }
 
 export function recentHistory(state: GameState): RunHistoryV2Event[] {

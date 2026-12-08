@@ -1,9 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import {
   createRollCallAccountApi, createRollCallAuth, MAX_CLOUD_SAVE_REQUEST_BYTES, type RollCallAuthFacade,
 } from './accountApi';
-import { openRollCallDatabase, SqliteCloudSaveStore } from './database';
+import { openRollCallDatabase, sqliteSaveParts, SqliteCloudSaveStore } from './database';
+import { browserCloudSaveApi } from '../src/cloud/cloudApi';
+import { SAVE_PROTOCOL, SAVE_PROTOCOL_HEADER } from '../src/cloud/saveTransfer';
+import { MAX_DECODED_REQUEST_BYTES } from './saveTransfer';
 import { SqliteScenarioCompletionStore } from './sqliteScenarioCompletionStore';
 import { SqlitePlayerRecordStore } from './sqlitePlayerRecordStore';
 import { SqliteRunArchiveStore } from './sqliteRunArchiveStore';
@@ -44,6 +47,7 @@ describe('Roll Call active-save API', () => {
       .run(id, `${id[0].toUpperCase()}${id.slice(1)} Example`, `${id}@example.test`,
         id === 'alice' ? 'https://lh3.googleusercontent.com/a/alice=s96-c' : null, Date.now(), Date.now());
     handler = createRollCallAccountApi({ configured: true, auth, store: new SqliteCloudSaveStore(database),
+      saveParts: sqliteSaveParts(database),
       archiveStore: new SqliteRunArchiveStore(database),
       scenarioStore: new SqliteScenarioCompletionStore(database),
       playerRecordStore: new SqlitePlayerRecordStore(database),
@@ -144,6 +148,65 @@ describe('Roll Call active-save API', () => {
         ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     }));
+
+  it('restores an oversized standard run, reuses its acknowledged history and rejects a competing delta', async () => {
+    const save = await snapshot('large-standard');
+    // One large event exercises splitting across a single ledger chunk.
+    Object.assign(save.chunks[0].events[0] as object, { description: '🎲'.repeat(600_000) });
+    const write = { accountId: 'alice', expectedRevision: 0, expectedRunId: null, runId: save.runId,
+      writeId: crypto.randomUUID(), snapshot: save };
+    const received: string[] = [];
+    let expired = false;
+    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      headers.set('x-test-user', 'alice');
+      received.push(path);
+      if (path === '/api/saves/active' && !expired) {
+        database.prepare('update save_upload_part set expires_at = 0').run();
+        expired = true;
+      }
+      return handler(new Request(new URL(path, 'http://test'), { ...init, headers }));
+    });
+    try {
+      const first = await browserCloudSaveApi.putActiveSave(write);
+      expect(first.revision).toBe(1);
+      expect(received.filter(path => path.includes('/parts/')).length).toBeGreaterThan(1);
+      const base = await browserCloudSaveApi.getActiveSave('alice');
+      expect(base?.snapshot).toEqual(save);
+      const repo = new MemoryRunRepository();
+      await repo.importSnapshot(save, { replaceExisting: false });
+      const next = dispatch((await repo.load('normal'))!.session.state, { type: 'MANUAL_REROLL', dieIds: [2] });
+      await repo.commit('normal', next.session, [next.ledgerChunk]);
+      const update = { ...write, writeId: crypto.randomUUID(), expectedRevision: 1, expectedRunId: save.runId,
+        snapshot: (await repo.exportSnapshot('normal'))!, base };
+      received.length = 0;
+      expect((await browserCloudSaveApi.putActiveSave(update)).revision).toBe(2);
+      expect(received).toEqual(['/api/saves/active']);
+      expect((await browserCloudSaveApi.putActiveSave(update)).revision).toBe(2);
+      await expect(browserCloudSaveApi.putActiveSave({ ...update, writeId: crypto.randomUUID() }))
+        .rejects.toMatchObject({ status: 409, code: 'revision_conflict' });
+      expect((await browserCloudSaveApi.getActiveSave('alice'))?.snapshot).toEqual(update.snapshot);
+      const rows = database.prepare('select key from save_upload_part').all() as { key: string }[];
+      const stolen = await handler(new Request('http://test/api/saves/active', { method: 'PUT',
+        headers: { 'x-test-user': 'bob', 'x-roll-call-account-id': 'bob', [SAVE_PROTOCOL_HEADER]: SAVE_PROTOCOL },
+        body: JSON.stringify({ writeId: write.writeId, parts: rows.map(row => row.key.split('/').at(-1)) }) }));
+      expect(stolen.status).toBe(409);
+      expect((await (await request('GET', 'bob')).json()).save).toBeNull();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('bounds decompression before parsing and preserves the last accepted revision', async () => {
+    const save = await snapshot('gzip-limit');
+    await request('PUT', 'alice', { expectedRevision: 0, expectedRunId: null, runId: save.runId,
+      writeId: crypto.randomUUID(), snapshot: save });
+    const compressed = await new Response(new Blob(['x'.repeat(MAX_DECODED_REQUEST_BYTES + 1)])
+      .stream().pipeThrough(new CompressionStream('gzip'))).blob();
+    const response = await handler(new Request('http://test/api/saves/active', { method: 'PUT',
+      headers: { 'x-test-user': 'alice', 'x-roll-call-account-id': 'alice', [SAVE_PROTOCOL_HEADER]: SAVE_PROTOCOL,
+        'content-encoding': 'gzip' }, body: compressed }));
+    expect(response.status).toBe(413);
+    expect((await (await request('GET', 'alice')).json()).save.revision).toBe(1);
+  });
 
   it('derives ownership from the session and validates snapshots and request size', async () => {
     const save = await snapshot('alice-run');

@@ -1,8 +1,10 @@
 import type { PortableRunSnapshot } from '../src/game/runRepository.ts';
 import type { DailyChallenge } from './dailyRunVerifier.ts';
 import type { PlayerAvatar } from './playerProfileStore.ts';
+import type { PlayerRecords } from '../src/game/playerRecords.ts';
 
 export interface DailySaveRecord {
+  incremental?: boolean;
   revision: number;
   runId: string;
   snapshot: PortableRunSnapshot;
@@ -37,6 +39,7 @@ export interface DailyLeaderboardEntry {
 }
 
 export interface DailyRunStatus {
+  unchangedSave?: string;
   challenge: DailyChallenge;
   attempt: DailyAttemptRecord | null;
   leaderboard: DailyLeaderboardEntry[];
@@ -53,6 +56,7 @@ export interface DailySaveWrite {
   snapshotJson: string;
   highestScore: string;
   furthestRoundReached: number;
+  eventRecords: PlayerRecords;
 }
 
 export interface DailyResultWrite {
@@ -72,7 +76,8 @@ export class DailySnapshotMismatchError extends Error {}
 export class DailyResultConflictError extends Error {}
 
 export interface DailyRunStore {
-  status(userId: string, challenge: DailyChallenge): Promise<DailyRunStatus>;
+  readSave(userId: string, attemptId: string): Promise<(DailySaveRecord & { eventRecords?: PlayerRecords; writeId?: string }) | null>;
+  status(userId: string, challenge: DailyChallenge, knownSave?: string): Promise<DailyRunStatus>;
   start(userId: string, challenge: DailyChallenge, now: number): Promise<DailyRunStatus>;
   writeSave(userId: string, challenge: DailyChallenge, input: DailySaveWrite,
     now: number): Promise<DailySaveRecord>;

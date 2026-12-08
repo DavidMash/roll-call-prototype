@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { MAX_CLOUD_SAVE_REQUEST_BYTES } from '../server/accountApi';
 
 async function modulePage(context: BrowserContext): Promise<Page> {
   const page = await context.newPage();
@@ -130,7 +131,7 @@ test('reports JSON transport sizes for an early and long ledger-heavy committed 
     // @ts-expect-error Vite serves these browser-only module paths.
     const { Resolver } = await import('/src/game/effects.ts');
     // @ts-expect-error Vite serves these browser-only module paths.
-    const { sessionForState } = await import('/src/game/ledger.ts');
+    const { sessionForState, chunkForResolution } = await import('/src/game/ledger.ts');
     const repository = new IndexedDbRunRepository();
     const initial = newRun('snapshot-size-measurement', { next: () => .25 });
     await repository.commit('normal', initial.session, [initial.ledgerChunk]);
@@ -143,7 +144,7 @@ test('reports JSON transport sizes for an early and long ledger-heavy committed 
 
     let state = initial.state;
     new Resolver(state, { next: () => .25 }).openShop();
-    const chunks = [];
+    const chunks = [chunkForResolution(state, null, null, 0)];
     const actionCount = 2_000;
     for (let index = 0; index < actionCount; index++) {
       const stage = state.shop?.stage === 'shop' ? 'train' : 'shop';
@@ -164,13 +165,13 @@ test('reports JSON transport sizes for an early and long ledger-heavy committed 
       writeId: '00000000-0000-4000-8000-000000000000', snapshot: longSnapshot });
     const bytes = (text: string) => new TextEncoder().encode(text).byteLength;
     return { earlyBytes: bytes(earlyJson), longBytes: bytes(longJson), uploadBytes: bytes(uploadJson),
-      uploadLimitBytes: 2 * 1024 * 1024, earlyExportMs, longExportMs,
+      earlyExportMs, longExportMs,
       earlySerializeMs, longSerializeMs, actions: longSnapshot?.committedActionId };
   });
   console.log(`portable snapshot sizes: ${JSON.stringify(sizes)}`);
   expect(sizes.actions).toBe(2_000);
   expect(sizes.longBytes).toBeGreaterThan(sizes.earlyBytes);
-  expect(sizes.uploadBytes).toBeLessThan(sizes.uploadLimitBytes);
+  expect(sizes.uploadBytes).toBeLessThan(MAX_CLOUD_SAVE_REQUEST_BYTES);
 });
 
 test('IndexedDB rejects invalid or unauthorized imports without changing the saved run', async ({ page }) => {
@@ -204,4 +205,29 @@ test('IndexedDB rejects invalid or unauthorized imports without changing the sav
   expect(result.errors.join('\n')).toContain('chunk set is incomplete');
   expect(result.errors.join('\n')).toContain('replacement was not authorized');
   expect(result).toMatchObject({ seed: 'snapshot-preserved-destination', runId: result.expectedRunId });
+});
+
+test('sync exports reuse appended chunks and invalidate them when another tab replaces the same run', async ({ page }) => {
+  await page.goto('/@vite/client');
+  const result = await page.evaluate(async () => {
+    // @ts-expect-error Vite serves browser modules at these paths.
+    const { IndexedDbRunRepository } = await import('/src/game/runRepository.ts');
+    // @ts-expect-error Vite serves browser modules at these paths.
+    const { newRun, dispatch } = await import('/src/game/engine.ts');
+    const first = new IndexedDbRunRepository(), other = new IndexedDbRunRepository();
+    const options = { reuseHistory: true };
+    const initial = newRun('cache-fork');
+    await first.commit('normal', initial.session, [initial.ledgerChunk]);
+    const original = await first.exportSnapshot('normal', options);
+    const left = dispatch(initial.state, { type: 'MANUAL_REROLL', dieIds: [0] });
+    await first.commit('normal', left.session, [left.ledgerChunk]);
+    const appended = await first.exportSnapshot('normal', options);
+    await other.importSnapshot(original, { replaceExisting: true });
+    const right = dispatch((await other.load('normal')).session.state, { type: 'MANUAL_REROLL', dieIds: [1] });
+    await other.commit('normal', right.session, [right.ledgerChunk]);
+    const replaced = await first.exportSnapshot('normal', options);
+    return { reused: original.chunks[0] === appended.chunks[0], action: replaced.chunks[1].action,
+      matches: JSON.stringify(replaced) === JSON.stringify(await other.exportSnapshot('normal')) };
+  });
+  expect(result).toEqual({ reused: true, action: { type: 'MANUAL_REROLL', dieIds: [1] }, matches: true });
 });
