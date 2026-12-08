@@ -8,14 +8,20 @@ const icons: Record<BadgeIcon, typeof IconTrophy> = { trophy: IconTrophy, medal:
   shield: IconShield, target: IconTargetArrow, barbell: IconBarbell, campfire: IconCampfire,
   flame: IconFlame, puzzle: IconPuzzle, bolt: IconBolt, gift: IconGift };
 
+export function AchievementBadgeIcon({ badge, size = 24 }: {
+  badge: Pick<BadgeDefinition, 'icon'>; size?: number;
+}) {
+  const Icon = icons[badge.icon];
+  return <Icon size={size} stroke={1.8} aria-hidden="true" />;
+}
+
 export function AchievementBadge({ badge, progress, earned = true, compact = false, highlighted = false }: {
   badge: BadgeDefinition | AchievementRow; progress?: string; earned?: boolean; compact?: boolean; highlighted?: boolean;
 }) {
-  const Icon = icons[badge.icon];
   return <Paper withBorder p={compact ? 'xs' : 'sm'} className={`achievement-badge accent-${badge.accent}${highlighted ? ' is-highlighted' : ''}`}
     data-badge-key={badge.key} data-earned={earned || undefined}>
     <Group wrap="nowrap" align="flex-start" gap="sm">
-      <div className="achievement-badge-icon"><Icon size={compact ? 23 : 28} stroke={1.8} aria-hidden="true" />
+      <div className="achievement-badge-icon"><AchievementBadgeIcon badge={badge} size={compact ? 23 : 28} />
         {badge.milestone && <Badge size="xs" variant="filled">{badge.milestone}</Badge>}</div>
       <Stack gap={2} style={{ minWidth: 0 }}><Text fw={800} size={compact ? 'sm' : undefined}>{badge.name}</Text>
         <Text size="xs" c="dimmed">{badge.goal}</Text>

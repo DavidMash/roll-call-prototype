@@ -26,6 +26,7 @@
   "dependencies": {
     "@mantine/core": "^9.6.1",
     "@mantine/hooks": "^9.6.1",
+    "@mantine/notifications": "9.6.1",
     "@rive-app/react-canvas": "^4.41.0",
     "@tabler/icons-react": "^3.49.0",
     "better-auth": "1.7.29",

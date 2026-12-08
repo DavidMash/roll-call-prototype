@@ -1,11 +1,11 @@
 import { Button, Group, Loader, Modal, Stack, Tabs, Text, TextInput, Title } from '@mantine/core';
-import { IconX } from '@tabler/icons-react';
-import { useEffect, useState } from 'react';
+import { notifications } from '@mantine/notifications';
+import { useEffect, useRef, useState } from 'react';
 import { BADGES_BY_KEY } from '../achievements/catalog';
 import type { CloudAccountController } from '../cloud/useCloudAccount';
 import type { PlayerProfilesController } from '../cloud/usePlayerProfiles';
 import type { OwnerPlayerProfile } from '../../server/playerProfileStore';
-import { AchievementBadge } from './AchievementBadge';
+import { AchievementBadge, AchievementBadgeIcon } from './AchievementBadge';
 import { ProfileAvatar } from './ProfileAvatar';
 
 const statusCopy = { 'signed-out': 'Guest', checking: 'Checking cloud save…', syncing: 'Syncing…',
@@ -67,13 +67,48 @@ export function PlayerProfileModal({ controller, account }: { controller: Player
 export function AchievementNotification({ controller }: { controller: PlayerProfilesController }) {
   const pending = controller.ownerProfile?.pendingNotifications[0];
   const badge = pending ? BADGES_BY_KEY.get(pending.badgeKey) : null;
-  if (!pending || !badge) return null;
-  return <div className="achievement-notification" role="status" data-testid="achievement-notification">
-    <button className="achievement-notification-main" type="button"
-      onClick={() => void controller.acknowledge(pending.badgeKey, true)}>
-      <AchievementBadge badge={badge} compact /><Text size="xs">{badge.notification}</Text>
-    </button>
-    <Button variant="subtle" color="gray" aria-label="Dismiss achievement notification" p={4}
-      onClick={() => void controller.acknowledge(pending.badgeKey, false)}><IconX size={18} /></Button>
-  </div>;
+  const [retry, setRetry] = useState(0);
+  const handled = useRef(new Set<string>());
+  const acknowledge = controller.acknowledge;
+  const accountId = controller.accountId;
+  useEffect(() => {
+    if (!accountId || !pending || !badge) return;
+    const id = `achievement:${accountId}:${pending.badgeKey}`;
+    const acknowledgeDismissal = () => {
+      if (handled.current.delete(id)) return;
+      void acknowledge(pending.badgeKey, false).catch(() => setRetry(value => value + 1));
+    };
+    const openAchievement = async () => {
+      handled.current.add(id);
+      try {
+        await acknowledge(pending.badgeKey, true);
+        notifications.hide(id);
+      } catch {
+        handled.current.delete(id);
+      }
+    };
+    notifications.show({
+      id,
+      title: badge.name,
+      message: <button className="achievement-notification-main" type="button"
+        onClick={() => void openAchievement()}>
+        <Text size="sm">{badge.notification}</Text>
+        <Text size="xs" c="dimmed">View achievement</Text>
+      </button>,
+      icon: <AchievementBadgeIcon badge={badge} />,
+      color: badge.accent === 'gold' ? '#e0a000' : badge.accent,
+      autoClose: 5_000,
+      withBorder: true,
+      closeButtonProps: { 'aria-label': 'Dismiss achievement notification' },
+      onClose: acknowledgeDismissal,
+      'data-testid': 'achievement-notification',
+      'data-badge-key': badge.key,
+    });
+    return () => {
+      handled.current.add(id);
+      notifications.hide(id);
+      handled.current.delete(id);
+    };
+  }, [accountId, acknowledge, badge, pending, retry]);
+  return null;
 }

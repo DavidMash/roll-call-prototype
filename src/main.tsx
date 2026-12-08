@@ -1,7 +1,9 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { createTheme, MantineProvider } from '@mantine/core';
+import { Notifications } from '@mantine/notifications';
 import '@mantine/core/styles.css';
+import '@mantine/notifications/styles.css';
 import './styles.css';
 import App from './App';
 import AdminDiceAnimationTester from './AdminDiceAnimationTester';
@@ -15,7 +17,10 @@ const theme = createTheme({
 });
 
 const root = ReactDOM.createRoot(document.getElementById('root')!);
-const provider = (children: React.ReactNode) => <MantineProvider theme={theme} defaultColorScheme="dark">{children}</MantineProvider>;
+const provider = (children: React.ReactNode) => <MantineProvider theme={theme} defaultColorScheme="dark">
+  <Notifications position="top-center" autoClose={5_000} limit={1} />
+  {children}
+</MantineProvider>;
 
 // The shared RiveFile owns native WASM resources. React's development-only StrictMode
 // teardown/remount destroys that shared handle before the sibling canvases finish loading.

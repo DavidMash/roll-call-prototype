@@ -619,6 +619,15 @@ test('public profiles, official Daily awards, and durable notifications converge
       .toHaveClass(/is-highlighted/);
     await notificationPage.setViewportSize({ width: 320, height: 568 });
     expect(await notificationPage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    const secondNotification = notificationPage.locator('[data-testid="achievement-notification"][data-badge-key="daily-top-50"]');
+    await expect(secondNotification).toContainText('Daily Top 50%');
+    await expect(secondNotification).toBeHidden({ timeout: 7_000 });
+    await expect.poll(async () => {
+      const owner = await (await bob.request.get('/api/players/me', {
+        headers: { 'x-roll-call-account-id': 'bob' },
+      })).json() as { pendingNotifications: Array<{ badgeKey: string }> };
+      return owner.pendingNotifications.map(item => item.badgeKey);
+    }).not.toContain('daily-top-50');
 
     const otherDevice = await browser.newContext();
     try {

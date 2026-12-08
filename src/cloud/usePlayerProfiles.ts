@@ -73,6 +73,6 @@ export function usePlayerProfiles(accountId: string | null) {
     if (token === generation.current) { setOwnerProfile(next); setProfile(next); }
   }, [accountId]);
   return { profile, ownerProfile, opened, ownerMode, tab, focusBadgeKey, loading,
-    setTab, setOpened, openOwner, openPublic, acknowledge, updateName, refresh };
+    accountId, setTab, setOpened, openOwner, openPublic, acknowledge, updateName, refresh };
 }
 export type PlayerProfilesController = ReturnType<typeof usePlayerProfiles>;

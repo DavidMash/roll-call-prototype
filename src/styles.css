@@ -2074,6 +2074,5 @@ body, #root { overflow: hidden; }
 .achievement-badge.accent-green { --badge-color: var(--mantine-color-green-6); }.achievement-badge.accent-teal { --badge-color: var(--mantine-color-teal-6); }
 .achievement-badge.is-highlighted { animation: achievement-highlight 1.8s ease; }
 @keyframes achievement-highlight { 0%, 35% { transform: translateY(-2px); box-shadow: 0 0 0 3px color-mix(in srgb, var(--badge-color), transparent 45%); } 100% { transform: none; box-shadow: 0 0 0 0 transparent; } }
-.achievement-notification { position: fixed; z-index: 500; right: 1rem; bottom: 1rem; width: min(390px, calc(100vw - 1rem)); display: flex; align-items: flex-start; gap: .25rem; padding: .5rem; border: 1px solid var(--mantine-color-dark-4); border-radius: var(--mantine-radius-md); background: var(--mantine-color-dark-7); box-shadow: var(--mantine-shadow-xl); }
-.achievement-notification-main { flex: 1; border: 0; padding: 0; color: inherit; text-align: left; background: transparent; cursor: pointer; }
-@media (max-width: 390px) { .achievement-grid { grid-template-columns: 1fr; } .achievement-notification { right: .5rem; bottom: .5rem; } }
+.achievement-notification-main { width: 100%; border: 0; padding: 0; color: inherit; text-align: left; background: transparent; cursor: pointer; }
+@media (max-width: 390px) { .achievement-grid { grid-template-columns: 1fr; } }
