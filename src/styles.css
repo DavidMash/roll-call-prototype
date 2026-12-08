@@ -77,6 +77,8 @@ button { font: inherit; }
 .hamburger-icon { width: 28px; display: grid; gap: 5px; }
 .hamburger-icon i { height: 3px; display: block; border-radius: 999px; background: currentColor; }
 .game-menu-drawer, .game-menu-header { background: var(--mantine-color-dark-8); }
+.game-menu-drawer, .game-menu-body { display: flex; flex-direction: column; }
+.game-menu-body { flex: 1; }
 
 .header-item-inventory { flex: none; min-width: 0; }
 .header-item-slots { display: flex; align-items: center; justify-content: center; gap: 8px; }

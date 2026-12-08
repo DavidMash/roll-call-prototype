@@ -9,6 +9,7 @@ import { SqlitePlayerRecordStore } from './sqlitePlayerRecordStore';
 import { SqliteRunArchiveStore } from './sqliteRunArchiveStore';
 import { SqlitePlayerProfileStore } from './sqlitePlayerProfileStore';
 import { SqliteTipProgressStore } from './sqliteTipProgressStore';
+import { sqliteGamePreferences } from './gamePreferenceStore';
 import { dispatch, newRun } from '../src/game/engine';
 import { MemoryRunRepository, type PortableRunSnapshot } from '../src/game/runRepository';
 
@@ -47,10 +48,31 @@ describe('Roll Call active-save API', () => {
       playerRecordStore: new SqlitePlayerRecordStore(database),
       playerProfileStore: new SqlitePlayerProfileStore(database),
       tipProgressStore: new SqliteTipProgressStore(database),
+      gamePreferences: sqliteGamePreferences(database),
       imageFetch: async () => new Response(new Uint8Array([1, 2, 3]),
         { headers: { 'content-type': 'image/png' } }) });
   });
   afterEach(() => database.close());
+
+  it('seeds private game settings once, rejects invalid edits, and merges only changed fields', async () => {
+    const prefs = (method: string, body?: unknown, user = 'alice', boundUser = user) =>
+      handler(new Request('http://roll-call.test/api/account/preferences', { method,
+        headers: { 'x-test-user': user, 'x-roll-call-account-id': boundUser, 'content-type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body) }));
+    const first = { speed: 'fast', diceRenderer: 'classic', diceDisplay: 'numerals' };
+    const other = { speed: 'normal', diceRenderer: 'animated', diceDisplay: 'pips' };
+    expect((await prefs('GET', undefined, '')).status).toBe(401);
+    expect((await prefs('PATCH', first, 'alice', 'bob')).status).toBe(403);
+    expect(await (await prefs('GET')).json()).toEqual({ preferences: null });
+    expect((await prefs('PUT', { speed: 'instant' })).status).toBe(422);
+    expect(await (await prefs('PUT', first)).json()).toEqual({ preferences: first });
+    expect(await (await prefs('PUT', other)).json()).toEqual({ preferences: first });
+    for (const invalid of [{}, { speed: 'slow' }, { country: 'GB' }, { diceRenderer: null }, { diceDisplay: 0 }])
+      expect((await prefs('PATCH', invalid)).status).toBe(422);
+    await Promise.all([prefs('PATCH', { speed: 'instant' }), prefs('PATCH', { diceDisplay: 'pips' })]);
+    expect(await (await prefs('GET')).json()).toEqual({ preferences: { ...first, speed: 'instant', diceDisplay: 'pips' } });
+    expect(await (await prefs('GET', undefined, 'bob')).json()).toEqual({ preferences: null });
+  });
 
   it('projects privacy-safe public profiles and moderates duplicate display names', async () => {
     const headers = { 'x-test-user': 'alice', 'x-roll-call-account-id': 'alice' };

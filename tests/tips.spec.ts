@@ -61,7 +61,7 @@ test('a displayed tip stays seen across reload and a replacement Free Play run',
   await expect(page.getByTestId('tip-card')).not.toContainText('WELCOME TO ROLL CALL');
 
   const menu = await openGameMenu(page);
-  await menu.getByRole('button', { name: 'Return to Title' }).click();
+  await menu.getByRole('button', { name: 'Return to main menu' }).click();
   await page.getByRole('button', { name: 'NEW FREE PLAY' }).click();
   await page.getByRole('button', { name: 'START FREE PLAY' }).click();
   await expect(page.getByTestId('chapter-splash')).toHaveCount(0, { timeout: 5_000 });

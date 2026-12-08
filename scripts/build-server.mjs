@@ -29,3 +29,5 @@ await cp('server/migrations/0007_player_tip_progress.sql',
   'dist-server/migrations/0007_player_tip_progress.sql');
 await cp('server/migrations/0008_player_avatar_preferences.sql',
   'dist-server/migrations/0008_player_avatar_preferences.sql');
+await cp('server/migrations/0009_game_preferences.sql',
+  'dist-server/migrations/0009_game_preferences.sql');

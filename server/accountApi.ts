@@ -22,6 +22,8 @@ import { PLAYER_AVATAR_THEME_KEYS, type PlayerAvatarSource, type PlayerAvatarThe
   type PlayerProfileStore } from './playerProfileStore.ts';
 import { gameplayAchievementEvidence } from './gameplayAchievementEvidence.ts';
 import { MAX_TIP_SEEN_KEYS, parseTipSeen, type TipProgressStore } from './tipProgressStore.ts';
+import type { GamePreferenceStore } from './gamePreferenceStore.ts';
+import { isGamePreferences, isPreferencePatch } from '../src/uiSettings.ts';
 
 // Keep the first transport cap conservative and unchanged for browser clients.
 // Worker deployments put the validated snapshot in R2; D1 stores only its
@@ -56,6 +58,7 @@ export interface RollCallAccountApiOptions {
   dailyRunStore?: DailyRunStore | null;
   playerProfileStore?: PlayerProfileStore | null;
   tipProgressStore?: TipProgressStore | null;
+  gamePreferences?: GamePreferenceStore | null;
   adminEmails?: ReadonlySet<string>;
   now?: () => number;
   imageFetch?: typeof fetch;
@@ -343,6 +346,20 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
       await options.playerProfileStore?.recordProgress?.(session.user.id,
         { ...(merged.highestScore === null ? {} : { score: merged.highestScore }) }, nowForRequest);
       return json({ records: merged });
+    }
+    if (path === '/api/account/preferences') {
+      if (!options.configured || !options.auth || !options.gamePreferences) return json({ error: 'accounts_not_configured' }, 503);
+      const session = await options.auth.api.getSession({ headers: request.headers });
+      if (!session) return json({ error: 'unauthorized' }, 401);
+      const userId = session.user.id;
+      if (request.headers.get('x-roll-call-account-id') !== userId) return json({ error: 'account_mismatch' }, 403);
+      if (request.method === 'GET') return json({ preferences: await options.gamePreferences.read(userId) });
+      const initialize = request.method === 'PUT';
+      if (!initialize && request.method !== 'PATCH') return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET, PUT, PATCH' });
+      const patch = await readSizedJson(request).catch(() => null);
+      if (!isPreferencePatch(patch) || !Object.keys(patch).length || (initialize && !isGamePreferences(patch)))
+        return json({ error: 'invalid_preferences' }, 422);
+      return json({ preferences: await options.gamePreferences.save(userId, patch, initialize) });
     }
     if (path === '/api/tips' || path === '/api/tips/seen' || path === '/api/tips/preference') {
       if (!options.configured || !options.auth || !options.tipProgressStore)

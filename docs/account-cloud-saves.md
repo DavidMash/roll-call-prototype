@@ -41,6 +41,18 @@ switch aborts and invalidates account-bound reads and queued uploads.
 Every save request also carries the initiating account ID, which the server
 checks against the authenticated session before reading or writing.
 
+Game speed, dice renderer, and dice face style are private account settings,
+independent of the active run. Guests keep those choices in browser storage.
+The first signed-in device seeds a new settings row from its local choices;
+later devices load that row. A menu edit updates only the selected field, so
+changing speed on one device does not overwrite a renderer change on another.
+Unsynced edits stay in an account-specific browser cache and retry on reconnect.
+The `?speed=` playback override does not change the saved preference.
+
+Apply `worker/migrations/0012_game_preferences.sql` before deploying the
+updated Worker. Node applies `server/migrations/0009_game_preferences.sql`
+automatically at startup.
+
 Scenario completion remains local for guests. On sign-in, unclaimed guest
 completions are merged into an account-scoped browser cache and the account's
 D1 completion set. The `(user_id, scenario_id)` key makes uploads idempotent

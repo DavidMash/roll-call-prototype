@@ -332,7 +332,7 @@ test('leaving the round cancels the throw and resume stays settled', async ({ pa
   await continueMap(page);
   await expect(page.locator('.die-flight-visual[data-opening-flight="flying"]').first()).toBeVisible();
   const menu = await openGameMenu(page);
-  await menu.getByRole('button', { name: 'Return to Title', exact: true }).click();
+  await menu.getByRole('button', { name: 'Return to main menu', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Roll Call Inferno', exact: true })).toBeVisible();
   await page.waitForTimeout(800);
   await enterRun(page);

@@ -9,6 +9,7 @@ import type { DailyRunStatus, DailySaveRecord } from '../../server/dailyRunStore
 import type { OwnerPlayerProfile, PlayerAvatarSource, PlayerAvatarThemeKey,
   PublicPlayerProfile } from '../../server/playerProfileStore';
 import type { AccountTipProgress } from '../../server/tipProgressStore';
+import { isGamePreferences, type GamePreferences } from '../uiSettings';
 
 export interface AccountUser { id: string; name: string; email: string; image?: string | null }
 export interface AccountSessionResponse { configured: boolean; user: AccountUser | null; admin?: boolean }
@@ -17,6 +18,18 @@ export interface RemoteSave {
   runId: string;
   snapshot: PortableRunSnapshot;
   updatedAt: number;
+}
+
+export async function accountPreferences(accountId: string, method: 'GET' | 'PUT' | 'PATCH',
+  signal: AbortSignal, patch?: Partial<GamePreferences>): Promise<GamePreferences | null> {
+  const response = await fetch('/api/account/preferences', { method, credentials: 'same-origin', signal,
+    headers: { 'X-Roll-Call-Account-Id': accountId, ...(patch && { 'Content-Type': 'application/json' }) },
+    body: patch ? JSON.stringify(patch) : undefined });
+  const body = await responseJson(response);
+  if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'preference_sync_failed'));
+  if (method === 'GET' && body.preferences === null) return null;
+  if (!isGamePreferences(body.preferences)) throw new Error('invalid_game_preferences');
+  return body.preferences;
 }
 
 export class CloudApiError extends Error {

@@ -208,6 +208,59 @@ async function scenarioIds(context: BrowserContext, accountId: string): Promise<
 
 test.describe.configure({ mode: 'serial' });
 
+test('game preferences follow the account to a fresh device and menu shortcuts work on mobile', async ({ browser, request }) => {
+  await reset(request);
+  const desktop = await browser.newContext();
+  const mobile = await browser.newContext({ viewport: { width: 320, height: 568 }, hasTouch: true });
+  try {
+    await login(desktop, 'alice');
+    const created = await put(desktop.request, 'alice', saveBody(await snapshot('preferences-menu'), crypto.randomUUID()));
+    expect(created.ok(), await created.text()).toBe(true);
+    const openMenu = async (device: BrowserContext) => {
+      const page = await device.newPage();
+      await page.goto('/');
+      await page.getByRole('button', { name: /Continue Free Play, Chapter 1 Round 1/i }).click();
+      await page.getByRole('button', { name: 'Open menu' }).click();
+      return { page, menu: page.getByRole('dialog', { name: 'Menu' }) };
+    };
+    const first = await openMenu(desktop);
+    for (const label of ['FAST', 'CLASSIC', 'NUMERALS'])
+      await first.menu.getByText(label, { exact: true }).click();
+    const read = async () => (await (await desktop.request.get('/api/account/preferences', {
+      headers: { 'x-roll-call-account-id': 'alice' } })).json()).preferences;
+    const expected = { speed: 'fast', diceRenderer: 'classic', diceDisplay: 'numerals' };
+    await expect.poll(read).toEqual(expected);
+
+    await login(mobile, 'alice');
+    const { page, menu } = await openMenu(mobile);
+    for (const name of ['FAST', 'CLASSIC', 'NUMERALS'])
+      await expect(menu.getByRole('radio', { name, exact: true })).toBeChecked();
+    const note = menu.getByRole('button', { name: 'Add a playtest note' });
+    const info = menu.getByRole('button', { name: 'Run Info' });
+    const help = menu.getByRole('button', { name: 'How to Play' });
+    const [noteBox, speedBox, infoBox, helpBox] = await Promise.all(
+      [note, menu.getByLabel('Playback speed'), info, help].map(element => element.boundingBox()));
+    expect(noteBox!.y + noteBox!.height).toBeLessThanOrEqual(speedBox!.y);
+    expect(infoBox!.x + infoBox!.width).toBeLessThanOrEqual(helpBox!.x);
+    expect(infoBox!.y).toBe(helpBox!.y);
+    expect(infoBox!.y + infoBox!.height).toBeLessThanOrEqual(568);
+    await info.tap();
+    await expect(page.getByRole('dialog', { name: 'Run Info' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Open menu' }).tap();
+    await help.tap();
+    await expect(page.getByRole('dialog', { name: 'How to Play' })).toBeVisible();
+
+    // A setting edited without a connection survives reload and reaches D1 once requests work again.
+    await first.page.route('**/api/account/preferences', route => route.abort());
+    await first.menu.getByText('INSTANT', { exact: true }).click();
+    await first.page.reload();
+    await first.page.unroute('**/api/account/preferences');
+    await first.page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect.poll(read).toEqual({ ...expected, speed: 'instant' });
+  } finally { await Promise.all([desktop.close(), mobile.close()]); }
+});
+
 test('D1 Tip progress unions seen keys and isolates the synced preference by account', async ({ browser, request }) => {
   await reset(request);
   const alice = await browser.newContext();

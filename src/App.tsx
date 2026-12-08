@@ -18,7 +18,8 @@ import { emptySelection } from './game/selection';
 import type { Action } from './game/types';
 import { useGame } from './useGame';
 import type { PlaybackSpeed } from './useGame';
-import { loadDiceDisplay, loadDiceRenderer, saveDiceDisplay, saveDiceRenderer } from './uiSettings';
+import { devicePreferences, isGameSpeed } from './uiSettings';
+import { useGamePreferenceSync } from './cloud/useGamePreferenceSync';
 import { formatExactScore, formatScoreProgress } from './game/copy';
 import { chapterLabel } from './game/chapters';
 import { FaceDetailsModal } from './components/FaceDetailsModal';
@@ -65,7 +66,7 @@ const freshSeed = () => `roll-${Array.from(crypto.getRandomValues(new Uint32Arra
 const query = new URLSearchParams(window.location.search);
 const requestedSeed = query.get('seed')?.trim() || null;
 const initialSeed = requestedSeed ?? freshSeed();
-const initialSpeed = ['normal', 'fast', 'instant'].includes(query.get('speed') ?? '') ? query.get('speed') as PlaybackSpeed : 'normal';
+const requestedSpeed = query.get('speed');
 const initialDebugTraceMode = query.get('debugTrace') === 'full' ? 'full' as const : 'bounded' as const;
 
 export default function App() {
@@ -74,9 +75,10 @@ export default function App() {
   const [selectedScenario, setSelectedScenario] = useState<ScenarioDefinition>(SCENARIOS[0]);
   const atLanding = runMode === null;
   const [seedInput, setSeedInput] = useState(initialSeed);
-  const [speed, setSpeed] = useState<PlaybackSpeed>(initialSpeed);
-  const [diceDisplay, setDiceDisplay] = useState(loadDiceDisplay);
-  const [diceRenderer, setDiceRenderer] = useState(loadDiceRenderer);
+  const [preferences, setPreferences] = useState(devicePreferences);
+  const [speedOverride, setSpeedOverride] = useState<PlaybackSpeed | null>(isGameSpeed(requestedSpeed) ? requestedSpeed : null);
+  const speed = speedOverride ?? preferences.speed;
+  const { diceDisplay, diceRenderer } = preferences;
   const [freshRunEntry, setFreshRunEntry] = useState(false);
   const riveFile = useSharedRiveDiceFile();
   const riveContract = useMemo(() => riveFile.status === 'success' && riveFile.riveFile
@@ -120,6 +122,7 @@ export default function App() {
     undefined, 'daily', riveEnabled, notifyDailyCommit);
   const cloudAccount = useCloudAccount(normalGame.repository,
     normalGame.persistenceStatus.kind !== 'loading', normalGame.reloadStored);
+  const changePreference = useGamePreferenceSync(cloudAccount.user?.id ?? null, setPreferences);
   const tipProgress = useTipProgressSync(cloudAccount.user?.id ?? null, cloudAccount.configured !== null);
   const tipsEnabled = tipProgress.enabled;
   const playerProfiles = usePlayerProfiles(cloudAccount.user?.id ?? null);
@@ -185,8 +188,6 @@ export default function App() {
     else currencyTransfers.handleSceneChange(board.gold, board.temper);
   }, [board.gold, board.phase, board.roundSummary, board.shop?.stage, board.temper, currencyTransfers, visibleCurrencyScene]);
   useLayoutEffect(() => setSeedInput(state.seed), [state.seed]);
-  useEffect(() => saveDiceDisplay(diceDisplay), [diceDisplay]);
-  useEffect(() => saveDiceRenderer(diceRenderer), [diceRenderer]);
   useEffect(() => {
     const scenario = scenarioGame.state.scenario;
     if (!scenario || (!scenario.completionPending && !scenario.completionAcknowledged)) return;
@@ -358,8 +359,10 @@ export default function App() {
     className={`app-container screen-theme ${board.phase === 'round' ? 'active-gameplay' : ''}${riveEnabled ? ' rive-dice-game' : ''}`}
     data-screen-theme={theme.id} data-playback-speed={speed}
     style={{ '--screen-primary': theme.accent, '--screen-secondary': theme.accentStrong } as React.CSSProperties}>
-    {!showingChapterSplash && !showingBossIntro && <TopHud board={board} state={state} event={event} flamePresentation={board.phase === 'round' ? flamePresentation : []} decisionTimer={decisionTimer} speed={speed} setSpeed={setSpeed} diceDisplay={diceDisplay} setDiceDisplay={setDiceDisplay}
-      diceRenderer={diceRenderer} setDiceRenderer={setDiceRenderer} rendererSwitchDisabled={busy}
+    {!showingChapterSplash && !showingBossIntro && <TopHud board={board} state={state} event={event} flamePresentation={board.phase === 'round' ? flamePresentation : []} decisionTimer={decisionTimer} speed={speed}
+      setSpeed={value => { setSpeedOverride(null); changePreference({ speed: value }); }}
+      diceDisplay={diceDisplay} setDiceDisplay={value => changePreference({ diceDisplay: value })}
+      diceRenderer={diceRenderer} setDiceRenderer={value => changePreference({ diceRenderer: value })} rendererSwitchDisabled={busy}
       animatedDiceUnavailable={riveUnavailable}
       accountControl={<CloudAccountControl account={cloudAccount} profile={playerProfiles.ownerProfile}
         onOpenProfile={() => void playerProfiles.openOwner()} embedded />}

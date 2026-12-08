@@ -582,6 +582,18 @@ test('header omits redundant phase labels and always reserves the menu on narrow
   }
 });
 
+test('guest speed is saved on the device and a speed link does not replace it', async ({ page }) => {
+  await page.goto('/?seed=guest-settings&speed=instant');
+  await ready(page);
+  await setPlaybackSpeed(page, 'FAST');
+  await page.reload();
+  await ready(page);
+  await expect(page.locator('[data-playback-speed="instant"]')).toBeVisible();
+  await page.goto('/?seed=guest-settings');
+  await ready(page);
+  await expect(page.locator('[data-playback-speed="fast"]')).toBeVisible();
+});
+
 test('physical dice default to Animated and persist the Classic Pips preference across gameplay, Shop, and face details', async ({ page }) => {
   const game = newRun('pip-browser').state;
   await page.goto('/?seed=pip-browser&speed=instant');

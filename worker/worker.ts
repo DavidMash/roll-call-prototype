@@ -7,6 +7,8 @@ import { D1PlayerRecordStore } from './d1PlayerRecordStore';
 import { D1DailyRunStore } from './d1DailyRunStore';
 import { D1PlayerProfileStore } from './d1PlayerProfileStore';
 import { D1TipProgressStore } from './d1TipProgressStore';
+import { GamePreferenceStore } from '../server/gamePreferenceStore';
+import type { GamePreferences } from '../src/uiSettings';
 import type { ScenarioCompletionStore } from '../server/scenarioCompletionStore';
 import type { DailyRunStore } from '../server/dailyRunStore';
 import type { D1Database, ExecutionContext, Fetcher, R2Bucket, WorkerHandler } from './cloudflareTypes';
@@ -99,6 +101,8 @@ export function createRollCallWorker(localAuth?: LocalAuthHooks): WorkerHandler<
       const tipProgressStore = hasAccounts ? new D1TipProgressStore(env.DB) : null;
       const handler = createRollCallAccountApi({ configured: hasAccounts, auth, store, archiveStore,
         scenarioStore, playerRecordStore, dailyRunStore, playerProfileStore, tipProgressStore,
+        gamePreferences: hasAccounts ? new GamePreferenceStore(async (sql, values) =>
+          (await env.DB.prepare(sql).bind(...values).all<GamePreferences>()).results[0]) : null,
         adminEmails, now: localAuth?.now, imageFetch: localAuth?.imageFetch });
       const response = await handler(request);
       return store ? withUsage(response, store, env.ROLL_CALL_DIAGNOSTICS === 'true') : response;

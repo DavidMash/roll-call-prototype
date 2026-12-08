@@ -16,6 +16,7 @@ import { withSpeedDemonDecisionTime, type FlamePresentation } from '../game/flam
 import type { DecisionTimer } from '../game/decisionTimer';
 import { useCurrencyPresentation, usePendingSpendPresentation } from './CurrencyTransfers';
 import { ItemInventory } from './ItemInventory';
+import { IconHelpCircle, IconInfoCircle } from '@tabler/icons-react';
 
 const CONTEXTUAL_FLAME_TYPES = new Set<string>([
   'burnItDown', 'greaseTheEngine', 'lightningStrike', 'dareDevil', 'allIn', 'bribery',
@@ -230,8 +231,9 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
     </Group>}
   </Box>
   <Drawer opened={drawerOpen} onClose={() => setMenu(false)} position="right" size={320} title="Menu"
-    transitionProps={{ duration: 0 }} classNames={{ content: 'game-menu-drawer', header: 'game-menu-header' }}>
-    <Stack gap="md">
+    transitionProps={{ duration: 0 }} classNames={{ content: 'game-menu-drawer', header: 'game-menu-header', body: 'game-menu-body' }}>
+    <Stack gap="md" flex={1}>
+      {openPlaytestNote && <Button variant="light" fullWidth onClick={() => launch(openPlaytestNote)}>Add a playtest note</Button>}
       <div><Text size="xs" fw={800} tt="uppercase" mb={6}>Game speed</Text>
         <SegmentedControl fullWidth aria-label="Playback speed" value={speed}
           onChange={value => setSpeed(value as PlaybackSpeed)}
@@ -256,10 +258,19 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
           label={tipsEnabled ? 'Tips on' : 'Tips off'} aria-label="Tips" />
       </div>
       <Divider />
-      <Button variant="default" fullWidth onClick={() => launch(openRunInfo)}>Run Info</Button>
-      <Button variant="default" fullWidth onClick={() => launch(openHelp)}>How to Play</Button>
-      {openPlaytestNote && <Button variant="default" fullWidth onClick={() => launch(openPlaytestNote)}>Add a playtest note</Button>}
-      <Button variant="subtle" color="gray" fullWidth onClick={() => launch(returnToTitle)}>Return to Title</Button>
+      <Button variant="subtle" color="gray" fullWidth onClick={() => launch(returnToTitle)}>Return to main menu</Button>
+      <Group justify="center" gap="xs" mt="auto">
+        <Tooltip label="Run Info" withArrow events={{ hover: true, focus: true, touch: false }}>
+          <ActionIcon size={44} variant="subtle" color="gray" aria-label="Run Info" onClick={() => launch(openRunInfo)}>
+            <IconInfoCircle size={19} aria-hidden="true" />
+          </ActionIcon>
+        </Tooltip>
+        <Tooltip label="How to Play" withArrow events={{ hover: true, focus: true, touch: false }}>
+          <ActionIcon size={44} variant="subtle" color="gray" aria-label="How to Play" onClick={() => launch(openHelp)}>
+            <IconHelpCircle size={19} aria-hidden="true" />
+          </ActionIcon>
+        </Tooltip>
+      </Group>
     </Stack>
   </Drawer>
   </>;
