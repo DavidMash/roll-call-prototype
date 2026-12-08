@@ -1,1 +1,1 @@
-This folder contains the built output assets for the worker "roll-call-staging" generated at 2026-12-07T22:38:38.820Z.
+This folder contains the built output assets for the worker "roll-call-staging" generated at 2026-12-08T15:02:45.465Z.

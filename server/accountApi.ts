@@ -20,6 +20,7 @@ import {
 import { InvalidDisplayNameError } from './displayNameModeration.ts';
 import type { PlayerProfileStore } from './playerProfileStore.ts';
 import { gameplayAchievementEvidence } from './gameplayAchievementEvidence.ts';
+import { MAX_TIP_SEEN_KEYS, parseTipSeen, type TipProgressStore } from './tipProgressStore.ts';
 
 // Keep the first transport cap conservative and unchanged for browser clients.
 // Worker deployments put the validated snapshot in R2; D1 stores only its
@@ -53,6 +54,7 @@ export interface RollCallAccountApiOptions {
   playerRecordStore?: PlayerRecordStore | null;
   dailyRunStore?: DailyRunStore | null;
   playerProfileStore?: PlayerProfileStore | null;
+  tipProgressStore?: TipProgressStore | null;
   adminEmails?: ReadonlySet<string>;
   now?: () => number;
 }
@@ -296,6 +298,31 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
       await options.playerProfileStore?.recordProgress?.(session.user.id,
         { ...(merged.highestScore === null ? {} : { score: merged.highestScore }) }, nowForRequest);
       return json({ records: merged });
+    }
+    if (path === '/api/tips' || path === '/api/tips/seen' || path === '/api/tips/preference') {
+      if (!options.configured || !options.auth || !options.tipProgressStore)
+        return json({ error: 'accounts_not_configured' }, 503);
+      const session = await options.auth.api.getSession({ headers: request.headers });
+      if (!session) return json({ error: 'unauthorized' }, 401);
+      if (request.headers.get('x-roll-call-account-id') !== session.user.id)
+        return json({ error: 'account_mismatch' }, 403);
+      if (path === '/api/tips') {
+        if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET' });
+        return json({ progress: await options.tipProgressStore.read(session.user.id) });
+      }
+      if (request.method !== 'PUT') return json({ error: 'method_not_allowed' }, 405, { Allow: 'PUT' });
+      let body: Record<string, unknown>;
+      try { body = await readSizedJson(request); } catch { return json({ error: 'invalid_request' }, 400); }
+      if (path === '/api/tips/seen') {
+        let seen: string[];
+        try { seen = parseTipSeen(body.seen); } catch { return json({ error: 'invalid_request' }, 400); }
+        const current = await options.tipProgressStore.read(session.user.id);
+        if (new Set([...current.seen, ...seen]).size > MAX_TIP_SEEN_KEYS)
+          return json({ error: 'invalid_request' }, 400);
+        return json({ progress: await options.tipProgressStore.mergeSeen(session.user.id, seen) });
+      }
+      if (typeof body.enabled !== 'boolean') return json({ error: 'invalid_request' }, 400);
+      return json({ progress: await options.tipProgressStore.setEnabled(session.user.id, body.enabled) });
     }
     if (path === '/api/daily' || path === '/api/daily/attempt'
       || path === '/api/daily/save' || path === '/api/daily/result') {

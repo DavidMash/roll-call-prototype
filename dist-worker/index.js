@@ -58033,6 +58033,18 @@ function gameplayAchievementEvidence(snapshot) {
 }
 __name(gameplayAchievementEvidence, "gameplayAchievementEvidence");
 
+// server/tipProgressStore.ts
+var MAX_TIP_SEEN_KEYS = 256;
+var TIP_SEEN_KEY_PATTERN = /^[a-z0-9-]+(?:\/[a-z0-9-]+)?@[1-9][0-9]*$/;
+function parseTipSeen(value) {
+  if (!Array.isArray(value) || value.length > MAX_TIP_SEEN_KEYS) throw new Error("invalid_request");
+  const seen = [...new Set(value)];
+  if (seen.some((key) => typeof key !== "string" || key.length > 100 || !TIP_SEEN_KEY_PATTERN.test(key)))
+    throw new Error("invalid_request");
+  return seen.sort();
+}
+__name(parseTipSeen, "parseTipSeen");
+
 // server/accountApi.ts
 var MAX_CLOUD_SAVE_SNAPSHOT_BYTES = 19e5;
 var MAX_CLOUD_SAVE_REQUEST_BYTES = 195e4;
@@ -58294,6 +58306,39 @@ function createRollCallAccountApi(options) {
         nowForRequest
       );
       return json({ records: merged });
+    }
+    if (path === "/api/tips" || path === "/api/tips/seen" || path === "/api/tips/preference") {
+      if (!options.configured || !options.auth || !options.tipProgressStore)
+        return json({ error: "accounts_not_configured" }, 503);
+      const session2 = await options.auth.api.getSession({ headers: request.headers });
+      if (!session2) return json({ error: "unauthorized" }, 401);
+      if (request.headers.get("x-roll-call-account-id") !== session2.user.id)
+        return json({ error: "account_mismatch" }, 403);
+      if (path === "/api/tips") {
+        if (request.method !== "GET") return json({ error: "method_not_allowed" }, 405, { Allow: "GET" });
+        return json({ progress: await options.tipProgressStore.read(session2.user.id) });
+      }
+      if (request.method !== "PUT") return json({ error: "method_not_allowed" }, 405, { Allow: "PUT" });
+      let body2;
+      try {
+        body2 = await readSizedJson(request);
+      } catch {
+        return json({ error: "invalid_request" }, 400);
+      }
+      if (path === "/api/tips/seen") {
+        let seen;
+        try {
+          seen = parseTipSeen(body2.seen);
+        } catch {
+          return json({ error: "invalid_request" }, 400);
+        }
+        const current = await options.tipProgressStore.read(session2.user.id);
+        if ((/* @__PURE__ */ new Set([...current.seen, ...seen])).size > MAX_TIP_SEEN_KEYS)
+          return json({ error: "invalid_request" }, 400);
+        return json({ progress: await options.tipProgressStore.mergeSeen(session2.user.id, seen) });
+      }
+      if (typeof body2.enabled !== "boolean") return json({ error: "invalid_request" }, 400);
+      return json({ progress: await options.tipProgressStore.setEnabled(session2.user.id, body2.enabled) });
     }
     if (path === "/api/daily" || path === "/api/daily/attempt" || path === "/api/daily/save" || path === "/api/daily/result") {
       if (!options.configured || !options.auth || !options.dailyRunStore)
@@ -59921,6 +59966,40 @@ var D1PlayerProfileStore = class {
   }
 };
 
+// worker/d1TipProgressStore.ts
+var D1TipProgressStore = class {
+  constructor(database) {
+    this.database = database;
+  }
+  database;
+  static {
+    __name(this, "D1TipProgressStore");
+  }
+  async read(userId) {
+    const [seen, preference] = await Promise.all([
+      this.database.prepare(`select seen_key from player_tip_seen where user_id = ? order by seen_key`).bind(userId).all(),
+      this.database.prepare(`select enabled from player_tip_preference where user_id = ?`).bind(userId).all()
+    ]);
+    return {
+      seen: seen.results.map((row) => row.seen_key),
+      enabled: preference.results.length ? preference.results[0].enabled === 1 : null
+    };
+  }
+  async mergeSeen(userId, seen) {
+    if (seen.length) {
+      const now2 = Date.now();
+      await this.database.batch(seen.map((key) => this.database.prepare(`insert or ignore into player_tip_seen
+        (user_id, seen_key, seen_at) values (?, ?, ?)`).bind(userId, key, now2)));
+    }
+    return this.read(userId);
+  }
+  async setEnabled(userId, enabled) {
+    await this.database.prepare(`insert into player_tip_preference (user_id, enabled, updated_at) values (?, ?, ?)
+      on conflict(user_id) do update set enabled = excluded.enabled, updated_at = excluded.updated_at`).bind(userId, enabled ? 1 : 0, Date.now()).run();
+    return this.read(userId);
+  }
+};
+
 // worker/worker.ts
 var configured = /* @__PURE__ */ __name((env2) => !!env2.ROLL_CALL_BASE_URL && (env2.ROLL_CALL_BETTER_AUTH_SECRET?.length ?? 0) >= 32 && !!env2.ROLL_CALL_GOOGLE_CLIENT_ID && !!env2.ROLL_CALL_GOOGLE_CLIENT_SECRET, "configured");
 function createAuth(env2, context) {
@@ -59981,6 +60060,7 @@ function createRollCallWorker(localAuth) {
       const playerRecordStore = hasAccounts ? new D1PlayerRecordStore(env2.DB, bucket) : null;
       const dailyRunStore = hasAccounts ? localAuth?.dailyRunStore?.(env2) ?? new D1DailyRunStore(env2.DB, bucket) : null;
       const playerProfileStore = hasAccounts ? new D1PlayerProfileStore(env2.DB, bucket ?? void 0) : null;
+      const tipProgressStore = hasAccounts ? new D1TipProgressStore(env2.DB) : null;
       const handler = createRollCallAccountApi({
         configured: hasAccounts,
         auth,
@@ -59990,6 +60070,7 @@ function createRollCallWorker(localAuth) {
         playerRecordStore,
         dailyRunStore,
         playerProfileStore,
+        tipProgressStore,
         adminEmails,
         now: localAuth?.now
       });

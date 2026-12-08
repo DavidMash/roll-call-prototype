@@ -4,7 +4,7 @@ import { flameInstances, FLAMES, isChargeFlame } from '../game/flames';
 import { availableHandIds, rightHand } from '../game/hands';
 import { SPECIAL_DICE } from '../game/specialDice';
 import type { CollectibleDie, GameState } from '../game/types';
-import type { TipCatalogEntry, TipPresentation, TipsRuntimeFacts } from './types';
+import type { TipCatalogEntry, TipPresentation, TipsRuntimeFacts, TipTopicId } from './types';
 
 const firstManualPlay = (state: GameState) => state.stats.handScores.find(score => score.playSource === 'manual');
 const firstShop = (state: GameState) => state.phase === 'shop' && state.shop?.visitId === 1 && !state.bust;
@@ -59,19 +59,19 @@ export function collectibleDieName(die: CollectibleDie): string {
 
 export const TIP_CATALOG: readonly TipCatalogEntry[] = [
   {
-    id: 'welcome', title: 'WELCOME TO ROLL CALL', priority: 1000, lifetime: 'opening',
+    id: 'welcome', revision: 1, title: 'WELCOME TO ROLL CALL', priority: 1000, lifetime: 'opening',
     eligibility: facts => facts.openingStage === 'welcome' && facts.state.phase === 'round',
     variants: [{ id: 'default', message: 'Welcome to Roll Call! I will give you tips as you play. You can turn tips on or off at any time in the settings!' }],
   },
   {
-    id: 'round-goal', title: 'ROUND GOAL', priority: 990, lifetime: 'opening',
+    id: 'round-goal', revision: 1, title: 'ROUND GOAL', priority: 990, lifetime: 'opening',
     eligibility: facts => facts.openingStage === 'goal' && facts.state.phase === 'round'
       && facts.state.score === 0n && !firstManualPlay(facts.state),
     anchor: '[data-testid="live-score-panel"]', placement: 'below-anchor',
     variants: [{ id: 'default', message: 'Every round has a score goal that you must reach in order to continue to the next round.' }],
   },
   {
-    id: 'read-score', title: 'READ THE SCORE', priority: 900, lifetime: 'event',
+    id: 'read-score', revision: 1, title: 'READ THE SCORE', priority: 900, lifetime: 'event',
     eligibility: facts => (facts.state.phase === 'round' || facts.state.phase === 'roundSummary')
       && facts.scoreSnapshot !== null,
     anchor: facts => facts.scoreSnapshot ? `[data-testid="scorecard-row-${facts.scoreSnapshot.hand}"]` : undefined,
@@ -81,31 +81,31 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     } }],
   },
   {
-    id: 'used-hands', title: 'USED HANDS', priority: 890, lifetime: 'event',
+    id: 'used-hands', revision: 1, title: 'USED HANDS', priority: 890, lifetime: 'event',
     eligibility: facts => facts.state.phase === 'round' && !!facts.scoreSnapshot?.consumed
       && facts.state.consumed.includes(facts.scoreSnapshot.hand),
     anchor: facts => facts.scoreSnapshot ? `[data-testid="scorecard-row-${facts.scoreSnapshot.hand}"]` : undefined,
     variants: [{ id: 'default', message: facts => `You've now used up ${facts.scoreSnapshot!.handName}. When a hand is 'used,' it cannot be played again during this round.` }],
   },
   {
-    id: 'boss-rounds', title: 'BOSS ROUNDS', priority: 850, lifetime: 'context',
+    id: 'boss-rounds', revision: 1, title: 'BOSS ROUNDS', priority: 850, lifetime: 'context',
     eligibility: facts => acknowledgedBossIntroBeforeShop(facts.state), anchor: '[data-testid="shop-stage-indicator"]',
     variants: [{ id: 'default', message: 'Some rounds will come with extra rules. You may be challenged to play differently, but you will also be rewarded with extra Gold!' }],
   },
   {
-    id: 'round-payout', title: 'ROUND PAYOUT', priority: 820, lifetime: 'screen',
+    id: 'round-payout', revision: 1, title: 'ROUND PAYOUT', priority: 820, lifetime: 'screen',
     eligibility: facts => facts.state.phase === 'roundSummary' && !!facts.state.roundSummary,
     anchor: '[data-testid="round-summary"]',
     variants: [{ id: 'default', message: 'After each round, you will see a breakdown of your rewards. You can earn Gold and Temper, which are two currencies that can be used between rounds to improve your build.' }],
   },
   {
-    id: 'flames', title: 'FLAMES', priority: 800, lifetime: 'screen',
+    id: 'flames', revision: 1, title: 'FLAMES', priority: 800, lifetime: 'screen',
     eligibility: facts => facts.state.phase === 'flameSelection' && !!facts.state.flameSelection && !facts.state.flameSelection.acquired,
     anchor: '[data-tip-anchor="flame-offers"]',
     variants: [{ id: 'default', message: 'At the end of each chapter, you can select a new Flame. Each Flame comes with a condition, but when that condition is met, the Flame will apply an additional multiplier to your played hands, called XMULT. This power will become a necessity as the rounds get more challenging, so it is important to select a Flame that you think you can utilize effectively.' }],
   },
   {
-    id: 'stoke-flame', title: 'STOKE A FLAME', priority: 790, lifetime: 'context',
+    id: 'stoke-flame', revision: 1, title: 'STOKE A FLAME', priority: 790, lifetime: 'context',
     eligibility: facts => facts.state.phase === 'shop' && facts.state.shop?.stage === 'flames' && !!stokeableFlame(facts.state),
     anchor: facts => {
       const flame = stokeableFlame(facts.state);
@@ -121,7 +121,7 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     ],
   },
   {
-    id: 'charge', title: 'CHARGE', priority: 780, lifetime: 'context',
+    id: 'charge', revision: 1, title: 'CHARGE', priority: 780, lifetime: 'context',
     eligibility: facts => facts.state.phase === 'round' && chargeFlames(facts.state).length > 0,
     anchor: '[data-testid="charge-dock-controls"]',
     variants: [
@@ -131,37 +131,38 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     ],
   },
   {
-    id: 'scorecard-refresh', title: 'SCORECARD REFRESH', priority: 770, lifetime: 'event',
+    id: 'scorecard-refresh', revision: 1, title: 'SCORECARD REFRESH', priority: 770, lifetime: 'event',
     eligibility: facts => facts.state.phase === 'round' && facts.naturalRefreshSeen,
     anchor: '[data-tip-anchor="scorecard"]',
     variants: [{ id: 'default', message: 'The Scorecard has refreshed, so every hand can be used again! This happens when you have used up every hand.' }],
   },
   {
-    id: 'inferno', title: 'THE INFERNO', priority: 760, lifetime: 'screen',
+    id: 'inferno', revision: 1, title: 'THE INFERNO', priority: 760, lifetime: 'screen',
     eligibility: facts => facts.state.phase === 'infernoMeter' && !!facts.state.infernoMeter.current,
     anchor: '[data-testid="inferno-meter-shell"]',
     variants: [{ id: 'default', message: 'There is an entity called The Inferno that is watching how much your Flames are contributing to your overall score. The Inferno may have an interesting offer for you if you can get enough perceived power out of your Flames. For now, just keep using your Flames as much as possible.' }],
   },
   {
-    id: 'forging', title: 'FORGING', priority: 750, lifetime: 'screen',
+    id: 'forging', revision: 1, title: 'FORGING', priority: 750, lifetime: 'screen',
     eligibility: facts => facts.state.phase === 'shop' && facts.state.shop?.stage === 'forge',
     anchor: '[data-testid="forge-shop"]',
     variants: [{ id: 'default', message: 'You can now forge dice together. Forging two of the same type together will give you a die with a stronger or longer-lasting effect. You can also discover amazing combinations by forging different types together.' }],
   },
   {
-    id: 'bust', title: 'BUST', priority: 740, lifetime: 'context',
+    id: 'bust', revision: 1, title: 'BUST', priority: 740, lifetime: 'context',
     eligibility: facts => !!facts.state.bust && (facts.state.phase === 'shop' || facts.state.phase === 'lost'),
     anchor: facts => facts.state.phase === 'shop' ? '[data-testid="bust-shop-banner"]' : undefined,
     variants: [{ id: 'actual-result', message: bustVariant }],
   },
   {
-    id: 'roster-storage', title: 'ROSTER AND STORAGE', priority: 730, lifetime: 'event',
+    id: 'roster-storage', revision: 1, title: 'ROSTER AND STORAGE', priority: 730, lifetime: 'event',
     eligibility: facts => facts.state.phase === 'shop' && facts.state.shop?.stage === 'shop' && facts.storageSnapshot !== null,
     anchor: facts => facts.storageSnapshot ? `[data-testid="collection-slot-storage-${facts.storageSnapshot.storageIndex}"]` : undefined,
     variants: [{ id: 'default', message: facts => `Your ${facts.storageSnapshot!.dieName} went into Storage. Dice in your Roster roll during rounds. If you want to use this die, move it into your Roster.` }],
   },
   {
-    id: 'first-shop', title: 'BUILD YOUR ROSTER', priority: 600, lifetime: 'context',
+    id: 'first-shop', revision: 1, title: 'BUILD YOUR ROSTER', priority: 600, lifetime: 'context',
+    trackVariantsSeparately: true,
     eligibility: facts => firstShop(facts.state) && facts.state.shop?.stage === 'shop'
       && hasFirstShopTipVariant(facts.state),
     anchor: '[data-testid="dice-shop"]',
@@ -171,7 +172,7 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     ],
   },
   {
-    id: 'reroll-dice', title: 'REROLL DICE', priority: 500, lifetime: 'context',
+    id: 'reroll-dice', revision: 1, title: 'REROLL DICE', priority: 500, lifetime: 'context',
     eligibility: facts => facts.state.phase === 'round' && facts.state.manualRerollsRemaining > 0
       && facts.state.stats.manualRerollActions === 0
       && currentlyPlayableManualHands(facts.state).every(hand => !rightHand(hand)),
@@ -179,7 +180,7 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     variants: [{ id: 'default', message: 'After dice are played in a hand, they are rolled. You can also manually reroll dice by selecting them and then clicking Reroll. You have a limited number of rerolls available to you.' }],
   },
   {
-    id: 'play-hand', title: 'PLAY A HAND', priority: 510, lifetime: 'context',
+    id: 'play-hand', revision: 1, title: 'PLAY A HAND', priority: 510, lifetime: 'context',
     eligibility: facts => facts.state.phase === 'round' && !firstManualPlay(facts.state)
       && currentlyPlayableManualHands(facts.state).length > 0,
     anchor: '[data-testid="play-action"]',
@@ -189,11 +190,13 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
 
 export function evaluateTip(facts: TipsRuntimeFacts, acknowledged: ReadonlySet<string>): TipPresentation | null {
   for (const entry of [...TIP_CATALOG].sort((left, right) => right.priority - left.priority)) {
-    if (acknowledged.has(entry.id) || !entry.eligibility(facts)) continue;
+    if (!entry.eligibility(facts)) continue;
     const variant = entry.variants.find(candidate => !candidate.when || candidate.when(facts));
     if (!variant) continue;
+    const seenKey = tipSeenKey(entry, variant.id);
+    if (acknowledged.has(seenKey)) continue;
     return {
-      topicId: entry.id, variantId: variant.id, title: entry.title,
+      topicId: entry.id, variantId: variant.id, seenKey, title: entry.title,
       message: typeof variant.message === 'function' ? variant.message(facts) : variant.message,
       priority: entry.priority, lifetime: entry.lifetime,
       anchor: typeof entry.anchor === 'function' ? entry.anchor(facts) : entry.anchor,
@@ -201,4 +204,17 @@ export function evaluateTip(facts: TipsRuntimeFacts, acknowledged: ReadonlySet<s
     };
   }
   return null;
+}
+
+export function tipSeenKey(entry: Pick<TipCatalogEntry, 'id' | 'revision' | 'trackVariantsSeparately'>,
+  variantId = 'default'): string {
+  return `${entry.id}${entry.trackVariantsSeparately ? `/${variantId}` : ''}@${entry.revision}`;
+}
+
+export function seenKeysForTopic(topicId: TipTopicId): string[] {
+  const entry = TIP_CATALOG.find(candidate => candidate.id === topicId);
+  if (!entry) return [];
+  return entry.trackVariantsSeparately
+    ? entry.variants.map(variant => tipSeenKey(entry, variant.id))
+    : [tipSeenKey(entry)];
 }

@@ -8,6 +8,7 @@ import { SqliteRunArchiveStore } from './sqliteRunArchiveStore.ts';
 import { SqliteScenarioCompletionStore } from './sqliteScenarioCompletionStore.ts';
 import { SqlitePlayerRecordStore } from './sqlitePlayerRecordStore.ts';
 import { SqlitePlayerProfileStore } from './sqlitePlayerProfileStore.ts';
+import { SqliteTipProgressStore } from './sqliteTipProgressStore.ts';
 import { RequestBodyTooLargeError, toFetchRequest, writeFetchResponse, writeJson } from './nodeHttp.ts';
 
 export interface ProductionRuntimeConfig {
@@ -86,6 +87,7 @@ export function createProductionRuntime(config: ProductionRuntimeConfig): Produc
     scenarioStore: new SqliteScenarioCompletionStore(database),
     playerRecordStore: new SqlitePlayerRecordStore(database),
     playerProfileStore: new SqlitePlayerProfileStore(database),
+    tipProgressStore: new SqliteTipProgressStore(database),
     adminEmails: config.adminEmails ?? new Set() });
   const staticRoot = resolve(config.staticDirectory);
   const server = createServer(async (request, response) => {

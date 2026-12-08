@@ -88,5 +88,6 @@ export function openRollCallDatabase(path: string): Database.Database {
   if (!runSummaryColumns.some(column => column.name === 'run_mode'))
     database.exec(readFileSync(new URL('./migrations/0005_unified_run_summaries.sql', import.meta.url), 'utf8'));
   database.exec(readFileSync(new URL('./migrations/0006_player_profiles_and_achievements.sql', import.meta.url), 'utf8'));
+  database.exec(readFileSync(new URL('./migrations/0007_player_tip_progress.sql', import.meta.url), 'utf8'));
   return database;
 }

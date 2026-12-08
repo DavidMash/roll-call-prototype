@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { HANDS } from '../game/hands';
 import type { DiceSlotRef, GameEvent, GameState, Rank } from '../game/types';
-import { collectibleDieName, evaluateTip, hasFirstShopTipVariant } from './catalog';
-import { loadTipAcknowledgements, saveTipAcknowledgements } from './persistence';
-import type { ScoreTipSnapshot, StorageTipSnapshot, TipTopicId } from './types';
+import { collectibleDieName, evaluateTip, seenKeysForTopic } from './catalog';
+import type { ScoreTipSnapshot, StorageTipSnapshot, TipPresentation } from './types';
 
 function describeRanks(ranks: Rank[]): string {
   if (ranks.length === 0) return 'the selected dice';
@@ -43,10 +42,14 @@ export function useAnyDialogOpen(): boolean {
   return open;
 }
 
-export function useTips({ active, enabled, setEnabled, freshRun, runId, state, event, events, suspended }: {
+export function useTips({ active, enabled, setEnabled, ready, seen, markSeen,
+  freshRun, runId, state, event, events, suspended }: {
   active: boolean;
   enabled: boolean;
   setEnabled: (enabled: boolean) => void;
+  ready: boolean;
+  seen: ReadonlySet<string>;
+  markSeen: (key: string) => void;
   freshRun: boolean;
   runId: string;
   state: GameState;
@@ -54,8 +57,8 @@ export function useTips({ active, enabled, setEnabled, freshRun, runId, state, e
   events: GameEvent[];
   suspended: boolean;
 }) {
-  const [acknowledged, setAcknowledged] = useState<Set<TipTopicId>>(new Set());
   const [openingStage, setOpeningStage] = useState<'welcome' | 'goal' | 'done'>('done');
+  const [currentTip, setCurrentTip] = useState<TipPresentation | null>(null);
   const [firstScore, setFirstScore] = useState<ScoreTipSnapshot | null>(null);
   const [naturalRefreshSeen, setNaturalRefreshSeen] = useState(false);
   const [storageSnapshot, setStorageSnapshot] = useState<StorageTipSnapshot | null>(null);
@@ -63,26 +66,28 @@ export function useTips({ active, enabled, setEnabled, freshRun, runId, state, e
   const initializedRun = useRef('');
 
   useEffect(() => {
-    if (!active || initializedRun.current === runId) return;
+    if (!active || !ready || initializedRun.current === runId) return;
     initializedRun.current = runId;
-    setAcknowledged(new Set(loadTipAcknowledgements(runId)));
-    setOpeningStage(enabled && freshRun ? 'welcome' : 'done');
+    const welcomeUnseen = seenKeysForTopic('welcome').some(key => !seen.has(key));
+    const goalUnseen = seenKeysForTopic('round-goal').some(key => !seen.has(key));
+    setOpeningStage(enabled && freshRun ? welcomeUnseen ? 'welcome' : goalUnseen ? 'goal' : 'done' : 'done');
+    setCurrentTip(null);
     setFirstScore(null);
     setNaturalRefreshSeen(false);
     setStorageSnapshot(null);
     inventoryRef.current = { runId, locations: inventoryLocations(state) };
-  }, [active, enabled, freshRun, runId, state]);
+  }, [active, enabled, freshRun, ready, runId, seen, state]);
 
   useEffect(() => {
-    if (!active || !enabled) return;
+    if (!active || !enabled || !ready) return;
     const snapshot = events.map(scoreSnapshot).find((candidate): candidate is ScoreTipSnapshot => candidate !== null);
     if (snapshot) setFirstScore(current => current ?? snapshot);
     if (events.some(candidate => candidate.type === 'SCORECARD_REFRESHED'
       && candidate.refreshCause === 'all_hands_used')) setNaturalRefreshSeen(true);
-  }, [active, enabled, events]);
+  }, [active, enabled, events, ready]);
 
   useEffect(() => {
-    if (!active || inventoryRef.current.runId !== runId) return;
+    if (!active || !ready || inventoryRef.current.runId !== runId) return;
     const next = inventoryLocations(state);
     if (enabled && !storageSnapshot) {
       for (const [dieId, slot] of next) {
@@ -97,19 +102,7 @@ export function useTips({ active, enabled, setEnabled, freshRun, runId, state, e
       }
     }
     inventoryRef.current = { runId, locations: next };
-  }, [active, enabled, runId, state, storageSnapshot]);
-
-  useEffect(() => {
-    if (!active || !enabled || state.phase !== 'shop' || state.shop?.stage !== 'shop'
-      || state.shop.visitId !== 1 || hasFirstShopTipVariant(state)) return;
-    setAcknowledged(current => {
-      if (current.has('first-shop')) return current;
-      const next = new Set(current);
-      next.add('first-shop');
-      saveTipAcknowledgements(runId, next);
-      return next;
-    });
-  }, [active, enabled, runId, state]);
+  }, [active, enabled, ready, runId, state, storageSnapshot]);
 
   useEffect(() => {
     if (state.phase !== 'round' && state.phase !== 'roundSummary') setFirstScore(null);
@@ -124,37 +117,39 @@ export function useTips({ active, enabled, setEnabled, freshRun, runId, state, e
 
   const facts = useMemo(() => ({ state, event, openingStage, scoreSnapshot: firstScore,
     naturalRefreshSeen, storageSnapshot }), [state, event, openingStage, firstScore, naturalRefreshSeen, storageSnapshot]);
-  const tip = useMemo(() => {
-    if (!active || !enabled || suspended) return null;
-    if (openingStage !== 'done') {
-      const openingAcknowledged = new Set([...acknowledged].filter(id => id === 'welcome' || id === 'round-goal'));
-      return evaluateTip(facts, openingAcknowledged);
-    }
-    return evaluateTip(facts, acknowledged);
-  }, [acknowledged, active, enabled, facts, openingStage, suspended]);
+  const candidate = useMemo(() => {
+    if (!active || !enabled || !ready || suspended) return null;
+    const evaluationSeen = currentTip
+      ? new Set([...seen].filter(key => key !== currentTip.seenKey)) : seen;
+    const result = evaluateTip(facts, evaluationSeen);
+    if (openingStage !== 'done' && result
+      && result.topicId !== 'welcome' && result.topicId !== 'round-goal') return null;
+    return result;
+  }, [active, currentTip, enabled, facts, openingStage, ready, seen, suspended]);
 
-  function persist(next: Set<TipTopicId>) {
-    setAcknowledged(next);
-    saveTipAcknowledgements(runId, next);
-  }
+  useEffect(() => {
+    if (candidate?.seenKey === currentTip?.seenKey) return;
+    setCurrentTip(candidate);
+    if (candidate) markSeen(candidate.seenKey);
+  }, [candidate, currentTip?.seenKey, markSeen]);
 
   function acknowledge() {
-    if (!tip) return;
-    const next = new Set(acknowledged);
-    next.add(tip.topicId);
-    persist(next);
-    if (tip.topicId === 'welcome') setOpeningStage('goal');
-    else if (tip.topicId === 'round-goal') setOpeningStage('done');
+    if (!currentTip) return;
+    setCurrentTip(null);
+    if (currentTip.topicId === 'welcome') {
+      const goalUnseen = seenKeysForTopic('round-goal').some(key => !seen.has(key));
+      setOpeningStage(goalUnseen ? 'goal' : 'done');
+    } else if (currentTip.topicId === 'round-goal') setOpeningStage('done');
   }
 
   function toggle(nextEnabled: boolean) {
     setEnabled(nextEnabled);
     if (!nextEnabled) {
+      setCurrentTip(null);
       setOpeningStage('done');
       setFirstScore(null);
       setNaturalRefreshSeen(false);
       setStorageSnapshot(null);
-      persist(new Set());
       return;
     }
     // Re-enabling starts a new guidance session in the current context, never a new-run opening.
@@ -163,8 +158,7 @@ export function useTips({ active, enabled, setEnabled, freshRun, runId, state, e
     setNaturalRefreshSeen(false);
     setStorageSnapshot(null);
     inventoryRef.current = { runId, locations: inventoryLocations(state) };
-    persist(new Set());
   }
 
-  return { tip, acknowledge, toggle };
+  return { tip: currentTip, acknowledge, toggle };
 }

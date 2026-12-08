@@ -208,6 +208,54 @@ async function scenarioIds(context: BrowserContext, accountId: string): Promise<
 
 test.describe.configure({ mode: 'serial' });
 
+test('D1 Tip progress unions seen keys and isolates the synced preference by account', async ({ browser, request }) => {
+  await reset(request);
+  const alice = await browser.newContext();
+  const bob = await browser.newContext();
+  try {
+    await login(alice, 'alice');
+    await login(bob, 'bob');
+    const headers = { 'x-roll-call-account-id': 'alice' };
+    const [first, second] = await Promise.all([
+      alice.request.put('/api/tips/seen', { headers, data: { seen: ['welcome@1'] } }),
+      alice.request.put('/api/tips/seen', { headers, data: { seen: ['round-goal@1'] } }),
+    ]);
+    expect(first.ok(), await first.text()).toBe(true);
+    expect(second.ok(), await second.text()).toBe(true);
+    const preference = await alice.request.put('/api/tips/preference', { headers, data: { enabled: false } });
+    expect(preference.ok(), await preference.text()).toBe(true);
+    expect((await (await alice.request.get('/api/tips', { headers })).json()).progress).toEqual({
+      seen: ['round-goal@1', 'welcome@1'], enabled: false,
+    });
+    expect((await (await bob.request.get('/api/tips', {
+      headers: { 'x-roll-call-account-id': 'bob' },
+    })).json()).progress).toEqual({ seen: [], enabled: null });
+  } finally {
+    await alice.close(); await bob.close();
+  }
+});
+
+test('a fresh signed-in Daily Run uses the shared Tips sequence', async ({ browser, request }) => {
+  await reset(request);
+  const context = await browser.newContext();
+  try {
+    await login(context, 'alice');
+    const page = await context.newPage();
+    await page.goto('/?speed=instant');
+    await page.getByTestId('daily-run-card').click();
+    const start = page.getByTestId('daily-run-action');
+    await expect(start).toBeEnabled();
+    await start.click();
+    await expect(page.getByTestId('chapter-splash')).toHaveCount(0, { timeout: 5_000 });
+    const map = page.getByTestId('run-map-transition');
+    await expect(map).toBeVisible();
+    await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(page.getByTestId('tip-card')).toContainText('WELCOME TO ROLL CALL');
+  } finally {
+    await context.close();
+  }
+});
+
 test('shows and serves the Dice Animation Tester only to administrators', async ({ browser, request }) => {
   await reset(request);
   const signedOut = await request.get('/dice-animation-tester', { maxRedirects: 0 });

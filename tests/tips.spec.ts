@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { TIPS_ENABLED_STORAGE_KEY } from '../src/uiSettings';
+import { TIPS_PROGRESS_STORAGE_KEY } from '../src/tips/persistence';
 import { openGameMenu } from './uiHelpers';
 
 async function enterFreshRound(page: Page) {
@@ -45,8 +46,35 @@ test('fresh runs show the nonmodal opening sequence and shared Tips control', as
   await expect(menu.getByRole('switch', { name: 'Tips', exact: true })).not.toBeChecked();
   await menu.getByRole('switch', { name: 'Tips', exact: true }).click();
   await page.keyboard.press('Escape');
-  await expect(card).toContainText('PLAY A HAND');
-  await expect(card).not.toContainText('WELCOME TO ROLL CALL');
+  await expect(card).toHaveCount(0);
+});
+
+test('a displayed tip stays seen across reload and a replacement Free Play run', async ({ page }) => {
+  await enterFreshRound(page);
+  await expect(page.getByTestId('tip-card')).toContainText('WELCOME TO ROLL CALL');
+  await page.reload();
+  await page.getByRole('button', { name: /^Continue Free Play, Chapter / }).click();
+  await expect(page.getByTestId('chapter-splash')).toHaveCount(0, { timeout: 5_000 });
+  const map = page.getByTestId('run-map-transition');
+  if (await map.isVisible().catch(() => false))
+    await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByTestId('tip-card')).not.toContainText('WELCOME TO ROLL CALL');
+
+  const menu = await openGameMenu(page);
+  await menu.getByRole('button', { name: 'Return to Title' }).click();
+  await page.getByRole('button', { name: 'NEW FREE PLAY' }).click();
+  await page.getByRole('button', { name: 'START FREE PLAY' }).click();
+  await expect(page.getByTestId('chapter-splash')).toHaveCount(0, { timeout: 5_000 });
+  await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByTestId('tip-card')).not.toContainText('WELCOME TO ROLL CALL');
+});
+
+test('a fresh run continues with Round Goal when Welcome was already seen', async ({ page }) => {
+  await page.addInitScript(({ key }) => localStorage.setItem(key,
+    JSON.stringify({ version: 2, seen: ['welcome@1'] })), { key: TIPS_PROGRESS_STORAGE_KEY });
+  await enterFreshRound(page);
+  await expect(page.getByTestId('tip-card')).toContainText('ROUND GOAL');
+  await expect(page.getByTestId('tip-card')).not.toContainText('WELCOME TO ROLL CALL');
 });
 
 for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {

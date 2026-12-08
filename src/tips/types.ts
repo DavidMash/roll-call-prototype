@@ -34,6 +34,7 @@ export interface TipsRuntimeFacts {
 export interface TipPresentation {
   topicId: TipTopicId;
   variantId: string;
+  seenKey: string;
   title: string;
   message: string;
   priority: number;
@@ -50,11 +51,13 @@ export interface TipVariant {
 
 export interface TipCatalogEntry {
   id: TipTopicId;
+  revision: number;
   title: string;
   priority: number;
   lifetime: TipLifetime;
   eligibility: (facts: TipsRuntimeFacts) => boolean;
   anchor?: string | ((facts: TipsRuntimeFacts) => string | undefined);
   placement?: 'default' | 'below-anchor';
+  trackVariantsSeparately?: boolean;
   variants: readonly TipVariant[];
 }

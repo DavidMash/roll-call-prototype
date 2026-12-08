@@ -7,6 +7,7 @@ import type { ScenarioCompletion } from '../../server/scenarioCompletionStore';
 import type { PlayerRecords } from '../game/playerRecords';
 import type { DailyRunStatus, DailySaveRecord } from '../../server/dailyRunStore';
 import type { OwnerPlayerProfile, PublicPlayerProfile } from '../../server/playerProfileStore';
+import type { AccountTipProgress } from '../../server/tipProgressStore';
 
 export interface AccountUser { id: string; name: string; email: string; image?: string | null }
 export interface AccountSessionResponse { configured: boolean; user: AccountUser | null; admin?: boolean }
@@ -49,6 +50,12 @@ export interface ScenarioCompletionApi {
 export interface PlayerRecordApi {
   getRecords(accountId: string, signal?: AbortSignal): Promise<PlayerRecords>;
   mergeRecords(accountId: string, records: PlayerRecords, signal?: AbortSignal): Promise<PlayerRecords>;
+}
+
+export interface TipProgressApi {
+  getProgress(accountId: string, signal?: AbortSignal): Promise<AccountTipProgress>;
+  mergeSeen(accountId: string, seen: readonly string[], signal?: AbortSignal): Promise<AccountTipProgress>;
+  setEnabled(accountId: string, enabled: boolean, signal?: AbortSignal): Promise<AccountTipProgress>;
 }
 
 export interface DailyRunApi {
@@ -154,6 +161,34 @@ export const browserPlayerRecordApi: PlayerRecordApi = {
     if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'player_records_write_failed'));
     accountWriteCompleted(accountId);
     return body.records as PlayerRecords;
+  },
+};
+
+export const browserTipProgressApi: TipProgressApi = {
+  async getProgress(accountId, signal) {
+    const response = await fetch('/api/tips', { credentials: 'same-origin', signal,
+      headers: { 'X-Roll-Call-Account-Id': accountId } });
+    const body = await responseJson(response);
+    if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'tip_progress_read_failed'));
+    return body.progress as unknown as AccountTipProgress;
+  },
+  async mergeSeen(accountId, seen, signal) {
+    const response = await fetch('/api/tips/seen', { method: 'PUT', credentials: 'same-origin', signal,
+      headers: { 'Content-Type': 'application/json', 'X-Roll-Call-Account-Id': accountId },
+      body: JSON.stringify({ seen }) });
+    const body = await responseJson(response);
+    if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'tip_progress_write_failed'));
+    accountWriteCompleted(accountId);
+    return body.progress as unknown as AccountTipProgress;
+  },
+  async setEnabled(accountId, enabled, signal) {
+    const response = await fetch('/api/tips/preference', { method: 'PUT', credentials: 'same-origin', signal,
+      headers: { 'Content-Type': 'application/json', 'X-Roll-Call-Account-Id': accountId },
+      body: JSON.stringify({ enabled }) });
+    const body = await responseJson(response);
+    if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'tip_preference_write_failed'));
+    accountWriteCompleted(accountId);
+    return body.progress as unknown as AccountTipProgress;
   },
 };
 

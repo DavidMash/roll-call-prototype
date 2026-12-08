@@ -3,7 +3,7 @@ import { Resolver } from '../game/effects';
 import { dispatch, newRun } from '../game/engine';
 import { HAND_IDS, rightHand } from '../game/hands';
 import type { GameState, RandomSource, Rank } from '../game/types';
-import { TIP_CATALOG, evaluateTip } from './catalog';
+import { TIP_CATALOG, evaluateTip, tipSeenKey } from './catalog';
 import type { TipsRuntimeFacts } from './types';
 
 const constant = (value = .2): RandomSource => ({ next: () => value });
@@ -26,7 +26,9 @@ function facts(state: GameState, overrides: Partial<TipsRuntimeFacts> = {}): Tip
 
 function acknowledgedExcept(...topics: string[]): Set<string> {
   const wanted = new Set(topics);
-  return new Set(TIP_CATALOG.map(entry => entry.id).filter(id => !wanted.has(id)));
+  return new Set(TIP_CATALOG.filter(entry => !wanted.has(entry.id)).flatMap(entry =>
+    entry.trackVariantsSeparately
+      ? entry.variants.map(variant => tipSeenKey(entry, variant.id)) : [tipSeenKey(entry)]));
 }
 
 function openFirstShop(gold: number): GameState {
@@ -41,9 +43,16 @@ describe('tip catalog', () => {
     const state = game('opening');
     const opening = facts(state, { openingStage: 'welcome' });
     expect(evaluateTip(opening, new Set())?.topicId).toBe('welcome');
-    expect(evaluateTip({ ...opening, openingStage: 'goal' }, new Set(['welcome']))).toMatchObject({
+    expect(evaluateTip({ ...opening, openingStage: 'goal' }, new Set(['welcome@1']))).toMatchObject({
       topicId: 'round-goal',
       message: expect.stringContaining('must reach'),
+    });
+  });
+
+  it('uses catalog revisions as intentional replay boundaries', () => {
+    const state = game('revision');
+    expect(evaluateTip(facts(state, { openingStage: 'welcome' }), new Set(['welcome@999']))).toMatchObject({
+      topicId: 'welcome', seenKey: 'welcome@1',
     });
   });
 
@@ -59,7 +68,7 @@ describe('tip catalog', () => {
       topicId: 'read-score',
       message: expect.stringContaining('Pips total was 8'),
     });
-    eligible.add('read-score');
+    eligible.add('read-score@1');
     expect(evaluateTip(scoreFacts, eligible)).toMatchObject({ topicId: 'used-hands' });
   });
 
@@ -81,6 +90,14 @@ describe('tip catalog', () => {
       topicId: 'first-shop', variantId: 'train-or-save',
     });
     expect(evaluateTip(facts(openFirstShop(1)), acknowledgedExcept('first-shop'))).toBeNull();
+  });
+
+  it('tracks the two first-Shop variants independently', () => {
+    expect(evaluateTip(facts(openFirstShop(100)), new Set(['first-shop/buy-die@1']))).not
+      .toMatchObject({ topicId: 'first-shop' });
+    expect(evaluateTip(facts(openFirstShop(2)), new Set(['first-shop/buy-die@1']))).toMatchObject({
+      topicId: 'first-shop', variantId: 'train-or-save', seenKey: 'first-shop/train-or-save@1',
+    });
   });
 
   it.each([

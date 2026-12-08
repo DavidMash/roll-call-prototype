@@ -18,7 +18,7 @@ import { emptySelection } from './game/selection';
 import type { Action } from './game/types';
 import { useGame } from './useGame';
 import type { PlaybackSpeed } from './useGame';
-import { loadDiceDisplay, loadDiceRenderer, loadTipsEnabled, saveDiceDisplay, saveDiceRenderer, saveTipsEnabled } from './uiSettings';
+import { loadDiceDisplay, loadDiceRenderer, saveDiceDisplay, saveDiceRenderer } from './uiSettings';
 import { formatExactScore, formatScoreProgress } from './game/copy';
 import { chapterLabel } from './game/chapters';
 import { FaceDetailsModal } from './components/FaceDetailsModal';
@@ -59,6 +59,7 @@ import { TipCard } from './tips/TipCard';
 import { useAnyDialogOpen, useTips } from './tips/useTips';
 import { usePlayerProfiles } from './cloud/usePlayerProfiles';
 import { AchievementNotification, PlayerProfileModal } from './components/PlayerProfileModal';
+import { useTipProgressSync } from './cloud/tipProgressSync';
 
 const freshSeed = () => `roll-${Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(36)).join('-')}`;
 const query = new URLSearchParams(window.location.search);
@@ -76,7 +77,6 @@ export default function App() {
   const [speed, setSpeed] = useState<PlaybackSpeed>(initialSpeed);
   const [diceDisplay, setDiceDisplay] = useState(loadDiceDisplay);
   const [diceRenderer, setDiceRenderer] = useState(loadDiceRenderer);
-  const [tipsEnabled, setTipsEnabled] = useState(loadTipsEnabled);
   const [freshRunEntry, setFreshRunEntry] = useState(false);
   const riveFile = useSharedRiveDiceFile();
   const riveContract = useMemo(() => riveFile.status === 'success' && riveFile.riveFile
@@ -120,6 +120,8 @@ export default function App() {
     undefined, 'daily', riveEnabled, notifyDailyCommit);
   const cloudAccount = useCloudAccount(normalGame.repository,
     normalGame.persistenceStatus.kind !== 'loading', normalGame.reloadStored);
+  const tipProgress = useTipProgressSync(cloudAccount.user?.id ?? null, cloudAccount.configured !== null);
+  const tipsEnabled = tipProgress.enabled;
   const playerProfiles = usePlayerProfiles(cloudAccount.user?.id ?? null);
   const runArchiveSync = useRunArchiveSync(normalGame.repository, cloudAccount.user?.id ?? null);
   const dailyRun = useDailyRun(dailyGame.repository, dailyGame.persistenceStatus.kind !== 'loading',
@@ -152,7 +154,10 @@ export default function App() {
   const tips = useTips({
     active: runMode !== null && !(runMode === 'scenario' && scenarioView !== 'playing'),
     enabled: tipsEnabled,
-    setEnabled: setTipsEnabled,
+    setEnabled: tipProgress.setEnabled,
+    ready: tipProgress.ready,
+    seen: tipProgress.seen,
+    markSeen: tipProgress.markSeen,
     freshRun: freshRunEntry,
     runId: game.runSession.ledger.runId,
     state,
@@ -182,7 +187,6 @@ export default function App() {
   useLayoutEffect(() => setSeedInput(state.seed), [state.seed]);
   useEffect(() => saveDiceDisplay(diceDisplay), [diceDisplay]);
   useEffect(() => saveDiceRenderer(diceRenderer), [diceRenderer]);
-  useEffect(() => saveTipsEnabled(tipsEnabled), [tipsEnabled]);
   useEffect(() => {
     const scenario = scenarioGame.state.scenario;
     if (!scenario || (!scenario.completionPending && !scenario.completionAcknowledged)) return;

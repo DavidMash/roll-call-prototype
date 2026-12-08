@@ -8,6 +8,7 @@ import { SqliteScenarioCompletionStore } from './sqliteScenarioCompletionStore';
 import { SqlitePlayerRecordStore } from './sqlitePlayerRecordStore';
 import { SqliteRunArchiveStore } from './sqliteRunArchiveStore';
 import { SqlitePlayerProfileStore } from './sqlitePlayerProfileStore';
+import { SqliteTipProgressStore } from './sqliteTipProgressStore';
 import { dispatch, newRun } from '../src/game/engine';
 import { MemoryRunRepository, type PortableRunSnapshot } from '../src/game/runRepository';
 
@@ -43,7 +44,8 @@ describe('Roll Call active-save API', () => {
       archiveStore: new SqliteRunArchiveStore(database),
       scenarioStore: new SqliteScenarioCompletionStore(database),
       playerRecordStore: new SqlitePlayerRecordStore(database),
-      playerProfileStore: new SqlitePlayerProfileStore(database) });
+      playerProfileStore: new SqlitePlayerProfileStore(database),
+      tipProgressStore: new SqliteTipProgressStore(database) });
   });
   afterEach(() => database.close());
 
@@ -209,6 +211,27 @@ describe('Roll Call active-save API', () => {
       highestScore: null, furthestRoundReached: null,
     });
     expect((await recordsRequest('PUT', 'alice', { highestScore: '01', furthestRoundReached: 1 })).status).toBe(400);
+  });
+
+  it('merges one-time Tip keys and synchronizes the enabled preference', async () => {
+    const tipsRequest = (path: string, method: string, user: string | null, body?: unknown) => handler(new Request(
+      `http://roll-call.test/api/tips${path}`, { method,
+        headers: { ...(user ? { 'x-test-user': user, 'x-roll-call-account-id': user } : {}),
+          ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }));
+    expect((await tipsRequest('', 'GET', null)).status).toBe(401);
+    expect((await tipsRequest('/seen', 'PUT', 'alice', { seen: ['bad key'] })).status).toBe(400);
+    const concurrent = await Promise.all([
+      tipsRequest('/seen', 'PUT', 'alice', { seen: ['welcome@1'] }),
+      tipsRequest('/seen', 'PUT', 'alice', { seen: ['round-goal@1'] }),
+    ]);
+    expect(concurrent.map(response => response.status)).toEqual([200, 200]);
+    expect((await tipsRequest('/preference', 'PUT', 'alice', { enabled: false })).status).toBe(200);
+    expect((await (await tipsRequest('', 'GET', 'alice')).json()).progress).toEqual({
+      seen: ['round-goal@1', 'welcome@1'], enabled: false,
+    });
+    expect((await (await tipsRequest('', 'GET', 'bob')).json()).progress).toEqual({ seen: [], enabled: null });
   });
 });
 
