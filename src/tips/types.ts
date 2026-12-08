@@ -39,6 +39,7 @@ export interface TipPresentation {
   priority: number;
   lifetime: TipLifetime;
   anchor?: string;
+  placement?: 'default' | 'below-anchor';
 }
 
 export interface TipVariant {
@@ -54,5 +55,6 @@ export interface TipCatalogEntry {
   lifetime: TipLifetime;
   eligibility: (facts: TipsRuntimeFacts) => boolean;
   anchor?: string | ((facts: TipsRuntimeFacts) => string | undefined);
+  placement?: 'default' | 'below-anchor';
   variants: readonly TipVariant[];
 }

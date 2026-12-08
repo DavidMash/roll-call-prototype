@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Resolver } from '../game/effects';
-import { newRun } from '../game/engine';
+import { dispatch, newRun } from '../game/engine';
 import { HAND_IDS, rightHand } from '../game/hands';
 import type { GameState, RandomSource, Rank } from '../game/types';
 import { TIP_CATALOG, evaluateTip } from './catalog';
@@ -83,10 +83,33 @@ describe('tip catalog', () => {
     expect(evaluateTip(facts(openFirstShop(1)), acknowledgedExcept('first-shop'))).toBeNull();
   });
 
-  it.each(['capitalReturn', 'caller'] as const)('recognizes a cleared %s encounter before Shop', boss => {
-    const state = openFirstShop(0);
-    state.stats.bossEncounters.push({ boss, round: state.round, attempt: 1, started: true, cleared: true, busted: false });
+  it.each([
+    [2, 'mini-boss'],
+    [5, 'chapter boss'],
+  ] as const)('shows Boss Rounds after the Round %i %s intro is acknowledged', (round, _tier) => {
+    let state = game(`boss-tip-${round}`);
+    state.round = round;
+    new Resolver(state, constant()).openShop();
+    expect(state.shop?.encounterIntro).toMatchObject({
+      round: round + 1,
+      boss: state.bossSchedule[round + 1],
+      acknowledged: false,
+    });
+    expect(evaluateTip(facts(state), acknowledgedExcept('boss-rounds'))).toBeNull();
+
+    state = dispatch(state, { type: 'CONTINUE_BOSS_INTRO' }, constant()).state;
     expect(evaluateTip(facts(state), acknowledgedExcept('boss-rounds'))).toMatchObject({ topicId: 'boss-rounds' });
+  });
+
+  it('does not wait until after the Boss has been defeated', () => {
+    const state = game('boss-tip-cleared');
+    state.round = 3;
+    new Resolver(state, constant()).openShop();
+    const boss = state.bossSchedule[state.round];
+    expect(boss).toBeDefined();
+    state.stats.bossEncounters.push({ boss: boss!, round: state.round, attempt: 1,
+      started: true, cleared: true, busted: false });
+    expect(evaluateTip(facts(state), acknowledgedExcept('boss-rounds'))).toBeNull();
   });
 
   it('only explains the natural all-hands-used refresh cause', () => {

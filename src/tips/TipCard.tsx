@@ -40,11 +40,15 @@ export function TipCard({ tip, enabled, onEnabledChange, onAcknowledge }: {
 }) {
   const anchor = useAnchorRect(tip?.anchor);
   if (!tip) return null;
+  const anchoredCardStyle = tip.placement === 'below-anchor' && anchor
+    ? { top: anchor.top + anchor.height + 12 }
+    : undefined;
   return <div className="tips-layer" data-testid="tips-layer">
     {anchor && <div className="tip-highlight" data-testid="tip-highlight" style={{
       left: anchor.left - 5, top: anchor.top - 5, width: anchor.width + 10, height: anchor.height + 10,
     }} />}
     <Paper component="aside" withBorder shadow="xl" className="tip-card" data-testid="tip-card"
+      style={anchoredCardStyle}
       aria-label={`Tip: ${tip.title}`}>
       <Text className="tip-card-title">{tip.title}</Text>
       <Text className="tip-card-message">{tip.message}</Text>

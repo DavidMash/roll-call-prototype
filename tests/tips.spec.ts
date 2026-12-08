@@ -14,6 +14,13 @@ async function enterFreshRound(page: Page) {
   await expect(page.getByTestId('tip-card')).toBeVisible({ timeout: 5_000 });
 }
 
+interface BrowserRect { x: number; y: number; width: number; height: number }
+
+function rectanglesOverlap(left: BrowserRect, right: BrowserRect) {
+  return left.x < right.x + right.width && left.x + left.width > right.x
+    && left.y < right.y + right.height && left.y + left.height > right.y;
+}
+
 test('fresh runs show the nonmodal opening sequence and shared Tips control', async ({ page }) => {
   await enterFreshRound(page);
   const card = page.getByTestId('tip-card');
@@ -41,6 +48,24 @@ test('fresh runs show the nonmodal opening sequence and shared Tips control', as
   await expect(card).toContainText('PLAY A HAND');
   await expect(card).not.toContainText('WELCOME TO ROLL CALL');
 });
+
+for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }]) {
+  test(`Round Goal tip leaves the goal number visible at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await enterFreshRound(page);
+    const card = page.getByTestId('tip-card');
+    await card.getByRole('button', { name: 'GOT IT', exact: true }).click();
+    await expect(card).toContainText('ROUND GOAL');
+
+    const [cardBox, goalBox] = await Promise.all([
+      card.boundingBox(),
+      page.getByTestId('round-score-progress').boundingBox(),
+    ]);
+    expect(cardBox).not.toBeNull();
+    expect(goalBox).not.toBeNull();
+    expect(rectanglesOverlap(cardBox!, goalBox!)).toBe(false);
+  });
+}
 
 test('Tips preference persists and can be changed in Settings without starting an opening', async ({ page }) => {
   await enterFreshRound(page);

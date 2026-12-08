@@ -29,9 +29,11 @@ function stokeableFlame(state: GameState) {
   return flameInstances(state).find(flame => flame.stage === 'ember');
 }
 
-function clearedBossBeforeShop(state: GameState): boolean {
-  if (state.phase !== 'shop' || state.bust) return false;
-  return state.stats.bossEncounters.some(encounter => encounter.round === state.round && encounter.cleared);
+function acknowledgedBossIntroBeforeShop(state: GameState): boolean {
+  if (state.phase !== 'shop' || state.bust || state.shop?.kind === 'post_boss') return false;
+  const intro = state.shop?.encounterIntro;
+  return !!intro?.acknowledged && intro.round === state.round + 1
+    && state.bossSchedule[intro.round] === intro.boss;
 }
 
 function chargeFlames(state: GameState) {
@@ -65,7 +67,7 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     id: 'round-goal', title: 'ROUND GOAL', priority: 990, lifetime: 'opening',
     eligibility: facts => facts.openingStage === 'goal' && facts.state.phase === 'round'
       && facts.state.score === 0n && !firstManualPlay(facts.state),
-    anchor: '[data-testid="round-goal-progress"]',
+    anchor: '[data-testid="live-score-panel"]', placement: 'below-anchor',
     variants: [{ id: 'default', message: 'Every round has a score goal that you must reach in order to continue to the next round.' }],
   },
   {
@@ -87,7 +89,7 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
   },
   {
     id: 'boss-rounds', title: 'BOSS ROUNDS', priority: 850, lifetime: 'context',
-    eligibility: facts => clearedBossBeforeShop(facts.state), anchor: '[data-testid="shop-stage-indicator"]',
+    eligibility: facts => acknowledgedBossIntroBeforeShop(facts.state), anchor: '[data-testid="shop-stage-indicator"]',
     variants: [{ id: 'default', message: 'Some rounds will come with extra rules. You may be challenged to play differently, but you will also be rewarded with extra Gold!' }],
   },
   {
@@ -195,6 +197,7 @@ export function evaluateTip(facts: TipsRuntimeFacts, acknowledged: ReadonlySet<s
       message: typeof variant.message === 'function' ? variant.message(facts) : variant.message,
       priority: entry.priority, lifetime: entry.lifetime,
       anchor: typeof entry.anchor === 'function' ? entry.anchor(facts) : entry.anchor,
+      placement: entry.placement,
     };
   }
   return null;
