@@ -1,4 +1,4 @@
-import { Badge, Button, Group, Modal, Paper, Stack, Text, Title } from '@mantine/core';
+import { Alert, Badge, Button, Group, Modal, Paper, ScrollArea, Stack, Table, Text, Title, UnstyledButton } from '@mantine/core';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { chapterPosition } from '../game/chapters';
 import { formatExactScore, formatPlayerNumber } from '../game/copy';
@@ -108,30 +108,31 @@ export function LandingScreen({ resumableRun, records, daily, signedIn, admin,
           </Paper>}
         </div>
         <div className={`landing-mode-grid${hasSecondaryFreePlay ? ' has-free-play-secondary' : ''}`}>
-          {hasSecondaryFreePlay && <button type="button" className="landing-mode-card free-play-mode-card"
+          {hasSecondaryFreePlay && <UnstyledButton className="landing-mode-card free-play-mode-card"
             onClick={requestNewRun} aria-label={resumableRun ? 'NEW FREE PLAY' : 'FREE PLAY'}>
             <strong>{resumableRun ? 'NEW FREE PLAY' : 'FREE PLAY'}</strong>
             <span>{resumableRun ? 'Replace current run' : 'Start a new run'}</span>
-          </button>}
-          <button type="button" className="landing-mode-card daily-mode-card" data-testid="daily-run-card"
+          </UnstyledButton>}
+          <UnstyledButton className="landing-mode-card daily-mode-card" data-testid="daily-run-card"
             onClick={openDaily} aria-label={`Daily Run, ${dailyActionLabel}`}>
             <strong>DAILY RUN</strong><span data-testid="daily-run-status">{dailyActionLabel}</span>
-          </button>
-          <button type="button" className="landing-mode-card scenarios-mode-card" onClick={onScenarios}
+          </UnstyledButton>
+          <UnstyledButton className="landing-mode-card scenarios-mode-card" onClick={onScenarios}
             aria-label="PLAY SCENARIOS">
             <strong>PLAY SCENARIOS</strong><span>Challenge runs</span>
-          </button>
+          </UnstyledButton>
         </div>
         {admin && <div className="landing-footer-actions"><Button variant="subtle" color="cyan" size="compact-sm" className="dice-animation-tester-action"
           onClick={onDiceAnimationTester}>DICE ANIMATION TESTER</Button></div>}
       </Stack>
     </main>
     <Modal opened={dailyDetailsOpen} onClose={() => setDailyDetailsOpen(false)}
-      title="Daily Run" centered size="md" classNames={{ body: 'daily-run-modal-body' }}>
+      title="Daily Run" centered size="lg" scrollAreaComponent={ScrollArea.Autosize}>
       <Stack gap="sm">
         <Text size="sm" c="dimmed">One ranked attempt · resets at 2:00 a.m. Eastern</Text>
         <Text size="xs" c="dimmed">In-progress positions are provisional. Best progress saved before cutoff ranks.</Text>
-        {daily.message && <Text size="sm" c={daily.phase === 'error' ? 'orange' : 'dimmed'}>{daily.message}</Text>}
+        {daily.message && <Alert color={daily.phase === 'error' ? 'orange' : 'blue'} variant="light"
+          role={daily.phase === 'error' ? 'alert' : 'status'}>{daily.message}</Alert>}
         {daily.status && <div className="daily-leaderboard" data-testid="daily-leaderboard">
           <Group justify="space-between" mb={6} wrap="nowrap"><div>
             <Text size="sm" fw={800}>LIVE STANDINGS</Text>
@@ -140,22 +141,28 @@ export function LandingScreen({ resumableRun, records, daily, signedIn, admin,
               onClick={() => void refreshDaily()} data-testid="daily-leaderboard-refresh">REFRESH</Button>
           </Group>
           {daily.status.leaderboard.length === 0 ? <Text size="sm" c="dimmed">No scores yet.</Text>
-            : daily.status.leaderboard.slice(0, 10).map(entry => <Group key={entry.playerId}
-              justify="space-between" gap="xs" wrap="nowrap"
-              data-testid={entry.isPlayer ? 'daily-player-placement' : undefined}>
-              <Group gap={6} wrap="nowrap">
-                <button type="button" className="leaderboard-avatar-button"
-                  aria-label={`Open ${entry.displayName} player profile`} onClick={() => onOpenPlayer(entry.playerId)}>
-                  <ProfileAvatar avatarKey={entry.avatarKey} name={entry.displayName} size={28} />
-                </button>
-                <Text size="sm" fw={entry.isPlayer ? 800 : 400}>#{entry.rank} {entry.displayName}</Text>
-                <Badge size="xs" variant="light" color={entry.status === 'completed' ? 'green' : 'orange'}
-                  data-testid={`daily-entry-status-${entry.playerId}`}>
-                  {entry.status === 'completed' ? 'FINISHED' : 'IN PROGRESS'}
-                </Badge>
-              </Group>
-              <Text size="sm">{formatExactScore(entry.score)} · Round {formatPlayerNumber(entry.furthestRoundReached)}</Text>
-            </Group>)}
+            : <Table.ScrollContainer minWidth={560}>
+              <Table verticalSpacing="xs" horizontalSpacing="xs" highlightOnHover>
+                <Table.Thead><Table.Tr><Table.Th>Rank</Table.Th><Table.Th>Player</Table.Th>
+                  <Table.Th>Status</Table.Th><Table.Th>Result</Table.Th></Table.Tr></Table.Thead>
+                <Table.Tbody>{daily.status.leaderboard.slice(0, 10).map(entry => <Table.Tr key={entry.playerId}
+                  data-testid={entry.isPlayer ? 'daily-player-placement' : undefined}>
+                  <Table.Td><Text size="sm" fw={entry.isPlayer ? 800 : 500}>#{entry.rank}</Text></Table.Td>
+                  <Table.Td><Group gap={6} wrap="nowrap">
+                    <UnstyledButton className="leaderboard-avatar-button"
+                      aria-label={`Open ${entry.displayName} player profile`} onClick={() => onOpenPlayer(entry.playerId)}>
+                      <ProfileAvatar avatarKey={entry.avatarKey} name={entry.displayName} size={28} />
+                    </UnstyledButton>
+                    <Text size="sm" fw={entry.isPlayer ? 800 : 400}>{entry.displayName}</Text>
+                  </Group></Table.Td>
+                  <Table.Td><Badge size="xs" variant="light" color={entry.status === 'completed' ? 'green' : 'orange'}
+                    data-testid={`daily-entry-status-${entry.playerId}`}>
+                    {entry.status === 'completed' ? 'FINISHED' : 'IN PROGRESS'}
+                  </Badge></Table.Td>
+                  <Table.Td><Text size="sm" style={{ whiteSpace: 'nowrap' }}>{formatExactScore(entry.score)} · Round {formatPlayerNumber(entry.furthestRoundReached)}</Text></Table.Td>
+                </Table.Tr>)}</Table.Tbody>
+              </Table>
+            </Table.ScrollContainer>}
           {daily.status.placement && !daily.status.leaderboard.slice(0, 10)
             .some(entry => entry.playerId === daily.status!.placement!.playerId)
             && <Text size="sm" fw={800} mt="xs" data-testid="daily-player-placement">

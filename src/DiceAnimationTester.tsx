@@ -1,4 +1,4 @@
-import { Badge, Button, Container, Group, NumberInput, Paper, SegmentedControl, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Badge, Button, Container, Group, NumberInput, Paper, SegmentedControl, Select, Stack, Text, TextInput, Title } from '@mantine/core';
 import { useMemo, useRef, useState } from 'react';
 import { DiceDock } from './components/DiceDock';
 import { FaceDetailsModal, type FaceDetailsTarget } from './components/FaceDetailsModal';
@@ -72,7 +72,7 @@ function RosterEditor({ loadout, setLoadout, seed, setSeed, start, fileStatus }:
         </Group>
       </Group>
 
-      {fileStatus === 'failed' && <Paper withBorder p="md" mt="md" c="red">The Rive dice export could not be loaded.</Paper>}
+      {fileStatus === 'failed' && <Alert color="red" variant="light" mt="md" role="alert">The Rive dice export could not be loaded.</Alert>}
 
       <Paper withBorder p="md" mt="lg" className="dice-tester-toolbar">
         <Group justify="space-between" align="end">
@@ -121,12 +121,11 @@ function RosterEditor({ loadout, setLoadout, seed, setSeed, start, fileStatus }:
                     effects: current.effects.filter(item => item.type !== effect.type) }))}>×</Button>
               </div>)}
               <Group gap="xs" wrap="nowrap">
-                <select aria-label={`Effect to add to D${slot + 1}`} value={chosen}
-                  data-testid={`effect-select-${slot}`}
-                  onChange={event => setEffectChoice(current => ({ ...current,
-                    [definition.editorId]: event.currentTarget.value as SpecialDieType }))} disabled={!available.length}>
-                  {available.map(type => <option key={type} value={type}>{SPECIAL_DICE[type].name}</option>)}
-                </select>
+                <Select aria-label={`Effect to add to D${slot + 1}`} value={available.length ? chosen : null}
+                  data-testid={`effect-select-${slot}`} allowDeselect={false} disabled={!available.length}
+                  data={available.map(type => ({ value: type, label: SPECIAL_DICE[type].name }))}
+                  onChange={value => value && setEffectChoice(current => ({ ...current,
+                    [definition.editorId]: value as SpecialDieType }))} />
                 <Button size="compact-sm" variant="light" onClick={() => addEffect(definition)} disabled={!available.length}
                   data-testid={`add-effect-${slot}`}>ADD EFFECT</Button>
               </Group>

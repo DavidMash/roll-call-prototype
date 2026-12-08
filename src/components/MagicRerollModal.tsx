@@ -1,4 +1,4 @@
-import { Button, Group, Modal, Paper, Stack, Text } from '@mantine/core';
+import { Button, Group, Modal, Paper, ScrollArea, Stack, Text } from '@mantine/core';
 import { distinctDieOutcomes, outcomeIdentityKey, wholeDieEffectSuppressed } from '../game/dice';
 import { validateAction } from '../game/engine';
 import { effectOf, effectRuntime } from '../game/specialDice';
@@ -43,7 +43,7 @@ export function MagicRerollModal({ board, dieIds, display, opened, selections, o
   const roster = board.dice.filter(die => die.owner === 'player');
 
   return <Modal opened={opened} onClose={onClose} centered size="lg" className="magic-reroll-modal"
-    transitionProps={{ duration: 0 }}
+    transitionProps={{ duration: 0 }} scrollAreaComponent={ScrollArea.Autosize}
     title={<Stack gap={0}><Text fw={900}>Magic</Text><Text size="sm" c="dimmed">Choose optional Manual Reroll outcomes</Text></Stack>}
     closeButtonProps={{ 'aria-label': 'Cancel Magic Manual Reroll' }}>
     <Stack gap="md">

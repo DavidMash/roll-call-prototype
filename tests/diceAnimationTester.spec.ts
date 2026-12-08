@@ -101,6 +101,11 @@ async function playbackTrace(page: Page): Promise<PlaybackTraceEntry[]> {
   }).__diceTesterPlaybackTrace ?? []);
 }
 
+async function chooseEffect(page: Page, slot: number, label: string) {
+  await page.getByTestId(`effect-select-${slot}`).click();
+  await page.getByRole('option', { name: label, exact: true }).click();
+}
+
 const hasCue = (entry: Pick<PlaybackTraceEntry, 'cues'>, cue: string) => entry.cues.split(',').includes(cue);
 
 async function canvasData(die: Locator) {
@@ -348,7 +353,7 @@ test('edits one-to-seven dice and preserves a forged multi-effect loadout', asyn
   await expect(page.locator('.dice-tester-card')).toHaveCount(7);
   await expect(page.getByTestId('add-tester-die')).toBeDisabled();
 
-  await page.getByTestId('effect-select-0').selectOption('bonus');
+  await chooseEffect(page, 0, 'Bonus');
   await page.getByTestId('add-effect-0').click();
   await page.getByTestId('effect-level-0-bonus').fill('7');
   await expect(page.getByTestId('tester-roster-die-0')).toContainText('Bonus');
@@ -356,7 +361,7 @@ test('edits one-to-seven dice and preserves a forged multi-effect loadout', asyn
 
 test('drives Tank deployment and the authored level-five-to-six cannon color wrap', async ({ page }, testInfo) => {
   await page.goto('/dice-animation-tester');
-  await page.getByTestId('effect-select-0').selectOption('tank');
+  await chooseEffect(page, 0, 'Tank');
   await page.getByTestId('add-effect-0').click();
   await page.getByTestId('effect-level-0-tank').fill('5');
   await page.evaluate(() => {
@@ -430,9 +435,9 @@ test('renders solid, priority gradient, and rainbow finishes through the real Ri
   await page.getByTestId('tester-roster-die-1').screenshot({ path: testInfo.outputPath('solid-finish.png') });
   await page.getByTestId('tester-roster-die-2').screenshot({ path: testInfo.outputPath('custom-gradient-finish.png') });
 
-  await page.getByTestId('effect-select-2').selectOption('vintage');
+  await chooseEffect(page, 2, 'Vintage');
   await page.getByTestId('add-effect-2').click();
-  await page.getByTestId('effect-select-2').selectOption('bonus');
+  await chooseEffect(page, 2, 'Bonus');
   await page.getByTestId('add-effect-2').click();
   await expect.poll(async () => (await bindingValues(custom, true)).gradientMode).toBe(5);
   const rainbow = await bindingValues(custom, true);
@@ -477,7 +482,7 @@ test('renders solid, priority gradient, and rainbow finishes through the real Ri
 
 test('renders a level-one Chameleon evenly around the idle face', async ({ page }) => {
   await page.goto('/dice-animation-tester');
-  await page.getByTestId('effect-select-0').selectOption('chameleon');
+  await chooseEffect(page, 0, 'Chameleon');
   await page.getByTestId('add-effect-0').click();
   const die = page.getByTestId('rive-die-0');
   await expect(die).toHaveAttribute('data-rive-initialized', 'true');
@@ -674,7 +679,7 @@ test('scales tester dice independently and presents commanded Tank deployment, b
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/dice-animation-tester');
   await page.getByTestId('effect-level-2-chameleon').fill('1');
-  await page.getByTestId('effect-select-2').selectOption('tank');
+  await chooseEffect(page, 2, 'Tank');
   await page.getByTestId('add-effect-2').click();
   await page.getByTestId('start-test-round').click();
   await expect(page.locator('[data-rive-surface-ready="true"]')).toHaveCount(5);

@@ -1,4 +1,4 @@
-import { Badge, Button, Group, Paper, Progress, SimpleGrid, Stack, Text, Title } from '@mantine/core';
+import { Accordion, Badge, Button, Group, Paper, Progress, SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { useMemo, useState } from 'react';
 import { newRun } from '../game/engine';
 import { flameInstances, FLAMES } from '../game/flames';
@@ -71,7 +71,13 @@ export function ScenarioDetails({ scenario, completed, animatedDice = false, onB
       </Paper>
       <Paper withBorder p="md"><Title order={3}>Starting Hand Training</Title>
         {featured.length > 0 && <><Text size="xs" fw={900} tt="uppercase" c="orange" mt="sm">Featured Hands</Text><HandRows hands={featured} /></>}
-        {remaining.length > 0 && <details className="scenario-other-hands" open={!featured.length}><summary>{featured.length ? 'All other Hands' : 'All Hands'}</summary><HandRows hands={remaining} /></details>}
+        {remaining.length > 0 && <Accordion className="scenario-other-hands" variant="contained" keepMounted keepMountedMode="display-none"
+          defaultValue={!featured.length ? 'all-hands' : null}>
+          <Accordion.Item value="all-hands">
+            <Accordion.Control>{featured.length ? 'All other Hands' : 'All Hands'}</Accordion.Control>
+            <Accordion.Panel><HandRows hands={remaining} /></Accordion.Panel>
+          </Accordion.Item>
+        </Accordion>}
       </Paper>
     </SimpleGrid>
     <Group justify="center" mt="xl"><Button size="lg" color="orange" onClick={onStart}

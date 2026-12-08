@@ -1,4 +1,4 @@
-import { Button, Group, Loader, Modal, Stack, Tabs, Text, TextInput, Title } from '@mantine/core';
+import { Button, Group, Loader, Modal, ScrollArea, Stack, Tabs, Text, TextInput, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useEffect, useRef, useState } from 'react';
 import { BADGES_BY_KEY } from '../achievements/catalog';
@@ -28,7 +28,7 @@ export function PlayerProfileModal({ controller, account }: { controller: Player
     catch { setError('That display name is not available. Choose another name.'); } finally { setSaving(false); } }
   const earned = controller.profile?.earnedBadgeKeys.map(key => BADGES_BY_KEY.get(key)).filter(Boolean) ?? [];
   return <Modal opened={controller.opened} onClose={() => controller.setOpened(false)} centered size="lg"
-    title={controller.ownerMode ? 'Your player profile' : 'Player profile'}>
+    title={controller.ownerMode ? 'Your player profile' : 'Player profile'} scrollAreaComponent={ScrollArea.Autosize}>
     {controller.loading && !controller.profile ? <Group justify="center" py="xl"><Loader /></Group>
       : controller.profile && <Stack gap="md">
         <Group wrap="nowrap"><ProfileAvatar avatarKey={controller.profile.avatarKey}

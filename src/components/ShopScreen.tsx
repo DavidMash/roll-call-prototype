@@ -1,4 +1,4 @@
-import { ActionIcon, Badge, Button, Card, Group, Modal, Paper, Progress, Stack, Tabs, Text, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Badge, Button, Card, Group, Modal, Paper, Progress, ScrollArea, Stack, Tabs, Text, UnstyledButton } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
 import { BOSSES, isMiniBossType } from '../game/bosses';
 import { chapterLabel, chapterRoundForRound } from '../game/chapters';
@@ -486,7 +486,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
     </Modal>
 
     <Modal opened={forgeDetailsOpen && !!forgePreview} onClose={() => setForgeDetailsOpen(false)} title="FORGE RESULT DETAILS" centered size="lg"
-      classNames={{ content: 'management-modal-scroll' }}>
+      scrollAreaComponent={ScrollArea.Autosize}>
       {forgePreview && <Stack gap="sm">
         <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs"><Stack gap={2}>
           <Text size="xs" fw={900}>RESULT EFFECTS</Text>
@@ -507,7 +507,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
       </Stack>}
     </Modal>
 
-    <Modal opened={saleSlot !== null} onClose={() => setSaleSlot(null)} classNames={{ content: 'management-modal-scroll' }}
+    <Modal opened={saleSlot !== null} onClose={() => setSaleSlot(null)} scrollAreaComponent={ScrollArea.Autosize}
       title={saleDie && quoteDieDisposal(saleDie, board.gold).actionLabel === 'SELL' ? 'SELL DIE?' : 'REMOVE DIE?'} centered>
       {saleSlot && saleDie && (() => {
         const quote = quoteDieDisposal(saleDie, board.gold);
@@ -542,7 +542,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
     </Modal>
 
     <Modal opened={detailDie !== null} onClose={() => setDetailDie(null)} title="DIE DETAILS" centered size="lg"
-      classNames={{ content: 'management-modal-scroll' }}>{detailDie && <Stack>
+      scrollAreaComponent={ScrollArea.Autosize}>{detailDie && <Stack>
       <Group justify="space-between" align="center" wrap="nowrap" className="shop-die-details-identity">
         <CollectibleDieVisual die={detailDie} animated={animatedDice} preview variant="detail"
           presentationId={`shop-detail-${detailDie.id}`} />

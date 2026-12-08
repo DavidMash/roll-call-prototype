@@ -354,7 +354,9 @@ test('plays, resumes, finishes, ranks, and enforces Daily Run ownership and cuto
       await expect(page.getByTestId('daily-result-status')).toContainText('DAILY RESULT SUBMITTED');
       await page.getByRole('button', { name: 'BACK TO HOME' }).click();
       await page.getByTestId('daily-run-card').click();
-      await expect(page.getByTestId('daily-player-placement')).toContainText('#1 Player ');
+      const placement = page.getByTestId('daily-player-placement');
+      await expect(placement.getByRole('cell').nth(0)).toHaveText('#1');
+      await expect(placement.getByRole('cell').nth(1)).toContainText('Player ');
     } finally { await finisher.close(); }
     const submitted = await (await alice.request.get('/api/daily', {
       headers: { 'x-roll-call-account-id': 'alice' },
@@ -621,6 +623,7 @@ test('public profiles, official Daily awards, and durable notifications converge
     expect(await notificationPage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     const secondNotification = notificationPage.locator('[data-testid="achievement-notification"][data-badge-key="daily-top-50"]');
     await expect(secondNotification).toContainText('Daily Top 50%');
+    await notificationPage.mouse.move(0, 567);
     await expect(secondNotification).toBeHidden({ timeout: 7_000 });
     await expect.poll(async () => {
       const owner = await (await bob.request.get('/api/players/me', {

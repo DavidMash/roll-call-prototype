@@ -1,4 +1,4 @@
-import { Button, Paper, SimpleGrid, Stack, Text, Textarea, Title, UnstyledButton } from '@mantine/core';
+import { Alert, Button, Paper, SimpleGrid, Stack, Text, Textarea, Title, UnstyledButton } from '@mantine/core';
 import { useEffect, useMemo, useState } from 'react';
 import type { PlaytestReaction } from '../../server/runExplorer';
 import { savePlaytestNoteWithArchive } from '../cloud/cloudApi';
@@ -80,7 +80,7 @@ export function EndRunFeedback({ accountId, runId, ensureArchived }: {
           onChange={event => setBody(event.currentTarget.value)} maxLength={500} autosize minRows={3} maxRows={8} />
         <Text size="xs" c="dimmed" ta="right" mt={3} aria-live="polite">{body.length} / 500</Text>
       </div>
-      {error && <Text size="sm" c="red" role="alert">{error}</Text>}
+      {error && <Alert color="red" variant="light" role="alert">{error}</Alert>}
       <Button onClick={() => void save()} loading={saving} disabled={!body.trim() && !reaction}>Save feedback</Button>
     </Stack>
   </Paper>;

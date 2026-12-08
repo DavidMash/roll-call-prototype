@@ -1,4 +1,4 @@
-import { Badge, Button, Group, Modal, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
+import { Badge, Button, Group, Modal, Paper, ScrollArea, SimpleGrid, Stack, Text } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import { activeFace, scoringPips } from '../game/dice';
 import { chameleonTieDetail, CURSED_ROSTER_RESTRICTION_SENTENCE } from '../game/effectDescriptions';
@@ -46,7 +46,7 @@ function CollectibleDetails({ board, die, displayedFace, animatedDice, liveRunti
     ?? die.faces.find(candidate => candidate.bossMutation)?.bossMutation;
   const sale = dieSellBreakdown(die);
   return <Modal opened onClose={onClose} title={die.effects.length ? <DieEffectsLabel effects={die.effects} uppercase /> : 'DIE DETAILS'}
-    size="lg" centered transitionProps={{ duration: 0 }} data-testid="die-details-modal" classNames={{ content: 'die-details-modal' }}>
+    size="lg" centered transitionProps={{ duration: 0 }} data-testid="die-details-modal" scrollAreaComponent={ScrollArea.Autosize}>
     <Stack gap="sm">
       <Group align="center" wrap="nowrap" className="die-details-identity">
         <CollectibleDieVisual die={die} animated={animatedDice} variant="detail" preview={!liveRuntime}
@@ -81,7 +81,8 @@ function CursedDieDetails({ board, dieId, initialFace, diceDisplay, animatedDice
   if (!face) return null;
   const previewDie = { ...die, value: focusedFace };
   const animatedReady = animatedDice && riveDice?.status === 'success' && !!riveDice.riveFile;
-  return <Modal opened onClose={onClose} title="CURSED DIE · FACES" size="lg" centered transitionProps={{ duration: 0 }} data-testid="cursed-die-details-modal">
+  return <Modal opened onClose={onClose} title="CURSED DIE · FACES" size="lg" centered transitionProps={{ duration: 0 }}
+    data-testid="cursed-die-details-modal" scrollAreaComponent={ScrollArea.Autosize}>
     <Stack gap="sm">{animatedReady && <div className="cursed-detail-rive" aria-hidden="true">
       <RiveDieVisual key={`cursed-detail-${die.id}-${focusedFace}`} die={previewDie} runtime={board.dieRoundState[die.id]}
         surface="contained" previewMode presentationId={`cursed-detail-${die.id}-${focusedFace}`}

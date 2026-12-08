@@ -1,4 +1,4 @@
-import { Badge, Button, Checkbox, Container, Group, Loader, Paper, Select, Stack, Switch, Table, Text, Title } from '@mantine/core';
+import { Alert, Badge, Button, Checkbox, Container, Group, Loader, Paper, Select, Stack, Switch, Table, Text, Title } from '@mantine/core';
 import { useEffect, useMemo, useState } from 'react';
 import { getExplorerRun, listExplorerRuns } from '../cloud/cloudApi';
 import type { CloudAccountController } from '../cloud/useCloudAccount';
@@ -55,7 +55,7 @@ function RunDetail({ runId }: { runId: string }) {
     void getExplorerRun(runId, controller.signal).then(setRun).catch(() => setError('This run could not be loaded.'));
     return () => controller.abort();
   }, [runId]);
-  if (error) return <Text c="red" role="alert">{error}</Text>;
+  if (error) return <Alert color="red" variant="light" role="alert">{error}</Alert>;
   if (!run) return <Loader />;
   const overall = run.notes.filter(note => note.scope === 'overall');
   const midRun = run.notes.filter(note => note.scope === 'mid_run');
@@ -121,7 +121,7 @@ function RunList() {
         data={PLAYTEST_REACTIONS.map(item => ({ value: item.value, label: `${item.face} ${item.label}` }))} />
       <Select label="Game version" clearable searchable value={gameVersion} onChange={setGameVersion}
         data={knownVersions} /></Group></Paper>
-    {error && <Text c="red" role="alert">{error}</Text>}
+    {error && <Alert color="red" variant="light" role="alert">{error}</Alert>}
     {loading ? <Loader /> : <Table.ScrollContainer minWidth={900}><Table striped highlightOnHover>
       <Table.Thead><Table.Tr><Table.Th>Tester</Table.Th><Table.Th>Last activity</Table.Th><Table.Th>Mode</Table.Th><Table.Th>Version</Table.Th>
         <Table.Th>Furthest round</Table.Th><Table.Th>Status</Table.Th><Table.Th>Notes</Table.Th>

@@ -1,4 +1,4 @@
-import { Badge, Button, Group, Modal, Paper, Progress, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
+import { Alert, Badge, Button, Group, Modal, Paper, Progress, ScrollArea, SimpleGrid, Stack, Text, UnstyledButton } from '@mantine/core';
 import { IconBackpack, IconCampfire } from '@tabler/icons-react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { FLAMES, flameInstances } from '../game/flames';
@@ -252,7 +252,7 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange }: {
     <HeaderInventory board={board} open={itemId => setModal(true, itemId)} />
     <Modal opened={opened} onClose={() => setModal(false)} title={modalTitle} centered size="xl"
       transitionProps={{ duration: 0 }} returnFocus trapFocus data-testid="item-inventory-modal"
-      closeButtonProps={{ 'aria-label': 'Close item inventory' }}>
+      scrollAreaComponent={ScrollArea.Autosize} closeButtonProps={{ 'aria-label': 'Close item inventory' }}>
       {opened && (targetItem ? <TargetSelection state={state} board={board} item={targetItem} busy={busy} committing={committing}
         selected={selectedTarget} setSelected={target => { setSelectedTarget(target); setActivationFailure(null); }}
         onBack={() => { setTargetItemId(null); setSelectedTarget(null); setActivationFailure(null); }}
@@ -299,10 +299,10 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange }: {
               </Paper>;
             })}
           </SimpleGrid>
-          {activationFailure && <Text role="alert" c="red" size="sm">{activationFailure}</Text>}
+          {activationFailure && <Alert role="alert" color="red" variant="light">{activationFailure}</Alert>}
           <Group justify="flex-end"><Button variant="default" onClick={() => setModal(false)}>CLOSE</Button></Group>
         </Stack>)}
-      {activationFailure && targetItem && <Text role="alert" c="red" size="sm" mt="sm">{activationFailure}</Text>}
+      {activationFailure && targetItem && <Alert role="alert" color="red" variant="light" mt="sm">{activationFailure}</Alert>}
     </Modal>
   </>;
 }

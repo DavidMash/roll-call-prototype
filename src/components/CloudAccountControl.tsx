@@ -1,4 +1,4 @@
-import { ActionIcon, Badge, Button, Group, Loader, Modal, Paper, Stack, Text, Title, Tooltip } from '@mantine/core';
+import { ActionIcon, Alert, Badge, Button, Group, Loader, Modal, Paper, Stack, Text, Title, Tooltip } from '@mantine/core';
 import { useState } from 'react';
 import type { PortableRunSnapshot } from '../game/runRepository';
 import type { CloudAccountController } from '../cloud/useCloudAccount';
@@ -59,11 +59,11 @@ export function CloudAccountControl({ account, profile = null, onOpenProfile, em
           : account.sync.status === 'conflict' ? 'red' : 'teal'}>{statusCopy[account.sync.status]}</Badge>
           {(account.sync.status === 'offline' || account.sync.status === 'too-large')
             && <Button size="compact-xs" variant="light" onClick={account.retry}>RETRY</Button>}</Group>
-        {account.sync.message && <Text size="sm" c="orange">{account.sync.message}</Text>}
+        {account.sync.message && <Alert color="orange" variant="light" role="status">{account.sync.message}</Alert>}
         {account.admin && <Button component="a" href="/admin/runs" variant="light">RUN EXPLORER</Button>}
         <Button variant="default" color="gray" onClick={account.signOut}>SIGN OUT</Button>
       </Stack>}
-      {account.accountError && <Text mt="sm" size="sm" c="red">{account.accountError}</Text>}
+      {account.accountError && <Alert mt="sm" color="red" variant="light" role="alert">{account.accountError}</Alert>}
     </Modal>
     <Modal opened={!!conflict} onClose={() => undefined} closeOnClickOutside={false} closeOnEscape={false}
       withCloseButton={false} title="Choose your active run" centered size="lg">

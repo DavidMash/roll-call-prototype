@@ -1,4 +1,4 @@
-import { Button, Group, Modal, SimpleGrid, Stack, Text, Textarea, UnstyledButton } from '@mantine/core';
+import { Alert, Button, Group, Modal, SimpleGrid, Stack, Text, Textarea, UnstyledButton } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import { savePlaytestNoteWithArchive } from '../cloud/cloudApi';
 import type { PlaytestReaction, SavePlaytestNoteInput } from '../../server/runExplorer';
@@ -57,7 +57,7 @@ export function PlaytestNoteDialog({ opened, accountId, context, ensureArchived,
           onChange={event => setBody(event.currentTarget.value)} maxLength={500} autosize minRows={4} maxRows={8} />
         <Text size="xs" c="dimmed" ta="right" mt={3} aria-live="polite">{body.length} / 500</Text>
       </div>
-      {error && <Text size="sm" c="red" role="alert">{error}</Text>}
+      {error && <Alert color="red" variant="light" role="alert">{error}</Alert>}
       <Group justify="flex-end">
         <Button variant="default" onClick={onClose} disabled={saving}>Cancel</Button>
         <Button onClick={() => void save()} loading={saving} disabled={!body.trim() && !reaction}>Save note</Button>

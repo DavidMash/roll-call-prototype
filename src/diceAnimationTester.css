@@ -77,15 +77,9 @@
   white-space: nowrap;
 }
 
-.dice-tester-effects select {
+.dice-tester-effects .mantine-Select-root {
   min-width: 0;
-  height: 2rem;
   flex: 1;
-  padding: 0 .55rem;
-  border: 1px solid var(--mantine-color-dark-4);
-  border-radius: var(--mantine-radius-sm);
-  color: var(--mantine-color-gray-1);
-  background: var(--mantine-color-dark-7);
 }
 
 .rive-die-visual {
