@@ -67,7 +67,7 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     id: 'round-goal', revision: 1, title: 'ROUND GOAL', priority: 990, lifetime: 'opening',
     eligibility: facts => facts.openingStage === 'goal' && facts.state.phase === 'round'
       && facts.state.score === 0n && !firstManualPlay(facts.state),
-    anchor: '[data-testid="live-score-panel"]', placement: 'below-anchor',
+    anchor: '[data-testid="round-score-progress"]', placement: 'below-anchor',
     variants: [{ id: 'default', message: 'Every round has a score goal that you must reach in order to continue to the next round.' }],
   },
   {

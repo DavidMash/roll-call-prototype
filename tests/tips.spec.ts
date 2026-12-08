@@ -85,13 +85,19 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 
     await card.getByRole('button', { name: 'GOT IT', exact: true }).click();
     await expect(card).toContainText('ROUND GOAL');
 
-    const [cardBox, goalBox] = await Promise.all([
+    const [cardBox, goalBox, highlightBox] = await Promise.all([
       card.boundingBox(),
       page.getByTestId('round-score-progress').boundingBox(),
+      page.getByTestId('tip-highlight').boundingBox(),
     ]);
     expect(cardBox).not.toBeNull();
     expect(goalBox).not.toBeNull();
+    expect(highlightBox).not.toBeNull();
     expect(rectanglesOverlap(cardBox!, goalBox!)).toBe(false);
+    expect(highlightBox!.x).toBeCloseTo(goalBox!.x - 5, 0);
+    expect(highlightBox!.y).toBeCloseTo(goalBox!.y - 5, 0);
+    expect(highlightBox!.width).toBeCloseTo(goalBox!.width + 10, 0);
+    expect(highlightBox!.height).toBeCloseTo(goalBox!.height + 10, 0);
   });
 }
 
