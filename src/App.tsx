@@ -394,7 +394,7 @@ export default function App() {
     className={`app-container screen-theme ${board.phase === 'round' ? 'active-gameplay' : ''}${riveEnabled ? ' rive-dice-game' : ''}`}
     data-screen-theme={theme.id} data-playback-speed={speed} data-score-snap={game.skipping || undefined}
     style={{ '--screen-primary': theme.accent, '--screen-secondary': theme.accentStrong } as React.CSSProperties}>
-    <RoundScoreTransfer board={board} event={event} speed={speed} reducedMotion={game.reducedMotion}
+    <RoundScoreTransfer board={board} event={event} speed={speed} animatedDice={riveEnabled} reducedMotion={game.reducedMotion}
       skipping={game.skipping} finishOutcome={game.finishOutcome}>
     {!showingChapterSplash && !showingBossIntro && <TopHud board={board} state={state} event={event} flamePresentation={board.phase === 'round' ? flamePresentation : []} decisionTimer={decisionTimer} speed={speed}
       setSpeed={value => { setSpeedOverride(null); changePreference({ speed: value }); }}

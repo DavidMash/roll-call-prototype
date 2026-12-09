@@ -33,6 +33,32 @@ function opaqueCanvasBounds(canvas: HTMLCanvasElement) {
 }
 
 for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'mobile', width: 390, height: 844 }]) {
+  test(`${viewport.name} Forge names clear the painted dice and attachments`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const state = shopState('forge-label-spacing');
+    setEffect(state, 1, 'conjoined');
+    state.forgeUnlocked = true;
+    await installRunState(page, state); await enterRun(page); await goToShopStage(page, 'forge');
+    await page.getByTestId('collection-slot-roster-0').locator('.collection-slot-main').click();
+    await page.getByTestId('forge-socket-a').click();
+    await page.getByTestId('collection-slot-roster-1').locator('.collection-slot-main').click();
+    await page.getByTestId('forge-socket-b').click();
+
+    for (const id of ['forge-socket-a', 'forge-socket-b', 'forge-result-preview']) {
+      const slot = page.getByTestId(id);
+      const canvas = slot.locator('canvas');
+      await expect(slot.locator('.rive-die-visual')).toHaveAttribute('data-rive-initialized', 'true');
+      await expect.poll(async () => {
+        const pixels = await canvas.evaluate(opaqueCanvasBounds);
+        const surface = await canvas.boundingBox();
+        const name = await slot.locator('.collectible-die-visual + .mantine-Text-root').boundingBox();
+        if (!surface || !name || pixels.bottom < 0) return -1;
+        const paintedBottom = surface.y + surface.height * (pixels.bottom + 1) / pixels.height;
+        return name.y - paintedBottom;
+      }).toBeGreaterThanOrEqual(4);
+    }
+  });
+
   test(`${viewport.name} fixed Storage aligns five columns with Roster`, async ({ page }) => {
     await page.setViewportSize(viewport);
     const state = shopState(`five-slots-${viewport.name}`);

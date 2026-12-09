@@ -7,8 +7,8 @@ const event = (type: GameEvent['type']) => ({ type } as GameEvent);
 
 describe('dice tester playback scheduler', () => {
   it('uses shorter die and effect beats at Sequenced speed', () => {
-    expect(diceTesterPlaybackDelay(event('SPECIAL_DIE_EFFECT'), 'sequenced', false)).toBe(500);
-    expect(diceTesterPlaybackDelay(event('DIE_PIPS_RESOLVED'), 'sequenced', false)).toBe(300);
+    expect(diceTesterPlaybackDelay(event('SPECIAL_DIE_EFFECT'), 'sequenced', false)).toBe(600);
+    expect(diceTesterPlaybackDelay(event('DIE_PIPS_RESOLVED'), 'sequenced', false)).toBe(400);
     expect(diceTesterPlaybackDelay(event('DIE_PIPS_RESOLVED'), 'instant', false)).toBe(0);
   });
 

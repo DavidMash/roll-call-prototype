@@ -69,16 +69,15 @@ test('resolved die PIPS and Flame XMULT feedback originate from playback events'
 
 test('reduced motion keeps contribution text while removing travel animation', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await installRunState(page, clarityRun());
+  await installRunState(page, clarityRun(), 'sequenced');
   await enterRun(page);
-  const animation = await page.evaluate(() => {
-    const node = document.createElement('span');
-    node.className = 'resolution-pop';
-    node.textContent = '+2 PIPS';
-    document.body.append(node);
-    const result = getComputedStyle(node).animationName;
-    node.remove();
-    return result;
-  });
-  expect(['none', 'contribution-pop-reduced']).toContain(animation);
+  await page.getByTestId('scorecard-row-pair').click();
+  await page.clock.install();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await page.getByTestId('play-action').click();
+  const label = page.locator('.die-pips-pop');
+  for (let i = 0; i < 20 && !await label.count(); i++) await page.clock.runFor(80);
+  await expect(label).toBeVisible();
+  await expect(label).toHaveCSS('animation-name', 'none');
+  await expect(page.locator('.score-contribution-flight')).toHaveCount(0);
 });

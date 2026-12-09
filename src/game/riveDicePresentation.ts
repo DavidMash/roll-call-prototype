@@ -94,7 +94,7 @@ export function rivePlaybackDelay(event: GameEvent | null | undefined,
   if (event?.type === 'BRITTLE_REPAIRED') {
     return reducedMotion ? 80 : BRITTLE_REPAIR_HOLD_MS[speed];
   }
-  const tick = event?.type === 'DIE_PIPS_RESOLVED' ? 300 : 500;
+  const tick = event?.type === 'DIE_PIPS_RESOLVED' ? 400 : 600;
   if (!reducedMotion) return tick;
   return Math.min(160, tick);
 }

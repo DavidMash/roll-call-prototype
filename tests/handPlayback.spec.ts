@@ -28,13 +28,13 @@ function straight(seed: string) {
   return state;
 }
 
-for (const [seed, ms] of [['straight-audit-0', 4800], ['straight-audit-1', 5100]] as const) {
+for (const [seed, ms] of [['straight-audit-0', 6000], ['straight-audit-1', 6400]] as const) {
   test(`Large Straight resolves in ${ms} ms and accepts input during its score flight`, async ({ page }) => {
     const state = straight(seed);
     const result = dispatch(state, { type: 'PLAY', hand: 'largeStraight', dieIds: state.dice.map(d => d.id) });
     const events = projectHandPlayback(result, true).events;
     expect(events.reduce((sum, e) => sum + rivePlaybackDelay(e, 'sequenced', false), 0)).toBe(ms);
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize(ms === 6000 ? { width: 390, height: 844 } : { width: 1280, height: 850 });
     await installRunState(page, state, 'sequenced');
     await enterRun(page);
     await expect(page.locator('[data-rive-instance="ready"]')).toHaveCount(5);
@@ -45,10 +45,24 @@ for (const [seed, ms] of [['straight-audit-0', 4800], ['straight-audit-1', 5100]
     for (const event of events) {
       if (event.handOpening) await expect(page.getByTestId('hand-pips')).toHaveText('1');
       if (event.goldenAward) await expect(page.locator('[data-die-id="2"] .golden-pop')).toHaveText('+1 Gold');
+      const flight = page.locator('.score-contribution-flight');
+      if (event.type === 'DIE_PIPS_RESOLVED') {
+        const label = page.locator(`[data-die-id="${event.resolvedDiePips!.dieId}"] .die-pips-pop`);
+        expect(await label.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+        await expect(flight).toHaveAttribute('data-metric', 'pips');
+        await expect(flight).toHaveCSS('color', await page.getByTestId('score-box-pips').evaluate(el => getComputedStyle(el).color));
+      }
+      if (event.type === 'HAND_MULTIPLIER_CHANGED') {
+        await expect(flight).toHaveAttribute('data-metric', 'mult');
+        expect(await page.getByTestId('scorecard-row-largeStraight').evaluate(el => el.getAnimations().length)).toBeGreaterThan(0);
+      }
       if (event.type === 'HAND_XMULT_CHANGED') {
         await expect(page.getByTestId('hand-xmult')).toHaveText(String(event.xMult));
         expect(await page.getByTestId('score-box-xmult').evaluate(el => getComputedStyle(el).getPropertyValue('--award-color').trim()))
           .toBe(scoreTint(event.xMult!));
+        await expect(flight).toHaveAttribute('data-metric', 'xmult');
+        const badge = await page.getByTestId(`active-flame-${event.xMultFactor!.flameInstanceId}`).boundingBox();
+        expect(await flight.evaluate(el => parseFloat(getComputedStyle(el).left))).toBeCloseTo(badge!.x + badge!.width / 2, 0);
       }
       if (event.scoreAward) {
         await expect(page.locator('.is-merging .score-box')).toHaveCount(3);
@@ -58,6 +72,18 @@ for (const [seed, ms] of [['straight-audit-0', 4800], ['straight-audit-1', 5100]
       await page.clock.runFor(rivePlaybackDelay(event, 'sequenced', false));
     }
     await expect(page.locator('.score-flight')).toBeAttached();
+    const colors = await page.locator('.score-flight i').first().evaluate(el => {
+      const animation = el.getAnimations()[0];
+      animation.pause();
+      animation.currentTime = 0;
+      const start = getComputedStyle(el).color;
+      animation.currentTime = Number(animation.effect!.getTiming().duration) * .9;
+      return { start, end: getComputedStyle(el).color, award: getComputedStyle(el.parentElement!).color,
+        fill: getComputedStyle(document.querySelector('[data-score-bar-fill]')!).backgroundColor };
+    });
+    expect(colors.start).toBe(colors.award);
+    expect(colors.end).toBe(colors.fill);
+    expect(colors.start).not.toBe(colors.end);
     const die = page.locator('[data-die-id="0"] .die-selection-target');
     await expect(die).toBeEnabled();
     await die.click();
