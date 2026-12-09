@@ -297,6 +297,37 @@ test('signed-out players see one Google sign-in action instead of game modes', a
   await expect(page.getByRole('button')).toHaveCount(1);
 });
 
+for (const viewport of [{ width: 1280, height: 800 }, { width: 320, height: 568 }]) {
+  test(`home title stays put through account lookup and retry at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.addInitScript(() => localStorage.setItem('roll-call:player-records:guest', JSON.stringify({
+      highestScore: '250', furthestRoundReached: 4,
+    })));
+    let releaseLookup!: () => void;
+    const pending = new Promise<void>(resolve => { releaseLookup = resolve; });
+    let retry = false;
+    await page.route('**/api/account/session', async route => {
+      await pending;
+      if (!retry) await route.fulfill({ status: 503 });
+      else await route.fulfill({ json: { configured: false, user: null } });
+    });
+    await page.goto('/');
+    await expect(page.getByText('Checking sign-in…')).toBeVisible();
+    const title = page.getByRole('heading', { name: 'Roll Call Inferno' });
+    const initial = await title.boundingBox();
+    expect(initial).not.toBeNull();
+    releaseLookup();
+    const tryAgain = page.getByRole('button', { name: 'Try again' });
+    await expect(tryAgain).toBeVisible();
+    expect(await title.boundingBox()).toEqual(initial);
+    retry = true;
+    await tryAgain.click();
+    await expect(page.getByTestId('daily-run-card')).toBeVisible();
+    await expect(page.getByTestId('highest-score-record')).toBeVisible();
+    expect(await title.boundingBox()).toEqual(initial);
+  });
+}
+
 test('scorecard keeps all fourteen categories visible with simplified actionable states', async ({ page }) => {
   await page.goto('/?seed=persistent-scorecard&speed=instant');
   await ready(page);

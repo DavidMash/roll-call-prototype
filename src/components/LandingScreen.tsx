@@ -74,22 +74,22 @@ export function LandingScreen({ resumableRun, records, daily, signedIn, admin, g
 
   return <>
     <main className="landing-screen" aria-labelledby="landing-title">
+      <header className="landing-title-block">
+        <Text className="landing-kicker" aria-hidden="true">HOW FAR WILL YOU GO?</Text>
+        <Title id="landing-title" order={1} aria-label="Roll Call Inferno">
+          <span className="landing-title-main" aria-hidden="true" data-testid="landing-roll-call-title">
+            <span className="landing-title-word landing-title-roll">ROLL</span>
+            <span className="landing-title-word landing-title-call">CALL</span>
+          </span>
+          <span className="landing-inferno" aria-hidden="true" data-testid="landing-inferno-title">
+            {infernoLetters.map((letter, index) => <span key={`${letter}-${index}`} style={{
+              '--inferno-delay': `${.88 + index * .06}s`,
+              '--inferno-flicker-duration': `${1.55 + index * .08}s`,
+            } as CSSProperties}>{letter}</span>)}
+          </span>
+        </Title>
+      </header>
       <Stack className="landing-content" gap="sm" align="stretch">
-        <div className="landing-title-block">
-          <Text className="landing-kicker" aria-hidden="true">HOW FAR WILL YOU GO?</Text>
-          <Title id="landing-title" order={1} aria-label="Roll Call Inferno">
-            <span className="landing-title-main" aria-hidden="true" data-testid="landing-roll-call-title">
-              <span className="landing-title-word landing-title-roll">ROLL</span>
-              <span className="landing-title-word landing-title-call">CALL</span>
-            </span>
-            <span className="landing-inferno" aria-hidden="true" data-testid="landing-inferno-title">
-              {infernoLetters.map((letter, index) => <span key={`${letter}-${index}`} style={{
-                '--inferno-delay': `${.88 + index * .06}s`,
-                '--inferno-flicker-duration': `${1.55 + index * .08}s`,
-              } as CSSProperties}>{letter}</span>)}
-            </span>
-          </Title>
-        </div>
         {gate ?? <>{(showHighestScore || showFurthestRound) && <Paper withBorder
           className={`landing-records${showHighestScore !== showFurthestRound ? ' single-record' : ''}`}
           aria-label="Player records">
