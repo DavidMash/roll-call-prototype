@@ -316,6 +316,7 @@ export interface HandScoreAccumulator {
   infernoMultiplier: ExactScore;
   dieIds: number[];
   handMultiplier: number;
+  handMultRevealed: boolean;
   currentPips: number;
   currentMultiplier: number;
   xMultFactors: XMultFactor[];

@@ -2363,6 +2363,7 @@ export class Resolver {
       }
     }
     this.resolveScoreOccurrences(resolution);
+    this.handAccumulator.handMultRevealed = true;
     this.emitWithPreviousBoard({ type: 'HAND_MULTIPLIER_CHANGED', hand, dieIds: scoringIds, multiplier: this.handAccumulator.currentMultiplier,
       message: `${HANDS[hand].name} applies ×${this.format(this.handAccumulator.currentMultiplier)} Mult` });
     handStart.playedDiceScoringPips = this.v2Hand.pipsContributions

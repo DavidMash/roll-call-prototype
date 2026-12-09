@@ -60,8 +60,7 @@ export function scorePresentation(event: GameEvent | null): ScorePresentation | 
       showInferno: event.type === 'HAND_INFERNO_APPLIED' || event.type === 'HAND_SCORE_FINALIZED' || event.type === 'SCORE_ADDED',
       pips: accumulator.currentPips,
       mult: accumulator.currentMultiplier,
-      showHandMult: event.type === 'HAND_MULTIPLIER_CHANGED' || event.type === 'HAND_XMULT_CHANGED'
-        || event.type === 'HAND_SCORE_FINALIZED' || event.type === 'SCORE_ADDED',
+      showHandMult: accumulator.handMultRevealed,
       xMult: accumulator.currentXMult,
       bossFactor: accumulator.bossFactor,
       bossLabel: event.board.boss ? BOSSES[event.board.boss.type].name.replace(/^THE /, '') : 'BOSS MODIFIER',

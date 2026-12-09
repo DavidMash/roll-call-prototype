@@ -94,6 +94,7 @@ export function createHandAccumulator(hand: HandId, dieIds: number[], level = 1,
   return {
     hand, handLevel: level, infernoMultiplier, dieIds: [...dieIds],
     handMultiplier: stats.handMultiplier,
+    handMultRevealed: false,
     currentPips: 0, currentMultiplier: stats.handMultiplier,
     xMultFactors: [], currentXMult: 1, bossFactor: 1,
     bonusPips: 0, hitchhikerPips: 0, rawScore: null, finalScore: null,
