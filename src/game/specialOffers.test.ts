@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dispatch, newRun } from './engine';
+import { activeFace } from './dice';
+import { isRoundOpeningRoll } from './openingThrow';
 import { Resolver } from './effects';
 import { HAND_IDS } from './hands';
 import { getRoundGoalBreakdown, targetForRound } from './goals';
@@ -537,6 +539,29 @@ describe('replay and checkpoint Special Offers', () => {
     expect(state.phase).toBe('shop');
     expect(state.chapterLifecycle[1]?.specialOfferConsumed).toBe(true);
     expect(state.specialOffer).toBeNull();
+  });
+
+  it('presents the destination opening roll once after the Time Travel map', () => {
+    const result = dispatch(offerState('timeTravel'), { type: 'CHOOSE_SPECIAL_OFFER', offerId: 100 },
+      sequence(0, .2, .4, .6, .8));
+    expect(result.error).toBeUndefined();
+    const faces = result.state.dice.map(die => ({ dieId: die.id, resultFace: activeFace(die).rank }));
+    expect(new Set(faces.map(die => die.resultFace)).size).toBeGreaterThan(1);
+    const { events } = result;
+    expect(events[0]).toMatchObject({ type: 'MAP_TRANSITION', direction: 'backward', toNode: 'round:1' });
+    expect(events.filter(isRoundOpeningRoll)).toHaveLength(1);
+    const openingIndex = events.findIndex(isRoundOpeningRoll);
+    expect(openingIndex).toBeGreaterThan(0);
+    expect(events[openingIndex]).toMatchObject({ round: 1, rollReason: 'initial_round',
+      dieIds: faces.map(die => die.dieId), rollResults: faces });
+    expect(events.slice(openingIndex + 1).filter(event => event.type === 'DIE_ROLLED')
+      .map(event => ({ dieId: event.dieIds![0], resultFace: event.resultFace }))).toEqual(faces);
+  });
+
+  it('keeps an ordinary Special Offer immediate through the Shop transition', () => {
+    const result = dispatch(offerState('greatFairy'), { type: 'CHOOSE_SPECIAL_OFFER', offerId: 100 });
+    expect(result.state.phase).toBe('shop');
+    expect(result.events.map(event => event.type)).toEqual(['MAP_TRANSITION']);
   });
 
   it('Bad Dream relocates the current build to the post-R3 Shop once with 1 Life', () => {

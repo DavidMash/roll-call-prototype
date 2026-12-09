@@ -1,6 +1,7 @@
 import { CONFIG, lifeRestoreCost, offerRerollCost } from './config';
 import { createDiceInventory, distinctDieOutcomes, reconcileDieRankPool, sameOutcomeIdentity, wholeDieEffectSuppressed } from './dice';
 import { Resolver } from './effects';
+import { isRoundOpeningRoll } from './openingThrow';
 import type { ResolverOptions } from './effects';
 import {
   createFlameInstance, emptyFlameSlots, flameByType, flameEffectText, flameInstances, flameStokeLimits, FLAMES, hasOwnedChargeFlame,
@@ -1139,7 +1140,9 @@ function execute(state: GameState, run: (resolver: Resolver) => void, random?: R
   }
   next.rngState = resolver.rngStateAfterResolution
     ?? (random instanceof SeededRng ? random.state : next.rngState);
-  const events = action && usesImmediateMutationPresentation(action)
+  // Time Travel resolves the destination round in the offer action itself.
+  const opensRoundFromOffer = action?.type === 'CHOOSE_SPECIAL_OFFER' && resolver.events.some(isRoundOpeningRoll);
+  const events = action && usesImmediateMutationPresentation(action) && !opensRoundFromOffer
     ? resolver.events.filter(event => event.type === 'MAP_TRANSITION' || event.type === 'CHAPTER_STARTED')
     : resolver.events;
   appendDebugTrace(next.debugTrace, { round: next.round, attempt: next.roundAttemptNumber,
@@ -1160,7 +1163,7 @@ const IMMEDIATE_MUTATION_ACTIONS = new Set<Action['type']>([
   'CHOOSE_FLAME', 'CONTINUE_FLAME_SELECTION', 'SKIP_FLAME_SELECTION',
 ]);
 
-/** Shop/reward mutations update state immediately; only structural map transitions may be presented. */
+/** Shop/reward mutations normally present only structural transitions. */
 export function usesImmediateMutationPresentation(action: Action): boolean {
   return IMMEDIATE_MUTATION_ACTIONS.has(action.type);
 }
