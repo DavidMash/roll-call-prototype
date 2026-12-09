@@ -2,7 +2,7 @@ import { activeEncounterDice } from './bosses';
 import { activeFace, wholeDieEffectSuppressed } from './dice';
 import { validateAction } from './engine';
 import { planQualification } from './hands';
-import { isPlaybackCheckpoint, nextPresentedEventIndex, playbackTickMs } from './playback';
+import { isPlaybackCheckpoint, nextPresentedEventIndex } from './playback';
 import { normalizeBoardSelection, type Selection } from './selection';
 import { effectOf, effectRuntime } from './specialDice';
 import type { Board, GameEvent, Resolution } from './types';
@@ -29,7 +29,7 @@ export function projectRiveDicePlayback(resolution: Resolution): Resolution {
       repeatedCueCounts.set(repeatKey, count);
       // Canonical events, history, snapshots, and resolver state remain in the
       // source Resolution. Only redundant decorative UI beats are compressed.
-      if (count > MAX_RIVE_REPEATED_BEATS) continue;
+      if (count > MAX_RIVE_REPEATED_BEATS && event.dieType !== 'golden') continue;
     }
     // Pandora's and Diminished are consequences of the same completed roll.
     // Keep both canonical activations/history records, but present their authored
@@ -90,17 +90,17 @@ export function projectRiveDicePlayback(resolution: Resolution): Resolution {
 
 export function rivePlaybackDelay(event: GameEvent | null | undefined,
   speed: PlaybackSpeed, reducedMotion: boolean): number {
+  if (speed === 'instant') return 0;
   if (event?.type === 'BRITTLE_REPAIRED') {
-    if (speed === 'instant') return 0;
     return reducedMotion ? 80 : BRITTLE_REPAIR_HOLD_MS[speed];
   }
-  const tick = playbackTickMs(event, speed) * (speed === 'normal' ? 2 : 1);
+  const tick = event?.type === 'DIE_PIPS_RESOLVED' ? 300 : 500;
   if (!reducedMotion) return tick;
-  return Math.min(speed === 'normal' ? 160 : 80, tick);
+  return Math.min(160, tick);
 }
 
 /** Authored simultaneous repair needs one visible board beat before Round results. */
-export const BRITTLE_REPAIR_HOLD_MS = { normal: 900, fast: 360, instant: 0 } as const;
+export const BRITTLE_REPAIR_HOLD_MS = { sequenced: 900, instant: 0 } as const;
 
 const RIVE_EVENT_TYPES = new Set<GameEvent['type']>([
   'DICE_REROLL_STARTED', 'SPECIAL_DIE_EFFECT', 'DIE_FLIPPED', 'DIE_PIPS_RESOLVED',

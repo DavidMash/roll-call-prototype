@@ -8,7 +8,7 @@ async function storedState(page: import('@playwright/test').Page) {
   return (await readRunState(page))!;
 }
 
-for (const speed of ['normal', 'fast', 'instant'] as const) {
+for (const speed of ['sequenced', 'instant'] as const) {
   test(`frozen Inferno Deal waits for TAKE THE DEAL or NOT YET at ${speed}`, async ({ page }) => {
     const state = readyInfernoDeal(`inferno-deal-${speed}`);
     const frozen = structuredClone(state.infernoEvaluation!);
@@ -70,7 +70,7 @@ test('Inferno Deal remains usable on a small screen', async ({ page }) => {
   await expect(page.locator('body')).not.toHaveCSS('overflow-x', 'scroll');
 });
 
-for (const speed of ['normal', 'fast', 'instant'] as const) {
+for (const speed of ['sequenced', 'instant'] as const) {
   test(`Inferno meter auto-continues after five real-time seconds at ${speed} playback speed`, async ({ page }) => {
     await installRunState(page, readyInfernoMeter(`inferno-meter-auto-${speed}`), speed);
     await page.clock.install();
@@ -86,7 +86,7 @@ for (const speed of ['normal', 'fast', 'instant'] as const) {
 }
 
 test('Inferno meter Continue is immediate and a deal still waits for a decision', async ({ page }) => {
-  await installRunState(page, readyInfernoMeter('inferno-meter-continue'), 'normal');
+  await installRunState(page, readyInfernoMeter('inferno-meter-continue'), 'sequenced');
   await enterRun(page);
   await expect(page.getByTestId('inferno-dice-contribution')).toHaveCount(0);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();

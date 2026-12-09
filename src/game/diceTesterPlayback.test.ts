@@ -6,17 +6,14 @@ import { BRITTLE_REPAIR_HOLD_MS, nextRiveInstantEventIndex } from './riveDicePre
 const event = (type: GameEvent['type']) => ({ type } as GameEvent);
 
 describe('dice tester playback scheduler', () => {
-  it('doubles only Normal beat spacing', () => {
-    expect(diceTesterPlaybackDelay(event('SPECIAL_DIE_EFFECT'), 'normal', false)).toBe(700);
-    expect(diceTesterPlaybackDelay(event('DIE_PIPS_RESOLVED'), 'normal', false)).toBe(400);
-    expect(diceTesterPlaybackDelay(event('SPECIAL_DIE_EFFECT'), 'fast', false)).toBe(90);
-    expect(diceTesterPlaybackDelay(event('DIE_PIPS_RESOLVED'), 'fast', false)).toBe(80);
+  it('uses shorter die and effect beats at Sequenced speed', () => {
+    expect(diceTesterPlaybackDelay(event('SPECIAL_DIE_EFFECT'), 'sequenced', false)).toBe(500);
+    expect(diceTesterPlaybackDelay(event('DIE_PIPS_RESOLVED'), 'sequenced', false)).toBe(300);
     expect(diceTesterPlaybackDelay(event('DIE_PIPS_RESOLVED'), 'instant', false)).toBe(0);
   });
 
   it('retains the reduced-motion cap without changing beat order', () => {
-    expect(diceTesterPlaybackDelay(event('SPECIAL_DIE_EFFECT'), 'normal', true)).toBe(160);
-    expect(diceTesterPlaybackDelay(event('SPECIAL_DIE_EFFECT'), 'fast', true)).toBe(80);
+    expect(diceTesterPlaybackDelay(event('SPECIAL_DIE_EFFECT'), 'sequenced', true)).toBe(160);
   });
 
   it('initializes on the opening Rive roll beat without skipping its presentation', () => {
@@ -27,9 +24,8 @@ describe('dice tester playback scheduler', () => {
   });
 
   it('holds the coordinated Brittle repair beat and preserves it in Instant playback', () => {
-    expect(diceTesterPlaybackDelay(event('BRITTLE_REPAIRED'), 'normal', false)).toBe(BRITTLE_REPAIR_HOLD_MS.normal);
-    expect(diceTesterPlaybackDelay(event('BRITTLE_REPAIRED'), 'fast', false)).toBe(BRITTLE_REPAIR_HOLD_MS.fast);
-    expect(diceTesterPlaybackDelay(event('BRITTLE_REPAIRED'), 'normal', true)).toBe(80);
+    expect(diceTesterPlaybackDelay(event('BRITTLE_REPAIRED'), 'sequenced', false)).toBe(BRITTLE_REPAIR_HOLD_MS.sequenced);
+    expect(diceTesterPlaybackDelay(event('BRITTLE_REPAIRED'), 'sequenced', true)).toBe(80);
     const events = [event('SCORE_ADDED'), event('BRITTLE_REPAIRED'), event('ROUND_CLEARED')];
     expect(nextRiveInstantEventIndex(events, 0)).toBe(1);
   });

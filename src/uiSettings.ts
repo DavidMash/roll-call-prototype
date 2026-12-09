@@ -6,29 +6,39 @@ export interface GamePreferences {
   diceDisplay: DiceDisplay;
 }
 
-export function isGameSpeed(value: unknown): value is GamePreferences['speed'] {
-  return value === 'normal' || value === 'fast' || value === 'instant';
+export const PLAYBACK_SPEED_OPTIONS = [
+  { label: 'SEQUENCED', value: 'sequenced' }, { label: 'INSTANT', value: 'instant' },
+] satisfies { label: string; value: GamePreferences['speed'] }[];
+
+export function parseGameSpeed(value: unknown): GamePreferences['speed'] | null {
+  if (value === 'normal' || value === 'fast') return 'sequenced';
+  return value === 'instant' || value === 'sequenced' ? value : null;
 }
 
-export function isPreferencePatch(value: unknown): value is Partial<GamePreferences> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  return Object.entries(value).every(([key, setting]) => {
-    if (key === 'speed') return isGameSpeed(setting);
-    if (key === 'diceRenderer') return setting === 'animated' || setting === 'classic';
-    if (key === 'diceDisplay') return setting === 'numerals' || setting === 'pips';
-    return false;
-  });
+export function parsePreferencePatch(value: unknown): Partial<GamePreferences> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const patch: Partial<GamePreferences> = {};
+  for (const [key, setting] of Object.entries(value)) {
+    if (key === 'speed') {
+      const speed = parseGameSpeed(setting);
+      if (!speed) return null;
+      patch.speed = speed;
+    } else if (key === 'diceRenderer' && (setting === 'animated' || setting === 'classic')) patch.diceRenderer = setting;
+    else if (key === 'diceDisplay' && (setting === 'numerals' || setting === 'pips')) patch.diceDisplay = setting;
+    else return null;
+  }
+  return patch;
 }
 
-export function isGamePreferences(value: unknown): value is GamePreferences {
-  return isPreferencePatch(value) && Object.keys(value).length === 3;
+export function isCompletePreferences(patch: Partial<GamePreferences> | null): patch is GamePreferences {
+  return !!(patch?.speed && patch.diceRenderer && patch.diceDisplay);
 }
 
 const SPEED_STORAGE_KEY = 'roll-call:game-speed';
 export function devicePreferences(): GamePreferences {
   let speed: unknown;
   try { speed = window.localStorage.getItem(SPEED_STORAGE_KEY); } catch { /* Storage is optional. */ }
-  return { speed: isGameSpeed(speed) ? speed : 'normal', diceRenderer: loadDiceRenderer(), diceDisplay: loadDiceDisplay() };
+  return { speed: parseGameSpeed(speed) ?? 'sequenced', diceRenderer: loadDiceRenderer(), diceDisplay: loadDiceDisplay() };
 }
 
 export function saveDevicePreferences(patch: Partial<GamePreferences>) {

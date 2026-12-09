@@ -4,7 +4,6 @@ import { newRun, dispatch } from '../src/game/engine';
 import { activeFace } from '../src/game/dice';
 import { handOptions, handStats, HANDS, HAND_IDS, RIGHT_HAND_IDS, relativeHandStrengthTiers, LEFT_HAND_IDS } from '../src/game/hands';
 import { handScore } from '../src/game/scoring';
-import { CONFIG } from '../src/game/config';
 import type { Action, GameState, Rank, SpecialDieType } from '../src/game/types';
 import { activeEncounterDice, unavailableEncounterHands } from '../src/game/bosses';
 import { enterRun, goToShopStage, installRunState, openGameMenu, openMenuItem, readRunState, setDiceDisplay, setPlaybackSpeed } from './uiHelpers';
@@ -13,6 +12,8 @@ import { chapterLabel } from '../src/game/chapters';
 import { createDieEffect, effectOf, resetDieRoundState, runtimeFor } from '../src/game/specialDice';
 import { rosterDice, syncActiveDiceProjection } from '../src/game/inventory';
 import { rivePlaybackDelay } from '../src/game/riveDicePresentation';
+import { projectHandPlayback } from '../src/game/handPlayback';
+import { playbackTickMs } from '../src/game/playback';
 import { Resolver } from '../src/game/effects';
 
 function dieUiLabel(dice: GameState['dice'], die: GameState['dice'][number]): string {
@@ -612,15 +613,22 @@ test('header omits redundant phase labels and always reserves the menu on narrow
 });
 
 test('guest speed is saved on the device and a speed link does not replace it', async ({ page }) => {
-  await page.goto('/?seed=guest-settings&speed=instant');
+  await page.goto('/?seed=guest-settings&speed=sequenced');
   await ready(page);
-  await setPlaybackSpeed(page, 'FAST');
+  const menu = await openGameMenu(page);
+  await expect(menu.getByLabel('Playback speed').getByRole('radio')).toHaveCount(2);
+  await expect(menu.getByRole('radio', { name: 'SEQUENCED', exact: true })).toBeChecked();
+  await menu.getByText('INSTANT', { exact: true }).click();
+  await page.keyboard.press('Escape');
   await page.reload();
   await ready(page);
-  await expect(page.locator('[data-playback-speed="instant"]')).toBeVisible();
+  await expect(page.locator('[data-playback-speed="sequenced"]')).toBeVisible();
   await page.goto('/?seed=guest-settings');
   await ready(page);
-  await expect(page.locator('[data-playback-speed="fast"]')).toBeVisible();
+  await expect(page.locator('[data-playback-speed="instant"]')).toBeVisible();
+  await page.goto('/?seed=guest-settings&speed=fast');
+  await ready(page);
+  await expect(page.locator('[data-playback-speed="sequenced"]')).toBeVisible();
 });
 
 test('physical dice default to Animated and persist the Classic Pips preference across gameplay, Shop, and face details', async ({ page }) => {
@@ -667,7 +675,7 @@ test('successful normal encounter shows a reconciled Round Summary before the Sh
   await expect(page.getByText('Flame Bonus')).toHaveCount(0);
   expect(summary.goldAfter - summary.goldBefore).toBe(summary.totalGoldEarned);
 
-  await setPlaybackSpeed(page, 'NORMAL');
+  await setPlaybackSpeed(page, 'SEQUENCED');
   await page.getByRole('button', { name: 'CONTINUE', exact: false }).click();
   const shopMap = page.getByTestId('run-map-transition');
   await expect(shopMap).toHaveAttribute('data-destination', `shop:before-round:${game.round + 1}`);
@@ -714,12 +722,12 @@ test('live scoring panel updates inside the fixed mobile gameplay viewport', asy
     && document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   await page.clock.install({ time: new Date('2026-09-24T12:00:00Z') });
-  await setPlaybackSpeed(page, 'NORMAL');
+  await setPlaybackSpeed(page, 'SEQUENCED');
   await page.getByRole('button', { name: /^(PLAY|LAST PLAY[?.])$/ }).click();
   const resolution = dispatch(game, { type: 'PLAY', hand: choice.hand, dieIds: choice.dieIds });
   const updateIndex = resolution.events.findIndex(event => event.type === 'DIE_PIPS_RESOLVED');
   const elapsedToUpdate = resolution.events.slice(0, updateIndex).reduce(
-    (elapsed, event) => elapsed + rivePlaybackDelay(event, 'normal', false), 0,
+    (elapsed, event) => elapsed + rivePlaybackDelay(event, 'sequenced', false), 0,
   );
   await page.clock.runFor(elapsedToUpdate);
   const update = resolution.events[updateIndex];
@@ -799,7 +807,7 @@ test('Hand Training purchase persists into scorecard and trained scoring playbac
   await expect(row).toHaveAttribute('data-strength-tier', expectedTier!);
 
   await page.clock.install({ time: new Date('2026-09-18T12:00:00Z') });
-  await setPlaybackSpeed(page, 'NORMAL');
+  await setPlaybackSpeed(page, 'SEQUENCED');
   await row.click();
   const option = handOptions(game.dice, game.consumed).find(item => item.id === hand && !item.consumed)!;
   const scored = handScore(game.dice, hand, option.combinations[0], 2);
@@ -808,24 +816,23 @@ test('Hand Training purchase persists into scorecard and trained scoring playbac
   );
   await page.getByRole('button', { name: /^(PLAY|LAST PLAY[?.])$/ }).click();
   const result = dispatch(game, { type: 'PLAY', hand, dieIds: option.combinations[0] });
-  const finalizedIndex = result.events.findIndex(event => event.type === 'HAND_SCORE_FINALIZED');
+  const animated = await page.locator('.rive-dice-game').count() > 0;
+  const events = projectHandPlayback(result, animated).events;
+  const finalizedIndex = events.findIndex(event => event.scoreAward);
   for (let index = 0; index <= finalizedIndex; index++) {
-    const event = result.events[index];
+    const event = events[index];
     await expect(page.getByTestId('round-score-progress')).toHaveText(
-      `${event.board.score.toLocaleString('en-US')} / ${event.board.target.toLocaleString('en-US')}`,
+      `${(event.scoreAward?.before ?? event.board.score).toLocaleString('en-US')} / ${event.board.target.toLocaleString('en-US')}`,
     );
-    if (event.type === 'HAND_STARTED') {
-      await expect(page.locator('.score-tick')).toHaveText(`${HANDS[hand].name.toUpperCase()} · LV. 2`);
-      await expect(page.getByTestId('hand-pips')).toHaveText('0');
-      await expect(page.getByTestId('hand-multiplier')).toHaveText('—');
+    if (event.handOpening) {
+      await expect(page.locator('.score-hand-name')).toHaveText(`${HANDS[hand].name} · Lv. 2`);
+      await expect(page.getByTestId('hand-pips')).toHaveText(String(event.handScore!.currentPips));
     }
-    if (event.type === 'HAND_SCORE_FINALIZED') {
+    if (event.scoreAward) {
       await expect(page.getByTestId('hand-pips')).toHaveText(String(scored.pips));
       await expect(page.getByTestId('hand-multiplier')).toHaveText(String(scored.multiplier));
-      await expect(page.locator('.score-tick')).toHaveText(`+${scored.score}`);
-      await expect(page.locator('.score-tick')).not.toContainText(String(scored.rawScore));
-    }
-    if (index < finalizedIndex) await page.clock.runFor(CONFIG.tickMs.normal);
+      await expect(page.getByTestId('hand-final-score')).toContainText(`+${scored.score}`);
+    } else await page.clock.runFor(animated ? rivePlaybackDelay(event, 'sequenced', false) : playbackTickMs(event, 'sequenced'));
   }
   await page.getByRole('button', { name: 'Skip playback' }).click();
   await page.clock.runFor(500);
@@ -1464,9 +1471,9 @@ for (const direction of ['hand-first', 'dice-first'] as const) {
   });
 }
 
-test('fast event playback and skipping produce the same outcome as instant playback', async ({ page }) => {
+test('sequenced event playback and skipping produce the same outcome as instant playback', async ({ page }) => {
   const game = newRun('playback').state;
-  await page.goto('/?seed=playback&speed=fast');
+  await page.goto('/?seed=playback&speed=sequenced');
   await enterRun(page);
   await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
   await matchBoard(page, game);
@@ -1497,7 +1504,7 @@ test('a seedless first visit generates a random seed and then resumes it', async
 test('settled progress resumes across reloads and return visits with seed-aware precedence', async ({ page }) => {
   const seed = 'resume-browser';
   let game = newRun(seed).state;
-  await page.goto(`/?seed=${seed}&speed=fast`);
+  await page.goto(`/?seed=${seed}&speed=sequenced`);
   await ready(page);
   const choice = bestHand(game);
   await page.getByRole('button', { name: new RegExp(`^${HANDS[choice.hand].name} `) }).click();

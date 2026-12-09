@@ -11,7 +11,7 @@ import type { DailyRunStatus, DailySaveRecord } from '../../server/dailyRunStore
 import type { OwnerPlayerProfile, PlayerAvatarSource, PlayerAvatarThemeKey,
   PublicPlayerProfile } from '../../server/playerProfileStore';
 import type { AccountTipProgress } from '../../server/tipProgressStore';
-import { isGamePreferences, type GamePreferences } from '../uiSettings';
+import { isCompletePreferences, parsePreferencePatch, type GamePreferences } from '../uiSettings';
 
 export interface AccountUser { id: string; name: string; email: string; image?: string | null }
 export interface AccountSessionResponse { configured: boolean; user: AccountUser | null; admin?: boolean; welcomeDismissed?: boolean }
@@ -31,8 +31,9 @@ export async function accountPreferences(accountId: string, method: 'GET' | 'PUT
   const body = await responseJson(response);
   if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'preference_sync_failed'));
   if (method === 'GET' && body.preferences === null) return null;
-  if (!isGamePreferences(body.preferences)) throw new Error('invalid_game_preferences');
-  return body.preferences;
+  const settings = parsePreferencePatch(body.preferences);
+  if (!isCompletePreferences(settings)) throw new Error('invalid_game_preferences');
+  return settings;
 }
 
 export class CloudApiError extends Error {

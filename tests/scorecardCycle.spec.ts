@@ -16,10 +16,12 @@ function cycleState(seed: string): GameState {
   state.consumed = HAND_IDS.filter(hand => hand !== 'ones');
   state.scorecardCycleConsumed = [...state.consumed];
   state.dice.forEach((die, index) => { die.value = (index + 1) as Rank; });
+  // Keep Ones playable after the automatic reroll so the refresh can re-enable this specific row.
+  state.dice[0].faces.forEach(face => { face.rank = 1; });
   return state;
 }
 
-async function install(page: Page, state: GameState, speed: 'normal' | 'fast' | 'instant') {
+async function install(page: Page, state: GameState, speed: 'sequenced' | 'instant') {
   await installRunState(page, state, speed);
   await enterRun(page);
 }
@@ -31,7 +33,7 @@ async function playFinalHand(page: Page) {
 
 test('filled scorecard reactivates Used rows and shows the exact accessible celebration', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await install(page, cycleState('scorecard-cycle-ui'), 'normal');
+  await install(page, cycleState('scorecard-cycle-ui'), 'sequenced');
   await expect(page.locator('.scorecard-row.consumed')).toHaveCount(HAND_IDS.length - 1);
 
   await playFinalHand(page);
@@ -56,7 +58,7 @@ test('filled scorecard reactivates Used rows and shows the exact accessible cele
   await expect(page.getByTestId('manual-reroll')).toHaveAccessibleName(/2 REROLLS LEFT/);
 });
 
-for (const speed of ['fast', 'instant'] as const) {
+for (const speed of ['sequenced', 'instant'] as const) {
   test(`${speed} playback still presents the scorecard refresh moment`, async ({ page }) => {
     await install(page, cycleState(`scorecard-cycle-${speed}`), speed);
     await page.clock.install();

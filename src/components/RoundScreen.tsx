@@ -10,10 +10,11 @@ import type { Selection } from '../game/selection';
 import type { Action, Board, GameEvent, MagicRerollChoice } from '../game/types';
 import { HandScorecard } from './HandList';
 import { ScoreResolution } from './ScoreResolution';
+import { RoundScoreFraction } from './RoundScoreTransfer';
 import { CurrencyAmount } from './CurrencyAmount';
 import { activeEncounterDice, currentlyPlayableManualHands, lastPlayDanger, requiredEncounterDieIds, unavailableEncounterHands } from '../game/bosses';
 import { BossPanel } from './BossPanel';
-import { formatExactScore, formatPlayerNumber, formatScoreEquation, formatScoreProgress, playActionLabel } from '../game/copy';
+import { formatExactScore, formatPlayerNumber, formatScoreEquation, playActionLabel } from '../game/copy';
 import { DecisionTimer } from '../game/decisionTimer';
 import { usableManualRerolls } from '../game/specialOffers';
 import { RunActionLayout, RunActionPortal } from './RunActionRow';
@@ -223,7 +224,7 @@ export function RoundScreen({ board, event, busy, inputBlocked, openingRollPendi
   return <Stack gap="xs" className="round-screen">
     <div className="live-score-panel" data-testid="live-score-panel">
       <ScoreResolution event={event} busy={busy} onSkip={skip} idleText={idleText}
-        scoreText={formatScoreProgress(board.score, board.target)} />
+        scoreText={<RoundScoreFraction score={board.score} target={board.target} />} />
     </div>
     {burn && <Paper withBorder p={5} className="burn-it-down-bar" data-testid="burn-it-down-bar">
       <Group justify="space-between" gap="xs" wrap="nowrap">

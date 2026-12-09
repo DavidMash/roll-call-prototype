@@ -432,16 +432,16 @@ test('game preferences follow the account to a fresh device and menu shortcuts w
       return { page, menu: page.getByRole('dialog', { name: 'Menu' }) };
     };
     const first = await openMenu(desktop);
-    for (const label of ['FAST', 'CLASSIC', 'NUMERALS'])
+    for (const label of ['INSTANT', 'CLASSIC', 'NUMERALS'])
       await first.menu.getByText(label, { exact: true }).click();
     const read = async () => (await (await desktop.request.get('/api/account/preferences', {
       headers: { 'x-roll-call-account-id': 'alice' } })).json()).preferences;
-    const expected = { speed: 'fast', diceRenderer: 'classic', diceDisplay: 'numerals' };
+    const expected = { speed: 'instant', diceRenderer: 'classic', diceDisplay: 'numerals' };
     await expect.poll(read).toEqual(expected);
 
     await login(mobile, 'alice');
     const { page, menu } = await openMenu(mobile);
-    for (const name of ['FAST', 'CLASSIC', 'NUMERALS'])
+    for (const name of ['INSTANT', 'CLASSIC', 'NUMERALS'])
       await expect(menu.getByRole('radio', { name, exact: true })).toBeChecked();
     const note = menu.getByRole('button', { name: 'Add a playtest note' });
     const info = menu.getByRole('button', { name: 'Run Info' });

@@ -42,7 +42,7 @@ function validItemState(type: ItemType, seed = `item-interface-${type}`): { stat
   return { state, item };
 }
 
-async function load(page: Page, state: GameState, speed: 'normal' | 'instant' = 'instant') {
+async function load(page: Page, state: GameState, speed: 'sequenced' | 'instant' = 'instant') {
   await installRunState(page, state, speed);
   await enterRun(page);
   await expect(page.getByTestId('header-item-inventory')).toBeVisible();
@@ -294,7 +294,7 @@ test('stressed header and modal remain usable at 320/375/430/768/1440 widths', a
 test('playback blocks a second item while the first authoritative result is animating', async ({ page }) => {
   const { state } = validItemState('cherryBomb', 'item-playback-lock');
   grantItem(state, 'emergencyPack');
-  await load(page, state, 'normal');
+  await load(page, state, 'sequenced');
   let modal = await openFirstItem(page);
   await modal.getByRole('button', { name: 'Use Cherry Bomb' }).click();
   await page.getByTestId('item-slot-2').click();

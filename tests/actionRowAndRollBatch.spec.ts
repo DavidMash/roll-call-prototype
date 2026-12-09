@@ -4,7 +4,7 @@ import { dispatch, newRun } from '../src/game/engine';
 import type { GameState } from '../src/game/types';
 import { enterRun, goToShopStage, installRunState } from './uiHelpers';
 
-async function installRun(page: Page, state: GameState, speed: 'normal' | 'fast' | 'instant' = 'instant') {
+async function installRun(page: Page, state: GameState, speed: 'sequenced' | 'instant' = 'instant') {
   await installRunState(page, state, speed);
   await page.locator('main').waitFor();
   await enterRun(page);
@@ -86,34 +86,32 @@ test('shared action row keeps manipulation left and progression right on narrow 
   expect((await actionGeometry(page)).rowRight - (await actionGeometry(page)).rightRight).toBeLessThan(12);
 });
 
-for (const speed of ['normal', 'fast'] as const) {
-  test(`${speed} multi-die reroll starts one simultaneous visual batch and settles together`, async ({ page }) => {
-    const state = newRun(`simultaneous-${speed}`).state;
-    await installRun(page, state, speed);
-    const ids = [0, 2, 4];
-    for (const id of ids) await die(page, id).click();
-    const expected = dispatch(state, { type: 'MANUAL_REROLL', dieIds: ids }).state;
-    await page.getByTestId('manual-reroll').click();
+test('sequenced multi-die reroll starts one simultaneous visual batch and settles together', async ({ page }) => {
+  const state = newRun('simultaneous-sequenced').state;
+  await installRun(page, state, 'sequenced');
+  const ids = [0, 2, 4];
+  for (const id of ids) await die(page, id).click();
+  const expected = dispatch(state, { type: 'MANUAL_REROLL', dieIds: ids }).state;
+  await page.getByTestId('manual-reroll').click();
 
-    await expect.poll(async () => page.locator('.die.rolling').evaluateAll(elements => elements.map(element =>
-      Number(element.closest<HTMLElement>('.die-slot')!.dataset.dieId)))).toEqual(ids);
-    const timing = await page.locator('.die.rolling').evaluateAll(elements => elements.map(element => {
-      const style = getComputedStyle(element);
-      return [style.animationDelay, style.animationDuration];
-    }));
-    expect(new Set(timing.map(value => value.join('|'))).size).toBe(1);
+  await expect.poll(async () => page.locator('.die.rolling').evaluateAll(elements => elements.map(element =>
+    Number(element.closest<HTMLElement>('.die-slot')!.dataset.dieId)))).toEqual(ids);
+  const timing = await page.locator('.die.rolling').evaluateAll(elements => elements.map(element => {
+    const style = getComputedStyle(element);
+    return [style.animationDelay, style.animationDuration];
+  }));
+  expect(new Set(timing.map(value => value.join('|'))).size).toBe(1);
 
-    await expect(page.locator('.die.rolling')).toHaveCount(0);
-    for (const id of ids) await expect(die(page, id)).toHaveAccessibleName(new RegExp(`^Die ${id + 1}, face ${expected.dice[id].value},`));
-  });
-}
+  await expect(page.locator('.die.rolling')).toHaveCount(0);
+  for (const id of ids) await expect(die(page, id)).toHaveAccessibleName(new RegExp(`^Die ${id + 1}, face ${expected.dice[id].value},`));
+});
 
 test('Shop has no physical-dice reroll while offer rerolls remain available', async ({ page }) => {
   const state = newRun('no-shop-physical-reroll').state;
   state.phase = 'shop';
   state.gold = 100;
   state.shop = { kind: 'between_rounds', offers: [], offerRerolls: 0, lifeRestores: 0 };
-  await installRun(page, state, 'normal');
+  await installRun(page, state, 'sequenced');
   await expect(page.getByRole('button', { name: /REROLL ALL DICE/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Reroll offers/i })).toBeVisible();
 });

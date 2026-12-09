@@ -84,7 +84,7 @@ test('the actual export exposes the six Cursed contracts and renders restored pe
 
 test('authoritative score events cue Greedy, Jealous, Hollow, and then break Brittle in place', async ({ page }) => {
   const state = cursesPhase4Fixture('scoring-playback');
-  await installRunState(page, state, 'fast');
+  await installRunState(page, state, 'sequenced');
   await enterRun(page);
   const visual = page.getByTestId('rive-die-0');
   await expect(visual).toHaveAttribute('data-rive-initialized', 'true');
@@ -115,7 +115,7 @@ test('authoritative score events cue Greedy, Jealous, Hollow, and then break Bri
 });
 
 test('Pandora and Diminished fire together for one resolved rank-nine roll', async ({ page }) => {
-  await installRunState(page, cursesPhase4Fixture('roll-playback'), 'fast');
+  await installRunState(page, cursesPhase4Fixture('roll-playback'), 'sequenced');
   await enterRun(page);
   const visual = page.getByTestId('rive-die-0');
   await expect(visual).toHaveAttribute('data-rive-initialized', 'true');
@@ -130,7 +130,7 @@ test('Pandora and Diminished fire together for one resolved rank-nine roll', asy
 });
 
 test('all Brittle dice repair on one beat before Round Summary', async ({ page }) => {
-  await installRunState(page, cursesPhase4Fixture('repair-playback'), 'normal');
+  await installRunState(page, cursesPhase4Fixture('repair-playback'), 'sequenced');
   await enterRun(page);
   await expect(page.getByTestId('rive-die-0')).toHaveAttribute('data-rive-initialized', 'true');
   await expect(page.getByTestId('rive-die-1')).toHaveAttribute('data-rive-initialized', 'true');

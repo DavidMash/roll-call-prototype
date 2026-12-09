@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { newRun, dispatch } from './engine';
-import { scoreAnnouncement, scorePresentation } from './scorePresentation';
+import { scoreAnnouncement, scorePresentation, scoreTint } from './scorePresentation';
 import { placeFlameInstance } from './flames';
 import { rosterDice, syncActiveDiceProjection } from './inventory';
 import { createDieEffect } from './specialDice';
 
 describe('score resolution presentation', () => {
+  it('tints each doubling evenly from violet to pink, capping at sixteen', () => {
+    expect([1, 2, 4, 8, 16, 256].map(scoreTint)).toEqual([
+      '#7040c8', '#853bb6', '#9a36a4', '#af3092', '#c42b80', '#c42b80',
+    ]);
+  });
   it('begins at zero Pips and reveals Hand Mult after dice resolve', () => {
     const state = newRun('score-presentation-base').state;
     state.target = 1_000_000n;

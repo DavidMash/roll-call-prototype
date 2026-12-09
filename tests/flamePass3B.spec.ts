@@ -49,7 +49,7 @@ test('Double or Nothing presents a persistent scorecard wager and accepts it', a
   await expect(page.getByTestId('round-score-progress')).toContainText('0 / 1,000,000');
 });
 
-for (const speed of ['normal', 'fast', 'instant'] as const) {
+for (const speed of ['sequenced', 'instant'] as const) {
   test(`${speed} playback replaces the pending scorecard wager after the next manual Play`, async ({ page }) => {
     await installRunState(page, pendingOfferState(), speed);
     await enterRun(page);
@@ -58,8 +58,6 @@ for (const speed of ['normal', 'fast', 'instant'] as const) {
     await page.getByTestId('scorecard-row-twos').click();
     await page.getByTestId('play-action').click();
     await expect(page.getByTestId('accept-double-or-nothing-ones')).toHaveCount(0);
-    // Animated Normal playback intentionally doubles beat spacing; leave room
-    // for the complete eight-event sequence under the full two-worker suite.
     await expect(page.getByTestId('accept-double-or-nothing-twos')).toBeVisible({ timeout: 15_000 });
   });
 }

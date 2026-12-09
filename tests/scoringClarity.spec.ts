@@ -40,7 +40,7 @@ test('320px scorecard removes Hand Pips, keeps inline MULT, and shows the canoni
 });
 
 test('resolved die PIPS and Flame XMULT feedback originate from playback events', async ({ page }) => {
-  await installRunState(page, clarityRun(), 'fast');
+  await installRunState(page, clarityRun(), 'sequenced');
   await enterRun(page);
   await page.getByTestId('scorecard-row-pair').click();
   await page.evaluate(() => {

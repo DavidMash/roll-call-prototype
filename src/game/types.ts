@@ -1226,7 +1226,15 @@ export interface EventRecord {
   /** Presentation fact distinguishing an ordinary full-card refresh from item or effect refreshes. */
   refreshCause?: 'all_hands_used' | 'item';
 }
-export interface GameEvent extends EventRecord { board: Board }
+export interface GameEvent extends EventRecord {
+  board: Board;
+  /** Ephemeral, composed by the playback projection only. */
+  handOpening?: HandId;
+  goldenAward?: number;
+  scoreAward?: { before: ExactScore; after: ExactScore; roll?: GameEvent };
+  outcomeCue?: 'win' | 'bust';
+  failedRoundBoard?: Board;
+}
 export interface BustSummary {
   round: number;
   attempt: number;

@@ -8,14 +8,14 @@ export const playbackTickMs = (event: GameEvent | null | undefined, speed: Playb
   event?.type === 'DIE_PIPS_RESOLVED' ? CONFIG.scoringDieTickMs[speed] : CONFIG.tickMs[speed];
 
 export const SCORE_SUMMARY_HOLD_MS = 420;
-export const SCORECARD_REFRESH_HOLD_MS = { normal: 720, fast: 260, instant: 420 } as const;
+export const SCORECARD_REFRESH_HOLD_MS = { sequenced: 720, instant: 420 } as const;
 
 export const isChapterMapTransition = (event: GameEvent | null | undefined) => event?.type === 'MAP_TRANSITION'
   && event.nodeType !== 'special_offer' && event.nodeType !== 'flame_selection';
 
 export const isPlaybackBarrier = (event: GameEvent | undefined) => event?.type === 'CHAPTER_STARTED'
   || isChapterMapTransition(event)
-  || (event?.type === 'ROUND_BUST' && (event.board.bust?.livesAfter ?? 0) > 0);
+  || (event?.type === 'ROUND_BUST' && !event.outcomeCue && (event.board.bust?.livesAfter ?? 0) > 0);
 
 export const isPlaybackCheckpoint = (event: GameEvent | undefined) =>
   isPlaybackBarrier(event) || event?.type === 'SCORECARD_REFRESHED';

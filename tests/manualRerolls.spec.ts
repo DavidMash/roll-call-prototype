@@ -194,7 +194,7 @@ test('strategic single-die and multi-die rerolls cost charges, clear selection a
   await page.getByRole('button', { name: /^Die 5,/ }).click();
   const button = page.getByTestId('manual-reroll');
   await expect(button).toBeEnabled();
-  await setPlaybackSpeed(page, 'NORMAL');
+  await setPlaybackSpeed(page, 'SEQUENCED');
   await button.click();
   await expect(page.getByTestId('manual-reroll')).toBeDisabled();
   await expect(page.getByRole('button', { name: 'PLAY', exact: true })).toBeDisabled();
@@ -219,7 +219,7 @@ test('a multi-die manual reroll presents one simultaneous Rolling dice beat', as
   const game = newRun('batch-roll-browser').state;
   const dieIds = [0, 2, 4];
   const expected = dispatch(game, { type: 'MANUAL_REROLL', dieIds });
-  await page.goto('/?seed=batch-roll-browser&speed=normal');
+  await page.goto('/?seed=batch-roll-browser&speed=sequenced');
   await installRun(page, game);
   await page.clock.install({ time: new Date('2026-10-27T12:00:00Z') });
 
@@ -227,11 +227,11 @@ test('a multi-die manual reroll presents one simultaneous Rolling dice beat', as
   await page.getByTestId('manual-reroll').click();
   await expect(page.locator('.score-tick')).toHaveText('Reroll');
 
-  await page.clock.runFor(CONFIG.tickMs.normal);
+  await page.clock.runFor(CONFIG.tickMs.sequenced);
   await expect(page.locator('.score-tick')).toHaveText('Rolling dice');
   await expect(page.locator('.die.rolling')).toHaveCount(dieIds.length);
 
-  await page.clock.runFor(CONFIG.tickMs.normal);
+  await page.clock.runFor(CONFIG.tickMs.sequenced);
   await expect(page.getByText('Rolling dice', { exact: true })).toHaveCount(0);
   for (const dieId of dieIds) {
     const face = expected.state.dice.find(die => die.id === dieId)!.value;
@@ -357,7 +357,7 @@ test('Reroll fill exposes deterministic 100/67/33/0 percent states', async ({ pa
   }
 });
 
-for (const playbackSpeed of ['normal', 'instant'] as const) test(`dead board Bust waits for Continue at ${playbackSpeed} playback speed`, async ({ page }) => {
+for (const playbackSpeed of ['sequenced', 'instant'] as const) test(`dead board Bust waits for Continue at ${playbackSpeed} playback speed`, async ({ page }) => {
   let game = await reachDeadBoard(page, false);
   expect(game.manualRerollsRemaining).toBe(3);
   for (const remaining of [2, 1]) {
@@ -366,7 +366,7 @@ for (const playbackSpeed of ['normal', 'instant'] as const) test(`dead board Bus
     await expect(page.getByRole('heading', { name: 'Run Over' })).toHaveCount(0);
     await expect(page.getByText('Use a Reroll.', { exact: true })).toBeVisible();
   }
-  if (playbackSpeed === 'normal') await setPlaybackSpeed(page, 'NORMAL');
+  if (playbackSpeed === 'sequenced') await setPlaybackSpeed(page, 'SEQUENCED');
   await page.getByRole('button', { name: /^Die 1,/ }).click();
   await page.getByTestId('manual-reroll').click();
   await expect(page.getByRole('heading', { name: 'Run Over' })).toHaveCount(0);

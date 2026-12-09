@@ -4,8 +4,8 @@ import { HANDS } from '../game/hands';
 import type { GameEvent } from '../game/types';
 import { formatExactScore, formatPlayerNumber } from '../game/copy';
 import type { ExactScore } from '../game/scoreMath';
-import { scoreAnnouncement, scorePresentation, type ScoreMetric } from '../game/scorePresentation';
-import type { ReactNode } from 'react';
+import { scoreAnnouncement, scorePresentation, scoreTint, type ScoreMetric } from '../game/scorePresentation';
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { DieTypeIcon, DieTypeLabel } from './DieTypeLabel';
 import { isSpecialDieType, SPECIAL_DICE } from '../game/specialDice';
 import { CurrencyAmount } from './CurrencyAmount';
@@ -37,9 +37,20 @@ export function ScoreResolution({ event, busy, onSkip, idleText, scoreText }: {
   busy: boolean;
   onSkip: () => void;
   idleText?: string;
-  scoreText?: string;
+  scoreText?: ReactNode;
 }) {
   const score = scorePresentation(event);
+  const formula = useRef<HTMLDivElement>(null);
+  const merging = score?.finalScore != null;
+  useLayoutEffect(() => {
+    const row = formula.current;
+    if (!merging || !row) return;
+    for (const tile of row.querySelectorAll<HTMLElement>('.score-box')) {
+      const travel = row.clientWidth / 2 - tile.offsetLeft - tile.offsetWidth / 2;
+      tile.style.setProperty('--merge-x', `${travel}px`);
+      tile.style.setProperty('--pull-x', `${-Math.sign(travel) * 8}px`);
+    }
+  }, [merging, event?.id]);
   const scoreDieType = isSpecialDieType(event?.dieType) ? event.dieType
     : event?.type === 'DIE_PIPS_RESOLVED' && event.resolvedDiePips?.role === 'hitchhiker' ? 'hitchhiker' : null;
   let heading: ReactNode = idleText ?? '';
@@ -82,8 +93,9 @@ export function ScoreResolution({ event, busy, onSkip, idleText, scoreText }: {
       {scoreText && <Text className="round-score-readout" data-testid="round-score-progress" data-tutorial="goal">{scoreText}</Text>}
       {busy && <Button size="compact-xs" variant="subtle" color="gray" onClick={onSkip}>Skip playback</Button>}
     </Group>
-    {score ? <div className="score-resolution-stage" data-testid="hand-accumulator">
-      <div className={`score-formula${score.showXMult ? ' has-xmult' : ''}${score.showInferno && score.inferno > 1n ? ' has-inferno' : ''}`} aria-hidden="true">
+    {score ? <div className="score-resolution-stage" data-testid="hand-accumulator"
+      style={{ '--award-color': scoreTint(score.xMult) } as CSSProperties}>
+      <div ref={formula} className={`score-formula${merging ? ' is-merging' : ''}${score.showXMult ? ' has-xmult' : ''}${score.showInferno && score.inferno > 1n ? ' has-inferno' : ''}`} aria-hidden="true">
         <ScoreBox label="PIPS" value={score.pips} color="pips" active={score.activeMetric} tutorial="score-pips" />
         <span className="score-operator">×</span>
         <ScoreBox label="MULT" value={score.showHandMult ? score.mult : '—'} color="mult" active={score.activeMetric} tutorial="score-mult" />
@@ -95,16 +107,17 @@ export function ScoreResolution({ event, busy, onSkip, idleText, scoreText }: {
           <span className="score-operator">×</span>
           <ScoreBox label="INFERNO" value={score.inferno} color="inferno" active={score.activeMetric} tutorial="score-inferno" />
         </>}
+        {score.finalScore !== null && <div className={`score-award${formatExactScore(score.finalScore).length > 16 ? ' long-score' : ''}`} data-testid="hand-final-score">
+          <span>FINAL SCORE</span><strong>+{formatExactScore(score.finalScore)}</strong>
+        </div>}
       </div>
       {score.bossFactor !== 1 && <div className="score-boss-stage" data-testid="hand-boss-factor">
         <span>×</span><small>{score.bossLabel}</small><strong>{formatPlayerNumber(score.bossFactor)}</strong>
       </div>}
-      {score.callout && <Text key={event?.id} className="score-effect-callout score-tick" fw={800}>
+      {event?.handOpening && <Text className="score-hand-name">{HANDS[event.handOpening].name} · Lv. {event.handScore?.handLevel}</Text>}
+      {score.callout && !merging && !event?.goldenAward && <Text key={event?.id} className="score-effect-callout score-tick" fw={800}>
         {scoreDieType && <DieTypeIcon type={scoreDieType} />} {score.callout}
       </Text>}
-      {score.finalScore !== null && <div className={`score-final${score.activeMetric === 'final' ? ' is-awarded' : ''}`} data-testid="hand-final-score" aria-hidden="true">
-        <span>FINAL SCORE</span><strong className={formatExactScore(score.finalScore).length > 16 ? 'is-very-long' : formatExactScore(score.finalScore).length > 10 ? 'is-long' : ''}>{formatExactScore(score.finalScore)}</strong>
-      </div>}
       <span className="visually-hidden" role={score.finalScore !== null ? 'status' : undefined}
         aria-live={score.finalScore !== null ? 'polite' : 'off'} aria-atomic="true">{scoreAnnouncement(score)}</span>
     </div> : heading && <Text key={event?.id ?? 'ready'} className="score-tick" fw={700} aria-live="polite">{heading}</Text>}

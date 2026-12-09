@@ -80,14 +80,17 @@ describe('Roll Call active-save API', () => {
       handler(new Request('http://roll-call.test/api/account/preferences', { method,
         headers: { 'x-test-user': user, 'x-roll-call-account-id': boundUser, 'content-type': 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body) }));
-    const first = { speed: 'fast', diceRenderer: 'classic', diceDisplay: 'numerals' };
-    const other = { speed: 'normal', diceRenderer: 'animated', diceDisplay: 'pips' };
+    const first = { speed: 'sequenced', diceRenderer: 'classic', diceDisplay: 'numerals' };
+    const other = { speed: 'instant', diceRenderer: 'animated', diceDisplay: 'pips' };
     expect((await prefs('GET', undefined, '')).status).toBe(401);
     expect((await prefs('PATCH', first, 'alice', 'bob')).status).toBe(403);
     expect(await (await prefs('GET')).json()).toEqual({ preferences: null });
     expect((await prefs('PUT', { speed: 'instant' })).status).toBe(422);
     expect(await (await prefs('PUT', first)).json()).toEqual({ preferences: first });
     expect(await (await prefs('PUT', other)).json()).toEqual({ preferences: first });
+    database.prepare("update player_game_preferences set speed = 'fast' where user_id = 'alice'").run();
+    expect(await (await prefs('GET')).json()).toEqual({ preferences: first });
+    expect(await (await prefs('PATCH', { speed: 'normal' })).json()).toEqual({ preferences: first });
     for (const invalid of [{}, { speed: 'slow' }, { country: 'GB' }, { diceRenderer: null }, { diceDisplay: 0 }])
       expect((await prefs('PATCH', invalid)).status).toBe(422);
     await Promise.all([prefs('PATCH', { speed: 'instant' }), prefs('PATCH', { diceDisplay: 'pips' })]);

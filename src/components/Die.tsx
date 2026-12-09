@@ -82,6 +82,7 @@ export function Die({ die, animated = false, rosterSlot, display, selected, high
     data-tutorial={die.owner === 'player' ? `die-${(rosterSlot ?? 0) + 1}` : undefined}
     data-testid={die.owner === 'player' ? `flame-die-${die.id}` : 'cursed-die-slot'}>
     <div className="die-direct-action-slot">{directActions}</div>
+    {event?.goldenAward && event.dieIds?.includes(die.id) && <span key={event.id} className="resolution-pop golden-pop">+{event.goldenAward} Gold</span>}
     {pipsPop && pipsPop.amount > 0 && <span key={`${pipsPop.eventId}:${die.id}`} className="resolution-pop die-pips-pop"
       role="status" aria-live="polite">+{formatPlayerNumber(pipsPop.amount)} PIPS</span>}
     <Paper component="button" type="button" withBorder

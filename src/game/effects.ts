@@ -2894,6 +2894,7 @@ export class Resolver {
     }
     if (reason === 'bust') this.emitV2({ kind: 'round_attempt_finished', outcome: 'bust', score: failure.score, target: failure.target,
       boss: this.state.boss?.type ?? null, livesBefore: failure.livesBefore, livesAfter: failure.livesAfter });
+    const failedRoundBoard = reason === 'bust' ? boardSnapshot(this.state) : undefined;
     restoreRollbackState(this.state, checkpoint);
     this.state.specialOfferEffects = restoreSpecialOfferEffectsAfterBust(
       this.state.specialOfferEffects,
@@ -2921,6 +2922,8 @@ export class Resolver {
     this.emit({ type: reason === 'retreat' ? 'ROUND_RETREATED' : 'ROUND_BUST', amount: failure.shortfall, boss: failedBoss?.type,
       terminalDice: terminalDiceTelemetry, bustPresentationUsedFrozenDice: true,
       message: `${reason === 'retreat' ? 'RETREAT' : 'BUST'} · Round ${this.format(failure.round)} attempt ${this.format(failure.attempt)} · ${this.format(failure.score)} / ${this.format(failure.target)} · ${this.format(failure.shortfall)} short · lives ${this.format(failure.livesBefore)} → ${this.format(failure.livesAfter)}` });
+    const failureEvent = this.events.at(-1);
+    if (failedRoundBoard && failureEvent?.type === 'ROUND_BUST') failureEvent.failedRoundBoard = failedRoundBoard;
     if (failure.livesAfter > 0) {
       this.state.bustPresentationDice = null;
       this.state.phase = 'shop';

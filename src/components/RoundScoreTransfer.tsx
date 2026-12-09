@@ -1,0 +1,114 @@
+import { Progress } from '@mantine/core';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { formatExactScore, formatScoreProgress } from '../game/copy';
+import { scoreTint } from '../game/scorePresentation';
+import type { PlaybackSpeed } from '../game/playback';
+import type { Board, GameEvent } from '../game/types';
+
+interface OutcomePulse { outcome: 'win' | 'bust'; duration: number; intensity: number; sparks: boolean }
+const DisplayScore = createContext<{ value: bigint; pulse?: OutcomePulse } | null>(null);
+const percent = (score: bigint, target: bigint) => target <= 0n ? 0
+  : Number((score >= target ? target : score) * 10000n / target) / 100;
+
+export function RoundScoreFraction({ score, target }: { score: bigint; target: bigint }) {
+  return <>{formatScoreProgress(useContext(DisplayScore)?.value ?? score, target)}</>;
+}
+
+export function RoundGoalBar({ score, target }: { score: bigint; target: bigint }) {
+  const presentation = useContext(DisplayScore);
+  const displayed = presentation?.value ?? score;
+  const pulse = presentation?.pulse;
+  const filled = percent(displayed, target);
+  return <Progress.Root data-testid="round-goal-progress" size={4} radius={0} transitionDuration={0}
+    role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={filled}
+    aria-label="Round Goal progress" aria-valuetext={`${formatExactScore(displayed)} of ${formatExactScore(target)} points toward the Goal`}>
+    <Progress.Section withAria={false} value={filled} />
+    {pulse && <div aria-hidden="true" className="round-outcome-pulse" data-outcome={pulse.outcome}
+      style={{ '--pulse-ms': `${pulse.duration}ms`, '--glow-size': `${6 + pulse.intensity * 18}px` } as CSSProperties}>
+      {pulse.sparks && Array.from({ length: 4 + Math.round(12 * pulse.intensity) }, (_, i) =>
+        <i key={i} style={{ left: `${(i * 37 + 17) % 100}%`, '--rise': `${8 + 18 * pulse.intensity}px` } as CSSProperties} />)}
+    </div>}
+  </Progress.Root>;
+}
+
+interface Point { x: number; y: number }
+interface Burst { id: number; from: Point; to: Point; color: string; duration: number }
+
+function anchor(selector: string, horizontal = .5): Point | null {
+  const rect = document.querySelector(selector)?.getBoundingClientRect();
+  return rect && rect.width > 0 ? { x: rect.left + rect.width * horizontal, y: rect.top + rect.height / 2 } : null;
+}
+
+export function RoundScoreTransfer({ board, event, speed, reducedMotion, skipping, finishOutcome, children }: {
+  board: Board; event: GameEvent | null; speed: PlaybackSpeed; reducedMotion: boolean; skipping: boolean;
+  finishOutcome: (id: number) => void; children: ReactNode;
+}) {
+  const direct = reducedMotion || skipping || speed === 'instant';
+  const duration = 600;
+  const scoreAward = event?.scoreAward;
+  const goal = scoreAward ? (direct ? scoreAward.after : scoreAward.before) : board.score;
+  const [displayed, setDisplayed] = useState(goal);
+  const shown = useRef(displayed);
+  const pending = useRef<{ id: number; from: Point | null; color: string } | null>(null);
+  const [burst, setBurst] = useState<Burst | null>(null);
+  const frame = useRef(0);
+  const flying = useRef(false);
+  const scene = `${board.round}:${board.roundAttemptNumber}:${board.phase}`;
+  const previousScene = useRef(scene);
+  const lastGoal = useRef(goal);
+  useLayoutEffect(() => {
+    const snap = direct || scene !== previousScene.current;
+    previousScene.current = scene;
+    const award = pending.current;
+    const launching = award !== null && event?.id !== award.id;
+    if (launching || snap) pending.current = null;
+    if (event?.scoreAward && !direct && !pending.current) {
+      pending.current = { id: event.id, from: anchor('.score-formula'), color: scoreTint(event.handScore?.currentXMult ?? 1) };
+    }
+    const changed = lastGoal.current !== goal;
+    lastGoal.current = goal;
+    if (!changed && !snap && !launching) return;
+    cancelAnimationFrame(frame.current);
+    if (snap || (!launching && !flying.current)) {
+      shown.current = goal;
+      setDisplayed(goal);
+      setBurst(null);
+      flying.current = false;
+      return;
+    }
+    const to = anchor('[data-testid="round-goal-progress"]', percent(goal, board.target) / 100);
+    if (launching && award.from && to) setBurst({ ...award, from: award.from, to, duration });
+    const from = shown.current;
+    const start = performance.now();
+    flying.current = true;
+    function tick(now: number) {
+      const t = Math.min(1, Math.max(0, (now - start) / duration));
+      const progress = BigInt(Math.floor(t * 10000));
+      shown.current = from + (goal - from) * progress / 10000n;
+      setDisplayed(shown.current);
+      if (t < 1) frame.current = requestAnimationFrame(tick);
+      else { flying.current = false; setBurst(null); }
+    }
+    frame.current = requestAnimationFrame(tick);
+  }, [event, goal, direct, scene, duration, board.target]);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+
+  const outcome = event?.outcomeCue && displayed === board.score && !burst ? event.outcomeCue : undefined;
+  const id = event?.id;
+  const pulseMs = reducedMotion ? 140 : 350;
+  useEffect(() => {
+    if (!outcome || id === undefined || speed === 'instant') return;
+    const timer = window.setTimeout(() => finishOutcome(id), pulseMs);
+    return () => window.clearTimeout(timer);
+  }, [outcome, id, speed, pulseMs, finishOutcome]);
+  const intensity = outcome === 'win' ? percent(board.score - board.target, board.target) / 100 : 0;
+  const pulse = outcome ? { outcome, duration: pulseMs, intensity, sparks: outcome === 'win' && !direct } : undefined;
+  return <DisplayScore.Provider value={{ value: displayed, pulse }}>{children}
+    {burst && <div key={burst.id} className="score-flight" aria-hidden="true" style={{
+      left: burst.from.x, top: burst.from.y, color: burst.color, '--flight-ms': `${burst.duration}ms`,
+      '--dx': `${burst.to.x - burst.from.x}px`, '--dy': `${burst.to.y - burst.from.y}px`,
+    } as CSSProperties}>{Array.from({ length: 12 }, (_, i) => <i key={i} style={{
+      '--scatter-x': `${Math.cos(i * 2.4) * (26 + i * 2)}px`, '--scatter-y': `${Math.sin(i * 2.4) * 30}px`,
+    } as CSSProperties} />)}</div>}
+  </DisplayScore.Provider>;
+}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useReducedMotion } from '@mantine/hooks';
 import { dispatch } from './game/engine';
 import { createDiceTesterRound, expandDiceTesterPlayback, type DiceTesterDie } from './game/diceAnimationTester';
@@ -30,11 +30,16 @@ export function useDiceTesterGame(speed: PlaybackSpeed, active: boolean) {
   const reducedMotion = useReducedMotion();
   const [result, setResult] = useState<Resolution | null>(null);
   const [index, setIndex] = useState(0);
+  const [skipping, setSkipping] = useState(false);
   const playbackBusy = !!result && index < result.events.length;
+  const finishOutcome = useCallback((id: number) => {
+    if (result) setIndex(current => result.events[current]?.id === id ? nextPresentedEventIndex(result.events, current) : current);
+  }, [result]);
 
   useEffect(() => {
     if (!active || !result || !playbackBusy) return;
     const current = result.events[index];
+    if (current.outcomeCue && speed !== 'instant') return;
     if (isPlaybackBarrier(current)) {
       setIndex(value => nextPresentedEventIndex(result.events, value));
       return;
@@ -52,6 +57,7 @@ export function useDiceTesterGame(speed: PlaybackSpeed, active: boolean) {
   }, [active, result, index, playbackBusy, reducedMotion, speed]);
 
   function publish(next: Resolution) {
+    setSkipping(false);
     setResult(next);
     setIndex(firstDiceTesterPlaybackIndex(next.events));
   }
@@ -63,6 +69,7 @@ export function useDiceTesterGame(speed: PlaybackSpeed, active: boolean) {
       : playbackBoard(result.events, index, result.state) : result.state : null,
     event: result && playbackBusy ? result.events[index] : null,
     busy: playbackBusy,
+    reducedMotion, finishOutcome, skipping,
     start: (loadout: readonly DiceTesterDie[], seed: string) => publish(createDiceTesterRound(loadout, seed)),
     submit: (action: Action) => {
       if (!result || playbackBusy) return false;
@@ -71,6 +78,6 @@ export function useDiceTesterGame(speed: PlaybackSpeed, active: boolean) {
       publish(expandDiceTesterPlayback(next));
       return true;
     },
-    skip: () => result && setIndex(result.events.length),
+    skip: () => { if (result) { setSkipping(true); setIndex(result.events.length); } },
   };
 }

@@ -322,23 +322,28 @@ async function playScoringRow(page: Page, row: 'sixes') {
 
 test('Golden rewards fly from the scoring die and tick the header on each landing', async ({ page }) => {
   const { state, dieIds } = scoringRewardState('currency-golden-immediate', 'golden', 2);
-  await installRunState(page, state); await enterRun(page); await installTrace(page);
-  const dieBounds = await Promise.all(dieIds.map(dieId => page.locator(`[data-die-id="${dieId}"]`).boundingBox()));
+  await installRunState(page, state, 'sequenced'); await enterRun(page); await installTrace(page);
+  await page.clock.install();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await playScoringRow(page, 'sixes');
-  await expect(page.getByTestId('stat-gold')).toHaveAttribute('aria-label', 'Gold 6');
-  await expect.poll(async () => (await trace(page)).particles.length).toBe(2);
-  const particles = page.getByTestId('currency-particle');
-  const origins = await particles.evaluateAll(elements => elements.map(element => ({
-    x: Number(element.getAttribute('style')?.match(/--currency-from-x:\s*([\d.]+)px/)?.[1]),
-    y: Number(element.getAttribute('style')?.match(/--currency-from-y:\s*([\d.]+)px/)?.[1]),
-  })));
-  for (let index = 0; index < origins.length; index++) {
-    expect(Math.abs(origins[index].x - (dieBounds[index]!.x + dieBounds[index]!.width / 2))).toBeLessThan(2);
-    expect(Math.abs(origins[index].y - (dieBounds[index]!.y + dieBounds[index]!.height / 2))).toBeLessThan(2);
+  for (const [index, dieId] of dieIds.entries()) {
+    const die = page.locator(`[data-die-id="${dieId}"]`);
+    for (let step = 0; step < 32 && !await die.locator('.golden-pop').count(); step++) await page.clock.runFor(40);
+    await expect(die.locator('.golden-pop')).toHaveText('+1 Gold');
+    await page.clock.runFor(32);
+    const bounds = (await die.boundingBox())!;
+    const particle = page.getByTestId('currency-particle');
+    await expect(particle).toHaveCount(1);
+    const origin = await particle.evaluate(el => ({
+      x: parseFloat((el as HTMLElement).style.getPropertyValue('--currency-from-x')),
+      y: parseFloat((el as HTMLElement).style.getPropertyValue('--currency-from-y')),
+    }));
+    expect(origin.x).toBeCloseTo(bounds.x + bounds.width / 2, 0);
+    expect(origin.y).toBeCloseTo(bounds.y + bounds.height / 2, 0);
+    await expect(page.getByTestId('stat-gold')).toHaveText(`Gold${4 + index}G`);
+    await page.clock.runFor(520);
+    await expect(page.getByTestId('stat-gold')).toHaveText(`Gold${5 + index}G`);
   }
-  await expect(page.getByTestId('stat-gold')).toHaveText('Gold4G');
-  await expect(particles).toHaveCount(0);
-  await waitForParticles(page, 2);
   const recorded = await trace(page);
   expect(recorded.gold).toEqual([4, 5, 6]);
   expect(recorded.particles).toEqual([
@@ -380,7 +385,7 @@ test('round summary is static and immediately reconciles Gold and Temper', async
   expect(saved.roundSummary!.sources.jackpotGold).toBeGreaterThan(0);
   await page.waitForTimeout(1000);
   const recorded = await trace(page);
-  expect(recorded.particles).toHaveLength(0);
+  expect(recorded.particles).toEqual([{ currency: 'gold', direction: 'gain', source: 'golden' }]);
   expect(recorded.gold.at(-1)).toBe(saved.gold);
   expect(recorded.temper.at(-1)).toBe(saved.temper);
 });

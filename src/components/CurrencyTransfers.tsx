@@ -218,6 +218,8 @@ export class CurrencyTransferController {
   private deferredRound = { gold: 0, temper: 0 };
   private activation: { point: Point; at: number } | null = null;
   private pendingSummary: PendingSummary | null = null;
+  private pendingGolden = 0;
+  private awaitingBust = false;
   private preserveNextSceneChange = false;
 
   constructor(gold: number, temper: number) {
@@ -261,7 +263,8 @@ export class CurrencyTransferController {
 
   syncCommitted(gold: number, temper: number) {
     this.committed = { gold, temper };
-    this.presentationTarget = { gold: gold - this.deferredRound.gold, temper: temper - this.deferredRound.temper };
+    if (this.pendingSummary || this.awaitingBust) return;
+    this.presentationTarget = { gold: gold - this.deferredRound.gold - this.pendingGolden, temper: temper - this.deferredRound.temper };
     if (this.pendingTicks === 0 && this.snapshot.particles.length === 0 && !this.pendingSummary)
       this.publish(this.presentationTarget);
   }
@@ -272,6 +275,8 @@ export class CurrencyTransferController {
     this.timers.clear();
     this.pendingTicks = 0;
     this.pendingSummary = null;
+    this.pendingGolden = 0;
+    this.awaitingBust = false;
     this.preserveNextSceneChange = false;
     this.deferredRound = { gold: 0, temper: 0 };
     this.committed = { gold, temper };
@@ -285,6 +290,13 @@ export class CurrencyTransferController {
 
   prepareResolution(before: GameState, next: GameState, action: Action, events: GameEvent[], activation: Point | null) {
     this.committed = { gold: next.gold, temper: next.temper };
+    this.pendingGolden = events.reduce((sum, event) => sum + (event.type === 'GOLD_ADDED' && event.goldSource === 'golden'
+      ? Number(event.amount ?? 0) : 0), 0);
+    if (this.pendingGolden && events.some(event => event.type === 'ROUND_BUST')) {
+      // Rollback balances belong to the bust screen. Pay the failed hand's Golden cues on its frozen board.
+      this.awaitingBust = true;
+      return;
+    }
     if (next.phase === 'roundSummary' && next.roundSummary && before.roundSummary !== next.roundSummary) {
       this.pendingSummary = { summary: next.roundSummary, gold: next.gold, temper: next.temper };
       return;
@@ -303,6 +315,7 @@ export class CurrencyTransferController {
       amount: Math.abs(residualGold), sourceName: 'unanchoredBalanceChange' });
     if (residualTemper) plans.push({ currency: 'temper', direction: residualTemper > 0 ? 'gain' : 'spend',
       amount: Math.abs(residualTemper), sourceName: 'unanchoredBalanceChange' });
+    if (this.pendingGolden) plans = plans.filter(plan => plan.sourceName !== 'golden');
     if (next.phase === 'round') {
       const deferredGoldSources = new Set(['jackpot']);
       const deferredTemperSources = new Set(['overkill', 'boardRefresh', 'miniBoss', 'boss']);
@@ -313,7 +326,7 @@ export class CurrencyTransferController {
         return !deferred;
       });
     }
-    const presentationGold = next.gold - this.deferredRound.gold;
+    const presentationGold = next.gold - this.deferredRound.gold - this.pendingGolden;
     const presentationTemper = next.temper - this.deferredRound.temper;
     const sceneChanged = before.phase !== next.phase || before.shop?.stage !== next.shop?.stage;
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -346,6 +359,20 @@ export class CurrencyTransferController {
       return;
     }
     this.cancelAndSnap(gold, temper);
+  }
+
+  presentGolden(amount: number, dieId?: number) {
+    const credit = Math.min(this.pendingGolden, amount);
+    if (!credit) return;
+    this.pendingGolden -= credit;
+    this.schedule([{ currency: 'gold', direction: 'gain', amount: credit, sourceName: 'golden',
+      source: { selector: `[data-die-id="${dieId}"]` } }], this.presentationTarget.gold + credit, this.presentationTarget.temper);
+  }
+
+  settleSkippedGolden() {
+    if (!this.pendingGolden) return;
+    this.pendingGolden = 0;
+    this.syncCommitted(this.committed.gold, this.committed.temper);
   }
 
   playPendingSummary(summary: RoundSummary) {

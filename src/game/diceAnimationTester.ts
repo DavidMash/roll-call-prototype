@@ -1,6 +1,6 @@
 import { createCollectibleDie, reconcileDieRankPool } from './dice';
 import { newRun } from './engine';
-import { projectRiveDicePlayback } from './riveDicePresentation';
+import { projectHandPlayback } from './handPlayback';
 import type { ScenarioDefinition } from './scenarios';
 import { createDieEffect } from './specialDice';
 import type { CollectibleDie, Resolution, SpecialDieType } from './types';
@@ -53,7 +53,7 @@ export function createDiceTesterRound(loadout: readonly DiceTesterDie[], seed: s
 
 /** The tester omits navigation barriers after applying the shared Rive presentation projection. */
 export function expandDiceTesterPlayback(resolution: Resolution): Resolution {
-  const projected = projectRiveDicePlayback(resolution);
+  const projected = projectHandPlayback(resolution, true);
   return { ...projected, events: projected.events.filter(event =>
     event.type !== 'CHAPTER_STARTED' && event.type !== 'MAP_TRANSITION') };
 }

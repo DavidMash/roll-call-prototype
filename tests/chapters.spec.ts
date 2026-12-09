@@ -16,7 +16,7 @@ test('Chapter splash leads into one complete current-Chapter map without reveali
   await page.setViewportSize({ width: 390, height: 844 });
   const seed = 'chapter-presentation';
   const expected = newRun(seed).state.chapterPlans[1]!;
-  await page.goto(`/?seed=${seed}&speed=normal`);
+  await page.goto(`/?seed=${seed}&speed=sequenced`);
   await enterRun(page);
 
   const splash = page.getByTestId('chapter-splash');
@@ -157,7 +157,7 @@ test('Chapter splash leads into one complete current-Chapter map without reveali
 
 test('desktop Chapter map stays centered and compact instead of stretching into a timeline', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/?seed=chapter-map-desktop&speed=normal');
+  await page.goto('/?seed=chapter-map-desktop&speed=sequenced');
   await enterRun(page);
 
   const map = page.getByTestId('run-map-transition');
@@ -196,7 +196,7 @@ test('expanded current Round preserves a substantially large formatted target wi
   state.shop = { kind: 'between_rounds', stage: 'flames', offers: [], offerRerolls: 0, lifeRestores: 0 };
   state.bust = null;
 
-  await page.goto(`/?seed=${state.seed}&speed=normal`);
+  await page.goto(`/?seed=${state.seed}&speed=sequenced`);
   await installRun(page, state);
   await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
   const map = page.getByTestId('run-map-transition');
@@ -231,7 +231,7 @@ test('the post-Boss Shop stays in the completed Chapter until NEXT CHAPTER start
   delete state.bossSchedule[9];
   delete state.bossSchedule[12];
 
-  await page.goto(`/?seed=${state.seed}&speed=normal`);
+  await page.goto(`/?seed=${state.seed}&speed=sequenced`);
   await installRun(page, state);
   await page.getByTestId('flame-offer-ultimate').getByRole('button', { name: 'SELECT FLAME' }).click();
 

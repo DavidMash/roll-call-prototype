@@ -91,7 +91,7 @@ async function expectBossReminder(page: Page, boss: BigBossType) {
 }
 
 test('local route transition auto-continues after its visible themed three-second countdown and honors reduced motion', async ({ page }) => {
-  await page.goto('/?seed=map-browser&speed=normal');
+  await page.goto('/?seed=map-browser&speed=sequenced');
   await enterRun(page);
   const map = page.getByTestId('run-map-transition');
   await expect(map).toBeVisible();
@@ -132,7 +132,7 @@ test('local route transition auto-continues after its visible themed three-secon
   await expect(map).toHaveCount(0, { timeout: 2000 });
   await expect(page.getByTestId('stat-round')).toContainText('1');
 
-  await page.goto('/?seed=map-manual&speed=normal');
+  await page.goto('/?seed=map-manual&speed=sequenced');
   await enterRun(page);
   const manualMap = page.getByTestId('run-map-transition');
   await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
@@ -144,7 +144,7 @@ test('local route transition auto-continues after its visible themed three-secon
   await expect(page.getByTestId('stat-round')).toContainText('1');
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/?seed=map-reduced&speed=normal');
+  await page.goto('/?seed=map-reduced&speed=sequenced');
   await enterRun(page);
   const reducedMap = page.getByTestId('run-map-transition');
   const reducedContinue = page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true });
@@ -302,8 +302,8 @@ test('score resolution owns the layer above a stationary Boss bar', async ({ pag
   game.target = 1_000_000n;
   game.boss = createBossRuntime(seed, game.round, 'caller');
   await page.setViewportSize({ width: 390, height: 760 });
-  await page.goto(`/?seed=${seed}&speed=normal`);
-  await installRunState(page, game, 'normal');
+  await page.goto(`/?seed=${seed}&speed=sequenced`);
+  await installRunState(page, game, 'sequenced');
   await page.reload();
   await ready(page);
 
@@ -462,7 +462,7 @@ test('Boss clear shows its Boss Reward summary and transitions directly to Flame
   await expect(page.getByText('Flame Bonus')).toHaveCount(0);
   await expect(page.locator('[data-screen-theme="snakeEyes"]')).toBeVisible();
 
-  await setPlaybackSpeed(page, 'NORMAL');
+  await setPlaybackSpeed(page, 'SEQUENCED');
   await page.getByRole('button', { name: 'CONTINUE', exact: false }).click();
   await expect(page.getByTestId('run-map-transition')).toHaveCount(0);
   await expect(page.getByRole('main').getByText('FLAME SELECTION', { exact: true })).toBeVisible();

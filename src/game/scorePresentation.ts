@@ -9,6 +9,13 @@ import type { ExactScore } from './scoreMath';
 
 export type ScoreMetric = 'pips' | 'mult' | 'xmult' | 'inferno' | 'final' | null;
 
+/** Each doubling advances the tint by one quarter of the violet-to-pink range. */
+export function scoreTint(xMult: number): string {
+  const pink = Math.min(1, Math.log2(Math.max(1, xMult)) / 4);
+  const mix = (from: number, to: number) => Math.round(from + (to - from) * pink).toString(16).padStart(2, '0');
+  return '#' + mix(112, 196) + mix(64, 43) + mix(200, 128);
+}
+
 export interface ScorePresentation {
   inferno: ExactScore;
   showInferno: boolean;

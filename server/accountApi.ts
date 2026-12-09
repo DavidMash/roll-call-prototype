@@ -26,7 +26,7 @@ import { PLAYER_AVATAR_THEME_KEYS, type PlayerAvatarSource, type PlayerAvatarThe
 import { gameplayAchievementEvidence } from './gameplayAchievementEvidence.ts';
 import { MAX_TIP_SEEN_KEYS, parseTipSeen, type TipProgressStore } from './tipProgressStore.ts';
 import type { GamePreferenceStore } from './gamePreferenceStore.ts';
-import { isGamePreferences, isPreferencePatch } from '../src/uiSettings.ts';
+import { isCompletePreferences, parsePreferencePatch } from '../src/uiSettings.ts';
 
 // Legacy full-snapshot clients keep their original size contract.
 export const MAX_CLOUD_SAVE_SNAPSHOT_BYTES = 1_900_000;
@@ -394,8 +394,8 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
       if (request.method === 'GET') return json({ preferences: await options.gamePreferences.read(userId) });
       const initialize = request.method === 'PUT';
       if (!initialize && request.method !== 'PATCH') return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET, PUT, PATCH' });
-      const patch = await readSizedJson(request).catch(() => null);
-      if (!isPreferencePatch(patch) || !Object.keys(patch).length || (initialize && !isGamePreferences(patch)))
+      const patch = parsePreferencePatch(await readSizedJson(request).catch(() => null));
+      if (!patch || !Object.keys(patch).length || (initialize && !isCompletePreferences(patch)))
         return json({ error: 'invalid_preferences' }, 422);
       return json({ preferences: await options.gamePreferences.save(userId, patch, initialize) });
     }

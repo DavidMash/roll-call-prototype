@@ -12,7 +12,8 @@ import { firstPresentedEventIndex, isChapterMapTransition, isPlaybackBarrier, is
   nextPresentedEventIndex, nextScorecardRefreshIndex, playbackBoard, playbackTickMs,
   SCORECARD_REFRESH_HOLD_MS, SCORE_SUMMARY_HOLD_MS, scoreSummaryJump,
   type ScoreSummaryJump } from './game/playback';
-import { nextRiveInstantEventIndex, projectRiveDicePlayback, rivePlaybackDelay } from './game/riveDicePresentation';
+import { nextRiveInstantEventIndex, rivePlaybackDelay } from './game/riveDicePresentation';
+import { projectHandPlayback } from './game/handPlayback';
 import { isRoundOpeningRoll, settledOpeningRollBoard } from './game/openingThrow';
 import { useOpeningThrowPlayback } from './useOpeningThrowPlayback';
 
@@ -32,11 +33,11 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
   const reducedMotion = useReducedMotion();
   const [repository] = useState(() => suppliedRepository ?? browserRunRepository());
   const [initial] = useState(() => newRun(requestedSeed ?? fallbackSeed, undefined, { debugTraceMode }));
-  const [result, setResult] = useState<Resolution>(() => rivePresentation ? projectRiveDicePlayback(initial) : initial);
+  const [result, setResult] = useState<Resolution>(() => projectHandPlayback(initial, rivePresentation));
   const [hasStoredRun, setHasStoredRun] = useState(false);
   const [persistenceStatus, setPersistenceStatus] = useState<PersistenceStatus>({ kind: 'loading' });
   const [saving, setSaving] = useState(false);
-  const [index, setIndex] = useState(() => firstPresentedEventIndex(initial.events));
+  const [index, setIndex] = useState(() => firstPresentedEventIndex(result.events));
   const [summaryJump, setSummaryJump] = useState<ScoreSummaryJump | null>(null);
   const [error, setError] = useState<string | null>(null);
   const submitting = useRef(false);
@@ -48,7 +49,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
   const busy = persistenceStatus.kind === 'loading' || saving || playbackBusy;
   const resultRef = useRef(result);
   resultRef.current = result;
-  const advanceOpeningThrow = useCallback((eventId: number) => {
+  const advancePresentedEvent = useCallback((eventId: number) => {
     setIndex(current => {
       const events = resultRef.current.events;
       return events[current]?.id === eventId ? nextPresentedEventIndex(events, current) : current;
@@ -57,7 +58,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
   const currentEvent = playbackBusy ? result.events[index] : null;
   const openingPlayback = useOpeningThrowPlayback({ active, enabled: rivePresentation, reducedMotion,
     event: currentEvent, events: result.events, eventIndex: index,
-    runId: result.session.ledger.runId, state: result.state, advance: advanceOpeningThrow });
+    runId: result.session.ledger.runId, state: result.state, advance: advancePresentedEvent });
 
   useEffect(() => {
     let cancelled = false;
@@ -104,6 +105,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
   useEffect(() => {
     if (!active || !playbackBusy) return;
     const currentEvent = result.events[index];
+    if (currentEvent?.outcomeCue && speed !== 'instant') return; // The score transfer and outcome pulse own this beat.
     if (summaryJump && index === summaryJump.summaryIndex) {
       const timeout = window.setTimeout(() => {
         setIndex(summaryJump.boundaryIndex);
@@ -153,7 +155,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
 
   function publish(next: Resolution) {
     setError(null);
-    const presented = rivePresentation ? projectRiveDicePlayback(next) : next;
+    const presented = projectHandPlayback(next, rivePresentation);
     setResult(presented);
     setIndex(firstPresentedEventIndex(presented.events));
     setSummaryJump(null);
@@ -228,7 +230,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
         : settledOpeningRollBoard(result.events, index, result.state)
       : result.state,
     event: playbackBusy ? result.events[index] : null,
-    events: result.events,
+    events: result.events, finishOutcome: advancePresentedEvent, skipping: !!summaryJump, reducedMotion,
     busy, error, roundOpeningRollPending,
     hasStoredRun, persistenceStatus, retryPersistence, repository, session: result.session, runSession: result.session,
     progress: { current: Math.min(index + 1, result.events.length), total: result.events.length },
@@ -276,7 +278,9 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
     clearStored: () => repository.remove(slot),
     skip: () => {
       const jump = scoreSummaryJump(result.events, index);
-      if (jump) { setSummaryJump(jump); setIndex(jump.summaryIndex); }
+      if (result.events[index]?.outcomeCue) {
+        setIndex(current => nextPresentedEventIndex(result.events, current));
+      } else if (jump) { setSummaryJump(jump); setIndex(jump.summaryIndex); }
       else {
         const refreshIndex = nextScorecardRefreshIndex(result.events, index);
         setIndex(refreshIndex === -1 ? result.events.length : refreshIndex);

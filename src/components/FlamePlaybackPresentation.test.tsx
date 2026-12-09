@@ -22,13 +22,13 @@ describe('Flame playback presentation', () => {
     syncActiveDiceProjection(state);
     state.dieRoundState = resetDieRoundState(dice);
     const result = dispatch(state, { type: 'PLAY', hand: 'pair', dieIds: [dice[0].id, dice[1].id] }, constant);
-    const event = result.events.find(item => item.type === 'HAND_SCORE_FINALIZED')!;
+    const event = result.events.find(item => item.type === 'HAND_XMULT_CHANGED' && item.flame === 'missingPair')!;
     const html = renderToStaticMarkup(<MantineProvider><TopHud
       board={event.board}
       state={result.state}
       event={event}
       flamePresentation={[]}
-      speed="fast"
+      speed="sequenced"
       setSpeed={() => {}}
       diceDisplay="numerals"
       setDiceDisplay={() => {}}

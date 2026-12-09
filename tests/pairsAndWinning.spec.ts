@@ -2,7 +2,8 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { HANDS } from '../src/game/hands';
 import { firstPresentedEventIndex, nextPresentedEventIndex } from '../src/game/playback';
-import { projectRiveDicePlayback, rivePlaybackDelay } from '../src/game/riveDicePresentation';
+import { rivePlaybackDelay } from '../src/game/riveDicePresentation';
+import { projectHandPlayback } from '../src/game/handPlayback';
 import { handScore } from '../src/game/scoring';
 import { pairSelectionRun, winningSettleRun } from './handFixtures';
 import { enterRun, installRunState, setPlaybackSpeed } from './uiHelpers';
@@ -78,42 +79,27 @@ test('winning hand shows its final award, physical settle, and ROUND CLEARED in 
   }
   await page.clock.install({ time: new Date('2026-09-17T12:00:00Z') });
   await page.clock.pauseAt(new Date('2026-09-17T12:00:01Z'));
-  await setPlaybackSpeed(page, 'NORMAL');
+  await setPlaybackSpeed(page, 'SEQUENCED');
   await page.getByRole('button', { name: 'PLAY', exact: true }).click();
-  const presentedEvents = projectRiveDicePlayback(fixture.result).events;
-  const observed: string[] = [];
-  let rollBeats = 0;
-  for (let index = firstPresentedEventIndex(presentedEvents); index < presentedEvents.length;
+  const presentedEvents = projectHandPlayback(fixture.result, true).events;
+  const finalIndex = presentedEvents.findIndex(event => event.scoreAward);
+  for (let index = firstPresentedEventIndex(presentedEvents); index < finalIndex;
     index = nextPresentedEventIndex(presentedEvents, index)) {
-    const event = presentedEvents[index];
-    await expect(page.getByTestId('round-score-progress')).toHaveText(
-      `${event.board.score.toLocaleString('en-US')} / ${event.board.target.toLocaleString('en-US')}`,
-    );
-    if (event.type === 'DICE_REROLL_STARTED') {
-      await expect(page.locator('.die.rolling')).not.toHaveCount(0);
-      await expect(page.getByText('Rolling dice', { exact: true })).toBeVisible();
-      rollBeats++;
-    }
-    if (event.type === 'HAND_SCORE_FINALIZED') {
-      await expect(page.locator('.score-tick')).toHaveText(`+${event.amount}`);
-      observed.push(event.type);
-    }
-    if (event.type === 'SCORE_ADDED') {
-      await expect(page.locator('.score-tick')).toHaveText(`+${event.amount}`);
-      observed.push(event.type);
-    }
-    if (event.type === 'ROUND_CLEARED') {
-      await expect(page.locator('.score-tick')).toHaveText('ROUND CLEARED');
-      observed.push(event.type);
-      break;
-    }
-    await page.clock.runFor(rivePlaybackDelay(event, 'normal', false));
+    await page.clock.runFor(rivePlaybackDelay(presentedEvents[index], 'sequenced', false));
   }
-  expect(observed).toEqual(['HAND_SCORE_FINALIZED', 'SCORE_ADDED', 'ROUND_CLEARED']);
-  expect(rollBeats).toBe(1);
-  await page.clock.runFor(rivePlaybackDelay(presentedEvents.find(event => event.type === 'ROUND_CLEARED'), 'normal', false));
+  const award = presentedEvents[finalIndex];
+  await expect(page.getByTestId('hand-final-score')).toContainText(`+${award.amount}`);
+  await expect(page.locator('.die.rolling')).not.toHaveCount(0);
+  await page.clock.runFor(500);
+  await expect(page.locator('.score-flight')).toBeAttached();
+  await expect(page.getByTestId('play-action')).toBeDisabled();
+  await page.clock.runFor(640);
+  await expect(page.locator('[data-outcome="win"]')).toBeAttached();
+  await expect(page.getByTestId('round-score-progress')).toContainText(fixture.result.state.score.toLocaleString('en-US'));
+  await expect(page.getByTestId('round-summary')).toHaveCount(0);
+  await page.clock.runFor(350);
   await expect(page.getByTestId('round-summary')).toBeVisible();
-  await page.clock.runFor(rivePlaybackDelay(presentedEvents.at(-1), 'normal', false) + 50);
+  await page.clock.runFor(550);
   await ready(page);
   await expect(page.getByTestId('summary-score')).toContainText(`${fixture.result.state.score}`);
   await page.clock.resume();

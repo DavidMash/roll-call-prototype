@@ -59,7 +59,7 @@ test('Cherry Bomb uses direct Score feedback without a synthetic Hand presentati
   state.target = 1_000_000n;
   state.stats.rounds.at(-1)!.target = state.target;
   grantItem(state, 'cherryBomb');
-  await installRunState(page, state, 'normal');
+  await installRunState(page, state, 'sequenced');
   await enterRun(page);
   await page.getByTestId('item-slot-1').click();
   await page.getByRole('button', { name: 'Use Cherry Bomb' }).click();

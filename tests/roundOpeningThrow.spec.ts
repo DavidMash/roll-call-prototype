@@ -312,7 +312,7 @@ test('an unavailable Rive asset settles the opening roll without a flight', asyn
 
 test('Skip cancels pending throws and settles immediately', async ({ page }) => {
   const fixture = openingShopState('opening-throw-skip');
-  await installRunState(page, fixture.state, 'normal');
+  await installRunState(page, fixture.state, 'sequenced');
   await enterRun(page);
   await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
   await continueMap(page);

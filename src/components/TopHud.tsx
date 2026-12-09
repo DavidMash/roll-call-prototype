@@ -1,16 +1,16 @@
-import { ActionIcon, Badge, Box, Button, Divider, Drawer, Group, Progress, SegmentedControl, Stack, Switch, Text, Tooltip, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Badge, Box, Button, Divider, Drawer, Group, SegmentedControl, Stack, Switch, Text, Tooltip, UnstyledButton } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { Action, Board, FlameInstance, GameEvent, GameState } from '../game/types';
 import { flameInstances, FLAMES, FLAME_SLOT_COUNT } from '../game/flames';
 import type { PlaybackSpeed } from '../useGame';
-import type { DiceDisplay, DiceRenderer } from '../uiSettings';
+import { PLAYBACK_SPEED_OPTIONS, type DiceDisplay, type DiceRenderer } from '../uiSettings';
 import { formatExactScore, formatPlayerNumber } from '../game/copy';
 import { activeSpecialOfferStatusItems } from '../game/specialOffers';
 import { chapterPosition } from '../game/chapters';
 import type { FlameDetailsTarget } from './FlameDetailsModal';
 import { infernoRoman } from '../game/engulfment';
-import { exactRatioNumber } from '../game/scoreMath';
+import { RoundGoalBar } from './RoundScoreTransfer';
 import { CurrencyAmount, type Currency } from './CurrencyAmount';
 import { withSpeedDemonDecisionTime, type FlamePresentation } from '../game/flamePresentation';
 import type { DecisionTimer } from '../game/decisionTimer';
@@ -127,8 +127,8 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
   const presentationByInstance = new Map(flamePresentation.map(item => [item.instanceId, item]));
   function resolvedContribution(instanceId: number, flameType: import('../game/types').Flame): { text: string; eventId: number } | null {
     if (!event) return null;
-    const xFactor = event.type === 'HAND_SCORE_FINALIZED'
-      ? event.handScore?.xMultFactors.find(factor => factor.flameInstanceId === instanceId) : undefined;
+    const xFactor = event.type === 'HAND_XMULT_CHANGED' && event.xMultFactor?.flameInstanceId === instanceId
+      ? event.xMultFactor : undefined;
     if (xFactor && xFactor.value > 1) return { text: `×${formatPlayerNumber(xFactor.value)} XMULT`, eventId: event.id };
     const factor = event.type === 'CHARGE_CHANGED' && event.flame === flameType
       ? event.flameDiagnostics?.chargeFactorApplied ?? 1 : 1;
@@ -185,9 +185,7 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
         </ActionIcon>
       </div>
     </Group>
-    {board.phase === 'round' && <Progress data-testid="round-goal-progress"
-      value={board.target > 0n ? Math.min(100, exactRatioNumber(board.score, board.target) * 100) : 0} size={4} radius={0}
-      aria-label="Round Goal progress" aria-valuetext={`${formatExactScore(board.score)} of ${formatExactScore(board.target)} points toward the Goal`} />}
+    {board.phase === 'round' && <RoundGoalBar score={board.score} target={board.target} />}
     {(board.flameSlots.some(Boolean) || board.phase === 'flameSelection') && <Group gap={4} px="xs" py={3} className="bonfire-strip" data-tutorial="flames"
       data-testid="flames-strip" aria-label={`${flameInstances(board).length} of ${FLAME_SLOT_COUNT} Flames owned`}>
       <Text size="xs" fw={700} c="orange">FLAMES · {flameInstances(board).length}/{FLAME_SLOT_COUNT}</Text>{board.flameSlots.flatMap(flame => {
@@ -237,7 +235,7 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
       <div><Text size="xs" fw={800} tt="uppercase" mb={6}>Game speed</Text>
         <SegmentedControl fullWidth aria-label="Playback speed" value={speed}
           onChange={value => setSpeed(value as PlaybackSpeed)}
-          data={[{ label: 'NORMAL', value: 'normal' }, { label: 'FAST', value: 'fast' }, { label: 'INSTANT', value: 'instant' }]} />
+          data={PLAYBACK_SPEED_OPTIONS} />
       </div>
       <div><Text size="xs" fw={800} tt="uppercase" mb={6}>Dice renderer</Text>
         <SegmentedControl fullWidth aria-label="Dice renderer" value={diceRenderer} disabled={rendererSwitchDisabled}

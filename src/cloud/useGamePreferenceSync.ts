@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import { devicePreferences, isGamePreferences, isPreferencePatch, saveDevicePreferences, type GamePreferences } from '../uiSettings';
+import { devicePreferences, isCompletePreferences, parsePreferencePatch, saveDevicePreferences, type GamePreferences } from '../uiSettings';
 import { accountPreferences } from './cloudApi';
 
 type Edits = Partial<GamePreferences>;
@@ -7,8 +7,9 @@ type Edits = Partial<GamePreferences>;
 function cachedSettings(key: string) {
   try {
     const cached = JSON.parse(localStorage.getItem(key) ?? 'null');
-    if (isGamePreferences(cached?.settings) && isPreferencePatch(cached?.pending))
-      return { settings: cached.settings, pending: cached.pending };
+    const settings = parsePreferencePatch(cached?.settings);
+    const pending = parsePreferencePatch(cached?.pending);
+    if (isCompletePreferences(settings) && pending) return { settings, pending };
   } catch { /* Browser storage is optional. */ }
   return { settings: devicePreferences(), pending: {} as Edits };
 }

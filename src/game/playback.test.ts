@@ -11,8 +11,7 @@ import type { GameEvent } from './types';
 describe('score summary playback checkpoint', () => {
   it('gives each scoring die a punchy speed-specific beat and instant mode no delay', () => {
     const event = { type: 'DIE_PIPS_RESOLVED' } as Parameters<typeof playbackTickMs>[0];
-    expect(playbackTickMs(event, 'normal')).toBe(200);
-    expect(playbackTickMs(event, 'fast')).toBe(80);
+    expect(playbackTickMs(event, 'sequenced')).toBe(200);
     expect(playbackTickMs(event, 'instant')).toBe(0);
   });
   it('lands Instant and Skip on the final authoritative hand boxes before the batch ends', () => {
@@ -43,8 +42,8 @@ describe('score summary playback checkpoint', () => {
 
     expect(refreshIndex).toBeGreaterThan(jump.summaryIndex);
     expect(jump.boundaryIndex).toBe(refreshIndex);
-    expect(SCORECARD_REFRESH_HOLD_MS.normal).toBeGreaterThan(SCORECARD_REFRESH_HOLD_MS.fast);
-    expect(SCORECARD_REFRESH_HOLD_MS.instant).toBeGreaterThan(SCORECARD_REFRESH_HOLD_MS.fast);
+    expect(SCORECARD_REFRESH_HOLD_MS.sequenced).toBe(720);
+    expect(SCORECARD_REFRESH_HOLD_MS.instant).toBe(420);
   });
 });
 

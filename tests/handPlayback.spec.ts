@@ -1,0 +1,164 @@
+import { expect, test } from '@playwright/test';
+import { newRun, dispatch } from '../src/game/engine';
+import { placeFlameInstance } from '../src/game/flames';
+import { projectHandPlayback } from '../src/game/handPlayback';
+import { scoreTint } from '../src/game/scorePresentation';
+import { HAND_IDS } from '../src/game/hands';
+import { rosterDice, syncActiveDiceProjection } from '../src/game/inventory';
+import { rivePlaybackDelay } from '../src/game/riveDicePresentation';
+import { createDieEffect, resetDieRoundState } from '../src/game/specialDice';
+import type { Rank } from '../src/game/types';
+import { enterRun, installRunState } from './uiHelpers';
+
+function straight(seed: string) {
+  const state = newRun(seed).state;
+  state.stats.rounds[0].target = state.target = 1_000_000n;
+  const dice = rosterDice(state);
+  dice.forEach((die, index) => { die.value = (index + 1) as Rank; });
+  (['bonus', 'doubleTime', 'golden'] as const).forEach((type, index) => {
+    dice[index].effects = [createDieEffect(dice[index].id, type)];
+  });
+  syncActiveDiceProjection(state);
+  state.dieRoundState = resetDieRoundState(dice);
+  placeFlameInstance(state, 'lowball', 50);
+  placeFlameInstance(state, 'straightShooter', 50);
+  state.handFamilyFlameStages.straightShooter = 'payoff';
+  state.consumed.push('smallStraight');
+  state.scorecardCycleConsumed.push('smallStraight');
+  return state;
+}
+
+for (const [seed, ms] of [['straight-audit-0', 4800], ['straight-audit-1', 5100]] as const) {
+  test(`Large Straight resolves in ${ms} ms and accepts input during its score flight`, async ({ page }) => {
+    const state = straight(seed);
+    const result = dispatch(state, { type: 'PLAY', hand: 'largeStraight', dieIds: state.dice.map(d => d.id) });
+    const events = projectHandPlayback(result, true).events;
+    expect(events.reduce((sum, e) => sum + rivePlaybackDelay(e, 'sequenced', false), 0)).toBe(ms);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await installRunState(page, state, 'sequenced');
+    await enterRun(page);
+    await expect(page.locator('[data-rive-instance="ready"]')).toHaveCount(5);
+    await page.getByTestId('scorecard-row-largeStraight').click();
+    await page.clock.install();
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    await page.getByTestId('play-action').click();
+    for (const event of events) {
+      if (event.handOpening) await expect(page.getByTestId('hand-pips')).toHaveText('1');
+      if (event.goldenAward) await expect(page.locator('[data-die-id="2"] .golden-pop')).toHaveText('+1 Gold');
+      if (event.type === 'HAND_XMULT_CHANGED') {
+        await expect(page.getByTestId('hand-xmult')).toHaveText(String(event.xMult));
+        expect(await page.getByTestId('score-box-xmult').evaluate(el => getComputedStyle(el).getPropertyValue('--award-color').trim()))
+          .toBe(scoreTint(event.xMult!));
+      }
+      if (event.scoreAward) {
+        await expect(page.locator('.is-merging .score-box')).toHaveCount(3);
+        await expect(page.getByTestId('hand-final-score')).toContainText(result.state.score.toLocaleString('en-US'));
+        await expect(page.getByTestId('stat-gold')).toHaveAttribute('aria-label', `Gold ${state.gold + 1}`);
+      }
+      await page.clock.runFor(rivePlaybackDelay(event, 'sequenced', false));
+    }
+    await expect(page.locator('.score-flight')).toBeAttached();
+    const die = page.locator('[data-die-id="0"] .die-selection-target');
+    await expect(die).toBeEnabled();
+    await die.click();
+    await page.getByTestId('manual-reroll').click();
+    await expect(page.locator('.die.rolling,.resolution.active').first()).toBeAttached();
+    await page.clock.runFor(700);
+    await expect(page.getByTestId('round-score-progress')).toHaveText(`${result.state.score.toLocaleString('en-US')} / 1,000,000`);
+  });
+}
+
+for (const lives of [1, 2]) {
+  test(`a bust with ${lives} lives shows the failed board before the bust screen`, async ({ page }) => {
+    const state = straight('straight-audit-0');
+    state.lives = lives;
+    state.manualRerollsRemaining = 0;
+    state.consumed = HAND_IDS.filter(hand => hand !== 'largeStraight' && hand !== 'fiveKind');
+    await installRunState(page, state, 'sequenced');
+    await enterRun(page);
+    await page.getByTestId('scorecard-row-largeStraight').click();
+    await page.clock.install();
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    await page.getByTestId('play-action').click();
+    const pulse = page.locator('[data-outcome="bust"]');
+    for (let i = 0; i < 100 && !await pulse.count(); i++) await page.clock.runFor(150);
+    await expect(pulse).toBeAttached();
+    await expect(page.getByTestId('round-score-progress')).toHaveText('1,496 / 1,000,000');
+    await expect(page.getByTestId('play-action')).toBeDisabled();
+    await page.clock.runFor(360);
+    await expect(page.locator('.bust-state')).toBeVisible();
+  });
+}
+
+test('Classic reduced motion settles a large exact-target award before showing results', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => localStorage.setItem('roll-call:dice-renderer', 'classic'));
+  const state = newRun('exact-target-merge').state;
+  const dice = rosterDice(state);
+  dice.forEach((die, index) => { die.value = (index + 1) as Rank; });
+  syncActiveDiceProjection(state);
+  state.infernoMultiplier = 25n ** 12n;
+  state.engulfmentLevel = 12;
+  state.score = 10n ** 24n;
+  state.target = state.score + state.infernoMultiplier;
+  state.stats.rounds[0].target = state.target;
+  await installRunState(page, state, 'sequenced');
+  await enterRun(page);
+  await page.getByTestId('scorecard-row-ones').click();
+  await page.clock.install();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await page.getByTestId('play-action').click();
+  const award = page.getByTestId('hand-final-score');
+  for (let i = 0; i < 35 && !await award.count(); i++) await page.clock.runFor(50);
+  await expect(award).toContainText(state.infernoMultiplier.toLocaleString('en-US'));
+  await expect(award).toHaveCSS('animation-name', 'none');
+  await expect(award).toHaveCSS('background-color', 'rgb(112, 64, 200)');
+  await expect(page.getByTestId('score-box-xmult')).toHaveCount(0);
+  await page.clock.runFor(350);
+  await expect(page.locator('[data-outcome="win"]')).toBeAttached();
+  await expect(page.locator('.score-flight')).toHaveCount(0);
+  await expect(page.getByTestId('round-score-progress')).toHaveText(
+    `${state.target.toLocaleString('en-US')} / ${state.target.toLocaleString('en-US')}`);
+  await page.clock.runFor(150);
+  await expect(page.getByTestId('round-summary')).toBeVisible();
+});
+
+test('a chained free hand stays locked through its award and a failed wager settles at zero', async ({ page }) => {
+  const state = newRun('chained-award').state;
+  state.target = 1_000_000n;
+  state.stats.rounds[0].target = state.target;
+  const dice = rosterDice(state);
+  dice.forEach(die => { die.value = 1; });
+  const bean = createDieEffect(dice[0].id, 'jumpingBean', 1);
+  bean.persistent.jumpingBeanNumber = 1;
+  dice[0].faces.forEach(face => { face.rank = 1; });
+  dice[0].effects = [bean];
+  syncActiveDiceProjection(state);
+  state.dieRoundState = resetDieRoundState(dice);
+  placeFlameInstance(state, 'allIn', 100);
+  const armed = dispatch(state, { type: 'TOGGLE_ALL_IN' }).state;
+  const expected = dispatch(armed, { type: 'PLAY', hand: 'pair', dieIds: [0, 1] }).events
+    .filter(event => event.type === 'HAND_SCORE_FINALIZED').map(event => `FINAL SCORE+${event.amount}`);
+  expect(expected.length).toBeGreaterThan(1);
+  await installRunState(page, armed, 'sequenced');
+  await enterRun(page);
+  await page.getByTestId('scorecard-row-pair').click();
+  await page.clock.install();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await page.getByTestId('play-action').click();
+  const totals: string[] = [];
+  let last = '';
+  for (let i = 0; i < 150; i++) {
+    const total = await page.getByTestId('hand-final-score').allTextContents();
+    if (total.length && !last) totals.push(total[0]);
+    last = total[0] ?? '';
+    if (totals.length && !await page.locator('.resolution.active').count()) break;
+    if (total.length) await expect(page.getByTestId('play-action')).toBeDisabled();
+    await expect(page.locator('[data-outcome="win"]')).toHaveCount(0);
+    await page.clock.runFor(150);
+  }
+  expect(totals).toEqual(expected);
+  await expect(page.locator('.resolution.active')).toHaveCount(0);
+  await page.clock.runFor(650);
+  await expect(page.getByTestId('round-score-progress')).toHaveText('0 / 1,000,000');
+});

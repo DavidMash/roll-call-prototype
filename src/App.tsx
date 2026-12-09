@@ -2,6 +2,7 @@ import { Alert, Button, Container, Group, Paper, Stack, Text, Title } from '@man
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { RunInfoModal } from './components/DebugPanel';
 import { DiceDock } from './components/DiceDock';
+import { RoundScoreTransfer } from './components/RoundScoreTransfer';
 import { BustScreen } from './components/BustScreen';
 import { FlameSelectionScreen } from './components/FlameSelectionScreen';
 import { HelpModal } from './components/HelpModal';
@@ -18,7 +19,7 @@ import { emptySelection } from './game/selection';
 import type { Action } from './game/types';
 import { useGame } from './useGame';
 import type { PlaybackSpeed } from './useGame';
-import { devicePreferences, isGameSpeed } from './uiSettings';
+import { devicePreferences, parseGameSpeed } from './uiSettings';
 import { useGamePreferenceSync } from './cloud/useGamePreferenceSync';
 import { formatExactScore, formatScoreProgress } from './game/copy';
 import { chapterLabel } from './game/chapters';
@@ -78,7 +79,7 @@ export default function App() {
   const atLanding = runMode === null;
   const [seedInput, setSeedInput] = useState(initialSeed);
   const [preferences, setPreferences] = useState(devicePreferences);
-  const [speedOverride, setSpeedOverride] = useState<PlaybackSpeed | null>(isGameSpeed(requestedSpeed) ? requestedSpeed : null);
+  const [speedOverride, setSpeedOverride] = useState<PlaybackSpeed | null>(parseGameSpeed(requestedSpeed));
   const speed = speedOverride ?? preferences.speed;
   const { diceDisplay, diceRenderer } = preferences;
   const [freshRunEntry, setFreshRunEntry] = useState(false);
@@ -187,6 +188,15 @@ export default function App() {
     };
   }, [currencyTransfers]);
   useLayoutEffect(() => { currencyTransfers.syncCommitted(state.gold, state.temper); }, [currencyTransfers, state.gold, state.temper]);
+  useLayoutEffect(() => {
+    if (event?.goldenAward) {
+      const amount = event.goldenAward;
+      // The dock can reposition when the scoring cue appears. Measure its on-screen die after layout.
+      const frame = requestAnimationFrame(() => currencyTransfers.presentGolden(amount, event.dieIds?.[0]));
+      return () => cancelAnimationFrame(frame);
+    }
+    if (!busy) currencyTransfers.settleSkippedGolden();
+  }, [currencyTransfers, event, busy]);
   useLayoutEffect(() => {
     if (previousCurrencyScene.current === visibleCurrencyScene) return;
     previousCurrencyScene.current = visibleCurrencyScene;
@@ -382,8 +392,10 @@ export default function App() {
     showNumbers={diceDisplay === 'numerals'}>
     <CurrencyTransferProvider controller={currencyTransfers}><RunActionRowContext.Provider value={actionRowTarget}><Container size={1180} px={{ base: 6, sm: 'sm' }} py={8}
     className={`app-container screen-theme ${board.phase === 'round' ? 'active-gameplay' : ''}${riveEnabled ? ' rive-dice-game' : ''}`}
-    data-screen-theme={theme.id} data-playback-speed={speed}
+    data-screen-theme={theme.id} data-playback-speed={speed} data-score-snap={game.skipping || undefined}
     style={{ '--screen-primary': theme.accent, '--screen-secondary': theme.accentStrong } as React.CSSProperties}>
+    <RoundScoreTransfer board={board} event={event} speed={speed} reducedMotion={game.reducedMotion}
+      skipping={game.skipping} finishOutcome={game.finishOutcome}>
     {!showingChapterSplash && !showingBossIntro && <TopHud board={board} state={state} event={event} flamePresentation={board.phase === 'round' ? flamePresentation : []} decisionTimer={decisionTimer} speed={speed}
       setSpeed={value => { setSpeedOverride(null); changePreference({ speed: value }); }}
       diceDisplay={diceDisplay} setDiceDisplay={value => changePreference({ diceDisplay: value })}
@@ -469,7 +481,7 @@ export default function App() {
           animatedDice={animatedDiceRequested}
           onFlamePresentationChange={updateFlamePresentation} />}
     </main>
-    {(board.phase === 'round' || board.phase === 'flameSelection') && <DiceDock board={diceBoard} event={event} busy={busy} actionsEnabled={dockActionsEnabled} cinematic={showingChapterSplash}
+    {(board.phase === 'round' || board.phase === 'flameSelection') && <DiceDock board={diceBoard} event={event?.scoreAward?.roll ?? event} busy={busy} actionsEnabled={dockActionsEnabled} cinematic={showingChapterSplash}
       animated={riveEnabled}
       openingThrow={game.openingThrow} beginOpeningThrow={game.beginOpeningThrow}
       completeOpeningThrow={game.completeOpeningThrow} cancelOpeningThrow={game.cancelOpeningThrow}
@@ -496,5 +508,6 @@ export default function App() {
       onClose={() => setPlaytestNoteContext(null)} />}
     <TipCard tip={tips.tip} enabled={tipsEnabled} onEnabledChange={tips.toggle} onAcknowledge={tips.acknowledge} />
     <CurrencyTransferLayer />
+    </RoundScoreTransfer>
   </Container></RunActionRowContext.Provider></CurrencyTransferProvider></RiveDiceProvider></>;
 }

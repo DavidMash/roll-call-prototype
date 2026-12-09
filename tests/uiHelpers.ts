@@ -96,7 +96,7 @@ export async function readRunState(page: Page, slot: 'normal' | 'tutorial' | 'sc
   }, { databaseName: RUN_DATABASE_NAME, databaseVersion: RUN_DATABASE_VERSION, slot });
 }
 
-export async function installRunState(page: Page, state: GameState, speed: 'normal' | 'fast' | 'instant' = 'instant') {
+export async function installRunState(page: Page, state: GameState, speed: 'sequenced' | 'instant' = 'instant') {
   await page.goto('/');
   await seedRunSession(page, state);
   await page.goto(`/?seed=${encodeURIComponent(state.seed)}&speed=${speed}`);
@@ -115,7 +115,7 @@ export async function openGameMenu(page: Page) {
   return page.getByRole('dialog', { name: 'Menu' });
 }
 
-export async function setPlaybackSpeed(page: Page, speed: 'NORMAL' | 'FAST' | 'INSTANT') {
+export async function setPlaybackSpeed(page: Page, speed: 'SEQUENCED' | 'INSTANT') {
   const menu = await openGameMenu(page);
   await menu.getByText(speed, { exact: true }).click();
   await page.keyboard.press('Escape');

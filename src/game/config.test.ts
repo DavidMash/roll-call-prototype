@@ -24,8 +24,8 @@ describe('prototype balance configuration', () => {
       standaloneMultiplier: 1,
       goldenGold: 1,
       jackpotGold: 3,
-      tickMs: { normal: 350, fast: 90, instant: 0 },
-      scoringDieTickMs: { normal: 200, fast: 80, instant: 0 },
+      tickMs: { sequenced: 350, instant: 0 },
+      scoringDieTickMs: { sequenced: 200, instant: 0 },
       resolutionEventCap: 1_000,
     });
   });

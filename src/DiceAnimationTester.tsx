@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import { DiceDock } from './components/DiceDock';
 import { FaceDetailsModal, type FaceDetailsTarget } from './components/FaceDetailsModal';
 import { RoundScreen } from './components/RoundScreen';
+import { RoundGoalBar, RoundScoreTransfer } from './components/RoundScoreTransfer';
 import { RunActionRow, RunActionRowContext } from './components/RunActionRow';
 import { DecisionTimer } from './game/decisionTimer';
 import {
@@ -15,6 +16,7 @@ import {
   inspectRiveDiceContract, RIVE_DIE_VIEW_MODEL, RiveDiceProvider, RiveDieVisual, useSharedRiveDiceFile,
 } from './RiveDice';
 import { useDiceTesterGame } from './useDiceTesterGame';
+import { PLAYBACK_SPEED_OPTIONS } from './uiSettings';
 import type { PlaybackSpeed } from './useGame';
 import './diceAnimationTester.css';
 
@@ -144,7 +146,7 @@ export default function DiceAnimationTester() {
   const [seed, setSeed] = useState('dice-animation-tester');
   const [activeSeed, setActiveSeed] = useState(seed);
   const [view, setView] = useState<'editor' | 'round'>('editor');
-  const [speed, setSpeed] = useState<PlaybackSpeed>('normal');
+  const [speed, setSpeed] = useState<PlaybackSpeed>('sequenced');
   const [selection, setSelection] = useState<Selection>(emptySelection);
   const [actionTarget, setActionTarget] = useState<HTMLDivElement | null>(null);
   const [faceDetails, setFaceDetails] = useState<FaceDetailsTarget | null>(null);
@@ -189,13 +191,15 @@ export default function DiceAnimationTester() {
           <Container size={1180} px={{ base: 6, sm: 'sm' }} py={8}
             className={`app-container screen-theme dice-tester-game${board.phase === 'round' ? ' active-gameplay' : ''}`}
             data-playback-speed={speed}>
+            <RoundScoreTransfer board={board} event={game.event} speed={speed} reducedMotion={game.reducedMotion}
+              skipping={game.skipping} finishOutcome={game.finishOutcome}>
             <header className="dice-tester-round-header">
               <div><Text className="dice-tester-kicker">DICE ANIMATION TESTER</Text>
                 <Text size="sm" c="dimmed">Seed: {activeSeed} · isolated session</Text></div>
               <Group gap="xs">
                 <SegmentedControl size="xs" aria-label="Tester playback speed" value={speed}
                   onChange={value => setSpeed(value as PlaybackSpeed)}
-                  data={[{ label: 'NORMAL', value: 'normal' }, { label: 'FAST', value: 'fast' }, { label: 'INSTANT', value: 'instant' }]} />
+                  data={PLAYBACK_SPEED_OPTIONS} />
                 <Button size="compact-sm" variant="default" data-testid="restart-test-round"
                   onClick={() => startRound(activeLoadout, activeSeed)} disabled={game.busy}>RESTART ROUND</Button>
                 <Button size="compact-sm" variant="light" data-testid="edit-test-loadout"
@@ -203,6 +207,7 @@ export default function DiceAnimationTester() {
                 <Button size="compact-sm" variant="subtle" color="gray" onClick={() => window.location.assign('/')}>EXIT TESTER</Button>
               </Group>
             </header>
+            {board.phase === 'round' && <RoundGoalBar score={board.score} target={board.target} />}
             <main className="main-content">
               {board.phase === 'round' ? <RoundScreen board={board} event={game.event} busy={game.busy} inputBlocked={game.busy}
                 animatedDice
@@ -212,12 +217,13 @@ export default function DiceAnimationTester() {
                   <Group justify="center" mt="md"><Button onClick={() => startRound(activeLoadout, activeSeed)}>RESTART ROUND</Button>
                     <Button variant="default" onClick={() => setView('editor')}>EDIT LOADOUT</Button></Group></Paper>}
             </main>
-            <DiceDock board={board} event={game.event} busy={game.busy} actionsEnabled={!game.busy} animated
+            <DiceDock board={board} event={game.event?.scoreAward?.roll ?? game.event} busy={game.busy} actionsEnabled={!game.busy} animated
               cinematic={false} display="pips" selection={selection} setSelection={setSelection}
               selectedFlameOffer={null} submit={submit} openFaceDetails={setFaceDetails} openFlameDetails={() => undefined} />
             <RunActionRow setTarget={setActionTarget} />
             <FaceDetailsModal board={board} target={faceDetails} diceDisplay="pips" busy={game.busy} animatedDice
               actionsEnabled={!game.busy} onClose={() => setFaceDetails(null)} submit={submit} />
+            </RoundScoreTransfer>
           </Container>
         </div>
       </RunActionRowContext.Provider> : null}

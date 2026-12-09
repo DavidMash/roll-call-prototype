@@ -33,7 +33,7 @@ describe('Inferno score presentation', () => {
     event.handScore!.currentXMult = 2;
     const view = scorePresentation(event)!;
     expect(view.inferno).toBe(BigInt(25n));
-    expect(scoreAnnouncement(view)).toContain('Pips 1. XMult 2. Inferno 25');
+    expect(scoreAnnouncement(view)).toContain('Pips 1. Mult 1. XMult 2. Inferno 25');
     const html = renderToStaticMarkup(<MantineProvider><ScoreResolution event={event} busy onSkip={() => {}} /></MantineProvider>);
     expect(html.indexOf('INFERNO')).toBeGreaterThanOrEqual(0);
     expect(html.indexOf('PIPS')).toBeLessThan(html.indexOf('MULT'));
