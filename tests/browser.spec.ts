@@ -824,8 +824,7 @@ test('Hand Training purchase persists into scorecard and trained scoring playbac
     await expect(page.getByTestId('round-score-progress')).toHaveText(
       `${(event.scoreAward?.before ?? event.board.score).toLocaleString('en-US')} / ${event.board.target.toLocaleString('en-US')}`,
     );
-    if (event.handOpening) {
-      await expect(page.locator('.score-hand-name')).toHaveText(`${HANDS[hand].name} · Lv. 2`);
+    if (index === 0) {
       await expect(page.getByTestId('hand-pips')).toHaveText(String(event.handScore!.currentPips));
     }
     if (event.scoreAward) {

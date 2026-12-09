@@ -37,7 +37,7 @@ describe('score resolution presentation', () => {
     syncActiveDiceProjection(state);
     const result = dispatch(state, { type: 'PLAY', hand: 'ones', dieIds: [0] });
     const bonus = result.events.find(event => event.type === 'DIE_PIPS_RESOLVED')!;
-    expect(scorePresentation(bonus)).toMatchObject({ pips: 5, callout: expect.stringContaining('+5 PIPS'), activeMetric: 'pips' });
+    expect(scorePresentation(bonus)).toMatchObject({ pips: 5, activeMetric: 'pips' });
     const mult = result.events.find(event => event.type === 'HAND_MULTIPLIER_CHANGED')!;
     expect(scorePresentation(mult)).toMatchObject({ showHandMult: true, activeMetric: 'mult' });
   });
@@ -61,7 +61,7 @@ describe('score resolution presentation', () => {
       expect(scorePresentation(event), event.type).toMatchObject({ mult: 2, showHandMult: index >= reveal });
     });
     const view = scorePresentation(handEvents.find(event => event.type === 'HAND_XMULT_CHANGED')!)!;
-    expect(view).toMatchObject({ showXMult: true, xMult: 3, callout: 'MISSING PAIR ×3', finalScore: null });
+    expect(view).toMatchObject({ showXMult: true, xMult: 3, finalScore: null });
     expect(scoreAnnouncement(view)).toContain('Mult 2. XMult 3');
     expect(scoreAnnouncement(view)).not.toContain('Final score');
     const final = handEvents.find(event => event.type === 'HAND_SCORE_FINALIZED')!;

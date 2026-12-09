@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { CONFIG } from '../src/game/config';
+import { rivePlaybackDelay } from '../src/game/riveDicePresentation';
 import { dispatch, newRun } from '../src/game/engine';
 import { hasPlayableHand, handOptions, HANDS, HAND_IDS } from '../src/game/hands';
 import { handScore } from '../src/game/scoring';
@@ -222,17 +223,21 @@ test('a multi-die manual reroll presents one simultaneous Rolling dice beat', as
   await page.goto('/?seed=batch-roll-browser&speed=sequenced');
   await installRun(page, game);
   await page.clock.install({ time: new Date('2026-10-27T12:00:00Z') });
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
 
   for (const dieId of dieIds) await page.getByRole('button', { name: new RegExp(`^Die ${dieId + 1},`) }).click();
   await page.getByTestId('manual-reroll').click();
-  await expect(page.locator('.score-tick')).toHaveText('Reroll');
+  const panel = page.getByTestId('live-score-panel');
+  await expect(panel.getByRole('button', { name: 'Skip playback' })).toBeVisible();
+  await expect(page.locator('.die.rolling')).toHaveCount(0);
 
-  await page.clock.runFor(CONFIG.tickMs.sequenced);
-  await expect(page.locator('.score-tick')).toHaveText('Rolling dice');
+  const beat = await page.locator('.rive-dice-game').count() ? rivePlaybackDelay(null, 'sequenced', false) : CONFIG.tickMs.sequenced;
+  await page.clock.runFor(beat);
+  await expect(panel.getByText('Rolling dice', { exact: true })).not.toBeVisible();
   await expect(page.locator('.die.rolling')).toHaveCount(dieIds.length);
 
-  await page.clock.runFor(CONFIG.tickMs.sequenced);
-  await expect(page.getByText('Rolling dice', { exact: true })).toHaveCount(0);
+  await page.clock.runFor(beat);
+  await expect(page.locator('.die.rolling')).toHaveCount(0);
   for (const dieId of dieIds) {
     const face = expected.state.dice.find(die => die.id === dieId)!.value;
     await expect(page.getByRole('button', { name: new RegExp(`^Die ${dieId + 1}, face ${face},`) })).toBeVisible();

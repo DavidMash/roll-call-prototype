@@ -1,16 +1,9 @@
 import { Button, Group, Paper, Text } from '@mantine/core';
-import { FLAMES } from '../game/flames';
-import { HANDS } from '../game/hands';
 import type { GameEvent } from '../game/types';
 import { formatExactScore, formatPlayerNumber } from '../game/copy';
 import type { ExactScore } from '../game/scoreMath';
 import { scoreAnnouncement, scorePresentation, scoreTint, type ScoreMetric } from '../game/scorePresentation';
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
-import { DieTypeIcon, DieTypeLabel } from './DieTypeLabel';
-import { isSpecialDieType, SPECIAL_DICE } from '../game/specialDice';
-import { CurrencyAmount } from './CurrencyAmount';
-import { ItemIcon } from './ItemIcon';
-import { ITEMS } from '../game/items';
 
 function ScoreBox({ label, value, color, active, tutorial }: {
   label: 'INFERNO' | 'PIPS' | 'MULT' | 'XMULT';
@@ -51,43 +44,6 @@ export function ScoreResolution({ event, busy, onSkip, idleText, scoreText }: {
       tile.style.setProperty('--pull-x', `${-Math.sign(travel) * 8}px`);
     }
   }, [merging, event?.id]);
-  const scoreDieType = isSpecialDieType(event?.dieType) ? event.dieType
-    : event?.type === 'DIE_PIPS_RESOLVED' && event.resolvedDiePips?.role === 'hitchhiker' ? 'hitchhiker' : null;
-  let heading: ReactNode = idleText ?? '';
-  if (event?.type === 'HAND_SCORE_FINALIZED' || event?.type === 'STANDALONE_SCORE_CALCULATED') heading = `+${typeof event.amount === 'bigint' ? formatExactScore(event.amount) : formatPlayerNumber(event.amount ?? 0)}`;
-  else if (event?.type === 'JUMPING_BEAN_FREE_PLAY' && event.hand) {
-    const freePlayDie = event.dieType === 'freePlay' ? 'freePlay' : 'jumpingBean';
-    heading = <><DieTypeIcon type={freePlayDie} /> {SPECIAL_DICE[freePlayDie].name.toUpperCase()} · FREE {HANDS[event.hand].name.toUpperCase()}</>;
-  }
-  else if (event?.type === 'SCORE_ADDED' && event.source === 'cherryBomb') {
-    const scoreAmount = typeof event.amount === 'bigint' ? event.amount : BigInt(event.amount ?? 0);
-    heading = <><ItemIcon type="cherryBomb" /> CHERRY BOMB · +{formatExactScore(scoreAmount)} SCORE</>;
-  }
-  else if (event?.type === 'SCORE_ADDED') {
-    const scoreAmount = typeof event.amount === 'bigint' ? event.amount : BigInt(event.amount ?? 0);
-    heading = scoreAmount < 0n ? `−${formatExactScore(-scoreAmount)}` : `+${formatExactScore(scoreAmount)}`;
-  }
-  else if (event?.type === 'ABILITY_EVALUATED' && event.flame === 'lightningStrike'
-    && event.flameDiagnostics?.successfulPredictions !== undefined) {
-    const diagnostics = event.flameDiagnostics;
-    heading = `LIGHTNING STRIKE · ${formatPlayerNumber(diagnostics.successfulPredictions ?? 0)}/${formatPlayerNumber(diagnostics.predictionCount ?? 0)} CORRECT · CHARGE ×${formatPlayerNumber(diagnostics.chargeBefore ?? 1)} → ×${formatPlayerNumber(diagnostics.chargeAfter ?? diagnostics.chargeBefore ?? 1)}`;
-  }
-  else if (event?.flame) heading = FLAMES[event.flame].name.toUpperCase();
-  else if (isSpecialDieType(event?.dieType)) heading = <DieTypeLabel type={event.dieType} />;
-  else if (event?.type === 'TRAINING_PURCHASED' && event.hand) heading = `${HANDS[event.hand].name} · Lv. ${formatPlayerNumber(event.board.handLevels[event.hand])}`;
-  else if (event?.type === 'GOLD_ADDED') heading = <CurrencyAmount currency="gold" value={typeof event.amount === 'number' ? event.amount : 0} sign="+" />;
-  else if (event?.type === 'TEMPER_CHANGED') heading = <CurrencyAmount currency="temper" value={Math.abs(typeof event.amount === 'number' ? event.amount : 0)} sign={typeof event.amount === 'number' && event.amount < 0 ? '−' : '+'} />;
-  else if (event?.type === 'SCORECARD_REFRESHED') heading = <>BOARD REFRESH · <CurrencyAmount currency="temper" value={2} sign="+" /></>;
-  else if (event?.itemType && ['ITEM_ACQUIRED', 'ITEM_REPLACED', 'ITEM_ACTIVATED', 'ITEM_RESOLVED', 'ITEM_EXPIRED'].includes(event.type))
-    heading = <><ItemIcon type={event.itemType} /> {ITEMS[event.itemType].name.toUpperCase()} · {event.type === 'ITEM_ACQUIRED' ? 'ACQUIRED' : event.type === 'ITEM_REPLACED' ? 'REPLACED' : event.type === 'ITEM_ACTIVATED' ? 'ACTIVATED' : event.type === 'ITEM_RESOLVED' ? 'RESOLVED' : 'EXPIRED'}</>;
-  else if (event?.type === 'ITEM_CAPACITY_INCREASED') heading = 'BIGGER BACKPACK · CAPACITY INCREASED';
-  else if (event?.type === 'MANUAL_REROLL_STARTED') heading = 'Reroll';
-  else if (event?.type === 'DEAD_BOARD') heading = 'Use a Reroll';
-  else if (event?.type === 'DEAD_BOARD_RESCUED') heading = 'Dead board rescued';
-  else if (event?.type === 'ROUND_CLEARED') heading = 'ROUND CLEARED';
-  else if (event?.type === 'DICE_REROLL_STARTED') heading = 'Rolling dice';
-  else if (event) heading = '';
-
   return <Paper className={`resolution ${busy ? 'active' : ''}${score ? ' is-score-resolution' : ''}`} p="xs">
     <Group justify={scoreText ? 'space-between' : 'flex-end'} className="resolution-meta is-round-score">
       {scoreText && <Text className="round-score-readout" data-testid="round-score-progress" data-tutorial="goal">{scoreText}</Text>}
@@ -114,12 +70,10 @@ export function ScoreResolution({ event, busy, onSkip, idleText, scoreText }: {
       {score.bossFactor !== 1 && <div className="score-boss-stage" data-testid="hand-boss-factor">
         <span>×</span><small>{score.bossLabel}</small><strong>{formatPlayerNumber(score.bossFactor)}</strong>
       </div>}
-      {event?.handOpening && <Text className="score-hand-name">{HANDS[event.handOpening].name} · Lv. {event.handScore?.handLevel}</Text>}
-      {score.callout && !merging && !event?.goldenAward && <Text key={event?.id} className="score-effect-callout score-tick" fw={800}>
-        {scoreDieType && <DieTypeIcon type={scoreDieType} />} {score.callout}
-      </Text>}
       <span className="visually-hidden" role={score.finalScore !== null ? 'status' : undefined}
         aria-live={score.finalScore !== null ? 'polite' : 'off'} aria-atomic="true">{scoreAnnouncement(score)}</span>
-    </div> : heading && <Text key={event?.id ?? 'ready'} className="score-tick" fw={700} aria-live="polite">{heading}</Text>}
+    </div> : null}
+    {!event && !busy && idleText && <Text className="selection-summary" fw={700} aria-live="polite">{idleText}</Text>}
+    <span className="visually-hidden" role="status">{!score && busy ? event?.message : ''}</span>
   </Paper>;
 }

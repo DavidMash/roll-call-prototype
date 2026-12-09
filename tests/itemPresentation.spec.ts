@@ -64,8 +64,7 @@ test('Cherry Bomb uses direct Score feedback without a synthetic Hand presentati
   await page.getByTestId('item-slot-1').click();
   await page.getByRole('button', { name: 'Use Cherry Bomb' }).click();
   const resolution = page.locator('.resolution');
-  await expect(resolution).toContainText('CHERRY BOMB');
-  await expect(resolution).toContainText('+400,000 SCORE');
+  await expect(resolution.getByTestId('round-score-progress')).toHaveText('400,000 / 1,000,000');
   await expect(resolution.getByTestId('hand-accumulator')).toHaveCount(0);
   await expect.poll(async () => (await readRunState(page))!.score).toBe(400000n);
 });

@@ -43,7 +43,7 @@ for (const [seed, ms] of [['straight-audit-0', 6000], ['straight-audit-1', 6400]
     await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
     await page.getByTestId('play-action').click();
     for (const event of events) {
-      if (event.handOpening) await expect(page.getByTestId('hand-pips')).toHaveText('1');
+      if (event === events[0]) await expect(page.getByTestId('hand-pips')).toHaveText('1');
       if (event.goldenAward) await expect(page.locator('[data-die-id="2"] .golden-pop')).toHaveText('+1 Gold');
       const flight = page.locator('.score-contribution-flight');
       if (event.type === 'DIE_PIPS_RESOLVED') {
@@ -54,6 +54,7 @@ for (const [seed, ms] of [['straight-audit-0', 6000], ['straight-audit-1', 6400]
       }
       if (event.type === 'HAND_MULTIPLIER_CHANGED') {
         await expect(flight).toHaveAttribute('data-metric', 'mult');
+        await expect(page.getByTestId('live-score-panel').getByText('MULT UPDATED')).not.toBeVisible();
         expect(await page.getByTestId('scorecard-row-largeStraight').evaluate(el => el.getAnimations().length)).toBeGreaterThan(0);
       }
       if (event.type === 'HAND_XMULT_CHANGED') {

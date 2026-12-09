@@ -6,14 +6,10 @@ export function projectHandPlayback(source: Resolution, animated: boolean): Reso
   const resolution = animated ? projectRiveDicePlayback(source) : source;
   const raw = resolution.events;
   const events: GameEvent[] = [];
-  let opening: GameEvent | undefined;
   for (let i = 0; i < raw.length; i++) {
     let event = raw[i];
     const next = raw[i + 1];
-    if (event.type === 'HAND_STARTED' && next?.handScore) {
-      opening = event;
-      continue;
-    }
+    if (event.type === 'HAND_STARTED' && next?.handScore) continue;
     if (event.type === 'GOLD_ADDED' && event.goldSource === 'golden' && next?.dieType === 'golden'
       && next.type === 'SPECIAL_DIE_EFFECT' && next.dieIds?.[0] === event.dieIds?.[0]) {
       event = { ...next, goldenAward: Number(event.amount) };
@@ -45,10 +41,6 @@ export function projectHandPlayback(source: Resolution, animated: boolean): Reso
       const board = event.failedRoundBoard ?? events.at(-1)?.board ?? event.board;
       events.push({ ...event, id: -event.id - 1, outcomeCue: 'bust',
         board: { ...board, phase: 'round', score: failed.score, target: failed.target } });
-    }
-    if (opening) {
-      event = { ...event, handOpening: opening.hand };
-      opening = undefined;
     }
     events.push(event);
   }
