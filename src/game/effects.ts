@@ -2393,6 +2393,8 @@ export class Resolver {
       source: scoreSource, playSource, handConsumed: resolution.consumesHand, message: `Final awarded hand score: ${this.format(score)}` });
     this.addScore(score, scoreSource, `${freePlay ? 'Free play: ' : ''}${HANDS[hand].name}: round score +${this.format(score)}`,
       scoringIds, intent.virtualRankHand ? undefined : hand);
+    // The award is the last beat that presents this hand's score breakdown.
+    this.handAccumulator = null;
     const roundScoreAfterAward = this.state.score;
     if (playSource === 'manual' && handStart.briberyPendingGold > 0) {
       const flame = flameByType(this.state, 'bribery');
@@ -2441,7 +2443,6 @@ export class Resolver {
       message: intent.virtualRankHand
         ? `${HANDS[hand].name} used its virtual rank definition; Scorecard history unchanged`
         : `${HANDS[hand].name} hand history incremented: ${this.format(handStart.previousPlays)} → ${this.format(handPlayCountAfter)}` });
-    this.handAccumulator = null;
     if (resolution.consumesHand) {
       if (!this.state.consumed.includes(hand)) this.state.consumed.push(hand);
       if (!this.state.scorecardCycleConsumed.includes(hand)) this.state.scorecardCycleConsumed.push(hand);

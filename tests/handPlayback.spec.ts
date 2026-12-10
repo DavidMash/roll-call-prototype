@@ -95,6 +95,38 @@ for (const [seed, ms] of [['straight-audit-0', 6000], ['straight-audit-1', 6400]
   });
 }
 
+test('spending Charge after the award keeps the breakdown closed, including when skipping', async ({ page }) => {
+  const state = straight('straight-audit-0');
+  placeFlameInstance(state, 'momentum', 100);
+  state.chargeArmed = true;
+  state.chargeXMult = 3;
+  const result = dispatch(state, { type: 'PLAY', hand: 'largeStraight', dieIds: state.dice.map(die => die.id) });
+  const events = projectHandPlayback(result, true).events;
+  const awardIndex = events.findIndex(event => event.scoreAward);
+  expect(awardIndex).toBeGreaterThan(0);
+  expect(events[awardIndex + 1].type).toBe('CHARGE_CHANGED');
+
+  await installRunState(page, state, 'sequenced');
+  await enterRun(page);
+  await expect(page.locator('[data-rive-instance="ready"]')).toHaveCount(5);
+  await page.getByTestId('scorecard-row-largeStraight').click();
+  await page.clock.install();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await page.getByTestId('play-action').click();
+  for (const event of events.slice(0, awardIndex)) await page.clock.runFor(rivePlaybackDelay(event, 'sequenced', false));
+  await expect(page.getByTestId('hand-final-score')).toBeVisible();
+  await page.clock.runFor(rivePlaybackDelay(events[awardIndex], 'sequenced', false));
+  await expect(page.locator('.score-flight')).toBeAttached();
+  await expect(page.getByTestId('hand-accumulator')).toHaveCount(0);
+  await page.clock.runFor(650);
+  await expect(page.locator('.score-flight')).toHaveCount(0);
+  await expect(page.getByTestId('hand-accumulator')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Skip playback' }).click();
+  await expect(page.getByTestId('hand-accumulator')).toHaveCount(0);
+  await page.clock.runFor(700);
+  await expect(page.getByTestId('round-score-progress')).toHaveText(`${result.state.score.toLocaleString('en-US')} / 1,000,000`);
+});
+
 for (const lives of [1, 2]) {
   test(`a bust with ${lives} lives shows the failed board before the bust screen`, async ({ page }) => {
     const state = straight('straight-audit-0');

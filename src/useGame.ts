@@ -280,6 +280,8 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
       const jump = scoreSummaryJump(result.events, index);
       if (result.events[index]?.outcomeCue) {
         setIndex(current => nextPresentedEventIndex(result.events, current));
+      } else if (jump && jump.summaryIndex < index) {
+        setIndex(jump.boundaryIndex);
       } else if (jump) { setSummaryJump(jump); setIndex(jump.summaryIndex); }
       else {
         const refreshIndex = nextScorecardRefreshIndex(result.events, index);
