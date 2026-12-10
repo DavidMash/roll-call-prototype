@@ -1,7 +1,9 @@
-import type { DieEffectInstance, Flame, SpecialDieType, SpecialOffer, SpecialOfferType } from './types';
+import type { Board, DieEffectInstance, Flame, SpecialDieType, SpecialOffer, SpecialOfferType } from './types';
 import type { RichText } from './richText';
 import { effect, richTextToPlain, term, text } from './richText';
 import { GLOSSARY } from './glossary';
+import * as scaling from './flameScaling';
+import { formatPlayerNumber } from './copy';
 import { CONFIG } from './config';
 
 const uses = (count: number): RichText => [text(`This power can be used ${count} ${count === 1 ? 'time' : 'times'} per Round.`)];
@@ -83,58 +85,145 @@ export function completeDieEffectDescription(effects: readonly Pick<DieEffectIns
 
 export const chameleonTieDetail: RichText = [text('If multiple faces are tied for most common, one of those tied faces is chosen at random.')];
 
+/** Offers and reference entries quote the Bonfire. Owned Flames use their actual investment. */
 export function flameVerboseDescription(id: Flame): RichText {
-  const descriptions: Record<Flame, RichText> = {
-    ultimate: [text('When you '), term('play'), text(' your highest-level '), term('hand'), text(', that Hand gains extra '), term('xMult'), text('. Ties favor the Hand lower on the scorecard. The bonus increases as this Flame gets stronger, up to ×5 XMult.')],
-    minigun: [text('Consecutive '), term('leftHand', 'Left Hand'), text(' Plays spin this Flame up through six steps, increasing their '), term('xMult'), text(' up to ×5. Playing a Right Hand resets the chain.')],
-    hailMary: [text('If you '), term('play'), text(' a '), term('hand'), text(' after using all of your normal '), term('manualReroll', 'Manual Rerolls'), text(', that Hand gains extra '), term('xMult'), text(', up to ×5.')],
-    fullOfGrace: [term('lastPlay', 'Last Plays'), text(' and Plays that risk leaving no playable Hands gain extra '), term('xMult'), text(', up to ×5.')],
-    momentum: [text('Each time you '), term('play'), text(' a '), term('hand'), text(', this Flame multiplies your current '), term('charge'), text(', up to ×1.25.')],
-    thirdRail: [text('Whenever a die is '), term('roll', 'Rolled'), text(' and its '), term('exposedFace'), text(' is a 3, this Flame multiplies your current '), term('charge'), text(', up to ×1.25 per die.')],
-    jumpStart: [text('Each die participating in a '), term('manualReroll'), text(' multiplies your current '), term('charge'), text(' sequentially, up to ×1.5 per die, including dice covered by Flywheel.')],
-    powerSurge: [text('When you '), term('play'), text(' your highest-level '), term('hand'), text(', multiply your current '), term('charge'), text(', up to ×5. Ties favor the Hand lower on the scorecard.')],
-    speedDemon: [text('The faster you make a '), term('play'), text(', the more '), term('xMult'), text(' that Hand receives, up to ×4. The bonus fades after 1 second and expires after about 5 seconds.')],
-    sixPack: [text('Each '), term('round'), text(' begins with up to ×4 '), term('xMult'), text('. Every '), term('leftHand', 'Left Hand'), text(' Play receives the current bonus, then weakens it. Right Hands preserve it.')],
-    fluxCapacitor: [text('When a '), effect({ kind: 'die', id: 'magnetic' }, 'Magnetic'), text(' die activates its ability, this Flame multiplies your '), term('charge'), text(' based on how many other dice were affected.')],
-    fatCat: [text('Playing more dice with an active '), effect({ kind: 'die', id: 'golden' }, 'Golden'), text(' or '), effect({ kind: 'die', id: 'jackpot' }, 'Jackpot'), text(' effect increases that Hand’s '), term('xMult'), text(', up to ×3.')],
-    vineyard: [text('Playing more dice with an active '), effect({ kind: 'die', id: 'vintage' }, 'Vintage'), text(' effect increases that Hand’s '), term('xMult'), text(', up to ×3.5.')],
-    fetch: [text('One specific die face is marked as FETCH. If that exact face '), term('score', 'Scores'), text(', the '), term('hand'), text(' gains extra '), term('xMult'), text(', up to ×5, and FETCH moves to another face.')],
-    targetPractice: [text('When you '), term('play'), text(' your '), term('targetHand'), text(', that Hand gains extra '), term('xMult'), text(', up to ×9.')],
-    hotStreak: [text('Play '), term('rightSectionHand', 'Right Section Hands'), text(' sequentially from top to bottom to build an increasingly large '), term('xMult'), text(' bonus. Completing the full sequence can reach ×9 XMult.')],
-    lowball: [text('When the majority of your Played dice show 1, 2, or 3, the '), term('hand'), text(' gains extra '), term('xMult'), text(', up to ×3.5.')],
-    straightShooter: [text('Play a Small Straight before a Large Straight. The following Large Straight gains extra '), term('xMult'), text(', up to ×9.')],
-    doubleDown: [text('Play a Pair to set up Two Pair. The following Two Pair gains extra '), term('xMult'), text(', up to ×7.')],
-    threesCompany: [text('Play Three of a Kind before Full House. The following Full House gains extra '), term('xMult'), text(', up to ×9.')],
-    boxSet: [text('Play Four of a Kind to set up Five of a Kind. The following Five of a Kind gains extra '), term('xMult'), text(', up to ×12.')],
-    missingPair: [text('Pair and Three of a Kind both gain extra '), term('xMult'), text('. The bonus can increase up to ×3.')],
-    oneShort: [text('Small Straight and Four of a Kind both gain extra '), term('xMult'), text('. The bonus can increase up to ×6.')],
-    potentialEnergy: [text('While your Ultimate Hand is playable, manually Playing a different Hand multiplies your current '), term('charge'), text(', up to ×2.')],
-    allHandsOnDeck: [text('When every currently available die is Played in the same Hand, multiply your current '), term('charge'), text(' based on the number of available dice, up to ×2 with five dice.')],
-    casual: [text('Your three highest-ranked Hands gain extra '), term('xMult'), text(', up to ×3, if you have not used a '), term('manualReroll'), text(' this Round. Equal-level ties favor Hands lower on the scorecard.')],
-    freeRealEstate: [term('freePlay', 'Free Plays'), text(' gain extra '), term('xMult'), text(', up to ×3.')],
-    heavyHitters: [text('If your Played dice contribute more scoring '), term('pips'), text(' than their visible face values, the Hand gains extra '), term('xMult'), text(', up to ×3.')],
-    frankenstein: [text('If the scoring dice have more than twice as many enhancements as the number of dice you Played, the Hand gains extra '), term('xMult'), text(', up to ×5.')],
-    highRoller: [text('When the majority of your Played dice show 4, 5, or 6, the Hand gains extra '), term('xMult'), text(', up to ×3.')],
-    cleanSweep: [text('Playing the final '), term('possibleHand'), text(' needed to complete the scorecard gives that Hand extra '), term('xMult'), text(', up to ×12.')],
-    benchWarmer: [text('Your lowest-level Hand is your Bench Warmer. Playing it gains extra '), term('xMult'), text(', up to ×6.')],
-    epinephrine: [text('If you start the Round with exactly 1 Life, your first Play gains extra '), term('xMult'), text(', up to ×7.')],
-    punchCard: [text('If you bought a die in the previous Shop, your first Play gains extra '), term('xMult'), text(', up to ×4.')],
-    blackHole: [text('Your first Play gains more '), term('xMult'), text(' for each Roster die missing at Round start, up to ×7 with four missing dice.')],
-    assemblyLine: [text('Playing more dice with an active '), effect({ kind: 'die', id: 'clockwork' }, 'Clockwork'), text(' effect increases that Hand’s '), term('xMult'), text(', up to ×3.5.')],
-    gymBros: [text('Playing more dice with an active '), effect({ kind: 'die', id: 'workout' }, 'Workout'), text(' effect increases that Hand’s '), term('xMult'), text(', up to ×3.5.')],
-    burnItDown: [term('onCommand'), text(', sacrifice your current Round Score to multiply your current '), term('charge'), text(' based on how much of the Round Target you gave up, up to ×4.')],
-    greaseTheEngine: [term('onCommand'), text(', invest 1 Gold at a time to multiply your current '), term('charge'), text('. Each successive Gold has a smaller multiplicative return. Gold consumed by Greedy also feeds this Flame.')],
-    lightningStrike: [text('Predict every die in your next '), term('manualReroll'), text('. Each prediction matching that die\'s resolved Manual Reroll outcome independently multiplies your current '), term('charge'), text(', up to ×3 per hit. Automatic follow-up Rolls do not replace that outcome.')],
-    hotPotatoClock: [text('One die is the Hot Potato. Avoid Playing it to apply an increasingly large multiplier to your current '), term('charge'), text('. The Hot Potato moves after every Play.')],
-    dareDevil: [text('When your Ultimate Hand is playable, use Dare Devil to Roll all available player dice. Each Dare makes your next Ultimate Hand worth more '), term('xMult'), text(', up to ×9.')],
-    doubleOrNothing: [text('After manually Playing one of your three highest-level '), term('possibleHand', 'Possible Hands'),
-      text(", you may give up that Play's Score to reopen its Hand until your next manual Play. Equal-level ties favor Hands lower on the scorecard. Manually replay that Hand later for up to ×9 "), term('xMult'), text('.')],
-    allIn: [term('onCommand'), text(", arm your next manual Play for up to ×12 "), term('xMult'), text(". If that Play and its resulting Free Plays do not clear the Round, their Score is removed.")],
-    topDown: [text('Play '), term('rightSectionHand', 'Right Section Hands'), text(' from Five of a Kind down to Pair. Each correct step gains increasingly large '), term('xMult'), text(', up to ×12. Unrelated Plays do not break the sequence.')],
-    countDown: [text('Play '), term('leftHand', 'Left Hands'), text(' in order from Sixes down to Ones. Each correct step gains increasingly large '), term('xMult'), text(', up to ×12. Unrelated Plays do not break the sequence.')],
-    bribery: [text('Invest 1 Gold at a time. Each Gold increases the '), term('xMult'), text(' on your next manual Play, with a larger increase as this Flame grows stronger. You can invest up to 20 Gold per Round.')],
-  };
-  return descriptions[id];
+  return [term('bonfire'), text(' (100 Gold invested) · '), ...flameDescriptionAtInvestment(id, 100)];
+}
+
+export function flameDescriptionAtInvestment(id: Flame, gold: number, board?: Board): RichText {
+  const copy = flameTriggerDescription(id, gold, board);
+  if (!scaling.isChargeFlame(id)) return copy;
+  const solo = scaling.maxChargeContribution(gold);
+  const cap = text(` Adds +${formatPlayerNumber(solo - 1)} to Max Charge (×${formatPlayerNumber(solo)} solo).`);
+  if (!board) return [...copy, cap, text(` Each other fully invested Charge Flame adds +${formatPlayerNumber(scaling.chargePairBonus(gold, 100))} more.`)];
+  let synergy = 0;
+  for (const partner of board.flameSlots) {
+    if (partner && partner.type !== id && scaling.isChargeFlame(partner.type)) synergy += scaling.chargePairBonus(gold, partner.investedGold);
+  }
+  return synergy > 0 ? [...copy, cap, text(` Your other Charge Flames add +${formatPlayerNumber(synergy)} more through pair synergy.`)] : [...copy, cap];
+}
+
+function flameTriggerDescription(id: Flame, gold: number, board?: Board): RichText {
+  const factor = (value: number) => `×${formatPlayerNumber(value)}`;
+  const xMult = (value: number): RichText => [text(factor(value) + ' '), term('xMult')];
+  const charge = (value: number): RichText => [text(factor(value) + ' '), term('charge')];
+  switch (id) {
+    case 'ultimate': return [text('Your highest-level '), term('hand'), text(' gains '), ...xMult(scaling.standardFlameMultiplier(gold)),
+      text('. Ties favor the Hand lower on the scorecard.')];
+    case 'minigun': return [text('Consecutive '), term('leftHand', 'Left Hands'),
+      text(` gain ${factor(scaling.minigunMultiplier(gold, 1))} on the first Play, rising in equal steps to `),
+      ...xMult(scaling.minigunMultiplier(gold, 6)), text(' on the sixth. Playing a Right Hand resets the chain.')];
+    case 'hailMary': return [text('After you use all normal '), term('manualReroll', 'Manual Rerolls'), text(', each Hand gains '),
+      ...xMult(scaling.standardFlameMultiplier(gold)), text('.')];
+    case 'fullOfGrace': return [term('lastPlay', 'Last Plays'), text(' and Plays that risk leaving no playable Hands gain '),
+      ...xMult(scaling.standardFlameMultiplier(gold)), text('.')];
+    case 'momentum': return [text('Each '), term('play'), text(' multiplies your current '), term('charge'),
+      text(` by ${factor(scaling.momentumChargeGain(gold))}.`)];
+    case 'thirdRail': return [text('Each die '), term('roll', 'Rolled'), text(' to a 3 multiplies your current '), term('charge'),
+      text(` by ${factor(scaling.thirdRailChargeGain(gold))}.`)];
+    case 'jumpStart': return [text('Each die in a '), term('manualReroll'), text(' multiplies your current '), term('charge'),
+      text(` by ${factor(scaling.jumpStartChargeGain(gold))}, including dice covered by Flywheel.`)];
+    case 'powerSurge': return [text('Playing your highest-level '), term('hand'), text(' multiplies your current '), term('charge'),
+      text(` by ${factor(scaling.powerSurgeChargeMultiplier(gold))}. Ties favor the Hand lower on the scorecard.`)];
+    case 'speedDemon': return [text('Play within 1 second for '), ...xMult(scaling.speedDemonMultiplier(gold, 0)),
+      text('. The bonus fades evenly to ×1 at 5 seconds.')];
+    case 'sixPack': return [text('Each '), term('round'), text(' starts at '), ...xMult(scaling.sixPackStartingMultiplier(gold)),
+      text(`. Each Left Hand uses the current multiplier, then reduces it by ${formatPlayerNumber(scaling.FLAME_SCALING.sixPack.leftDecay * scaling.flameProgress(gold))}, down to ×1. Right Hands preserve it.`)];
+    case 'fluxCapacitor': return [text('When '), effect({ kind: 'die', id: 'magnetic' }, 'Magnetic'),
+      text(' pulls dice in a Roll, multiply '), term('charge'),
+      text(` once by 1 + ${formatPlayerNumber(scaling.fluxCapacitorChargeMultiplier(gold, 1) - 1)} per die pulled (${factor(scaling.fluxCapacitorChargeMultiplier(gold, 2))} for two).`)];
+    case 'fatCat': return [text('For each Played die with an active '), effect({ kind: 'die', id: 'golden' }, 'Golden'), text(' or '),
+      effect({ kind: 'die', id: 'jackpot' }, 'Jackpot'), text(' effect, '), ...perDieXMult(scaling.fatCatMultiplier, gold)];
+    case 'vineyard': return [text('For each Played die with an active '), effect({ kind: 'die', id: 'vintage' }, 'Vintage'),
+      text(' effect, '), ...perDieXMult(scaling.vineyardMultiplier, gold)];
+    case 'assemblyLine': return [text('For each Played die with an active '), effect({ kind: 'die', id: 'clockwork' }, 'Clockwork'),
+      text(' effect, '), ...perDieXMult(scaling.assemblyLineMultiplier, gold)];
+    case 'gymBros': return [text('For each Played die with an active '), effect({ kind: 'die', id: 'workout' }, 'Workout'),
+      text(' effect, '), ...perDieXMult(scaling.gymBrosMultiplier, gold)];
+    case 'fetch': return [text('When the exact face marked FETCH '), term('score', 'Scores'), text(', the Hand gains '),
+      ...xMult(scaling.standardFlameMultiplier(gold)), text(' and FETCH moves to another face.')];
+    case 'targetPractice': return [text('Playing your '), term('targetHand'), text(' grants '),
+      ...xMult(scaling.targetPracticeMultiplier(gold)), text('.')];
+    case 'hotStreak': return [text('Play '), term('rightSectionHand', 'Right Section Hands'),
+      text(' in order from top to bottom. The first grants '), ...xMult(scaling.hotStreakMultiplier(gold, 1)),
+      text(`, increasing by ${formatPlayerNumber(scaling.flameProgress(gold))} each step to ${factor(scaling.hotStreakMultiplier(gold, scaling.HOT_STREAK_SEQUENCE.length))}.`)];
+    case 'lowball': return [text('When the majority of your Played dice show 1, 2, or 3, the Hand gains '),
+      ...xMult(scaling.lowballMultiplier(gold)), text('.')];
+    case 'straightShooter': return [text('Play a Small Straight to set up Large Straight. The following Large Straight gains '),
+      ...xMult(scaling.handFamilyFlameMultiplier(id, gold)), text('.')];
+    case 'doubleDown': return [text('Play a Pair to set up Two Pair. The following Two Pair gains '),
+      ...xMult(scaling.handFamilyFlameMultiplier(id, gold)), text('.')];
+    case 'threesCompany': return [text('Play Three of a Kind to set up Full House. The following Full House gains '),
+      ...xMult(scaling.handFamilyFlameMultiplier(id, gold)), text('.')];
+    case 'boxSet': return [text('Play Four of a Kind to set up Five of a Kind. The following Five of a Kind gains '),
+      ...xMult(scaling.handFamilyFlameMultiplier(id, gold)), text('.')];
+    case 'missingPair': return [text('Pair and Three of a Kind each gain '), ...xMult(scaling.missingPairMultiplier(gold)), text('.')];
+    case 'oneShort': return [text('Small Straight and Four of a Kind each gain '), ...xMult(scaling.oneShortMultiplier(gold)), text('.')];
+    case 'potentialEnergy': return [text('While your Ultimate Hand is playable, manually Playing a different Hand grants '),
+      ...charge(scaling.potentialEnergyChargeGain(gold)), text('.')];
+    case 'allHandsOnDeck': return [text('Play every available die in one Hand to multiply '), term('charge'),
+      text(` by 1 + ${formatPlayerNumber(scaling.allHandsOnDeckChargeGain(gold, 1) - 1)} per die (${factor(scaling.allHandsOnDeckChargeGain(gold, 5))} with five dice).`)];
+    case 'casual': return [text('Your three highest-ranked Hands gain '), ...xMult(scaling.casualMultiplier(gold)),
+      text(' until you use a '), term('manualReroll'), text(' this Round. Equal-level ties favor Hands lower on the scorecard.')];
+    case 'freeRealEstate': return [term('freePlay', 'Free Plays'), text(' gain '), ...xMult(scaling.freeRealEstateMultiplier(gold)), text('.')];
+    case 'heavyHitters': return [text('If your Played dice contribute more scoring '), term('pips'),
+      text(' than their visible face values, the Hand gains '), ...xMult(scaling.heavyHittersMultiplier(gold)), text('.')];
+    case 'frankenstein': return [text('If the scoring dice have more than twice as many enhancements as the number of dice you Played, the Hand gains '),
+      ...xMult(scaling.frankensteinMultiplier(gold)), text('.')];
+    case 'highRoller': return [text('When the majority of your Played dice show 4, 5, or 6, the Hand gains '),
+      ...xMult(scaling.highRollerMultiplier(gold)), text('.')];
+    case 'cleanSweep': return [text('The final '), term('possibleHand'), text(' needed to complete the scorecard gains '),
+      ...xMult(scaling.cleanSweepMultiplier(gold)), text('.')];
+    case 'benchWarmer': return [text('Your lowest-level Hand is your Bench Warmer. Playing it grants '),
+      ...xMult(scaling.benchWarmerMultiplier(gold)), text('.')];
+    case 'epinephrine': return [text('If you start the Round with exactly 1 Life, your first Play gains '),
+      ...xMult(scaling.epinephrineMultiplier(gold)), text('.')];
+    case 'punchCard': return [text('If you bought a die in the previous Shop, your first Play gains '),
+      ...xMult(scaling.punchCardMultiplier(gold)), text('.')];
+    case 'blackHole': return [text('On your first Play, each die short of a five-die Roster at Round start adds '),
+      text(`+${formatPlayerNumber(scaling.blackHoleMultiplier(gold, 1) - 1)} to this Flame’s `), term('xMult'),
+      text(`, starting from ×1 (${factor(scaling.blackHoleMultiplier(gold, 4))} with four missing).`)];
+    case 'burnItDown': return [term('onCommand'), text(', sacrifice your Round Score to multiply '), term('charge'),
+      text(` by ${factor(scaling.burnItDownChargeGain(gold, .5))} at half the Round Target or ${factor(scaling.burnItDownChargeGain(gold, 1))} at the full target. The multiplier rises evenly between ×1 and the full-target value.`)];
+    case 'greaseTheEngine': {
+      const spent = board?.interactiveFlames.greaseTheEngineGoldSpentThisRound ?? 0;
+      return [term('onCommand'), text(', feed 1 Gold at a time. Each Gold adds '),
+        text(`+${formatPlayerNumber(scaling.greaseTheEngineTotalChargeFactor(gold, 1) - 1)} to this Flame’s cumulative `), term('charge'),
+        text(` multiplier for the Round, starting at ×1. The ${spent ? 'next' : 'first'} Gold multiplies current Charge by ${factor(scaling.greaseTheEngineChargeGain(gold, spent))}. Gold consumed by Greedy also feeds this Flame.`)];
+    }
+    case 'lightningStrike': return [text('Predict every die in your next '), term('manualReroll'),
+      text('. Each correct prediction independently grants '), ...charge(scaling.lightningStrikeChargeGain(gold)),
+      text('. Predictions use the Manual Reroll outcome before any automatic follow-up Rolls.')];
+    case 'hotPotatoClock': {
+      const streak = board?.interactiveFlames.hotPotatoStreak ?? 0;
+      return [text('Avoid Playing the Hot Potato die to multiply '), term('charge'),
+        text(` by ${factor(scaling.hotPotatoClockChargeGain(gold, 1))} on the first avoidance, ${factor(scaling.hotPotatoClockChargeGain(gold, 2))} on the second, and ${formatPlayerNumber(scaling.hotPotatoClockChargeGain(gold, 1) - 1)} more each time. Playing it resets the streak. The Hot Potato moves after every Play.`),
+        ...(streak ? [text(` The next avoidance grants ${factor(scaling.hotPotatoClockChargeGain(gold, streak + 1))} Charge.`)] : [])];
+    }
+    case 'dareDevil': return [text('When your Ultimate Hand is playable, Dare to Roll all available player dice. Each Dare adds '),
+      text(`+${formatPlayerNumber(scaling.dareDevilMultiplier(gold, 1) - 1)} to this Flame’s `), term('xMult'),
+      text(` for your next Ultimate Hand, starting at ×1 and reaching ${factor(scaling.dareDevilMultiplier(gold, 4))} after four Dares.`)];
+    case 'doubleOrNothing': return [text('After manually Playing one of your three highest-level '), term('possibleHand', 'Possible Hands'),
+      text(', you may give up that Play’s Score to reopen its Hand until your next manual Play. Equal-level ties favor Hands lower on the scorecard. Manually replay that Hand later for '),
+      ...xMult(scaling.doubleOrNothingMultiplier(gold)), text('.')];
+    case 'allIn': return [term('onCommand'), text(', arm your next manual Play for '), ...xMult(scaling.allInMultiplier(gold)),
+      text('. If that Play and its resulting Free Plays do not clear the Round, their Score is removed.')];
+    case 'topDown':
+    case 'countDown': {
+      const factors = scaling.PROGRESSIVE_FLAME_SEQUENCES[id].hands.map((_, index) => factor(scaling.progressiveSequenceMultiplier(id, gold, index)));
+      const hands = id === 'topDown' ? [term('rightSectionHand', 'Right Section Hands'), text(' from Five of a Kind down to Pair')]
+        : [term('leftHand', 'Left Hands'), text(' from Sixes down to Ones')];
+      return [text('Play '), ...hands, text('. In order, the steps grant '), text(factors.join(', ') + ' '), term('xMult'),
+        text('. Unrelated Plays do not break the sequence.')];
+    }
+    case 'bribery': return [text(`Each Gold adds +${formatPlayerNumber(scaling.briberyXMultPerGold(gold))} to this Flame’s `), term('xMult'),
+      text(` for your next manual Play, starting at ×1. You can invest up to ${scaling.BRIBERY_ROUND_GOLD_CAP} Gold per Round (${factor(scaling.briberyFactor(gold, scaling.BRIBERY_ROUND_GOLD_CAP))} if all Gold goes to one Play).`)];
+  }
+}
+
+function perDieXMult(multiplier: (gold: number, dice: number) => number, gold: number): RichText {
+  return [text(`add +${formatPlayerNumber(multiplier(gold, 1) - 1)} to this Flame’s `), term('xMult'),
+    text(`, starting at ×1 (×${formatPlayerNumber(multiplier(gold, 5))} with five matching dice).`)];
 }
 
 export function specialOfferVerboseDescription(type: SpecialOfferType, handName?: string): RichText {

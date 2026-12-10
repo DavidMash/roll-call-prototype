@@ -1,41 +1,52 @@
+import {
+  isChargeFlame, chargePairBonus, HAND_FAMILY_FLAMES, type HandFamilyFlame, HAND_FAMILY_FLAME_IDS,
+  HOT_STREAK_SEQUENCE, PROGRESSIVE_FLAME_SEQUENCES, FLAME_SCALING,
+  standardFlameMultiplier, targetPracticeMultiplier, momentumChargeGain, thirdRailChargeGain,
+  jumpStartChargeGain, fluxCapacitorChargeMultiplier, powerSurgeChargeMultiplier, handFamilyFlameMultiplier,
+  speedDemonMultiplier, sixPackStartingMultiplier, minigunMultiplier, maxChargeContribution,
+  hotStreakMultiplier, lowballMultiplier, fatCatMultiplier, vineyardMultiplier,
+  missingPairMultiplier, oneShortMultiplier, potentialEnergyChargeGain, allHandsOnDeckChargeGain,
+  casualMultiplier, freeRealEstateMultiplier, heavyHittersMultiplier, frankensteinMultiplier,
+  highRollerMultiplier, cleanSweepMultiplier, benchWarmerMultiplier, epinephrineMultiplier,
+  punchCardMultiplier, blackHoleMultiplier, assemblyLineMultiplier, gymBrosMultiplier,
+  burnItDownChargeGain, greaseTheEngineChargeGain, lightningStrikeChargeGain, hotPotatoClockChargeGain,
+  dareDevilMultiplier, doubleOrNothingMultiplier, allInMultiplier, BRIBERY_ROUND_GOLD_CAP,
+  briberyXMultPerGold, briberyFactor, progressiveSequenceMultiplier
+} from './flameScaling';
+export * from './flameScaling';
 import { activeFace, wholeDieEffectSuppressed } from './dice';
 import { activeEncounterDice, availablePlayableDice, currentlyPlayableManualHands, lastPlayDanger } from './bosses';
 import { availableHandIds, benchWarmerHand, casualHands, encounterHandIds, handIsStructurallyImpossible, HANDS,
   rightHand as isRightHand, rankedHands, ultimateHands, leftHand } from './hands';
 import type { Board, Flame, FlameActivationDiagnostics, FlameInstance, FlameInstanceId, FlameSlotIndex, FlameSlots, GameState, HandId, Rarity, SpecialDieType, XMultFactor } from './types';
 import { formatPlayerNumber } from './copy';
-import { Decimal, type ExactScore } from './scoreMath';
+import type { ExactScore } from './scoreMath';
 import type { RichText } from './richText';
-import { flameVerboseDescription, plainDescription } from './effectDescriptions';
+import { flameDescriptionAtInvestment, flameVerboseDescription, plainDescription } from './effectDescriptions';
 
 export interface FlameDefinition {
   name: string;
   shortName: string;
   description: string;
   verboseDescription: RichText;
-  shortDescription?: string;
-  bonfireDescription: string;
   affectsXMult: boolean;
   rarity: Rarity;
 }
-const GLOBAL_BONFIRE = 'At 100 Gold invested, this Flame reaches full strength.';
-const flameDefinition = (id: Flame, name: string, shortName: string, rarity: Rarity,
-  shortDescription?: string): FlameDefinition => {
+const flameDefinition = (id: Flame, name: string, shortName: string, rarity: Rarity): FlameDefinition => {
   const verboseDescription = flameVerboseDescription(id);
-  return { name, shortName, rarity, affectsXMult: true, description: plainDescription(verboseDescription),
-    verboseDescription, ...(shortDescription ? { shortDescription } : {}), bonfireDescription: GLOBAL_BONFIRE };
+  return { name, shortName, rarity, affectsXMult: true, description: plainDescription(verboseDescription), verboseDescription };
 };
 export const FLAMES: Record<Flame, FlameDefinition> = {
-  ultimate: flameDefinition('ultimate', 'Ultimate', 'ULT', 'uncommon', 'Your highest-level Hand gains up to ×5 XMult; ties favor the lower scorecard position.'),
-  minigun: flameDefinition('minigun', 'Minigun', 'MINI', 'common', 'Consecutive Left Hands spin up to ×5 XMult.'),
-  hailMary: flameDefinition('hailMary', 'Hail Mary', 'HAIL', 'common', 'Hands played with no Rerolls left gain up to ×5 XMult.'),
-  fullOfGrace: flameDefinition('fullOfGrace', 'Full of Grace', 'GRACE', 'common', 'Last Plays and Plays that risk leaving no playable Hands gain up to ×5 XMult.'),
-  momentum: flameDefinition('momentum', 'Momentum', 'MOM', 'common', 'Playing a hand builds Charge.'),
-  thirdRail: flameDefinition('thirdRail', 'Third Rail', 'RAIL', 'uncommon', 'Rolling 3s builds Charge.'),
-  jumpStart: flameDefinition('jumpStart', 'Jump Start', 'JUMP', 'uncommon', 'Each manually rerolled die builds Charge.'),
+  ultimate: flameDefinition('ultimate', 'Ultimate', 'ULT', 'uncommon'),
+  minigun: flameDefinition('minigun', 'Minigun', 'MINI', 'common'),
+  hailMary: flameDefinition('hailMary', 'Hail Mary', 'HAIL', 'common'),
+  fullOfGrace: flameDefinition('fullOfGrace', 'Full of Grace', 'GRACE', 'common'),
+  momentum: flameDefinition('momentum', 'Momentum', 'MOM', 'common'),
+  thirdRail: flameDefinition('thirdRail', 'Third Rail', 'RAIL', 'uncommon'),
+  jumpStart: flameDefinition('jumpStart', 'Jump Start', 'JUMP', 'uncommon'),
   powerSurge: flameDefinition('powerSurge', 'Power Surge', 'SURGE', 'rare'),
-  speedDemon: flameDefinition('speedDemon', 'Speed Demon', 'SPEED', 'rare', 'Play within 5 seconds for up to ×4 XMult.'),
-  sixPack: flameDefinition('sixPack', 'Six Pack', 'SIX', 'rare', 'Starts at up to ×4 XMult and weakens after Left Hands.'),
+  speedDemon: flameDefinition('speedDemon', 'Speed Demon', 'SPEED', 'rare'),
+  sixPack: flameDefinition('sixPack', 'Six Pack', 'SIX', 'rare'),
   fluxCapacitor: flameDefinition('fluxCapacitor', 'Flux Capacitor', 'FLUX', 'rare'),
   fatCat: flameDefinition('fatCat', 'Fat Cat', 'CAT', 'uncommon'),
   vineyard: flameDefinition('vineyard', 'Vineyard', 'VINE', 'uncommon'),
@@ -72,140 +83,10 @@ export const FLAMES: Record<Flame, FlameDefinition> = {
   allIn: flameDefinition('allIn', 'All In', 'ALL IN', 'rare'),
   topDown: flameDefinition('topDown', 'Top Down', 'TOP', 'rare'),
   countDown: flameDefinition('countDown', 'Count Down', 'COUNT', 'uncommon'),
-  bribery: flameDefinition('bribery', 'Bribery', 'BRIBE', 'uncommon', 'Invest Gold one at a time to arm your next manual Play with stacking XMult.'),
+  bribery: flameDefinition('bribery', 'Bribery', 'BRIBE', 'uncommon'),
 };
 export const FLAME_IDS = Object.keys(FLAMES) as Flame[];
 export const XMult_FLAME_IDS = FLAME_IDS.filter(flame => FLAMES[flame].affectsXMult);
-export const CHARGE_FLAME_IDS = ['momentum', 'thirdRail', 'jumpStart', 'powerSurge', 'fluxCapacitor',
-  'potentialEnergy', 'allHandsOnDeck', 'burnItDown', 'greaseTheEngine', 'lightningStrike',
-  'hotPotatoClock'] as const satisfies readonly Flame[];
-export type ChargeFlame = typeof CHARGE_FLAME_IDS[number];
-export const HAND_FAMILY_FLAMES = {
-  doubleDown: { setup: 'pair', payoff: 'twoPair' },
-  threesCompany: { setup: 'threeKind', payoff: 'fullHouse' },
-  straightShooter: { setup: 'smallStraight', payoff: 'largeStraight' },
-  boxSet: { setup: 'fourKind', payoff: 'fiveKind' },
-} as const satisfies Partial<Record<Flame, { setup: HandId; payoff: HandId }>>;
-export type HandFamilyFlame = keyof typeof HAND_FAMILY_FLAMES;
-export const HAND_FAMILY_FLAME_IDS = Object.keys(HAND_FAMILY_FLAMES) as HandFamilyFlame[];
-export const HOT_STREAK_SEQUENCE: HandId[] = ['pair', 'twoPair', 'threeKind', 'smallStraight', 'fullHouse', 'fourKind', 'largeStraight', 'fiveKind'];
-export const PROGRESSIVE_FLAME_SEQUENCES = {
-  topDown: { hands: ['fiveKind', 'largeStraight', 'fourKind', 'fullHouse', 'smallStraight', 'threeKind', 'twoPair', 'pair'],
-    bonfireFactors: [3, 4, 5, 6, 7, 8, 10, 12] },
-  countDown: { hands: ['sixes', 'fives', 'fours', 'threes', 'twos', 'ones'],
-    bonfireFactors: [2, 3, 4, 6, 8, 12] },
-} as const satisfies Record<'topDown' | 'countDown', { hands: readonly HandId[]; bonfireFactors: readonly number[] }>;
-export type ProgressiveSequenceFlame = keyof typeof PROGRESSIVE_FLAME_SEQUENCES;
-export const flameProgress = (investedGold: number) => Math.max(0, Math.min(100, investedGold)) / 100;
-export const FLAME_SCALING = {
-  speedDemon: { fullBonus: 3, fullThroughMs: 1000, expiresAtMs: 5000 },
-  sixPack: { fullBonus: 3, leftDecay: .5, exhaustionSteps: 6 },
-  minigun: { leftStep: 2 / 3, cappedStreak: 6 },
-  lowball: { fullBonus: 2.5 },
-  fatCat: { perMatchingDie: .4, maximumPlayedDice: 5 },
-  vineyard: { perMatchingDie: .5, maximumPlayedDice: 5 },
-  missingPair: { fullBonus: 2 },
-  oneShort: { fullBonus: 5 },
-  handFamily: { doubleDown: 6, threesCompany: 8, straightShooter: 8, boxSet: 11 },
-  potentialEnergy: { chargeFactorBonus: 1 },
-  allHandsOnDeck: { chargeFactorBonusPerDie: .2 },
-  casual: { fullBonus: 2 },
-  freeRealEstate: { fullBonus: 2 },
-  heavyHitters: { fullBonus: 2 },
-  frankenstein: { fullBonus: 4 },
-  highRoller: { fullBonus: 2 },
-  cleanSweep: { fullBonus: 11 },
-  benchWarmer: { fullBonus: 5 },
-  epinephrine: { fullBonus: 6 },
-  punchCard: { fullBonus: 3 },
-  blackHole: { bonusPerMissingDie: 1.5 },
-  assemblyLine: { perMatchingDie: .5, maximumPlayedDice: 5 },
-  gymBros: { perMatchingDie: .5, maximumPlayedDice: 5 },
-  burnItDown: { factorBonusAtFullSacrifice: 3 },
-  greaseTheEngine: { goldPerAction: 1, fullChargePerGold: .5 },
-  lightningStrike: { factorBonus: 2 },
-  hotPotatoClock: { factorBonusPerStreak: .2 },
-  dareDevil: { bonusPerDare: 2, maximumDares: 4 },
-  doubleOrNothing: { fullBonus: 8 },
-  allIn: { fullBonus: 11 },
-  bribery: { goldPerAction: 1, fullXMultPerGold: .5, roundGoldCap: 20 },
-  progressiveSequences: PROGRESSIVE_FLAME_SEQUENCES,
-} as const;
-export const standardFlameMultiplier = (investedGold: number) => 1 + 4 * flameProgress(investedGold);
-export const targetPracticeMultiplier = (investedGold: number) => 1 + 8 * flameProgress(investedGold);
-export const momentumChargeGain = (investedGold: number) => 1 + .25 * flameProgress(investedGold);
-export const thirdRailChargeGain = (investedGold: number) => 1 + .25 * flameProgress(investedGold);
-export const jumpStartChargeGain = (investedGold: number) => 1 + .5 * flameProgress(investedGold);
-export const fluxCapacitorChargeMultiplier = (investedGold: number, pulledMagneticFaces: number) =>
-  1 + 1.25 * Math.max(0, pulledMagneticFaces) * flameProgress(investedGold);
-export const powerSurgeChargeMultiplier = (investedGold: number) => 1 + 4 * flameProgress(investedGold);
-export const handFamilyFlameMultiplier = (id: HandFamilyFlame, investedGold: number) =>
-  1 + FLAME_SCALING.handFamily[id] * flameProgress(investedGold);
-export const speedDemonMultiplier = (investedGold: number, decisionMs: number) => {
-  const { fullThroughMs, expiresAtMs, fullBonus } = FLAME_SCALING.speedDemon;
-  const strength = decisionMs <= fullThroughMs ? 1
-    : Math.max(0, Math.min(1, (expiresAtMs - decisionMs) / (expiresAtMs - fullThroughMs)));
-  return Number((1 + fullBonus * flameProgress(investedGold) * strength).toFixed(12));
-};
-export const sixPackStartingMultiplier = (investedGold: number) =>
-  1 + FLAME_SCALING.sixPack.fullBonus * flameProgress(investedGold);
-export const sixPackMultiplierAfterLeftHands = (startingFactor: number, leftHandsPlayed: number) => {
-  const progress = Math.max(0, Math.min(1, (Math.max(1, startingFactor) - 1) / FLAME_SCALING.sixPack.fullBonus));
-  return Number(Math.max(1, startingFactor - Math.max(0, leftHandsPlayed)
-    * FLAME_SCALING.sixPack.leftDecay * progress).toFixed(12));
-};
-export const minigunMultiplier = (investedGold: number, streakAfterThisPlay: number) =>
-  Number((1 + Math.min(Math.max(0, streakAfterThisPlay), FLAME_SCALING.minigun.cappedStreak)
-    * FLAME_SCALING.minigun.leftStep * flameProgress(investedGold)).toFixed(12));
-export const maxChargeContribution = (investedGold: number) => 1 + 4 * flameProgress(investedGold);
-export const hotStreakMultiplier = (investedGold: number, charges: number) => 1 + Math.max(0, charges) * flameProgress(investedGold);
-export const lowballMultiplier = (investedGold: number) =>
-  1 + FLAME_SCALING.lowball.fullBonus * flameProgress(investedGold);
-export const enhancementDensityMultiplier = (investedGold: number, matchingPlayedDice: number, fullBonusPerDie: number) =>
-  Number((1 + Math.max(0, matchingPlayedDice) * fullBonusPerDie * flameProgress(investedGold)).toFixed(12));
-export const fatCatMultiplier = (investedGold: number, matchingPlayedDice: number) =>
-  enhancementDensityMultiplier(investedGold, matchingPlayedDice, FLAME_SCALING.fatCat.perMatchingDie);
-export const vineyardMultiplier = (investedGold: number, matchingPlayedDice: number) =>
-  enhancementDensityMultiplier(investedGold, matchingPlayedDice, FLAME_SCALING.vineyard.perMatchingDie);
-export const missingPairMultiplier = (investedGold: number) =>
-  1 + FLAME_SCALING.missingPair.fullBonus * flameProgress(investedGold);
-export const oneShortMultiplier = (investedGold: number) =>
-  1 + FLAME_SCALING.oneShort.fullBonus * flameProgress(investedGold);
-export const potentialEnergyChargeGain = (investedGold: number) =>
-  1 + FLAME_SCALING.potentialEnergy.chargeFactorBonus * flameProgress(investedGold);
-export const allHandsOnDeckChargeGain = (investedGold: number, availableDiceCount: number) =>
-  1 + FLAME_SCALING.allHandsOnDeck.chargeFactorBonusPerDie * Math.max(0, availableDiceCount) * flameProgress(investedGold);
-const fixedFlameMultiplier = (investedGold: number, fullBonus: number) => 1 + fullBonus * flameProgress(investedGold);
-export const casualMultiplier = (investedGold: number) => fixedFlameMultiplier(investedGold, FLAME_SCALING.casual.fullBonus);
-export const freeRealEstateMultiplier = (investedGold: number) => fixedFlameMultiplier(investedGold, FLAME_SCALING.freeRealEstate.fullBonus);
-export const heavyHittersMultiplier = (investedGold: number) => fixedFlameMultiplier(investedGold, FLAME_SCALING.heavyHitters.fullBonus);
-export const frankensteinMultiplier = (investedGold: number) => fixedFlameMultiplier(investedGold, FLAME_SCALING.frankenstein.fullBonus);
-export const highRollerMultiplier = (investedGold: number) => fixedFlameMultiplier(investedGold, FLAME_SCALING.highRoller.fullBonus);
-export const cleanSweepMultiplier = (investedGold: number) => fixedFlameMultiplier(investedGold, FLAME_SCALING.cleanSweep.fullBonus);
-export const benchWarmerMultiplier = (investedGold: number) => fixedFlameMultiplier(investedGold, FLAME_SCALING.benchWarmer.fullBonus);
-export const epinephrineMultiplier = (investedGold: number) => fixedFlameMultiplier(investedGold, FLAME_SCALING.epinephrine.fullBonus);
-export const punchCardMultiplier = (investedGold: number) => fixedFlameMultiplier(investedGold, FLAME_SCALING.punchCard.fullBonus);
-export const blackHoleMultiplier = (investedGold: number, missingDice: number) =>
-  fixedFlameMultiplier(investedGold, Math.max(0, missingDice) * FLAME_SCALING.blackHole.bonusPerMissingDie);
-export const assemblyLineMultiplier = (investedGold: number, matchingPlayedDice: number) =>
-  enhancementDensityMultiplier(investedGold, matchingPlayedDice, FLAME_SCALING.assemblyLine.perMatchingDie);
-export const gymBrosMultiplier = (investedGold: number, matchingPlayedDice: number) =>
-  enhancementDensityMultiplier(investedGold, matchingPlayedDice, FLAME_SCALING.gymBros.perMatchingDie);
-export const burnItDownChargeGain = (investedGold: number, targetFraction: number) => Number((1
-  + FLAME_SCALING.burnItDown.factorBonusAtFullSacrifice * Math.max(0, Math.min(1, targetFraction))
-  * flameProgress(investedGold)).toFixed(12));
-export const greaseTheEngineTotalChargeFactor = (investedGold: number, gold: number) => Number((1
-  + FLAME_SCALING.greaseTheEngine.fullChargePerGold * flameProgress(investedGold)
-  * Math.max(0, Math.floor(gold))).toFixed(12));
-/**
- * Marginal Charge factor for a batch of Grease Gold. Total value grows linearly,
- * so each successive Gold applies a smaller multiplicative factor than the last.
- */
-export const greaseTheEngineChargeGain = (investedGold: number, goldSpentThisRound = 0, amount = 1) => {
-  const before = greaseTheEngineTotalChargeFactor(investedGold, goldSpentThisRound);
-  const after = greaseTheEngineTotalChargeFactor(investedGold, goldSpentThisRound + Math.max(0, Math.floor(amount)));
-  return after / before;
-};
 export function greaseTheEngineFeedProjection(investedGold: number, goldSpentThisRound: number, amount: number,
   chargeBefore: number, maxCharge: number): { acceptedGold: number; factor: number; chargeAfter: number } {
   let acceptedGold = 0;
@@ -220,15 +101,6 @@ export function greaseTheEngineFeedProjection(investedGold: number, goldSpentThi
     factor: acceptedGold > 0 ? greaseTheEngineChargeGain(investedGold, goldSpentThisRound, acceptedGold) : 1,
     chargeAfter };
 }
-export const lightningStrikeChargeGain = (investedGold: number) => 1 + FLAME_SCALING.lightningStrike.factorBonus * flameProgress(investedGold);
-export const hotPotatoClockChargeGain = (investedGold: number, streak: number) => Number((1
-  + FLAME_SCALING.hotPotatoClock.factorBonusPerStreak * Math.max(0, Math.floor(streak))
-  * flameProgress(investedGold)).toFixed(12));
-export const dareDevilMultiplier = (investedGold: number, dareCount: number) => Number((1 + FLAME_SCALING.dareDevil.bonusPerDare
-  * Math.min(FLAME_SCALING.dareDevil.maximumDares, Math.max(0, Math.floor(dareCount)))
-  * flameProgress(investedGold)).toFixed(12));
-export const doubleOrNothingMultiplier = (investedGold: number) =>
-  fixedFlameMultiplier(investedGold, FLAME_SCALING.doubleOrNothing.fullBonus);
 export const DOUBLE_OR_NOTHING_HAND_COUNT = 3;
 export function doubleOrNothingEligibleHands(
   state: Pick<Board, 'handLevels' | 'dice' | 'boss' | 'bossSilenced'>,
@@ -238,21 +110,6 @@ export function doubleOrNothingEligibleHands(
     .filter(hand => !handIsStructurallyImpossible(hand, activeDieCount));
   return rankedHands(state.handLevels, possibleHands).slice(0, DOUBLE_OR_NOTHING_HAND_COUNT);
 }
-export const allInMultiplier = (investedGold: number) =>
-  fixedFlameMultiplier(investedGold, FLAME_SCALING.allIn.fullBonus);
-export const BRIBERY_ROUND_GOLD_CAP = FLAME_SCALING.bribery.roundGoldCap;
-export const briberyXMultPerGold = (investedGold: number) => Number(new Decimal(
-  Math.max(0, Math.min(100, investedGold)),
-).times(FLAME_SCALING.bribery.fullXMultPerGold).div(100).toFixed(12));
-export const briberyFactor = (investedGold: number, pendingGold: number) => Number(new Decimal(1)
-  .plus(new Decimal(briberyXMultPerGold(investedGold)).times(Math.max(0, Math.floor(pendingGold))))
-  .toFixed(12));
-export const progressiveSequenceMultiplier = (id: ProgressiveSequenceFlame, investedGold: number, stepIndex: number) => {
-  const rewards = PROGRESSIVE_FLAME_SEQUENCES[id].bonfireFactors;
-  const bonfireFactor = rewards[Math.max(0, Math.min(rewards.length - 1, Math.floor(stepIndex)))] ?? 1;
-  return Number((1 + (bonfireFactor - 1) * flameProgress(investedGold)).toFixed(12));
-};
-
 /** Representative base factor, derived from the same full-strength formulas used by Flame details. */
 export function flameBaseMultiplier(id: Flame, investedGold = 100): number {
   const investment = Math.max(0, Math.min(100, investedGold));
@@ -288,56 +145,8 @@ export function flameBaseMultiplier(id: Flame, investedGold = 100): number {
                                                   : id === 'allIn' ? allInMultiplier(investment)
                                                     : standardFlameMultiplier(investment);
 }
-type FlameDisplayContext = Pick<Board, 'gold' | 'lifetimeNormalShopGoldSpent'>;
-export function flameEffectText(id: Flame, investedGold: number, _board: FlameDisplayContext): string {
-  switch (id) {
-    case 'momentum': return `Each Play multiplies Charge by ×${formatPlayerNumber(momentumChargeGain(investedGold))}.`;
-    case 'thirdRail': return `Each Rolled 3 multiplies Charge by ×${formatPlayerNumber(thirdRailChargeGain(investedGold))}.`;
-    case 'jumpStart': return `Each rerolled die multiplies Charge by ×${formatPlayerNumber(jumpStartChargeGain(investedGold))}.`;
-    case 'powerSurge': return `Playing your highest-level Hand multiplies Charge by ×${formatPlayerNumber(powerSurgeChargeMultiplier(investedGold))}.`;
-    case 'fluxCapacitor': return `A Magnetic activation multiplies Charge by 1 + (1.25 × ${formatPlayerNumber(flameProgress(investedGold))} × other dice affected).`;
-    case 'speedDemon': return `A Play within 1 second reaches ×${formatPlayerNumber(speedDemonMultiplier(investedGold, 0))} XMult; the bonus expires after 5 seconds.`;
-    case 'sixPack': return `Each Round starts at ×${formatPlayerNumber(sixPackStartingMultiplier(investedGold))} XMult and loses ×${formatPlayerNumber(FLAME_SCALING.sixPack.leftDecay * flameProgress(investedGold))} after each Left Hand.`;
-    case 'minigun': return `Consecutive Left Hands spin up from ×${formatPlayerNumber(minigunMultiplier(investedGold, 1))} to ×${formatPlayerNumber(minigunMultiplier(investedGold, 6))} XMult.`;
-    case 'targetPractice': return `Target Hand gains ×${formatPlayerNumber(targetPracticeMultiplier(investedGold))} XMult.`;
-    case 'fullOfGrace': return `Last Plays and Plays that risk leaving no playable Hands gain ×${formatPlayerNumber(standardFlameMultiplier(investedGold))} XMult.`;
-    case 'fatCat': return `Five Played Golden or Jackpot dice reach ×${formatPlayerNumber(fatCatMultiplier(investedGold, 5))} XMult.`;
-    case 'vineyard': return `Five Played Vintage dice reach ×${formatPlayerNumber(vineyardMultiplier(investedGold, 5))} XMult.`;
-    case 'fetch': return `The marked FETCH face grants ×${formatPlayerNumber(standardFlameMultiplier(investedGold))} XMult, then moves.`;
-    case 'hotStreak': return `A full top-to-bottom Right Section Hand sequence reaches ×${formatPlayerNumber(hotStreakMultiplier(investedGold, HOT_STREAK_SEQUENCE.length))} XMult.`;
-    case 'lowball': return `A majority of Played dice showing 1, 2, or 3 grants ×${formatPlayerNumber(lowballMultiplier(investedGold))} XMult.`;
-    case 'straightShooter':
-    case 'doubleDown':
-    case 'threesCompany':
-    case 'boxSet': return `The payoff reaches ×${formatPlayerNumber(handFamilyFlameMultiplier(id, investedGold))} XMult after its setup hand.`;
-    case 'missingPair': return `Pair and Three of a Kind gain ×${formatPlayerNumber(missingPairMultiplier(investedGold))} XMult.`;
-    case 'oneShort': return `Small Straight and Four of a Kind gain ×${formatPlayerNumber(oneShortMultiplier(investedGold))} XMult.`;
-    case 'potentialEnergy': return `Playing a different Hand while Ultimate is playable multiplies Charge by ×${formatPlayerNumber(potentialEnergyChargeGain(investedGold))}.`;
-    case 'allHandsOnDeck': return `Playing every available die multiplies Charge by ×${formatPlayerNumber(allHandsOnDeckChargeGain(investedGold, 5))} with five available dice.`;
-    case 'casual': return `Your three highest-ranked Hands gain ×${formatPlayerNumber(casualMultiplier(investedGold))} XMult before any Manual Reroll is used.`;
-    case 'freeRealEstate': return `Free Plays gain ×${formatPlayerNumber(freeRealEstateMultiplier(investedGold))} XMult.`;
-    case 'heavyHitters': return `Enhanced Played-die Pips grant ×${formatPlayerNumber(heavyHittersMultiplier(investedGold))} XMult.`;
-    case 'frankenstein': return `A sufficiently enhancement-dense scoring group gains ×${formatPlayerNumber(frankensteinMultiplier(investedGold))} XMult.`;
-    case 'highRoller': return `A majority of Played dice showing 4, 5, or 6 grants ×${formatPlayerNumber(highRollerMultiplier(investedGold))} XMult.`;
-    case 'cleanSweep': return `The final Possible Hand completing the scorecard gains ×${formatPlayerNumber(cleanSweepMultiplier(investedGold))} XMult.`;
-    case 'benchWarmer': return `Your lowest-level Hand gains ×${formatPlayerNumber(benchWarmerMultiplier(investedGold))} XMult.`;
-    case 'epinephrine': return `Starting with exactly 1 Life gives the first Play ×${formatPlayerNumber(epinephrineMultiplier(investedGold))} XMult.`;
-    case 'punchCard': return `Buying a die in the previous Shop gives the first Play ×${formatPlayerNumber(punchCardMultiplier(investedGold))} XMult.`;
-    case 'blackHole': return `The first Play gains XMult for each Roster die missing at Round start.`;
-    case 'assemblyLine': return `Five Played Clockwork dice reach ×${formatPlayerNumber(assemblyLineMultiplier(investedGold, 5))} XMult.`;
-    case 'gymBros': return `Five Played Workout dice reach ×${formatPlayerNumber(gymBrosMultiplier(investedGold, 5))} XMult.`;
-    case 'burnItDown': return `On Command, sacrifice your current Round Score to multiply Charge by up to ×${formatPlayerNumber(burnItDownChargeGain(investedGold, 1))}.`;
-    case 'greaseTheEngine': return `Pay 1 Gold at a time to multiply Charge with diminishing returns; Greedy Gold also feeds it. The next Gold grants ×${formatPlayerNumber(greaseTheEngineChargeGain(investedGold))}.`;
-    case 'lightningStrike': return `Each correct die prediction in a Manual Reroll independently multiplies Charge by ×${formatPlayerNumber(lightningStrikeChargeGain(investedGold))}.`;
-    case 'hotPotatoClock': return 'Avoid Playing the Hot Potato die to build increasingly large Charge.';
-    case 'dareDevil': return `Each Dare stores more XMult for your next Ultimate Hand, up to ×${formatPlayerNumber(dareDevilMultiplier(investedGold, 4))}.`;
-    case 'doubleOrNothing': return `Wager one of your three highest-level Possible Hands, then replay it later for ×${formatPlayerNumber(doubleOrNothingMultiplier(investedGold))} XMult.`;
-    case 'allIn': return `Arm your next manual Play for ×${formatPlayerNumber(allInMultiplier(investedGold))} XMult; if it does not clear the Round, that Play's Score is removed.`;
-    case 'bribery': return `Invest 1 Gold at a time to add +${formatPlayerNumber(briberyXMultPerGold(investedGold))} XMult per Gold to your next manual Play, up to ${BRIBERY_ROUND_GOLD_CAP} Gold per Round.`;
-    case 'topDown': return `Play Right Section Hands from Five of a Kind down to Pair; the final step reaches ×${formatPlayerNumber(progressiveSequenceMultiplier('topDown', investedGold, 7))} XMult.`;
-    case 'countDown': return `Play Left Hands from Sixes down to Ones; the final step reaches ×${formatPlayerNumber(progressiveSequenceMultiplier('countDown', investedGold, 5))} XMult.`;
-    default: return `The condition grants ×${formatPlayerNumber(standardFlameMultiplier(investedGold))} XMult.`;
-  }
+export function flameEffectText(id: Flame, investedGold: number, board: Board): string {
+  return plainDescription(flameDescriptionAtInvestment(id, investedGold, board));
 }
 
 export interface FlameDetailsPresentation {
@@ -356,18 +165,18 @@ export function flameDetailsPresentation(id: Flame, investedGold: number, board:
           : id === 'powerSurge' ? `×${formatPlayerNumber(powerSurgeChargeMultiplier(investment))} Charge on highest-level Hand`
             : id === 'fluxCapacitor' ? `×${formatPlayerNumber(fluxCapacitorChargeMultiplier(investment, 1))} Charge when 1 other die is affected`
               : id === 'potentialEnergy' ? `×${formatPlayerNumber(potentialEnergyChargeGain(investment))} Charge per qualifying Play`
-                : id === 'allHandsOnDeck' ? `×${formatPlayerNumber(allHandsOnDeckChargeGain(investment, 1))} Charge per available die`
+                : id === 'allHandsOnDeck' ? `×${formatPlayerNumber(allHandsOnDeckChargeGain(investment, availablePlayableDice(board).length))} Charge for Playing all ${availablePlayableDice(board).length} available dice`
                   : id === 'burnItDown' ? `up to ×${formatPlayerNumber(burnItDownChargeGain(investment, 1))} Charge per sacrifice`
                     : id === 'greaseTheEngine' ? `next 1 Gold: ×${formatPlayerNumber(greaseTheEngineChargeGain(
                       investment, board.interactiveFlames.greaseTheEngineGoldSpentThisRound))} Charge · ${board.interactiveFlames.greaseTheEngineGoldSpentThisRound} Gold fed this Round`
                       : id === 'lightningStrike' ? `×${formatPlayerNumber(lightningStrikeChargeGain(investment))} Charge on a correct prediction`
-                        : `×${formatPlayerNumber(hotPotatoClockChargeGain(investment, 1))} Charge at one avoidance`;
+                        : `×${formatPlayerNumber(hotPotatoClockChargeGain(investment, board.interactiveFlames.hotPotatoStreak + 1))} Charge on the next avoidance`;
     return { currentLabel: 'Current Effect', currentValue,
       maxChargeContribution: maxChargeContribution(investment) };
   }
   if (id === 'hotStreak') {
     return { currentLabel: 'Current XMult',
-      currentValue: `×${formatPlayerNumber(hotStreakMultiplier(investment, board.hotStreakCharges))} at current chain`,
+      currentValue: board.hotStreakGoal ? `×${formatPlayerNumber(hotStreakMultiplier(investment, board.hotStreakCharges + 1))} on ${HANDS[board.hotStreakGoal].name}` : 'No target Hand',
       maxChargeContribution: null };
   }
   if (id === 'topDown' || id === 'countDown') {
@@ -389,12 +198,14 @@ export function flameDetailsPresentation(id: Flame, investedGold: number, board:
       maxChargeContribution: null };
   }
   const multiplier = flameBaseMultiplier(id, investment);
-  return { currentLabel: 'Current XMult', currentValue: `up to ×${formatPlayerNumber(multiplier)}`,
+  const strength = `×${formatPlayerNumber(multiplier)}`;
+  const perMatchingDie = id === 'fatCat' || id === 'vineyard' || id === 'assemblyLine' || id === 'gymBros';
+  return { currentLabel: 'Current XMult', currentValue: perMatchingDie ? `${strength} with five matching dice` : `up to ${strength}`,
     maxChargeContribution: null };
 }
 
 export function flameFullEffectText(id: Flame): string {
-  return FLAMES[id].bonfireDescription;
+  return FLAMES[id].description;
 }
 export const isFlame = (value: unknown): value is Flame => typeof value === 'string' && Object.hasOwn(FLAMES, value);
 export const FLAME_SLOT_COUNT = 5;
@@ -481,18 +292,16 @@ export function removeFlameInstance(state: Pick<Board, 'flameSlots'>, instanceId
   if (slot !== null) state.flameSlots[slot] = null;
 }
 export const hasOwnedFlame = (state: Pick<Board, 'flameSlots'>, id: Flame) => flameByType(state, id) !== null;
-export const isChargeFlame = (id: Flame | null | undefined): id is ChargeFlame =>
-  id !== null && id !== undefined && (CHARGE_FLAME_IDS as readonly Flame[]).includes(id);
 export const hasOwnedChargeFlame = (state: Pick<Board, 'flameSlots'>) => flameInstances(state).some(flame => isChargeFlame(flame.type));
 export function calculateMaxChargeForInstances(instances: readonly Pick<FlameInstance, 'type' | 'investedGold'>[]): number {
-  const progresses = instances
+  const investments = instances
     .filter(flame => isChargeFlame(flame.type))
-    .map(flame => flameProgress(flame.investedGold));
-  const individual = progresses.reduce((sum, progress) => sum + 4 * progress, 0);
+    .map(flame => flame.investedGold);
+  const individual = investments.reduce((sum, gold) => sum + (maxChargeContribution(gold) - 1), 0);
   let pairSynergy = 0;
-  for (let left = 0; left < progresses.length; left++) {
-    for (let right = left + 1; right < progresses.length; right++) {
-      pairSynergy += 3 * progresses[left] * progresses[right];
+  for (let left = 0; left < investments.length; left++) {
+    for (let right = left + 1; right < investments.length; right++) {
+      pairSynergy += chargePairBonus(investments[left], investments[right]);
     }
   }
   return Number((1 + individual + pairSynergy).toFixed(12));

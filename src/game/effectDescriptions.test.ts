@@ -3,7 +3,7 @@ import { GLOSSARY, GLOSSARY_TERM_IDS } from './glossary';
 import { glossaryReferences } from './richText';
 import { completeDieEffectDescription, CURSED_ROSTER_RESTRICTION_SENTENCE, flameVerboseDescription, plainDescription, specialDieVerboseDescription, specialOfferVerboseDescription } from './effectDescriptions';
 import { SPECIAL_DICE, SPECIAL_DIE_TYPES } from './specialDice';
-import { FLAMES, FLAME_IDS } from './flames';
+import { FLAMES, FLAME_IDS, isChargeFlame } from './flames';
 import { SPECIAL_OFFERS, SPECIAL_OFFER_IDS } from './specialOffers';
 import type { RichText } from './richText';
 
@@ -50,6 +50,16 @@ describe('structured beginner-facing effect copy', () => {
       expect(SPECIAL_OFFERS[id].verboseDescription).toEqual(specialOfferVerboseDescription(id));
       expect(SPECIAL_OFFERS[id].description).toBe(plainDescription(SPECIAL_OFFERS[id].verboseDescription));
     }
+  });
+
+  it.each(FLAME_IDS)('%s quantifies its Bonfire effect in the offer description', id => {
+    const copy = FLAMES[id].description;
+    expect(copy).toContain('100 Gold invested');
+    // The trigger must have its own number even when the cap is shown alongside it.
+    const trigger = copy.split(' Adds +4 to Max Charge')[0];
+    expect(trigger).toMatch(/×\d/);
+    expect(trigger).toContain(isChargeFlame(id) ? 'Charge' : 'XMult');
+    if (isChargeFlame(id)) expect(copy).toContain('+4 to Max Charge (×5 solo)');
   });
 
   it('pluralizes level-scaled Uses and includes the required clarity language', () => {

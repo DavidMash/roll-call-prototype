@@ -16,7 +16,7 @@ test('Flame reward fills the first empty global slot without asking for a carrie
   await page.setViewportSize({ width: 320, height: 700 });
   const state = reward();
   state.flameSelection!.offers = [
-    { id: 51, flame: 'ultimate' }, { id: 52, flame: 'thirdRail' }, { id: 53, flame: 'speedDemon' },
+    { id: 51, flame: 'ultimate' }, { id: 52, flame: 'hotPotatoClock' }, { id: 53, flame: 'speedDemon' },
   ];
   placeFlameInstance(state, 'minigun', 20, 0);
   placeFlameInstance(state, 'hailMary', 100, 2);
@@ -31,6 +31,10 @@ test('Flame reward fills the first empty global slot without asking for a carrie
   await expect(page.getByRole('button', { name: 'SKIP REWARD' })).toBeVisible();
   const cards = page.locator('.flame-offer');
   await expect(cards).toHaveCount(3);
+  const potato = page.getByTestId('flame-offer-hotPotatoClock');
+  await expect(potato).toContainText('×1.2 on the first avoidance, ×1.4 on the second');
+  await expect(potato).toContainText('+4 to Max Charge (×5 solo)');
+  await expect(potato).toContainText('100 Gold invested');
   const boxes = await cards.evaluateAll(elements => elements.map(element => {
     const box = element.getBoundingClientRect();
     return { top: box.top, width: box.width, left: box.left, right: box.right };

@@ -1,6 +1,6 @@
 import { Modal, SimpleGrid, Stack, Tabs, Text, Title } from '@mantine/core';
 import { CONFIG } from '../game/config';
-import { FLAMES, FLAME_IDS, isChargeFlame } from '../game/flames';
+import { FLAMES, FLAME_IDS } from '../game/flames';
 import { HANDS, RIGHT_HAND_IDS, LEFT_HAND_IDS } from '../game/hands';
 import { BOSSES, BOSS_TYPES, MINI_BOSS_TYPES } from '../game/bosses';
 import type { HandId } from '../game/types';
@@ -66,7 +66,6 @@ export function HelpModal({ opened, onClose }: { opened: boolean; onClose: () =>
         <Text size="sm"><strong>Inferno Deal:</strong> After at least three clears, the Inferno evaluates realized Flame power across up to your latest {ENGULFMENT_EVIDENCE_ROUNDS} canonical cleared Rounds. Once impressed at ×{ENGULFMENT_REQUIRED_MULTIPLIER}, it names the smallest Flame bundle that supports its best offer and may also request an important die. Take the frozen deal or decline it and clear another Round before it can offer again.</Text>
         <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">{FLAME_IDS.map(id => <div key={id} className="help-item" data-testid={`help-flame-${id}`}>
           <Text size="sm" fw={700}>🔥 {FLAMES[id].name} <RarityBadge rarity={FLAMES[id].rarity} compact /></Text><RichDescription copy={FLAMES[id].verboseDescription} size="xs" />
-          {isChargeFlame(id) && <Text size="xs" c="orange">Bonfire: {FLAMES[id].bonfireDescription}</Text>}
         </div>)}</SimpleGrid>
       </Stack></Tabs.Panel>
       <Tabs.Panel value="bosses" pt="md"><Stack gap="md">
