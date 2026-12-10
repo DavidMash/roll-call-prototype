@@ -44,6 +44,74 @@ test('Burn It Down and Grease the Engine use contextual Score and Charge control
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
+test('a Flame zap connects the triggering badge to the meter and counts up to the capped gain on impact', async ({ page }) => {
+  const state = interactiveRound();
+  state.chargeXMult = state.maxCharge - 1;
+  const flame = state.flameSlots.find(slot => slot?.type === 'burnItDown')!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installRunState(page, state, 'sequenced');
+  await enterRun(page);
+  await page.clock.install();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await page.getByTestId('burn-it-down-action').click();
+
+  const path = page.locator('.charge-zap path');
+  const meter = page.getByRole('meter', { name: 'Charge' });
+  await expect(path).toHaveAttribute('d', /^M /);
+  await expect(meter).toHaveText(`×${state.chargeXMult} / ×${state.maxCharge}`);
+  const widths = [];
+  for (const width of [390, 800, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+    const endpoints = await path.evaluate(element => {
+      const bolt = element as SVGPathElement;
+      const start = bolt.getPointAtLength(0);
+      const end = bolt.getPointAtLength(bolt.getTotalLength());
+      return { x1: start.x, y1: start.y, x2: end.x, y2: end.y, width: parseFloat(getComputedStyle(bolt).strokeWidth) };
+    });
+    const badge = (await page.getByTestId(`active-flame-${flame.instanceId}`).boundingBox())!;
+    const bar = (await meter.boundingBox())!;
+    expect(endpoints.x1).toBeCloseTo(badge.x + badge.width / 2, 0);
+    expect(endpoints.y1).toBeCloseTo(badge.y + badge.height / 2, 0);
+    expect(endpoints.x2).toBeCloseTo(bar.x + bar.width / 2, 0);
+    expect(endpoints.y2).toBeCloseTo(bar.y + bar.height / 2, 0);
+    widths.push(endpoints.width);
+  }
+  expect(widths[1]).toBeGreaterThan(widths[0]);
+  expect(widths[2]).toBeGreaterThan(widths[1]);
+  await page.clock.runFor(380);
+  const midway = Number(await meter.getAttribute('aria-valuenow'));
+  expect(midway).toBeGreaterThan((state.chargeXMult - 1) / (state.maxCharge - 1) * 100);
+  expect(midway).toBeLessThan(100);
+  await page.clock.runFor(240);
+  await expect(path).toHaveCount(0);
+  await expect(meter).toHaveText(`×${state.maxCharge} / ×${state.maxCharge}`);
+});
+
+test('Jump Start zaps once for each die that adds Charge in a Manual Reroll', async ({ page }) => {
+  const state = newRun('jump-start-zaps').state;
+  placeFlameInstance(state, 'jumpStart', 100);
+  recalculateMaxCharge(state);
+  await installRunState(page, state, 'sequenced');
+  await enterRun(page);
+  await page.getByRole('button', { name: /^Die 1,/ }).click();
+  await page.getByRole('button', { name: /^Die 2,/ }).click();
+  await page.evaluate(() => {
+    const meter = document.querySelector('[data-testid="charge-status"]')!;
+    const gains: string[] = [];
+    new MutationObserver(records => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (node instanceof SVGSVGElement && node.matches('.charge-zap')) gains.push(meter.textContent!);
+      }
+      meter.setAttribute('data-observed-zaps', gains.join(', '));
+    }).observe(document.body, { childList: true });
+  });
+  await page.getByTestId('manual-reroll').click();
+  const meter = page.getByRole('meter', { name: 'Charge' });
+  await expect(meter).toHaveText('×2.25 / ×5', { timeout: 12000 });
+  await expect(meter).toHaveAttribute('data-observed-zaps', '×1 / ×5, ×1.5 / ×5');
+});
+
 for (const width of [320, 1280]) {
   test(`a full Charge meter and its button stay stable when armed at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });

@@ -85,7 +85,7 @@ export function ScoreContributionFlight({ event, animatedDice }: { event: GameEv
 
     const tile = getComputedStyle(target);
     const color = metric === 'xmult' ? tile.getPropertyValue('--award-color').trim() : tile.color;
-    paintCluster(texture.current, count, size, color, metric === 'inferno');
+    paintCluster(texture.current, count, blob.offsetWidth, color, metric === 'inferno');
     const x = from.left + from.width / 2;
     const y = from.top + from.height / 2;
     const dx = to.left + to.width / 2 - x;
@@ -115,5 +115,5 @@ export function ScoreContributionFlight({ event, animatedDice }: { event: GameEv
     return () => { sourceFlash.cancel(); flight.cancel(); landing.cancel(); };
   }, [event.id, sourceSelector, metric, duration, count, size]);
   return count > 0 ? <span ref={cluster} className="score-contribution-flight" data-metric={metric} data-particles={count}
-    aria-hidden="true" style={{ width: size, height: size }}><canvas ref={texture} /></span> : null;
+    aria-hidden="true" style={{ width: `calc(${size}px * var(--particle-scale))`, aspectRatio: 1 }}><canvas ref={texture} /></span> : null;
 }

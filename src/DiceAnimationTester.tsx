@@ -218,6 +218,7 @@ export default function DiceAnimationTester() {
                     <Button variant="default" onClick={() => setView('editor')}>EDIT LOADOUT</Button></Group></Paper>}
             </main>
             <DiceDock board={board} event={game.event?.scoreAward?.roll ?? game.event} busy={game.busy} actionsEnabled={!game.busy} animated
+              animateCharge={game.playbackSpeed === 'sequenced' && !game.reducedMotion && !game.skipping}
               cinematic={false} display="pips" selection={selection} setSelection={setSelection}
               selectedFlameOffer={null} submit={submit} openFaceDetails={setFaceDetails} openFlameDetails={() => undefined} />
             <RunActionRow setTarget={setActionTarget} />

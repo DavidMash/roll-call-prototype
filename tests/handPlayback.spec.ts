@@ -192,6 +192,10 @@ test('six and twenty PIPS form separate clumps and Inferno lands before the four
       expect(await flight.evaluate(el => parseFloat(getComputedStyle(el).left))).toBeCloseTo(badge!.x + badge!.width / 2, 0);
       await expect(page.getByTestId('score-box-inferno')).toBeVisible();
       await expect(page.getByTestId('hand-final-score')).toHaveCount(0);
+      await page.setViewportSize({ width: 390, height: 844 });
+      const mobileSize = await flight.evaluate(el => el.clientWidth);
+      await page.setViewportSize({ width: 1280, height: 850 });
+      expect(await flight.evaluate(el => el.clientWidth)).toBeGreaterThan(mobileSize);
     }
     if (event.scoreAward) {
       await expect(page.locator('.is-merging .score-box')).toHaveCount(4);

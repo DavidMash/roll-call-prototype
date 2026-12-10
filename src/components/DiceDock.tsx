@@ -1,5 +1,7 @@
 import { Button, Group, Paper } from '@mantine/core';
-import type { CSSProperties } from 'react';
+import { ChargeMeter } from './ChargeMeter';
+import { playbackTickMs } from '../game/playback';
+import { rivePlaybackDelay } from '../game/riveDicePresentation';
 import { validateAction } from '../game/engine';
 import { flameByType, greaseTheEngineChargeGain, hasOwnedChargeFlame } from '../game/flames';
 import { activeEncounterDice } from '../game/bosses';
@@ -17,7 +19,7 @@ import { DieDirectActions, directActionCount } from './DieDirectActions';
 import type { OpeningThrowPresentation } from '../game/openingThrow';
 
 export function DiceDock({ board, event, busy, actionsEnabled, cinematic, display, selection, setSelection,
-  selectedFlameOffer: _selectedFlameOffer, submit, openFaceDetails, openFlameDetails: _openFlameDetails, animated = false,
+  selectedFlameOffer: _selectedFlameOffer, submit, openFaceDetails, openFlameDetails: _openFlameDetails, animated = false, animateCharge = false,
   openingThrow = null, openingThrowPending = false, beginOpeningThrow, completeOpeningThrow, cancelOpeningThrow }: {
   board: Board;
   event: GameEvent | null;
@@ -26,6 +28,7 @@ export function DiceDock({ board, event, busy, actionsEnabled, cinematic, displa
   cinematic: boolean;
   display: DiceDisplay;
   animated?: boolean;
+  animateCharge?: boolean;
   openingThrow?: OpeningThrowPresentation | null;
   openingThrowPending?: boolean;
   beginOpeningThrow?: (key: string) => boolean;
@@ -66,8 +69,8 @@ export function DiceDock({ board, event, busy, actionsEnabled, cinematic, displa
   const chargeAction: Action = { type: 'TOGGLE_CHARGE', hand: effectiveSelection.hand, dieIds: effectiveSelection.dieIds };
   const canToggleCharge = validateAction(board, chargeAction) === null;
   const chargeAtMax = board.maxCharge > 1 && board.chargeXMult >= board.maxCharge - 1e-9;
-  const chargeFill = board.maxCharge > 1 ? Math.max(0, Math.min(1, (board.chargeXMult - 1) / (board.maxCharge - 1))) : 0;
-  const chargeFraction = `×${formatPlayerNumber(board.chargeXMult)} / ×${formatPlayerNumber(board.maxCharge)}`;
+  const chargeDuration = animateCharge
+    ? (animated ? rivePlaybackDelay(event, 'sequenced', false) : playbackTickMs(event, 'sequenced')) : 0;
   const grease = flameByType(board, 'greaseTheEngine');
   const greaseAction: Action = { type: 'ACTIVATE_GREASE_THE_ENGINE' };
   const greaseReason = grease ? validateAction(board, greaseAction) : null;
@@ -104,14 +107,7 @@ export function DiceDock({ board, event, busy, actionsEnabled, cinematic, displa
       {board.phase === 'round' && hasOwnedChargeFlame(board) && <Group
         className={`charge-controls charge-dock-controls${chargeAtMax ? ' is-max' : ''}${board.chargeArmed ? ' is-armed' : ''}`}
         gap="xs" justify="space-between" wrap="nowrap" data-testid="charge-dock-controls">
-        <div className="charge-meter" data-testid="charge-status" role="meter" aria-label="Charge"
-          aria-valuemin={0} aria-valuemax={100} aria-valuenow={chargeFill * 100}
-          aria-valuetext={`${chargeFraction}${board.chargeArmed ? ', armed' : chargeAtMax ? ', full' : ''}`}
-          style={{ '--charge-fill': `${chargeFill * 100}%`, '--charge-intensity': chargeFill,
-            '--charge-period': `${2.8 - 1.6 * chargeFill}s` } as CSSProperties}>
-          <span className="charge-meter-fill" aria-hidden="true" />
-          <span className="charge-meter-value">{chargeFraction}</span>
-        </div>
+        <ChargeMeter board={board} event={event} duration={chargeDuration} />
         <Group gap={4} wrap="nowrap">
           {grease && <div className="compact-action-with-reason">
             <Button className="grease-action" size="compact-xs" color="orange" variant="light"

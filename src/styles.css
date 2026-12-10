@@ -1,4 +1,5 @@
 :root {
+  --particle-scale: 1;
   --score-pips: #4dabf7;
   --score-mult: #ff6b6b;
   --score-xmult: #b197fc;
@@ -15,11 +16,14 @@
   background: #0b0f12;
   font-synthesis: none;
 }
+@media (min-width: 721px) { :root { --particle-scale: 1.4; } }
+@media (min-width: 1100px) { :root { --particle-scale: 1.8; } }
+@media (min-width: 1600px) { :root { --particle-scale: 2.2; } }
 html { background: #0b0f12; }
 body { margin: 0; min-width: 320px; background: radial-gradient(circle at 50% -20%, #17221f 0, #0b0f12 42%); }
 button { font: inherit; }
 .currency-transfer-layer { position: fixed; inset: 0; z-index: 10000; pointer-events: none; overflow: hidden; }
-.currency-particle { position: fixed; left: 0; top: 0; display: block; width: 9px; height: 9px;
+.currency-particle { position: fixed; left: 0; top: 0; display: block; width: calc(9px * var(--particle-scale)); aspect-ratio: 1; translate: -50% -50%;
   will-change: transform, opacity; animation: currency-transfer-flight var(--currency-duration) cubic-bezier(.2,.72,.25,1) forwards; }
 .currency-particle-gold { border-radius: 50%; background: #ffd43b; box-shadow: 0 0 7px rgba(255,212,59,.8); }
 .currency-particle-gold[data-source="jackpot"] {
@@ -27,18 +31,18 @@ button { font: inherit; }
   animation-name: jackpot-coin-flight;
 }
 @keyframes jackpot-coin-flight {
-  0% { transform: translate(calc(var(--currency-from-x) - 4px), calc(var(--currency-from-y) - 4px)) scale(.7); }
-  45% { transform: translate(calc((var(--currency-from-x) + var(--currency-to-x)) / 2 - 4px + var(--currency-arc)),
-    calc((var(--currency-from-y) + var(--currency-to-y)) / 2 - 20px)) scale(1.16); }
-  100% { transform: translate(calc(var(--currency-to-x) - 4px), calc(var(--currency-to-y) - 4px)) scale(.72); }
+  0% { transform: translate(var(--currency-from-x), var(--currency-from-y)) scale(.7); }
+  45% { transform: translate(calc((var(--currency-from-x) + var(--currency-to-x)) / 2 + var(--currency-arc)),
+    calc((var(--currency-from-y) + var(--currency-to-y)) / 2 - 16px)) scale(1.16); }
+  100% { transform: translate(var(--currency-to-x), var(--currency-to-y)) scale(.72); }
 }
-.currency-particle-temper { width: 9px; height: 12px; border-radius: 70% 30% 65% 35%;
+.currency-particle-temper { aspect-ratio: 3 / 4; border-radius: 70% 30% 65% 35%;
   background: linear-gradient(135deg, #ff922b, #f03e3e); box-shadow: 0 0 7px rgba(255,107,43,.72); }
 @keyframes currency-transfer-flight {
-  0% { transform: translate3d(calc(var(--currency-from-x) - 4px), calc(var(--currency-from-y) - 4px), 0) scale(.72); opacity: 0; }
+  0% { transform: translate3d(var(--currency-from-x), var(--currency-from-y), 0) scale(.72); opacity: 0; }
   12% { opacity: 1; }
   82% { opacity: 1; }
-  100% { transform: translate3d(calc(var(--currency-to-x) - 4px), calc(var(--currency-to-y) - 4px), 0) scale(1.08); opacity: 0; }
+  100% { transform: translate3d(var(--currency-to-x), var(--currency-to-y), 0) scale(1.08); opacity: 0; }
 }
 .main-content { margin-top: 8px; }
 
@@ -284,7 +288,20 @@ button { font: inherit; }
 }
 .charge-guidance { min-width: 0; overflow: hidden; color: var(--mantine-color-yellow-4); font-size: .625rem; text-overflow: ellipsis; }
 .charge-action { flex: none; inline-size: 5.75rem; }
+.charge-meter[data-gaining] .charge-meter-fill { transition: none; }
+.charge-zap { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 60; pointer-events: none; }
+.charge-zap path { fill: none; stroke: #fff8bf; stroke-width: calc(2.5px * var(--particle-scale)); stroke-linejoin: bevel;
+  stroke-dasharray: 1; filter: drop-shadow(0 0 3px #ffbf25); animation: charge-zap var(--zap-duration) linear both; }
+@keyframes charge-zap {
+  0% { stroke-dashoffset: 1; opacity: 0; }
+  8% { opacity: 1; } 40% { stroke-dashoffset: 0; opacity: 1; }
+  70%, 100% { stroke-dashoffset: -1; opacity: 0; }
+}
+.charge-impact { position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  box-shadow: inset 0 0 9px 2px #ffdc65; animation: charge-impact var(--zap-duration) ease-out both; }
+@keyframes charge-impact { 0%, 38%, 100% { opacity: 0; } 45% { opacity: 1; } }
 .charge-controls.is-max { border-color: var(--mantine-color-yellow-5); background: color-mix(in srgb, var(--mantine-color-yellow-7) 14%, transparent); animation: charge-ready-pulse 650ms ease-out 1; }
+.charge-controls.is-max:has(.charge-meter[data-gaining]) { animation: none; }
 .charge-action.is-max { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mantine-color-yellow-4) 48%, transparent), 0 0 16px rgba(250, 176, 5, .45); }
 @keyframes charge-ready-pulse {
   0% { transform: scale(.96); filter: brightness(1); }
@@ -1290,7 +1307,7 @@ body, #root { overflow: hidden; }
 .score-contribution-flight canvas { display: block; width: 100%; height: 100%; }
 .score-contribution-flight[data-metric="inferno"] canvas { width: 400%; max-width: none; animation: inferno-embers 320ms steps(4, end) infinite; }
 @keyframes inferno-embers { to { transform: translateX(-100%); } }
-.score-flight i, .round-outcome-pulse i { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 7px currentColor; }
+.score-flight i, .round-outcome-pulse i { position: absolute; width: calc(6px * var(--particle-scale)); aspect-ratio: 1; border-radius: 50%; background: currentColor; box-shadow: 0 0 7px currentColor; }
 .score-flight i { animation: score-particle-flight var(--flight-ms) both; }
 @keyframes score-particle-flight {
   0% { color: inherit; transform: scale(.6); }
