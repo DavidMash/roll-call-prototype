@@ -1466,6 +1466,9 @@ body, #root { overflow: hidden; }
 .daily-modal-header .mantine-Modal-close { margin-inline-start: auto; }
 .daily-countdown { font-variant-numeric: tabular-nums; }
 .daily-modal-body { min-height: 0; gap: .75rem; }
+.daily-modal-tabs { display: flex; flex-direction: column; gap: .75rem; min-height: 0; }
+.daily-modal-tabs .mantine-Tabs-list { flex: none; }
+.daily-standings-gap { text-align: center; color: var(--mantine-color-dimmed); }
 .daily-modal-scroll { overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
 .daily-modal-action { flex: none; }
 .daily-leaderboard { min-width: 0; overflow-wrap: anywhere; }

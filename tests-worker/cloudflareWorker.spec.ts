@@ -833,6 +833,7 @@ test('public profiles, official Daily awards, and durable notifications converge
   const alice = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const bob = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const tied = await browser.newContext();
+  const unranked = await browser.newContext();
   try {
     await login(alice, 'alice'); await loginNewTester(bob, 'bob'); await login(tied, 'offer-player');
     const activation = await (await alice.request.get('/api/daily', {
@@ -860,8 +861,8 @@ test('public profiles, official Daily awards, and durable notifications converge
     const saveProgress = async (context: BrowserContext, userId: string, score: bigint, round: number) => {
       const started = await (await context.request.post('/api/daily/attempt', {
         headers: { 'x-roll-call-account-id': userId },
-      })).json() as { attempt: { id: string } };
-      const run = await dailySnapshots(eligible.challenge.seed, score, round);
+      })).json() as { attempt: { id: string }; challenge: { seed: string } };
+      const run = await dailySnapshots(started.challenge.seed, score, round);
       const response = await context.request.put('/api/daily/save', {
         headers: { 'x-roll-call-account-id': userId }, data: { attemptId: started.attempt.id,
           expectedRevision: 0, expectedRunId: null, runId: run.active.runId,
@@ -871,6 +872,9 @@ test('public profiles, official Daily awards, and durable notifications converge
       return { attemptId: started.attempt.id, run };
     };
     const aliceProgress = await saveProgress(alice, 'alice', 700n, 5);
+    await login(unranked, 'unranked');
+    const unrankedHeaders = { 'x-roll-call-account-id': 'unranked' };
+    expect((await unranked.request.post('/api/daily/attempt', { headers: unrankedHeaders })).status()).toBe(201);
     await saveProgress(bob, 'bob', 900n, 6);
     await saveProgress(tied, 'offer-player', 900n, 6); // An unfinished run remains eligible.
 
@@ -901,10 +905,42 @@ test('public profiles, official Daily awards, and durable notifications converge
       data: { challengeId: eligible.challenge.id },
     });
     expect(staged.ok(), await staged.text()).toBe(true);
+    const historyUrl = '/api/daily/history';
+    const boardUrl = historyUrl + '?challengeId=' + encodeURIComponent(eligible.challenge.id);
+    const aliceHeaders = { 'x-roll-call-account-id': 'alice' };
+    expect(await (await alice.request.get(historyUrl, { headers: aliceHeaders })).json()).toEqual({ days: [] });
+    expect((await alice.request.get(boardUrl, { headers: aliceHeaders })).status()).toBe(404);
     const firstFinalize = await request.post('/__local-test/finalize-dailies');
     expect(await firstFinalize.json()).toMatchObject({ finalized: 1, errors: 0 });
     const retryFinalize = await request.post('/__local-test/finalize-dailies');
     expect(await retryFinalize.json()).toEqual({ finalized: 0, awarded: 0, errors: 0 });
+    expect(await (await alice.request.get(historyUrl, { headers: aliceHeaders })).json()).toEqual({
+      days: [{ challengeId: eligible.challenge.id, date: eligible.challenge.id.split('@')[0], rank: 3 }],
+    });
+    const archive = await (await alice.request.get(boardUrl, { headers: aliceHeaders })).json();
+    expect(archive.entries).toEqual([
+      expect.objectContaining({ rank: 1, score: '900', isPlayer: false }),
+      expect.objectContaining({ rank: 1, score: '900', isPlayer: false }),
+      expect.objectContaining({ rank: 3, score: '700', furthestRoundReached: 5, isPlayer: true }),
+    ]);
+    expect(await (await unranked.request.get(historyUrl, { headers: unrankedHeaders })).json()).toEqual({ days: [] });
+    expect((await unranked.request.get(boardUrl, { headers: unrankedHeaders })).status()).toBe(404);
+    expect((await unranked.request.get(boardUrl, { headers: aliceHeaders })).status()).toBe(403);
+    expect((await request.get(boardUrl)).status()).toBe(401);
+
+    const today = await saveProgress(alice, 'alice', 20n, 1);
+    const historyPage = await alice.newPage();
+    await historyPage.goto('/');
+    await historyPage.getByTestId('daily-run-card').click();
+    const dailyDialog = historyPage.getByRole('dialog', { name: 'Daily Run', exact: true });
+    await expect(dailyDialog.getByRole('button', { name: 'RESUME' })).toBeVisible();
+    await dailyDialog.getByRole('tab', { name: 'Past days' }).click();
+    await expect(dailyDialog.getByTestId('daily-player-placement')).toContainText('700 · Round 5');
+    await dailyDialog.getByRole('tab', { name: 'Today' }).click();
+    await expect(dailyDialog.getByRole('button', { name: 'RESUME' })).toBeVisible();
+    const current = await (await alice.request.get('/api/daily', { headers: aliceHeaders })).json();
+    expect(current.attempt).toMatchObject({ id: today.attemptId, save: { revision: 1, runId: today.run.active.runId } });
+    await historyPage.close();
 
     const aliceOwner = await (await alice.request.get('/api/players/me', {
       headers: { 'x-roll-call-account-id': 'alice' },
@@ -954,7 +990,7 @@ test('public profiles, official Daily awards, and durable notifications converge
       expect(owner.pendingNotifications.map(item => item.badgeKey)).not.toContain('daily-champion');
     } finally { await otherDevice.close(); }
   } finally {
-    await alice.close(); await bob.close(); await tied.close();
+    await alice.close(); await bob.close(); await tied.close(); await unranked.close();
   }
 });
 

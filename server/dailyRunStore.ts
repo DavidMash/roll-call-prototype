@@ -27,7 +27,7 @@ export interface DailyAttemptRecord {
   result: DailyResultRecord | null;
 }
 
-export interface DailyLeaderboardEntry {
+export interface DailyStanding {
   playerId: string;
   displayName: string;
   avatar: PlayerAvatar;
@@ -35,7 +35,16 @@ export interface DailyLeaderboardEntry {
   furthestRoundReached: number;
   rank: number;
   isPlayer: boolean;
+}
+
+export interface DailyLeaderboardEntry extends DailyStanding {
   status: 'active' | 'completed';
+}
+
+export interface DailyHistoryDay {
+  challengeId: string;
+  date: string;
+  rank: number;
 }
 
 export interface DailyRunStatus {
@@ -76,6 +85,8 @@ export class DailySnapshotMismatchError extends Error {}
 export class DailyResultConflictError extends Error {}
 
 export interface DailyRunStore {
+  history(userId: string): Promise<DailyHistoryDay[]>;
+  historicalStandings(userId: string, challengeId: string): Promise<DailyStanding[] | null>;
   readSave(userId: string, attemptId: string): Promise<(DailySaveRecord & { eventRecords?: PlayerRecords; writeId?: string }) | null>;
   status(userId: string, challenge: DailyChallenge, knownSave?: string): Promise<DailyRunStatus>;
   start(userId: string, challenge: DailyChallenge, now: number): Promise<DailyRunStatus>;

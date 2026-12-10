@@ -7,7 +7,7 @@ import type {
 } from '../../server/runExplorer';
 import type { ScenarioCompletion } from '../../server/scenarioCompletionStore';
 import type { PlayerRecords } from '../game/playerRecords';
-import type { DailyRunStatus, DailySaveRecord } from '../../server/dailyRunStore';
+import type { DailyHistoryDay, DailyRunStatus, DailySaveRecord, DailyStanding } from '../../server/dailyRunStore';
 import type { OwnerPlayerProfile, PlayerAvatarSource, PlayerAvatarThemeKey,
   PublicPlayerProfile } from '../../server/playerProfileStore';
 import type { AccountTipProgress } from '../../server/tipProgressStore';
@@ -281,6 +281,16 @@ async function dailyRequest(path: string, accountId: string, init: RequestInit =
   if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'daily_run_failed'),
     (body.save ?? null) as RemoteSave | null);
   return body;
+}
+
+export async function getDailyHistory(accountId: string, signal: AbortSignal): Promise<DailyHistoryDay[]> {
+  const body = await dailyRequest('/api/daily/history', accountId, { signal });
+  return body.days as DailyHistoryDay[];
+}
+
+export async function getPastStandings(accountId: string, challengeId: string, signal: AbortSignal): Promise<DailyStanding[]> {
+  const body = await dailyRequest(`/api/daily/history?challengeId=${encodeURIComponent(challengeId)}`, accountId, { signal });
+  return body.entries as DailyStanding[];
 }
 
 export const browserDailyRunApi: DailyRunApi = {

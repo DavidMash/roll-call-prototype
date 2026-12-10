@@ -378,7 +378,7 @@ export default function App() {
     {canPlay && <DailyRunConflictDialog daily={dailyRun} />}
     <Container size={1180} px={{ base: 6, sm: 'sm' }} py={8} className="landing-container" inert={welcome.needed}>
       <LandingScreen resumableRun={resumableRun} gate={gate}
-      records={playerRecordSync.records} daily={dailyRun} signedIn={!!cloudAccount.user}
+      records={playerRecordSync.records} daily={dailyRun} accountId={cloudAccount.user?.id ?? null}
       admin={cloudAccount.admin}
       onDaily={() => { void startDailyFromLanding(); }}
       onContinue={() => { setFreshRunEntry(false); setRunMode('normal'); }} onNewRun={startNewRunFromLanding}

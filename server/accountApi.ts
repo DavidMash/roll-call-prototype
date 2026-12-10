@@ -424,7 +424,7 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
       if (typeof body.enabled !== 'boolean') return json({ error: 'invalid_request' }, 400);
       return json({ progress: await options.tipProgressStore.setEnabled(session.user.id, body.enabled) });
     }
-    if (path === '/api/daily' || path === '/api/daily/attempt'
+    if (path === '/api/daily' || path === '/api/daily/history' || path === '/api/daily/attempt'
       || path === '/api/daily/save' || path === '/api/daily/result') {
       if (!options.configured || !options.auth || !options.dailyRunStore)
         return json({ error: 'accounts_not_configured' }, 503);
@@ -432,6 +432,13 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
       if (!session) return json({ error: 'unauthorized' }, 401);
       if (request.headers.get('x-roll-call-account-id') !== session.user.id)
         return json({ error: 'account_mismatch' }, 403);
+      if (path === '/api/daily/history') {
+        if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET' });
+        const challengeId = new URL(request.url).searchParams.get('challengeId');
+        if (challengeId === null) return json({ days: await options.dailyRunStore.history(session.user.id) });
+        const entries = await options.dailyRunStore.historicalStandings(session.user.id, challengeId);
+        return entries ? json({ entries }) : json({ error: 'daily_history_not_found' }, 404);
+      }
       const now = options.now?.() ?? Date.now();
       await options.playerProfileStore?.ensure(session.user.id, now);
       const challenge = dailyChallengeAt(now);

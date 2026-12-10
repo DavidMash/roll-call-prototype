@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Modal, Paper, Stack, Text, Title, UnstyledButton } from '@mantine/core';
+import { Alert, Button, Group, Modal, Paper, Stack, Tabs, Text, Title, UnstyledButton } from '@mantine/core';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { chapterPosition } from '../game/chapters';
 import { formatExactScore, formatPlayerNumber } from '../game/copy';
@@ -7,17 +7,18 @@ import type { GameState } from '../game/types';
 import type { DailyRunController } from '../cloud/useDailyRun';
 import { DailyCountdown } from './DailyCountdown';
 import { DailyStandings } from './DailyStandings';
+import { DailyHistory } from './DailyHistory';
 
 const infernoLetters = [...'INFERNO'];
 
 const lifeDisplay = (lives: number) => '♥'.repeat(Math.max(0, lives));
 
-export function LandingScreen({ resumableRun, records, daily, signedIn, admin, gate,
+export function LandingScreen({ resumableRun, records, daily, accountId, admin, gate,
   onDaily, onContinue, onNewRun, onScenarios, onDiceAnimationTester, onOpenPlayer }: {
   resumableRun: GameState | null;
   records: PlayerRecords;
   daily: DailyRunController;
-  signedIn: boolean;
+  accountId: string | null;
   admin: boolean;
   gate?: ReactNode;
   onDaily: () => void;
@@ -29,6 +30,7 @@ export function LandingScreen({ resumableRun, records, daily, signedIn, admin, g
 }) {
   const [confirmingNewRun, setConfirmingNewRun] = useState(false);
   const [dailyDetailsOpen, setDailyDetailsOpen] = useState(false);
+  const [dailyTab, setDailyTab] = useState<string | null>('today');
   const [dailyRefreshing, setDailyRefreshing] = useState(false);
   const position = resumableRun ? chapterPosition(resumableRun.round) : null;
   const summary = resumableRun && position
@@ -38,7 +40,7 @@ export function LandingScreen({ resumableRun, records, daily, signedIn, admin, g
   const showHighestScore = records.highestScore !== null && BigInt(records.highestScore) > 0n;
   const showFurthestRound = records.furthestRoundReached !== null && records.furthestRoundReached > 1;
   const hasSecondaryFreePlay = resumableRun !== null;
-  const dailyActionLabel = !signedIn ? 'SIGN IN' : daily.phase === 'completed' ? 'COMPLETED'
+  const dailyActionLabel = !accountId ? 'SIGN IN' : daily.phase === 'completed' ? 'COMPLETED'
     : daily.phase === 'loading' || daily.phase === 'syncing' ? 'LOADING'
       : daily.status?.attempt?.save ? 'RESUME' : 'START';
   function requestNewRun() {
@@ -50,8 +52,8 @@ export function LandingScreen({ resumableRun, records, daily, signedIn, admin, g
     onNewRun();
   }
   function openDaily() {
-    if (!signedIn) onDaily();
-    else setDailyDetailsOpen(true);
+    if (!accountId) onDaily();
+    else { setDailyTab('today'); setDailyDetailsOpen(true); }
   }
   function startDaily() {
     setDailyDetailsOpen(false);
@@ -65,12 +67,12 @@ export function LandingScreen({ resumableRun, records, daily, signedIn, admin, g
     finally { setDailyRefreshing(false); }
   }
   useEffect(() => {
-    if (!dailyDetailsOpen || !signedIn) return;
+    if (!dailyDetailsOpen || !accountId || dailyTab !== 'today') return;
     const update = () => { void daily.refresh().catch(() => undefined); };
     update();
     const interval = window.setInterval(update, 15_000);
     return () => window.clearInterval(interval);
-  }, [daily.refresh, dailyDetailsOpen, signedIn]);
+  }, [daily.refresh, dailyDetailsOpen, accountId, dailyTab]);
 
   return <>
     <main className="landing-screen" aria-labelledby="landing-title">
@@ -129,40 +131,45 @@ export function LandingScreen({ resumableRun, records, daily, signedIn, admin, g
         </>}
       </Stack>
     </main>
-    <Modal.Root opened={dailyDetailsOpen && !gate} onClose={() => setDailyDetailsOpen(false)} centered size="lg" xOffset="0.75rem" yOffset="0.75rem">
+    <Modal.Root opened={dailyDetailsOpen && !!accountId && !gate} onClose={() => setDailyDetailsOpen(false)} centered size="lg" xOffset="0.75rem" yOffset="0.75rem">
       <Modal.Overlay />
       <Modal.Content className="daily-modal">
         <Modal.Header className="daily-modal-header">
           <Modal.Title>Daily Run</Modal.Title>
-          {daily.status && Number.isFinite(daily.status.challenge.cutoffAt) && <DailyCountdown cutoffAt={daily.status.challenge.cutoffAt} />}
+          {dailyTab === 'today' && daily.status && Number.isFinite(daily.status.challenge.cutoffAt) && <DailyCountdown cutoffAt={daily.status.challenge.cutoffAt} />}
           <Modal.CloseButton aria-label="Close Daily Run" />
         </Modal.Header>
         <Modal.Body className="daily-modal-body">
-          <Stack className="daily-modal-scroll" gap="sm">
-            <Text size="sm" c="dimmed">One ranked attempt · resets at 2:00 a.m. Eastern</Text>
-            <Text size="xs" c="dimmed">Standings are provisional. Your best progress saved before the reset counts.</Text>
-            {daily.message && <Alert color={daily.phase === 'error' ? 'orange' : 'blue'} variant="light"
-              role={daily.phase === 'error' ? 'alert' : 'status'}>{daily.message}</Alert>}
-            {daily.status && <div className="daily-leaderboard" data-testid="daily-leaderboard">
-              <Group justify="space-between" mb={6} wrap="nowrap"><div>
-                <Text size="sm" fw={800}>LIVE STANDINGS</Text>
-                <Text size="xs" c="dimmed">{daily.status.challenge.date}</Text></div>
-                <Button variant="subtle" color="gray" size="compact-xs" loading={dailyRefreshing}
-                  onClick={() => void refreshDaily()} data-testid="daily-leaderboard-refresh">REFRESH</Button>
-              </Group>
-              <DailyStandings entries={daily.status.leaderboard} onOpenPlayer={onOpenPlayer} />
-              {daily.status.placement && !daily.status.leaderboard.slice(0, 10)
-                .some(entry => entry.playerId === daily.status!.placement!.playerId)
-                && <Text size="sm" fw={800} mt="xs" data-testid="daily-player-placement">
-                  Your placement: #{daily.status.placement.rank} · {formatExactScore(daily.status.placement.score)}
-                  {' · '}Round {formatPlayerNumber(daily.status.placement.furthestRoundReached)}
-                  {' · '}{daily.status.placement.status === 'completed' ? 'FINISHED' : 'IN PROGRESS'}</Text>}
-            </div>}
-          </Stack>
-          <Button className="daily-modal-action" fullWidth color="violet" loading={daily.phase === 'loading' || daily.phase === 'syncing'}
+          <Tabs value={dailyTab} onChange={setDailyTab} keepMounted={false} className="daily-modal-tabs">
+            <Tabs.List aria-label="Daily leaderboards">
+              <Tabs.Tab value="today">Today</Tabs.Tab>
+              <Tabs.Tab value="history">Past days</Tabs.Tab>
+            </Tabs.List>
+            <Tabs.Panel value="today" className="daily-modal-scroll">
+              <Stack gap="sm">
+                <Text size="sm" c="dimmed">One ranked attempt · resets at 2:00 a.m. Eastern</Text>
+                <Text size="xs" c="dimmed">Standings are provisional. Your best progress saved before the reset counts.</Text>
+                {daily.message && <Alert color={daily.phase === 'error' ? 'orange' : 'blue'} variant="light"
+                  role={daily.phase === 'error' ? 'alert' : 'status'}>{daily.message}</Alert>}
+                {daily.status && <div className="daily-leaderboard" data-testid="daily-leaderboard">
+                  <Group justify="space-between" mb={6} wrap="nowrap"><div>
+                    <Text size="sm" fw={800}>LIVE STANDINGS</Text>
+                    <Text size="xs" c="dimmed">{daily.status.challenge.date}</Text></div>
+                    <Button variant="subtle" color="gray" size="compact-xs" loading={dailyRefreshing}
+                      onClick={() => void refreshDaily()} data-testid="daily-leaderboard-refresh">REFRESH</Button>
+                  </Group>
+                  <DailyStandings entries={daily.status.leaderboard} onOpenPlayer={onOpenPlayer} />
+                </div>}
+              </Stack>
+            </Tabs.Panel>
+            <Tabs.Panel value="history" className="daily-modal-scroll">
+              {accountId && <DailyHistory key={accountId} accountId={accountId} onOpenPlayer={onOpenPlayer} />}
+            </Tabs.Panel>
+          </Tabs>
+          {dailyTab === 'today' && <Button className="daily-modal-action" fullWidth color="violet" loading={daily.phase === 'loading' || daily.phase === 'syncing'}
             disabled={daily.phase === 'completed'} onClick={startDaily} data-testid="daily-run-action">
             {daily.phase === 'completed' ? 'COMPLETED' : daily.status?.attempt?.save ? 'RESUME' : 'START'}
-          </Button>
+          </Button>}
         </Modal.Body>
       </Modal.Content>
     </Modal.Root>

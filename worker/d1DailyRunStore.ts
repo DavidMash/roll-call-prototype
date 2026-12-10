@@ -1,5 +1,5 @@
 import type {
-  DailyAttemptRecord, DailyLeaderboardEntry, DailyResultWrite, DailyRunStatus, DailyRunStore,
+  DailyAttemptRecord, DailyHistoryDay, DailyStanding, DailyLeaderboardEntry, DailyResultWrite, DailyRunStatus, DailyRunStore,
   DailySaveRecord, DailySaveWrite,
 } from '../server/dailyRunStore.ts';
 import {
@@ -18,14 +18,29 @@ import { isGoogleProfileImageUrl, type PlayerAvatarSource,
 
 interface AttemptRow {
   id: string; challenge_id: string; seed: string; ruleset: string; game_version: string;
-  starting_setup: string; starts_at: number; cutoff_at: number; user_id: string; user_name?: string;
-  public_id?: string; display_name?: string; avatar_source?: PlayerAvatarSource;
-  avatar_theme_key?: PlayerAvatarThemeKey; provider_image?: string | null; provider_updated_at?: number;
+  starting_setup: string; starts_at: number; cutoff_at: number; user_id: string;
   revision: number; run_id: string | null; object_key: string | null; snapshot_hash: string | null;
   last_write_id: string | null; updated_at: number; result_submission_id: string | null;
   result_score: string | null; result_furthest_round: number | null; completed_at: number | null;
   live_score: string | null; live_furthest_round: number | null;
   event_records: string | null;
+}
+
+interface StandingRow {
+  user_id: string; public_id: string; display_name: string; avatar_source: PlayerAvatarSource;
+  avatar_theme_key: PlayerAvatarThemeKey; provider_image: string | null; provider_updated_at: number;
+  score: string; furthest_round: number;
+}
+
+const profileColumns = `pp.public_id, pp.display_name, pp.avatar_source, pp.avatar_theme_key,
+  u.image provider_image, u.updatedAt provider_updated_at`;
+
+function standing(row: StandingRow, rank: number, viewer: string): DailyStanding {
+  const imageAvailable = row.avatar_source === 'google' && isGoogleProfileImageUrl(row.provider_image);
+  return { playerId: row.public_id, displayName: row.display_name,
+    avatar: { source: row.avatar_source, themeKey: row.avatar_theme_key, imageUrl: imageAvailable
+      ? `/api/players/${encodeURIComponent(row.public_id)}/avatar?v=${row.provider_updated_at}` : null },
+    score: row.score, furthestRoundReached: row.furthest_round, rank, isPlayer: row.user_id === viewer };
 }
 
 async function sha256(value: string): Promise<string> {
@@ -36,6 +51,27 @@ async function sha256(value: string): Promise<string> {
 export class D1DailyRunStore implements DailyRunStore {
   constructor(private readonly database: D1Database, private readonly bucket: R2Bucket,
     private readonly commitClock: () => number = Date.now) {}
+
+  async history(userId: string): Promise<DailyHistoryDay[]> {
+    const rows = await this.database.prepare(`select f.challenge_id, f.official_rank from daily_official_finish f
+      join daily_finalization d on d.challenge_id = f.challenge_id and d.status = 'complete'
+      where f.user_id = ? order by f.challenge_id desc`).bind(userId)
+      .all<{ challenge_id: string; official_rank: number }>();
+    return rows.results.map(row => ({ challengeId: row.challenge_id, date: row.challenge_id.split('@')[0],
+      rank: row.official_rank }));
+  }
+
+  async historicalStandings(userId: string, challengeId: string): Promise<DailyStanding[] | null> {
+    const rows = await this.database.prepare(`select f.user_id, f.score, f.furthest_round, f.official_rank,
+      ${profileColumns} from daily_official_finish f
+      join daily_finalization d on d.challenge_id = f.challenge_id and d.status = 'complete'
+      join player_profile pp on pp.user_id = f.user_id join "user" u on u.id = f.user_id
+      where f.challenge_id = ? and exists (select 1 from daily_official_finish mine
+        where mine.challenge_id = f.challenge_id and mine.user_id = ?)
+      order by f.official_rank, f.user_id`).bind(challengeId, userId)
+      .all<StandingRow & { official_rank: number }>();
+    return rows.results.length ? rows.results.map(row => standing(row, row.official_rank, userId)) : null;
+  }
 
   async readSave(userId: string, attemptId: string) {
     const row = await this.attemptById(attemptId);
@@ -302,28 +338,19 @@ export class D1DailyRunStore implements DailyRunStore {
 
   private async buildStatus(userId: string, challenge: DailyChallenge,
     row: AttemptRow | null, knownSave?: string): Promise<DailyRunStatus> {
-    const standings = await this.database.prepare(`select a.*, c.seed, c.ruleset, c.game_version,
-      c.starting_setup, c.starts_at, c.cutoff_at, p.score live_score, p.furthest_round live_furthest_round,
-      pp.public_id, pp.display_name, pp.avatar_source, pp.avatar_theme_key,
-      u.image provider_image, u.updatedAt provider_updated_at
+    const standings = await this.database.prepare(`select p.user_id, p.score, p.furthest_round,
+      p.accepted_at, a.completed_at, ${profileColumns}
       from daily_leaderboard_progress p join daily_attempt a
         on a.challenge_id = p.challenge_id and a.user_id = p.user_id
-      join daily_challenge c on c.id = a.challenge_id join player_profile pp on pp.user_id = a.user_id
+      join player_profile pp on pp.user_id = a.user_id
       join "user" u on u.id = a.user_id
-      where p.challenge_id = ?`).bind(challenge.id).all<AttemptRow>();
+      where p.challenge_id = ?`).bind(challenge.id).all<StandingRow & { accepted_at: number; completed_at: number | null }>();
     const byUser = new Map(standings.results.map(item => [item.user_id, item]));
     const ranked = rankDailyProgress(standings.results.map(item => ({ userId: item.user_id,
-      score: item.live_score!, furthestRound: item.live_furthest_round!, acceptedAt: item.updated_at })));
+      score: item.score, furthestRound: item.furthest_round, acceptedAt: item.accepted_at })));
     const leaderboard: DailyLeaderboardEntry[] = ranked.map(finish => {
       const item = byUser.get(finish.userId)!;
-      const score = item.live_score!;
-      const furthestRoundReached = item.live_furthest_round!;
-      const imageAvailable = item.avatar_source === 'google' && isGoogleProfileImageUrl(item.provider_image);
-      return { playerId: item.public_id!, displayName: item.display_name!,
-        avatar: { source: item.avatar_source!, themeKey: item.avatar_theme_key!,
-          imageUrl: imageAvailable
-            ? `/api/players/${encodeURIComponent(item.public_id!)}/avatar?v=${item.provider_updated_at ?? item.updated_at}` : null }, score,
-        furthestRoundReached, rank: finish.rank, isPlayer: item.user_id === userId,
+      return { ...standing(item, finish.rank, userId),
         status: item.completed_at === null ? 'active' : 'completed' };
     });
     const unchanged = row && row.revision > 0 && knownSave === row.id + ':' + row.revision;
