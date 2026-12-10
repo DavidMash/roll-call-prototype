@@ -36,6 +36,7 @@ export interface CurrencyParticle {
   from: Point;
   to: Point;
   duration: number;
+  arcX?: number;
   sourceName: string;
 }
 
@@ -215,10 +216,10 @@ export class CurrencyTransferController {
   private pendingTicks = 0;
   private committed: { gold: number; temper: number };
   private presentationTarget: { gold: number; temper: number };
-  private deferredRound = { gold: 0, temper: 0 };
+  private deferredTemper = 0;
   private activation: { point: Point; at: number } | null = null;
   private pendingSummary: PendingSummary | null = null;
-  private pendingGolden = 0;
+  private pendingDieGold = 0;
   private awaitingBust = false;
   private preserveNextSceneChange = false;
 
@@ -264,7 +265,7 @@ export class CurrencyTransferController {
   syncCommitted(gold: number, temper: number) {
     this.committed = { gold, temper };
     if (this.pendingSummary || this.awaitingBust) return;
-    this.presentationTarget = { gold: gold - this.deferredRound.gold - this.pendingGolden, temper: temper - this.deferredRound.temper };
+    this.presentationTarget = { gold: gold - this.pendingDieGold, temper: temper - this.deferredTemper };
     if (this.pendingTicks === 0 && this.snapshot.particles.length === 0 && !this.pendingSummary)
       this.publish(this.presentationTarget);
   }
@@ -275,10 +276,10 @@ export class CurrencyTransferController {
     this.timers.clear();
     this.pendingTicks = 0;
     this.pendingSummary = null;
-    this.pendingGolden = 0;
+    this.pendingDieGold = 0;
     this.awaitingBust = false;
     this.preserveNextSceneChange = false;
-    this.deferredRound = { gold: 0, temper: 0 };
+    this.deferredTemper = 0;
     this.committed = { gold, temper };
     this.presentationTarget = { gold, temper };
     this.publish({ gold, temper, particles: [], active: false, pendingSpend: null });
@@ -290,9 +291,9 @@ export class CurrencyTransferController {
 
   prepareResolution(before: GameState, next: GameState, action: Action, events: GameEvent[], activation: Point | null) {
     this.committed = { gold: next.gold, temper: next.temper };
-    this.pendingGolden = events.reduce((sum, event) => sum + (event.type === 'GOLD_ADDED' && event.goldSource === 'golden'
+    this.pendingDieGold = events.reduce((sum, event) => sum + (event.type === 'GOLD_ADDED' && (event.goldSource === 'golden' || event.goldSource === 'jackpot')
       ? Number(event.amount ?? 0) : 0), 0);
-    if (this.pendingGolden && events.some(event => event.type === 'ROUND_BUST')) {
+    if (this.pendingDieGold && events.some(event => event.type === 'ROUND_BUST')) {
       // Rollback balances belong to the bust screen. Pay the failed hand's Golden cues on its frozen board.
       this.awaitingBust = true;
       return;
@@ -315,19 +316,17 @@ export class CurrencyTransferController {
       amount: Math.abs(residualGold), sourceName: 'unanchoredBalanceChange' });
     if (residualTemper) plans.push({ currency: 'temper', direction: residualTemper > 0 ? 'gain' : 'spend',
       amount: Math.abs(residualTemper), sourceName: 'unanchoredBalanceChange' });
-    if (this.pendingGolden) plans = plans.filter(plan => plan.sourceName !== 'golden');
+    if (this.pendingDieGold) plans = plans.filter(plan => plan.sourceName !== 'golden' && plan.sourceName !== 'jackpot');
     if (next.phase === 'round') {
-      const deferredGoldSources = new Set(['jackpot']);
       const deferredTemperSources = new Set(['overkill', 'boardRefresh', 'miniBoss', 'boss']);
       plans = plans.filter(plan => {
-        const deferred = plan.direction === 'gain' && (plan.currency === 'gold'
-          ? deferredGoldSources.has(plan.sourceName) : deferredTemperSources.has(plan.sourceName));
-        if (deferred) this.deferredRound[plan.currency] += plan.amount;
+        const deferred = plan.direction === 'gain' && plan.currency === 'temper' && deferredTemperSources.has(plan.sourceName);
+        if (deferred) this.deferredTemper += plan.amount;
         return !deferred;
       });
     }
-    const presentationGold = next.gold - this.deferredRound.gold - this.pendingGolden;
-    const presentationTemper = next.temper - this.deferredRound.temper;
+    const presentationGold = next.gold - this.pendingDieGold;
+    const presentationTemper = next.temper - this.deferredTemper;
     const sceneChanged = before.phase !== next.phase || before.shop?.stage !== next.shop?.stage;
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     if (sceneChanged && (reducedMotion || !plans.some(hasUsableFlight))) {
@@ -361,17 +360,17 @@ export class CurrencyTransferController {
     this.cancelAndSnap(gold, temper);
   }
 
-  presentGolden(amount: number, dieId?: number) {
-    const credit = Math.min(this.pendingGolden, amount);
+  presentDieGold(award: NonNullable<GameEvent['dieGoldAward']>, dieId?: number) {
+    const credit = Math.min(this.pendingDieGold, award.amount);
     if (!credit) return;
-    this.pendingGolden -= credit;
-    this.schedule([{ currency: 'gold', direction: 'gain', amount: credit, sourceName: 'golden',
+    this.pendingDieGold -= credit;
+    this.schedule([{ currency: 'gold', direction: 'gain', amount: credit, sourceName: award.source,
       source: { selector: `[data-die-id="${dieId}"]` } }], this.presentationTarget.gold + credit, this.presentationTarget.temper);
   }
 
-  settleSkippedGolden() {
-    if (!this.pendingGolden) return;
-    this.pendingGolden = 0;
+  settleSkippedDieGold() {
+    if (!this.pendingDieGold) return;
+    this.pendingDieGold = 0;
     this.syncCommitted(this.committed.gold, this.committed.temper);
   }
 
@@ -414,11 +413,16 @@ export class CurrencyTransferController {
     this.pendingTicks += total;
     this.publish({ active: true });
     for (const item of animated) for (let unit = 0; unit < item.plan.amount; unit++) {
-      const delay = Math.round(ordinal++ * stagger);
+      // Each Jackpot level launches three coins together. Keep the individual landing ticks.
+      const jackpot = item.plan.sourceName === 'jackpot';
+      const lane = jackpot ? unit % 3 : 0;
+      const delay = Math.round((ordinal++ - lane) * stagger);
+      const flightDuration = duration + Math.round(lane * stagger);
       this.timeout(() => {
         if (generation !== this.generation) return;
         const particle: CurrencyParticle = { id: this.nextParticleId++, currency: item.plan.currency,
-          direction: item.plan.direction, from: item.from!, to: item.to!, duration, sourceName: item.plan.sourceName };
+          direction: item.plan.direction, from: item.from!, to: item.to!, duration: flightDuration, sourceName: item.plan.sourceName,
+          ...(jackpot ? { arcX: (lane - 1) * 24 } : {}) };
         if (item.plan.direction === 'spend') this.tick(item.plan.currency, -1);
         this.publish({ particles: [...this.snapshot.particles, particle] });
         this.timeout(() => {
@@ -437,7 +441,7 @@ export class CurrencyTransferController {
             this.publish({ pendingSpend: null,
               active: this.pendingTicks > 0 || this.snapshot.particles.length > 0 });
           }, TRANSFER_TIMING.fillSettleMs);
-        }, duration);
+        }, flightDuration);
       }, delay);
     }
   }
@@ -511,6 +515,6 @@ export function CurrencyTransferLayer() {
       data-source={particle.sourceName}
       style={{ '--currency-from-x': `${particle.from.x}px`, '--currency-from-y': `${particle.from.y}px`,
         '--currency-to-x': `${particle.to.x}px`, '--currency-to-y': `${particle.to.y}px`,
-        '--currency-duration': `${particle.duration}ms` } as React.CSSProperties} />)}
+        '--currency-arc': `${particle.arcX ?? 0}px`, '--currency-duration': `${particle.duration}ms` } as React.CSSProperties} />)}
   </div>;
 }

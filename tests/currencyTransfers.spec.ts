@@ -365,6 +365,37 @@ function payoutState(priorRoundSpend = false): GameState {
   return state;
 }
 
+test('Jackpot sends three individual Gold from the winning die to the stockpile', async ({ page }) => {
+  const { state, dieIds } = scoringRewardState('jackpot-coin-flight', 'jackpot', 1, 1n);
+  await installRunState(page, state, 'sequenced'); await enterRun(page); await installTrace(page);
+  await page.clock.install();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await playScoringRow(page, 'sixes');
+  const die = page.locator(`[data-die-id="${dieIds[0]}"]`);
+  const cue = die.locator('.golden-pop');
+  for (let i = 0; i < 100 && !await cue.count(); i++) await page.clock.runFor(100);
+  await expect(cue).toHaveText('+3 Gold');
+  await page.clock.runFor(180);
+  const coins = page.locator('[data-testid="currency-particle"][data-source="jackpot"]');
+  await expect(coins).toHaveCount(3);
+  expect(await coins.evaluateAll(nodes => nodes.map(el => (el as HTMLElement).style.getPropertyValue('--currency-arc'))))
+    .toEqual(['-24px', '0px', '24px']);
+  const origin = await die.boundingBox();
+  const stockpile = await page.getByTestId('stat-gold').boundingBox();
+  const route = await coins.first().evaluate(el => ['from-x', 'from-y', 'to-x', 'to-y'].map(key =>
+    parseFloat((el as HTMLElement).style.getPropertyValue(`--currency-${key}`))));
+  expect(route[0]).toBeCloseTo(origin!.x + origin!.width / 2, 0);
+  expect(route[1]).toBeCloseTo(origin!.y + origin!.height / 2, 0);
+  expect(route[2]).toBeCloseTo(stockpile!.x + stockpile!.width / 2, 0);
+  expect(route[3]).toBeCloseTo(stockpile!.y + stockpile!.height / 2, 0);
+  await page.clock.runFor(550);
+  expect((await trace(page)).gold).toEqual([4, 5, 6, 7]);
+  for (let i = 0; i < 60 && !await page.getByTestId('round-summary').count(); i++) await page.clock.runFor(100);
+  await expect(page.getByTestId('round-summary')).toBeVisible();
+  expect((await trace(page)).particles.filter(p => p.source === 'jackpot')).toHaveLength(3);
+  expect((await readRunState(page))!.roundSummary!.sources.jackpotGold).toBe(3);
+});
+
 async function playPayout(page: Page) {
   await page.getByTestId('scorecard-row-sixes').click();
   await page.getByTestId('play-action').click();
@@ -385,7 +416,7 @@ test('round summary is static and immediately reconciles Gold and Temper', async
   expect(saved.roundSummary!.sources.jackpotGold).toBeGreaterThan(0);
   await page.waitForTimeout(1000);
   const recorded = await trace(page);
-  expect(recorded.particles).toEqual([{ currency: 'gold', direction: 'gain', source: 'golden' }]);
+  expect(recorded.particles.map(particle => particle.source)).toEqual(['golden', 'jackpot', 'jackpot', 'jackpot']);
   expect(recorded.gold.at(-1)).toBe(saved.gold);
   expect(recorded.temper.at(-1)).toBe(saved.temper);
 });

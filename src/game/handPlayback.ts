@@ -10,9 +10,9 @@ export function projectHandPlayback(source: Resolution, animated: boolean): Reso
     let event = raw[i];
     const next = raw[i + 1];
     if (event.type === 'HAND_STARTED' && next?.handScore) continue;
-    if (event.type === 'GOLD_ADDED' && event.goldSource === 'golden' && next?.dieType === 'golden'
+    if (event.type === 'GOLD_ADDED' && (event.goldSource === 'golden' || event.goldSource === 'jackpot') && next?.dieType === event.goldSource
       && next.type === 'SPECIAL_DIE_EFFECT' && next.dieIds?.[0] === event.dieIds?.[0]) {
-      event = { ...next, goldenAward: Number(event.amount) };
+      event = { ...next, dieGoldAward: { source: event.goldSource, amount: Number(event.amount) } };
       i++;
     } else if (event.type === 'FLAME_TRIGGERED' && next?.type === 'HAND_XMULT_CHANGED'
       && event.hand === next.hand && event.flame === next.flame) {

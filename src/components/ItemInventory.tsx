@@ -53,7 +53,9 @@ const HeaderInventory = memo(function HeaderInventory({ board, open }: { board: 
           ? `Item slot ${index + 1}: ${definition!.name}, ${diceRarityLabel(definition!.rarity)}, ${state}`
           : `Item slot ${index + 1}: empty`;
         return <UnstyledButton key={index} className={`header-item-slot state-${state}${definition ? ` ${diceRarityClassName(definition.rarity)}` : ''}`}
-          data-testid={`item-slot-${index + 1}`} data-item-state={state} aria-label={`${label}. Open item inventory`}
+          data-testid={`item-slot-${index + 1}`} data-item-state={state}
+          data-active-little-inferno={item?.active?.kind === 'littleInferno' ? item.active.hand : undefined}
+          aria-label={`${label}. Open item inventory`}
           onClick={() => open(item?.id ?? null)}>
           {item && <ItemIcon type={item.type} size={18} />}
           {item?.state === 'active' && <span className="active-item-dot" aria-hidden="true" />}

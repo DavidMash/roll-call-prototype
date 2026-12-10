@@ -1,11 +1,17 @@
 import { expect, test } from '@playwright/test';
 import { createDieEffect } from '../src/game/specialDice';
 import { createInfernoEvaluation } from '../src/game/engulfment';
+import { TIPS_PROGRESS_STORAGE_KEY } from '../src/tips/persistence';
 import { enterRun, installRunState, readRunState } from './uiHelpers';
 import { readyDormantInfernoMeter, readyInfernoDeal, readyInfernoMeter } from './infernoFixtures';
 
 async function storedState(page: import('@playwright/test').Page) {
   return (await readRunState(page))!;
+}
+
+async function markInfernoTipSeen(page: import('@playwright/test').Page) {
+  await page.addInitScript(({ key }) => localStorage.setItem(key,
+    JSON.stringify({ version: 2, seen: ['inferno@1'] })), { key: TIPS_PROGRESS_STORAGE_KEY });
 }
 
 for (const speed of ['sequenced', 'instant'] as const) {
@@ -72,6 +78,7 @@ test('Inferno Deal remains usable on a small screen', async ({ page }) => {
 
 for (const speed of ['sequenced', 'instant'] as const) {
   test(`Inferno meter auto-continues after five real-time seconds at ${speed} playback speed`, async ({ page }) => {
+    await markInfernoTipSeen(page);
     await installRunState(page, readyInfernoMeter(`inferno-meter-auto-${speed}`), speed);
     await page.clock.install();
     await enterRun(page);
@@ -84,6 +91,26 @@ for (const speed of ['sequenced', 'instant'] as const) {
     await expect(page.getByTestId('inferno-deal')).toBeVisible();
   });
 }
+
+test('the Inferno tip pauses auto-continue until it is dismissed', async ({ page }) => {
+  await installRunState(page, readyInfernoMeter('inferno-meter-tip-pause'), 'instant');
+  await page.clock.install();
+  await enterRun(page);
+
+  const meter = page.getByTestId('inferno-meter-screen');
+  const tip = page.getByTestId('tip-card');
+  await expect(tip).toContainText('THE INFERNO');
+  await expect(page.getByTestId('inferno-meter-countdown')).toHaveCount(0);
+  await page.clock.fastForward(10_000);
+  await expect(meter).toBeVisible();
+
+  await tip.getByRole('button', { name: 'GOT IT', exact: true }).click();
+  await expect(page.getByTestId('inferno-meter-countdown')).toHaveText('5');
+  await page.clock.fastForward(4_900);
+  await expect(meter).toBeVisible();
+  await page.clock.fastForward(100);
+  await expect(page.getByTestId('inferno-deal')).toBeVisible();
+});
 
 test('Inferno meter Continue is immediate and a deal still waits for a decision', async ({ page }) => {
   await installRunState(page, readyInfernoMeter('inferno-meter-continue'), 'sequenced');

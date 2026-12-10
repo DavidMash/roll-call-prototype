@@ -44,16 +44,26 @@ for (const [seed, ms] of [['straight-audit-0', 6000], ['straight-audit-1', 6400]
     await page.getByTestId('play-action').click();
     for (const event of events) {
       if (event === events[0]) await expect(page.getByTestId('hand-pips')).toHaveText('1');
-      if (event.goldenAward) await expect(page.locator('[data-die-id="2"] .golden-pop')).toHaveText('+1 Gold');
+      if (event.dieGoldAward?.source === 'golden') await expect(page.locator('[data-die-id="2"] .golden-pop')).toHaveText('+1 Gold');
       const flight = page.locator('.score-contribution-flight');
       if (event.type === 'DIE_PIPS_RESOLVED') {
         const label = page.locator(`[data-die-id="${event.resolvedDiePips!.dieId}"] .die-pips-pop`);
         expect(await label.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16);
+        const offset = await label.evaluate(el => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const text = range.getBoundingClientRect();
+          const die = el.closest('.die-slot')!.querySelector('.die-selection-target')!.getBoundingClientRect();
+          return (text.left + text.width / 2) - (die.left + die.width / 2);
+        });
+        expect(Math.abs(offset)).toBeLessThan(1);
         await expect(flight).toHaveAttribute('data-metric', 'pips');
+        await expect(flight).toHaveAttribute('data-particles', String(event.resolvedDiePips!.totalPips));
         await expect(flight).toHaveCSS('color', await page.getByTestId('score-box-pips').evaluate(el => getComputedStyle(el).color));
       }
       if (event.type === 'HAND_MULTIPLIER_CHANGED') {
         await expect(flight).toHaveAttribute('data-metric', 'mult');
+        await expect(flight).toHaveAttribute('data-particles', String(Math.ceil(event.multiplier!)));
         await expect(page.getByTestId('live-score-panel').getByText('MULT UPDATED')).not.toBeVisible();
         expect(await page.getByTestId('scorecard-row-largeStraight').evaluate(el => el.getAnimations().length)).toBeGreaterThan(0);
       }
@@ -62,6 +72,7 @@ for (const [seed, ms] of [['straight-audit-0', 6000], ['straight-audit-1', 6400]
         expect(await page.getByTestId('score-box-xmult').evaluate(el => getComputedStyle(el).getPropertyValue('--award-color').trim()))
           .toBe(scoreTint(event.xMult!));
         await expect(flight).toHaveAttribute('data-metric', 'xmult');
+        await expect(flight).toHaveAttribute('data-particles', String(Math.ceil(event.xMultFactor!.value)));
         const badge = await page.getByTestId(`active-flame-${event.xMultFactor!.flameInstanceId}`).boundingBox();
         expect(await flight.evaluate(el => parseFloat(getComputedStyle(el).left))).toBeCloseTo(badge!.x + badge!.width / 2, 0);
       }
@@ -94,6 +105,55 @@ for (const [seed, ms] of [['straight-audit-0', 6000], ['straight-audit-1', 6400]
     await expect(page.getByTestId('round-score-progress')).toHaveText(`${result.state.score.toLocaleString('en-US')} / 1,000,000`);
   });
 }
+
+test('six and twenty PIPS form separate clumps and Inferno lands before the four tiles merge', async ({ page }) => {
+  const state = newRun('inferno-particle-clumps').state;
+  state.stats.rounds[0].target = state.target = 1_000_000n;
+  state.engulfmentLevel = 1;
+  state.infernoMultiplier = 25n;
+  state.handLevels.pair = 2;
+  const dice = rosterDice(state);
+  dice.forEach((die, i) => { die.value = i < 2 ? 6 : i as Rank; });
+  dice[0].effects = [createDieEffect(dice[0].id, 'bonus', 5)];
+  syncActiveDiceProjection(state);
+  state.dieRoundState = resetDieRoundState(dice);
+  placeFlameInstance(state, 'missingPair', 25);
+  const result = dispatch(state, { type: 'PLAY', hand: 'pair', dieIds: [0, 1] });
+  const events = projectHandPlayback(result, true).events;
+  await installRunState(page, state, 'sequenced');
+  await enterRun(page);
+  await expect(page.locator('[data-rive-instance="ready"]')).toHaveCount(5);
+  await page.getByTestId('scorecard-row-pair').click();
+  await page.clock.install();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await page.getByTestId('play-action').click();
+  const flight = page.locator('.score-contribution-flight');
+  const pips: string[] = [];
+  for (const event of events) {
+    if (event.type === 'DIE_PIPS_RESOLVED') pips.push((await flight.getAttribute('data-particles'))!);
+    if (event.type === 'HAND_MULTIPLIER_CHANGED' || event.type === 'HAND_XMULT_CHANGED') {
+      const factor = event.xMultFactor?.value ?? event.multiplier!;
+      expect(Number.isInteger(factor)).toBe(false);
+      await expect(flight).toHaveAttribute('data-particles', String(Math.ceil(factor)));
+    }
+    if (event.type === 'HAND_INFERNO_APPLIED') {
+      await expect(flight).toHaveAttribute('data-metric', 'inferno');
+      await expect(flight).toHaveAttribute('data-particles', '25');
+      await expect(flight.locator('canvas')).toHaveCSS('animation-name', 'inferno-embers');
+      const badge = await page.getByTestId('inferno-badge').boundingBox();
+      expect(await flight.evaluate(el => parseFloat(getComputedStyle(el).left))).toBeCloseTo(badge!.x + badge!.width / 2, 0);
+      await expect(page.getByTestId('score-box-inferno')).toBeVisible();
+      await expect(page.getByTestId('hand-final-score')).toHaveCount(0);
+    }
+    if (event.scoreAward) {
+      await expect(page.locator('.is-merging .score-box')).toHaveCount(4);
+      await expect(flight).toHaveCount(0);
+      break;
+    }
+    await page.clock.runFor(rivePlaybackDelay(event, 'sequenced', false));
+  }
+  expect(pips).toEqual(['6', '20', '6']);
+});
 
 test('spending Charge after the award keeps the breakdown closed, including when skipping', async ({ page }) => {
   const state = straight('straight-audit-0');

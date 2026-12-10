@@ -18,7 +18,11 @@ function interactiveRound() {
 
 test('Burn It Down and Grease the Engine use contextual Score and Charge controls with no Flame Actions surface', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
-  await installRunState(page, interactiveRound()); await enterRun(page);
+  const state = interactiveRound();
+  await installRunState(page, state); await enterRun(page);
+  const meter = page.getByRole('meter', { name: 'Charge' });
+  await expect(meter).toHaveText(`×1 / ×${state.maxCharge}`);
+  await expect(meter).toHaveAttribute('aria-valuenow', '0');
 
   await expect(page.getByTestId('flame-actions-trigger')).toHaveCount(0);
   await expect(page.getByTestId('flame-actions-list')).toHaveCount(0);
@@ -29,6 +33,8 @@ test('Burn It Down and Grease the Engine use contextual Score and Charge control
   await expect(page.getByTestId('round-score-progress')).toContainText('0 / 100');
   await expect(page.getByTestId('burn-it-down-action')).toBeDisabled();
   await expect(burn).toContainText('Build Round Score');
+  await expect(meter).toHaveText(`×1.75 / ×${state.maxCharge}`);
+  await expect(meter).toHaveAttribute('aria-valuenow', String(.75 / (state.maxCharge - 1) * 100));
 
   const grease = page.getByTestId('grease-the-engine-action');
   await expect(grease).toHaveText('GREASE 1G');
@@ -36,6 +42,28 @@ test('Burn It Down and Grease the Engine use contextual Score and Charge control
   await expect(page.getByTestId('stat-gold')).toHaveAttribute('aria-label', 'Gold 99');
   await expect(grease).toHaveText('GREASE 1G');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('a full Charge meter keeps its fraction when armed and empties after spending it', async ({ page }) => {
+  const state = newRun('electric-charge').state;
+  state.stats.rounds[0].target = state.target = 1_000_000n;
+  placeFlameInstance(state, 'burnItDown', 100);
+  recalculateMaxCharge(state);
+  state.chargeXMult = state.maxCharge;
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await installRunState(page, state);
+  await enterRun(page);
+  const meter = page.getByRole('meter', { name: 'Charge' });
+  await expect(meter).toHaveAttribute('aria-valuenow', '100');
+  const fill = meter.locator('.charge-meter-fill');
+  expect(await fill.evaluate(el => getComputedStyle(el, '::before').animationName)).toBe('none');
+  await page.getByRole('button', { name: 'ARM CHARGE', exact: true }).click();
+  await expect(meter).toHaveAttribute('aria-valuetext', '×5 / ×5, armed');
+  await page.getByTestId('scorecard-row-chance').click();
+  await page.getByTestId('play-action').click();
+  await expect(meter).toHaveText('×1 / ×5');
+  await expect(meter).toHaveAttribute('aria-valuenow', '0');
+  await expect(fill).toHaveCSS('width', '0px');
 });
 
 test('Lightning Strike intercepts one normal mixed-die reroll and renders the real special dice', async ({ page }) => {

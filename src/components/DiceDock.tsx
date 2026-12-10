@@ -1,4 +1,5 @@
-import { Button, Group, Paper, Text } from '@mantine/core';
+import { Button, Group, Paper } from '@mantine/core';
+import type { CSSProperties } from 'react';
 import { validateAction } from '../game/engine';
 import { flameByType, greaseTheEngineChargeGain, hasOwnedChargeFlame } from '../game/flames';
 import { activeEncounterDice } from '../game/bosses';
@@ -64,7 +65,9 @@ export function DiceDock({ board, event, busy, actionsEnabled, cinematic, displa
     ? normalizeBoardSelection(board, selection) : { dieIds: [], hand: null } satisfies Selection;
   const chargeAction: Action = { type: 'TOGGLE_CHARGE', hand: effectiveSelection.hand, dieIds: effectiveSelection.dieIds };
   const canToggleCharge = validateAction(board, chargeAction) === null;
-  const chargeAtMax = board.chargeXMult >= board.maxCharge - 1e-9;
+  const chargeAtMax = board.maxCharge > 1 && board.chargeXMult >= board.maxCharge - 1e-9;
+  const chargeFill = board.maxCharge > 1 ? Math.max(0, Math.min(1, (board.chargeXMult - 1) / (board.maxCharge - 1))) : 0;
+  const chargeFraction = `×${formatPlayerNumber(board.chargeXMult)} / ×${formatPlayerNumber(board.maxCharge)}`;
   const grease = flameByType(board, 'greaseTheEngine');
   const greaseAction: Action = { type: 'ACTIVATE_GREASE_THE_ENGINE' };
   const greaseReason = grease ? validateAction(board, greaseAction) : null;
@@ -101,12 +104,14 @@ export function DiceDock({ board, event, busy, actionsEnabled, cinematic, displa
       {board.phase === 'round' && hasOwnedChargeFlame(board) && <Group
         className={`charge-controls charge-dock-controls${chargeAtMax ? ' is-max' : ''}${board.chargeArmed ? ' is-armed' : ''}`}
         gap="xs" justify="space-between" wrap="nowrap" data-testid="charge-dock-controls">
-        <Text size="xs" fw={800} className="charge-status" component="div">
-          <span className="charge-status-main" data-testid="charge-status">{board.chargeArmed
-            ? `⚡ ×${formatPlayerNumber(board.chargeXMult)} ARMED`
-            : chargeAtMax ? `⚡ MAX CHARGE ×${formatPlayerNumber(board.maxCharge)}`
-              : `CHARGE ×${formatPlayerNumber(board.chargeXMult)} / ×${formatPlayerNumber(board.maxCharge)}`}</span>
-        </Text>
+        <div className="charge-meter" data-testid="charge-status" role="meter" aria-label="Charge"
+          aria-valuemin={0} aria-valuemax={100} aria-valuenow={chargeFill * 100}
+          aria-valuetext={`${chargeFraction}${board.chargeArmed ? ', armed' : chargeAtMax ? ', full' : ''}`}
+          style={{ '--charge-fill': `${chargeFill * 100}%`, '--charge-intensity': chargeFill,
+            '--charge-period': `${2.8 - 1.6 * chargeFill}s` } as CSSProperties}>
+          <span className="charge-meter-fill" aria-hidden="true" />
+          <span className="charge-meter-value">{chargeFraction}</span>
+        </div>
         <Group gap={4} wrap="nowrap">
           {grease && <div className="compact-action-with-reason">
             <Button className="grease-action" size="compact-xs" color="orange" variant="light"

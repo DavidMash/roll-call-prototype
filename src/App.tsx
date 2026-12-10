@@ -189,13 +189,13 @@ export default function App() {
   }, [currencyTransfers]);
   useLayoutEffect(() => { currencyTransfers.syncCommitted(state.gold, state.temper); }, [currencyTransfers, state.gold, state.temper]);
   useLayoutEffect(() => {
-    if (event?.goldenAward) {
-      const amount = event.goldenAward;
+    if (event?.dieGoldAward) {
+      const award = event.dieGoldAward;
       // The dock can reposition when the scoring cue appears. Measure its on-screen die after layout.
-      const frame = requestAnimationFrame(() => currencyTransfers.presentGolden(amount, event.dieIds?.[0]));
+      const frame = requestAnimationFrame(() => currencyTransfers.presentDieGold(award, event.dieIds?.[0]));
       return () => cancelAnimationFrame(frame);
     }
-    if (!busy) currencyTransfers.settleSkippedGolden();
+    if (!busy) currencyTransfers.settleSkippedDieGold();
   }, [currencyTransfers, event, busy]);
   useLayoutEffect(() => {
     if (previousCurrencyScene.current === visibleCurrencyScene) return;
@@ -427,7 +427,8 @@ export default function App() {
         : showingMap ? <RunMapTransition key={event!.id} seed={state.seed} event={event!} onContinue={game.continuePlayback} />
         : showingBossIntro ? <BossEncounterScreen board={state} busy={busy} submit={submit} />
         : board.phase === 'roundSummary' && board.roundSummary ? <RoundSummaryScreen board={board} busy={busy} submit={submit} />
-        : board.phase === 'infernoMeter' && board.infernoMeter.current ? <InfernoMeterScreen board={board} submit={submit} />
+        : board.phase === 'infernoMeter' && board.infernoMeter.current ? <InfernoMeterScreen board={board}
+          submit={submit} autoContinue={tips.tip?.topicId !== 'inferno'} />
         : board.phase === 'inferno' && board.infernoEvaluation ? <InfernoEvaluationScreen board={board} inventory={state.diceInventory} submit={submit} />
         : board.phase === 'infernoReward' && board.infernoRewards.pending ? <InfernoRewardScreen board={board}
           inventory={state.diceInventory} busy={busy} animatedDice={animatedDiceRequested} submit={submit} />

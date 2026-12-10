@@ -215,7 +215,7 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
     </Group>}
     {board.engulfmentLevel > 0 && <Group gap="xs" px="xs" py={3}
       className="inferno-strip" aria-label="Inferno status">
-      {board.engulfmentLevel > 0 && <Text size="xs" fw={900} c="red">INFERNO {infernoRoman(board.engulfmentLevel)} · ×{formatExactScore(board.infernoMultiplier)}</Text>}
+      <Text size="xs" fw={900} c="orange" data-testid="inferno-badge">INFERNO {infernoRoman(board.engulfmentLevel)} · ×{formatExactScore(board.infernoMultiplier)}</Text>
     </Group>}
     {specialOfferStatuses.length > 0 && <Group gap={4} px="xs" py={3} wrap="nowrap" className="special-effects-strip" data-tutorial="special-offer-status"
       aria-label="Active Special Offers" data-testid="special-effects-status">

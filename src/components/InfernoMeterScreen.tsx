@@ -35,7 +35,11 @@ export function infernoHeatColor(power: number): string {
 export const infernoMeterVisualWidth = (checkpointCount: number): number =>
   checkpointCount >= 6 ? 100 : checkpointCount >= 4 ? 86 : 72;
 
-export function InfernoMeterScreen({ board, submit }: { board: Board; submit: (action: Action) => void }) {
+export function InfernoMeterScreen({ board, submit, autoContinue = true }: {
+  board: Board;
+  submit: (action: Action) => void;
+  autoContinue?: boolean;
+}) {
   const meter = board.infernoMeter.current!;
   const reducedMotion = useReducedMotion();
   const [flameStarted, setFlameStarted] = useState(meter.dormant || reducedMotion);
@@ -55,11 +59,20 @@ export function InfernoMeterScreen({ board, submit }: { board: Board; submit: (a
   }, [submit]);
 
   useEffect(() => {
+    setCountdown(Math.ceil(INFERNO_METER_AUTO_CONTINUE_MS / 1000));
+    if (!autoContinue) return;
     const deadline = performance.now() + INFERNO_METER_AUTO_CONTINUE_MS;
     const interval = window.setInterval(() => setCountdown(Math.max(1,
       Math.ceil((deadline - performance.now()) / 1000))), 100);
-    const autoContinue = window.setTimeout(continueOnce, INFERNO_METER_AUTO_CONTINUE_MS);
+    const autoContinueTimer = window.setTimeout(continueOnce, INFERNO_METER_AUTO_CONTINUE_MS);
 
+    return () => {
+      window.clearInterval(interval);
+      window.clearTimeout(autoContinueTimer);
+    };
+  }, [autoContinue, continueOnce]);
+
+  useEffect(() => {
     if (!meter.dormant && !reducedMotion) {
       const startAnimation = window.setTimeout(() => {
         setFlameStarted(true);
@@ -87,8 +100,6 @@ export function InfernoMeterScreen({ board, submit }: { board: Board; submit: (a
     }
 
     return () => {
-      window.clearInterval(interval);
-      window.clearTimeout(autoContinue);
       for (const timeout of timeoutsRef.current) window.clearTimeout(timeout);
       timeoutsRef.current = [];
       if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current);
@@ -149,12 +160,14 @@ export function InfernoMeterScreen({ board, submit }: { board: Board; submit: (a
       </div>
       <Text className="visually-hidden" aria-live="polite">Current perceived Flame power is {displayPower.toFixed(1)}.</Text>
     </Stack>
-    <RunActionPortal><div className="run-action-primary"><div className="map-continue inferno-meter-continue"
+    <RunActionPortal><div className="run-action-primary"><div className={`map-continue inferno-meter-continue${autoContinue ? '' : ' is-auto-paused'}`}
       style={{ '--map-auto-continue-duration': `${INFERNO_METER_AUTO_CONTINUE_MS}ms` } as CSSProperties}>
-      <span className="map-continue-fill" aria-hidden="true" />
+      {autoContinue && <span className="map-continue-fill" aria-hidden="true" />}
       <Button size="sm" variant="transparent" className="map-continue-button" onClick={continueOnce}
-        aria-label="Continue" title={`Automatically continues in ${countdown} second${countdown === 1 ? '' : 's'}`}>
-        <span>CONTINUE</span><span className="map-continue-countdown" data-testid="inferno-meter-countdown" aria-hidden="true">{countdown}</span>
+        aria-label="Continue" title={autoContinue
+          ? `Automatically continues in ${countdown} second${countdown === 1 ? '' : 's'}` : 'Continue'}>
+        <span>CONTINUE</span>{autoContinue && <span className="map-continue-countdown"
+          data-testid="inferno-meter-countdown" aria-hidden="true">{countdown}</span>}
       </Button>
     </div></div></RunActionPortal>
   </section>;
