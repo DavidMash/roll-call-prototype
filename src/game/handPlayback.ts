@@ -35,7 +35,9 @@ function settledHandTallies(events: GameEvent[]): GameEvent[] {
 
 /** Compose simultaneous cues after the renderer has expanded individual die components. */
 export function projectHandPlayback(source: Resolution, animated: boolean, speed: PlaybackSpeed = 'sequenced'): Resolution {
-  const action = source.ledgerChunk.action?.type;
+  const submitted = source.ledgerChunk.action;
+  const action = submitted?.type;
+  let scorecardHand = submitted?.type === 'PLAY' ? submitted.hand : undefined;
   if (action === 'PLAY' && speed === 'instant') source = { ...source, events: settledHandTallies(source.events) };
   if (action === 'MANUAL_REROLL' || action === 'ACTIVATE_LIGHTNING_STRIKE')
     source = { ...source, events: manualRollFirst(source.events) };
@@ -45,6 +47,10 @@ export function projectHandPlayback(source: Resolution, animated: boolean, speed
   for (let i = 0; i < raw.length; i++) {
     let event = raw[i];
     const next = raw[i + 1];
+    // Selection clears on submit. Carry the scoring Hand across the effects and rolls
+    // between decisions, switching to each Free Play when its own tally begins.
+    if (event.type === 'ROUND_STARTED' || event.type === 'ROUND_RETRY_STARTED' || event.type === 'SCORECARD_REFRESHED') scorecardHand = undefined;
+    if (event.handScore) scorecardHand = event.handScore.hand;
     if (event.type === 'MANUAL_REROLL_STARTED') continue;
     if (event.type === 'HAND_STARTED' && next?.handScore) continue;
     if (event.type === 'GOLD_ADDED' && (event.goldSource === 'golden' || event.goldSource === 'jackpot') && next?.dieType === event.goldSource
@@ -76,10 +82,11 @@ export function projectHandPlayback(source: Resolution, animated: boolean, speed
     } else if (event.type === 'ROUND_BUST' && event.board.bust) {
       const failed = event.board.bust;
       const board = event.failedRoundBoard ?? events.at(-1)?.board ?? event.board;
-      events.push({ ...event, id: -event.id - 1, outcomeCue: 'bust',
+      events.push({ ...event, id: -event.id - 1, outcomeCue: 'bust', scorecardHand,
         board: { ...board, phase: 'round', score: failed.score, target: failed.target } });
     }
-    events.push(event);
+    if (event.board.phase !== 'round') scorecardHand = undefined;
+    events.push(scorecardHand ? { ...event, scorecardHand } : event);
   }
   return { ...resolution, events };
 }

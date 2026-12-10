@@ -1229,6 +1229,7 @@ export interface EventRecord {
 export interface GameEvent extends EventRecord {
   board: Board;
   /** Ephemeral, composed by the playback projection only. */
+  scorecardHand?: HandId;
   dieGoldAward?: { source: 'golden' | 'jackpot'; amount: number };
   breakdownGold?: { source: 'golden' | 'jackpot'; amount: number; dieId?: number }[];
   scoreAward?: { before: ExactScore; after: ExactScore; roll?: GameEvent };

@@ -97,6 +97,10 @@ export function ScoreContributionFlight({ event, animatedDice }: { event: GameEv
         { opacity: 1, scale: '1.08' }, { opacity: 1, scale: '1', offset: .43 },
         { opacity: 0, scale: '.25', offset: .56 }, { opacity: 0, scale: '.25' },
       ], { duration, fill: 'both' })
+      : metric === 'mult' ? source.animate([
+        { offset: 0 }, { backgroundColor: '#b53e47', boxShadow: `inset 3px 0 #ffc4c4, inset 0 0 18px ${color}`, offset: .52 },
+        { offset: .85 },
+      ], duration)
       : source.animate([
         { boxShadow: 'none' }, { boxShadow: `inset 0 0 24px 4px ${color}, 0 0 8px ${color}`, offset: .22 },
         { boxShadow: 'none', offset: .62 }, { boxShadow: 'none' },

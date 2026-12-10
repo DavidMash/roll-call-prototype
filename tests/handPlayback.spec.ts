@@ -3,6 +3,7 @@ import { newRun, dispatch } from '../src/game/engine';
 import { placeFlameInstance } from '../src/game/flames';
 import { projectHandPlayback } from '../src/game/handPlayback';
 import { scoreTint } from '../src/game/scorePresentation';
+import { deriveScorecardAvailability } from '../src/game/scorecardAvailability';
 import { HAND_IDS } from '../src/game/hands';
 import { rosterDice, syncActiveDiceProjection } from '../src/game/inventory';
 import { rivePlaybackDelay } from '../src/game/riveDicePresentation';
@@ -90,8 +91,16 @@ for (const [seed, ms] of [['straight-audit-0', 6000], ['straight-audit-1', 6400]
     await page.clock.install();
     await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
     await page.getByTestId('play-action').click();
+    const playedRow = page.getByTestId('scorecard-row-largeStraight');
     for (const event of events) {
       if (event === events[0]) await expect(page.getByTestId('hand-pips')).toHaveText('1');
+      await expect(playedRow).toHaveAttribute('data-state', 'resolving');
+      await expect(page.locator('.scorecard-row.resolving')).toHaveCount(1);
+      await expect(page.locator('.scorecard-row.playable, .scorecard-row.selected')).toHaveCount(0);
+      if (event === events[0]) {
+        await expect(playedRow).toHaveCSS('background-color', 'rgb(114, 44, 54)');
+        await expect(page.getByTestId('scorecard-row-chance')).toHaveCSS('filter', 'grayscale(1)');
+      }
       if (event.dieGoldAward?.source === 'golden') await expect(page.locator('[data-die-id="2"] .golden-pop')).toHaveText('+1 Gold');
       const flight = page.locator('.score-contribution-flight');
       if (event.type === 'DIE_PIPS_RESOLVED') {
@@ -113,7 +122,8 @@ for (const [seed, ms] of [['straight-audit-0', 6000], ['straight-audit-1', 6400]
         await expect(flight).toHaveAttribute('data-metric', 'mult');
         await expect(flight).toHaveAttribute('data-particles', String(Math.ceil(event.multiplier!)));
         await expect(page.getByTestId('live-score-panel').getByText('MULT UPDATED')).not.toBeVisible();
-        expect(await page.getByTestId('scorecard-row-largeStraight').evaluate(el => el.getAnimations().length)).toBeGreaterThan(0);
+        expect(await playedRow.evaluate(el => el.getAnimations().some(animation =>
+          (animation.effect as KeyframeEffect).getKeyframes().some(frame => frame.backgroundColor)))).toBe(true);
       }
       if (event.type === 'HAND_XMULT_CHANGED') {
         await expect(page.getByTestId('hand-xmult')).toHaveText(String(event.xMult));
@@ -132,6 +142,10 @@ for (const [seed, ms] of [['straight-audit-0', 6000], ['straight-audit-1', 6400]
       await page.clock.runFor(rivePlaybackDelay(event, 'sequenced', false));
     }
     await expect(page.locator('.score-flight')).toBeAttached();
+    await expect(page.locator('.scorecard-row.resolving')).toHaveCount(0);
+    const nextHands = deriveScorecardAvailability(result.state, { hand: null, dieIds: [] }).playableHands;
+    const litRows = await page.locator('.scorecard-row.playable').evaluateAll(rows => rows.map(row => row.getAttribute('data-testid')));
+    expect(litRows.sort()).toEqual([...nextHands].map(hand => `scorecard-row-${hand}`).sort());
     const colors = await page.locator('.score-flight i').first().evaluate(el => {
       const animation = el.getAnimations()[0];
       animation.pause();
@@ -228,6 +242,8 @@ test('spending Charge after the award keeps the breakdown closed, including when
   for (const event of events.slice(0, awardIndex)) await page.clock.runFor(rivePlaybackDelay(event, 'sequenced', false));
   await expect(page.getByTestId('hand-final-score')).toBeVisible();
   await page.clock.runFor(rivePlaybackDelay(events[awardIndex], 'sequenced', false));
+  await expect(page.getByTestId('scorecard-row-largeStraight')).toHaveAttribute('data-state', 'resolving');
+  await expect(page.locator('.scorecard-row.playable')).toHaveCount(0);
   await expect(page.locator('.score-flight')).toBeAttached();
   await expect(page.getByTestId('hand-accumulator')).toHaveCount(0);
   await page.clock.runFor(650);
@@ -309,7 +325,7 @@ for (const speed of ['instant', 'sequenced'] as const) test(`a chained free hand
   placeFlameInstance(state, 'allIn', 100);
   const armed = dispatch(state, { type: 'TOGGLE_ALL_IN' }).state;
   const expected = dispatch(armed, { type: 'PLAY', hand: 'pair', dieIds: [0, 1] }).events
-    .filter(event => event.type === 'HAND_SCORE_FINALIZED').map(event => `FINAL SCORE+${event.amount}`);
+    .filter(event => event.type === 'HAND_SCORE_FINALIZED');
   expect(expected.length).toBeGreaterThan(1);
   await installRunState(page, armed, speed);
   await enterRun(page);
@@ -321,14 +337,18 @@ for (const speed of ['instant', 'sequenced'] as const) test(`a chained free hand
   let last = '';
   for (let i = 0; i < 150; i++) {
     const total = await page.getByTestId('hand-final-score').allTextContents();
-    if (total.length && !last) totals.push(total[0]);
+    if (total.length && !last) {
+      await expect(page.locator('.scorecard-row.resolving')).toHaveAttribute('data-testid',
+        `scorecard-row-${expected[totals.length].hand}`);
+      totals.push(total[0]);
+    }
     last = total[0] ?? '';
     if (totals.length && !await page.locator('.resolution.active').count()) break;
     if (total.length) await expect(page.getByTestId('play-action')).toBeDisabled();
     await expect(page.locator('[data-outcome="win"]')).toHaveCount(0);
     await page.clock.runFor(150);
   }
-  expect(totals).toEqual(expected);
+  expect(totals).toEqual(expected.map(event => `FINAL SCORE+${event.amount}`));
   await expect(page.locator('.resolution.active')).toHaveCount(0);
   await page.clock.runFor(650);
   await expect(page.getByTestId('round-score-progress')).toHaveText('0 / 1,000,000');

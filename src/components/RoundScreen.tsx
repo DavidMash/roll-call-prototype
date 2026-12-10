@@ -277,7 +277,7 @@ export function RoundScreen({ board, event, busy, inputBlocked, openingRollPendi
     </Group></Paper>}
     <Paper className={`scorecard-panel${scorecardRefreshing ? ' is-refreshing' : ''}`} p="xs">
       <HandScorecard board={board} selection={effectiveSelection} busy={roundBusy || awaitingWardenChoice}
-        freezeAvailability={roundBusy} hideAvailability={openingRollPending}
+        freezeAvailability={roundBusy && !!event && !scorecardRefreshing} hideAvailability={openingRollPending} resolvingHand={event?.scorecardHand}
         canSubmit={valid && !roundBusy && !awaitingWardenChoice}
         submitPreview={preview}
         onSelect={hand => changeSelection(selectBoardHand(board, effectiveSelection, hand, decisionMs))}
