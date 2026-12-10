@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { cloneGameState } from './ledger';
 import { dispatch, newRun } from './engine';
+import { projectHandPlayback } from './handPlayback';
+import { placeFlameInstance } from './flames';
 import { HAND_IDS } from './hands';
 import { firstPresentedEventIndex, isPresentationSilentEvent, nextPresentedEventIndex, playbackBoard,
   playbackTickMs, rollBatchPresentation, SCORECARD_REFRESH_HOLD_MS, scoreSummaryJump } from './playback';
@@ -48,6 +50,27 @@ describe('score summary playback checkpoint', () => {
 });
 
 describe('simultaneous roll batch presentation', () => {
+  it('starts rolling before Flywheel and Jump Start cues and keeps the landed face through those cues', () => {
+    const state = newRun('manual-roll-first').state;
+    const die = rosterDice(state)[0];
+    die.effects = [createDieEffect(die.id, 'flywheel')];
+    syncActiveDiceProjection(state);
+    state.dieRoundState = resetDieRoundState(rosterDice(state));
+    placeFlameInstance(state, 'jumpStart', 50);
+    const result = dispatch(state, { type: 'MANUAL_REROLL', dieIds: [die.id] });
+    const events = projectHandPlayback(result, true).events;
+    expect(projectHandPlayback(result, true, 'instant').events).toEqual(events);
+    expect(events[0]).toMatchObject({ type: 'DICE_REROLL_STARTED', rollReason: 'manual' });
+    expect(events.filter(event => event.type === 'DICE_REROLL_STARTED')).toHaveLength(1);
+    const setup = events.filter(event => event.dieType === 'flywheel' || event.flame === 'jumpStart');
+    expect(setup.map(event => event.type)).toEqual(['SPECIAL_DIE_EFFECT', 'FLAME_TRIGGERED', 'CHARGE_CHANGED']);
+    for (const cue of setup) {
+      const board = playbackBoard(events, events.indexOf(cue), result.state);
+      expect(board.dice[0].value).toBe(result.state.dice[0].value);
+      expect(board.chargeXMult).toBe(cue.board.chargeXMult);
+    }
+  });
+
   it('settles every participating base die on the first result frame without changing event order', () => {
     const state = newRun('simultaneous-initial-roll').state;
     const result = dispatch(state, { type: 'MANUAL_REROLL', dieIds: [0, 2, 4] }, { next: () => 0 });

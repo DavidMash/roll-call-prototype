@@ -58,7 +58,9 @@ export function RoundScoreTransfer({ board, event, speed, animatedDice, reducedM
   const previousScene = useRef(scene);
   const lastGoal = useRef(goal);
   useLayoutEffect(() => {
-    const snap = direct || scene !== previousScene.current;
+    // A quick action can start while the previous hand's points are still in flight.
+    const snap = reducedMotion || skipping || scene !== previousScene.current
+      || (speed === 'instant' && !pending.current && !flying.current);
     previousScene.current = scene;
     const award = pending.current;
     const launching = award !== null && event?.id !== award.id;
@@ -94,7 +96,7 @@ export function RoundScoreTransfer({ board, event, speed, animatedDice, reducedM
       else { flying.current = false; setBurst(null); }
     }
     frame.current = requestAnimationFrame(tick);
-  }, [event, goal, direct, scene, duration, board.target]);
+  }, [event, goal, direct, reducedMotion, skipping, speed, scene, duration, board.target]);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
   const outcome = event?.outcomeCue && displayed === board.score && !burst ? event.outcomeCue : undefined;

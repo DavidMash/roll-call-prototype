@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { CONFIG } from '../src/game/config';
 import { rivePlaybackDelay } from '../src/game/riveDicePresentation';
 import { dispatch, newRun } from '../src/game/engine';
 import { hasPlayableHand, handOptions, HANDS, HAND_IDS } from '../src/game/hands';
@@ -216,12 +215,13 @@ test('strategic single-die and multi-die rerolls cost charges, clear selection a
   expect(game.manualRerollsRemaining).toBe(0);
 });
 
-test('a multi-die manual reroll presents one simultaneous Rolling dice beat', async ({ page }) => {
+for (const speed of ['instant', 'sequenced'] as const) test(`multi-die manual reroll starts on click at ${speed} speed`, async ({ page }) => {
   const game = newRun('batch-roll-browser').state;
   const dieIds = [0, 2, 4];
   const expected = dispatch(game, { type: 'MANUAL_REROLL', dieIds });
-  await page.goto('/?seed=batch-roll-browser&speed=sequenced');
+  await page.goto(`/?seed=batch-roll-browser&speed=${speed}`);
   await installRun(page, game);
+  await expect(page.locator('[data-rive-instance="ready"]')).toHaveCount(game.dice.length);
   await page.clock.install({ time: new Date('2026-10-27T12:00:00Z') });
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
 
@@ -229,14 +229,11 @@ test('a multi-die manual reroll presents one simultaneous Rolling dice beat', as
   await page.getByTestId('manual-reroll').click();
   const panel = page.getByTestId('live-score-panel');
   await expect(panel.getByRole('button', { name: 'Skip playback' })).toBeVisible();
-  await expect(page.locator('.die.rolling')).toHaveCount(0);
-
-  const beat = await page.locator('.rive-dice-game').count() ? rivePlaybackDelay(null, 'sequenced', false) : CONFIG.tickMs.sequenced;
-  await page.clock.runFor(beat);
-  await expect(panel.getByText('Rolling dice', { exact: true })).not.toBeVisible();
+  const beat = rivePlaybackDelay(null, 'sequenced', false);
   await expect(page.locator('.die.rolling')).toHaveCount(dieIds.length);
-
-  await page.clock.runFor(beat);
+  await page.clock.runFor(beat - 1);
+  await expect(page.locator('.die.rolling')).toHaveCount(dieIds.length);
+  await page.clock.runFor(1);
   await expect(page.locator('.die.rolling')).toHaveCount(0);
   for (const dieId of dieIds) {
     const face = expected.state.dice.find(die => die.id === dieId)!.value;
@@ -351,16 +348,16 @@ test('Bust UI and retry keep a depleted Care Package reserve depleted', async ({
   await expect(page.getByTestId('special-effect-carePackage')).toHaveCount(0);
 });
 
-test('Reroll fill exposes deterministic 100/67/33/0 percent states', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 700 });
-  for (const [remaining, fill] of [[3, 100], [2, 67], [1, 33], [0, 0]] as const) {
+for (const [remaining, fill] of [[3, 100], [2, 67], [1, 33], [0, 0]] as const) {
+  test(`Reroll fill shows ${fill} percent with ${remaining} rerolls remaining`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 700 });
     const state = newRun(`reroll-fill-${remaining}`).state;
     state.manualRerollsRemaining = remaining;
     await page.goto(`/?seed=${state.seed}&speed=instant`);
     await installRun(page, state);
     await expect(page.getByTestId('manual-reroll')).toHaveAttribute('data-normal-fill-percent', String(fill));
-  }
-});
+  });
+}
 
 for (const playbackSpeed of ['sequenced', 'instant'] as const) test(`dead board Bust waits for Continue at ${playbackSpeed} playback speed`, async ({ page }) => {
   let game = await reachDeadBoard(page, false);

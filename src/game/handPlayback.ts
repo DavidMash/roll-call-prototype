@@ -1,14 +1,51 @@
 import { projectRiveDicePlayback } from './riveDicePresentation';
-import type { GameEvent, Resolution } from './types';
+import type { PlaybackSpeed } from './playback';
+import type { Action, GameEvent, Resolution } from './types';
+
+export function usesSequencedPlayback(action?: Action | null): boolean {
+  return action?.type === 'PLAY' || action?.type === 'MANUAL_REROLL' || action?.type === 'ACTIVATE_LIGHTNING_STRIKE';
+}
+
+function manualRollFirst(events: GameEvent[]): GameEvent[] {
+  const index = events.findIndex(event => event.type === 'DICE_REROLL_STARTED' && event.rollReason === 'manual');
+  if (index <= 0) return events;
+  const setup = events.slice(0, index);
+  // Curtain Call scores the old face before the roll. Only move past resource bookkeeping.
+  if (!setup.every(event => event.type === 'MANUAL_REROLL_STARTED'
+    || event.dieType === 'flywheel' || event.flame === 'jumpStart')) return events;
+  return [{ ...events[index], board: setup[0].board }, ...setup, ...events.slice(index + 1)];
+}
+
+function settledHandTallies(events: GameEvent[]): GameEvent[] {
+  const firstFinal = events.findIndex(event => event.type === 'HAND_SCORE_FINALIZED');
+  if (firstFinal < 0) return events;
+  const presented: GameEvent[] = [];
+  let gold: NonNullable<GameEvent['breakdownGold']> = [];
+  for (const [index, event] of events.entries()) {
+    if (event.type === 'HAND_SCORE_FINALIZED') {
+      presented.push({ ...event, type: 'HAND_SCORE_BREAKDOWN', id: -event.id - 1, breakdownGold: gold }, event);
+      gold = [];
+    } else if (index < firstFinal || (event.handScore && event.type !== 'SCORE_ADDED')) {
+      if (event.type === 'GOLD_ADDED' && (event.goldSource === 'golden' || event.goldSource === 'jackpot'))
+        gold.push({ source: event.goldSource, amount: Number(event.amount), dieId: event.dieIds?.[0] });
+    } else presented.push(event);
+  }
+  return presented;
+}
 
 /** Compose simultaneous cues after the renderer has expanded individual die components. */
-export function projectHandPlayback(source: Resolution, animated: boolean): Resolution {
+export function projectHandPlayback(source: Resolution, animated: boolean, speed: PlaybackSpeed = 'sequenced'): Resolution {
+  const action = source.ledgerChunk.action?.type;
+  if (action === 'PLAY' && speed === 'instant') source = { ...source, events: settledHandTallies(source.events) };
+  if (action === 'MANUAL_REROLL' || action === 'ACTIVATE_LIGHTNING_STRIKE')
+    source = { ...source, events: manualRollFirst(source.events) };
   const resolution = animated ? projectRiveDicePlayback(source) : source;
   const raw = resolution.events;
   const events: GameEvent[] = [];
   for (let i = 0; i < raw.length; i++) {
     let event = raw[i];
     const next = raw[i + 1];
+    if (event.type === 'MANUAL_REROLL_STARTED') continue;
     if (event.type === 'HAND_STARTED' && next?.handScore) continue;
     if (event.type === 'GOLD_ADDED' && (event.goldSource === 'golden' || event.goldSource === 'jackpot') && next?.dieType === event.goldSource
       && next.type === 'SPECIAL_DIE_EFFECT' && next.dieIds?.[0] === event.dieIds?.[0]) {

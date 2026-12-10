@@ -1119,7 +1119,7 @@ export interface RunStats {
 export type EventType =
   | 'CHAPTER_STARTED' | 'MAP_TRANSITION' | 'ROUND_STARTED' | 'BOSS_STARTED' | 'BOSS_CLEARED' | 'HAND_STARTED' | 'ABILITY_EVALUATED'
   | 'DIE_PIPS_RESOLVED' | 'HAND_MULTIPLIER_CHANGED' | 'HAND_INFERNO_APPLIED'
-  | 'HAND_SCORE_FINALIZED' | 'STANDALONE_SCORE_CALCULATED' | 'SCORE_ROUNDING_AUDIT'
+  | 'HAND_SCORE_BREAKDOWN' | 'HAND_SCORE_FINALIZED' | 'STANDALONE_SCORE_CALCULATED' | 'SCORE_ROUNDING_AUDIT'
   | 'SCORE_ADDED' | 'GOLD_ADDED'
   | 'DICE_REROLL_STARTED' | 'DIE_ROLLED' | 'DIE_FLIPPED' | 'HAND_CONSUMED' | 'SCORECARD_REFRESHED' | 'ROUND_CLEARED'
   | 'ROUND_SUMMARY_SHOWN'
@@ -1230,6 +1230,7 @@ export interface GameEvent extends EventRecord {
   board: Board;
   /** Ephemeral, composed by the playback projection only. */
   dieGoldAward?: { source: 'golden' | 'jackpot'; amount: number };
+  breakdownGold?: { source: 'golden' | 'jackpot'; amount: number; dieId?: number }[];
   scoreAward?: { before: ExactScore; after: ExactScore; roll?: GameEvent };
   outcomeCue?: 'win' | 'bust';
   failedRoundBoard?: Board;

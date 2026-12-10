@@ -9,6 +9,7 @@ import type { Action, GameEvent, Resolution } from './game/types';
 import type { PlaybackSpeed } from './useGame';
 import { rivePlaybackDelay } from './game/riveDicePresentation';
 import { isRoundOpeningRoll, settledOpeningRollBoard } from './game/openingThrow';
+import { usesSequencedPlayback } from './game/handPlayback';
 
 export function diceTesterPlaybackDelay(event: GameEvent | null | undefined,
   speed: PlaybackSpeed, reducedMotion: boolean): number {
@@ -26,9 +27,10 @@ export function firstDiceTesterPlaybackIndex(events: GameEvent[]): number {
   return openingIndex === -1 ? firstPresentedEventIndex(events) : openingIndex;
 }
 
-export function useDiceTesterGame(speed: PlaybackSpeed, active: boolean) {
+export function useDiceTesterGame(preferredSpeed: PlaybackSpeed, active: boolean) {
   const reducedMotion = useReducedMotion();
   const [result, setResult] = useState<Resolution | null>(null);
+  const speed = usesSequencedPlayback(result?.ledgerChunk.action) ? 'sequenced' : preferredSpeed;
   const [index, setIndex] = useState(0);
   const [skipping, setSkipping] = useState(false);
   const playbackBusy = !!result && index < result.events.length;
@@ -68,14 +70,14 @@ export function useDiceTesterGame(speed: PlaybackSpeed, active: boolean) {
       ? settledOpeningRollBoard(result.events, index, result.state)
       : playbackBoard(result.events, index, result.state) : result.state : null,
     event: result && playbackBusy ? result.events[index] : null,
-    busy: playbackBusy,
+    busy: playbackBusy, playbackSpeed: speed,
     reducedMotion, finishOutcome, skipping,
     start: (loadout: readonly DiceTesterDie[], seed: string) => publish(createDiceTesterRound(loadout, seed)),
     submit: (action: Action) => {
       if (!result || playbackBusy) return false;
       const next = dispatch(result.state, action);
       if (next.error) return false;
-      publish(expandDiceTesterPlayback(next));
+      publish(expandDiceTesterPlayback(next, preferredSpeed));
       return true;
     },
     skip: () => { if (result) { setSkipping(true); setIndex(result.events.length); } },

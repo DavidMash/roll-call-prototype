@@ -553,12 +553,17 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
   // detached instance below, then attach and bind it explicitly.
   const instance = useViewModelInstance(viewModel, { useNew: true });
   const currentEngineFace = activeFace(die).rank;
+  const ownRollResult = event?.type === 'DICE_REROLL_STARTED'
+    ? event.rollResults?.find(result => result.dieId === die.id) : undefined;
   const initialFaceSeed = useRef<{ instance: ViewModelInstance; face: number } | null>(null);
   const openingCommand = useRef<ActiveOpeningRiveCommand | null>(null);
   const openingTargetLatch = useRef<{ instance: ViewModelInstance; key: string; targetFace: number } | null>(null);
   const [openingRetryTick, setOpeningRetryTick] = useState(0);
-  if (instance && initialFaceSeed.current?.instance !== instance)
-    initialFaceSeed.current = { instance, face: currentEngineFace };
+  if (instance && initialFaceSeed.current?.instance !== instance) {
+    // A die mounting mid-roll initializes directly on the face it would have landed on.
+    const face = ownRollResult && !isRoundOpeningRoll(event) ? ownRollResult.resultFace : currentEngineFace;
+    initialFaceSeed.current = { instance, face };
+  }
   const seededInitialFace = instance && initialFaceSeed.current?.instance === instance
     ? initialFaceSeed.current.face : currentEngineFace;
   const bindings = useMemo(() => {
@@ -574,9 +579,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
     // later face changes use targetFace.
     values.initialFace = seededInitialFace;
     values.initialRoll = initialRoll;
-    const rollResult = event?.type === 'DICE_REROLL_STARTED'
-      ? event.rollResults?.find(result => result.dieId === die.id) : undefined;
-    if (rollResult && !isRoundOpeningRoll(event)) values.targetFace = rollResult.resultFace;
+    if (ownRollResult && !isRoundOpeningRoll(event)) values.targetFace = ownRollResult.resultFace;
     if (openingThrow && openingThrow.phase !== 'queued') values.targetFace = openingThrow.targetFace;
     const latchedOpening = openingTargetLatch.current;
     const laterFaceCommand = (event?.type === 'DICE_REROLL_STARTED' && !isRoundOpeningRoll(event))
@@ -595,7 +598,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
       && event.effectCause === 'break' && event.dieIds?.includes(die.id)) values.brittleBroken = false;
     return values;
   }, [die, runtime, event, selected, locked, fetchActive, hotPotatoActive, poses, preview, previewMode, surface,
-    openingThrow, initialRoll, showNumbers, riveSize, seededInitialFace, instance, currentEngineFace]);
+    openingThrow, initialRoll, showNumbers, riveSize, seededInitialFace, instance, currentEngineFace, ownRollResult]);
   const bindingSignature = JSON.stringify(bindings);
   const cues = riveCuesForEvent(die.id, event, openingThrow);
   const beatKey = event ? `${event.id}:${event.type}${isRoundOpeningRoll(event)
@@ -783,8 +786,6 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
         if (result.success) applied.current[name] = value;
       }
     }
-    const ownRollResult = event?.type === 'DICE_REROLL_STARTED'
-      ? event.rollResults?.find(result => result.dieId === die.id) : undefined;
     if (newBeat && event?.type === 'DICE_REROLL_STARTED' && !isRoundOpeningRoll(event)
       && event.dieIds?.includes(die.id) && !ownRollResult?.intercepted) {
       const targetAccepted = ownRollResult === undefined || applied.current.targetFace === ownRollResult.resultFace;

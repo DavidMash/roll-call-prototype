@@ -38,7 +38,8 @@ export function scorePresentation(event: GameEvent | null): ScorePresentation | 
     else if (event.type === 'HAND_SCORE_FINALIZED' || (event.type === 'SCORE_ADDED' && event.source === 'hand')) activeMetric = 'final';
     return {
       inferno: accumulator.infernoMultiplier,
-      showInferno: event.type === 'HAND_INFERNO_APPLIED' || event.type === 'HAND_SCORE_FINALIZED' || event.type === 'SCORE_ADDED',
+      showInferno: event.type === 'HAND_INFERNO_APPLIED' || event.type === 'HAND_SCORE_BREAKDOWN'
+        || event.type === 'HAND_SCORE_FINALIZED' || event.type === 'SCORE_ADDED',
       pips: accumulator.currentPips,
       mult: accumulator.currentMultiplier,
       showHandMult: accumulator.handMultRevealed,

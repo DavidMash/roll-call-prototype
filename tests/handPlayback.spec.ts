@@ -28,6 +28,54 @@ function straight(seed: string) {
   return state;
 }
 
+test('Instant opens on the settled breakdown and sends the post-hand faces during the merge', async ({ page }) => {
+  const state = straight('straight-audit-0');
+  state.engulfmentLevel = 1;
+  state.infernoMultiplier = 25n;
+  placeFlameInstance(state, 'jumpStart', 50);
+  state.chargeXMult = 2;
+  const result = dispatch(state, { type: 'PLAY', hand: 'largeStraight', dieIds: state.dice.map(d => d.id) });
+  const final = result.events.find(event => event.type === 'HAND_SCORE_FINALIZED')!;
+  const roll = result.events.find(event => event.rollReason === 'post_hand')!;
+  await installRunState(page, state, 'instant');
+  await enterRun(page);
+  await expect(page.locator('[data-rive-instance="ready"]')).toHaveCount(5);
+  await page.getByTestId('scorecard-row-largeStraight').click();
+  await page.clock.install();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  // Hold the save acknowledgement so the first frame must come directly from the accepted play.
+  await page.evaluate(() => {
+    const property = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, 'oncomplete')!;
+    Object.defineProperty(IDBTransaction.prototype, 'oncomplete', { ...property,
+      set(this: IDBTransaction, callback: (event: Event) => void) {
+        Object.defineProperty(IDBTransaction.prototype, 'oncomplete', property);
+        property.set!.call(this, (event: Event) => setTimeout(() => callback.call(this, event), 700));
+      } });
+  });
+  await page.getByTestId('play-action').click();
+  await expect(page.getByTestId('hand-pips')).toHaveText(String(final.pips));
+  await expect(page.getByTestId('hand-multiplier')).toHaveText(String(final.multiplier));
+  await expect(page.getByTestId('hand-xmult')).toHaveText(String(final.xMult));
+  await expect(page.getByTestId('score-box-inferno')).toContainText('25');
+  await expect(page.getByTestId('hand-final-score')).toHaveCount(0);
+  await page.clock.runFor(999);
+  await expect(page.getByTestId('hand-final-score')).toHaveCount(0);
+  await page.clock.runFor(1);
+  await expect(page.locator('.is-merging .score-box')).toHaveCount(4);
+  for (const { dieId, resultFace } of roll.rollResults!) {
+    const values = await page.getByTestId(`rive-die-${dieId}`).getAttribute('data-rive-applied-values');
+    expect(JSON.parse(values!)).toMatchObject({ targetFace: resultFace, rollId: 1 });
+  }
+  await page.clock.runFor(600);
+  await expect(page.locator('.score-flight')).toBeAttached();
+  await expect(page.locator('.die-selection-target').first()).toBeEnabled();
+  await page.getByRole('button', { name: 'ARM CHARGE' }).click();
+  await expect(page.getByRole('button', { name: 'DISARM' })).toBeVisible();
+  await expect(page.locator('.score-flight')).toBeAttached();
+  await page.clock.runFor(650);
+  await expect(page.getByTestId('round-score-progress')).toHaveText(`${result.state.score.toLocaleString('en-US')} / 1,000,000`);
+});
+
 for (const [seed, ms] of [['straight-audit-0', 6000], ['straight-audit-1', 6400]] as const) {
   test(`Large Straight resolves in ${ms} ms and accepts input during its score flight`, async ({ page }) => {
     const state = straight(seed);
@@ -209,7 +257,7 @@ for (const lives of [1, 2]) {
   });
 }
 
-test('Classic reduced motion settles a large exact-target award before showing results', async ({ page }) => {
+for (const speed of ['instant', 'sequenced'] as const) test(`Classic reduced motion settles an exact-target award before showing results at ${speed} speed`, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => localStorage.setItem('roll-call:dice-renderer', 'classic'));
   const state = newRun('exact-target-merge').state;
@@ -221,7 +269,7 @@ test('Classic reduced motion settles a large exact-target award before showing r
   state.score = 10n ** 24n;
   state.target = state.score + state.infernoMultiplier;
   state.stats.rounds[0].target = state.target;
-  await installRunState(page, state, 'sequenced');
+  await installRunState(page, state, speed);
   await enterRun(page);
   await page.getByTestId('scorecard-row-ones').click();
   await page.clock.install();
@@ -242,7 +290,7 @@ test('Classic reduced motion settles a large exact-target award before showing r
   await expect(page.getByTestId('round-summary')).toBeVisible();
 });
 
-test('a chained free hand stays locked through its award and a failed wager settles at zero', async ({ page }) => {
+for (const speed of ['instant', 'sequenced'] as const) test(`a chained free hand stays locked through its award at ${speed} speed and a failed wager settles at zero`, async ({ page }) => {
   const state = newRun('chained-award').state;
   state.target = 1_000_000n;
   state.stats.rounds[0].target = state.target;
@@ -259,7 +307,7 @@ test('a chained free hand stays locked through its award and a failed wager sett
   const expected = dispatch(armed, { type: 'PLAY', hand: 'pair', dieIds: [0, 1] }).events
     .filter(event => event.type === 'HAND_SCORE_FINALIZED').map(event => `FINAL SCORE+${event.amount}`);
   expect(expected.length).toBeGreaterThan(1);
-  await installRunState(page, armed, 'sequenced');
+  await installRunState(page, armed, speed);
   await enterRun(page);
   await page.getByTestId('scorecard-row-pair').click();
   await page.clock.install();

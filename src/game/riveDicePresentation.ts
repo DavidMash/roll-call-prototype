@@ -2,7 +2,7 @@ import { activeEncounterDice } from './bosses';
 import { activeFace, wholeDieEffectSuppressed } from './dice';
 import { validateAction } from './engine';
 import { planQualification } from './hands';
-import { isPlaybackCheckpoint, nextPresentedEventIndex } from './playback';
+import { isPlaybackCheckpoint, nextPresentedEventIndex, SCORE_BREAKDOWN_HOLD_MS } from './playback';
 import { normalizeBoardSelection, type Selection } from './selection';
 import { effectOf, effectRuntime } from './specialDice';
 import type { Board, GameEvent, Resolution } from './types';
@@ -90,6 +90,7 @@ export function projectRiveDicePlayback(resolution: Resolution): Resolution {
 
 export function rivePlaybackDelay(event: GameEvent | null | undefined,
   speed: PlaybackSpeed, reducedMotion: boolean): number {
+  if (event?.type === 'HAND_SCORE_BREAKDOWN') return SCORE_BREAKDOWN_HOLD_MS;
   if (speed === 'instant') return 0;
   if (event?.type === 'BRITTLE_REPAIRED') {
     return reducedMotion ? 80 : BRITTLE_REPAIR_HOLD_MS[speed];
@@ -108,7 +109,7 @@ const RIVE_EVENT_TYPES = new Set<GameEvent['type']>([
   'BRITTLE_BROKEN', 'BRITTLE_REPAIRED',
 ]);
 
-/** Instant mode presents only Rive beats, their required following update beat, and playback checkpoints. */
+/** Frame-by-frame advancement for Instant actions outside hand plays and manual rerolls. */
 export function nextRiveInstantEventIndex(events: GameEvent[], fromIndex: number): number {
   let next = nextPresentedEventIndex(events, fromIndex);
   while (next < events.length) {

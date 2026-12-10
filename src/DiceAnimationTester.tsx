@@ -190,8 +190,8 @@ export default function DiceAnimationTester() {
         <div className="dice-tester-round-shell" data-testid="dice-animation-test-round">
           <Container size={1180} px={{ base: 6, sm: 'sm' }} py={8}
             className={`app-container screen-theme dice-tester-game${board.phase === 'round' ? ' active-gameplay' : ''}`}
-            data-playback-speed={speed}>
-            <RoundScoreTransfer board={board} event={game.event} speed={speed} animatedDice reducedMotion={game.reducedMotion}
+            data-playback-speed={game.playbackSpeed}>
+            <RoundScoreTransfer board={board} event={game.event} speed={game.playbackSpeed} animatedDice reducedMotion={game.reducedMotion}
               skipping={game.skipping} finishOutcome={game.finishOutcome}>
             <header className="dice-tester-round-header">
               <div><Text className="dice-tester-kicker">DICE ANIMATION TESTER</Text>

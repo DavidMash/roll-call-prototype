@@ -13,7 +13,7 @@ import { firstPresentedEventIndex, isChapterMapTransition, isPlaybackBarrier, is
   SCORECARD_REFRESH_HOLD_MS, SCORE_SUMMARY_HOLD_MS, scoreSummaryJump,
   type ScoreSummaryJump } from './game/playback';
 import { nextRiveInstantEventIndex, rivePlaybackDelay } from './game/riveDicePresentation';
-import { projectHandPlayback } from './game/handPlayback';
+import { projectHandPlayback, usesSequencedPlayback } from './game/handPlayback';
 import { isRoundOpeningRoll, settledOpeningRollBoard } from './game/openingThrow';
 import { useOpeningThrowPlayback } from './useOpeningThrowPlayback';
 
@@ -27,13 +27,14 @@ export function persistResolvedRun(storage: Parameters<typeof savePersistedRun>[
   return saved;
 }
 
-export function useGame(requestedSeed: string | null, fallbackSeed: string, speed: PlaybackSpeed, active = true,
+export function useGame(requestedSeed: string | null, fallbackSeed: string, preferredSpeed: PlaybackSpeed, active = true,
   debugTraceMode: DebugTraceMode = 'bounded', suppliedRepository?: RunRepository, slot: RunSlot = 'normal',
   rivePresentation = false, onCommitted?: () => void) {
   const reducedMotion = useReducedMotion();
   const [repository] = useState(() => suppliedRepository ?? browserRunRepository());
   const [initial] = useState(() => newRun(requestedSeed ?? fallbackSeed, undefined, { debugTraceMode }));
   const [result, setResult] = useState<Resolution>(() => projectHandPlayback(initial, rivePresentation));
+  const speed = usesSequencedPlayback(result.ledgerChunk.action) ? 'sequenced' : preferredSpeed;
   const [hasStoredRun, setHasStoredRun] = useState(false);
   const [persistenceStatus, setPersistenceStatus] = useState<PersistenceStatus>({ kind: 'loading' });
   const [saving, setSaving] = useState(false);
@@ -155,7 +156,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
 
   function publish(next: Resolution) {
     setError(null);
-    const presented = projectHandPlayback(next, rivePresentation);
+    const presented = projectHandPlayback(next, rivePresentation, preferredSpeed);
     setResult(presented);
     setIndex(firstPresentedEventIndex(presented.events));
     setSummaryJump(null);
@@ -182,6 +183,8 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
 
   function commit(next: Resolution) {
     if (next.error) { setError(next.error); submitting.current = false; return; }
+    const playNow = usesSequencedPlayback(next.ledgerChunk.action);
+    if (playNow) publish(next);
     pendingChunks.current.push(next.ledgerChunk);
     const partial = enforcePendingLimit(next);
     setSaving(true);
@@ -203,7 +206,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
     }).finally(() => {
       setSaving(false);
       submitting.current = false;
-      publish(next);
+      if (!playNow) publish(next);
     });
   }
 
@@ -231,7 +234,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, spee
       : result.state,
     event: playbackBusy ? result.events[index] : null,
     events: result.events, finishOutcome: advancePresentedEvent, skipping: !!summaryJump, reducedMotion,
-    busy, error, roundOpeningRollPending,
+    busy, error, roundOpeningRollPending, playbackSpeed: speed,
     hasStoredRun, persistenceStatus, retryPersistence, repository, session: result.session, runSession: result.session,
     progress: { current: Math.min(index + 1, result.events.length), total: result.events.length },
     submit: (action: Action, onAccepted?: (resolution: Resolution) => void) => {

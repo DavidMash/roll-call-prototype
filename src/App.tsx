@@ -189,10 +189,12 @@ export default function App() {
   }, [currencyTransfers]);
   useLayoutEffect(() => { currencyTransfers.syncCommitted(state.gold, state.temper); }, [currencyTransfers, state.gold, state.temper]);
   useLayoutEffect(() => {
-    if (event?.dieGoldAward) {
-      const award = event.dieGoldAward;
+    const awards = event?.dieGoldAward ? [{ ...event.dieGoldAward, dieId: event.dieIds?.[0] }] : event?.breakdownGold;
+    if (awards?.length) {
       // The dock can reposition when the scoring cue appears. Measure its on-screen die after layout.
-      const frame = requestAnimationFrame(() => currencyTransfers.presentDieGold(award, event.dieIds?.[0]));
+      const frame = requestAnimationFrame(() => {
+        for (const award of awards) currencyTransfers.presentDieGold(award, award.dieId);
+      });
       return () => cancelAnimationFrame(frame);
     }
     if (!busy) currencyTransfers.settleSkippedDieGold();
@@ -392,9 +394,9 @@ export default function App() {
     showNumbers={diceDisplay === 'numerals'}>
     <CurrencyTransferProvider controller={currencyTransfers}><RunActionRowContext.Provider value={actionRowTarget}><Container size={1180} px={{ base: 6, sm: 'sm' }} py={8}
     className={`app-container screen-theme ${board.phase === 'round' ? 'active-gameplay' : ''}${riveEnabled ? ' rive-dice-game' : ''}`}
-    data-screen-theme={theme.id} data-playback-speed={speed} data-score-snap={game.skipping || undefined}
+    data-screen-theme={theme.id} data-playback-speed={game.playbackSpeed} data-score-snap={game.skipping || undefined}
     style={{ '--screen-primary': theme.accent, '--screen-secondary': theme.accentStrong } as React.CSSProperties}>
-    <RoundScoreTransfer board={board} event={event} speed={speed} animatedDice={riveEnabled} reducedMotion={game.reducedMotion}
+    <RoundScoreTransfer board={board} event={event} speed={game.playbackSpeed} animatedDice={riveEnabled} reducedMotion={game.reducedMotion}
       skipping={game.skipping} finishOutcome={game.finishOutcome}>
     {!showingChapterSplash && !showingBossIntro && <TopHud board={board} state={state} event={event} flamePresentation={board.phase === 'round' ? flamePresentation : []} decisionTimer={decisionTimer} speed={speed}
       setSpeed={value => { setSpeedOverride(null); changePreference({ speed: value }); }}

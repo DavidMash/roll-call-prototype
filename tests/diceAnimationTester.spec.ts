@@ -591,6 +591,27 @@ test('lets the authored Chameleon sweep replace a forged face in place', async (
   }
 });
 
+test('Instant draws the resolved pips after a scored hand and successive manual rerolls', async ({ page }) => {
+  await page.goto('/dice-animation-tester');
+  await page.getByTestId('start-test-round').click();
+  await setInstant(page);
+  const die = page.getByTestId('rive-die-0');
+  const select = page.locator('.die-selection-target').first();
+  await expect(die).toHaveAttribute('data-rive-initialized', 'true');
+  await page.getByTestId('scorecard-row-chance').click();
+  await page.getByTestId('play-action').click();
+  for (let rolls = 1; rolls <= 3; rolls++) {
+    await expect(page.getByTestId('restart-test-round')).toBeEnabled({ timeout: 10000 });
+    const face = Number((await select.getAttribute('aria-label'))!.match(/face (\d+)/)![1]);
+    expect(await bindingValues(die, true)).toMatchObject({ targetFace: face, rollId: rolls });
+    await expect.poll(() => visiblePipCount(die)).toBe(face);
+    if (rolls < 3) {
+      await select.click();
+      await page.getByTestId('manual-reroll').click();
+    }
+  }
+});
+
 test('drives direct actions, Magnetic rerolls, scoring, restart, and edit through a real round', async ({ page }) => {
   await page.goto('/dice-animation-tester');
   await page.getByTestId('effect-level-2-chameleon').fill('1');
