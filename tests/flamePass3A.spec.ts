@@ -44,27 +44,35 @@ test('Burn It Down and Grease the Engine use contextual Score and Charge control
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test('a full Charge meter keeps its fraction when armed and empties after spending it', async ({ page }) => {
-  const state = newRun('electric-charge').state;
-  state.stats.rounds[0].target = state.target = 1_000_000n;
-  placeFlameInstance(state, 'burnItDown', 100);
-  recalculateMaxCharge(state);
-  state.chargeXMult = state.maxCharge;
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await installRunState(page, state);
-  await enterRun(page);
-  const meter = page.getByRole('meter', { name: 'Charge' });
-  await expect(meter).toHaveAttribute('aria-valuenow', '100');
-  const fill = meter.locator('.charge-meter-fill');
-  expect(await fill.evaluate(el => getComputedStyle(el, '::before').animationName)).toBe('none');
-  await page.getByRole('button', { name: 'ARM CHARGE', exact: true }).click();
-  await expect(meter).toHaveAttribute('aria-valuetext', '×5 / ×5, armed');
-  await page.getByTestId('scorecard-row-chance').click();
-  await page.getByTestId('play-action').click();
-  await expect(meter).toHaveText('×1 / ×5');
-  await expect(meter).toHaveAttribute('aria-valuenow', '0');
-  await expect(fill).toHaveCSS('width', '0px');
-});
+for (const width of [320, 1280]) {
+  test(`a full Charge meter and its button stay stable when armed at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const state = newRun('electric-charge').state;
+    state.stats.rounds[0].target = state.target = 1_000_000n;
+    placeFlameInstance(state, 'burnItDown', 100);
+    recalculateMaxCharge(state);
+    state.chargeXMult = state.maxCharge;
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await installRunState(page, state);
+    await enterRun(page);
+    const meter = page.getByRole('meter', { name: 'Charge' });
+    await expect(meter).toHaveAttribute('aria-valuenow', '100');
+    const fill = meter.locator('.charge-meter-fill');
+    expect(await fill.evaluate(el => getComputedStyle(el, '::before').animationName)).toBe('none');
+    const arm = page.getByRole('button', { name: 'ARM CHARGE', exact: true });
+    expect(await arm.locator('.mantine-Button-label').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const buttonWidth = await arm.evaluate(el => el.getBoundingClientRect().width);
+    await arm.click();
+    const disarm = page.getByRole('button', { name: 'DISARM', exact: true });
+    expect(await disarm.evaluate(el => el.getBoundingClientRect().width)).toBe(buttonWidth);
+    await expect(meter).toHaveAttribute('aria-valuetext', '×5 / ×5, armed');
+    await page.getByTestId('scorecard-row-chance').click();
+    await page.getByTestId('play-action').click();
+    await expect(meter).toHaveText('×1 / ×5');
+    await expect(meter).toHaveAttribute('aria-valuenow', '0');
+    await expect(fill).toHaveCSS('width', '0px');
+  });
+}
 
 test('Lightning Strike intercepts one normal mixed-die reroll and renders the real special dice', async ({ page }) => {
   const state = interactiveRound();

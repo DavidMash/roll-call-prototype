@@ -283,7 +283,7 @@ button { font: inherit; }
   font-weight: 850; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .charge-guidance { min-width: 0; overflow: hidden; color: var(--mantine-color-yellow-4); font-size: .625rem; text-overflow: ellipsis; }
-.charge-action { flex: none; }
+.charge-action { flex: none; inline-size: 5.75rem; }
 .charge-controls.is-max { border-color: var(--mantine-color-yellow-5); background: color-mix(in srgb, var(--mantine-color-yellow-7) 14%, transparent); animation: charge-ready-pulse 650ms ease-out 1; }
 .charge-action.is-max { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mantine-color-yellow-4) 48%, transparent), 0 0 16px rgba(250, 176, 5, .45); }
 @keyframes charge-ready-pulse {
