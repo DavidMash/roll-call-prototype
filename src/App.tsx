@@ -15,7 +15,7 @@ import { ChapterSplash } from './components/ChapterSplash';
 import { RoundSummaryScreen } from './components/RoundSummaryScreen';
 import { SpecialOfferScreen } from './components/SpecialOfferScreen';
 import { screenTheme } from './game/screenThemes';
-import { emptySelection } from './game/selection';
+import { emptySelection, toggleBoardDie } from './game/selection';
 import type { Action } from './game/types';
 import { useGame } from './useGame';
 import type { PlaybackSpeed } from './useGame';
@@ -231,11 +231,14 @@ export default function App() {
     if (busy) return false;
     const before = state;
     const activation = currencyTransfers.consumeActivation();
-    if (!game.submit(action, resolution => currencyTransfers.prepareResolution(before, resolution.state, action,
-      resolution.events, activation))) return false;
+    if (!game.submit(action, resolution => {
+      currencyTransfers.prepareResolution(before, resolution.state, action, resolution.events, activation);
+      if (action.type === 'UNLOCK_WARDEN_DIE') {
+        setSelection(toggleBoardDie(resolution.state, emptySelection(), action.dieId));
+      } else if (!['TOGGLE_CHARGE', 'TOGGLE_ALL_IN', 'ACTIVATE_BRIBERY', 'ACTIVATE_BURN_IT_DOWN',
+        'ACTIVATE_GREASE_THE_ENGINE'].includes(action.type)) setSelection(emptySelection());
+    })) return false;
     setSelectedFlameOffer(null);
-    if (!['TOGGLE_CHARGE', 'TOGGLE_ALL_IN', 'ACTIVATE_BRIBERY', 'ACTIVATE_BURN_IT_DOWN',
-      'ACTIVATE_GREASE_THE_ENGINE'].includes(action.type)) setSelection(emptySelection());
     return true;
   }
   function restart(seed: string) {
@@ -488,7 +491,7 @@ export default function App() {
       animated={riveEnabled} animateCharge={game.playbackSpeed === 'sequenced' && !game.reducedMotion && !game.skipping}
       openingThrow={game.openingThrow} beginOpeningThrow={game.beginOpeningThrow}
       completeOpeningThrow={game.completeOpeningThrow} cancelOpeningThrow={game.cancelOpeningThrow}
-      openingThrowPending={game.openingThrowPending}
+      openingThrowPending={game.openingThrowPending} roundOpeningRollPending={game.roundOpeningRollPending}
       display={diceDisplay} selection={selection} setSelection={setSelection}
       selectedFlameOffer={selectedFlameOffer}
       submit={submit} openFaceDetails={setFaceDetails} openFlameDetails={openFlameDetails} />}

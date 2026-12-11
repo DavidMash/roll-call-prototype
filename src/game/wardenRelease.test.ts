@@ -8,7 +8,7 @@ import { applyStructuralInfernoReward } from './infernoRewards';
 import { rosterDice, syncActiveDiceProjection } from './inventory';
 import { loadPersistedRun, RUN_STORAGE_KEY, savePersistedRun } from './persistence';
 import { renderRunHistoryV2Event } from './runHistoryV2Renderer';
-import { createDieEffect, resetDieRoundState } from './specialDice';
+import { createDieEffect, effectRuntime, resetDieRoundState } from './specialDice';
 import type { GameState, HandId, RandomSource, Rank } from './types';
 import type { BossStateChangedEvent } from './runHistoryV2';
 
@@ -65,6 +65,11 @@ function manualLeftPlay(state: GameState, resolver: Resolver, index: number): vo
 describe('Warden Hand-release progression', () => {
   it.each([[5, 4], [6, 5], [7, 6]] as const)('%i-die Roster releases all dice after %i manual Plays', (count, releases) => {
     const { state, resolver } = startWarden(count);
+    const rosterIds = rosterDice(state).map(die => die.id);
+    const openings = resolver.events.filter(event => event.rollReason === 'warden_opening');
+    expect(openings).toHaveLength(1);
+    expect(openings[0].rollResults?.map(result => result.dieId)).toEqual(rosterIds);
+    expect(activeEncounterDice(state)).toHaveLength(0);
     const initial = chooseInitial(state, resolver);
     const order = rosterDice(state).map(die => die.id).filter(id => id !== initial);
     for (let index = 0; index < releases; index++) {
@@ -74,6 +79,21 @@ describe('Warden Hand-release progression', () => {
       expect(state.boss?.type === 'warden' ? state.boss.activeDieIds.at(-1) : null).toBe(order[index]);
     }
     expect(activeEncounterDice(state)).toHaveLength(count);
+  });
+
+  it('keeps a locked Jumping Bean from spending a use or playing during the opening roll', () => {
+    const state = newRun(REPRO_SEED, constant()).state;
+    state.round = 84;
+    const die = rosterDice(state)[0];
+    const effect = createDieEffect(die.id, 'jumpingBean', 1);
+    die.effects = [effect];
+    for (const face of die.faces) face.rank = 1;
+    const resolver = new Resolver(state, constant());
+    resolver.startRound();
+    expect(resolver.events.find(event => event.rollReason === 'warden_opening')?.rollResults)
+      .toContainEqual(expect.objectContaining({ dieId: die.id, resultFace: 1 }));
+    expect(state.stats.jumpingBeanFreePlays).toHaveLength(0);
+    expect(effectRuntime(state.dieRoundState[die.id], effect)?.invocationsRemaining).toBe(3);
   });
 
   it('uses deterministic opening selection and stable Roster-slot release order', () => {

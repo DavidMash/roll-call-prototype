@@ -1,5 +1,5 @@
 import { activeEncounterDice, requiredEncounterDieIds, unavailableEncounterHands } from './bosses';
-import { encounterHandIds, handIsStructurallyImpossible, handOptions, hasCombinationForHand, isValidSelection, sameDice } from './hands';
+import { encounterHandIds, HANDS, handIsStructurallyImpossible, handOptions, hasCombinationForHand, isValidSelection, sameDice } from './hands';
 import { canonicalPlayPreview } from './playPreview';
 import type { Board, Die, HandId } from './types';
 import { scoreCompare, type ExactScore } from './scoreMath';
@@ -92,7 +92,7 @@ export function selectBoardHand(board: Board, selection: Selection, hand: HandId
   return { hand, dieIds: combinations[0], intent: 'hand' };
 }
 
-/** Dice -> scorecard selection. Exact, unique hands are inferred; ambiguity is left to the player. */
+/** Infer an exact hand. The Warden's lone starting die favors its numbered hand over Chance. */
 export function toggleBoardDie(board: Board, selection: Selection, id: number): Selection {
   const dieIds = selection.dieIds.includes(id)
     ? selection.dieIds.filter(dieId => dieId !== id)
@@ -102,6 +102,10 @@ export function toggleBoardDie(board: Board, selection: Selection, id: number): 
     return { dieIds, hand: selection.hand, intent: 'manual' };
   }
   const completed = encounterHandIds(board).filter(hand => hasLegalCombination(board, hand, dieIds));
+  if (!board.bossSilenced && board.boss?.type === 'warden' && board.boss.activeDieIds.length === 1
+    && board.boss.startingDieId === id && completed.length > 1) {
+    return { dieIds, hand: completed.find(hand => HANDS[hand].rank !== undefined) ?? null, intent: 'manual' };
+  }
   return { dieIds, hand: completed.length === 1 ? completed[0] : null, intent: 'manual' };
 }
 

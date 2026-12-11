@@ -1450,7 +1450,7 @@ export class Resolver {
       }
       const jumpingBean = die.owner === 'player' ? effectOf(die, 'jumpingBean') : undefined;
       const jumpingBeanNumber = die.owner === 'player' ? lowestAvailableRank(die) : undefined;
-      const jumpingBeanRoll = batch.context === 'gameplay' || batch.context === 'wardenSetup' || batch.context === 'settle';
+      const jumpingBeanRoll = batch.context === 'gameplay' || batch.context === 'settle';
       if (jumpingBeanRoll && die.owner === 'player' && jumpingBean && !wholeDieEffectSuppressed(die)
         && jumpingBeanNumber !== undefined && face.rank === jumpingBeanNumber) {
         const runtime = this.specialRuntime(die, 'jumpingBean');
@@ -1468,13 +1468,14 @@ export class Resolver {
     const attracted = results.filter(result => result.attracted);
     if (attracted.length && batch.context === 'gameplay')
       this.applyFluxCapacitor(attracted.length, attracted.map(result => result.dieId));
-    if (batch.context === 'gameplay' || batch.context === 'wardenSetup' || batch.context === 'settle') this.queue.push(...triggers);
+    this.queue.push(...triggers);
   }
 
   rollBatch(dieIds: number[], reason: string, context: RollContext, _excludeStartingFace = false,
     reasonId: RollReason = 'other', reuseOpeningBoard = false, magicChoices: readonly MagicRerollChoice[] = []): RollBatchEvent | null {
     const requestedIds = orderDieIdsByEncounter(this.state, [...new Set(dieIds)]);
-    const available = new Set(activeEncounterDice(this.state).map(die => die.id));
+    const eligibleDice = context === 'wardenSetup' ? rosterDice(this.state) : activeEncounterDice(this.state);
+    const available = new Set(eligibleDice.map(die => die.id));
     let ids = (context === 'gameplay' || context === 'settle' || context === 'wardenSetup')
       ? requestedIds.filter(id => available.has(id)) : requestedIds;
     if (!ids.length) return null;

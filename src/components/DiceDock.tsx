@@ -20,7 +20,7 @@ import type { OpeningThrowPresentation } from '../game/openingThrow';
 
 export function DiceDock({ board, event, busy, actionsEnabled, cinematic, display, selection, setSelection,
   selectedFlameOffer: _selectedFlameOffer, submit, openFaceDetails, openFlameDetails: _openFlameDetails, animated = false, animateCharge = false,
-  openingThrow = null, openingThrowPending = false, beginOpeningThrow, completeOpeningThrow, cancelOpeningThrow }: {
+  openingThrow = null, openingThrowPending = false, roundOpeningRollPending = false, beginOpeningThrow, completeOpeningThrow, cancelOpeningThrow }: {
   board: Board;
   event: GameEvent | null;
   busy: boolean;
@@ -31,6 +31,7 @@ export function DiceDock({ board, event, busy, actionsEnabled, cinematic, displa
   animateCharge?: boolean;
   openingThrow?: OpeningThrowPresentation | null;
   openingThrowPending?: boolean;
+  roundOpeningRollPending?: boolean;
   beginOpeningThrow?: (key: string) => boolean;
   completeOpeningThrow?: (key: string) => void;
   cancelOpeningThrow?: (key: string) => void;
@@ -60,7 +61,8 @@ export function DiceDock({ board, event, busy, actionsEnabled, cinematic, displa
   const unavailableReasons = Object.fromEntries(dice.flatMap(die => die.owner === 'player'
     && isBrittleBroken(die, board.dieRoundState[die.id])
     ? [[die.id, 'Brittle is broken until the Round ends.'] as const] : []));
-  const wardenLockedIds = wardenBoss && wardenDice ? wardenDice.filter(die => !wardenBoss.activeDieIds.includes(die.id)).map(die => die.id) : [];
+  const wardenLockedIds = wardenBoss && wardenDice && !roundOpeningRollPending
+    ? wardenDice.filter(die => !wardenBoss.activeDieIds.includes(die.id)).map(die => die.id) : [];
   const awaitingWardenChoice = !!wardenBoss && wardenBoss.startingDieId === null;
   const selectedWardenDieId = awaitingWardenChoice && selection.dieIds.length === 1 && wardenLockedIds.includes(selection.dieIds[0])
     ? selection.dieIds[0] : null;

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { activeEncounterDice, BOSSES, createBossRuntime, unavailableEncounterHands } from '../src/game/bosses';
 import { dispatch, newRun } from '../src/game/engine';
+import { activeFace } from '../src/game/dice';
 import { handOptions, HANDS, HAND_IDS, ultimateHands } from '../src/game/hands';
 import { handScore } from '../src/game/scoring';
 import type { BigBossType, GameState } from '../src/game/types';
@@ -365,11 +366,18 @@ test('scorecard Ultimate badges require the Flame or Bonfire and match the domai
   for (const hand of HAND_IDS) await expect(page.getByTestId(`ultimate-badge-${hand}`)).toHaveCount(expected.includes(hand) ? 1 : 0);
 });
 
-test('Warden rolls all dice locked and lets the player choose the first die without rerolling', async ({ page }) => {
+test('Warden rolls before locking the roster and selects the first die’s numbered hand', async ({ page }) => {
   let game = await reachBossShop(page, 'warden');
   await expectBossReminder(page, 'warden');
   await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
   game = dispatch(game, { type: 'NEXT_ROUND' }).state;
+  const dock = page.getByTestId('dice-dock');
+  await expect(page.getByTestId('run-map-transition')).toBeVisible();
+  await expect(dock.locator('.die-wrap[data-opening-hidden="true"]')).toHaveCount(5);
+  await expect(dock.locator('.die.warden-locked')).toHaveCount(0);
+  await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(dock.locator('.die-flight-visual[data-opening-flight="flying"]').first()).toBeVisible();
+  await expect(dock.locator('.die.warden-locked')).toHaveCount(0);
   await ready(page);
   const panel = page.getByTestId('boss-panel');
   await expect(panel).toContainText('Choose your initial active die');
@@ -401,6 +409,19 @@ test('Warden rolls all dice locked and lets the player choose the first die with
   await expect(panel.getByTestId('boss-status-warden')).toContainText('1 of 5 dice active');
   await expect(panel.locator('.mantine-Badge-root')).toHaveCount(0);
   await expect(page.locator('.gameplay-dock .die.warden-locked')).toHaveCount(4);
+  const rank = activeFace(game.dice[4]).rank;
+  const rankHand = HAND_IDS.find(hand => HANDS[hand].rank === rank)!;
+  const rankRow = page.getByTestId(`scorecard-row-${rankHand}`);
+  const chosenDie = page.getByRole('button', { name: /^Die 5, face/ });
+  await expect(chosenDie).toHaveAttribute('aria-pressed', 'true');
+  await expect(rankRow).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('play-action')).toBeEnabled();
+  await chosenDie.click();
+  await expect(rankRow).toHaveAttribute('aria-pressed', 'false');
+  await chosenDie.click();
+  await expect(rankRow).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('scorecard-row-chance').click();
+  await expect(page.getByTestId('scorecard-row-chance')).toHaveAttribute('aria-pressed', 'true');
   for (const id of [1, 2, 3, 4]) {
     const locked = page.getByRole('button', { name: new RegExp(`^Die ${id}, face .* locked; the next manual Hand Play releases one locked die$`) });
     await expect(locked).toBeDisabled();
