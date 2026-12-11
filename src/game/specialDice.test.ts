@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { activeFace, createCollectibleDie } from './dice';
 import { Resolver } from './effects';
 import { dispatch, newRun } from './engine';
+import { previewForge } from './forge';
 import { planQualification } from './hands';
 import { rosterDice, syncActiveDiceProjection } from './inventory';
 import { loadPersistedRun, savePersistedRun } from './persistence';
@@ -218,6 +219,36 @@ describe('persistent Chameleon faces', () => {
     const result = state.diceInventory.instances[6];
     expect(effectOf(result, 'chameleon')?.level).toBe(2);
     expect(result.faces[0].rank).toBe(3);
+  });
+
+  it.each([0, 1])('uses the faces shown by the Forge preview for Jumping Bean (Chameleon ID %i)', chameleonId => {
+    const beanId = 1 - chameleonId;
+    let state = game();
+    setEffects(state, chameleonId, [['chameleon', 5]]);
+    setEffects(state, beanId, [['jumpingBean', 1]]);
+    for (const slot of [1, 2, 3, 4, 5] as const) {
+      values(state, [6, 6, 6, 6, 6]);
+      state.diceInventory.instances[chameleonId].value = slot;
+      state = dispatch(state, { type: 'INVOKE_CHAMELEON', dieId: chameleonId }, constant()).state;
+    }
+    const ranks = chameleonId === 0 ? [6, 6, 6, 6, 6, 6] : [1, 2, 3, 4, 5, 6];
+    const preview = previewForge(state.diceInventory.instances[chameleonId], state.diceInventory.instances[beanId]);
+    expect(preview.result.faces.map(face => face.rank)).toEqual(ranks);
+    new Resolver(state, constant()).openShop();
+    state.forgeUnlocked = true;
+    state.temper = Number(preview.cost);
+    state.shop!.stage = 'forge';
+    state = dispatch(state, { type: 'SET_FORGE_INGREDIENT', socket: 'A', dieId: chameleonId }).state;
+    state = dispatch(state, { type: 'SET_FORGE_INGREDIENT', socket: 'B', dieId: beanId }).state;
+    const resultId = state.diceInventory.nextDieId;
+    state = dispatch(state, { type: 'CONFIRM_FORGE', destination: { area: 'roster', index: 0 } }).state;
+    expect(state.diceInventory.instances[resultId].faces.map(face => face.rank)).toEqual(ranks);
+    const resolver = new Resolver(state, constant());
+    resolver.startRound();
+    resolver.rollBatch([resultId], 'Check forged die', 'gameplay');
+    resolver.drain();
+    const hands = resolver.events.filter(event => event.type === 'JUMPING_BEAN_FREE_PLAY').map(event => event.hand);
+    expect(new Set(hands)).toEqual(new Set([chameleonId === 0 ? 'sixes' : 'ones']));
   });
 
   it('survives cleanup of a temporary Snake Eyes mutation', () => {

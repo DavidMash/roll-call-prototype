@@ -1,6 +1,6 @@
 import { bossRewardForEncounter, CONFIG, HEXER_CONFIG, interestForGoldAtCap, roundReward } from './config';
-import { activeFace, availableRanks, createCollectibleDie, faceOutcomeIdentity, highestAvailableRank, lowestAvailableRank,
-  reconcileDieRankPool, rollPhysicalDie, sameOutcomeIdentity, scoringPips, weightedSelectedFaceWeight, wholeDieEffectSuppressed } from './dice';
+import { activeFace, availableRanks, createCollectibleDie, faceOutcomeIdentity, lowestAvailableRank,
+  reconcileDieRankPool, rollPhysicalDie, sameOutcomeIdentity, scoringPips, wholeDieEffectSuppressed } from './dice';
 import {
   captureHandStart, currentFlameInstanceId, eligibleFlameIds, flameBaseMultiplier, flameByType, flameInstances, flameSlotOf, FLAMES, handXMultContributions,
   allHandsOnDeckChargeGain, countScoringDiceEnhancementComponents, fluxCapacitorChargeMultiplier, HAND_FAMILY_FLAME_IDS, HAND_FAMILY_FLAMES, HOT_STREAK_SEQUENCE,
@@ -1404,19 +1404,15 @@ export class Resolver {
     }
     const previousFaceExcluded = intent.excludeStartingFace;
     const weighted = specialAllowed && collectible && ownEffectActive ? effectOf(collectible, 'weighted') : undefined;
-    const weightedConfig = weighted ? { selectedNumber: highestAvailableRank(collectible!), level: weighted.level } : undefined;
     const randomResult = rollPhysicalDie(die, this.eventRng('die.roll', die.id),
-      previousFaceExcluded ? beforePhysical : undefined, weightedConfig);
-    const matchingPhysicalFaces = weightedConfig
-      ? die.faces.filter(face => face.rank === weightedConfig.selectedNumber).length : 0;
+      previousFaceExcluded ? beforePhysical : undefined, weighted?.level);
     return {
       intent, dieId: die.id, before, beforePhysical,
       ...randomResult,
       attracted: false,
       controller: 'rng',
       origin, previousFaceExcluded,
-      ...(weightedConfig ? { weightedBias: { selectedNumber: weightedConfig.selectedNumber, matchingPhysicalFaces,
-        selectedFaceWeight: weightedSelectedFaceWeight(weightedConfig.level) } } : {}),
+      weightedBias: weighted ? { destinationWeight: randomResult.destinationWeight } : undefined,
     };
   }
 
@@ -1561,12 +1557,7 @@ export class Resolver {
         return { dieId: result.dieId, beforePhysicalFace: result.beforePhysical, afterPhysicalFace: result.physicalFace,
           beforeFace: result.before, afterFace: activeFace(die).rank,
           previousFaceExcluded: batch.manual,
-          weighted: result.weightedBias ? { sourceFace: result.weightedBias.selectedNumber,
-            stacks: result.weightedBias.matchingPhysicalFaces,
-            destinationWeight: die.faces[result.physicalFace - 1].rank === result.weightedBias.selectedNumber
-              ? result.weightedBias.selectedFaceWeight : 1,
-            selectedNumber: result.weightedBias.selectedNumber,
-            matchingPhysicalFaces: result.weightedBias.matchingPhysicalFaces } : null,
+          weighted: result.weightedBias ?? null,
           magneticAnchorIds: result.attracted
             ? result.controllerDieId !== undefined ? [result.controllerDieId] : []
             : [], controller: result.controller,

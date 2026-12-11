@@ -130,7 +130,7 @@ export interface RollResolution {
   locked?: boolean;
   intercepted?: boolean;
   specialDieType?: DieType;
-  weightedBias?: { selectedNumber: Rank; matchingPhysicalFaces: number; selectedFaceWeight: number };
+  weightedBias?: { destinationWeight: number };
   previousFaceExcluded?: boolean;
 }
 

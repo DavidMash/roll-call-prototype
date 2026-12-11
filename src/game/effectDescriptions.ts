@@ -24,7 +24,7 @@ export function specialDieVerboseDescription(type: SpecialDieType, level: number
     workout: [text('Each time this die '), term('score', 'Scores'), text(`, it gains +${CONFIG.workoutPipsPerScore * count} `), term('pips'), text(' for the rest of the current '), term('round'), text('.')],
     vintage: [text('Each time this die '), term('score', 'Scores'), text(`, its `), term('sellValue'), text(` increases by ${count} Gold. Its Sell Value can increase by up to ${90 * count} Gold this way.`)],
     golden: [text('Each time this die '), term('score', 'Scores'), text(`, you earn 1 Gold. This die can earn up to ${3 * count} Gold each `), term('round'), text('.')],
-    weighted: [text('When this die '), term('roll', 'Rolls'), text(', faces showing the highest rank currently available on this die are more likely to land face-up. The chance increases with each level.')],
+    weighted: [text('When this die '), term('roll', 'Rolls'), text(', higher-ranked faces are more likely to land face-up. Each level increases the bias toward higher ranks.')],
     clockwork: [text('After this die is '), term('roll', 'Rolled'), text(` for the first time in a `), term('round'), text(`, its next ${3 * count} Rolls show the next face in sequence instead of being randomized normally.`)],
     teamPlayer: [text(`When you `), term('play'), text(` this die together with other dice, each of those other dice contributes ${count + 1} times as many `), term('pips'), text(' when it '), term('score', 'Scores'), text('. Levels from multiple Team Players add together.')],
     loneWolf: [text('When you '), term('play'), text(` this die by itself, it Scores ${count + 1} times instead of once.`)],

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeFace, createCollectibleDie, rollWeights, weightedNumberProbability, weightedSelectedFaceWeight } from './dice';
+import { activeFace, createCollectibleDie, rollWeights, reconcileDieRankPool } from './dice';
 import { dispatch, newRun } from './engine';
 import { Resolver } from './effects';
 import { rosterDice, syncActiveDiceProjection } from './inventory';
@@ -23,43 +23,38 @@ function stateWithEffects(effects: Array<['weighted' | 'jumpingBean' | 'magic' |
 }
 
 describe('Weighted physical-face probability', () => {
-  it('applies the exact diminishing formula to matching physical faces at and above level 5', () => {
-    const die = createCollectibleDie(0, 'weighted', 1);
-    for (const level of [1, 2, 3, 4, 5, 8]) {
-      const expected = 1 + 4 * level / (level + 2);
-      expect(weightedSelectedFaceWeight(level)).toBeCloseTo(expected, 12);
-      const weights = rollWeights(die, undefined, { selectedNumber: 6, level });
-      expect(weights.slice(0, 5)).toEqual([1, 1, 1, 1, 1]);
-      expect(weights[5]).toBeCloseTo(expected, 12);
+  it('interpolates each numeric rank using the level-dependent endpoint ratio', () => {
+    const die = createCollectibleDie(0, 'weighted');
+    for (const level of [1, 2, 3, 5, 8]) {
+      const weights = rollWeights(die, undefined, level);
+      const bonus = 4 * level / (level + 2);
+      weights.forEach((weight, index) => expect(weight).toBeCloseTo(1 + bonus * index / 5, 12));
     }
-    const chances = [1, 2, 3, 4, 5, 6, 7, 8].map(level => weightedNumberProbability(die, 6, level));
-    expect(chances[0]).toBeCloseTo(2.333333333 / 7.333333333, 8);
-    expect(chances.every((chance, index) => index === 0 || chance > chances[index - 1])).toBe(true);
-    expect(chances.slice(1).every((chance, index) => chance - chances[index] < chances[index] - (chances[index - 1] ?? 0))).toBe(true);
-    expect(chances.every(chance => chance < .5)).toBe(true);
+    const weights = rollWeights(die, undefined, 1);
+    const total = weights.reduce((sum, weight) => sum + weight, 0);
+    expect(weights[0] / total).toBeCloseTo(.10, 12);
+    expect(weights[5] / total).toBeCloseTo(7 / 30, 12);
   });
 
-  it('uses current Chameleon-mutated faces, including zero and six matching faces', () => {
-    const die = createCollectibleDie(0, 'weighted', 3);
-    expect(weightedNumberProbability(die, 6, 3)).toBeCloseTo(3.4 / 8.4, 10);
-    die.faces[0].rank = 6; die.faces[1].rank = 6;
-    expect(weightedNumberProbability(die, 6, 3)).toBeCloseTo((3 * 3.4) / (3 * 3.4 + 3), 10);
-    die.faces.forEach(face => { face.rank = 2; });
-    expect(weightedNumberProbability(die, 6, 3)).toBe(0);
+  it('uses the rewritten ranks and excludes only the selected physical face', () => {
+    const die = createCollectibleDie(0, 'weighted', 2);
+    die.faces[0].rank = 2;
+    die.faces[4].rank = 4;
+    expect(rollWeights(die, 2, 2)).toEqual([1, 0, 1.5, 2, 2, 3]);
     die.faces.forEach(face => { face.rank = 6; });
-    expect(weightedNumberProbability(die, 6, 3)).toBe(1);
+    die.value = 4;
+    reconcileDieRankPool(die);
+    expect(die.value).toBe(4);
+    expect(rollWeights(die, undefined, 3)).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(rollWeights(die, die.value, 3)).toEqual([1, 1, 1, 0, 1, 1]);
+    const single = createCollectibleDie(1, 'diminished', 5);
+    expect(rollWeights(single, 1, 3)).toEqual([1]);
   });
 
-  it('automatically favors the current highest rank and reports the same probability', () => {
+  it('samples intermediate ranks with their actual weight and records it', () => {
     const state = stateWithEffects([['weighted', 2]]);
-    const die = state.diceInventory.instances[0];
-    die.faces = [{ rank: 1 }, { rank: 2 }, { rank: 3 }, { rank: 4 }, { rank: 4 }, { rank: 2 }];
-    new Resolver(state, constant(.3)).rollBatch([0], 'Weighted random test', 'gameplay');
-    expect(activeFace(die).rank).toBe(4);
-    const weighted = effectOf(die, 'weighted')!;
-    expect(effectDetails(die, weighted, state.dieRoundState[0]).status).toContainEqual({
-      label: 'Chance to Roll 4', value: `${(weightedNumberProbability(die, 4, 2) * 100).toFixed(1)}%`,
-    });
+    const result = new Resolver(state, constant(.45)).rollBatch([0], 'Weighted random test', 'gameplay');
+    expect(result?.results[0]).toMatchObject({ afterFace: 4, weighted: { destinationWeight: 2.2 } });
   });
 
   it('does not override deterministic Clockwork resolution', () => {

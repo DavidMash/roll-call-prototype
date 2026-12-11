@@ -45,7 +45,7 @@ export const GLOSSARY: Record<GlossaryTermId, GlossaryDefinition> = {
   build: { label: 'Build', definition: [text('Your Build is the collection of dice, Flames, Hand levels, and other upgrades you currently have in the run.')] },
   targetHand: { label: 'Target Hand', definition: [text('Your Target Hand is the specific '), term('hand'),
     text(' currently selected by Target Practice. Playing that Hand activates Target Practice\'s bonus.')] },
-  weightedFace: { label: 'Weighted Number', definition: [text('The number a Weighted die currently makes more likely during a randomized Roll.')] },
+  weightedFace: { label: 'Face weight', definition: [text('A face with more weight is more likely to land on a random Roll.')] },
   sellValue: { label: 'Die Value', definition: [text('A positive Die Value is Gold received when sold. A zero-value die can be removed for free, while a negative value is the Gold cost to remove it.')] },
   bossEffect: { label: 'Boss Effect', definition: [text('A Boss Effect is the special rule imposed by a Boss encounter.')] },
   possibleHand: { label: 'Possible Hand', definition: [text('A Possible Hand is any '), term('hand'),

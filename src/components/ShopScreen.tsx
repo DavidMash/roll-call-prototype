@@ -87,8 +87,6 @@ function EffectDetails({ die }: { die: CollectibleDie }) {
     {effect.type === 'chameleon' && <RichDescription copy={chameleonTieDetail} size="xs" />}
     {effect.type === 'vintage' && <><Text size="xs">Appreciation: <CurrencyAmount currency="gold" value={effect.persistent.vintageAppreciation} sign="+" /></Text>
       {effect.persistent.greedyVintageInvestment > 0 && <Text size="xs">Greedy-funded value: <CurrencyAmount currency="gold" value={effect.persistent.greedyVintageInvestment} sign="+" /></Text>}</>}
-    {effect.type === 'weighted' && <Text size="xs">Weighted Number: {effect.persistent.weightedFace}</Text>}
-    {effect.type === 'jumpingBean' && <Text size="xs">Jumping Bean Number: {effect.persistent.jumpingBeanNumber}</Text>}
   </Paper>)}{isCollectibleCursed(die) && <Text fw={700}>{CURSED_ROSTER_RESTRICTION_SENTENCE}</Text>}</Stack>;
 }
 
@@ -408,6 +406,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
           <Text size="xs" c="dimmed">Rating {formatForgeValue(forgePreview!.rating)} · Value <CurrencyAmount currency="gold" value={forgePreview!.sellValue} /></Text>
         </Card> : <Card withBorder p="xs" className="forge-result empty" data-testid="forge-result-placeholder"><Text size="xs" c="dimmed">Result</Text></Card>}</div>
       {forgePreview && <div className="forge-commit" data-testid="forge-preview">
+        <DieRankPool key={`${dieA?.id}-${dieB?.id}`} die={forgePreview.result} />
         {resultPlacementArmed && <Text size="xs" c="teal">Choose an empty or ingredient slot for the result.</Text>}
         <CurrencySpendButton targetId={currencySpendTarget.forge} data-testid="forge-confirm" fullWidth color="orange"
           disabled={actionBusy || !forgeAffordable} onClick={() => { setResultPlacementArmed(false); submit({ type: 'CONFIRM_FORGE' }); }}>
@@ -550,7 +549,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
         <Stack gap={4} align="flex-end"><Text size="sm" c="dimmed">Current {dieSellBreakdown(detailDie).total > 0 ? 'sell' : 'removal'} value: <CurrencyAmount currency="gold" value={dieSellBreakdown(detailDie).total} /></Text>
           <CursedRosterLock die={detailDie} />
           {!!detailDie.effects.length && <Text size="sm" c="dimmed">Rating {formatForgeValue(dieForgeRating(detailDie))}</Text>}</Stack></Group><EffectDetails die={detailDie} />
-      <DieRankPool die={detailDie} showEffective />
+      <DieRankPool die={detailDie} fetchTarget={board.fetchTarget} />
       <DieValuationBreakdown die={detailDie} />
       {!detailDie.effects.length && <Text c="dimmed">Normal dice have no special effects.</Text>}<Button variant="default" onClick={() => setDetailDie(null)}>CLOSE</Button></Stack>}</Modal>
 

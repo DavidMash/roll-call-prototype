@@ -68,7 +68,7 @@ export function Die({ die, animated = false, rosterSlot, display, selected, high
   const specialName = collectible?.effects.map(effect => SPECIAL_DICE[effect.type].name).join(' + ') || null;
   const activeEffectColor = collectible ? dieVisualPresentation(collectible, roundRuntime).activeEffectColor : false;
   const effectSuppressed = mutation?.kind === 'infected' && !!collectible?.effects.length;
-  const hasDetails = die.owner === 'boss' || !!collectible?.effects.length || mutation !== undefined || isFetchTarget;
+  const hasDetails = die.owner === 'boss' || !!collectible?.effects.length || die.faces.some(candidate => candidate.bossMutation) || fetchTarget?.dieId === die.id;
   const dieDetails = `${dieLabel}, face ${formatPlayerNumber(face.rank)}, ${formatPlayerNumber(pips)} Pips`
     + `${temporaryState ? `, ${temporaryState}` : ''}${isFetchTarget ? ', Fetch target' : ''}`;
   const accessibilityLabel = wardenLocked

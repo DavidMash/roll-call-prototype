@@ -417,7 +417,7 @@ export interface DieEffectPersistentState {
   vintageAppreciation: number;
   /** Persistent Vintage value funded by Greedy expenditures. */
   greedyVintageInvestment: number;
-  /** Legacy save field. Weighted now derives its target from the die's current faces. */
+  /** Legacy save field. Weighted uses the ranks of all current faces. */
   weightedFace: StandardRank;
   /** Legacy save field. Jumping Bean now derives its trigger from the die's current faces. */
   jumpingBeanNumber: StandardRank;

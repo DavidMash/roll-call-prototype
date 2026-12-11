@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { cursesPhase2Fixture } from '../src/game/cursesPhase2Fixtures';
 import { dieSellBreakdown, previewForge } from '../src/game/forge';
-import { isCollectibleCursed } from '../src/game/specialDice';
+import { reconcileDieRankPool } from '../src/game/dice';
+import { cleanupTemporaryBossFaces } from '../src/game/bosses';
+import { placeFlameInstance } from '../src/game/flames';
+import { createDieEffect, isCollectibleCursed } from '../src/game/specialDice';
 import { enterRun, installRunState, readRunState } from './uiHelpers';
 
 test('signed disposal uses SELL/REMOVE, confirms paid removal, and commits once', async ({ page }) => {
@@ -108,6 +111,7 @@ for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: '
     await installRunState(page, ranks); await enterRun(page);
     await page.getByTestId('collection-slot-roster-0').getByRole('button', { name: 'INFO' }).click();
     const details = page.getByRole('dialog', { name: 'DIE DETAILS' });
+    await expect(details.getByRole('group', { name: 'Die faces' }).getByRole('button')).toHaveText(['9']);
     await expect(details.getByTestId('die-rank-pool')).toContainText('Ordinary rolls have one available outcome: rank 9');
     await expect(details).toContainText('This die cannot be removed from the Roster.');
     await expect(details.locator('.rive-die-visual')).toHaveAttribute('data-rive-initialized', 'true');
@@ -124,3 +128,75 @@ for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: '
     await page.screenshot({ path: testInfo.outputPath(`phase-2-forge-${viewport.name}.png`), fullPage: true });
   });
 }
+
+test.describe('Physical face details', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test('shop shows overlapping face changes and follows the exact FETCH slot', async ({ page }) => {
+    const state = cursesPhase2Fixture('positive-cursed');
+    const die = state.diceInventory.instances[0];
+    die.effects = (['chameleon', 'jumpingBean', 'weighted'] as const).map(type => createDieEffect(0, type));
+    die.faces.forEach(face => { face.rank = 6; });
+    die.faces[0] = { rank: 1, bossMutation: { kind: 'snakeEyes', originalRank: 6 } };
+    die.faces[1] = { rank: 1, bossMutation: { kind: 'infected' } };
+    die.value = 3;
+    placeFlameInstance(state, 'fetch', 100);
+    state.fetchTarget = { dieId: die.id, physicalFace: 1 };
+    const info = page.getByTestId('collection-slot-roster-0').getByRole('button', { name: 'INFO' });
+    const dialog = page.getByRole('dialog', { name: 'DIE DETAILS' });
+    const faces = dialog.getByRole('group', { name: 'Die faces' });
+    await installRunState(page, state); await enterRun(page); await info.tap();
+    await expect(faces.getByRole('button', { name: /Jumping Bean face/ })).toHaveCount(1);
+    await faces.getByRole('button', { name: /Face 1, rank 1/ }).tap();
+    const notes = dialog.getByRole('status');
+    for (const text of ['Changed with Chameleon (1 → 6)', 'Jumping Bean face', 'Weighted', 'Snake Eyes', 'FETCH target'])
+      await expect(notes).toContainText(text);
+    await faces.getByRole('button', { name: /Face 2, rank 1/ }).tap();
+    await expect(notes).toContainText('Infected');
+    await expect(notes).not.toContainText('Jumping Bean face');
+    await faces.getByRole('button', { name: /Face 2, rank 1/ }).tap();
+    await expect(notes).toHaveCount(0);
+
+    cleanupTemporaryBossFaces([die]);
+    state.fetchTarget = { dieId: die.id, physicalFace: 5 };
+    await installRunState(page, state); await enterRun(page); await info.tap();
+    await expect(faces.getByRole('button', { name: /Snake Eyes|Infected/ })).toHaveCount(0);
+    await expect(faces.getByRole('button', { name: /FETCH target/ })).toHaveAccessibleName(/Face 5, rank 6/);
+    await expect(faces.getByRole('button', { name: /Face 1, rank 6/ })).toHaveAccessibleName(/Changed with Chameleon/);
+  });
+
+  test('Pandora’s and Diminished only show their rollable physical faces', async ({ page }) => {
+    const state = cursesPhase2Fixture('positive-cursed');
+    const pools = [[1, 2, 3, 4, 5], [1, 2, 3, 4, 5, 6, 7],
+      [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8, 9]];
+    pools.forEach((_, index) => {
+      const die = state.diceInventory.instances[index];
+      die.effects = [index === 0 ? createDieEffect(index, 'diminished') : createDieEffect(index, 'pandora', index)];
+      reconcileDieRankPool(die);
+    });
+    await installRunState(page, state); await enterRun(page);
+    for (const [index, ranks] of pools.entries()) {
+      await page.getByTestId(`collection-slot-roster-${index}`).getByRole('button', { name: 'INFO' }).tap();
+      const dialog = page.getByRole('dialog', { name: 'DIE DETAILS' });
+      await expect(dialog.getByRole('group', { name: 'Die faces' }).getByRole('button')).toHaveText(ranks.map(String));
+      await dialog.getByRole('button', { name: 'CLOSE' }).tap();
+    }
+  });
+
+  test('Forge previews six distinct Bean faces, five rewrites, and equal per-face odds', async ({ page }) => {
+    const state = cursesPhase2Fixture('hollow-forge');
+    const chameleon = state.diceInventory.instances[0];
+    chameleon.effects = [createDieEffect(0, 'chameleon')];
+    chameleon.faces.forEach(face => { face.rank = 6; });
+    state.diceInventory.instances[1].effects = [createDieEffect(1, 'jumpingBean'), createDieEffect(1, 'weighted')];
+    await installRunState(page, state); await enterRun(page);
+    const faces = page.getByTestId('forge-preview').getByRole('group', { name: 'Die faces' });
+    await expect(faces.getByRole('button')).toHaveText(['6', '6', '6', '6', '6', '6']);
+    await expect(faces.getByRole('button', { name: /Jumping Bean face.*Weighted 16.7%/ })).toHaveCount(6);
+    await expect(faces.getByRole('button', { name: /Changed with Chameleon/ })).toHaveCount(5);
+    await faces.getByRole('button').last().tap();
+    await expect(page.getByTestId('forge-preview').getByRole('status')).toContainText('Face 6 · Rank 6');
+    await page.getByRole('button', { name: 'RESULT DETAILS' }).tap();
+    await expect(page.getByRole('dialog').getByRole('button', { name: /Jumping Bean face/ })).toHaveCount(6);
+  });
+});

@@ -62,7 +62,6 @@ export function createDiceInventory(): DiceInventory {
     nextDieId: dice.length,
   };
 }
-export interface PlayerWeightedRollConfig { selectedNumber: Rank; level: number }
 
 /** Pandora's establishes the ceiling; Diminished chooses the retained count. */
 export function baseAvailableRanks(die: Die): Rank[] {
@@ -100,44 +99,41 @@ export function reconcileDieRankPool(die: CollectibleDie): void {
     else face.baseRank = baseRank;
   });
   die.faces = next;
-  const sameBase = die.faces.findIndex(face => face.baseRank === previousBase);
+  const sameBase = die.faces.findIndex((face, index) => (face.baseRank ?? index + 1) === previousBase);
   const sameRank = previousFace ? die.faces.findIndex(face => face.rank === previousFace.rank) : -1;
   die.value = ((sameBase >= 0 ? sameBase : sameRank >= 0 ? sameRank : 0) + 1) as Rank;
 }
 
-/** Weight assigned to every physical face currently showing Weighted's selected number. */
-export const weightedSelectedFaceWeight = (level: number): number => 1 + (4 * Math.max(1, level) / (Math.max(1, level) + 2));
-
-export const rollWeights = (die: Die, excludedFace?: Rank, weighted?: PlayerWeightedRollConfig): number[] => {
-  const base = (die.owner === 'boss' ? die.faces.map(() => 1)
-    : availableRankFaces(die).map(face => weighted && face.rank === weighted.selectedNumber
-      ? weightedSelectedFaceWeight(weighted.level) : 1));
-  const excluded = base.map((weight, index) => index + 1 === excludedFace ? 0 : weight);
-  return excluded.some(weight => weight > 0) ? excluded : base;
-};
-export function weightedNumberProbability(die: CollectibleDie, selectedNumber: Rank, level: number,
-  excludedFace?: Rank): number {
-  const weights = rollWeights(die, excludedFace, { selectedNumber, level });
-  const total = weights.reduce((sum, weight) => sum + weight, 0);
-  if (!total) return 0;
-  const faces = availableRankFaces(die);
-  return weights.reduce((sum, weight, index) => sum + (faces[index].rank === selectedNumber ? weight : 0), 0) / total;
+/** Interpolate by numeric rank before excluding any face from a manual reroll. */
+export function rollWeights(die: Die, excludedFace?: Rank, weightedLevel?: number): number[] {
+  const ranks = availableRanks(die);
+  const lowest = Math.min(...ranks);
+  const range = Math.max(...ranks) - lowest;
+  const step = die.owner === 'player' && weightedLevel && range > 0
+    ? (4 * weightedLevel / (weightedLevel + 2)) / range : 0;
+  const weights = ranks.map(rank => 1 + step * (rank - lowest));
+  if (excludedFace && excludedFace <= weights.length && weights.length > 1) weights[excludedFace - 1] = 0;
+  return weights;
 }
 export const weightedSourceFace = (_die: Die, _destination: Rank): Face | undefined => undefined;
 export function rollPhysicalDie(die: Die, rng: RandomSource, excludedFace?: Rank,
-  playerWeighted?: PlayerWeightedRollConfig): { physicalFace: Rank; value: Rank; weighted: boolean } {
-  const weights = rollWeights(die, excludedFace, playerWeighted);
+  weightedLevel?: number): { physicalFace: Rank; value: Rank; weighted: boolean; destinationWeight: number } {
+  const weights = rollWeights(die, excludedFace, weightedLevel);
   const faces = availableRankFaces(die);
   const totalWeight = weights.reduce((a, b) => a + b, 0);
   if (totalWeight <= 0) throw new Error('A die roll must have at least one eligible face.');
   const random = rng.next();
   if (!Number.isFinite(random) || random < 0 || random >= 1) throw new Error('RNG must return a number in [0, 1).');
   let cursor = random * totalWeight;
+  let landed = 0;
   for (let i = 0; i < weights.length; i++) {
+    if (weights[i] === 0) continue;
+    landed = i;
     cursor -= weights[i];
-    if (cursor < 0) return { physicalFace: (i + 1) as Rank, value: faces[i].rank, weighted: weights[i] > 1 };
+    if (cursor < 0) break;
   }
-  return { physicalFace: faces.length as Rank, value: faces.at(-1)!.rank, weighted: weights.at(-1)! > 1 };
+  return { physicalFace: (landed + 1) as Rank, value: faces[landed].rank,
+    weighted: weights[landed] > 1, destinationWeight: weights[landed] };
 }
 export function rollDie(die: Die, rng: RandomSource, excludedFace?: Rank): { value: Rank; weighted: boolean } {
   const { value, weighted } = rollPhysicalDie(die, rng, excludedFace);

@@ -42,8 +42,8 @@ function CollectibleDetails({ board, die, displayedFace, animatedDice, liveRunti
   // Restoring a specialized-rank die can remap the exposed physical slot while the
   // encounter mutation remains attached to its original face. Details are whole-die
   // scoped, so retain that die-local context instead of silently losing the warning.
-  const mutation = face.bossMutation ?? activeFace(die).bossMutation
-    ?? die.faces.find(candidate => candidate.bossMutation)?.bossMutation;
+  const markedFace = face.bossMutation ? face : die.faces.find(candidate => candidate.bossMutation);
+  const mutation = markedFace?.bossMutation;
   const sale = dieSellBreakdown(die);
   return <Modal opened onClose={onClose} title={die.effects.length ? <DieEffectsLabel effects={die.effects} uppercase /> : 'DIE DETAILS'}
     size="lg" centered transitionProps={{ duration: 0 }} data-testid="die-details-modal" scrollAreaComponent={ScrollArea.Autosize}>
@@ -57,13 +57,13 @@ function CollectibleDetails({ board, die, displayedFace, animatedDice, liveRunti
       </Group>
       {die.effects.map(effect => <EffectPanel key={effect.id} board={board} die={die} effect={effect} />)}
       {isCollectibleCursed(die) && <Text fw={700}>{CURSED_ROSTER_RESTRICTION_SENTENCE}</Text>}
-      <DieRankPool die={die} showEffective />
+      <DieRankPool key={die.id} die={die} fetchTarget={board.fetchTarget} />
       <DieValuationBreakdown die={die} />
       {!die.effects.length && <Text c="dimmed">Normal dice have no special effects.</Text>}
       {mutation?.kind === 'infected' && <Paper className="die-mutation-warning infected" p="xs" role="status"><Text size="xs" fw={900}>INFECTED FACE</Text>
         <Text size="sm">−3 Pips while exposed.{die.effects.length ? " This die's effects are suppressed." : ''}</Text></Paper>}
       {mutation?.kind === 'snakeEyes' && <Paper className="die-mutation-warning snake-eyes" p="xs" role="status"><Text size="xs" fw={900}>SNAKE EYES</Text>
-        <Text size="sm">This face was changed from {mutation.originalRank} to 1 for this encounter.</Text></Paper>}
+        <Text size="sm">This face was changed from {mutation.originalRank} to {markedFace!.rank} for this encounter.</Text></Paper>}
       <Button variant="default" onClick={onClose}>Close</Button>
     </Stack>
   </Modal>;

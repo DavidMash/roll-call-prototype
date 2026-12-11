@@ -1,10 +1,11 @@
+import { useState, type CSSProperties } from 'react';
 import { Badge, Group, Paper, Stack, Text } from '@mantine/core';
 import { IconLock } from '@tabler/icons-react';
-import { availableRanks, baseAvailableRanks } from '../game/dice';
+import { availableRankFaces, baseAvailableRanks, lowestAvailableRank, rollWeights, wholeDieEffectSuppressed } from '../game/dice';
 import { CURSED_ROSTER_LOCK_REASON, type DieDisposalQuote } from '../game/dieManagement';
 import { dieValuationBreakdown } from '../game/forge';
-import { isCollectibleCursed, isCursedEffect, SPECIAL_DICE } from '../game/specialDice';
-import type { CollectibleDie, Rank } from '../game/types';
+import { effectOf, isCollectibleCursed, isCursedEffect, SPECIAL_DICE } from '../game/specialDice';
+import type { Board, CollectibleDie } from '../game/types';
 import { CurrencyAmount } from './CurrencyAmount';
 import { DieTypeLabel } from './DieTypeLabel';
 
@@ -44,29 +45,62 @@ export function DieValuationBreakdown({ die, compact = false }: { die: Collectib
   </Paper>;
 }
 
-function sameRanks(left: readonly Rank[], right: readonly Rank[]): boolean {
-  return left.length === right.length && left.every((rank, index) => rank === right[index]);
-}
-
-function RankRow({ ranks, label }: { ranks: readonly Rank[]; label: string }) {
-  const available = new Set(ranks);
-  return <div className="rank-pool-row" role="list" aria-label={`${label}: ${ranks.join(', ')}`}>
-    {Array.from({ length: 9 }, (_, index) => index + 1 as Rank).map(rank => <span key={rank} role="listitem"
-      className={`rank-pool-rank${available.has(rank) ? ' available' : ''}`} aria-label={`Rank ${rank}${available.has(rank) ? ', available' : ', unavailable'}`}>{rank}</span>)}
-  </div>;
-}
-
-export function DieRankPool({ die, showEffective = false }: { die: CollectibleDie; showEffective?: boolean }) {
-  const permanent = baseAvailableRanks(die);
-  const effective = availableRanks(die);
-  const specialized = permanent.length !== 6 || permanent.some((rank, index) => rank !== index + 1);
-  if (!specialized && (!showEffective || sameRanks(permanent, effective))) return null;
-  return <Paper withBorder p="xs" className="die-rank-pool" data-testid="die-rank-pool">
-    <Text size="xs" fw={850} tt="uppercase" c="dimmed">Permanent available ranks</Text>
-    <RankRow ranks={permanent} label="Permanent available ranks" />
-    {permanent.length === 1 && <Text size="xs" c="orange">Ordinary rolls have one available outcome: rank {permanent[0]}. Forced outcomes can still apply.</Text>}
-    {showEffective && !sameRanks(permanent, effective) && <><Text size="xs" fw={850} tt="uppercase" c="dimmed" mt={4}>Current effective outcomes</Text>
-      <RankRow ranks={effective} label="Current effective outcomes" /></>}
+export function DieRankPool({ die, fetchTarget }: { die: CollectibleDie; fetchTarget?: Board['fetchTarget'] }) {
+  const [preview, setPreview] = useState<number | null>(null);
+  const [pinned, setPinned] = useState<number | null>(null);
+  const weighted = effectOf(die, 'weighted');
+  const chameleon = effectOf(die, 'chameleon');
+  const bean = effectOf(die, 'jumpingBean');
+  const lowest = lowestAvailableRank(die);
+  const suppressed = wholeDieEffectSuppressed(die);
+  const weights = rollWeights(die, undefined, suppressed ? undefined : weighted?.level);
+  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+  const base = baseAvailableRanks(die);
+  const faces = availableRankFaces(die).map((face, index) => {
+    const slot = index + 1;
+    const mutation = face.bossMutation;
+    const permanent = mutation?.kind === 'snakeEyes' ? mutation.originalRank : face.rank;
+    const changed = !!chameleon && permanent !== base[index];
+    const jumps = !!bean && face.rank === lowest && mutation?.kind !== 'infected';
+    const fetch = fetchTarget?.dieId === die.id && fetchTarget.physicalFace === slot;
+    const details: string[] = [];
+    if (changed) details.push(`Changed with Chameleon (${base[index]} → ${permanent})`);
+    if (jumps) details.push('Jumping Bean face');
+    if (weighted) details.push(`Weighted ${(100 * weights[index] / totalWeight).toFixed(1)}% · chance for this face on an ordinary roll${suppressed ? ' (weighting suppressed)' : ''}`);
+    if (mutation?.kind === 'snakeEyes') details.push(`Snake Eyes · encounter change (${permanent} → ${face.rank})`);
+    if (mutation?.kind === 'infected') details.push('Infected · −3 Pips and die effects suppressed while exposed');
+    if (fetch) details.push('FETCH target');
+    return { slot, rank: face.rank, changed, jumps, mutation, fetch, details };
+  });
+  if (!chameleon && !bean && !weighted && !effectOf(die, 'pandora') && !effectOf(die, 'diminished')
+    && !faces.some(face => face.mutation || face.fetch)) return null;
+  const current = faces.find(face => face.slot === (pinned ?? preview));
+  return <Paper withBorder p="xs" className="die-rank-pool" data-testid="die-rank-pool"
+    style={{ '--chameleon': SPECIAL_DICE.chameleon.color, '--bean': SPECIAL_DICE.jumpingBean.color } as CSSProperties}>
+    <Text size="xs" fw={850} tt="uppercase" c="dimmed">Die faces</Text>
+    <div className="rank-pool-row" role="group" aria-label="Die faces">{faces.map((face, index) =>
+      <button type="button" key={face.slot} className="rank-pool-rank"
+        data-changed={face.changed || undefined} data-jumps={face.jumps || undefined}
+        style={{ borderColor: weighted ? `color-mix(in srgb, ${SPECIAL_DICE.weighted.color} ${35 + 65 * (weights[index] - 1) / 4}%, #343a40)` : undefined,
+        }} aria-label={[`Face ${face.slot}, rank ${face.rank}`, ...face.details].join('. ')}
+        aria-pressed={pinned === face.slot}
+        onPointerEnter={event => { if (event.pointerType !== 'touch') setPreview(face.slot); }}
+        onPointerLeave={() => setPreview(null)} onFocus={() => setPreview(face.slot)} onBlur={() => setPreview(null)}
+        onClick={() => { setPinned(pinned === face.slot ? null : face.slot); setPreview(null); }}
+        onKeyDown={event => {
+          if (event.key === 'Escape' && current) {
+            event.stopPropagation(); setPinned(null); setPreview(null);
+          }
+        }}>
+        {face.rank}
+        {face.mutation && <span className="rank-face-mark" aria-hidden="true">{face.mutation.kind === 'infected' ? 'INF' : 'EYES'}</span>}
+        {face.fetch && <span className="rank-face-mark" aria-hidden="true">FETCH</span>}
+      </button>)}</div>
+    {current && <div className="rank-face-details" role="status">
+      <strong>Face {current.slot} · Rank {current.rank}</strong>
+      {current.details.map(detail => <div key={detail}>{detail}</div>)}
+    </div>}
+    {faces.length === 1 && <Text size="xs" c="orange">Ordinary rolls have one available outcome: rank {faces[0].rank}. Forced outcomes can still apply.</Text>}
   </Paper>;
 }
 

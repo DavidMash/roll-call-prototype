@@ -121,8 +121,8 @@ describe('Cursed Effect registry and rank pools', () => {
 
     const weightedState = game('expanded-weighted');
     const weighted = equip(weightedState, 0, [['pandora', 3], ['diminished', 3], ['weighted', 2]]);
-    const weightedBatch = new Resolver(weightedState, constant(.5)).rollBatch([weighted.id], 'Expanded weighted Roll', 'gameplay');
-    expect(weightedBatch?.results[0]).toMatchObject({ afterFace: 9, weighted: { selectedNumber: 9 } });
+    const weightedBatch = new Resolver(weightedState, constant(.6)).rollBatch([weighted.id], 'Expanded weighted Roll', 'gameplay');
+    expect(weightedBatch?.results[0]).toMatchObject({ afterFace: 9, weighted: { destinationWeight: 3 } });
 
     const lightningState = game('expanded-lightning');
     const lightning = equip(lightningState, 0, [['pandora', 3]]);

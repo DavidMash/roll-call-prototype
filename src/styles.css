@@ -568,9 +568,13 @@ button { font: inherit; }
 .die-valuation-breakdown { background: rgba(255,255,255,.025); }
 .die-valuation-total { margin-top: 2px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,.1); }
 .die-rank-pool { display: grid; gap: 4px; background: rgba(255,255,255,.025); }
-.rank-pool-row { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 3px; }
-.rank-pool-rank { min-width: 0; aspect-ratio: 1; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.08); border-radius: 4px; color: var(--mantine-color-gray-7); font-size: .68rem; font-weight: 850; }
-.rank-pool-rank.available { border-color: rgba(34,211,238,.5); color: var(--mantine-color-cyan-2); background: rgba(34,211,238,.1); }
+.rank-pool-row { display: flex; flex-wrap: wrap; gap: 5px; }
+.rank-pool-rank { position: relative; min-width: 2.5rem; min-height: 2.5rem; padding: 4px 6px; display: grid; align-content: center; gap: 2px; border: 2px solid #495057; border-radius: 5px; color: #f1f3f5; background: #25262b; font: inherit; font-weight: 800; cursor: pointer; }
+.rank-pool-rank[data-changed] { color: #211827; background: var(--chameleon); }
+.rank-pool-rank[data-jumps] { box-shadow: inset 0 -4px var(--bean); }
+.rank-pool-rank:focus-visible, .rank-pool-rank[aria-pressed="true"] { outline: 2px solid #f1f3f5; outline-offset: 1px; }
+.rank-face-mark { font-size: .56rem; line-height: 1; letter-spacing: .03em; }
+.rank-face-details { font-size: .78rem; }
 .paid-removal-confirmation { border-color: rgba(250,82,82,.34); background: rgba(201,42,42,.07); }
 .collection-slot.forge-staged { opacity: .58; outline: 1px dashed var(--mantine-color-orange-5); }
 .forge-staged-label { color: var(--mantine-color-orange-3); letter-spacing: .08em; }

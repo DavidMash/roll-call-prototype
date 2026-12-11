@@ -1,4 +1,4 @@
-import { activeFace, availableRanks, highestAvailableRank, lowestAvailableRank, weightedNumberProbability } from './dice';
+import { activeFace, lowestAvailableRank } from './dice';
 import { dieEffectDescription, fusionEffectSummary } from './diceEconomy';
 import { dieSellBreakdown } from './forge';
 import { SPECIAL_DICE, effectOf, effectRuntime, invocationCapacity } from './specialDice';
@@ -123,12 +123,6 @@ export function effectDetails(die: CollectibleDie, effect: DieEffectInstance,
     case 'hitchhiker': case 'mirror': case 'missingLink': case 'chameleon':
     case 'flywheel': case 'conjoined': case 'sustainable':
       status.push({ label: 'Uses Remaining', value: usesRemaining(effect, runtime) }); break;
-    case 'weighted': {
-      const number = highestAvailableRank(die);
-      status.push({ label: 'Automatic highest rank', value: String(number) },
-        { label: `Chance to Roll ${number}`, value: `${(weightedNumberProbability(die, number, level) * 100).toFixed(1)}%` });
-      break;
-    }
     case 'jumpingBean': status.push({ label: 'Automatic lowest rank', value: String(lowestAvailableRank(die)) },
       { label: 'Uses Remaining', value: String(runtime?.invocationsRemaining ?? invocationCapacity(effect)) }); break;
     case 'clockwork': {
@@ -167,7 +161,6 @@ export function effectDetails(die: CollectibleDie, effect: DieEffectInstance,
     case 'greedy': status.push({ label: 'Gold consumed per Hand', value: `Up to ${level}` }); break;
     case 'hollow': status.push({ label: 'Natural Pips', value: '0' },
       { label: 'Forge divisor', value: level < 53 ? `÷${2 ** level}` : `÷2^${level}` }); break;
-    case 'pandora': case 'diminished': status.push({ label: 'Available ranks', value: availableRanks(die).join(', ') }); break;
   }
   return { description: dieEffectDescription(effect.type, level), status };
 }

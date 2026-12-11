@@ -138,7 +138,8 @@ export interface RollResult {
   beforeFace: Rank;
   afterFace: Rank;
   previousFaceExcluded: boolean;
-  weighted: null | { sourceFace: Rank; stacks: number; destinationWeight: number;
+  /** Earlier rolls may also include metadata for the former single-rank bias. */
+  weighted: null | { destinationWeight: number; sourceFace?: Rank; stacks?: number;
     selectedNumber?: Rank; matchingPhysicalFaces?: number };
   magneticAnchorIds: number[];
   controller: import('./resolution').RollController;
