@@ -1577,10 +1577,13 @@ test('Die Details is informational and Magic moves into the Manual Reroll flow',
   const faces = details.getByRole('group', { name: 'Die faces' });
   await expect(faces.getByRole('button')).toHaveCount(6);
   await faces.getByRole('button', { name: /Face 1, rank 1/ }).hover();
-  await expect(details.getByRole('status')).toContainText('Jumping Bean face');
-  await expect(details.getByRole('status')).toContainText('Weighted 10.0%');
+  const faceTip = page.getByRole('tooltip');
+  await expect(faceTip).toContainText('Jumping Bean face');
+  await expect(faceTip).toContainText('Weighted 10.0%');
   await faces.getByRole('button', { name: /Face 6, rank 6/ }).focus();
-  await expect(details.getByRole('status')).toContainText('Weighted 23.3%');
+  await expect(faceTip).toContainText('Weighted 23.3%');
+  await page.keyboard.press('Escape');
+  await expect(faceTip).toHaveCount(0);
   await expect(details).toContainText('Automatic lowest rank');
   await expect(details).toContainText('Manual Reroll');
   expect(await details.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);

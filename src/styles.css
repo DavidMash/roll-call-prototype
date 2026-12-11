@@ -574,7 +574,6 @@ button { font: inherit; }
 .rank-pool-rank[data-jumps] { box-shadow: inset 0 -4px var(--bean); }
 .rank-pool-rank:focus-visible, .rank-pool-rank[aria-pressed="true"] { outline: 2px solid #f1f3f5; outline-offset: 1px; }
 .rank-face-mark { font-size: .56rem; line-height: 1; letter-spacing: .03em; }
-.rank-face-details { font-size: .78rem; }
 .paid-removal-confirmation { border-color: rgba(250,82,82,.34); background: rgba(201,42,42,.07); }
 .collection-slot.forge-staged { opacity: .58; outline: 1px dashed var(--mantine-color-orange-5); }
 .forge-staged-label { color: var(--mantine-color-orange-3); letter-spacing: .08em; }
@@ -1957,7 +1956,6 @@ body, #root { overflow: hidden; }
 .inferno-dice-stage-text.is-visible { opacity: 1; transform: none; }
 .inferno-meter-shell {
   width: var(--inferno-meter-width); max-width: 760px; padding: 2.25rem 0 1.15rem;
-  transition: width var(--inferno-flame-duration) cubic-bezier(.22,.72,.2,1);
 }
 .inferno-meter-track {
   position: relative; width: 100%; height: clamp(28px, 5vw, 42px); overflow: visible;
@@ -1971,7 +1969,7 @@ body, #root { overflow: hidden; }
 .inferno-meter-flame-fill {
   width: var(--inferno-flame-position); background: linear-gradient(90deg, #5c1d16, var(--inferno-flame-color));
   box-shadow: 0 0 22px color-mix(in srgb, var(--inferno-flame-color) 58%, transparent);
-  transition: width 90ms linear, background-color 180ms linear, filter 240ms ease;
+  transition: filter 240ms ease;
 }
 .inferno-meter-flame-fill::after {
   position: absolute; inset: 3px 4px 3px auto; width: 20%; border-radius: 999px;
@@ -1981,19 +1979,19 @@ body, #root { overflow: hidden; }
   left: var(--inferno-flame-position); width: var(--inferno-die-width); border-radius: 0 999px 999px 0;
   background: repeating-linear-gradient(135deg, #63d6e5 0 7px, #3289b6 7px 14px);
   box-shadow: 0 0 14px rgba(87,203,232,.48);
-  transition: left 90ms linear, width var(--inferno-die-duration) cubic-bezier(.2,.72,.2,1), filter 240ms ease;
+  transition: width var(--inferno-die-duration) cubic-bezier(.2,.72,.2,1), filter 240ms ease;
 }
 .inferno-meter-checkpoint {
   position: absolute; z-index: 3; top: -8px; bottom: -8px; width: 3px; transform: translateX(-50%);
   border-radius: 2px; background: #d8c3b7; box-shadow: 0 0 0 2px rgba(12,8,8,.78), 0 0 10px rgba(255,160,90,.38);
-  opacity: 1; transition: left var(--inferno-flame-duration) cubic-bezier(.22,.72,.2,1), opacity 300ms ease 280ms;
+  opacity: 1; transition: opacity 300ms ease 280ms;
 }
 .inferno-meter-checkpoint.is-pending { opacity: 0; }
 .inferno-power-label {
   position: absolute; z-index: 5; top: -2rem; transform: translateX(-50%); min-width: 3.4rem;
   padding: 2px 7px; border: 1px solid color-mix(in srgb, var(--inferno-flame-color) 72%, white);
   border-radius: 999px; background: #171114; color: #fff7ea; font-size: .76rem; font-weight: 900;
-  font-variant-numeric: tabular-nums; box-shadow: 0 0 12px rgba(0,0,0,.5); transition: left 90ms linear, border-color 180ms linear;
+  font-variant-numeric: tabular-nums; box-shadow: 0 0 12px rgba(0,0,0,.5); transition: border-color 180ms linear;
 }
 .inferno-power-label::after {
   position: absolute; left: 50%; top: 100%; width: 1px; height: 10px; background: currentColor; opacity: .55; content: '';

@@ -406,7 +406,6 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
           <Text size="xs" c="dimmed">Rating {formatForgeValue(forgePreview!.rating)} · Value <CurrencyAmount currency="gold" value={forgePreview!.sellValue} /></Text>
         </Card> : <Card withBorder p="xs" className="forge-result empty" data-testid="forge-result-placeholder"><Text size="xs" c="dimmed">Result</Text></Card>}</div>
       {forgePreview && <div className="forge-commit" data-testid="forge-preview">
-        <DieRankPool key={`${dieA?.id}-${dieB?.id}`} die={forgePreview.result} />
         {resultPlacementArmed && <Text size="xs" c="teal">Choose an empty or ingredient slot for the result.</Text>}
         <CurrencySpendButton targetId={currencySpendTarget.forge} data-testid="forge-confirm" fullWidth color="orange"
           disabled={actionBusy || !forgeAffordable} onClick={() => { setResultPlacementArmed(false); submit({ type: 'CONFIRM_FORGE' }); }}>

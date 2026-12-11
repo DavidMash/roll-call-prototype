@@ -147,10 +147,18 @@ test.describe('Physical face details', () => {
     const faces = dialog.getByRole('group', { name: 'Die faces' });
     await installRunState(page, state); await enterRun(page); await info.tap();
     await expect(faces.getByRole('button', { name: /Jumping Bean face/ })).toHaveCount(1);
-    await faces.getByRole('button', { name: /Face 1, rank 1/ }).tap();
-    const notes = dialog.getByRole('status');
+    const firstFace = faces.getByRole('button', { name: /Face 1, rank 1/ });
+    await firstFace.scrollIntoViewIfNeeded();
+    const layout = () => dialog.evaluate(element => {
+      const row = element.querySelector('.die-rank-pool')!;
+      return [element.clientHeight, row.clientHeight, row.nextElementSibling!.getBoundingClientRect().top - row.getBoundingClientRect().top];
+    });
+    const initialLayout = await layout();
+    await firstFace.tap();
+    const notes = page.getByRole('tooltip');
     for (const text of ['Changed with Chameleon (1 → 6)', 'Jumping Bean face', 'Weighted', 'Snake Eyes', 'FETCH target'])
       await expect(notes).toContainText(text);
+    expect(await layout()).toEqual(initialLayout);
     await faces.getByRole('button', { name: /Face 2, rank 1/ }).tap();
     await expect(notes).toContainText('Infected');
     await expect(notes).not.toContainText('Jumping Bean face');
@@ -183,20 +191,21 @@ test.describe('Physical face details', () => {
     }
   });
 
-  test('Forge previews six distinct Bean faces, five rewrites, and equal per-face odds', async ({ page }) => {
+  test('Forge keeps six distinct Bean faces and their tooltips inside Result Details', async ({ page }) => {
     const state = cursesPhase2Fixture('hollow-forge');
     const chameleon = state.diceInventory.instances[0];
     chameleon.effects = [createDieEffect(0, 'chameleon')];
     chameleon.faces.forEach(face => { face.rank = 6; });
     state.diceInventory.instances[1].effects = [createDieEffect(1, 'jumpingBean'), createDieEffect(1, 'weighted')];
     await installRunState(page, state); await enterRun(page);
-    const faces = page.getByTestId('forge-preview').getByRole('group', { name: 'Die faces' });
+    await expect(page.getByTestId('forge-preview')).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Die faces' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'RESULT DETAILS' }).tap();
+    const faces = page.getByRole('dialog').getByRole('group', { name: 'Die faces' });
     await expect(faces.getByRole('button')).toHaveText(['6', '6', '6', '6', '6', '6']);
     await expect(faces.getByRole('button', { name: /Jumping Bean face.*Weighted 16.7%/ })).toHaveCount(6);
     await expect(faces.getByRole('button', { name: /Changed with Chameleon/ })).toHaveCount(5);
     await faces.getByRole('button').last().tap();
-    await expect(page.getByTestId('forge-preview').getByRole('status')).toContainText('Face 6 · Rank 6');
-    await page.getByRole('button', { name: 'RESULT DETAILS' }).tap();
-    await expect(page.getByRole('dialog').getByRole('button', { name: /Jumping Bean face/ })).toHaveCount(6);
+    await expect(page.getByRole('tooltip')).toContainText('Face 6 · Rank 6');
   });
 });

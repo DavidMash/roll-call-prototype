@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from 'react';
-import { Badge, Group, Paper, Stack, Text } from '@mantine/core';
+import { Badge, Group, Paper, Stack, Text, Tooltip } from '@mantine/core';
+import { useClickOutside } from '@mantine/hooks';
 import { IconLock } from '@tabler/icons-react';
 import { availableRankFaces, baseAvailableRanks, lowestAvailableRank, rollWeights, wholeDieEffectSuppressed } from '../game/dice';
 import { CURSED_ROSTER_LOCK_REASON, type DieDisposalQuote } from '../game/dieManagement';
@@ -48,6 +49,8 @@ export function DieValuationBreakdown({ die, compact = false }: { die: Collectib
 export function DieRankPool({ die, fetchTarget }: { die: CollectibleDie; fetchTarget?: Board['fetchTarget'] }) {
   const [preview, setPreview] = useState<number | null>(null);
   const [pinned, setPinned] = useState<number | null>(null);
+  function dismiss() { setPreview(null); setPinned(null); }
+  const rowRef = useClickOutside<HTMLDivElement>(dismiss);
   const weighted = effectOf(die, 'weighted');
   const chameleon = effectOf(die, 'chameleon');
   const bean = effectOf(die, 'jumpingBean');
@@ -74,32 +77,33 @@ export function DieRankPool({ die, fetchTarget }: { die: CollectibleDie; fetchTa
   });
   if (!chameleon && !bean && !weighted && !effectOf(die, 'pandora') && !effectOf(die, 'diminished')
     && !faces.some(face => face.mutation || face.fetch)) return null;
-  const current = faces.find(face => face.slot === (pinned ?? preview));
+  const current = pinned ?? preview;
   return <Paper withBorder p="xs" className="die-rank-pool" data-testid="die-rank-pool"
     style={{ '--chameleon': SPECIAL_DICE.chameleon.color, '--bean': SPECIAL_DICE.jumpingBean.color } as CSSProperties}>
     <Text size="xs" fw={850} tt="uppercase" c="dimmed">Die faces</Text>
-    <div className="rank-pool-row" role="group" aria-label="Die faces">{faces.map((face, index) =>
-      <button type="button" key={face.slot} className="rank-pool-rank"
-        data-changed={face.changed || undefined} data-jumps={face.jumps || undefined}
-        style={{ borderColor: weighted ? `color-mix(in srgb, ${SPECIAL_DICE.weighted.color} ${35 + 65 * (weights[index] - 1) / 4}%, #343a40)` : undefined,
-        }} aria-label={[`Face ${face.slot}, rank ${face.rank}`, ...face.details].join('. ')}
-        aria-pressed={pinned === face.slot}
-        onPointerEnter={event => { if (event.pointerType !== 'touch') setPreview(face.slot); }}
-        onPointerLeave={() => setPreview(null)} onFocus={() => setPreview(face.slot)} onBlur={() => setPreview(null)}
-        onClick={() => { setPinned(pinned === face.slot ? null : face.slot); setPreview(null); }}
-        onKeyDown={event => {
-          if (event.key === 'Escape' && current) {
-            event.stopPropagation(); setPinned(null); setPreview(null);
-          }
-        }}>
-        {face.rank}
-        {face.mutation && <span className="rank-face-mark" aria-hidden="true">{face.mutation.kind === 'infected' ? 'INF' : 'EYES'}</span>}
-        {face.fetch && <span className="rank-face-mark" aria-hidden="true">FETCH</span>}
-      </button>)}</div>
-    {current && <div className="rank-face-details" role="status">
-      <strong>Face {current.slot} · Rank {current.rank}</strong>
-      {current.details.map(detail => <div key={detail}>{detail}</div>)}
-    </div>}
+    <div className="rank-pool-row" role="group" aria-label="Die faces" ref={rowRef}>{faces.map((face, index) =>
+      <Tooltip key={face.slot} opened={current === face.slot} withinPortal withArrow multiline
+        maw="min(18rem, calc(100vw - 1rem))" floatingStrategy="fixed" transitionProps={{ duration: 0 }}
+        label={<><strong>Face {face.slot} · Rank {face.rank}</strong>
+          {face.details.map(detail => <div key={detail}>{detail}</div>)}</>}>
+        <button type="button" className="rank-pool-rank"
+          data-changed={face.changed || undefined} data-jumps={face.jumps || undefined}
+          style={{ borderColor: weighted ? `color-mix(in srgb, ${SPECIAL_DICE.weighted.color} ${35 + 65 * (weights[index] - 1) / 4}%, #343a40)` : undefined }}
+          aria-label={[`Face ${face.slot}, rank ${face.rank}`, ...face.details].join('. ')}
+          aria-pressed={pinned === face.slot} data-mantine-stop-propagation={current !== null || undefined}
+          onPointerEnter={event => { if (event.pointerType !== 'touch') setPreview(face.slot); }}
+          onPointerLeave={() => setPreview(null)} onFocus={() => setPreview(face.slot)} onBlur={dismiss}
+          onClick={() => { setPinned(pinned === face.slot ? null : face.slot); setPreview(null); }}
+          onKeyDown={event => {
+            if (event.key === 'Escape' && current !== null) {
+              event.stopPropagation(); dismiss();
+            }
+          }}>
+          {face.rank}
+          {face.mutation && <span className="rank-face-mark" aria-hidden="true">{face.mutation.kind === 'infected' ? 'INF' : 'EYES'}</span>}
+          {face.fetch && <span className="rank-face-mark" aria-hidden="true">FETCH</span>}
+        </button>
+      </Tooltip>)}</div>
     {faces.length === 1 && <Text size="xs" c="orange">Ordinary rolls have one available outcome: rank {faces[0].rank}. Forced outcomes can still apply.</Text>}
   </Paper>;
 }

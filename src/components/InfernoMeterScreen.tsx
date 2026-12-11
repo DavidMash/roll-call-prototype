@@ -1,6 +1,6 @@
 import { Button, Stack, Text, Title } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 'react';
 import { INFERNO_TIER_POWER_THRESHOLDS } from '../game/engulfment';
 import { infernoMeterPosition } from '../game/infernoMeter';
 import type { Action, Board } from '../game/types';
@@ -41,22 +41,21 @@ export function InfernoMeterScreen({ board, submit, autoContinue = true }: {
   autoContinue?: boolean;
 }) {
   const meter = board.infernoMeter.current!;
-  const reducedMotion = useReducedMotion();
-  const [flameStarted, setFlameStarted] = useState(meter.dormant || reducedMotion);
-  const [diceTextVisible, setDiceTextVisible] = useState(false);
-  const [diceExtended, setDiceExtended] = useState(meter.dormant || reducedMotion);
-  const [displayPower, setDisplayPower] = useState(meter.dormant || reducedMotion
-    ? meter.displayedFlamePower : meter.startFlamePower);
+  const { checkpointCount, scaleMaxPower, startFlamePower, displayedFlamePower, dormant } = meter;
+  const hasDie = meter.dieFinalPower !== null;
+  const reducedMotion = useReducedMotion(undefined, { getInitialValueInEffect: false });
+  const [flameStarted, setFlameStarted] = useState(dormant || reducedMotion);
+  const [diceTextVisible, setDiceTextVisible] = useState(hasDie && reducedMotion);
+  const [diceExtended, setDiceExtended] = useState(dormant || reducedMotion);
+  const [displayPower, setDisplayPower] = useState(dormant || reducedMotion ? displayedFlamePower : startFlamePower);
   const [countdown, setCountdown] = useState(Math.ceil(INFERNO_METER_AUTO_CONTINUE_MS / 1000));
   const continued = useRef(false);
-  const frameRef = useRef<number | null>(null);
-  const timeoutsRef = useRef<number[]>([]);
-
-  const continueOnce = useCallback(() => {
+  function continueOnce() {
     if (continued.current) return;
     continued.current = true;
     submit({ type: 'CONTINUE_INFERNO_METER' });
-  }, [submit]);
+  }
+  const onAutoContinue = useEffectEvent(continueOnce);
 
   useEffect(() => {
     setCountdown(Math.ceil(INFERNO_METER_AUTO_CONTINUE_MS / 1000));
@@ -64,50 +63,48 @@ export function InfernoMeterScreen({ board, submit, autoContinue = true }: {
     const deadline = performance.now() + INFERNO_METER_AUTO_CONTINUE_MS;
     const interval = window.setInterval(() => setCountdown(Math.max(1,
       Math.ceil((deadline - performance.now()) / 1000))), 100);
-    const autoContinueTimer = window.setTimeout(continueOnce, INFERNO_METER_AUTO_CONTINUE_MS);
+    const autoContinueTimer = window.setTimeout(onAutoContinue, INFERNO_METER_AUTO_CONTINUE_MS);
 
     return () => {
       window.clearInterval(interval);
       window.clearTimeout(autoContinueTimer);
     };
-  }, [autoContinue, continueOnce]);
+  }, [autoContinue]);
 
   useEffect(() => {
-    if (!meter.dormant && !reducedMotion) {
-      const startAnimation = window.setTimeout(() => {
-        setFlameStarted(true);
-        const startedAt = performance.now();
-        const startPower = meter.startFlamePower;
-        const delta = meter.displayedFlamePower - startPower;
-        const animate = (now: number) => {
-          const elapsed = Math.min(1, (now - startedAt) / INFERNO_FLAME_ANIMATION_MS);
-          const eased = 1 - Math.pow(1 - elapsed, 3);
-          setDisplayPower(startPower + delta * eased);
-          if (elapsed < 1) frameRef.current = window.requestAnimationFrame(animate);
-          else frameRef.current = null;
-        };
-        frameRef.current = window.requestAnimationFrame(animate);
-      }, FLAME_HOLD_MS);
-      timeoutsRef.current.push(startAnimation);
-      if (meter.dieFinalPower !== null) {
-        timeoutsRef.current.push(window.setTimeout(() => setDiceTextVisible(true), DICE_TEXT_DELAY_MS));
-        timeoutsRef.current.push(window.setTimeout(() => setDiceExtended(true), DICE_EXTENSION_DELAY_MS));
-      }
-    } else if (!meter.dormant) {
-      setDisplayPower(meter.displayedFlamePower);
+    if (dormant || reducedMotion) {
+      setDisplayPower(displayedFlamePower);
       setFlameStarted(true);
-      if (meter.dieFinalPower !== null) { setDiceTextVisible(true); setDiceExtended(true); }
+      setDiceTextVisible(hasDie);
+      setDiceExtended(hasDie);
+      return;
+    }
+
+    let frame: number;
+    const startAnimation = window.setTimeout(() => {
+      setFlameStarted(true);
+      const startedAt = performance.now();
+      const animate = (now: number) => {
+        const elapsed = Math.max(0, Math.min(1, (now - startedAt) / INFERNO_FLAME_ANIMATION_MS));
+        const eased = 1 - Math.pow(1 - elapsed, 3);
+        setDisplayPower(elapsed === 1 ? displayedFlamePower : startFlamePower + (displayedFlamePower - startFlamePower) * eased);
+        if (elapsed < 1) frame = window.requestAnimationFrame(animate);
+      };
+      frame = window.requestAnimationFrame(animate);
+    }, FLAME_HOLD_MS);
+    const timeouts = [startAnimation];
+    if (hasDie) {
+      timeouts.push(window.setTimeout(() => setDiceTextVisible(true), DICE_TEXT_DELAY_MS));
+      timeouts.push(window.setTimeout(() => setDiceExtended(true), DICE_EXTENSION_DELAY_MS));
     }
 
     return () => {
-      for (const timeout of timeoutsRef.current) window.clearTimeout(timeout);
-      timeoutsRef.current = [];
-      if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current);
+      for (const timeout of timeouts) window.clearTimeout(timeout);
+      window.cancelAnimationFrame(frame);
     };
-  }, [continueOnce, meter, reducedMotion]);
+  }, [startFlamePower, displayedFlamePower, dormant, reducedMotion, hasDie]);
 
-  const checkpointCount = flameStarted ? meter.checkpointCount : meter.startCheckpointCount;
-  const scaleMaxPower = flameStarted ? meter.scaleMaxPower : meter.startScaleMaxPower;
+  // Map both endpoints on this round's scale, including during the opening hold.
   const flamePosition = infernoMeterPosition(displayPower, checkpointCount, scaleMaxPower);
   const dieWidth = meter.dieBasePower !== null && meter.dieFinalPower !== null
     ? Math.max(0, infernoMeterPosition(meter.dieFinalPower, checkpointCount, scaleMaxPower)
@@ -121,7 +118,6 @@ export function InfernoMeterScreen({ board, submit, autoContinue = true }: {
     '--inferno-flame-position': `${flamePosition}%`,
     '--inferno-die-width': `${diceExtended ? dieWidth : 0}%`,
     '--inferno-flame-color': meter.dormant ? '#777b80' : infernoHeatColor(displayPower),
-    '--inferno-flame-duration': reducedMotion ? '0ms' : `${INFERNO_FLAME_ANIMATION_MS}ms`,
     '--inferno-die-duration': reducedMotion ? '0ms' : `${INFERNO_DIE_ANIMATION_MS}ms`,
   } as CSSProperties;
 
@@ -136,10 +132,10 @@ export function InfernoMeterScreen({ board, submit, autoContinue = true }: {
       </div>
       <div className="inferno-meter-stage-copy" aria-live="polite">
         {message ? <Text fw={800}>{message}</Text> : <>
-          <Text className={`inferno-flame-stage-text ${flameStarted ? 'is-fading' : ''}`}>
+          <Text className={`inferno-flame-stage-text ${diceTextVisible ? 'is-fading' : ''}`} aria-hidden={diceTextVisible}>
             You seem to be getting this much out of your Flames{'\u2026'}
           </Text>
-          {meter.dieFinalPower !== null && <Text className={`inferno-dice-stage-text ${diceTextVisible ? 'is-visible' : ''}`}>
+          {hasDie && <Text className={`inferno-dice-stage-text ${diceTextVisible ? 'is-visible' : ''}`} aria-hidden={!diceTextVisible}>
             {'\u2026'}and you have a powerful die.
           </Text>}
         </>}
