@@ -125,7 +125,8 @@ export function DiceDock({ board, event, busy, actionsEnabled, cinematic, displa
           <Button className={`charge-action${chargeAtMax ? ' is-max' : ''}`} size="compact-xs"
             color={board.chargeArmed ? 'orange' : 'yellow'} variant={board.chargeArmed || chargeAtMax ? 'filled' : 'light'}
             disabled={busy || !actionsEnabled || !canToggleCharge} onClick={() => submit(chargeAction)}>
-            {board.chargeArmed ? 'DISARM' : 'ARM CHARGE'}
+            <span aria-hidden={board.chargeArmed}>ARM CHARGE</span>
+            <span aria-hidden={!board.chargeArmed}>DISARM</span>
           </Button>
         </Group>
       </Group>}

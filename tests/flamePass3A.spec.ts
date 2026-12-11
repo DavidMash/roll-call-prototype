@@ -128,6 +128,7 @@ for (const width of [320, 1280]) {
     const fill = meter.locator('.charge-meter-fill');
     expect(await fill.evaluate(el => getComputedStyle(el, '::before').animationName)).toBe('none');
     const arm = page.getByRole('button', { name: 'ARM CHARGE', exact: true });
+    await page.addStyleTag({ content: '.charge-action { letter-spacing: 0.12em; }' });
     expect(await arm.locator('.mantine-Button-label').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     const buttonWidth = await arm.evaluate(el => el.getBoundingClientRect().width);
     await arm.click();

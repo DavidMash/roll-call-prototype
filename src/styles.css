@@ -293,7 +293,10 @@ button { font: inherit; }
   font-weight: 850; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .charge-guidance { min-width: 0; overflow: hidden; color: var(--mantine-color-yellow-4); font-size: .625rem; text-overflow: ellipsis; }
-.charge-action { flex: none; inline-size: 5.75rem; }
+.charge-action { flex: none; }
+.charge-action .mantine-Button-label { display: grid; place-items: center; }
+.charge-action .mantine-Button-label > span { grid-area: 1 / 1; }
+.charge-action [aria-hidden="true"] { visibility: hidden; }
 .charge-meter[data-gaining] .charge-meter-fill { transition: none; }
 .charge-zap { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 60; pointer-events: none; }
 .charge-zap path { fill: none; stroke: #fff8bf; stroke-width: calc(2.5px * var(--particle-scale)); stroke-linejoin: bevel;
