@@ -1,17 +1,41 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RunRepository } from '../game/runRepository';
 import {
-  browserCloudSaveApi, lookupAccountSession, signInWithGoogle, signOutAccount, type AccountUser,
+  browserCloudSaveApi, browserScenarioSaveApi, lookupAccountSession, signInWithGoogle, signOutAccount, type AccountUser,
 } from './cloudApi';
 import { CloudSaveCoordinator, type CloudSyncState } from './cloudSync';
 
-export function useCloudAccount(repository: RunRepository, localReady: boolean,
-  reloadStored: () => Promise<boolean>) {
+export function useActiveSave(slot: 'normal' | 'scenario', repository: RunRepository, ready: boolean,
+  accountId: string | null, reloadStored: () => Promise<boolean>) {
   const reloadRef = useRef(reloadStored);
   reloadRef.current = reloadStored;
-  const [coordinator] = useState(() => new CloudSaveCoordinator(repository, browserCloudSaveApi,
-    async () => { await reloadRef.current(); }));
+  const [coordinator] = useState(() => new CloudSaveCoordinator(repository, slot === 'normal' ? browserCloudSaveApi : browserScenarioSaveApi,
+    async () => { await reloadRef.current(); }, slot));
   const [sync, setSync] = useState<CloudSyncState>(coordinator.snapshot);
+  useEffect(() => coordinator.subscribe(setSync), [coordinator]);
+  useEffect(() => {
+    if (!ready) return;
+    void coordinator.bindAccount(accountId);
+  }, [coordinator, ready, accountId]);
+  useEffect(() => {
+    const online = () => coordinator.retry();
+    window.addEventListener('online', online);
+    return () => window.removeEventListener('online', online);
+  }, [coordinator]);
+  useEffect(() => () => coordinator.dispose(), [coordinator]);
+
+  return {
+    sync,
+    check: useCallback(async () => { await coordinator.refresh(); return coordinator.snapshot; }, [coordinator]),
+    notifyCommitted: useCallback(() => { void coordinator.committed(); }, [coordinator]),
+    chooseLocal: useCallback(async () => { await coordinator.chooseLocal(); return !coordinator.snapshot.conflict; }, [coordinator]),
+    chooseCloud: useCallback(async () => { await coordinator.chooseCloud(); return !coordinator.snapshot.conflict; }, [coordinator]),
+    retry: useCallback(() => coordinator.retry(), [coordinator]),
+  };
+}
+
+export function useCloudAccount(repository: RunRepository, localReady: boolean,
+  reloadStored: () => Promise<boolean>) {
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [user, setUser] = useState<AccountUser | null>(null);
   const [admin, setAdmin] = useState(false);
@@ -21,7 +45,7 @@ export function useCloudAccount(repository: RunRepository, localReady: boolean,
   const [signingIn, setSigningIn] = useState(false);
   const [accountError, setAccountError] = useState<string | null>(null);
 
-  useEffect(() => coordinator.subscribe(setSync), [coordinator]);
+  const activeSave = useActiveSave('normal', repository, localReady && configured !== null, user?.id ?? null, reloadStored);
   useEffect(() => {
     const controller = new AbortController();
     void lookupAccountSession(controller.signal).then(session => {
@@ -37,17 +61,6 @@ export function useCloudAccount(repository: RunRepository, localReady: boolean,
     });
     return () => controller.abort();
   }, [sessionAttempt]);
-  useEffect(() => {
-    if (!localReady || configured === null) return;
-    void coordinator.bindAccount(user?.id ?? null);
-  }, [configured, coordinator, localReady, user?.id]);
-  useEffect(() => {
-    const online = () => coordinator.retry();
-    window.addEventListener('online', online);
-    return () => window.removeEventListener('online', online);
-  }, [coordinator]);
-  useEffect(() => () => coordinator.dispose(), [coordinator]);
-
   const signIn = useCallback(async () => {
     setAccountError(null);
     setSigningIn(true);
@@ -57,20 +70,15 @@ export function useCloudAccount(repository: RunRepository, localReady: boolean,
   }, []);
   const signOut = useCallback(async () => {
     setAccountError(null);
-    await coordinator.bindAccount(null);
     setUser(null);
     setAdmin(false);
     try { await signOutAccount(); }
     catch (error) { setAccountError(error instanceof Error ? error.message : 'Sign-out failed.'); }
-  }, [coordinator]);
+  }, []);
 
   return {
-    configured, user, admin, sync, accountError, signIn, signOut, welcomeDismissed, sessionFailed, signingIn,
+    configured, user, admin, ...activeSave, accountError, signIn, signOut, welcomeDismissed, sessionFailed, signingIn,
     retrySession: () => { setConfigured(null); setAccountError(null); setSessionAttempt(n => n + 1); },
-    notifyCommitted: useCallback(() => { void coordinator.committed(); }, [coordinator]),
-    chooseLocal: useCallback(() => { void coordinator.chooseLocal(); }, [coordinator]),
-    chooseCloud: useCallback(() => { void coordinator.chooseCloud(); }, [coordinator]),
-    retry: useCallback(() => coordinator.retry(), [coordinator]),
   };
 }
 

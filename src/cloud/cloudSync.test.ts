@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { dispatch, newRun } from '../game/engine';
 import { MemoryRunRepository, type PortableRunSnapshot } from '../game/runRepository';
 import { CloudApiError, type CloudSaveApi, type RemoteSave } from './cloudApi';
+import { compareSaves, reconcileSave } from './reconcileSave';
 import { CloudSaveCoordinator } from './cloudSync';
 
 async function runSnapshot(seed: string, rerolls = 0, offer = false): Promise<PortableRunSnapshot> {
@@ -64,6 +65,35 @@ class AccountCloudApi implements CloudSaveApi {
 }
 
 describe('cloud save coordinator', () => {
+  it('recognizes identical saves, continuations in either direction, and unequal branches', async () => {
+    const base = await runSnapshot('same-seed');
+    const advance = async (initial: PortableRunSnapshot, dieId: number) => {
+      const repo = await localWith(initial);
+      const next = dispatch((await repo.load('normal'))!.session.state, { type: 'MANUAL_REROLL', dieIds: [dieId] });
+      await repo.commit('normal', next.session, [next.ledgerChunk]);
+      return (await repo.exportSnapshot('normal'))!;
+    };
+    const first = await advance(base, 0), second = await advance(first, 1);
+    expect(compareSaves(structuredClone(base), base)).toBe('identical');
+    expect(compareSaves(base, second)).toBe('cloud');
+    expect(compareSaves(second, first)).toBe('local');
+    expect(compareSaves(await advance(base, 2), second)).toBe('diverged');
+    expect(compareSaves(await runSnapshot('same-seed'), base)).toBe('different_run');
+    const changed = structuredClone(base);
+    Object.assign(changed.session.state as object, { lives: 1 });
+    expect(compareSaves(changed, base)).toBe('different_state');
+
+    const repo = await localWith(base);
+    const originalImport = repo.importSnapshot.bind(repo);
+    repo.importSnapshot = async (snap, options) => {
+      const concurrent = dispatch((await repo.load('normal'))!.session.state, { type: 'MANUAL_REROLL', dieIds: [2] });
+      await repo.commit('normal', concurrent.session, [concurrent.ledgerChunk]);
+      await originalImport(snap, options);
+    };
+    expect(await reconcileSave(repo, 'normal', second, () => true)).toMatchObject({ kind: 'conflict', reason: 'diverged' });
+    expect((await repo.exportSnapshot('normal'))!.committedActionId).toBe(1);
+  });
+
   it('uploads the latest committed guest run immediately when an account binds', async () => {
     const local = await localWith(await runSnapshot('guest-mid-run', 1));
     const api = new AccountCloudApi();
@@ -142,9 +172,32 @@ describe('cloud save coordinator', () => {
     api.offline = false;
     coordinator.retry();
     await waitFor(() => coordinator.snapshot.status === 'conflict');
-    expect(coordinator.snapshot.conflict?.reason).toBe('cloud_advanced');
+    expect(coordinator.snapshot.conflict?.reason).toBe('diverged');
     expect((await local.load('normal'))!.session.state.dice.map(die => die.value))
       .toEqual(progressed.state.dice.map(die => die.value));
+  });
+
+  it('retries a stale revision against the accepted history and includes later local commits', async () => {
+    const base = await runSnapshot('stale-write');
+    const repo = await localWith(base);
+    const api = new AccountCloudApi();
+    const remote = { revision: 1, runId: base.runId, snapshot: base, updatedAt: Date.now() };
+    api.records.set('alice', remote);
+    const coordinator = new CloudSaveCoordinator(repo, api, () => undefined);
+    await coordinator.bindAccount('alice');
+    api.offline = true;
+    for (const id of [0, 1]) {
+      const next = dispatch((await repo.load('normal'))!.session.state, { type: 'MANUAL_REROLL', dieIds: [id] });
+      await repo.commit('normal', next.session, [next.ledgerChunk]);
+      await coordinator.committed();
+      await waitFor(() => coordinator.snapshot.status === 'offline');
+    }
+    api.records.set('alice', { ...remote, revision: 2 });
+    api.offline = false;
+    coordinator.retry();
+    await waitFor(() => api.records.get('alice')?.revision === 3);
+    expect(api.records.get('alice')?.snapshot.committedActionId).toBe(2);
+    expect(coordinator.snapshot.conflict).toBeNull();
   });
 
   it('pauses an oversized cloud upload while keeping the local run playable', async () => {

@@ -80,7 +80,15 @@ export interface PortableRunSnapshot {
 export interface ImportRunSnapshotOptions {
   /** Existing data in the snapshot's slot is never replaced unless this is true. */
   replaceExisting: boolean;
+  /** Compare-and-swap guard for cloud reconciliation, checked inside the destination transaction. */
+  expectedLocal?: PortableRunSnapshot | null;
 }
+
+export class LocalSaveChanged extends Error {
+  constructor() { super('The device save changed while comparing progress.'); }
+}
+
+const exportGenerations = new WeakMap<PortableRunSnapshot, string | undefined>();
 
 const requestValue = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => {
   request.onsuccess = () => resolve(request.result);
@@ -464,6 +472,7 @@ export class IndexedDbRunRepository implements RunRepository {
       snapshot.chunks = prefix.concat(snapshot.chunks);
       this.exports.set(slot, { generation: record.historyGeneration, chunks: snapshot.chunks.slice() });
     }
+    exportGenerations.set(snapshot, record.historyGeneration);
     return snapshot;
   }
 
@@ -482,6 +491,14 @@ export class IndexedDbRunRepository implements RunRepository {
     const existingRequest = sessionStore.get(record.slot);
     existingRequest.onsuccess = () => {
       const existing = existingRequest.result as SessionRecord | undefined;
+      if (options.expectedLocal !== undefined) {
+        const expected = options.expectedLocal;
+        const matches = expected ? existing && existing.runId === expected.runId
+          && existing.historyGeneration === exportGenerations.get(expected)
+          && JSON.stringify(snapshotFromRecords(existing, []).session) === JSON.stringify(expected.session)
+          : !existing;
+        if (!matches) { explicitError = new LocalSaveChanged(); transaction.abort(); return; }
+      }
       if (existing && !options.replaceExisting) {
         explicitError = new Error(`Run slot "${record.slot}" already contains a save; replacement was not authorized.`);
         transaction.abort();
@@ -564,6 +581,7 @@ export function browserRunRepository(): RunRepository {
 }
 
 export class MemoryRunRepository implements RunRepository {
+  private readonly records = new Map<RunSlot, SessionRecord>();
   readonly sessions = new Map<RunSlot, StoredRunSession>();
   readonly chunks = new Map<string, RunLedgerChunk[]>();
   failCommits = false;
@@ -584,19 +602,21 @@ export class MemoryRunRepository implements RunRepository {
     }
     session.ledger.committedActionId = session.state.nextActionId;
     session.ledger.committedHistorySeq = session.state.nextHistorySeq;
-  }
-  async exportSnapshot(slot: RunSlot): Promise<PortableRunSnapshot | null> {
-    const stored = this.sessions.get(slot);
-    if (!stored) return null;
-    const ledger = stored.session.ledger;
+    const ledger = session.ledger;
     const record: SessionRecord = {
       slot, formatVersion: SESSION_FORMAT_VERSION, runId: ledger.runId,
-      state: compactCore(stored.session.state), coverage: { ...ledger.coverage },
+      state: compactCore(session.state), coverage: { ...ledger.coverage },
       committedActionId: ledger.committedActionId,
       committedHistorySeq: ledger.committedHistorySeq,
-      ...(stored.scenario === undefined ? {} : { scenario: structuredClone(stored.scenario) }),
+      ...(scenario === undefined ? {} : { scenario: structuredClone(scenario) }),
     };
-    const chunks = (this.chunks.get(ledger.runId) ?? []).map(chunk =>
+    this.records.set(slot, record);
+  }
+  async exportSnapshot(slot: RunSlot) { return this.snapshot(slot); }
+  private snapshot(slot: RunSlot): PortableRunSnapshot | null {
+    const record = this.records.get(slot);
+    if (!record) return null;
+    const chunks = (this.chunks.get(record.runId) ?? []).map(chunk =>
       ({ ...structuredClone(chunk), key: [chunk.runId, chunk.ordinal] } satisfies StoredChunk));
     return snapshotFromRecords(record, chunks);
   }
@@ -604,6 +624,9 @@ export class MemoryRunRepository implements RunRepository {
     if (!options || typeof options.replaceExisting !== 'boolean')
       throw snapshotError('replaceExisting must be specified.');
     const { record, chunks } = recordsFromSnapshot(snapshot);
+    if (options.expectedLocal !== undefined
+      && JSON.stringify(this.snapshot(record.slot)) !== JSON.stringify(options.expectedLocal))
+      throw new LocalSaveChanged();
     const existing = this.sessions.get(record.slot);
     if (existing && !options.replaceExisting)
       throw new Error(`Run slot "${record.slot}" already contains a save; replacement was not authorized.`);
@@ -612,8 +635,9 @@ export class MemoryRunRepository implements RunRepository {
     if (existing) this.chunks.delete(existing.session.ledger.runId);
     this.chunks.set(record.runId, chunks.map(({ key: _key, ...chunk }) => structuredClone(chunk)));
     this.sessions.set(record.slot, loaded);
+    this.records.set(record.slot, record);
   }
-  async remove(slot: RunSlot) { this.sessions.delete(slot); }
+  async remove(slot: RunSlot) { this.sessions.delete(slot); this.records.delete(slot); }
   async recentHistory(runId: string, limit = 200) {
     return (this.chunks.get(runId) ?? []).flatMap(chunk => chunk.events).sort((a, b) => a.seq - b.seq).slice(-limit);
   }

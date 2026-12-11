@@ -12,6 +12,17 @@ export async function saveDigest(text: string): Promise<string> {
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
+// JSON object key order can change when a snapshot is reconstructed or normalized.
+export function sameSaveValue(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object'
+    || Array.isArray(left) !== Array.isArray(right)) return false;
+  const a = left as Record<string, unknown>, b = right as Record<string, unknown>;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(key =>
+    Object.hasOwn(b, key) && sameSaveValue(a[key], b[key]));
+}
+
 // Branches of the same run can have identical ordinals and different actions.
 export function sharedChunkCount(snapshot: PortableRunSnapshot, base?: PortableRunSnapshot): number {
   if (!base || snapshot.runId !== base.runId || snapshot.ruleset !== base.ruleset || snapshot.slot !== base.slot
@@ -20,7 +31,7 @@ export function sharedChunkCount(snapshot: PortableRunSnapshot, base?: PortableR
   let index = 0;
   while (index < length) {
     const current = snapshot.chunks[index], previous = base.chunks[index];
-    if (current !== previous && JSON.stringify(current) !== JSON.stringify(previous)) break;
+    if (!sameSaveValue(current, previous)) break;
     index++;
   }
   return index;

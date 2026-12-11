@@ -2,7 +2,7 @@ import { activeFace } from '../game/dice';
 import { resolveDieFinish } from '../game/dieFinish';
 import { SPECIAL_DICE } from '../game/specialDice';
 import type { CollectibleDie, DieRoundRuntime } from '../game/types';
-import { riveAttachmentPresenceMask, RiveDieVisual, useRiveDiceContext } from '../RiveDice';
+import { RiveDieVisual, useRiveDiceContext } from '../RiveDice';
 import { diePresentationStyle } from './DieTypeLabel';
 import { PipFace } from './PipFace';
 
@@ -43,7 +43,6 @@ export function CollectibleDieVisual({ die, slotLabel, variant = 'card', rolling
   const compact = variant === 'compact';
   return <div className={`collectible-die-visual variant-${variant}${compact ? ' compact' : ''}${die.effects.length ? ' special' : ' normal'}${rolling ? ' rolling' : ''}${animatedReady ? ' animated' : animatedPending ? ' animated-pending classic' : ' classic'}`}
     style={diePresentationStyle(die)} data-effect-count={die.effects.length}
-    data-has-attachments={variant === 'forge' && riveAttachmentPresenceMask(die) !== 0 || undefined}
     data-finish-mode={finish.gradientMode} data-finish-stops={finish.gradientColorCount}
     data-foil-strength={finish.foilStrength} data-presentation-signature={signature} aria-hidden="true">
     {slotLabel && <span className="collectible-die-slot-label">{slotLabel}</span>}

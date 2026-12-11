@@ -53,6 +53,7 @@ export interface RollCallAccountApiOptions {
   configured: boolean;
   auth: RollCallAuthFacade | null;
   store: CloudSaveStore | null;
+  scenarioSaveStore?: CloudSaveStore | null;
   saveParts?: SavePartStore | null;
   archiveStore?: RunArchiveStore | null;
   scenarioStore?: ScenarioCompletionStore | null;
@@ -565,15 +566,17 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
         hasNotes: url.searchParams.get('hasNotes') === 'true', reaction, gameVersion, runMode,
       }) });
     }
-    if (path !== '/api/saves/active') return json({ error: 'not_found' }, 404);
-    if (!options.configured || !options.auth || !options.store)
+    const slot = path === '/api/saves/scenario' ? 'scenario' : 'normal';
+    const store = slot === 'scenario' ? options.scenarioSaveStore : options.store;
+    if (slot === 'normal' && path !== '/api/saves/active') return json({ error: 'not_found' }, 404);
+    if (!options.configured || !options.auth || !store)
       return json({ error: 'accounts_not_configured' }, 503);
     const session = await options.auth.api.getSession({ headers: request.headers });
     if (!session) return json({ error: 'unauthorized' }, 401);
     if (request.headers.get('x-roll-call-account-id') !== session.user.id)
       return json({ error: 'account_mismatch' }, 403);
     if (request.method === 'GET') {
-      const save = await options.store.read(session.user.id);
+      const save = await store.read(session.user.id);
       return json(saveResponse(modern && save ? { ...save, incremental: true } : save));
     }
     if (request.method !== 'PUT') return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET, PUT' });
@@ -588,23 +591,24 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
       return json({ error: 'invalid_request' }, 400);
     let trustedBase;
     if (modern && body.baseChunks !== undefined) {
-      const base = await options.store.read(session.user.id);
+      const base = await store.read(session.user.id);
       try { restorePrefix(body, base); } catch (error) { return transferFailure(error); }
       trustedBase = base?.snapshot;
     }
     let snapshot;
     try {
       snapshot = validatePortableRunSnapshot(body.snapshot, trustedBase);
+      validateRunArchiveSnapshot(snapshot);
     } catch (error) {
       return json({ error: 'invalid_snapshot', message: error instanceof Error ? error.message : 'Invalid snapshot.' }, 400);
     }
-    if (snapshot.slot !== 'normal' || snapshot.runId !== body.runId)
-      return json({ error: 'invalid_snapshot', message: 'Only the matching active standard run can be stored.' }, 400);
+    if (snapshot.slot !== slot || snapshot.runId !== body.runId)
+      return json({ error: 'invalid_snapshot', message: 'Save belongs to a different run or mode.' }, 400);
     const snapshotJson = JSON.stringify(snapshot);
     if (!modern && new TextEncoder().encode(snapshotJson).byteLength > MAX_CLOUD_SAVE_SNAPSHOT_BYTES)
       return json({ error: 'save_too_large' }, 413);
     try {
-      const save = await options.store.write(session.user.id, {
+      const save = await store.write(session.user.id, {
         expectedRevision: body.expectedRevision as number,
         expectedRunId: body.expectedRunId as string | null,
         runId: body.runId,
@@ -612,6 +616,8 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
         snapshot,
         snapshotJson,
       });
+      // Scenario records and achievements are handled by the existing archive/completion flows.
+      if (slot === 'scenario') return writeResponse(save, modern);
       const progress = runRecordsFromSnapshot(snapshot);
       await options.playerRecordStore?.merge(session.user.id, progress);
       await options.playerProfileStore?.recordProgress?.(session.user.id,

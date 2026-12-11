@@ -86,7 +86,8 @@ export function createProductionRuntime(config: ProductionRuntimeConfig): Produc
     googleClientId: config.googleClientId, googleClientSecret: config.googleClientSecret });
   const accountApi = createRollCallAccountApi({ configured: true, auth,
     saveParts: sqliteSaveParts(database),
-    store: new SqliteCloudSaveStore(database), archiveStore: new SqliteRunArchiveStore(database),
+    store: new SqliteCloudSaveStore(database), scenarioSaveStore: new SqliteCloudSaveStore(database, 'active_scenario_save'),
+    archiveStore: new SqliteRunArchiveStore(database),
     scenarioStore: new SqliteScenarioCompletionStore(database),
     playerRecordStore: new SqlitePlayerRecordStore(database),
     playerProfileStore: new SqlitePlayerProfileStore(database),

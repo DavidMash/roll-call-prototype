@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DailyRunStatus, DailySaveRecord } from '../../server/dailyRunStore';
-import type { PortableRunSnapshot, RunRepository } from '../game/runRepository';
+import { LocalSaveChanged, type PortableRunSnapshot, type RunRepository } from '../game/runRepository';
 import { browserDailyRunApi, CloudApiError, type DailyRunApi } from './cloudApi';
-import { sharedChunkCount } from './saveTransfer';
+import { reconcileSave, type SaveConflictReason } from './reconcileSave';
 
 export type DailySyncPhase = 'signed-out' | 'loading' | 'ready' | 'syncing' | 'completed' | 'conflict' | 'error';
 export interface DailyRunConflict {
+  reason: SaveConflictReason;
   local: PortableRunSnapshot;
   cloud: DailySaveRecord;
   status: DailyRunStatus;
@@ -20,8 +21,8 @@ export interface DailyRunView {
 
 export interface DailyRunController extends DailyRunView {
   refresh: () => Promise<void>;
-  chooseCloud: () => Promise<void>;
-  chooseLocal: () => Promise<void>;
+  chooseCloud: () => Promise<boolean>;
+  chooseLocal: () => Promise<boolean>;
 }
 
 const BINDING_KEY = 'roll-call.daily-run-binding.v1';
@@ -52,9 +53,11 @@ function writeBinding(binding: Binding | null): void {
 }
 
 export function useDailyRun(repository: RunRepository, localReady: boolean, accountId: string | null,
-  reloadStored: () => Promise<boolean>, api: DailyRunApi = browserDailyRunApi) {
+  reloadStored: () => Promise<boolean>, playing: boolean, api: DailyRunApi = browserDailyRunApi) {
   const [view, setView] = useState<DailyRunView>({ phase: accountId ? 'loading' : 'signed-out',
     status: null, message: null, conflict: null });
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
   const generation = useRef(0);
   const reloadRef = useRef(reloadStored);
   const viewRef = useRef(view);
@@ -66,35 +69,43 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
   viewRef.current = view;
   reloadRef.current = reloadStored;
 
-  const replaceFromStatus = useCallback(async (next: DailyRunStatus, currentAccount: string,
-    preserveBoundLocal = false): Promise<DailyRunConflict | null> => {
+  const publish = useCallback((next: DailyRunView) => { viewRef.current = next; setView(next); }, []);
+  const reconcileStatus = useCallback(async (status: DailyRunStatus, currentAccount: string, token: number) => {
+    const current = () => generation.current === token;
+    if (!current()) return;
+    const attempt = status.attempt;
     const binding = readBinding();
-    if (!next.attempt) {
-      if (binding?.accountId === currentAccount) writeBinding(null);
+    const bound = binding?.accountId === currentAccount && binding.challengeId === status.challenge.id
+      && binding.attemptId === attempt?.id;
+    if (!attempt || !bound) {
       await repository.remove('daily');
-      return null;
+      if (!current()) return;
+      writeBinding(attempt ? { accountId: currentAccount, challengeId: status.challenge.id, attemptId: attempt.id } : null);
     }
-    const sameBinding = binding?.accountId === currentAccount && binding.challengeId === next.challenge.id
-      && binding.attemptId === next.attempt.id;
-    writeBinding({ accountId: currentAccount, challengeId: next.challenge.id, attemptId: next.attempt.id });
-    if (next.attempt.save) {
-      if (preserveBoundLocal && sameBinding) {
-        const local = await repository.exportSnapshot('daily');
-        const cloud = next.attempt.save;
-        if (local && (local.runId !== cloud.runId || local.committedActionId !== cloud.snapshot.committedActionId
-          || local.committedHistorySeq !== cloud.snapshot.committedHistorySeq
-          || sharedChunkCount(local, cloud.snapshot) !== cloud.snapshot.chunks.length)) {
-          return { local, cloud, status: next, resolving: null };
-        }
-        if (local) return null;
+    if (attempt?.status === 'completed') {
+      pending.current = false; pendingWrite.current = null;
+      if (attempt.save && (!bound || viewRef.current.phase !== 'completed'
+        || viewRef.current.status?.attempt?.save?.revision !== attempt.save.revision)) {
+        await repository.importSnapshot(attempt.save.snapshot, { replaceExisting: true });
+        if (current()) await reloadRef.current();
       }
-      await repository.importSnapshot(next.attempt.save.snapshot, { replaceExisting: true });
-      await reloadRef.current();
-    } else if (!binding || binding.accountId !== currentAccount || binding.attemptId !== next.attempt.id) {
-      await repository.remove('daily');
+      if (current()) publish({ phase: 'completed', status, message: null, conflict: null });
+      return;
     }
-    return null;
-  }, [repository]);
+    if (attempt) {
+      const cloud = attempt.save;
+      const result = await reconcileSave(repository, 'daily', cloud?.snapshot ?? null, current);
+      if (!current()) return;
+      if (result.kind === 'conflict' && cloud) {
+        publish({ phase: 'conflict', status, message: null,
+          conflict: { reason: result.reason, local: result.local, cloud, status, resolving: null } });
+        return;
+      }
+      if (result.kind === 'imported') await reloadRef.current();
+      if (result.kind === 'upload') pending.current = true;
+    }
+    if (current()) publish({ phase: 'ready', status, message: null, conflict: null });
+  }, [repository, publish]);
 
   useEffect(() => {
     if (!localReady) return;
@@ -110,34 +121,20 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
       setView({ phase: 'signed-out', status: null, message: null, conflict: null });
       return;
     }
-    const binding = readBinding();
-    if (binding && binding.accountId !== accountId) {
-      writeBinding(null);
-      void repository.remove('daily');
-    }
-    setView({ phase: 'loading', status: null, message: null, conflict: null });
+    publish({ phase: 'loading', status: null, message: null, conflict: null });
     const controller = new AbortController();
     void api.getStatus(accountId, controller.signal).then(async status => {
-      if (generation.current !== token) return;
-      const conflict = await replaceFromStatus(status, accountId, true);
-      if (generation.current !== token) return;
-      if (conflict) {
-        setView({ phase: 'conflict', status, conflict,
-          message: 'Local and cloud Daily progress differ. Choose which progress to keep.' });
-        return;
-      }
-      setView({ phase: status.attempt?.status === 'completed' ? 'completed' : 'ready', status, message: null,
-        conflict: null });
+      await reconcileStatus(status, accountId, token);
     }).catch(error => {
       if (generation.current === token && !(error instanceof DOMException && error.name === 'AbortError'))
         setView({ phase: 'error', status: null, message: 'Daily Run is unavailable. Try again.', conflict: null });
     });
     return () => controller.abort();
-  }, [accountId, api, localReady, replaceFromStatus, repository]);
+  }, [accountId, api, localReady, reconcileStatus, publish]);
 
   const flush = useCallback(async () => {
     if (sizeRejected.current) return;
-    if (viewRef.current.conflict) { pending.current = true; return; }
+    if (viewRef.current.conflict && viewRef.current.conflict.resolving !== 'local') { pending.current = true; return; }
     if (uploading.current) { pending.current = true; return uploading.current; }
     const token = generation.current;
     const work = (async () => {
@@ -150,7 +147,7 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
         let write = pendingWrite.current;
         if (!write) {
           const snapshot = await repository.exportSnapshot('daily', { reuseHistory: true });
-          if (!snapshot) return;
+          if (!snapshot || generation.current !== token) return;
           write = { attemptId: attempt.id, expectedRevision: attempt.save?.revision ?? 0, base: attempt.save,
             expectedRunId: attempt.save?.runId ?? null, runId: snapshot.runId,
             writeId: crypto.randomUUID(), snapshot };
@@ -176,33 +173,32 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
           }
           if (error instanceof CloudApiError && error.status === 409 && error.code === 'revision_conflict') {
             const latest = await api.getStatus(accountId);
-            const cloud = latest.attempt?.save;
-            const local = await repository.exportSnapshot('daily');
-            if (!cloud || !local) {
-              setView(value => ({ ...value, phase: 'error',
-                message: 'Daily progress changed, but one of the saves is unavailable. Local progress was not replaced.' }));
+            if (generation.current !== token) return;
+            if (latest.challenge.id !== current.status?.challenge.id || latest.attempt?.id !== attempt.id) {
+              pendingWrite.current = null; pending.current = false;
+              publish({ ...current, phase: 'error', message: 'This Daily attempt has ended. Its progress is saved on this device.' });
               return;
             }
             pendingWrite.current = null;
             pending.current = false;
-            const nextView: DailyRunView = { phase: 'conflict', status: latest,
-              message: 'Daily progress changed in another tab or device. Choose which progress to keep.',
-              conflict: { local, cloud, status: latest, resolving: null } };
-            viewRef.current = nextView;
-            setView(nextView);
-            return;
+            await reconcileStatus(latest, accountId, token);
+            if (viewRef.current.conflict || generation.current !== token) return;
+            continue;
           }
           const cutoff = error instanceof CloudApiError && error.code === 'daily_cutoff';
-          setView(value => ({ ...value, phase: 'error', message: cutoff
+          if (cutoff) { pendingWrite.current = null; pending.current = false; }
+          publish({ ...viewRef.current, phase: 'error', message: cutoff
             ? 'The Daily Run ended after the cutoff. Progress remains saved on this device.'
-            : 'Daily progress is saved on this device and will retry the same upload when you continue.' }));
+            : 'Daily progress is saved on this device and will retry the same upload when you continue.' });
           return;
         }
       } while (pending.current);
-    })().finally(() => { uploading.current = null; });
+    })().catch(() => {
+      if (generation.current === token) publish({ ...viewRef.current, phase: 'error', message: 'Unable to sync Daily progress. Retry when connected.' });
+    }).finally(() => { if (generation.current === token) uploading.current = null; });
     uploading.current = work;
     return work;
-  }, [accountId, api, repository]);
+  }, [accountId, api, repository, reconcileStatus, publish]);
 
   const notifyCommitted = useCallback(() => {
     if (sizeRejected.current) { sizeRejected.current = false; pendingWrite.current = null; }
@@ -212,75 +208,81 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
 
   const resolveConflict = useCallback(async (choice: 'local' | 'cloud') => {
     const conflict = viewRef.current.conflict;
-    if (!accountId || !conflict || conflict.resolving) return;
-    const resolvingView: DailyRunView = { ...viewRef.current,
-      conflict: { ...conflict, resolving: choice }, message: 'Finishing your choice…' };
-    viewRef.current = resolvingView;
-    setView(resolvingView);
+    if (!accountId || !conflict || conflict.resolving) return false;
+    const token = generation.current;
+    publish({ ...viewRef.current, conflict: { ...conflict, resolving: choice }, message: 'Finishing your choice…' });
     try {
-      if (choice === 'cloud') {
-        pending.current = false;
-        pendingWrite.current = null;
-        await repository.importSnapshot(conflict.cloud.snapshot, { replaceExisting: true });
-        await reloadRef.current();
-        const nextView: DailyRunView = { phase: conflict.status.attempt?.status === 'completed'
-          ? 'completed' : 'ready', status: conflict.status, message: 'Cloud Daily progress loaded.', conflict: null };
-        viewRef.current = nextView;
-        setView(nextView);
-        return;
+      const latest = await api.getStatus(accountId);
+      if (token !== generation.current) return false;
+      if (latest.attempt?.id !== conflict.status.attempt?.id || latest.challenge.id !== conflict.status.challenge.id) {
+        pending.current = false; pendingWrite.current = null;
+        publish({ phase: 'error', status: playingRef.current ? conflict.status : latest, conflict: null,
+          message: 'This Daily attempt has ended. Its progress is saved on this device.' });
+        return false;
       }
-      const snapshot = await repository.exportSnapshot('daily');
-      const attempt = conflict.status.attempt;
-      if (!snapshot || !attempt || attempt.status === 'completed')
-        throw new Error('Local Daily progress is no longer available.');
-      pendingWrite.current = { attemptId: attempt.id, expectedRevision: conflict.cloud.revision, base: conflict.cloud,
-        expectedRunId: conflict.cloud.runId, runId: snapshot.runId,
-        writeId: crypto.randomUUID(), snapshot };
-      pending.current = true;
-      const nextView: DailyRunView = { phase: 'ready', status: conflict.status,
-        message: 'Keeping this device and resuming Daily sync…', conflict: null };
-      viewRef.current = nextView;
-      setView(nextView);
-      window.setTimeout(() => { void flush(); }, 0);
+      if (latest.attempt?.status === 'completed' || latest.attempt?.save?.revision !== conflict.cloud.revision) {
+        pendingWrite.current = null;
+        await reconcileStatus(latest, accountId, token);
+        return token === generation.current && viewRef.current.phase === 'ready' && !viewRef.current.conflict;
+      }
+      if (choice === 'cloud') {
+        try {
+          await repository.importSnapshot(conflict.cloud.snapshot, { replaceExisting: true, expectedLocal: conflict.local });
+        } catch (error) {
+          if (!(error instanceof LocalSaveChanged)) throw error;
+          await reconcileStatus(latest, accountId, token);
+          return token === generation.current && !viewRef.current.conflict;
+        }
+        if (token !== generation.current) return false;
+        pending.current = false; pendingWrite.current = null;
+        await reloadRef.current();
+        if (token === generation.current) publish({ phase: 'ready', status: latest, message: null, conflict: null });
+      } else {
+        const snapshot = await repository.exportSnapshot('daily');
+        if (token !== generation.current) return false;
+        if (!snapshot || !latest.attempt) throw new Error('Local Daily progress is no longer available.');
+        pendingWrite.current ??= { attemptId: latest.attempt.id, expectedRevision: conflict.cloud.revision, base: conflict.cloud,
+          expectedRunId: conflict.cloud.runId, runId: snapshot.runId, writeId: crypto.randomUUID(), snapshot };
+        pending.current = false;
+        sizeRejected.current = false;
+        await flush();
+        if (token === generation.current && viewRef.current.conflict?.resolving)
+          throw new Error('Unable to save this choice. Your device still has its progress.');
+      }
+      return token === generation.current && !viewRef.current.conflict;
     } catch (error) {
-      const nextView: DailyRunView = { ...viewRef.current, phase: 'conflict',
+      if (token === generation.current) publish({ ...viewRef.current, phase: 'conflict',
         message: error instanceof Error ? error.message : 'Unable to resolve Daily progress.',
-        conflict: { ...conflict, resolving: null } };
-      viewRef.current = nextView;
-      setView(nextView);
+        conflict: { ...conflict, resolving: null } });
+      return false;
     }
-  }, [accountId, flush, repository]);
+  }, [accountId, api, flush, publish, reconcileStatus, repository]);
 
   const chooseCloud = useCallback(() => resolveConflict('cloud'), [resolveConflict]);
   const chooseLocal = useCallback(() => resolveConflict('local'), [resolveConflict]);
 
   const startOrResume = useCallback(async (): Promise<{ seed: string; resumed: boolean }> => {
     if (!accountId) throw new Error('Sign in to play the Daily Run.');
-    setView(value => ({ ...value, phase: 'loading', message: null, conflict: null }));
-    const status = await api.start(accountId);
-    const conflict = await replaceFromStatus(status, accountId, true);
-    if (conflict) {
-      const nextView: DailyRunView = { phase: 'conflict', status, conflict,
-        message: 'Local and cloud Daily progress differ. Choose which progress to keep.' };
-      viewRef.current = nextView;
-      setView(nextView);
-      throw new Error('Choose which Daily progress to keep.');
+    const token = generation.current;
+    if (pendingWrite.current || uploading.current) await flush();
+    if (pendingWrite.current) throw new Error('Daily progress is waiting to sync.');
+    const previous = viewRef.current;
+    publish({ ...previous, phase: 'loading', message: null });
+    let status: DailyRunStatus;
+    try { status = await api.start(accountId); }
+    catch (error) {
+      if (token === generation.current) publish({ ...previous, phase: 'error', message: 'Daily Run is unavailable. Try again.' });
+      throw error;
     }
-    setView({ phase: status.attempt?.status === 'completed' ? 'completed' : 'ready', status, message: null,
-      conflict: null });
-    if (!status.attempt) throw new Error('The Daily Run attempt could not be created.');
-    if (!status.attempt.save) {
-      const local = await repository.load('daily');
-      if (local?.session.state.seed === status.challenge.seed) {
-        await reloadRef.current();
-        pending.current = true;
-        viewRef.current = { phase: 'ready', status, message: null, conflict: null };
-        void flush();
-        return { seed: status.challenge.seed, resumed: true };
-      }
-    }
-    return { seed: status.challenge.seed, resumed: !!status.attempt.save };
-  }, [accountId, api, replaceFromStatus, repository, flush]);
+    if (generation.current !== token) throw new Error('Daily account changed.');
+    await reconcileStatus(status, accountId, token);
+    if (generation.current !== token || viewRef.current.conflict) throw new Error('Choose which Daily progress to keep.');
+    if (!status.attempt || status.attempt.status === 'completed') throw new Error('Daily attempt is unavailable.');
+    const resumed = !!status.attempt.save || !!await repository.load('daily');
+    if (resumed) await reloadRef.current();
+    if (pending.current) void flush();
+    return { seed: status.challenge.seed, resumed };
+  }, [accountId, api, reconcileStatus, repository, flush, publish]);
 
   const finish = useCallback(async () => {
     if (finishing.current) return finishing.current;
@@ -290,7 +292,7 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
       if (!accountId || !attempt || attempt.status === 'completed') return;
       pending.current = true;
       await flush();
-      if (pendingWrite.current || viewRef.current.conflict) return;
+      if (pendingWrite.current || viewRef.current.conflict || viewRef.current.phase === 'error') return;
       const latest = viewRef.current.status?.attempt;
       if (!latest?.save) return;
       const submissionKey = `${BINDING_KEY}.submission.${accountId}.${attempt.id}`;
@@ -318,16 +320,35 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
     return work;
   }, [accountId, api, flush]);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (recheckLocal = false) => {
     if (!accountId) return;
     const token = generation.current;
-    const status = await api.getStatus(accountId, undefined, viewRef.current.status);
-    if (generation.current !== token) return;
-    const nextView: DailyRunView = { phase: status.attempt?.status === 'completed' ? 'completed' : 'ready',
-      status, message: null, conflict: null };
-    viewRef.current = nextView;
-    setView(nextView);
-  }, [accountId, api]);
+    if (viewRef.current.phase === 'loading' || viewRef.current.conflict || uploading.current) return;
+    if (pendingWrite.current) { await flush(); return; }
+    const before = viewRef.current;
+    const status = await api.getStatus(accountId, undefined, before.status);
+    if (generation.current !== token || before !== viewRef.current || uploading.current) return;
+    if (playingRef.current && before.status?.attempt && (before.status.challenge.id !== status.challenge.id
+      || before.status.attempt.id !== status.attempt?.id)) {
+      publish({ ...before, phase: 'error', message: 'This Daily attempt has ended. Its progress is saved on this device.' });
+      return;
+    }
+    if (!recheckLocal && before.status && before.status.challenge.id === status.challenge.id && before.status.attempt?.id === status.attempt?.id
+      && before.status.attempt?.status === status.attempt?.status && before.status.attempt?.save?.revision === status.attempt?.save?.revision
+      && before.phase !== 'error') {
+      publish({ ...before, status });
+    } else await reconcileStatus(status, accountId, token);
+    if (pending.current && !viewRef.current.conflict) await flush();
+  }, [accountId, api, reconcileStatus, flush, publish]);
 
-  return { ...view, startOrResume, notifyCommitted, finish, refresh, chooseCloud, chooseLocal };
+  useEffect(() => {
+    if (view.phase === 'ready' && pending.current && !uploading.current) void flush();
+  }, [view.phase, view.status, flush]);
+  useEffect(() => {
+    const online = () => { void refresh(true).catch(() => undefined); };
+    window.addEventListener('online', online);
+    return () => window.removeEventListener('online', online);
+  }, [refresh]);
+
+  return { ...view, hasConflict: () => !!viewRef.current.conflict, startOrResume, notifyCommitted, finish, refresh, chooseCloud, chooseLocal };
 }

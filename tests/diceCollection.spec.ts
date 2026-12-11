@@ -33,16 +33,25 @@ function opaqueCanvasBounds(canvas: HTMLCanvasElement) {
 }
 
 for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: 'mobile', width: 390, height: 844 }]) {
-  test(`${viewport.name} Forge names clear the painted dice and attachments`, async ({ page }) => {
+  test(`${viewport.name} Forge slots share a height and names clear the painted dice and attachments`, async ({ page }) => {
     await page.setViewportSize(viewport);
     const state = shopState('forge-label-spacing');
+    setEffect(state, 0, 'golden');
     setEffect(state, 1, 'conjoined');
     state.forgeUnlocked = true;
     await installRunState(page, state); await enterRun(page); await goToShopStage(page, 'forge');
     await page.getByTestId('collection-slot-roster-0').locator('.collection-slot-main').click();
     await page.getByTestId('forge-socket-a').click();
+    const socketA = page.getByTestId('forge-socket-a');
+    const socketB = page.getByTestId('forge-socket-b');
+    await expect(socketA).toContainText('Golden');
+    const goldenOnlyHeight = (await socketA.boundingBox())!.height;
     await page.getByTestId('collection-slot-roster-1').locator('.collection-slot-main').click();
     await page.getByTestId('forge-socket-b').click();
+    await expect(socketB).toContainText('Conjoined');
+    const slotHeight = (await socketA.boundingBox())!.height;
+    expect((await socketB.boundingBox())!.height).toBe(slotHeight);
+    expect((await page.getByTestId('forge-result-preview').boundingBox())!.height).toBe(slotHeight);
 
     for (const id of ['forge-socket-a', 'forge-socket-b', 'forge-result-preview']) {
       const slot = page.getByTestId(id);
@@ -57,6 +66,9 @@ for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: '
         return name.y - paintedBottom;
       }).toBeGreaterThanOrEqual(4);
     }
+    await socketA.getByRole('button', { name: 'REMOVE' }).click();
+    await expect(socketA).toContainText('Select or drag a die here');
+    expect((await socketB.boundingBox())!.height).toBe(goldenOnlyHeight);
   });
 
   test(`${viewport.name} fixed Storage aligns five columns with Roster`, async ({ page }) => {

@@ -92,6 +92,8 @@ export function createRollCallWorker(localAuth?: LocalAuthHooks): WorkerHandler<
       const store = hasAccounts ? new R2CloudSaveStore(env.DB,
         localAuth?.bucket?.(env) ?? env.SNAPSHOTS, promise => context.waitUntil(promise)) : null;
       const bucket = localAuth?.bucket?.(env) ?? env.SNAPSHOTS;
+      const scenarioSaveStore = hasAccounts ? new R2CloudSaveStore(env.DB, bucket,
+        promise => context.waitUntil(promise), 'active_scenario_save') : null;
       const archiveStore = hasAccounts ? new R2RunArchiveStore(env.DB, bucket) : null;
       const scenarioStore = hasAccounts
         ? (localAuth?.scenarioStore?.(env) ?? new D1ScenarioCompletionStore(env.DB)) : null;
@@ -100,7 +102,7 @@ export function createRollCallWorker(localAuth?: LocalAuthHooks): WorkerHandler<
         ? (localAuth?.dailyRunStore?.(env) ?? new D1DailyRunStore(env.DB, bucket, localAuth?.now)) : null;
       const playerProfileStore = hasAccounts ? new D1PlayerProfileStore(env.DB, bucket ?? undefined) : null;
       const tipProgressStore = hasAccounts ? new D1TipProgressStore(env.DB) : null;
-      const handler = createRollCallAccountApi({ configured: hasAccounts, auth, store, archiveStore,
+      const handler = createRollCallAccountApi({ configured: hasAccounts, auth, store, scenarioSaveStore, archiveStore,
         saveParts: { async get(key) { return (await bucket.get(key))?.text() ?? null; },
           async put(key, value) { if (!await bucket.put(key, value)) throw new Error('Failed to stage save part.'); } },
         scenarioStore, playerRecordStore, dailyRunStore, playerProfileStore, tipProgressStore,
@@ -115,6 +117,7 @@ export function createRollCallWorker(localAuth?: LocalAuthHooks): WorkerHandler<
       context.waitUntil(expireSaveParts(env.SNAPSHOTS));
       const store = new R2CloudSaveStore(env.DB, env.SNAPSHOTS);
       context.waitUntil(store.cleanupAllOrphans());
+      context.waitUntil(new R2CloudSaveStore(env.DB, env.SNAPSHOTS, undefined, 'active_scenario_save').cleanupAllOrphans());
       context.waitUntil(new R2RunArchiveStore(env.DB, env.SNAPSHOTS).cleanupOrphans());
       context.waitUntil(new D1DailyRunStore(env.DB, env.SNAPSHOTS).cleanupOrphans());
       context.waitUntil(new D1DailyRunStore(env.DB, env.SNAPSHOTS).finalizeClosedDailies(Date.now())

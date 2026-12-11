@@ -39,7 +39,10 @@ export class R2CloudSaveStore implements CloudSaveStore {
   private usage = emptyUsage();
 
   constructor(private readonly database: D1Database, private readonly bucket: R2Bucket,
-    private readonly backgroundTask?: (promise: Promise<unknown>) => void) {}
+    private readonly backgroundTask?: (promise: Promise<unknown>) => void,
+    private readonly table: 'active_run_save' | 'active_scenario_save' = 'active_run_save') {}
+
+  private get objectPrefix() { return this.table === 'active_run_save' ? 'active/' : 'active-scenario/'; }
 
   consumeUsage(): CloudStorageUsage {
     const usage = this.usage;
@@ -76,18 +79,18 @@ export class R2CloudSaveStore implements CloudSaveStore {
     }
 
     const updatedAt = Date.now();
-    const update = this.database.prepare(`update active_run_save set
+    const update = this.database.prepare(`update ${this.table} set
       revision = revision + 1, run_id = ?, object_key = ?, snapshot_json = '', snapshot_hash = ?,
       last_write_id = ?, updated_at = ?
       where user_id = ? and revision = ? and run_id is ? and last_write_id <> ?
       returning revision, run_id, object_key, snapshot_json, snapshot_hash, last_write_id, updated_at`)
       .bind(input.runId, objectKey, snapshotHash, input.writeId, updatedAt, userId,
         input.expectedRevision, input.expectedRunId, input.writeId);
-    const insert = this.database.prepare(`insert into active_run_save
+    const insert = this.database.prepare(`insert into ${this.table}
       (user_id, revision, run_id, object_key, snapshot_json, snapshot_hash, last_write_id, updated_at)
       select ?, 1, ?, ?, '', ?, ?, ?
       where ? = 0 and ? is null
-        and not exists (select 1 from active_run_save where user_id = ?)
+        and not exists (select 1 from ${this.table} where user_id = ?)
       returning revision, run_id, object_key, snapshot_json, snapshot_hash, last_write_id, updated_at`)
       .bind(userId, input.runId, objectKey, snapshotHash, input.writeId, updatedAt,
         input.expectedRevision, input.expectedRunId, userId);
@@ -159,7 +162,7 @@ export class R2CloudSaveStore implements CloudSaveStore {
 
   /** Hourly safety net for candidates abandoned before request cleanup ran. */
   async cleanupAllOrphans(minimumAgeMs = 5 * 60_000): Promise<number> {
-    const rows = await this.database.prepare(`select object_key from active_run_save
+    const rows = await this.database.prepare(`select object_key from ${this.table}
       where object_key is not null`).all<{ object_key: string }>();
     this.recordUsage(rows.meta);
     const activeKeys = new Set(rows.results.map(row => row.object_key));
@@ -170,7 +173,7 @@ export class R2CloudSaveStore implements CloudSaveStore {
       this.usage.r2Lists++;
       // Run archives share this private bucket but have independent retention.
       // The active-save orphan sweep must never enumerate or delete them.
-      const page = await this.bucket.list({ prefix: 'active/', ...(cursor ? { cursor } : {}), limit: 1_000 });
+      const page = await this.bucket.list({ prefix: this.objectPrefix, ...(cursor ? { cursor } : {}), limit: 1_000 });
       const keys = page.objects
         .filter(object => !activeKeys.has(object.key) && object.uploaded.getTime() <= cutoff)
         .map(object => object.key);
@@ -186,7 +189,7 @@ export class R2CloudSaveStore implements CloudSaveStore {
 
   private async readRow(userId: string): Promise<StoredSaveRow | null> {
     const result = await this.database.prepare(`select revision, run_id, object_key, snapshot_json,
-      snapshot_hash, last_write_id, updated_at from active_run_save where user_id = ?`)
+      snapshot_hash, last_write_id, updated_at from ${this.table} where user_id = ?`)
       .bind(userId).all<StoredSaveRow>();
     this.recordUsage(result.meta);
     return result.results[0] ?? null;
@@ -211,7 +214,7 @@ export class R2CloudSaveStore implements CloudSaveStore {
   }
 
   private async userPrefix(userId: string): Promise<string> {
-    return `active/${(await sha256(userId)).slice(0, 32)}/`;
+    return `${this.objectPrefix}${(await sha256(userId)).slice(0, 32)}/`;
   }
 
   private async deleteCandidate(objectKey: string): Promise<void> {

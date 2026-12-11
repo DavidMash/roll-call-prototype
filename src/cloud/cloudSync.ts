@@ -1,11 +1,11 @@
-import { RUN_SNAPSHOT_FORMAT_VERSION, RUN_SNAPSHOT_RULESET, SESSION_FORMAT_VERSION,
+import { LocalSaveChanged, RUN_SNAPSHOT_FORMAT_VERSION, RUN_SNAPSHOT_RULESET, SESSION_FORMAT_VERSION,
   type PortableRunSnapshot, type RunRepository } from '../game/runRepository';
 import { CloudApiError, type CloudSaveApi, type RemoteSave } from './cloudApi';
-import { sharedChunkCount } from './saveTransfer';
+import { reconcileSave, type SaveConflictReason } from './reconcileSave';
 
 export type CloudSyncStatus = 'signed-out' | 'checking' | 'syncing' | 'saved' | 'offline' | 'too-large' | 'conflict';
 export interface CloudSaveConflict {
-  reason: 'different_run' | 'cloud_advanced';
+  reason: SaveConflictReason;
   local: PortableRunSnapshot;
   cloud: RemoteSave;
   resolving: 'local' | 'cloud' | null;
@@ -24,11 +24,6 @@ interface PendingWrite {
   writeId: string;
 }
 
-const newerThan = (left: PortableRunSnapshot, right: PortableRunSnapshot) =>
-  left.committedActionId > right.committedActionId
-  || left.committedActionId === right.committedActionId
-    && left.committedHistorySeq > right.committedHistorySeq;
-
 const compatibleSnapshot = (snapshot: PortableRunSnapshot) =>
   snapshot?.formatVersion === RUN_SNAPSHOT_FORMAT_VERSION
   && snapshot.ruleset === RUN_SNAPSHOT_RULESET
@@ -45,9 +40,10 @@ export class CloudSaveCoordinator {
   private uploading = false;
   private resolvingLocal = false;
   private sizePaused = false;
+  private checking: Promise<void> | null = null;
 
   constructor(private readonly repository: RunRepository, private readonly api: CloudSaveApi,
-    private readonly onImported: () => void | Promise<void>) {}
+    private readonly onImported: () => void | Promise<void>, private readonly slot: 'normal' | 'scenario' = 'normal') {}
 
   get snapshot(): CloudSyncState { return this.state; }
   subscribe(listener: (state: CloudSyncState) => void): () => void {
@@ -61,53 +57,57 @@ export class CloudSaveCoordinator {
     this.generation++;
     this.abortController.abort();
     this.abortController = new AbortController();
+    this.checking = null;
     this.cloud = null; this.queued = null; this.pending = null; this.uploading = false;
     this.resolvingLocal = false; this.sizePaused = false;
     if (!accountId) {
       this.publish({ accountId: null, status: 'signed-out', conflict: null, message: null });
       return;
     }
-    const generation = this.generation;
     this.publish({ accountId, status: 'checking', conflict: null, message: null });
-    try {
-      const [local, cloud] = await Promise.all([
-        this.repository.exportSnapshot('normal'), this.api.getActiveSave(accountId, this.abortController.signal),
-      ]);
-      if (!this.current(generation, accountId)) return;
-      this.cloud = cloud;
-      if (cloud && !compatibleSnapshot(cloud.snapshot)) {
-        if (local) this.queue(local);
-        else this.setStatus('saved', 'A legacy cloud run cannot be resumed. Start a new run to replace it.');
-        return;
-      }
-      if (!local && !cloud) { this.setStatus('saved'); return; }
-      if (!local && cloud) {
-        await this.repository.importSnapshot(cloud.snapshot, { replaceExisting: false });
+    await this.refresh();
+  }
+
+  async refresh(): Promise<void> {
+    const { accountId } = this.state;
+    if (this.checking) return this.checking;
+    if (!accountId || this.uploading || this.state.conflict || this.sizePaused) return;
+    if (this.pending) { await this.drain(); return; }
+    const generation = this.generation;
+    const check = async () => {
+      try {
+        const cloud = await this.api.getActiveSave(accountId, this.abortController.signal);
         if (!this.current(generation, accountId)) return;
-        await this.onImported();
-        this.setStatus('saved');
-        return;
+        await this.reconcile(cloud, generation, accountId);
+      } catch {
+        if (this.current(generation, accountId)) this.setStatus('offline', 'Waiting for a connection.');
       }
-      if (local && !cloud) { this.queue(local); return; }
-      if (!local || !cloud) return;
-      if (local.runId !== cloud.runId) { this.openConflict('different_run', local, cloud); return; }
-      if (newerThan(cloud.snapshot, local)) { this.openConflict('cloud_advanced', local, cloud); return; }
-      if (sharedChunkCount(local, cloud.snapshot) < cloud.snapshot.chunks.length) {
-        this.openConflict('cloud_advanced', local, cloud); return;
-      }
-      if (newerThan(local, cloud.snapshot)) { this.queue(local); return; }
-      this.setStatus('saved');
-    } catch (error) {
-      if (!this.current(generation, accountId) || (error instanceof DOMException && error.name === 'AbortError')) return;
-      this.setStatus('offline', 'Waiting for a connection.');
-    }
+    };
+    this.checking = check();
+    try { await this.checking; } finally { if (this.generation === generation) this.checking = null; }
+  }
+
+  private async reconcile(cloud: RemoteSave | null, generation: number, accountId: string) {
+    const current = () => this.current(generation, accountId);
+    const compatible = !cloud || compatibleSnapshot(cloud.snapshot);
+    if (cloud && compatible && cloud.runId !== cloud.snapshot.runId) throw new Error('Cloud save identity does not match its snapshot.');
+    this.cloud = cloud;
+    const result = await reconcileSave(this.repository, this.slot, compatible ? cloud?.snapshot ?? null : null, current);
+    if (!current()) return;
+    if (result.kind === 'conflict' && cloud) { this.openConflict(result.reason, result.local, cloud); return; }
+    if (result.kind === 'imported') await this.onImported();
+    if (!current()) return;
+    this.publish({ ...this.state, status: 'saved', conflict: null, message: compatible ? null
+      : 'A legacy cloud run cannot be resumed. Start a new run to replace it.' });
+    if (result.kind === 'upload') this.queue(result.local);
   }
 
   async committed(): Promise<void> {
-    if (!this.state.accountId || this.state.conflict || this.sizePaused) return;
     const generation = this.generation;
-    const snapshot = await this.repository.exportSnapshot('normal', { reuseHistory: true });
-    if (snapshot && this.generation === generation && this.state.accountId) this.queue(snapshot);
+    if (this.checking) await this.checking;
+    if (this.generation !== generation || !this.state.accountId || this.state.conflict || this.sizePaused) return;
+    const snapshot = await this.repository.exportSnapshot(this.slot, { reuseHistory: true });
+    if (snapshot && this.generation === generation && this.state.accountId && !this.state.conflict) this.queue(snapshot);
   }
 
   retry(): void {
@@ -123,14 +123,32 @@ export class CloudSaveCoordinator {
 
   async chooseCloud(): Promise<void> {
     const conflict = this.state.conflict;
-    if (!conflict || !this.state.accountId) return;
+    const { accountId } = this.state;
+    if (!conflict || conflict.resolving || !accountId) return;
+    const generation = this.generation;
     this.publish({ ...this.state, conflict: { ...conflict, resolving: 'cloud' }, status: 'syncing', message: null });
     try {
-      await this.repository.importSnapshot(conflict.cloud.snapshot, { replaceExisting: true });
+      const latest = await this.api.getActiveSave(accountId, this.abortController.signal);
+      if (!this.current(generation, accountId)) return;
+      if (latest?.revision !== conflict.cloud.revision || latest.runId !== conflict.cloud.runId) {
+        await this.reconcile(latest, generation, accountId);
+        return;
+      }
+      try {
+        await this.repository.importSnapshot(latest.snapshot, { replaceExisting: true, expectedLocal: conflict.local });
+      } catch (error) {
+        if (!(error instanceof LocalSaveChanged)) throw error;
+        await this.reconcile(latest, generation, accountId);
+        return;
+      }
+      if (!this.current(generation, accountId)) return;
+      this.pending = null; this.queued = null; this.resolvingLocal = false;
       await this.onImported();
+      if (!this.current(generation, accountId)) return;
       this.cloud = conflict.cloud;
       this.publish({ ...this.state, conflict: null, status: 'saved', message: null });
     } catch (error) {
+      if (!this.current(generation, accountId)) return;
       this.publish({ ...this.state, conflict: { ...conflict, resolving: null }, status: 'conflict',
         message: error instanceof Error ? error.message : 'Unable to load the cloud save.' });
     }
@@ -138,14 +156,21 @@ export class CloudSaveCoordinator {
 
   async chooseLocal(): Promise<void> {
     const conflict = this.state.conflict;
-    if (!conflict || !this.state.accountId) return;
-    const latest = await this.repository.exportSnapshot('normal');
-    if (!latest || !this.state.accountId) return;
-    this.cloud = conflict.cloud;
-    this.resolvingLocal = true;
-    this.publish({ ...this.state, conflict: { ...conflict, local: latest, resolving: 'local' },
-      status: 'syncing', message: null });
-    this.queue(latest);
+    if (!conflict || conflict.resolving || !this.state.accountId) return;
+    const generation = this.generation;
+    this.publish({ ...this.state, conflict: { ...conflict, resolving: 'local' }, status: 'syncing', message: null });
+    try {
+      const latest = await this.repository.exportSnapshot(this.slot);
+      if (this.generation !== generation) return;
+      if (!latest) throw new Error('This device save is no longer available.');
+      this.cloud = conflict.cloud;
+      this.resolvingLocal = true;
+      this.queued = latest;
+      await this.drain();
+    } catch (error) {
+      if (this.generation === generation) this.publish({ ...this.state, conflict: { ...conflict, resolving: null },
+        status: 'conflict', message: error instanceof Error ? error.message : 'Unable to use this device save.' });
+    }
   }
 
   dispose(): void {
@@ -188,17 +213,21 @@ export class CloudSaveCoordinator {
       } else this.setStatus('saved');
     } catch (error) {
       if (!this.current(generation, accountId) || (error instanceof DOMException && error.name === 'AbortError')) return;
-      if (error instanceof CloudApiError && error.status === 409 && error.code === 'revision_conflict' && error.save) {
+      if (error instanceof CloudApiError && error.status === 409 && error.code === 'revision_conflict') {
         this.pending = null; this.queued = null; this.resolvingLocal = false; this.cloud = error.save;
-        this.openConflict(error.save.runId === pending.snapshot.runId ? 'cloud_advanced' : 'different_run',
-          pending.snapshot, error.save);
+        const check = this.reconcile(error.save, generation, accountId);
+        this.checking = check;
+        try { await check; }
+        catch { if (this.current(generation, accountId)) this.setStatus('offline', 'Unable to compare saves. Retry sync.'); }
+        finally { if (this.checking === check) this.checking = null; }
       } else if (error instanceof CloudApiError && error.status === 413) {
         this.pending = null; this.queued = null; this.resolvingLocal = false; this.sizePaused = true;
         const conflict = this.state.conflict ? { ...this.state.conflict, resolving: null } : null;
         this.publish({ ...this.state, conflict, status: conflict ? 'conflict' : 'too-large',
           message: 'This update is too large to upload. Your run is still saved and playable on this device.' });
       } else {
-        this.publish({ ...this.state, status: 'offline', message: 'Waiting for a connection.' });
+        const conflict = this.state.conflict ? { ...this.state.conflict, resolving: null } : null;
+        this.publish({ ...this.state, status: 'offline', conflict, message: 'Waiting for a connection.' });
       }
     } finally {
       if (this.current(generation, accountId)) {

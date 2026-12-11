@@ -235,11 +235,11 @@ async function snapshot(seed: string, options?: { offer?: boolean; actions?: num
 async function advanced(base: PortableRunSnapshot, dieId: number): Promise<PortableRunSnapshot> {
   const repository = new MemoryRunRepository();
   await repository.importSnapshot(base, { replaceExisting: false });
-  const state = (await repository.load('normal'))!.session.state;
+  const state = (await repository.load(base.slot))!.session.state;
   const result = dispatch(state, { type: 'MANUAL_REROLL', dieIds: [dieId] });
   if (result.error) throw new Error(result.error);
-  await repository.commit('normal', result.session, [result.ledgerChunk]);
-  return (await repository.exportSnapshot('normal'))!;
+  await repository.commit(base.slot, result.session, [result.ledgerChunk]);
+  return (await repository.exportSnapshot(base.slot))!;
 }
 
 async function dailySnapshots(seed: string, score: bigint, round: number) {
@@ -406,13 +406,112 @@ test('the sign-in gate and two-page welcome preserve runs and remember dismissal
     const remoteRun = await snapshot('other-cloud-run');
     expect((await put(first.request, 'bob', saveBody(remoteRun, crypto.randomUUID()))).ok()).toBe(true);
     await page.reload();
-    const conflict = page.getByRole('dialog', { name: 'Choose your active run' });
-    await expect(conflict).toBeVisible();
-    await expect(welcome).toHaveCount(0);
-    await conflict.getByRole('button', { name: 'LOAD CLOUD SAVE' }).click();
     await expect(welcome).toContainText('Page 1 of 2');
     await page.keyboard.press('Escape');
+    const conflict = page.getByRole('dialog', { name: 'Choose a Free Play save' });
+    await expect(conflict).toHaveCount(0);
+    await page.getByRole('button', { name: 'Free Play, choose a save' }).click();
+    await expect(conflict).toBeVisible();
+    await conflict.getByRole('button', { name: 'Back to home' }).click();
+    await page.getByRole('button', { name: 'PLAY SCENARIOS', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'SCENARIOS', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'BACK HOME', exact: true }).click();
+    await page.getByRole('button', { name: 'Free Play, choose a save' }).click();
+    await conflict.getByRole('button', { name: 'Continue with cloud save' }).click();
+    await expect(conflict).toHaveCount(0);
     await expect.poll(seen).toBe(true);
+  } finally { await first.close(); await second.close(); }
+});
+
+async function storedActionId(page: import('@playwright/test').Page, slot: PortableRunSnapshot['slot']) {
+  return page.evaluate(async ({ dbName, slot }) => {
+    const db = await new Promise<IDBDatabase>(resolve => {
+      const opening = indexedDB.open(dbName); opening.onsuccess = () => resolve(opening.result);
+    });
+    return new Promise<number | null>(resolve => {
+      const read = db.transaction('sessions').objectStore('sessions').get(slot);
+      read.onsuccess = () => { db.close(); resolve(read.result?.committedActionId ?? null); };
+    });
+  }, { dbName: RUN_DATABASE_NAME, slot });
+}
+
+test('older devices silently resume newer Free Play and Daily moves', async ({ browser, request }) => {
+  await reset(request);
+  const first = await browser.newContext(), second = await browser.newContext();
+  const headers = { 'x-roll-call-account-id': 'alice' };
+  try {
+    await login(first, 'alice'); await login(second, 'alice');
+    const base = await snapshot('continue-history');
+    expect((await put(first.request, 'alice', saveBody(base, crypto.randomUUID()))).ok()).toBe(true);
+    const status = await (await first.request.post('/api/daily/attempt', { headers })).json();
+    const daily = await snapshot(status.challenge.seed, { slot: 'daily' });
+    const dailyWrite = (snap: PortableRunSnapshot, revision: number) =>
+      first.request.put('/api/daily/save', { headers, data: { attemptId: status.attempt.id,
+        ...saveBody(snap, crypto.randomUUID(), revision, revision ? snap.runId : null) } });
+    expect((await dailyWrite(daily, 0)).ok()).toBe(true);
+
+    const b = await second.newPage();
+    await b.goto('/?speed=instant');
+    await expect(b.getByRole('button', { name: /Continue Free Play/ })).toBeVisible();
+    await expect(b.getByTestId('daily-run-status')).toHaveText('RESUME');
+    const newerFree = await advanced(base, 0), newerDaily = await advanced(daily, 1);
+    expect((await put(first.request, 'alice', saveBody(newerFree, crypto.randomUUID(), 1, base.runId))).ok()).toBe(true);
+    expect((await dailyWrite(newerDaily, 1)).ok()).toBe(true);
+    await b.getByRole('button', { name: /Continue Free Play/ }).click();
+    await expect(b.getByTestId('dice-dock')).toBeVisible();
+    expect(await storedActionId(b, 'normal')).toBe(newerFree.committedActionId);
+    await b.goto('/');
+    await b.getByTestId('daily-run-card').click();
+    await b.getByTestId('daily-run-action').click();
+    await expect(b.getByTestId('dice-dock')).toBeVisible();
+    expect(await storedActionId(b, 'daily')).toBe(newerDaily.committedActionId);
+  } finally { await first.close(); await second.close(); }
+});
+
+test('resumes the named Scenario on another device independently of Free Play', async ({ browser, request }) => {
+  await reset(request);
+  const first = await browser.newContext(), second = await browser.newContext();
+  try {
+    await login(first, 'alice'); await login(second, 'alice');
+    const freePlay = await snapshot('scenario-isolation');
+    expect((await put(first.request, 'alice', saveBody(freePlay, crypto.randomUUID()))).ok()).toBe(true);
+    const headers = { 'x-roll-call-account-id': 'alice' };
+    const scenarioSave = async () => (await (await first.request.get('/api/saves/scenario', { headers })).json()).save;
+    const a = await first.newPage();
+    await a.goto('/?speed=instant');
+    await a.getByRole('button', { name: 'PLAY SCENARIOS', exact: true }).click();
+    await a.getByRole('button', { name: 'View Extra Die! Scenario' }).click();
+    await a.getByRole('button', { name: 'Start Extra Die!' }).click();
+    await expect.poll(async () => (await scenarioSave())?.revision).toBe(1);
+    const b = await second.newPage();
+    await b.goto('/?speed=instant');
+    await b.getByRole('button', { name: 'PLAY SCENARIOS', exact: true }).click();
+    await expect(b.locator('.scenario-resume-card')).toContainText('Extra Die!');
+    await b.locator('.scenario-resume-card').getByRole('button', { name: 'CONTINUE' }).click();
+    await expect(b.getByTestId('stat-round')).toHaveAttribute('aria-label', 'Scenario Round 1');
+    const original = await scenarioSave();
+    const next = await advanced(original.snapshot, 0);
+    expect((await first.request.put('/api/saves/scenario', { headers,
+      data: saveBody(next, crypto.randomUUID(), original.revision, original.runId) })).ok()).toBe(true);
+    await b.reload();
+    await b.getByRole('button', { name: 'PLAY SCENARIOS', exact: true }).click();
+    await expect(b.locator('.scenario-resume-card')).toContainText('Extra Die!');
+    await expect.poll(() => storedActionId(b, 'scenario')).toBe(next.committedActionId);
+    const repo = new MemoryRunRepository();
+    const other = newRun('another-scenario', undefined, { scenario: SCENARIOS.find(def => def.name !== 'Extra Die!')! });
+    await repo.commit('scenario', other.session, [other.ledgerChunk]);
+    const otherSave = (await repo.exportSnapshot('scenario'))!;
+    const previous = await scenarioSave();
+    expect((await first.request.put('/api/saves/scenario', { headers,
+      data: saveBody(otherSave, crypto.randomUUID(), previous.revision, previous.runId) })).ok()).toBe(true);
+    await b.reload();
+    await b.getByRole('button', { name: /Play Scenarios, choose a save/i }).click();
+    await expect(b.getByTestId('save-choice-local')).toContainText('Scenario · Extra Die!');
+    await expect(b.getByTestId('save-choice-cloud')).toContainText(other.state.scenario!.name);
+    await b.getByRole('button', { name: 'Continue with this device save' }).click();
+    await expect(b.locator('.scenario-resume-card')).toContainText('Extra Die!');
+    expect((await scenarioSave()).runId).toBe(original.runId);
+    expect((await (await first.request.get('/api/saves/active', { headers })).json()).save.runId).toBe(freePlay.runId);
   } finally { await first.close(); await second.close(); }
 });
 
@@ -1017,7 +1116,7 @@ test('Daily sync preserves local progress on conflicts and retries a lost respon
       headers: { 'x-roll-call-account-id': 'daily-conflict-player' }, data: {
         attemptId: beforeConflict.attempt.id, expectedRevision: beforeConflict.attempt.save.revision,
         expectedRunId: beforeConflict.attempt.save.runId, runId: beforeConflict.attempt.save.runId,
-        writeId: '63000000-0000-4000-8000-000000000001', snapshot: beforeConflict.attempt.save.snapshot,
+        writeId: '63000000-0000-4000-8000-000000000001', snapshot: await advanced(beforeConflict.attempt.save.snapshot, 1),
       },
     });
     expect(competingWrite.ok(), await competingWrite.text()).toBe(true);
@@ -1027,26 +1126,16 @@ test('Daily sync preserves local progress on conflicts and retries a lost respon
       await page.getByTestId('manual-reroll').click();
     };
     await reroll();
-    const conflict = page.getByRole('dialog', { name: 'Daily Run progress changed' });
+    const conflict = page.getByRole('dialog', { name: 'Choose a Daily Run save' });
     await expect(conflict).toBeVisible();
-    await expect(conflict).toContainText('Your progress on this device is still intact.');
+    await expect(conflict).toContainText('made different moves');
+    await expect(page.getByTestId('save-choice-cloud')).toContainText('Daily Run · 2026-12-04');
 
-    const localCommittedActionId = await page.evaluate(async ({ databaseName, databaseVersion }) => {
-      const database = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open(databaseName, databaseVersion);
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      return await new Promise<number>((resolve, reject) => {
-        const request = database.transaction('sessions').objectStore('sessions').get('daily');
-        request.onsuccess = () => { database.close(); resolve(request.result.committedActionId as number); };
-        request.onerror = () => reject(request.error);
-      });
-    }, { databaseName: RUN_DATABASE_NAME, databaseVersion: RUN_DATABASE_VERSION });
+    const localCommittedActionId = await storedActionId(page, 'daily');
     expect(localCommittedActionId).toBeGreaterThan(beforeConflict.attempt.save.snapshot.committedActionId);
-    await expect(page.getByTestId('daily-conflict-local')).toContainText(`${localCommittedActionId} committed actions`);
+    await expect(page.getByTestId('save-choice-local')).toContainText(`${localCommittedActionId} action`);
 
-    await conflict.getByRole('button', { name: 'KEEP THIS DEVICE' }).click();
+    await conflict.getByRole('button', { name: 'Continue with this device save' }).click();
     await expect(conflict).toHaveCount(0);
     await expect.poll(async () => (await status()).attempt.save.snapshot.committedActionId)
       .toBe(localCommittedActionId);
@@ -1070,7 +1159,7 @@ test('Daily sync preserves local progress on conflicts and retries a lost respon
     await expect.poll(() => observedWriteIds.length).toBeGreaterThanOrEqual(3);
     expect(observedWriteIds[1]).toBe(observedWriteIds[0]);
     expect(observedWriteIds[2]).not.toBe(observedWriteIds[0]);
-    await expect(page.getByRole('dialog', { name: 'Daily Run progress changed' })).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: 'Choose a Daily Run save' })).toHaveCount(0);
   } finally { await context.close(); }
 });
 
@@ -1215,7 +1304,7 @@ test('account avatars cover sign-in states, failures, switches, and the mobile H
     const standaloneBox = await aliceButton.boundingBox();
     await page.getByRole('button', { name: /Continue Free Play, Chapter 1 Round 1/i }).click();
 
-    const embeddedAccount = page.getByRole('button', { name: `${aliceProfile.displayName} account` });
+    const embeddedAccount = page.locator('.top-hud').getByRole('button', { name: `${aliceProfile.displayName} account` });
     const menu = page.getByRole('button', { name: 'Open menu' });
     const [accountBox, menuBox, goldBox, temperBox, livesBox] = await Promise.all([
       embeddedAccount.boundingBox(), menu.boundingBox(), page.getByTestId('stat-gold').boundingBox(),

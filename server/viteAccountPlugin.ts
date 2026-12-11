@@ -36,6 +36,7 @@ async function install(server: ViteDevServer | PreviewServer, environment: Accou
   const handler = createRollCallAccountApi({ configured, auth,
     saveParts: database ? sqliteSaveParts(database) : null,
     store: database ? new SqliteCloudSaveStore(database) : null,
+    scenarioSaveStore: database ? new SqliteCloudSaveStore(database, 'active_scenario_save') : null,
     archiveStore: database ? new SqliteRunArchiveStore(database) : null,
     scenarioStore: database ? new SqliteScenarioCompletionStore(database) : null,
     playerRecordStore: database ? new SqlitePlayerRecordStore(database) : null,

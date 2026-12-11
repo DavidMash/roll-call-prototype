@@ -189,20 +189,25 @@ function savedSnapshot(body: Record<string, unknown>, snapshot: PortableRunSnaps
   return { ...save, snapshot: save.snapshot ?? snapshot };
 }
 
-export const browserCloudSaveApi: CloudSaveApi = {
-  async getActiveSave(accountId, signal) {
-    const response = await fetch('/api/saves/active', { credentials: 'same-origin', signal,
-      headers: { 'X-Roll-Call-Account-Id': accountId, [SAVE_PROTOCOL_HEADER]: SAVE_PROTOCOL } });
-    const body = await responseJson(response);
-    if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'cloud_read_failed'));
-    return (body.save ?? null) as RemoteSave | null;
-  },
-  async putActiveSave(input, signal) {
-    const body = await uploadSnapshot('/api/saves/active', input, signal);
-    accountWriteCompleted(input.accountId);
-    return savedSnapshot(body, input.snapshot);
-  },
-};
+function activeSaveApi(path: string): CloudSaveApi {
+  return {
+    async getActiveSave(accountId, signal) {
+      const response = await fetch(path, { credentials: 'same-origin', signal,
+        headers: { 'X-Roll-Call-Account-Id': accountId, [SAVE_PROTOCOL_HEADER]: SAVE_PROTOCOL } });
+      const body = await responseJson(response);
+      if (!response.ok) throw new CloudApiError(response.status, String(body.error ?? 'cloud_read_failed'));
+      return (body.save ?? null) as RemoteSave | null;
+    },
+    async putActiveSave(input, signal) {
+      const body = await uploadSnapshot(path, input, signal);
+      accountWriteCompleted(input.accountId);
+      return savedSnapshot(body, input.snapshot);
+    },
+  };
+}
+
+export const browserCloudSaveApi = activeSaveApi('/api/saves/active');
+export const browserScenarioSaveApi = activeSaveApi('/api/saves/scenario');
 
 export const browserScenarioCompletionApi: ScenarioCompletionApi = {
   async getCompletions(accountId, signal) {

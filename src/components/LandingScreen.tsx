@@ -13,7 +13,7 @@ const infernoLetters = [...'INFERNO'];
 
 const lifeDisplay = (lives: number) => '♥'.repeat(Math.max(0, lives));
 
-export function LandingScreen({ resumableRun, records, daily, accountId, admin, gate,
+export function LandingScreen({ resumableRun, records, daily, accountId, admin, gate, freePlayChoice, scenarioChoice,
   onDaily, onContinue, onNewRun, onScenarios, onDiceAnimationTester, onOpenPlayer }: {
   resumableRun: GameState | null;
   records: PlayerRecords;
@@ -21,6 +21,8 @@ export function LandingScreen({ resumableRun, records, daily, accountId, admin, 
   accountId: string | null;
   admin: boolean;
   gate?: ReactNode;
+  freePlayChoice: boolean;
+  scenarioChoice: boolean;
   onDaily: () => void;
   onContinue: () => void;
   onNewRun: () => void;
@@ -39,8 +41,8 @@ export function LandingScreen({ resumableRun, records, daily, accountId, admin, 
     ? `Continue Free Play, Chapter ${position.chapterNumber} Round ${position.chapterRound}, ${formatPlayerNumber(resumableRun.gold)} Gold, ${formatPlayerNumber(resumableRun.lives)} ${resumableRun.lives === 1 ? 'life' : 'lives'}` : '';
   const showHighestScore = records.highestScore !== null && BigInt(records.highestScore) > 0n;
   const showFurthestRound = records.furthestRoundReached !== null && records.furthestRoundReached > 1;
-  const hasSecondaryFreePlay = resumableRun !== null;
-  const dailyActionLabel = !accountId ? 'SIGN IN' : daily.phase === 'completed' ? 'COMPLETED'
+  const hasSecondaryFreePlay = resumableRun !== null && !freePlayChoice;
+  const dailyActionLabel = daily.conflict ? 'Choose a save' : !accountId ? 'SIGN IN' : daily.phase === 'completed' ? 'COMPLETED'
     : daily.phase === 'loading' || daily.phase === 'syncing' ? 'LOADING'
       : daily.status?.attempt?.save ? 'RESUME' : 'START';
   function requestNewRun() {
@@ -52,7 +54,7 @@ export function LandingScreen({ resumableRun, records, daily, accountId, admin, 
     onNewRun();
   }
   function openDaily() {
-    if (!accountId) onDaily();
+    if (!accountId || daily.conflict) onDaily();
     else { setDailyTab('today'); setDailyDetailsOpen(true); }
   }
   function startDaily() {
@@ -101,10 +103,10 @@ export function LandingScreen({ resumableRun, records, daily, accountId, admin, 
             <strong data-testid="furthest-round-record">{formatPlayerNumber(records.furthestRoundReached!)}</strong></div>}
         </Paper>}
         <div className="landing-primary-action">
-          {resumableRun ? <Paper component="button" type="button" withBorder className="continue-card"
-            aria-label={continueLabel} onClick={onContinue}>
+          {resumableRun || freePlayChoice ? <Paper component="button" type="button" withBorder className="continue-card"
+            aria-label={freePlayChoice ? 'Free Play, choose a save' : continueLabel} onClick={onContinue}>
             <Text className="continue-card-title">CONTINUE FREE PLAY</Text>
-            <Text className="continue-card-summary" aria-hidden="true">{summary}</Text>
+            <Text className="continue-card-summary" aria-hidden="true">{freePlayChoice ? 'Choose a save' : summary}</Text>
           </Paper> : <Paper component="button" type="button" withBorder className="free-play-card"
             onClick={requestNewRun} aria-label="FREE PLAY">
             <Text className="free-play-card-title">FREE PLAY</Text>
@@ -122,8 +124,8 @@ export function LandingScreen({ resumableRun, records, daily, accountId, admin, 
             <strong>DAILY RUN</strong><span data-testid="daily-run-status">{dailyActionLabel}</span>
           </UnstyledButton>
           <UnstyledButton className="landing-mode-card scenarios-mode-card" onClick={onScenarios}
-            aria-label="PLAY SCENARIOS">
-            <strong>PLAY SCENARIOS</strong><span>Challenge runs</span>
+            aria-label={scenarioChoice ? 'Play Scenarios, choose a save' : 'PLAY SCENARIOS'}>
+            <strong>PLAY SCENARIOS</strong><span>{scenarioChoice ? 'Choose a save' : 'Challenge runs'}</span>
           </UnstyledButton>
         </div>
         {admin && <div className="landing-footer-actions"><Button variant="subtle" color="cyan" size="compact-sm" className="dice-animation-tester-action"

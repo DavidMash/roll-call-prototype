@@ -14,6 +14,7 @@ import { SqlitePlayerProfileStore } from './sqlitePlayerProfileStore';
 import { SqliteTipProgressStore } from './sqliteTipProgressStore';
 import { sqliteGamePreferences } from './gamePreferenceStore';
 import { sqliteAccountWelcome } from './accountWelcome';
+import { SCENARIOS } from '../src/game/scenarios';
 import { dispatch, newRun } from '../src/game/engine';
 import { MemoryRunRepository, type PortableRunSnapshot } from '../src/game/runRepository';
 
@@ -47,6 +48,7 @@ describe('Roll Call active-save API', () => {
       .run(id, `${id[0].toUpperCase()}${id.slice(1)} Example`, `${id}@example.test`,
         id === 'alice' ? 'https://lh3.googleusercontent.com/a/alice=s96-c' : null, Date.now(), Date.now());
     handler = createRollCallAccountApi({ configured: true, auth, store: new SqliteCloudSaveStore(database),
+      scenarioSaveStore: new SqliteCloudSaveStore(database, 'active_scenario_save'),
       saveParts: sqliteSaveParts(database),
       archiveStore: new SqliteRunArchiveStore(database),
       scenarioStore: new SqliteScenarioCompletionStore(database),
@@ -144,13 +146,33 @@ describe('Roll Call active-save API', () => {
     expect(unavailable.status).toBe(422);
   });
 
-  const request = (method: string, user: string | null, body?: unknown) => handler(new Request(
-    'http://roll-call.test/api/saves/active', {
+  const request = (method: string, user: string | null, body?: unknown, path = 'active') => handler(new Request(
+    'http://roll-call.test/api/saves/' + path, {
       method, headers: { ...(user ? { 'x-test-user': user } : {}),
         ...(user ? { 'x-roll-call-account-id': user } : {}),
         ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     }));
+
+  it('keeps Scenario and Free Play writes and revisions independent', async () => {
+    const repo = new MemoryRunRepository();
+    const initial = newRun('saved-scenario', undefined, { scenario: SCENARIOS[0] });
+    await repo.commit('scenario', initial.session, [initial.ledgerChunk]);
+    const scenario = (await repo.exportSnapshot('scenario'))!;
+    const free = await snapshot('free');
+    const write = (snap: PortableRunSnapshot) => ({ expectedRevision: 0, expectedRunId: null,
+      writeId: crypto.randomUUID(), runId: snap.runId, snapshot: snap });
+    expect((await request('PUT', 'alice', write(free))).status).toBe(200);
+    expect((await request('PUT', 'alice', write(scenario), 'scenario')).status).toBe(200);
+    expect((await request('PUT', 'alice', write(scenario), 'scenario')).status).toBe(409);
+    expect((await request('PUT', 'alice', write(free), 'scenario')).status).toBe(400);
+    expect((await request('PUT', 'alice', write(scenario))).status).toBe(400);
+    expect(await (await request('GET', 'alice')).json()).toMatchObject({ save: { revision: 1, runId: free.runId } });
+    expect(await (await request('GET', 'alice', undefined, 'scenario')).json()).toMatchObject({
+      save: { revision: 1, runId: scenario.runId },
+    });
+    expect(await (await request('GET', 'bob', undefined, 'scenario')).json()).toEqual({ save: null });
+  });
 
   it('restores an oversized standard run, reuses its acknowledged history and rejects a competing delta', async () => {
     const save = await snapshot('large-standard');

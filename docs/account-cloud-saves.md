@@ -39,10 +39,19 @@ complete portable snapshot, including every history chunk.
 
 Each write supplies the expected server revision and expected run ID. The
 server performs the check and update in one database transaction, then issues
-the next revision. A changed revision pauses upload and asks the player to load
-the cloud save; different active runs show both choices. The local run is not
-replaced until the player chooses the cloud run, and a local choice is not
-considered resolved until its replacement write succeeds. Sign-out or account
+the next revision. Free Play and Scenario each have one account save. Daily uses
+its own challenge and attempt. On sign-in, resume, reconnect, or a revision
+conflict, a copy that contains the other copy’s full move history wins. Different
+run IDs, diverging histories, and matching histories with different saved states
+require a choice. The home screen marks the affected mode. Opening it shows the
+two saves, their run type, and progress. Other modes remain playable.
+
+Deploy `worker/migrations/0015_active_scenario_save.sql` before the Worker and
+client. Node applies `0012_active_scenario_save.sql` at startup. Existing Free
+Play rows and the `/api/saves/active` endpoint keep their schema and behavior for
+older clients. Scenario writes use `/api/saves/scenario` and a separate R2 prefix.
+
+Sign-out or account
 switch aborts and invalidates account-bound reads and queued uploads.
 Every save request also carries the initiating account ID, which the server
 checks against the authenticated session before reading or writing.

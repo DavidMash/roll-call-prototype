@@ -115,6 +115,7 @@ const hooks: LocalAuthHooks = {
         delete from player_record;
         delete from playtest_note;
         delete from run_summary;
+        delete from active_scenario_save;
         delete from active_run_save;
         delete from session;
         delete from account;

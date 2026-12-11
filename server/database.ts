@@ -25,18 +25,19 @@ interface StoredSaveRow {
 const hashSnapshot = (json: string) => createHash('sha256').update(json).digest('hex');
 
 export class SqliteCloudSaveStore implements CloudSaveStore {
-  constructor(private readonly database: Database.Database) {}
+  constructor(private readonly database: Database.Database,
+    private readonly table: 'active_run_save' | 'active_scenario_save' = 'active_run_save') {}
 
   read(userId: string): CloudSaveRecord | null {
     const row = this.database.prepare(`select revision, run_id, snapshot_json, snapshot_hash,
-      last_write_id, updated_at from active_run_save where user_id = ?`).get(userId) as StoredSaveRow | undefined;
+      last_write_id, updated_at from ${this.table} where user_id = ?`).get(userId) as StoredSaveRow | undefined;
     return row ? this.toRecord(row) : null;
   }
 
   write(userId: string, input: CloudSaveWrite): CloudSaveRecord {
     return this.database.transaction(() => {
       const current = this.database.prepare(`select revision, run_id, snapshot_json, snapshot_hash,
-        last_write_id, updated_at from active_run_save where user_id = ?`).get(userId) as StoredSaveRow | undefined;
+        last_write_id, updated_at from ${this.table} where user_id = ?`).get(userId) as StoredSaveRow | undefined;
       const snapshotHash = hashSnapshot(input.snapshotJson);
       if (current?.last_write_id === input.writeId) {
         if (current.snapshot_hash !== snapshotHash || current.run_id !== input.runId)
@@ -50,7 +51,7 @@ export class SqliteCloudSaveStore implements CloudSaveStore {
       const revision = input.expectedRevision + 1;
       const updatedAt = Date.now();
       if (current) {
-        const result = this.database.prepare(`update active_run_save set revision = ?, run_id = ?,
+        const result = this.database.prepare(`update ${this.table} set revision = ?, run_id = ?,
           snapshot_json = ?, snapshot_hash = ?, last_write_id = ?, updated_at = ?
           where user_id = ? and revision = ? and run_id = ?`).run(
           revision, input.runId, input.snapshotJson, snapshotHash, input.writeId, updatedAt,
@@ -58,7 +59,7 @@ export class SqliteCloudSaveStore implements CloudSaveStore {
         );
         if (result.changes !== 1) throw new CloudSaveConflictError(this.read(userId));
       } else {
-        this.database.prepare(`insert into active_run_save
+        this.database.prepare(`insert into ${this.table}
           (user_id, revision, run_id, snapshot_json, snapshot_hash, last_write_id, updated_at)
           values (?, ?, ?, ?, ?, ?, ?)`).run(
           userId, revision, input.runId, input.snapshotJson, snapshotHash, input.writeId, updatedAt,
@@ -95,6 +96,7 @@ export function openRollCallDatabase(path: string): Database.Database {
   database.exec(readFileSync(new URL('./migrations/0009_game_preferences.sql', import.meta.url), 'utf8'));
   database.exec(readFileSync(new URL('./migrations/0010_account_welcome.sql', import.meta.url), 'utf8'));
   database.exec(readFileSync(new URL('./migrations/0011_save_upload_parts.sql', import.meta.url), 'utf8'));
+  database.exec(readFileSync(new URL('./migrations/0012_active_scenario_save.sql', import.meta.url), 'utf8'));
   return database;
 }
 
