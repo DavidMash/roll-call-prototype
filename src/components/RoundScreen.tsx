@@ -3,9 +3,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { validateAction } from '../game/engine';
 import { allInMultiplier, BRIBERY_ROUND_GOLD_CAP, briberyFactor, burnItDownChargeGain, dareDevilMultiplier,
   flameByType, hasOwnedFlame, PROGRESSIVE_FLAME_SEQUENCES } from '../game/flames';
-import { availableHandIds, HANDS, planQualification, ultimateHands } from '../game/hands';
+import { availableHandIds, encounterHandIds, HANDS, planQualification, ultimateHands } from '../game/hands';
 import { finalizeScore } from '../game/scoring';
-import { canPlay, normalizeBoardSelection, selectBoardHand } from '../game/selection';
+import { canPlay, hasLegalCombination, normalizeBoardSelection, selectBoardHand } from '../game/selection';
 import type { Selection } from '../game/selection';
 import type { Action, Board, GameEvent, MagicRerollChoice } from '../game/types';
 import { HandScorecard } from './HandList';
@@ -40,9 +40,9 @@ interface PendingReroll {
   magicChoices: MagicRerollChoice[];
 }
 
-export function RoundScreen({ board, event, busy, inputBlocked, openingRollPending = false, selection, setSelection, submit, skip, diceDisplay, animatedDice = false,
+export function RoundScreen({ guidance, board, event, busy, inputBlocked, openingRollPending = false, selection, setSelection, submit, skip, diceDisplay, animatedDice = false,
   decisionTimer, onFlamePresentationChange }: {
-  board: Board; event: GameEvent | null; busy: boolean; inputBlocked: boolean; openingRollPending?: boolean;
+  guidance?: React.ReactNode; board: Board; event: GameEvent | null; busy: boolean; inputBlocked: boolean; openingRollPending?: boolean;
   selection: Selection; setSelection: (selection: Selection) => void; submit: (action: Action) => void; skip: () => void;
   onFlamePresentationChange?: (presentation: FlamePresentation[]) => void;
   decisionTimer: DecisionTimer;
@@ -100,6 +100,13 @@ export function RoundScreen({ board, event, busy, inputBlocked, openingRollPendi
     return { ...canonical, hasXMult: canonical.effectiveXMult !== 1,
       danger: lastPlayDanger(board, hand, effectiveSelection.dieIds), guaranteedWin: board.score + canonical.score >= board.target };
   })() : null;
+  const ambiguousSelection = !roundBusy && !effectiveSelection.hand && effectiveSelection.dieIds.length > 0
+    && encounterHandIds(board).filter(hand => hasLegalCombination(board, hand, effectiveSelection.dieIds)).length > 1;
+  const playTitle = preview && effectiveSelection.hand
+    ? `${playActionLabel(preview.danger, preview.guaranteedWin)} ${HANDS[effectiveSelection.hand].name}`
+    : ambiguousSelection ? 'Choose a hand on the scorecard' : 'PLAY';
+  const equation = preview && formatScoreEquation(preview.pips, preview.multiplier, preview.effectiveXMult,
+    preview.score, preview.infernoMultiplier);
   const flameCandidateKey = roundBusy ? null : flameCandidatePresentationKey(board);
   const candidateFlamePresentation = useMemo(() => flameCandidateGate.current.resolve(roundBusy,
     () => deriveFlamePresentations(board, null, decisionMs)), [roundBusy, flameCandidateKey]);
@@ -122,7 +129,6 @@ export function RoundScreen({ board, event, busy, inputBlocked, openingRollPendi
   const selectedMagicDice = eligibleMagicDice(board, effectiveSelection.dieIds);
   const selectedRerollDice = effectiveSelection.dieIds.length;
   const rerollCost = resolveManualRerollCost(board, effectiveSelection.dieIds);
-  const mixedFlywheelCoverage = rerollCost.flywheelDieIds.length > 0 && !rerollCost.fullyCoveredByFlywheel;
   const carePackageRerolls = board.specialOfferEffects.carePackageRerolls;
   const manualRerolls = usableManualRerolls(board);
   const rerollMainText = rerollCost.fullyCoveredByFlywheel ? 'FLYWHEEL' : selectedRerollDice === 0 ? 'REROLL'
@@ -238,6 +244,7 @@ export function RoundScreen({ board, event, busy, inputBlocked, openingRollPendi
       </Group>
     </Paper>}
     <BossPanel board={board} />
+    {guidance}
     {scorecardRefreshing && <div className="scorecard-refresh-celebration" data-testid="scorecard-refresh-celebration"
       role="status" aria-live="polite" aria-atomic="true" aria-label="Board refresh. Plus 2 Temper. All hands refreshed.">
       <span aria-hidden="true">BOARD REFRESH</span>
@@ -292,13 +299,13 @@ export function RoundScreen({ board, event, busy, inputBlocked, openingRollPendi
           <RunActionLayout className={`round-action-layout${allIn || bribery ? ' has-play-modifiers' : ''}`}
             left={!awaitingWardenChoice ? <>
               <Button ref={rerollButtonRef} className="reroll-action" size="sm" variant="default" disabled={roundBusy || !canReroll} data-tutorial="reroll-button"
-                aria-label={`${rerollMainText}${mixedFlywheelCoverage ? ` · COST ${rerollCost.resourceCost}` : ''} · ${rerollResourceText}${selectedMagicDice.length ? ' · Opens Magic choices' : ''}${lightningEligible ? ' · Opens Lightning Strike prediction' : ''}`} data-testid="manual-reroll"
+                aria-label={`${rerollMainText}${selectedRerollDice > 0 ? ` · COST ${rerollCost.resourceCost}` : ''} · ${rerollResourceText}${selectedMagicDice.length ? ' · Opens Magic choices' : ''}${lightningEligible ? ' · Opens Lightning Strike prediction' : ''}`} data-testid="manual-reroll"
                 data-normal-fill-percent={Math.round(normalRerollFill * 100)} onClick={submitReroll}>
                 <span className="reroll-resource-fill" style={{ transform: `scaleX(${normalRerollFill})` }} aria-hidden="true" />
                 <span className="reroll-action-copy">
                   <span className="reroll-action-main">{rerollCost.fullyCoveredByFlywheel ? 'FLYWHEEL' : 'REROLL'}</span>
                   <span className="reroll-action-resource">{selectedRerollDice > 0
-                    ? `${selectedRerollDice} ${selectedRerollDice === 1 ? 'DIE' : 'DICE'}${mixedFlywheelCoverage ? ` · COST ${rerollCost.resourceCost}` : ''} · ${rerollVisualResourceText}${lightningEligible ? ' · STRIKE' : ''}`
+                    ? `${selectedRerollDice} ${selectedRerollDice === 1 ? 'DIE' : 'DICE'} · COST ${rerollCost.resourceCost} · ${rerollVisualResourceText}${lightningEligible ? ' · STRIKE' : ''}`
                     : rerollVisualResourceText}</span>
                 </span>
               </Button>
@@ -325,11 +332,11 @@ export function RoundScreen({ board, event, busy, inputBlocked, openingRollPendi
                   </div>}
                 </div>}
                 <Button className="play-action" size="sm"
-                  aria-label={preview ? playActionLabel(preview.danger, preview.guaranteedWin) : `PLAY${playUnavailableReason ? `. Unavailable: ${playUnavailableReason}` : ''}`}
+                  aria-label={`${playTitle}${equation ? `, ${equation}` : ''}${playUnavailableReason ? `. Unavailable: ${playUnavailableReason}` : ''}`}
                   title={playUnavailableReason ?? undefined} disabled={roundBusy || !valid}
                   data-testid="play-action" data-tutorial="play-action" onClick={submitPlay}>
-                  {speedEquation ?? (preview ? `${formatScoreEquation(preview.pips, preview.multiplier, preview.effectiveXMult,
-                    preview.score, preview.infernoMultiplier)} • ${playActionLabel(preview.danger, preview.guaranteedWin)}` : 'PLAY')}
+                  <span className="play-action-title">{playTitle}</span>
+                  {(speedEquation || equation) && <span className="play-equation">{speedEquation ?? equation}</span>}
                 </Button>
                 {playUnavailableReason && <DisabledActionReason action="Play" reason={playUnavailableReason} testId="play-unavailable-reason" />}
               </div>} />

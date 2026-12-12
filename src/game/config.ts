@@ -37,6 +37,7 @@ export const MINI_BOSS_REWARD_GOLD = 15;
 export const BOSS_REWARD_GOLD = 20;
 export const bossRewardForEncounter = (miniBoss: boolean) =>
   miniBoss ? MINI_BOSS_REWARD_GOLD : BOSS_REWARD_GOLD;
+export const bossTemperForEncounter = (miniBoss: boolean) => miniBoss ? 2 : 3;
 export const interestForGold = (heldGold: number) => Math.min(CONFIG.interestCap,
   Math.floor(Math.max(0, heldGold) / CONFIG.interestInterval));
 export const interestForGoldAtCap = (heldGold: number, cap: number) => Math.min(cap,

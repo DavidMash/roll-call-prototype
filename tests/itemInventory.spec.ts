@@ -129,7 +129,7 @@ test('unavailable items explain environment and no-op restrictions without dispo
   const modal = await openFirstItem(page);
   await expect(modal.getByTestId('inventory-item-discountCard')).toContainText('only available during a Shop visit');
   await expect(modal.getByTestId('inventory-item-discountCard').getByRole('button', { name: 'Use Discount Card' })).toBeDisabled();
-  await expect(modal.getByTestId('inventory-item-batteryPack')).toContainText('Charge is already full');
+  await expect(modal.getByTestId('inventory-item-batteryPack')).toContainText('Stoke a Charge Flame to raise your maximum above ×1.');
   await expect(modal.getByRole('button', { name: /sell|discard|dispose/i })).toHaveCount(0);
 });
 

@@ -6,7 +6,8 @@ export type GlossaryTermId =
   | 'rightSectionHand' | 'lastPlay' | 'freePlay' | 'onCommand' | 'wild' | 'charge'
   | 'bust' | 'training' | 'life' | 'interest' | 'ember' | 'bonfire' | 'stoke'
   | 'build' | 'targetHand' | 'weightedFace' | 'sellValue' | 'bossEffect' | 'possibleHand'
-  | 'engulfment';
+  | 'engulfment' | 'gold' | 'temper' | 'flame' | 'capacity' | 'scorecard' | 'roster' | 'storage'
+  | 'shop' | 'forge' | 'inferno' | 'diceEffect' | 'overkill';
 
 export type EffectReference =
   | { kind: 'die'; id: SpecialDieType }

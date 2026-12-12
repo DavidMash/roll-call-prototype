@@ -628,6 +628,6 @@ describe('replay and checkpoint Special Offers', () => {
   it('keeps the canonical player-facing descriptions exact', () => {
     expect(SPECIAL_OFFERS.onTheHouse.description).toBe('In the next Shop, the first die you purchase and the first individual Training you purchase will both be free.');
     expect(SPECIAL_OFFERS.timeTravel.description).toBe('Return to Round 1 of the current Chapter while keeping your current Build.');
-    expect(SPECIAL_OFFERS.badDream.description).toBe('For the next 3 Rounds, if your run ends, you will return to the Shop after Round 3 with your current Build and 1 Life.');
+    expect(SPECIAL_OFFERS.badDream.description).toBe('For the next 3 Rounds, if your run ends, you will return to the Shop after Round 3 with your current Build and 1 Heart.');
   });
 });

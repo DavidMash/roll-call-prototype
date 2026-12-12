@@ -178,7 +178,12 @@ test('Conjoined Shop offers retain transparent canvas room below their attachmen
   const rive = offer.locator('.rive-die-visual');
   await expect(rive).toHaveAttribute('data-rive-initialized', 'true');
   const bounds = await rive.locator('canvas').evaluate(opaqueCanvasBounds);
+  expect(bounds.bottom).toBeGreaterThan(bounds.top);
   expect(bounds.height - bounds.bottom - 1).toBeGreaterThanOrEqual(2);
+  const surfaceBox = (await rive.locator('canvas').boundingBox())!;
+  const buyBox = (await offer.locator('.dice-offer-buy').boundingBox())!;
+  const paintedBottom = surfaceBox.y + surfaceBox.height * (bounds.bottom + 1) / bounds.height;
+  expect(buyBox.y - paintedBottom).toBeGreaterThanOrEqual(4);
   expect(await offer.evaluate(element => {
     const footprint = element.querySelector('.collectible-die-visual')!.getBoundingClientRect();
     const surface = element.querySelector('.rive-die-visual')!.getBoundingClientRect();

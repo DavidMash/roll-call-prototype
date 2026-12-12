@@ -595,6 +595,43 @@ test('D1 Tip progress unions seen keys and isolates the synced preference by acc
   }
 });
 
+test('fresh local account can start Free Play and acknowledge a lesson across tabs', async ({ browser, request }) => {
+  await reset(request);
+  const context = await browser.newContext();
+  try {
+    await loginNewTester(context, 'alice');
+    const page = await context.newPage();
+    await page.goto('/?speed=instant');
+    const welcome = page.getByRole('dialog', { name: 'Welcome to the Roll Call playtest!' });
+    await welcome.getByRole('button', { name: 'Next: Game modes' }).click();
+    await welcome.getByRole('button', { name: 'Let’s play' }).click();
+    await page.getByRole('button', { name: 'FREE PLAY', exact: true }).click();
+    await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
+    const card = page.getByTestId('tip-card');
+    await expect(card).toContainText('WELCOME TO ROLL CALL');
+    const seen = async () => (await (await context.request.get('/api/tips', {
+      headers: { 'x-roll-call-account-id': 'alice' } })).json()).progress.seen;
+    expect(await seen()).toEqual([]);
+    await page.getByRole('button', { name: 'Open menu' }).click();
+    await page.getByRole('button', { name: 'Add a playtest note' }).click();
+    const note = page.getByRole('dialog', { name: 'Add a playtest note' });
+    await expect(note).toBeVisible();
+    await expect(card).toBeHidden();
+    await note.getByRole('button', { name: 'Cancel' }).click();
+    await expect(card).toContainText('WELCOME TO ROLL CALL');
+    expect(await seen()).toEqual([]);
+    const second = await context.newPage();
+    await second.goto('/?speed=instant');
+    await second.getByRole('button', { name: /Continue Free Play/ }).click();
+    const continueMap = second.getByTestId('run-map-transition');
+    if (await continueMap.isVisible()) await second.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(second.getByTestId('tip-card')).toContainText('WELCOME TO ROLL CALL');
+    await card.getByRole('button', { name: 'GOT IT' }).click();
+    await expect.poll(seen).toContain('welcome@1');
+    await expect(second.getByTestId('tip-card')).not.toContainText('WELCOME TO ROLL CALL');
+  } finally { await context.close(); }
+});
+
 test('a fresh signed-in Daily Run uses the shared Tips sequence', async ({ browser, request }) => {
   await reset(request);
   const context = await browser.newContext();

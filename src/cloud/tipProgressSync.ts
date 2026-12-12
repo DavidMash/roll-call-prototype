@@ -71,7 +71,7 @@ export class TipProgressCoordinator {
 
   markSeen(key: string): void {
     if (this.snapshotValue.seen.has(key)) return;
-    const seen = new Set(this.snapshotValue.seen); seen.add(key);
+    const seen = new Set(mergeTipSeen(this.snapshotValue.seen, loadTipSeen(this.storage, this.progressKey), [key]));
     this.persistSeen(seen); this.publish({ ...this.snapshotValue, seen });
     if (this.accountId) this.requestSync();
   }
@@ -90,8 +90,20 @@ export class TipProgressCoordinator {
   retry(): void { if (this.accountId) this.requestSync(); }
   dispose(): void { this.generation++; this.abortController.abort(); this.clearRetry(); this.listeners.clear(); }
 
+  private get progressKey() {
+    return this.accountId ? tipsAccountProgressKey(this.accountId) : TIPS_PROGRESS_STORAGE_KEY;
+  }
+  storageChanged(key: string | null) {
+    if (key !== this.progressKey) return;
+    const stored = loadTipSeen(this.storage, key);
+    const seen = mergeTipSeen(this.snapshotValue.seen, stored);
+    if (seen.length !== stored.length) this.persistSeen(seen);
+    if (seen.length === this.snapshotValue.seen.size) return;
+    this.publish({ ...this.snapshotValue, seen: new Set(seen) });
+    if (this.accountId) this.requestSync();
+  }
   private persistSeen(seen: Iterable<string>): void {
-    saveTipSeen(this.storage, seen, this.accountId ? tipsAccountProgressKey(this.accountId) : TIPS_PROGRESS_STORAGE_KEY);
+    saveTipSeen(this.storage, seen, this.progressKey);
   }
   private requestSync(): void { this.syncRequested = true; if (!this.syncing) void this.synchronize(); }
   private async synchronize(): Promise<void> {
@@ -113,11 +125,14 @@ export class TipProgressCoordinator {
         if (this.enabledDirty || remote.enabled === null) {
           const stored = await this.api.setEnabled(accountId, enabled, this.abortController.signal);
           if (!this.current(generation, accountId)) return;
-          enabled = stored.enabled ?? enabled;
-          this.enabledDirty = false;
-          saveEnabled(this.storage, tipsAccountEnabledDirtyKey(accountId), false);
+          if (enabled === this.snapshotValue.enabled) {
+            enabled = stored.enabled ?? enabled;
+            this.enabledDirty = false;
+            saveEnabled(this.storage, tipsAccountEnabledDirtyKey(accountId), false);
+          } else enabled = this.snapshotValue.enabled;
         } else enabled = remote.enabled;
-        saveTipSeen(this.storage, seen, tipsAccountProgressKey(accountId));
+        seen = mergeTipSeen(seen, this.snapshotValue.seen, loadTipSeen(this.storage, this.progressKey));
+        this.persistSeen(seen);
         saveEnabled(this.storage, tipsAccountEnabledKey(accountId), enabled);
         this.publish({ seen: new Set(seen), enabled, ready: true });
         this.retryDelay = 1_000; this.clearRetry();
@@ -158,7 +173,9 @@ export function useTipProgressSync(accountId: string | null, identityResolved: b
     [accountId, coordinator, identityResolved]);
   useEffect(() => {
     const online = () => coordinator.retry(); window.addEventListener('online', online);
-    return () => window.removeEventListener('online', online);
+    const storage = (event: StorageEvent) => coordinator.storageChanged(event.key);
+    window.addEventListener('storage', storage);
+    return () => { window.removeEventListener('online', online); window.removeEventListener('storage', storage); };
   }, [coordinator]);
   useEffect(() => () => coordinator.dispose(), [coordinator]);
   return { ...snapshot, ready: identityResolved && snapshot.ready,

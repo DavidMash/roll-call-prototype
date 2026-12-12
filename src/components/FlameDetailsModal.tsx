@@ -4,6 +4,7 @@ import type { Action, Board, DiceInventory, Flame, FlameInstanceId, FlameStage }
 import { formatPlayerNumber } from '../game/copy';
 import { RarityBadge } from './RarityBadge';
 import { activeDieLabel } from '../game/inventory';
+import { linkTerms } from '../game/linkedCopy';
 import { RichDescription } from './RichDescription';
 import { flameDescriptionAtInvestment } from '../game/effectDescriptions';
 import { HANDS } from '../game/hands';
@@ -27,10 +28,10 @@ export function FlameDetailsModal({ board, inventory: _inventory, target, busy: 
   const definition = FLAMES[flameId];
   const description = instance ? flameDescriptionAtInvestment(flameId, invested, board) : definition.verboseDescription;
   const bonfirePreview = isEmber && <details><summary>At full strength</summary>
-    <RichDescription copy={definition.verboseDescription} /></details>;
+    <RichDescription copy={linkTerms(definition.verboseDescription, ['gold', 'capacity', 'charge'])} /></details>;
   if (target?.kind === 'info') return <Modal opened onClose={onClose} title={definition.name} centered
     transitionProps={{ duration: 0 }} data-testid="flame-info-dialog" closeButtonProps={{ 'aria-label': 'Close' }}>
-    <Stack gap="sm"><RichDescription copy={description} />{bonfirePreview}
+    <Stack gap="sm"><RichDescription copy={linkTerms(description, ['gold', 'capacity', 'charge'])} />{bonfirePreview}
       <Button variant="default" onClick={onClose}>CLOSE</Button></Stack>
   </Modal>;
   const details = flameDetailsPresentation(flameId, invested, board);
@@ -51,7 +52,7 @@ export function FlameDetailsModal({ board, inventory: _inventory, target, busy: 
         {details.maxChargeContribution !== null && <Text size="sm"><strong>Solo Max Charge:</strong> ×{formatPlayerNumber(details.maxChargeContribution)} <span>(multiple Charge Flames add pair synergy)</span></Text>}
         <Text size="sm"><strong>{details.currentLabel}:</strong> {details.currentValue}</Text>
       </div>
-      <RichDescription copy={description} />
+      <RichDescription copy={linkTerms(description, ['gold', 'capacity', 'charge'])} />
       {bonfirePreview}
       {flameId === 'fetch' && <Text size="sm" fw={700} c="orange">FETCH Face: {board.fetchTarget ? `${activeDieLabel(board, board.fetchTarget.dieId)} face ${board.fetchTarget.physicalFace}` : 'Not set'}</Text>}
       {flameId === 'targetPractice' && <Text size="sm" fw={700} c="orange">Target Hand: {board.targetPracticeHand ? HANDS[board.targetPracticeHand].name : 'Not set'}</Text>}

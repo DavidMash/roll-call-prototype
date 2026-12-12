@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { TIPS_ENABLED_STORAGE_KEY } from '../src/uiSettings';
 import { TIPS_PROGRESS_STORAGE_KEY } from '../src/tips/persistence';
-import { openGameMenu } from './uiHelpers';
+import { openGameMenu, readRunState } from './uiHelpers';
 
 async function enterFreshRound(page: Page) {
   await page.goto('/?speed=instant');
@@ -49,7 +49,7 @@ test('fresh runs show the nonmodal opening sequence and shared Tips control', as
   await expect(card).toHaveCount(0);
 });
 
-test('a displayed tip stays seen across reload and a replacement Free Play run', async ({ page }) => {
+test('an unread opening resumes on reload and acknowledgment persists across replacement', async ({ page }) => {
   await enterFreshRound(page);
   await expect(page.getByTestId('tip-card')).toContainText('WELCOME TO ROLL CALL');
   await page.reload();
@@ -58,7 +58,8 @@ test('a displayed tip stays seen across reload and a replacement Free Play run',
   const map = page.getByTestId('run-map-transition');
   if (await map.isVisible().catch(() => false))
     await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.getByTestId('tip-card')).not.toContainText('WELCOME TO ROLL CALL');
+  await expect(page.getByTestId('tip-card')).toContainText('WELCOME TO ROLL CALL');
+  await page.getByRole('button', { name: 'GOT IT' }).click();
 
   const menu = await openGameMenu(page);
   await menu.getByRole('button', { name: 'Return to main menu' }).click();
@@ -121,9 +122,11 @@ test('acting before the opening guidance skips ahead to frozen scoring and Used-
 
   const card = page.getByTestId('tip-card');
   await expect(card).toContainText('READ THE SCORE', { timeout: 10_000 });
-  await expect(card).toContainText(/The Pips total was \d+, and .+ Hand Mult was x\d/);
+  await expect(card).toContainText(/\d+ Pips × [\d.]+ Hand Mult/);
+  await expect(card).toContainText('now used on the Scorecard');
+  await expect(card).toContainText('press Reroll');
   await card.getByRole('button', { name: 'GOT IT', exact: true }).click();
-  await expect(card).toContainText('USED HANDS');
+  await expect(card).toHaveCount(0);
 });
 
 test('the mobile tip card leaves the gameplay action dock usable', async ({ page }) => {
@@ -159,7 +162,10 @@ async function playFirstHand(browser: Browser, tipsEnabled: boolean) {
   await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
   await page.locator('.scorecard-row[data-state="playable"]').first().click();
   await page.getByTestId('play-action').click();
-  await expect(page.getByTestId('round-score-progress')).toHaveText(/^[1-9]/, { timeout: 10_000 });
+  await expect.poll(async () => (await readRunState(page))?.nextActionId).toBe(1);
+  const settled = (await readRunState(page))!;
+  await expect(page.getByTestId('round-score-progress')).toHaveText(
+    `${settled.score} / ${settled.target}`, { timeout: 10_000 });
   const projection = {
     score: await page.getByTestId('round-score-progress').textContent(),
     gold: await page.getByTestId('stat-gold').getAttribute('aria-label'),

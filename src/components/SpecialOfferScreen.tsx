@@ -1,5 +1,5 @@
 import { Badge, Button, Group, Modal, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core';
-import { specialOfferDescription, specialOfferName, specialOfferRarity } from '../game/specialOffers';
+import { specialOfferName, specialOfferRarity } from '../game/specialOffers';
 import { diceRarityClassName, diceRarityLabel } from '../game/rarity';
 import { RarityBadge } from './RarityBadge';
 import type { Action, Board } from '../game/types';
@@ -11,6 +11,7 @@ import { specialOfferCopy } from '../game/effectDescriptions';
 import { HANDS } from '../game/hands';
 import { useCurrencyPlaybackActive } from './CurrencyTransfers';
 import { ITEMS } from '../game/items';
+import { ItemDescription } from './ItemDescription';
 import { ItemIcon } from './ItemIcon';
 
 export function SpecialOfferScreen({ board, busy, submit }: {
@@ -39,7 +40,7 @@ export function SpecialOfferScreen({ board, busy, submit }: {
           <Text size="xs" fw={850} tt="uppercase" c="teal">New item</Text>
           <Title order={3}><ItemIcon type={pendingItemOffer.itemType} size={23} className="item-offer-inline-icon" /> {specialOfferName(pendingItemOffer)}</Title>
           <RarityBadge rarity={specialOfferRarity(pendingItemOffer)} compact />
-          <Text mt="xs">{specialOfferDescription(pendingItemOffer)}</Text>
+          <ItemDescription type={pendingItemOffer.itemType} board={board} />
         </Paper>
         <Text fw={700}>Choose one held item to permanently replace. Active items cannot be replaced, and no compensation is awarded.</Text>
         <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
@@ -75,7 +76,7 @@ export function SpecialOfferScreen({ board, busy, submit }: {
           <Stack gap="sm" h="100%">
             <Title order={3}>{offer.type === 'item' && <><ItemIcon type={offer.itemType} size={23} className="item-offer-inline-icon" /> </>}{specialOfferName(offer)}</Title>
             <RarityBadge rarity={rarity} compact />
-            <div style={{ flex: 1 }}>{offer.type === 'item' ? <Text>{specialOfferDescription(offer)}</Text>
+            <div style={{ flex: 1 }}>{offer.type === 'item' ? <ItemDescription type={offer.itemType} board={board} />
               : <RichDescription copy={specialOfferCopy(offer,
                 offer.type === 'focus' && offer.hand ? HANDS[offer.hand].name : undefined)} />}</div>
             <Button color="teal" disabled={busy || selection.acquired} onClick={() => submit({ type: 'CHOOSE_SPECIAL_OFFER', offerId: offer.id })}>

@@ -19,7 +19,10 @@ describe('Boss encounter screen', () => {
     expect(html).toContain('boss-encounter-screen');
     expect(html).toContain('MINI-BOSS');
     expect(html).toContain('C1 R3');
-    expect(html).toContain('Defeat:');
+    expect(html).toContain('+15');
+    expect(html).toContain('+2');
+    expect(html).toContain('Explain Gold');
+    expect(html).toContain('Explain Temper');
     expect(html).toContain('CONTINUE TO SHOP');
     expect(html).toContain(`data-boss="${intro.boss}"`);
   });

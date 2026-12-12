@@ -1,6 +1,7 @@
 import type { Board, DieEffectInstance, Flame, SpecialDieType, SpecialOffer, SpecialOfferType } from './types';
 import type { RichText } from './richText';
 import { effect, richTextToPlain, term, text } from './richText';
+import { linkTerms } from './linkedCopy';
 import { GLOSSARY } from './glossary';
 import * as scaling from './flameScaling';
 import { formatPlayerNumber } from './copy';
@@ -86,6 +87,11 @@ export function completeDieEffectDescription(effects: readonly Pick<DieEffectIns
 export const chameleonTieDetail: RichText = [text('If multiple faces are tied for most common, one of those tied faces is chosen at random.')];
 
 /** Offers and reference entries quote the Bonfire. Owned Flames use their actual investment. */
+/** Keep capacity formulas in the detail view. The offer needs the trigger and its payoff. */
+export function flameOfferTrigger(id: Flame): RichText {
+  return [term('bonfire'), text(' (100 Gold invested) · '), ...flameTriggerDescription(id, 100)];
+}
+
 export function flameVerboseDescription(id: Flame): RichText {
   return [term('bonfire'), text(' (100 Gold invested) · '), ...flameDescriptionAtInvestment(id, 100)];
 }
@@ -240,7 +246,7 @@ export function specialOfferVerboseDescription(type: SpecialOfferType, handName?
     badDream: [text('For the next 3 '), term('round', 'Rounds'), text(', if your run ends, you will return to the Shop after Round 3 with your current '), term('build'), text(' and 1 '), term('life'), text('.')],
     teamTraining: [text('Increase the level of every '), term('hand'), text(' by 1 for the rest of the run.')],
   };
-  return descriptions[type];
+  return linkTerms(descriptions[type], ['gold', 'shop', 'flame', 'scorecard']);
 }
 
 export const plainDescription = (copy: RichText): string => richTextToPlain(copy, {

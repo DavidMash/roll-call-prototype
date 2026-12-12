@@ -1,5 +1,5 @@
 import { ActionIcon, Badge, Box, Button, Divider, Drawer, Group, SegmentedControl, Stack, Switch, Text, Tooltip, UnstyledButton } from '@mantine/core';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { Action, Board, FlameInstance, GameEvent, GameState } from '../game/types';
 import { flameInstances, FLAMES, FLAME_SLOT_COUNT } from '../game/flames';
@@ -120,6 +120,20 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
   const [drawerOpen, setDrawerOpen] = useState(false);
   const maxLives = board.infernoRewards.upgrades.maxLives;
   const hearts = Array.from({ length: maxLives }, (_, index) => index < board.lives ? '♥' : '♡').join(' ');
+  const lastHeart = board.lives === 1;
+  const previousLives = useRef({ seed: state.seed, lives: board.lives });
+  const [pulse, setPulse] = useState(false);
+  useEffect(() => {
+    const previous = previousLives.current;
+    previousLives.current = { seed: state.seed, lives: board.lives };
+    const enteredDanger = previous.seed === state.seed && previous.lives > 1 && board.lives === 1;
+    setPulse(enteredDanger);
+    if (enteredDanger) {
+      const end = window.setTimeout(() => setPulse(false), 1000);
+      return () => window.clearTimeout(end);
+    }
+  }, [board.lives, state.seed]);
+  const lifeLabel = `${lastHeart ? 'Last Heart. ' : ''}${board.lives} of ${maxLives} lives`;
   const specialOfferStatuses = activeSpecialOfferStatusItems(board.specialOfferEffects);
   const chapter = chapterPosition(board.round);
   const stageLabel = board.runMode === 'scenario' ? `Scenario Round ${formatPlayerNumber(board.round)}`
@@ -161,18 +175,21 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
         <Group className="hud-stats" gap="xs" wrap="nowrap">
           <CurrencyHudStat currency="gold" label="Gold" committed={board.gold} />
           <CurrencyHudStat currency="temper" label="Temper" committed={board.temper} />
-          {board.phase === 'shop'
-            ? <Tooltip label="Restore lost lives" withArrow><UnstyledButton className="hud-lives interactive" data-testid="stat-lives"
-              data-tutorial="lives" data-expanded={maxLives > 3 || undefined}
-              aria-label={`${board.lives} of ${maxLives} lives; restore lives`} onClick={openRestoreLives}>
-                <span className="hud-lives-full" aria-hidden="true">{hearts}</span>
-                <span className="hud-lives-overflow" aria-hidden="true">{board.lives}/{maxLives}</span>
-              </UnstyledButton></Tooltip>
-            : <div className="hud-lives" data-testid="stat-lives" data-tutorial="lives" data-expanded={maxLives > 3 || undefined}
-                aria-label={`${board.lives} of ${maxLives} lives`}>
-                <span className="hud-lives-full" aria-hidden="true">{hearts}</span>
-                <span className="hud-lives-overflow" aria-hidden="true">{board.lives}/{maxLives}</span>
-              </div>}
+          <span className="sr-only" role="status">{lastHeart ? 'Last Heart remaining' : ''}</span>
+          <div className="hud-heart-indicator" data-pulse={pulse || undefined}>
+            {board.phase === 'shop'
+              ? <Tooltip label="Restore lost lives" withArrow><UnstyledButton className="hud-lives interactive" data-testid="stat-lives"
+                data-tutorial="lives" data-last-heart={lastHeart || undefined} data-expanded={maxLives > 3 || undefined}
+                aria-label={`${lifeLabel}; restore lives`} onClick={openRestoreLives}>
+                  <span className="hud-lives-full" aria-hidden="true">{hearts}</span>
+                  <span className="hud-lives-overflow" aria-hidden="true">{board.lives}/{maxLives}</span>
+                </UnstyledButton></Tooltip>
+              : <div className="hud-lives" data-testid="stat-lives" data-tutorial="lives" data-last-heart={lastHeart || undefined} data-expanded={maxLives > 3 || undefined}
+                  aria-label={lifeLabel}>
+                  <span className="hud-lives-full" aria-hidden="true">{hearts}</span>
+                  <span className="hud-lives-overflow" aria-hidden="true">{board.lives}/{maxLives}</span>
+                </div>}
+          </div>
         </Group>
       </div>
       <div className="hud-items">

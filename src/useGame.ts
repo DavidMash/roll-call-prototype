@@ -235,6 +235,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     event: playbackBusy ? result.events[index] : null,
     events: result.events, finishOutcome: advancePresentedEvent, skipping: !!summaryJump, reducedMotion,
     busy, error, roundOpeningRollPending, playbackSpeed: speed,
+    unlockingShopExit: result.ledgerChunk.action?.type === 'UNLOCK_SHOP_EXIT',
     hasStoredRun, persistenceStatus, retryPersistence, repository, session: result.session, runSession: result.session,
     progress: { current: Math.min(index + 1, result.events.length), total: result.events.length },
     submit: (action: Action, onAccepted?: (resolution: Resolution) => void) => {

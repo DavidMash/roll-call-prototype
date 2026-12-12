@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Resolver } from '../game/effects';
 import { dispatch, newRun } from '../game/engine';
-import { HAND_IDS, rightHand } from '../game/hands';
+import { HAND_IDS } from '../game/hands';
 import type { GameState, RandomSource, Rank } from '../game/types';
 import { TIP_CATALOG, evaluateTip, tipSeenKey } from './catalog';
 import type { TipsRuntimeFacts } from './types';
@@ -60,25 +60,25 @@ describe('tip catalog', () => {
     const state = game('score');
     state.consumed = ['pair'];
     const scoreFacts = facts(state, { scoreSnapshot: {
-      hand: 'pair', handName: 'Pair', diceDescription: 'dice showing 4 and 4',
+      hand: 'pair', handName: 'Pair',
       pipsCount: 8, handMultiplier: 2.5, consumed: true,
     } });
     const eligible = acknowledgedExcept('read-score', 'used-hands');
     expect(evaluateTip(scoreFacts, eligible)).toMatchObject({
       topicId: 'read-score',
-      message: expect.stringContaining('Pips total was 8'),
+      message: expect.stringContaining('8 Pips × 2.5 Hand Mult'),
     });
     eligible.add('read-score@1');
     expect(evaluateTip(scoreFacts, eligible)).toMatchObject({ topicId: 'used-hands' });
   });
 
-  it('does not suggest Reroll while any right-side hand is playable from the available dice', () => {
+  it('offers a recovery reroll on a dead board before the first play', () => {
     const state = game('reroll-selection');
     state.dice.forEach((die, index) => { die.value = ([1, 1, 3, 4, 5] as Rank[])[index]; });
     state.manualRerollsRemaining = 1;
     expect(evaluateTip(facts(state), acknowledgedExcept('reroll-dice'))).toBeNull();
 
-    state.consumed = HAND_IDS.filter(rightHand);
+    state.consumed = [...HAND_IDS];
     expect(evaluateTip(facts(state), acknowledgedExcept('reroll-dice'))).toMatchObject({ topicId: 'reroll-dice' });
   });
 
@@ -134,6 +134,17 @@ describe('tip catalog', () => {
     expect(evaluateTip(facts(state), acknowledgedExcept('scorecard-refresh'))).toBeNull();
     expect(evaluateTip(facts(state, { naturalRefreshSeen: true }), acknowledgedExcept('scorecard-refresh')))
       .toMatchObject({ topicId: 'scorecard-refresh' });
+  });
+
+  it('introduces Temper when a natural refresh first credits it mid-round', () => {
+    const state = game('early-temper');
+    state.roundTemper.boardRefresh = 2;
+    state.temper = 2;
+    const tip = evaluateTip(facts(state), acknowledgedExcept('first-temper'));
+    expect(tip?.message).toContain('2 Temper from refreshing the Scorecard');
+    expect(tip?.copy).toContainEqual(expect.objectContaining({ kind: 'term', id: 'forge' }));
+    state.roundTemper.boardRefresh = 0;
+    expect(evaluateTip(facts(state), acknowledgedExcept('first-temper'))).toBeNull();
   });
 
   it('uses different Bust guidance for recoverable and terminal results', () => {

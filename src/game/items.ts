@@ -3,7 +3,7 @@ import { flameInstances } from './flames';
 import { collectibleDieById, ownedDice, rosterDice } from './inventory';
 import { effectMaximumLevel, invocationCapacity, isCollectibleCursed } from './specialDice';
 import type {
-  CollectibleDie, GameState, ItemActiveState, ItemEnvironment, ItemInstance, ItemInventory, ItemRarity,
+  Board, CollectibleDie, GameState, ItemActiveState, ItemEnvironment, ItemInstance, ItemInventory, ItemRarity,
   ItemTarget, ItemTargetKind, ItemType, RandomSource,
 } from './types';
 
@@ -28,7 +28,7 @@ export const ITEMS: Record<ItemType, ItemDefinition> = {
   littleInferno: definition('littleInferno', 'Little Inferno',
     'Choose a Hand. That Hand gains ×5 XMULT for the remainder of the Round. Single use.', 'rare', ['round'], 'hand'),
   batteryPack: definition('batteryPack', 'Battery Pack',
-    'Multiply your current Charge by 3. Single use.', 'uncommon', ['round']),
+    'Use during a Round to triple stored Charge, up to Max Charge. Single use.', 'uncommon', ['round']),
   emergencyPack: definition('emergencyPack', 'Emergency Pack',
     'Gain 5 additional Manual Rerolls for the current Round. Single use.', 'common', ['round']),
   refreshment: definition('refreshment', 'Refreshment',
@@ -329,6 +329,12 @@ function itemActivationBaseError(state: GameState, itemId: number, target?: Item
   return null;
 }
 
+export function batteryPackRestriction(state: Pick<Board, 'chargeXMult' | 'maxCharge'>): string | null {
+  if (state.maxCharge <= 1) return 'Stoke a Charge Flame to raise your maximum above ×1.';
+  if (state.chargeXMult >= state.maxCharge - 1e-9) return 'Charge is full. Spend stored Charge to make room.';
+  return null;
+}
+
 export function itemActivationError(state: GameState, itemId: number, target?: ItemTarget): string | null {
   const baseError = itemActivationBaseError(state, itemId, target);
   if (baseError) return baseError;
@@ -337,7 +343,7 @@ export function itemActivationError(state: GameState, itemId: number, target?: I
   switch (item.type) {
     case 'littleInferno':
       return target?.kind === 'hand' && availableHandIds(state).includes(target.hand) ? null : 'Choose an unlocked Hand.';
-    case 'batteryPack': return state.chargeXMult < state.maxCharge - 1e-9 ? null : 'Charge is already full.';
+    case 'batteryPack': return batteryPackRestriction(state);
     case 'refreshment': return state.consumed.some(hand => availableHandIds(state).includes(hand)) ? null : 'No Hand uses can be restored.';
     case 'rewinder': return rewinderRestorableUses(state) > 0 ? null : 'No limited-use Dice Effects can be restored.';
     case 'escapeRope': return state.roundCheckpoint ? null : 'No Round checkpoint is available.';

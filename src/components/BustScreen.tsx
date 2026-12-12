@@ -1,7 +1,7 @@
 import { Button, Group, Paper, Stack, Text, Title } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Board } from '../game/types';
-import { formatExactScore, formatScoreProgress } from '../game/copy';
+import { formatExactScore, formatScoreProgress, recoveryCopy } from '../game/copy';
 import { fullChapterLabels } from '../game/chapters';
 import { RunActionPortal } from './RunActionRow';
 import { CurrencyAmount } from './CurrencyAmount';
@@ -20,7 +20,7 @@ export function BustScreen({ board, onContinue, restartSame, newRun, scenarioFai
   return <Stack gap="sm">
     <Paper p="xl" ta="center" className="end-state bust-state">
       <Text fw={900} className="summary-chapter">{displayLabels.chapter}</Text>
-      <Title order={2}>{displayLabels.round} BUST</Title>
+      <Title order={2}>{displayLabels.round} {recoveryCopy(bust).title}</Title>
       <Text fw={800} mt="sm">{formatScoreProgress(bust.score, bust.target)}</Text>
       <Text c="red" fw={800}>{formatExactScore(bust.shortfall)} SHORT</Text>
       <Group justify="center" gap="xs" mt="md"><Text size="xl" c="red">{hearts(bust.livesBefore, maximum)}</Text><Text>→</Text><Text size="xl" c="red">{hearts(bust.livesAfter, maximum)}</Text></Group>
@@ -30,7 +30,7 @@ export function BustScreen({ board, onContinue, restartSame, newRun, scenarioFai
         <Text size="sm" c="dimmed">{bust.lifeInsuranceHandPlays ?? 0} committed Hand{bust.lifeInsuranceHandPlays === 1 ? '' : 's'} before the Bust</Text>
       </Paper>}
       {bust.livesAfter > 0 ? <>
-        <Text fw={800} mt="xs">1 Life Lost</Text>
+        <Text fw={800} mt="xs">{recoveryCopy(bust).result}</Text>
         {onContinue && <RunActionPortal><div className="run-action-primary"><Button aria-label="Continue" onClick={onContinue}>CONTINUE</Button></div></RunActionPortal>}
       </> : <><Text fw={800} mt="xs">NO LIVES REMAIN</Text><Title order={3} mt="md">Run Over</Title>
         {scenarioFailure && restartSame && backToScenarios

@@ -175,12 +175,13 @@ export default function App() {
     seen: tipProgress.seen,
     markSeen: tipProgress.markSeen,
     freshRun: freshRunEntry,
-    runId: game.runSession.ledger.runId,
+    runId: `${cloudAccount.user?.id ?? 'guest'}/${game.runSession.ledger.runId}`,
     state,
     event,
     events,
-    suspended: busy || showingChapterSplash || showingMap || showingBossIntro || anyDialogOpen,
+    suspended: (busy && !game.unlockingShopExit) || showingChapterSplash || showingMap || showingBossIntro || anyDialogOpen,
   });
+  const guidance = <TipCard tip={tips.tip} enabled={tipsEnabled} onEnabledChange={tips.toggle} onAcknowledge={tips.acknowledge} />;
   const visibleCurrencyScene = `${runMode ?? 'landing'}:${scenarioView}:${board.phase}:${board.shop?.stage ?? ''}`;
   const previousCurrencyScene = useRef(visibleCurrencyScene);
   useEffect(() => {
@@ -238,6 +239,7 @@ export default function App() {
     const before = state;
     const activation = currencyTransfers.consumeActivation();
     if (!game.submit(action, resolution => {
+      tips.advance(action);
       currencyTransfers.prepareResolution(before, resolution.state, action, resolution.events, activation);
       if (action.type === 'UNLOCK_WARDEN_DIE') {
         setSelection(toggleBoardDie(resolution.state, emptySelection(), action.dieId));
@@ -475,14 +477,15 @@ export default function App() {
         <Text size="sm">Saving has recovered, but the oldest diagnostic history was discarded while storage was unavailable. Gameplay remains saved and exports identify the missing interval.</Text>
       </Alert>}
     <main className="main-content">
+      {board.phase !== 'shop' && board.phase !== 'round' && guidance}
       {busy && !showingMap && event?.type !== 'ROUND_BUST' && event?.type !== 'CHAPTER_STARTED'
         && <span className="visually-hidden">EVENT {progress.current} / {progress.total}</span>}
       {event?.type === 'CHAPTER_STARTED' ? <ChapterSplash key={event.id} event={event} onComplete={game.continuePlayback} />
         : showingMap ? <RunMapTransition key={event!.id} seed={state.seed} event={event!} onContinue={game.continuePlayback} />
         : showingBossIntro ? <BossEncounterScreen board={state} busy={busy} submit={submit} />
-        : board.phase === 'roundSummary' && board.roundSummary ? <RoundSummaryScreen board={board} busy={busy} submit={submit} />
+        : board.phase === 'roundSummary' && board.roundSummary ? <RoundSummaryScreen discoveredTemper={state.stats.temperEarned > 0 || tipProgress.seen.has('first-temper@1')} board={board} busy={busy} submit={submit} />
         : board.phase === 'infernoMeter' && board.infernoMeter.current ? <InfernoMeterScreen board={board}
-          submit={submit} autoContinue={tips.tip?.topicId !== 'inferno'} />
+          submit={submit} autoContinue={!anyDialogOpen && tips.applicableTopic !== 'inferno'} />
         : board.phase === 'inferno' && board.infernoEvaluation ? <InfernoEvaluationScreen board={board} inventory={state.diceInventory} submit={submit} />
         : board.phase === 'infernoReward' && board.infernoRewards.pending ? <InfernoRewardScreen board={board}
           inventory={state.diceInventory} busy={busy} animatedDice={animatedDiceRequested} submit={submit} />
@@ -494,7 +497,7 @@ export default function App() {
         : board.phase === 'flameSelection' && board.flameSelection ? <FlameSelectionScreen board={board} event={event} busy={busy}
         selectedOffer={selectedFlameOffer} setSelectedOffer={setSelectedFlameOffer} submit={submit} skip={game.skip} openFlameDetails={openFlameDetails} />
         : board.phase === 'specialOffer' && board.specialOffer ? <SpecialOfferScreen board={board} busy={busy} submit={submit} />
-        : board.phase === 'shop' && board.shop ? <ShopScreen board={board} inventory={state.diceInventory} event={event} busy={busy}
+        : board.phase === 'shop' && board.shop ? <ShopScreen guidance={guidance} board={board} inventory={state.diceInventory} event={event} busy={busy}
         animatedDice={animatedDiceRequested}
         submit={submit} openFlameDetails={openFlameDetails} />
       : (board.phase === 'bust' || (board.phase === 'lost' && board.bust)) ? <BustScreen board={board}
@@ -530,7 +533,7 @@ export default function App() {
                 {board.phase === 'lost' && overallFeedback}</>}
           </Paper>
         </Stack>
-        : <RoundScreen board={board} event={event} busy={busy} openingRollPending={game.roundOpeningRollPending}
+        : <RoundScreen guidance={guidance} board={board} event={event} busy={busy} openingRollPending={game.roundOpeningRollPending}
           inputBlocked={busy || gameMenuOpen || itemInventoryOpen || runInfoOpen || helpOpen || restoreLivesOpen || playtestNoteOpen || faceDetails !== null || flameDetails !== null}
           selection={selection} setSelection={setSelection} submit={submit} skip={game.skip} diceDisplay={diceDisplay} decisionTimer={decisionTimer}
           animatedDice={animatedDiceRequested}
@@ -561,7 +564,6 @@ export default function App() {
     {cloudAccount.user && <PlaytestNoteDialog opened={playtestNoteOpen} accountId={cloudAccount.user.id}
       context={playtestNoteContext} ensureArchived={ensureCurrentRunArchived}
       onClose={() => setPlaytestNoteContext(null)} />}
-    <TipCard tip={tips.tip} enabled={tipsEnabled} onEnabledChange={tips.toggle} onAcknowledge={tips.acknowledge} />
     <CurrencyTransferLayer />
     </RoundScoreTransfer>
   </Container></RunActionRowContext.Provider></CurrencyTransferProvider></RiveDiceProvider></>;

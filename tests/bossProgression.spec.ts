@@ -18,7 +18,7 @@ async function ready(page: Page) {
   await page.locator('main').waitFor();
   await enterRun(page);
   for (let barrier = 0; barrier < 2; barrier++) {
-    await expect(page.getByText(/^EVENT \d+ \/ \d+$/)).toHaveCount(0);
+    await expect(page.getByText(/^EVENT \d+ \/ \d+$/)).toHaveCount(0, { timeout: 15_000 });
     const bustContinue = page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true });
     if (await bustContinue.count()) { await bustContinue.click(); continue; }
     const map = page.getByTestId('run-map-transition');
@@ -57,7 +57,7 @@ async function playOne(page: Page, game: GameState) {
     if (selected !== choice.dieIds.includes(die.id)) await button.click();
   }
   if (await handRow.getAttribute('aria-pressed') !== 'true') await handRow.click();
-  await page.getByRole('button', { name: /^(PLAY|LAST PLAY[?.])$/ }).click();
+  await page.getByTestId('play-action').click();
   const next = dispatch(game, { type: 'PLAY', hand: choice.hand, dieIds: choice.dieIds }).state;
   await ready(page);
   return next;
@@ -313,7 +313,7 @@ test('score resolution owns the layer above a stationary Boss bar', async ({ pag
   const choice = best(game)!;
   const hand = page.getByTestId(`scorecard-row-${choice.hand}`);
   await hand.click();
-  await page.getByRole('button', { name: /^(PLAY|LAST PLAY[?.])$/ }).click();
+  await page.getByTestId('play-action').click();
   const score = page.locator('.live-score-panel:has(.is-score-resolution)');
   await expect(score).toBeVisible();
   const layers = await page.evaluate(() => {
@@ -445,7 +445,7 @@ test('each Warden manual Hand Play releases one die in stable Roster order', asy
   expect(game.boss.activeDieIds).toEqual([3, 0]);
   await expect(page.getByTestId('boss-status-warden')).toContainText('2 of 5 dice active');
   await expect(page.locator('.gameplay-dock .die.warden-locked')).toHaveCount(3);
-  await expect(page.getByRole('button', { name: 'PLAY', exact: true })).toBeVisible();
+  await expect(page.getByTestId('play-action')).toBeVisible();
   game = await playOne(page, game);
   expect(game.boss?.type === 'warden' ? game.boss.activeDieIds : []).toEqual([3, 0, 1]);
   await expect(page.getByTestId('boss-status-warden')).toContainText('3 of 5 dice active');

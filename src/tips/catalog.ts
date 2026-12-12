@@ -1,10 +1,26 @@
 import { currentlyPlayableManualHands } from '../game/bosses';
 import { validateAction } from '../game/engine';
 import { flameInstances, FLAMES, isChargeFlame } from '../game/flames';
-import { availableHandIds, rightHand } from '../game/hands';
+import { availableHandIds } from '../game/hands';
 import { SPECIAL_DICE } from '../game/specialDice';
 import type { CollectibleDie, GameState } from '../game/types';
 import type { TipCatalogEntry, TipPresentation, TipsRuntimeFacts, TipTopicId } from './types';
+
+import { hasLegalManualReroll } from '../game/manualRerolls';
+import { linkTerms } from '../game/linkedCopy';
+import { effect, text, type GlossaryTermId, type RichText } from '../game/richText';
+
+const tipTerms: Record<TipTopicId, GlossaryTermId[]> = {
+  welcome: ['hand'], 'round-goal': ['roundTarget', 'round'], 'play-hand': ['hand', 'scorecard', 'play'],
+  'read-score': ['pips', 'mult', 'scorecard', 'manualReroll'], 'used-hands': ['scorecard', 'hand', 'round', 'manualReroll'],
+  'reroll-dice': ['manualReroll'], 'round-payout': ['gold', 'shop', 'training'],
+  'first-temper': ['temper', 'overkill', 'forge', 'scorecard'], 'first-shop': ['roster', 'gold', 'training', 'diceEffect', 'shop', 'hand'],
+  'boss-rounds': ['bossEffect', 'shop', 'gold', 'temper'], flames: ['flame', 'charge', 'stoke', 'gold'],
+  'stoke-flame': ['ember', 'stoke', 'gold', 'flame'], charge: ['charge', 'flame', 'stoke', 'capacity', 'hand'],
+  'scorecard-refresh': ['scorecard', 'hand'], inferno: ['inferno', 'flame'],
+  forging: ['forge', 'temper', 'diceEffect'], bust: ['bust', 'life', 'roundTarget', 'manualReroll', 'shop'],
+  'roster-storage': ['storage', 'roster', 'round'],
+};
 
 const firstManualPlay = (state: GameState) => state.stats.handScores.find(score => score.playSource === 'manual');
 const firstShop = (state: GameState) => state.phase === 'shop' && state.shop?.visitId === 1 && !state.bust;
@@ -48,7 +64,7 @@ function bustVariant(facts: TipsRuntimeFacts): string {
   if (bust.reason === 'retreat')
     return `You retreated and still have ${bust.livesAfter} ${bust.livesAfter === 1 ? 'Heart' : 'Hearts'} remaining. Use the Shop to adjust your build before trying the Round again.`;
   if (bust.manualRerollsRemaining === 0 && bust.playableHandsRemaining === 0)
-    return `Looks like you ran out of rerolls and had no hands left to play. Don't worry. You have ${bust.livesAfter} ${bust.livesAfter === 1 ? 'Heart' : 'Hearts'} remaining. You can regroup, perhaps purchase a new Heart and change around your build, then try again!`;
+    return `No playable hands or rerolls remained. You have ${bust.livesAfter} ${bust.livesAfter === 1 ? 'Heart' : 'Hearts'} remaining. Regroup in the Shop, then retry.`;
   return `You Busted before reaching the Round Goal and have ${bust.livesAfter} ${bust.livesAfter === 1 ? 'Heart' : 'Hearts'} remaining. Use the Shop to regroup before trying again.`;
 }
 
@@ -57,27 +73,53 @@ export function collectibleDieName(die: CollectibleDie): string {
   return names.length ? `${names.join(' + ')} die` : 'die';
 }
 
+function teachReroll(state: GameState) {
+  if (state.phase !== 'round' || state.stats.manualRerollActions > 0 || !hasLegalManualReroll(state)) return false;
+  return (!!firstManualPlay(state) && state.roundPlayCount <= 1) || currentlyPlayableManualHands(state).length === 0;
+}
+
+function temperAward(state: GameState): { amount: number; source: string } | null {
+  const summary = state.roundSummary?.temper;
+  if (state.phase === 'roundSummary' && summary?.total) {
+    const sources = [
+      [summary.overkill, 'overkill'], [summary.boardRefresh, 'refreshing the Scorecard'],
+      [summary.miniBoss, 'the mini-boss'], [summary.boss, 'the boss'], [summary.hotIron, 'Hot Iron'],
+    ] as const;
+    return { amount: summary.total, source: sources.filter(([amount]) => amount && amount > 0).map(([, label]) => label).join(' and ') };
+  }
+  const first = state.stats.temperTransactions.find(transaction => transaction.kind === 'earned');
+  // A board refresh credits the balance immediately. Its statistics settle with the receipt.
+  if (!first && state.phase === 'round' && state.roundTemper.boardRefresh > 0)
+    return { amount: state.roundTemper.boardRefresh, source: 'refreshing the Scorecard' };
+  if (!first || first.round !== state.round) return null;
+  if (state.phase === 'shop' && (first.shopVisitId === state.shop?.visitId || first.source === 'infernoReward')
+    || state.phase === 'infernoReward' && first.source === 'infernoReward') {
+    const source = first.source === 'bonfire' ? 'completing a Bonfire' : first.source === 'infernoReward' ? 'the Inferno reward' : '';
+    return { amount: first.amount, source };
+  }
+  return null;
+}
+
 export const TIP_CATALOG: readonly TipCatalogEntry[] = [
   {
     id: 'welcome', revision: 1, title: 'WELCOME TO ROLL CALL', priority: 1000, lifetime: 'opening',
     eligibility: facts => facts.openingStage === 'welcome' && facts.state.phase === 'round',
-    variants: [{ id: 'default', message: 'Welcome to Roll Call! I will give you tips as you play. You can turn tips on or off at any time in the settings!' }],
+    variants: [{ id: 'default', message: 'Choose your dice, score hands and reach the goal. Play at your own pace. You can turn Tips off here.' }],
   },
   {
     id: 'round-goal', revision: 1, title: 'ROUND GOAL', priority: 990, lifetime: 'opening',
     eligibility: facts => facts.openingStage === 'goal' && facts.state.phase === 'round'
       && facts.state.score === 0n && !firstManualPlay(facts.state),
-    anchor: '[data-testid="round-score-progress"]', placement: 'below-anchor',
-    variants: [{ id: 'default', message: 'Every round has a score goal that you must reach in order to continue to the next round.' }],
+    anchor: '[data-testid="round-score-progress"]',
+    variants: [{ id: 'default', message: 'The Round Goal is the score you must reach to clear this round.' }],
   },
   {
     id: 'read-score', revision: 1, title: 'READ THE SCORE', priority: 900, lifetime: 'event',
-    eligibility: facts => (facts.state.phase === 'round' || facts.state.phase === 'roundSummary')
-      && facts.scoreSnapshot !== null,
+    eligibility: facts => facts.state.phase === 'round' && facts.scoreSnapshot !== null,
     anchor: facts => facts.scoreSnapshot ? `[data-testid="scorecard-row-${facts.scoreSnapshot.hand}"]` : undefined,
     variants: [{ id: 'default', message: facts => {
       const score = facts.scoreSnapshot!;
-      return `You just played ${score.handName} using ${score.diceDescription}. The Pips total was ${score.pipsCount}, and ${score.handName}'s Hand Mult was x${score.handMultiplier}.`;
+      return `${score.handName} scored with ${score.pipsCount} Pips × ${score.handMultiplier} Hand Mult.`;
     } }],
   },
   {
@@ -85,24 +127,35 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     eligibility: facts => facts.state.phase === 'round' && !!facts.scoreSnapshot?.consumed
       && facts.state.consumed.includes(facts.scoreSnapshot.hand),
     anchor: facts => facts.scoreSnapshot ? `[data-testid="scorecard-row-${facts.scoreSnapshot.hand}"]` : undefined,
-    variants: [{ id: 'default', message: facts => `You've now used up ${facts.scoreSnapshot!.handName}. When a hand is 'used,' it cannot be played again during this round.` }],
+    variants: [{ id: 'default', message: facts => `${facts.scoreSnapshot!.handName} is now used on the Scorecard.` }],
   },
   {
     id: 'boss-rounds', revision: 1, title: 'BOSS ROUNDS', priority: 850, lifetime: 'context',
     eligibility: facts => acknowledgedBossIntroBeforeShop(facts.state), anchor: '[data-testid="shop-stage-indicator"]',
-    variants: [{ id: 'default', message: 'Some rounds will come with extra rules. You may be challenged to play differently, but you will also be rewarded with extra Gold!' }],
+    variants: [{ id: 'default', message: 'Prepare for the Boss Effect in this Shop. Select the encounter badge to review its rule and rewards.' }],
   },
   {
     id: 'round-payout', revision: 1, title: 'ROUND PAYOUT', priority: 820, lifetime: 'screen',
     eligibility: facts => facts.state.phase === 'roundSummary' && !!facts.state.roundSummary,
     anchor: '[data-testid="round-summary"]',
-    variants: [{ id: 'default', message: 'After each round, you will see a breakdown of your rewards. You can earn Gold and Temper, which are two currencies that can be used between rounds to improve your build.' }],
+    variants: [{ id: 'default', message: 'Spend Gold in the Shop on dice or training, or save it for later.' }],
+  },
+  {
+    id: 'first-temper', revision: 1, title: 'TEMPER', priority: 835, lifetime: 'screen',
+    eligibility: ({ state }) => temperAward(state) !== null,
+    anchor: ({ state }) => state.phase === 'roundSummary' ? '[data-testid="summary-temper"]' : '[data-testid="stat-temper"]',
+    variants: [{ id: 'default', message: ({ state }) => {
+      const { amount, source } = temperAward(state)!;
+      return `You earned ${amount} Temper${source ? ' from ' + source : ''}. Save it to combine dice when the Forge opens.`;
+    } }],
   },
   {
     id: 'flames', revision: 1, title: 'FLAMES', priority: 800, lifetime: 'screen',
-    eligibility: facts => facts.state.phase === 'flameSelection' && !!facts.state.flameSelection && !facts.state.flameSelection.acquired,
+    eligibility: facts => facts.state.phase === 'flameSelection' && !!facts.state.flameSelection?.offers.length && !facts.state.flameSelection.acquired,
     anchor: '[data-tip-anchor="flame-offers"]',
-    variants: [{ id: 'default', message: 'At the end of each chapter, you can select a new Flame. Each Flame comes with a condition, but when that condition is met, the Flame will apply an additional multiplier to your played hands, called XMULT. This power will become a necessity as the rounds get more challenging, so it is important to select a Flame that you think you can utilize effectively.' }],
+    variants: [{ id: 'default', message: ({ state }) => state.flameSelection!.offers.every(offer => isChargeFlame(offer.flame))
+      ? 'These Flames build Charge. Choose one, then stoke it with Gold. Arm stored Charge before playing the hand you want to multiply.'
+      : 'Choose a Flame by its trigger and reward. Stoke it with Gold to strengthen its effect.' }],
   },
   {
     id: 'stoke-flame', revision: 1, title: 'STOKE A FLAME', priority: 790, lifetime: 'context',
@@ -113,10 +166,10 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     },
     variants: [
       { id: 'new-ember', when: facts => stokeableFlame(facts.state)?.investedGold === 0,
-        message: facts => `Right now your ${FLAMES[stokeableFlame(facts.state)!.type].name} Flame is an ineffective Ember. Stoke it by investing Gold into it, and its XMULT will increase!` },
+        message: facts => `Your ${FLAMES[stokeableFlame(facts.state)!.type].name} starts as an Ember. Stoke it with Gold to strengthen its effect.` },
       { id: 'invested-ember', message: facts => {
         const flame = stokeableFlame(facts.state)!;
-        return `Your ${FLAMES[flame.type].name} Flame is an Ember with ${flame.investedGold} Gold invested. Stoke it with more Gold, and its XMULT will increase!`;
+        return `Your ${FLAMES[flame.type].name} Flame is an Ember with ${flame.investedGold} Gold invested. Stoke it with Gold to strengthen its effect.`;
       } },
     ],
   },
@@ -126,8 +179,9 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     anchor: '[data-testid="charge-dock-controls"]',
     variants: [
       { id: 'single', when: facts => chargeFlames(facts.state).length === 1,
-        message: facts => `Your ${FLAMES[chargeFlames(facts.state)[0].type].name} Flame will contribute to your Charge meter when its condition is met. To use the XMULT from your built-up Charge, click ARM CHARGE before playing a hand.` },
-      { id: 'multiple', message: 'Your Charge Flames contribute to the Charge meter when their conditions are met. To use the XMULT from your built-up Charge, click ARM CHARGE before playing a hand.' },
+        message: ({ state }) => state.chargeArmed ? 'Charge is armed. Your next manual hand spends it. Disarm to save it.' : state.chargeXMult > 1 ? 'Arm Charge before your next manual hand to spend the stored multiplier.' :
+          `${FLAMES[chargeFlames(state)[0].type].name} can build Charge. ${state.maxCharge <= 1 ? 'Stoke it to raise capacity.' : 'Follow its trigger to fill the meter.'}` },
+      { id: 'multiple', message: ({ state }) => state.chargeArmed ? 'Your shared Charge is armed for the next manual hand. Disarm to save it.' : state.chargeXMult > 1 ? 'Your Flames share one meter. Arm Charge to spend it on your next manual hand.' : 'Your Flames share one Charge meter. Stoke them and follow their triggers to fill it.' },
     ],
   },
   {
@@ -140,13 +194,13 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     id: 'inferno', revision: 1, title: 'THE INFERNO', priority: 760, lifetime: 'screen',
     eligibility: facts => facts.state.phase === 'infernoMeter' && !!facts.state.infernoMeter.current,
     anchor: '[data-testid="inferno-meter-shell"]',
-    variants: [{ id: 'default', message: 'There is an entity called The Inferno that is watching how much your Flames are contributing to your overall score. The Inferno may have an interesting offer for you if you can get enough perceived power out of your Flames. For now, just keep using your Flames as much as possible.' }],
+    variants: [{ id: 'default', message: 'The Inferno watches how much your Flames help you score. More perceived power can earn an offer.' }],
   },
   {
     id: 'forging', revision: 1, title: 'FORGING', priority: 750, lifetime: 'screen',
     eligibility: facts => facts.state.phase === 'shop' && facts.state.shop?.stage === 'forge',
     anchor: '[data-testid="forge-shop"]',
-    variants: [{ id: 'default', message: 'You can now forge dice together. Forging two of the same type together will give you a die with a stronger or longer-lasting effect. You can also discover amazing combinations by forging different types together.' }],
+    variants: [{ id: 'default', message: 'Spend Temper in the Forge to combine dice. Matching effects grow stronger and different effects carry over.' }],
   },
   {
     id: 'bust', revision: 1, title: 'BUST', priority: 740, lifetime: 'context',
@@ -167,17 +221,15 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
       && hasFirstShopTipVariant(facts.state),
     anchor: '[data-testid="dice-shop"]',
     variants: [
-      { id: 'buy-die', when: facts => canBuyAnyDie(facts.state), message: 'Consider purchasing a new die. Dice can have effects that alter how they roll, open up new sources of Gold, and change the game in all sorts of ways! You can read their descriptions to see what they can do.' },
-      { id: 'train-or-save', when: facts => !canBuyAnyDie(facts.state) && canAffordTraining(facts.state), message: 'In between each round, you will have the opportunity to get new dice which come with special effects. You can also train your hands to improve their multipliers. Since you cannot yet afford any new dice, consider training a hand or saving your money.' },
+      { id: 'buy-die', when: facts => canBuyAnyDie(facts.state), message: 'You can afford a die. Inspect its effects before spending Gold.' },
+      { id: 'train-or-save', when: facts => !canBuyAnyDie(facts.state) && canAffordTraining(facts.state), message: 'These dice cost more Gold than you hold. Try Training a hand or save for the next Shop.' },
     ],
   },
   {
     id: 'reroll-dice', revision: 1, title: 'REROLL DICE', priority: 500, lifetime: 'context',
-    eligibility: facts => facts.state.phase === 'round' && facts.state.manualRerollsRemaining > 0
-      && facts.state.stats.manualRerollActions === 0
-      && currentlyPlayableManualHands(facts.state).every(hand => !rightHand(hand)),
+    eligibility: facts => teachReroll(facts.state),
     anchor: '[data-testid="manual-reroll"]',
-    variants: [{ id: 'default', message: 'After dice are played in a hand, they are rolled. You can also manually reroll dice by selecting them and then clicking Reroll. You have a limited number of rerolls available to you.' }],
+    variants: [{ id: 'default', message: 'Select dice and press Reroll to roll them without scoring. Each die normally costs one.' }],
   },
   {
     id: 'play-hand', revision: 1, title: 'PLAY A HAND', priority: 510, lifetime: 'context',
@@ -195,12 +247,43 @@ export function evaluateTip(facts: TipsRuntimeFacts, acknowledged: ReadonlySet<s
     if (!variant) continue;
     const seenKey = tipSeenKey(entry, variant.id);
     if (acknowledged.has(seenKey)) continue;
+    let message = typeof variant.message === 'function' ? variant.message(facts) : variant.message;
+    const acknowledgeKeys = [seenKey];
+    if (entry.id === 'read-score' && facts.scoreSnapshot?.consumed && facts.state.phase === 'round'
+      && facts.state.consumed.includes(facts.scoreSnapshot.hand) && !acknowledged.has('used-hands@1')) {
+      message += ' This hand is now used on the Scorecard.';
+      acknowledgeKeys.push('used-hands@1');
+    }
+    if ((entry.id === 'read-score' || entry.id === 'used-hands') && teachReroll(facts.state)
+      && !acknowledged.has('reroll-dice@1')) {
+      message += ' Select dice and press Reroll to roll them without scoring. Normally one reroll per die.';
+      acknowledgeKeys.push('reroll-dice@1');
+    }
+    let copy: RichText = [text(message)];
+    if (entry.id === 'roster-storage' && facts.storageSnapshot) {
+      const die = facts.state.diceInventory.instances[facts.storageSnapshot.dieId];
+      for (const type of new Set(die?.effects.map(instance => instance.type))) {
+        const name = SPECIAL_DICE[type].name;
+        copy = copy.flatMap(token => {
+          if (token.kind !== 'text' || !token.value.includes(name)) return [token];
+          const index = token.value.indexOf(name);
+          return [text(token.value.slice(0, index)), effect({ kind: 'die', id: type }, name), text(token.value.slice(index + name.length))];
+        });
+      }
+    }
+    const namedFlame = entry.id === 'charge' ? chargeFlames(facts.state)[0]
+      : entry.id === 'stoke-flame' ? stokeableFlame(facts.state) : undefined;
+    if (namedFlame) {
+      const name = FLAMES[namedFlame.type].name;
+      const index = message.indexOf(name);
+      if (index >= 0) copy = [text(message.slice(0, index)), effect({ kind: 'flame', id: namedFlame.type }, name),
+        text(message.slice(index + name.length))];
+    }
     return {
       topicId: entry.id, variantId: variant.id, seenKey, title: entry.title,
-      message: typeof variant.message === 'function' ? variant.message(facts) : variant.message,
+      message, copy: linkTerms(copy, tipTerms[entry.id]), acknowledgeKeys,
       priority: entry.priority, lifetime: entry.lifetime,
       anchor: typeof entry.anchor === 'function' ? entry.anchor(facts) : entry.anchor,
-      placement: entry.placement,
     };
   }
   return null;

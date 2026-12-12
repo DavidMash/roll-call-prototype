@@ -13,7 +13,7 @@ import { createDieEffect, effectOf, resetDieRoundState, runtimeFor } from '../sr
 import { rosterDice, syncActiveDiceProjection } from '../src/game/inventory';
 import { rivePlaybackDelay } from '../src/game/riveDicePresentation';
 import { projectHandPlayback } from '../src/game/handPlayback';
-import { playbackTickMs } from '../src/game/playback';
+import { firstPresentedEventIndex, nextPresentedEventIndex, playbackTickMs } from '../src/game/playback';
 import { Resolver } from '../src/game/effects';
 
 function dieUiLabel(dice: GameState['dice'], die: GameState['dice'][number]): string {
@@ -178,7 +178,7 @@ async function playBest(page: Page, game: GameState): Promise<GameState> {
     if (selected !== choice.dieIds.includes(die.id)) await target.click();
   }
   if (await handRow.getAttribute('aria-pressed') !== 'true') await handRow.click();
-  await page.getByRole('button', { name: /^(PLAY|LAST PLAY[?.])$/ }).click();
+  await page.getByTestId('play-action').click();
   const next = dispatch(game, { type: 'PLAY', hand: choice.hand, dieIds: choice.dieIds }).state;
   await matchBoard(page, next);
   return next;
@@ -378,7 +378,7 @@ test('scorecard keeps all fourteen categories visible with simplified actionable
   }
   await expect(playableRow).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('.die[aria-pressed="true"]')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'PLAY', exact: true })).toBeDisabled();
+  await expect(page.getByTestId('play-action')).toBeDisabled();
   await expect(page.getByTestId('round-score-progress')).toHaveText('0 / 100');
 });
 
@@ -469,7 +469,7 @@ test('Play action distinguishes possible, definite, and guaranteed final chances
   await page.reload();
   await ready(page);
   await page.getByTestId('scorecard-row-pair').click();
-  await expect(page.getByRole('button', { name: 'LAST PLAY?', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^LAST PLAY\? / })).toBeVisible();
 
   const safe = newRun('safe-alternate-language').state;
   [1, 1, 1, 2, 3].forEach((value, index) => { safe.dice[index].value = value as Rank; });
@@ -479,7 +479,7 @@ test('Play action distinguishes possible, definite, and guaranteed final chances
   await page.reload();
   await ready(page);
   await page.getByTestId('scorecard-row-pair').click();
-  await expect(page.getByRole('button', { name: 'PLAY', exact: true })).toBeVisible();
+  await expect(page.getByTestId('play-action')).toBeVisible();
 
   async function load(consumed: typeof HAND_IDS, score: bigint) {
     state.consumed = [...consumed];
@@ -491,15 +491,15 @@ test('Play action distinguishes possible, definite, and guaranteed final chances
   }
 
   await load(HAND_IDS.filter(hand => hand !== selected.id && hand !== unplayable), 0n);
-  await expect(page.getByRole('button', { name: 'LAST PLAY.', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^LAST PLAY\. / })).toBeVisible();
 
   const finalConsumed = HAND_IDS.filter(hand => hand !== selected.id);
   await load(finalConsumed, 0n);
-  await expect(page.getByRole('button', { name: 'LAST PLAY.', exact: true })).toContainText('• LAST PLAY.');
+  await expect(page.getByRole('button', { name: /^LAST PLAY\. / })).toContainText('LAST PLAY.');
 
   const preview = handScore(state.dice, selected.id, selected.combinations[0], state.handLevels[selected.id]);
   await load(finalConsumed, state.target - preview.score);
-  await expect(page.getByRole('button', { name: 'PLAY', exact: true })).toContainText('• PLAY');
+  await expect(page.getByTestId('play-action')).toContainText('PLAY');
   await expect(page.getByRole('button', { name: /LAST PLAY/ })).toHaveCount(0);
 });
 
@@ -519,7 +519,7 @@ test('compact HUD, Run Info and Help keep secondary information off the gameplay
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-testid^="scorecard-row-"]')).toHaveCount(14);
   await expect(page.getByRole('button', { name: /^Die 5,/ })).toBeVisible();
-  const playBox = await page.getByRole('button', { name: 'PLAY', exact: true }).boundingBox();
+  const playBox = await page.getByTestId('play-action').boundingBox();
   expect(playBox && playBox.y + playBox.height).toBeLessThanOrEqual(768);
 
   await openMenuItem(page, 'Run Info');
@@ -704,8 +704,8 @@ test('live scoring panel updates inside the fixed mobile gameplay viewport', asy
   const scorecard = page.locator('.scorecard-panel');
   const selectedScore = handScore(game.dice, choice.hand, choice.dieIds, game.handLevels[choice.hand]);
   await expect(page.locator('.mobile-score-total')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'PLAY', exact: true })).toHaveText(
-    `${selectedScore.pips} PIPS × ${selectedScore.multiplier} MULT = ${selectedScore.score.toLocaleString('en-US')} • PLAY`,
+  await expect(page.getByTestId('play-action').locator('.play-equation')).toHaveText(
+    `${selectedScore.pips} PIPS × ${selectedScore.multiplier} MULT = ${selectedScore.score.toLocaleString('en-US')}`,
   );
   const before = await scorecard.boundingBox();
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
@@ -723,20 +723,19 @@ test('live scoring panel updates inside the fixed mobile gameplay viewport', asy
 
   await page.clock.install({ time: new Date('2026-09-24T12:00:00Z') });
   await setPlaybackSpeed(page, 'SEQUENCED');
-  await page.getByRole('button', { name: /^(PLAY|LAST PLAY[?.])$/ }).click();
+  await page.getByTestId('play-action').click();
   const resolution = dispatch(game, { type: 'PLAY', hand: choice.hand, dieIds: choice.dieIds });
-  const updateIndex = resolution.events.findIndex(event => event.type === 'DIE_PIPS_RESOLVED');
-  const elapsedToUpdate = resolution.events.slice(0, updateIndex).reduce(
-    (elapsed, event) => elapsed + rivePlaybackDelay(event, 'sequenced', false), 0,
-  );
-  await page.clock.runFor(elapsedToUpdate);
-  const update = resolution.events[updateIndex];
+  const events = projectHandPlayback(resolution, true).events;
+  const updateIndex = events.findIndex(event => event.type === 'DIE_PIPS_RESOLVED');
+  for (let index = firstPresentedEventIndex(events); index < updateIndex; index = nextPresentedEventIndex(events, index))
+    await page.clock.runFor(rivePlaybackDelay(events[index], 'sequenced', false));
+  const update = events[updateIndex];
   await expect(page.getByTestId('hand-pips')).toHaveText(String(update.handScore!.currentPips));
   await expect(page.getByTestId('hand-multiplier')).toHaveText('—');
   await expect(page.locator('.die-pips-pop')).toHaveCount(1);
   await expect(page.locator('.die-pips-pop')).toHaveText(`+${update.resolvedDiePips!.totalPips} PIPS`);
   await expect(panel).toBeInViewport();
-  await expect(page.getByRole('button', { name: /^(PLAY|LAST PLAY[?.])$/ })).toBeInViewport();
+  await expect(page.getByTestId('play-action')).toBeInViewport();
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
@@ -811,10 +810,10 @@ test('Hand Training purchase persists into scorecard and trained scoring playbac
   await row.click();
   const option = handOptions(game.dice, game.consumed).find(item => item.id === hand && !item.consumed)!;
   const scored = handScore(game.dice, hand, option.combinations[0], 2);
-  await expect(page.getByRole('button', { name: 'PLAY', exact: true })).toHaveText(
-    `${scored.pips} PIPS × ${scored.multiplier} MULT = ${scored.score.toLocaleString('en-US')} • PLAY`,
+  await expect(page.getByTestId('play-action').locator('.play-equation')).toHaveText(
+    `${scored.pips} PIPS × ${scored.multiplier} MULT = ${scored.score.toLocaleString('en-US')}`,
   );
-  await page.getByRole('button', { name: /^(PLAY|LAST PLAY[?.])$/ }).click();
+  await page.getByTestId('play-action').click();
   const result = dispatch(game, { type: 'PLAY', hand, dieIds: option.combinations[0] });
   const animated = await page.locator('.rive-dice-game').count() > 0;
   const events = projectHandPlayback(result, animated).events;
@@ -922,6 +921,8 @@ test('five special dice do not add a persistent Round panel or change scorecard 
   const normal = newRun('round-five-normal-layout').state;
   await installRunState(page, normal);
   await enterRun(page);
+  const settledDice = () => expect(page.locator('.dice-dock [data-rive-instance="ready"]')).toHaveCount(5);
+  await settledDice();
   const normalHeight = await page.locator('.scorecard-panel').evaluate(element => element.getBoundingClientRect().height);
   await page.screenshot({ path: test.info().outputPath('round-zero-special-dice-mobile.png'), fullPage: true });
 
@@ -933,6 +934,7 @@ test('five special dice do not add a persistent Round panel or change scorecard 
   await installRunState(page, mixed);
   await page.reload();
   await enterRun(page);
+  await settledDice();
   const mixedHeight = await page.locator('.scorecard-panel').evaluate(element => element.getBoundingClientRect().height);
   expect(Math.abs(mixedHeight - normalHeight)).toBeLessThanOrEqual(2);
   await page.screenshot({ path: test.info().outputPath('round-three-special-dice-mobile.png'), fullPage: true });
@@ -948,6 +950,7 @@ test('five special dice do not add a persistent Round panel or change scorecard 
 
   await expect(page.getByText('SPECIAL DICE', { exact: true })).toHaveCount(0);
   await expect(page.locator('.die-face-details.special')).toHaveText(['Double Time', 'Workout', 'Bonus', 'Magnetic', 'Magic']);
+  await settledDice();
   const specialHeight = await page.locator('.scorecard-panel').evaluate(element => element.getBoundingClientRect().height);
   expect(Math.abs(specialHeight - normalHeight)).toBeLessThanOrEqual(2);
   await page.screenshot({ path: test.info().outputPath('round-five-special-dice-mobile.png'), fullPage: true });
@@ -1004,7 +1007,7 @@ test('mobile staged Shop keeps each section, navigation, and the compact Roster 
   await expect(page.locator('.top-hud')).toHaveCount(0);
   await expect(encounter).toContainText('MINI-BOSS');
   await expect(encounter).toContainText('C1 R3');
-  await expect(encounter).toContainText('Defeat:');
+  await expect(encounter).toContainText('+15 Gold +2 Temper');
   await expect(page.getByTestId('boss-encounter-continue')).toBeFocused();
   await expect(page.getByTestId('boss-encounter-continue')).toBeInViewport();
   const encounterContinueBounds = await page.getByTestId('boss-encounter-continue').boundingBox();
@@ -1057,7 +1060,7 @@ test('mobile staged Shop keeps each section, navigation, and the compact Roster 
   await page.getByTestId('shop-encounter-badge').click();
   const bossDetails = page.getByRole('dialog', { name: /MINI-BOSS/ });
   await expect(bossDetails).toBeVisible();
-  await expect(bossDetails).toContainText('Defeat:');
+  await expect(bossDetails).toContainText('+15 Gold +2 Temper');
   await bossDetails.getByRole('button', { name: 'CLOSE' }).click();
   await expect(bossDetails).toBeHidden();
   await expect(page.getByTestId('shop-encounter-badge')).toBeFocused();
@@ -1411,11 +1414,11 @@ test('ambiguous physical dice can be changed and filtering never ends the run', 
   const removed = option.combinations[0][0];
   const replacement = option.combinations[3].find(id => !option.combinations[0].includes(id))!;
   await page.getByRole('button', { name: new RegExp(`^Die ${removed + 1},`) }).click();
-  await expect(page.getByRole('button', { name: 'PLAY', exact: true })).toBeDisabled();
+  await expect(page.getByTestId('play-action')).toBeDisabled();
   await page.getByRole('button', { name: new RegExp(`^Die ${replacement + 1},`) }).click();
-  await expect(page.getByRole('button', { name: 'PLAY', exact: true })).toBeDisabled();
+  await expect(page.getByTestId('play-action')).toBeDisabled();
   await page.getByRole('button', { name: /^Three of a Kind / }).click();
-  await expect(page.getByRole('button', { name: 'PLAY', exact: true })).toBeEnabled();
+  await expect(page.getByTestId('play-action')).toBeEnabled();
   const dieIds = option.combinations[0].filter(id => id !== removed).concat(replacement);
   await clickSelectedPlay(page);
   game = dispatch(game!, { type: 'PLAY', hand: 'threeKind', dieIds }).state;
@@ -1451,10 +1454,10 @@ for (const direction of ['hand-first', 'dice-first'] as const) {
     await expect(playedDie).toHaveAttribute('aria-pressed', 'true');
     await expect(fours).toHaveAttribute('aria-pressed', 'true');
     await expect(fours).toHaveAccessibleName(/^Fours .*×1 Mult/);
-    await expect(page.getByRole('button', { name: 'PLAY', exact: true })).toHaveText('4 PIPS × 1 MULT = 4 • PLAY');
-    await expect(page.getByRole('button', { name: 'PLAY', exact: true })).toBeEnabled();
+    await expect(page.getByTestId('play-action').locator('.play-equation')).toHaveText('4 PIPS × 1 MULT = 4');
+    await expect(page.getByTestId('play-action')).toBeEnabled();
     await matchBoard(page, game); // Selection alone never scores or rolls.
-    await page.getByRole('button', { name: 'PLAY', exact: true }).click();
+    await page.getByTestId('play-action').click();
     await matchBoard(page, next.state);
     expect(next.state.score).toBe(4n);
     expect(next.state.dice[preserved].value).toBe(4);
@@ -1466,7 +1469,7 @@ for (const direction of ['hand-first', 'dice-first'] as const) {
     await preservedDie.click();
     await expect(fours).toBeVisible();
     await expect(fours).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'PLAY', exact: true })).toBeDisabled();
+    await expect(page.getByTestId('play-action')).toBeDisabled();
   });
 }
 
@@ -1638,7 +1641,7 @@ test('active mobile gameplay stays inside the viewport with a two-column scoreca
     await expect(page.locator('.selection-preview')).toBeHidden();
     await expect(page.locator('[data-testid^="scorecard-row-"]')).toHaveCount(14);
     await expect(page.getByRole('button', { name: /^Die 5,/ })).toBeInViewport();
-    await expect(page.getByRole('button', { name: 'PLAY', exact: true })).toBeInViewport();
+    await expect(page.getByTestId('play-action')).toBeInViewport();
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: test.info().outputPath('round-narrow.png'), fullPage: true });

@@ -4,9 +4,11 @@ import type { Action, Board } from '../game/types';
 import { formatPlayerNumber, formatScoreProgress } from '../game/copy';
 import { fullChapterLabels } from '../game/chapters';
 import { RunActionPortal } from './RunActionRow';
+import { RichDescription } from './RichDescription';
+import { term } from '../game/richText';
 import { CurrencyAmount } from './CurrencyAmount';
 
-export function RoundSummaryScreen({ board, busy, submit }: { board: Board; busy: boolean; submit: (action: Action) => void }) {
+export function RoundSummaryScreen({ board, busy, submit, discoveredTemper = false }: { board: Board; discoveredTemper?: boolean; busy: boolean; submit: (action: Action) => void }) {
   const summary = board.roundSummary!;
   const miniBoss = summary.bossType ? isMiniBossType(summary.bossType) : false;
   const labels = fullChapterLabels(summary.round);
@@ -38,27 +40,26 @@ export function RoundSummaryScreen({ board, busy, submit }: { board: Board; busy
         <Text fw={800} size="lg" data-testid="summary-score">{formatScoreProgress(summary.score, summary.target)}</Text>
       </div>
       <Paper className="summary-gold-card" p="md" data-tutorial="payout">
-        <Group justify="space-between" align="baseline">
-          <Text fw={900}>GOLD EARNED</Text>
-          <Text className="summary-total" fw={950} size="xl" data-testid="summary-gold-earned"><CurrencyAmount currency="gold" value={summary.totalGoldEarned} sign="+" /></Text>
+        <Group justify="space-between" align="baseline" data-zero={summary.totalGoldEarned === 0 || undefined}>
+          <Text fw={900}><RichDescription copy={[term('gold', 'GOLD')]} /> EARNED</Text>
+          <Text data-zero={summary.totalGoldEarned === 0 || undefined} className="summary-total" fw={950} size="xl" data-testid="summary-gold-earned"><CurrencyAmount currency="gold" value={summary.totalGoldEarned} sign={summary.totalGoldEarned ? '+' : ''} /></Text>
         </Group>
         <div className="summary-gold-rows" data-testid="summary-gold-breakdown">
-          {rows.filter((row, index) => row.amount > 0 || index < 3).map(({ label, amount }) => <div className="summary-gold-row" key={label}
+          {rows.filter((row, index) => row.amount > 0 || index < 3).map(({ label, amount }) => <div className="summary-gold-row" key={label} data-zero={amount === 0 || undefined}
             data-tutorial={label === 'Unused Rerolls' ? 'payout-rerolls' : label === 'Interest' ? 'payout-interest' : undefined}>
-            <Text size="sm">{label}</Text><Text size="sm" fw={850}><CurrencyAmount currency="gold" value={amount} sign="+" /></Text>
+            <Text size="sm">{label}</Text><Text size="sm" fw={850}><CurrencyAmount currency="gold" value={amount} sign={amount ? '+' : ''} /></Text>
           </div>)}
         </div>
         <Group justify="space-between" mt="md" className="summary-gold-before-after" data-testid="summary-gold-before-after">
           <Text c="dimmed">Gold</Text><Text fw={900}><CurrencyAmount currency="gold" value={summary.goldBefore} /> → <CurrencyAmount currency="gold" value={summary.goldAfter} /></Text>
         </Group>
       </Paper>
-      <Paper className="summary-gold-card summary-temper-card" p="md" data-testid="summary-temper">
-        <Group justify="space-between" align="baseline"><Text fw={900}>TEMPER EARNED</Text>
-          <Text c="orange" fw={950} size="xl" data-testid="summary-temper-earned"><CurrencyAmount currency="temper" value={summary.temper.total} sign="+" /></Text></Group>
+      {(discoveredTemper || board.temper > 0 || summary.temper.total > 0) && <Paper className="summary-gold-card summary-temper-card" p="md" data-testid="summary-temper">
+        <Group justify="space-between" align="baseline" data-zero={summary.temper.total === 0 || undefined}><Text fw={900}><RichDescription copy={[term('temper', 'TEMPER')]} /> EARNED</Text>
+          <Text data-zero={summary.temper.total === 0 || undefined} c={summary.temper.total ? 'orange' : undefined} fw={950} size="xl" data-testid="summary-temper-earned"><CurrencyAmount currency="temper" value={summary.temper.total} sign={summary.temper.total ? '+' : ''} /></Text></Group>
         <div className="summary-gold-rows">{temperRows.filter(row => row.amount > 0).map(row => <div className="summary-gold-row" key={row.label}>
           <Text size="sm">{row.label}</Text><Text size="sm" fw={850} c="orange"><CurrencyAmount currency="temper" value={row.amount} sign="+" /></Text></div>)}</div>
-        {summary.temper.total === 0 && <Text size="sm" c="dimmed" mt="xs">No Temper earned this Round.</Text>}
-      </Paper>
+      </Paper>}
       <RunActionPortal><div className="run-action-primary"><Button size="md" disabled={busy}
         onClick={() => submit({ type: 'CONTINUE_ROUND_SUMMARY' })}>CONTINUE →</Button></div></RunActionPortal>
     </Stack>

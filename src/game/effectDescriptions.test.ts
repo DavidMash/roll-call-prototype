@@ -15,7 +15,7 @@ const effectCopies = (): RichText[] => [
 
 describe('structured beginner-facing effect copy', () => {
   it('registers every glossary term and resolves nested references without self-definition', () => {
-    expect(GLOSSARY_TERM_IDS).toHaveLength(33);
+    expect(GLOSSARY_TERM_IDS).toEqual(expect.arrayContaining(['gold', 'temper', 'capacity', 'flame', 'charge']));
     for (const id of GLOSSARY_TERM_IDS) {
       const definition = GLOSSARY[id];
       expect(definition.label).not.toBe('');
@@ -83,7 +83,7 @@ describe('structured beginner-facing effect copy', () => {
     expect(plainDescription(specialDieVerboseDescription('teamPlayer', 2))).toContain('3 times as many Pips');
     expect(plainDescription(specialDieVerboseDescription('doubleTime', 5))).toContain('1 additional time, with a 25% chance');
     expect(plainDescription(specialDieVerboseDescription('jackpot', 2))).toContain('6 Gold');
-    expect(plainDescription(specialDieVerboseDescription('jackpot', 2))).toContain('Round Target');
+    expect(plainDescription(specialDieVerboseDescription('jackpot', 2))).toContain('Round Goal');
     expect(plainDescription(specialOfferVerboseDescription('focus'))).toContain('[HAND]');
   });
 

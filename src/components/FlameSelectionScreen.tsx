@@ -1,6 +1,6 @@
 import { Badge, Button, Card, Group, Modal, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
 import { useState } from 'react';
-import { FLAMES } from '../game/flames';
+import { FLAMES, isChargeFlame } from '../game/flames';
 import type { Action, Board, FlameSlotIndex, GameEvent } from '../game/types';
 import { ScoreResolution } from './ScoreResolution';
 import type { FlameDetailsTarget } from './FlameDetailsModal';
@@ -8,6 +8,9 @@ import { RunActionPortal } from './RunActionRow';
 import { rarityClassName, rarityLabel } from '../game/rarity';
 import { RarityBadge } from './RarityBadge';
 import { RewardSkipConfirmation } from './RewardSkipConfirmation';
+import { linkTerms } from '../game/linkedCopy';
+import { term, text } from '../game/richText';
+import { flameOfferTrigger } from '../game/effectDescriptions';
 import { RichDescription } from './RichDescription';
 import { CurrencyAmount } from './CurrencyAmount';
 
@@ -37,6 +40,7 @@ export function FlameSelectionScreen({ board, event, busy, selectedOffer, setSel
     <Paper p="xs" className="shop-section flame-offers-section" data-tip-anchor="flame-offers">
       <Group justify="space-between" className="section-heading"><Text fw={700} size="sm" tt="uppercase">Flame Offers</Text></Group>
       {reward.offers.length === 0 && <Text ta="center" fw={900} py="md" data-testid="all-flames-collected">ALL FLAMES COLLECTED</Text>}
+      {reward.offers.length > 0 && <div className="flame-choice-intro"><RichDescription copy={[text('Choose an '), term('ember'), text('. '), term('stoke', 'Stoke'), text(' it with '), term('gold'), text(' in the Shop to grow its power.')]} /></div>}
       <div className="shop-grid flame-offers">{reward.offers.map(item => <Card key={item.id} p="sm"
         className={`flame-offer ${rarityClassName(FLAMES[item.flame].rarity)} ${selectedOffer === item.id ? 'selected' : ''}`}
         aria-label={`${FLAMES[item.flame].name}, ${rarityLabel(FLAMES[item.flame].rarity)} Flame`} data-testid={`flame-offer-${item.flame}`}>
@@ -46,7 +50,8 @@ export function FlameSelectionScreen({ board, event, busy, selectedOffer, setSel
             aria-label={`About ${FLAMES[item.flame].name}, ${rarityLabel(FLAMES[item.flame].rarity)} Flame`}
             onClick={() => openFlameDetails({ flame: item.flame, kind: 'offer' })}>ⓘ</Button>
         </Group><Group gap={4} wrap="nowrap"><RarityBadge rarity={FLAMES[item.flame].rarity} compact /><Badge size="xs" color="teal">FREE</Badge></Group></Group>
-        <div className="flame-offer-description"><RichDescription copy={FLAMES[item.flame].verboseDescription} size="xs" /></div>
+        <div className="flame-offer-description"><RichDescription copy={linkTerms(flameOfferTrigger(item.flame), ['gold', 'capacity', 'manualReroll', 'hand', 'scorecard'])} size="xs" />
+          {isChargeFlame(item.flame) && <Text size="xs" mt={4}>Arm stored Charge before the hand you want to multiply.</Text>}</div>
         <Button className="flame-offer-action" size="compact-xs" fullWidth mt="xs" color="orange" disabled={busy || reward.acquired}
           onClick={() => choose(item.id)}>{full ? 'SELECT TO REPLACE' : 'SELECT FLAME'}</Button>
       </Card>)}</div>

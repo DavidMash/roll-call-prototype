@@ -13,6 +13,7 @@ import type { Action, Board, GameState, ItemInstance, ItemTarget } from '../game
 import { CollectibleDieVisual } from './CollectibleDieVisual';
 import { CurrencyAmount } from './CurrencyAmount';
 import { DieEffectsLabel } from './DieTypeLabel';
+import { ItemDescription } from './ItemDescription';
 import { ItemIcon } from './ItemIcon';
 import { RarityBadge } from './RarityBadge';
 
@@ -147,7 +148,7 @@ function TargetSelection({ state, board, item, busy, committing, selected, setSe
       : flameInstances(state).map(flame => ({ kind: 'ember', flameInstanceId: flame.instanceId }) as ItemTarget);
   return <Stack gap="md" data-testid={`item-target-selection-${item.type}`}>
     <Group gap="sm" wrap="nowrap"><span className={`item-modal-icon ${diceRarityClassName(definition.rarity)}`}><ItemIcon type={item.type} size={28} /></span>
-      <div><Text fw={900}>{definition.name}</Text><Text size="xs" c="dimmed">{definition.description}</Text></div></Group>
+      <div><Text fw={900}>{definition.name}</Text><ItemDescription type={item.type} board={board} /></div></Group>
     <div><Text fw={850}>{targetHeading}</Text><Text size="sm" c="dimmed">Review the result, then confirm. Nothing is consumed until confirmation succeeds.</Text></div>
     {candidates.length === 0 && <Text role="status" c="orange">{itemActivationAvailability(state, item.id).error}</Text>}
     <SimpleGrid cols={{ base: 1, sm: definition.target === 'hand' ? 2 : 3 }} spacing="sm" className="item-target-grid">
@@ -285,7 +286,7 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange }: {
                       <div><Text fw={900}>{definition.name}</Text><RarityBadge rarity={definition.rarity} compact /></div></Group>
                     {item.state === 'active' && <Badge color="orange" variant="light">ACTIVE</Badge>}
                   </Group>
-                  <Text size="sm" className="item-canonical-description">{definition.description}</Text>
+                  <ItemDescription type={item.type} board={board} showPrerequisite={board.phase !== 'round'} />
                   <div className="item-availability" role="status">
                     {activeStatus ? <Text size="sm" c="orange" fw={750}>{activeStatus}</Text>
                       : availability?.error ? <Text size="sm" c="dimmed">Unavailable: {availability.error}</Text>

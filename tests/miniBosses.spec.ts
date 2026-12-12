@@ -43,7 +43,7 @@ test('Mini-Boss map, preview, encounter label, and Neglected badges reuse the bo
 
   await expect(page.getByTestId('boss-encounter-screen')).toContainText('MINI-BOSS');
   await expect(page.getByTestId('boss-encounter-screen')).toContainText('THE NEGLECTED');
-  await expect(page.getByTestId('boss-encounter-screen')).toContainText('Defeat: +2T');
+  await expect(page.getByTestId('boss-encounter-screen')).toContainText('+15 Gold +2 Temper');
   await page.getByTestId('boss-encounter-continue').click();
   await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
   const map = page.getByTestId('run-map-transition');

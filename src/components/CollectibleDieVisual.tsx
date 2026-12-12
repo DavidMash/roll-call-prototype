@@ -42,7 +42,7 @@ export function CollectibleDieVisual({ die, slotLabel, variant = 'card', rolling
   const signature = collectibleDiePresentationSignature(die, presentationId);
   const compact = variant === 'compact';
   return <div className={`collectible-die-visual variant-${variant}${compact ? ' compact' : ''}${die.effects.length ? ' special' : ' normal'}${rolling ? ' rolling' : ''}${animatedReady ? ' animated' : animatedPending ? ' animated-pending classic' : ' classic'}`}
-    style={diePresentationStyle(die)} data-effect-count={die.effects.length}
+    style={diePresentationStyle(die)} data-conjoined={die.effects.some(effect => effect.type === 'conjoined') || undefined} data-effect-count={die.effects.length}
     data-finish-mode={finish.gradientMode} data-finish-stops={finish.gradientColorCount}
     data-foil-strength={finish.foilStrength} data-presentation-signature={signature} aria-hidden="true">
     {slotLabel && <span className="collectible-die-slot-label">{slotLabel}</span>}

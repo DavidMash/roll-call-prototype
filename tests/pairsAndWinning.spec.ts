@@ -1,9 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { HANDS } from '../src/game/hands';
-import { firstPresentedEventIndex, nextPresentedEventIndex } from '../src/game/playback';
-import { rivePlaybackDelay } from '../src/game/riveDicePresentation';
-import { projectHandPlayback } from '../src/game/handPlayback';
 import { handScore } from '../src/game/scoring';
 import { pairSelectionRun, winningSettleRun } from './handFixtures';
 import { enterRun, installRunState, setPlaybackSpeed } from './uiHelpers';
@@ -41,8 +38,8 @@ for (const hand of ['pair', 'twoPair'] as const) {
     if (hand === 'pair') {
       const leftName = ['Ones', 'Twos', 'Threes', 'Fours', 'Fives', 'Sixes'][game.dice[initial.find(id => id !== removed)!].value - 1];
       await expect(page.getByRole('button', { name: new RegExp(`^${leftName} `) })).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.getByRole('button', { name: 'PLAY', exact: true })).toBeEnabled();
-    } else await expect(page.getByRole('button', { name: 'PLAY', exact: true })).toBeDisabled();
+      await expect(page.getByTestId('play-action')).toBeEnabled();
+    } else await expect(page.getByTestId('play-action')).toBeDisabled();
     await die(page, added).click();
     if (hand === 'pair') await handButton.click();
     await expect(handButton).toHaveAttribute('aria-pressed', 'true');
@@ -50,11 +47,11 @@ for (const hand of ['pair', 'twoPair'] as const) {
     for (const id of action.dieIds) await expect(die(page, id)).toHaveAttribute('aria-pressed', 'true');
     const score = handScore(game.dice, hand, action.dieIds);
     expect(score.multiplier).toBe(2);
-    await expect(page.getByRole('button', { name: 'PLAY', exact: true })).toHaveText(
-      `${score.pips} PIPS × ${score.multiplier} MULT = ${score.score.toLocaleString('en-US')} • PLAY`,
+    await expect(page.getByTestId('play-action').locator('.play-equation')).toHaveText(
+      `${score.pips} PIPS × ${score.multiplier} MULT = ${score.score.toLocaleString('en-US')}`,
     );
     await expect(page.getByTestId('round-score-progress')).toHaveText(`0 / ${game.target}`);
-    await page.getByRole('button', { name: 'PLAY', exact: true }).click();
+    await page.getByTestId('play-action').click();
     await ready(page);
     await expect(page.getByTestId('round-score-progress')).toHaveText(`${score.score} / ${game.target}`);
     await expect(handButton).toBeDisabled();
@@ -77,32 +74,32 @@ test('winning hand shows its final award, physical settle, and ROUND CLEARED in 
     const selected = await die(page, physical.id).getAttribute('aria-pressed') === 'true';
     if (selected !== fixture.action.dieIds.includes(physical.id)) await die(page, physical.id).click();
   }
-  await page.clock.install({ time: new Date('2026-09-17T12:00:00Z') });
-  await page.clock.pauseAt(new Date('2026-09-17T12:00:01Z'));
   await setPlaybackSpeed(page, 'SEQUENCED');
-  await page.getByRole('button', { name: 'PLAY', exact: true }).click();
-  const presentedEvents = projectHandPlayback(fixture.result, true).events;
-  const finalIndex = presentedEvents.findIndex(event => event.scoreAward);
-  for (let index = firstPresentedEventIndex(presentedEvents); index < finalIndex;
-    index = nextPresentedEventIndex(presentedEvents, index)) {
-    await page.clock.runFor(rivePlaybackDelay(presentedEvents[index], 'sequenced', false));
-  }
-  const award = presentedEvents[finalIndex];
-  await expect(page.getByTestId('hand-final-score')).toContainText(`+${award.amount}`);
-  await expect(page.locator('.die.rolling')).not.toHaveCount(0);
-  await page.clock.runFor(500);
-  await expect(page.locator('.score-flight')).toBeAttached();
-  await expect(page.getByTestId('play-action')).toBeDisabled();
-  await page.clock.runFor(640);
-  await expect(page.locator('[data-outcome="win"]')).toBeAttached();
-  await expect(page.getByTestId('round-score-progress')).toContainText(fixture.result.state.score.toLocaleString('en-US'));
-  await expect(page.getByTestId('round-summary')).toHaveCount(0);
-  await page.clock.runFor(350);
-  await expect(page.getByTestId('round-summary')).toBeVisible();
-  await page.clock.runFor(550);
-  await ready(page);
-  await expect(page.getByTestId('summary-score')).toContainText(`${fixture.result.state.score}`);
-  await page.clock.resume();
+  // Record visible beats at DOM updates. Sampling sleeps can miss the score in flight.
+  const beats = await page.evaluateHandle(() => {
+    const frames: { beat: string; score: string }[] = [];
+    const observer = new MutationObserver(() => {
+      const record = (beat: string, score: string | null | undefined) => {
+        if (!frames.some(frame => frame.beat === beat)) frames.push({ beat, score: score ?? '' });
+      };
+      const award = document.querySelector('[data-testid="hand-final-score"]');
+      if (award && document.querySelector('.die.rolling')) record('settle', award.textContent);
+      if (document.querySelector('.score-flight')) record('flight', '');
+      if (document.querySelector('[data-outcome="win"]'))
+        record('clear', document.querySelector('[data-testid="round-score-progress"]')?.textContent);
+      if (document.querySelector('[data-testid="round-summary"]')) { record('summary', ''); observer.disconnect(); }
+    });
+    observer.observe(document.querySelector('main')!.parentElement!, { subtree: true, childList: true, attributes: true, characterData: true });
+    return frames;
+  });
+  await page.getByTestId('play-action').click();
+  await expect(page.getByTestId('round-summary')).toBeVisible({ timeout: 20_000 });
+  const frames = await beats.jsonValue();
+  expect(frames.map(frame => frame.beat)).toEqual(['settle', 'flight', 'clear', 'summary']);
+  const award = fixture.result.events.find(event => event.type === 'HAND_SCORE_FINALIZED')!;
+  expect(frames[0].score).toContain('+' + award.amount);
+  expect(frames[2].score).toContain(fixture.result.state.score.toLocaleString('en-US'));
+  await expect(page.getByTestId('summary-score')).toContainText(String(fixture.result.state.score));
   await page.getByRole('button', { name: 'CONTINUE', exact: false }).click();
   await ready(page);
   for (const [slot, dieId] of fixture.result.state.diceInventory.roster.entries()) {

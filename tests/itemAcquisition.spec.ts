@@ -30,7 +30,7 @@ test('item Special Offer shows canonical information and acquires into an empty 
   await enterRun(page);
   const card = page.getByRole('heading', { name: 'Gain a Refreshment', exact: true }).locator('..');
   await expect(card.locator('[data-item-icon="refreshment"]')).toBeVisible();
-  await expect(card.getByText('Refresh the entire Scorecard, restoring all consumed Hand uses. Single use.', { exact: true })).toBeVisible();
+  await expect(card.locator('.item-canonical-description')).toHaveText('Refresh the entire Scorecard, restoring all consumed Hand uses. Single use.');
   await card.getByRole('button', { name: 'CHOOSE', exact: true }).click();
   await expect(page.getByTestId('dice-shop')).toBeVisible();
   expect((await readRunState(page))!.itemInventory.slots[0]).toMatchObject({ type: 'refreshment', state: 'held' });

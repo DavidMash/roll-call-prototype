@@ -43,7 +43,7 @@ async function reroll(page: Page, game: GameState, dieIds: number[]) {
   await page.getByTestId('manual-reroll').click();
   const next = dispatch(game, { type: 'MANUAL_REROLL', dieIds });
   await matchRound(page, next.state);
-  await expect(page.getByRole('button', { name: 'PLAY', exact: true })).toBeDisabled();
+  await expect(page.getByTestId('play-action')).toBeDisabled();
   return next;
 }
 
@@ -189,7 +189,7 @@ test('strategic single-die and multi-die rerolls cost charges, clear selection a
   await expect(page.getByTestId('manual-reroll')).toHaveAttribute('data-normal-fill-percent', '67');
   expect(single.events.filter(event => event.type === 'DIE_ROLLED').map(event => event.dieIds)).toEqual([[1]]);
   for (const id of [0, 2, 4]) await page.getByRole('button', { name: new RegExp(`^Die ${id + 1},`) }).click();
-  await expect(page.getByTestId('manual-reroll')).toHaveAccessibleName('REROLL 3 DICE · 2 REROLLS LEFT');
+  await expect(page.getByTestId('manual-reroll')).toHaveAccessibleName('REROLL 3 DICE · COST 3 · 2 REROLLS LEFT');
   await expect(page.getByTestId('manual-reroll')).toBeDisabled();
   await page.getByRole('button', { name: /^Die 5,/ }).click();
   const button = page.getByTestId('manual-reroll');
@@ -197,7 +197,7 @@ test('strategic single-die and multi-die rerolls cost charges, clear selection a
   await setPlaybackSpeed(page, 'SEQUENCED');
   await button.click();
   await expect(page.getByTestId('manual-reroll')).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'PLAY', exact: true })).toBeDisabled();
+  await expect(page.getByTestId('play-action')).toBeDisabled();
   await expect(page.getByRole('button', { name: /^Die 1,/ })).toBeDisabled();
   await page.getByRole('button', { name: 'Skip playback' }).click();
   game = dispatch(game, { type: 'MANUAL_REROLL', dieIds: [0, 2] }).state;
@@ -209,7 +209,7 @@ test('strategic single-die and multi-die rerolls cost charges, clear selection a
   const option = handOptions(game.dice, game.consumed).find(hand => !hand.consumed)!;
   await page.getByRole('button', { name: new RegExp(`^${HANDS[option.id].name} `) }).click();
   await expect(page.getByTestId('manual-reroll')).toBeDisabled();
-  await page.getByRole('button', { name: 'PLAY', exact: true }).click();
+  await page.getByTestId('play-action').click();
   game = dispatch(game, { type: 'PLAY', hand: option.id, dieIds: option.combinations[0] }).state;
   await matchRound(page, game);
   expect(game.manualRerollsRemaining).toBe(0);
@@ -255,7 +255,7 @@ test('Reroll control separates selected dice from Care Package resources respons
   await expect(page.getByTestId('special-effect-carePackage')).toHaveText('Care Package · 3 Manual Rerolls Left');
 
   for (const id of [0, 1]) await page.getByRole('button', { name: new RegExp(`^Die ${id + 1},`) }).click();
-  await expect(button).toHaveAccessibleName('REROLL 2 DICE · 3 REROLLS LEFT, PLUS 3 CARE PACKAGE REROLLS');
+  await expect(button).toHaveAccessibleName('REROLL 2 DICE · COST 2 · 3 REROLLS LEFT, PLUS 3 CARE PACKAGE REROLLS');
   await button.click();
   game = dispatch(game, { type: 'MANUAL_REROLL', dieIds: [0, 1] }).state;
   await matchRound(page, game);
@@ -373,7 +373,7 @@ for (const playbackSpeed of ['sequenced', 'instant'] as const) test(`dead board 
   await page.getByTestId('manual-reroll').click();
   await expect(page.getByRole('heading', { name: 'Run Over' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: `ROUND ${game.round} BUST`, exact: true })).toBeVisible({ timeout: 15000 });
-  await expect(page.getByText('1 Life Lost', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^1 Heart lost · \d remaining$/)).toBeVisible();
   const bustContinue = page.getByRole('button', { name: 'Continue', exact: true });
   await expect(bustContinue).toBeVisible();
   await page.waitForTimeout(1500);
@@ -407,7 +407,7 @@ for (const playbackSpeed of ['sequenced', 'instant'] as const) test(`dead board 
   await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByTestId('bust-shop-banner')).toBeVisible({ timeout: 15000 });
   await expect(page.getByText(/C\d+ R\d+ BUST/)).toBeVisible();
-  await expect(page.getByText('1 Life Lost', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^1 Heart lost · \d remaining$/)).toBeVisible();
   await expect(page.getByRole('button', { name: `RETRY ROUND ${game.round}`, exact: true })).toHaveCount(0);
   expect(game.phase).toBe('shop');
   expect(game.lives).toBe(2);
@@ -435,5 +435,5 @@ test('a manual reroll rescues a dead board and restores legal hand controls', as
   await expect(page.getByText('Use a Reroll.', { exact: true })).toHaveCount(0);
   const option = handOptions(result.state.dice, result.state.consumed).find(hand => !hand.consumed)!;
   await page.getByRole('button', { name: new RegExp(`^${HANDS[option.id].name} `) }).click();
-  await expect(page.getByRole('button', { name: /^(PLAY|LAST PLAY[?.])$/ })).toBeEnabled();
+  await expect(page.getByTestId('play-action')).toBeEnabled();
 });

@@ -14,6 +14,8 @@ import { dieForgeRating, dieSellBreakdown, forgeCompatibilityError, formatForgeV
 import { isCollectibleCursed, SPECIAL_DICE } from '../game/specialDice';
 import { dicePurchaseIsFree } from '../game/specialOffers';
 import type { Action, Board, CollectibleDie, DiceInventory, DiceSlotRef, GameEvent } from '../game/types';
+import { recoveryCopy } from '../game/copy';
+import { EncounterBonus } from './EncounterBonus';
 import { CollectibleDieVisual } from './CollectibleDieVisual';
 import { DieEffectsLabel, DieTypeLabel, diePresentationStyle } from './DieTypeLabel';
 import type { FlameDetailsTarget } from './FlameDetailsModal';
@@ -90,10 +92,10 @@ function EffectDetails({ die }: { die: CollectibleDie }) {
   </Paper>)}{isCollectibleCursed(die) && <Text fw={700}>{CURSED_ROSTER_RESTRICTION_SENTENCE}</Text>}</Stack>;
 }
 
-export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory, event: resolvedEvent, busy, submit, openFlameDetails,
+export function ShopScreen({ guidance, board: resolvedBoard, inventory: resolvedInventory, event: resolvedEvent, busy, submit, openFlameDetails,
   animatedDice = false }: {
   board: Board; inventory: DiceInventory; event: GameEvent | null; busy: boolean; submit: (action: Action) => void;
-  animatedDice?: boolean; openFlameDetails: (target: FlameDetailsTarget) => void;
+  guidance?: React.ReactNode; animatedDice?: boolean; openFlameDetails: (target: FlameDetailsTarget) => void;
 }) {
   const pendingSpend = usePendingSpendPresentation();
   const frozen = pendingSpend?.before.phase === 'shop' ? pendingSpend.before : null;
@@ -282,7 +284,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
 
   return <Stack gap="xs" className="shop-screen">
     {returnedFromBust && <div className="shop-summary phase-sticky-header"><Paper px="sm" py={6} className="bust-shop-banner" data-testid="bust-shop-banner">
-      <Group justify="space-between" gap="xs" wrap="wrap"><div><Text size="sm" fw={850} c="red">{chapterLabel(returnedFromBust.round)} BUST</Text><Text size="xs" c="dimmed">1 Life Lost</Text></div>
+      <Group justify="space-between" gap="xs" wrap="wrap"><div><Text size="sm" fw={850} c="red">{chapterLabel(returnedFromBust.round)} {recoveryCopy(returnedFromBust).title}</Text><Text size="xs" c="dimmed">{recoveryCopy(returnedFromBust).result}</Text></div>
         <Text fw={800} c="red" aria-label={`${board.lives} of ${maxLives} lives`}>{hearts(board.lives, maxLives)}</Text></Group></Paper>
     </div>}
     <Paper p="xs" className="shop-stage-shell" data-testid="shop-stage-indicator"><Group className="shop-stage-row" justify="space-between" gap="xs" wrap="nowrap">
@@ -301,6 +303,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
           <span className="shop-encounter-compact">NEXT: {preparationName}</span>
         </Badge>}
     </Group></Paper>
+    {guidance}
 
     {stage === 'shop' && <Paper p="xs" className="shop-section dice-shop-section" data-testid="dice-shop">
       <Group justify="space-between" className="section-heading"><Text fw={700} size="sm" tt="uppercase" lts=".08em">Dice</Text>
@@ -477,8 +480,7 @@ export function ShopScreen({ board: resolvedBoard, inventory: resolvedInventory,
       {upcomingBoss && <Stack gap="sm">
         <Text size="xs" fw={900} tt="uppercase" c="dimmed">Incoming · {chapterLabel(preparationRound)}</Text>
         <Text>{BOSSES[upcomingBoss].shortRule}</Text>
-        <Text size="sm" fw={850} c="orange">Defeat: <CurrencyAmount currency="temper"
-          value={isMiniBossType(upcomingBoss) ? 2 : 3} sign="+" /></Text>
+        <Text size="sm" fw={850} c="orange"><EncounterBonus miniBoss={isMiniBossType(upcomingBoss)} /></Text>
         <Button variant="default" onClick={() => setBossDetailsOpen(false)}>CLOSE</Button>
       </Stack>}
     </Modal>

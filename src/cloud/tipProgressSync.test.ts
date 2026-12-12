@@ -54,7 +54,7 @@ describe('TipProgressCoordinator', () => {
     coordinator.dispose();
   });
 
-  it('persists seen-on-display and preference changes without sharing them with another account', async () => {
+  it('persists acknowledged lessons and preference changes without sharing them with another account', async () => {
     const storage = new MemoryStorage();
     const api = new TipApiMock();
     const coordinator = new TipProgressCoordinator(storage, api);
@@ -67,6 +67,27 @@ describe('TipProgressCoordinator', () => {
     await expect.poll(() => coordinator.snapshot.ready).toBe(true);
     expect([...coordinator.snapshot.seen]).toEqual([]);
     expect(coordinator.snapshot.enabled).toBe(true);
+    coordinator.dispose();
+  });
+
+  it('keeps additional acknowledgments made while a previous batch is in flight', async () => {
+    const storage = new MemoryStorage();
+    const api = new TipApiMock();
+    const coordinator = new TipProgressCoordinator(storage, api);
+    coordinator.bindAccount('alice');
+    await expect.poll(() => coordinator.snapshot.ready).toBe(true);
+    const original = api.mergeSeen.bind(api);
+    let release!: () => void;
+    const delay = new Promise<void>(resolve => { release = resolve; });
+    let pending = false;
+    api.mergeSeen = async (account, keys) => { pending = true; await delay; return original(account, keys); };
+    coordinator.markSeen('read-score@1');
+    await expect.poll(() => pending).toBe(true);
+    coordinator.markSeen('used-hands@1');
+    coordinator.markSeen('reroll-dice@1');
+    release();
+    await expect.poll(() => api.values.get('alice')?.seen).toEqual(['read-score@1', 'reroll-dice@1', 'used-hands@1']);
+    expect(coordinator.snapshot.seen.size).toBe(3);
     coordinator.dispose();
   });
 

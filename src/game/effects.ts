@@ -1,4 +1,4 @@
-import { bossRewardForEncounter, CONFIG, HEXER_CONFIG, interestForGoldAtCap, roundReward } from './config';
+import { bossRewardForEncounter, bossTemperForEncounter, CONFIG, HEXER_CONFIG, interestForGoldAtCap, roundReward } from './config';
 import { activeFace, availableRanks, createCollectibleDie, faceOutcomeIdentity, lowestAvailableRank,
   reconcileDieRankPool, rollPhysicalDie, sameOutcomeIdentity, scoringPips, wholeDieEffectSuppressed } from './dice';
 import {
@@ -3796,7 +3796,7 @@ export class Resolver {
       const overkill = this.state.target > 0n
         ? Number(((this.state.score - this.state.target) * 5n) / this.state.target) : 0;
       this.addTemper(Math.max(0, Math.min(this.state.infernoRewards.upgrades.overkillTemperCap, overkill)), 'overkill', 'Overkill');
-      if (bossType) this.addTemper(isMiniBossType(bossType) ? 2 : 3,
+      if (bossType) this.addTemper(bossTemperForEncounter(isMiniBossType(bossType)),
         isMiniBossType(bossType) ? 'miniBoss' : 'boss', isMiniBossType(bossType) ? 'Mini-Boss defeated' : 'Boss defeated');
       this.commitRoundTemper();
       const goldenGold = this.state.stats.goldBySource.golden - current.goldBySourceBefore.golden;

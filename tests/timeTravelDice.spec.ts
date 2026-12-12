@@ -79,7 +79,7 @@ async function playSingle(page: Page, id: number, hand: 'ones' | 'twos') {
   if (await row.getAttribute('aria-pressed') !== 'true') await row.click();
   await expect(page.locator('.die-selection-target[aria-pressed="true"]')).toHaveCount(1);
   await expect(page.locator(`[data-die-id="${id}"] .die-selection-target`)).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'PLAY', exact: true }).click();
+  await page.getByTestId('play-action').click();
   await expect(row).toBeDisabled();
   await expect(page.locator('.dice-dock .die-selection-target:enabled')).toHaveCount(5);
 }

@@ -1,5 +1,12 @@
+import type { BustSummary } from './types';
 import type { LastPlayDanger } from './bosses';
 import { Decimal, scoreFromString, type ExactScore } from './scoreMath';
+
+export function recoveryCopy(bust: BustSummary) {
+  const lost = Math.max(0, bust.livesBefore - bust.livesAfter);
+  if (lost === 0) return { title: 'RETREAT', result: `Hearts kept · ${bust.livesAfter} remaining` };
+  return { title: 'BUST', result: `${lost} Heart${lost === 1 ? '' : 's'} lost · ${bust.livesAfter} remaining` };
+}
 
 export const EMPTY_TEXT = {
   none: 'None',
