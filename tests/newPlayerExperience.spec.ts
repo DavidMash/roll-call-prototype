@@ -5,7 +5,11 @@ import { join } from 'node:path';
 import journal from './fixtures/new-player-run.json' with { type: 'json' };
 import { dispatch, newRun } from '../src/game/engine';
 import { encodePortableJson } from '../src/game/portableJson';
-import { createDieEffect } from '../src/game/specialDice';
+import { HAND_IDS } from '../src/game/hands';
+import { placeFlameInstance, recalculateMaxCharge } from '../src/game/flames';
+import { syncActiveDiceProjection, rosterDice } from '../src/game/inventory';
+import { dieSellBreakdown } from '../src/game/forge';
+import { createDieEffect, resetDieRoundState } from '../src/game/specialDice';
 import { grantItem } from '../src/game/items';
 import { DICE_RENDERER_STORAGE_KEY, TIPS_ENABLED_STORAGE_KEY } from '../src/uiSettings';
 import { TIPS_PROGRESS_STORAGE_KEY } from '../src/tips/persistence';
@@ -175,7 +179,7 @@ test('touch definitions protect the offer decision and expose Battery Pack inves
     await page.addInitScript(key => localStorage.setItem(key, 'false'), TIPS_ENABLED_STORAGE_KEY);
     await resume(page, replay().states[34]);
     const card = page.locator('.special-offer-card').filter({ hasText: 'Battery Pack' });
-    await expect(card).toContainText('Stoke a Charge Flame');
+    await expect(card).toContainText('stoking a Flame that builds Charge');
     await card.scrollIntoViewIfNeeded();
     await capture(page, 'battery-pack-mobile');
     await card.getByRole('button', { name: 'Explain Charge', exact: true }).first().tap();
@@ -233,6 +237,27 @@ for (const width of [1280, 390, 320]) test(`painted Conjoined offer and last Hea
   const indicator = page.locator('.hud-heart-indicator');
   await expect(indicator).not.toHaveAttribute('data-pulse', 'true');
   expect(await page.evaluate(() => Number(document.documentElement.dataset.heartPulseStarts ?? 0))).toBe(width === 320 ? 0 : 1);
+  if (width <= 390) {
+    for (const selector of ['.collection-slot', '.dice-offer']) {
+      const art = page.locator(selector + ' [data-single-workout]').first();
+      await expect(art.locator('[data-rive-initialized=true]')).toBeVisible();
+      await expect.poll(() => art.evaluate((visual, slotSelector) => {
+        const canvas = visual.querySelector('canvas')!;
+        const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+        let left = canvas.width, right = -1;
+        for (let i = 3; i < data.length; i += 4) {
+          if (data[i] <= 32) continue;
+          const x = ((i - 3) / 4) % canvas.width;
+          left = Math.min(left, x); right = Math.max(right, x);
+        }
+        if (right <= left) return -Infinity;
+        const bounds = canvas.getBoundingClientRect();
+        const card = visual.closest(slotSelector)!.getBoundingClientRect();
+        const scale = bounds.width / canvas.width;
+        return Math.min(bounds.left + left * scale - card.left, card.right - bounds.left - (right + 1) * scale);
+      }, selector), { message: selector + ' needs horizontal clearance for Workout at ' + width }).toBeGreaterThanOrEqual(0);
+    }
+  }
   await capture(page, 'last-heart-' + width);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(indicator).toHaveCSS('animation-name', 'none');
@@ -404,4 +429,144 @@ test.describe('high-density animated preview', () => {
     await offer.getByRole('button', { name: /details/i }).click();
     await expect(page.getByRole('dialog')).toContainText('acts like two dice');
   });
+});
+
+
+// Use Range rectangles for the glyphs. A flex item can fit while its text paints outside it.
+async function textBounds(locator: Locator) {
+  return locator.evaluate(el => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const rects = [];
+    while (walker.nextNode()) {
+      if (!walker.currentNode.textContent?.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(walker.currentNode);
+      for (const rect of range.getClientRects()) {
+        if (rect.width && rect.height) rects.push({ text: walker.currentNode.textContent, left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom });
+      }
+    }
+    return rects;
+  });
+}
+
+for (const width of [320, 390, 1280]) {
+  const viewport = { width, height: width === 320 ? 740 : width === 390 ? 844 : 900 };
+  test(`decision text and touch targets at ${width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const state = replay().states[0];
+    await resume(page, state);
+    const reroll = page.getByTestId('manual-reroll');
+    const play = page.getByTestId('play-action');
+    const initial = await Promise.all([reroll.boundingBox(), play.boundingBox()]);
+    await page.getByTestId('scorecard-row-threeKind').click();
+    await expect(play).toContainText('Three of a Kind');
+    await expect(reroll).toContainText('COST 3');
+    expect(await Promise.all([reroll.boundingBox(), play.boundingBox()])).toEqual(initial);
+    await capture(page, 'dock-' + width);
+    // Stress a continuing saved game with Charge, a large score and only one unused hand.
+    state.diceInventory.instances[0].effects = [createDieEffect(0, 'flywheel')];
+    syncActiveDiceProjection(state);
+    state.dieRoundState = resetDieRoundState(rosterDice(state));
+    for (const flame of ['thirdRail', 'bribery'] as const) placeFlameInstance(state, flame, 100);
+    recalculateMaxCharge(state);
+    state.chargeXMult = 4.125;
+    state.chargeArmed = true;
+    state.consumed = HAND_IDS.filter(hand => hand !== 'threeKind');
+    state.infernoMultiplier = 12345n;
+    state.target = 999999999999n;
+    await page.addInitScript(key => localStorage.setItem(key, 'false'), TIPS_ENABLED_STORAGE_KEY);
+    await resume(page, state);
+    const boxes = await Promise.all([reroll.boundingBox(), play.boundingBox()]);
+    await page.getByRole('button', { name: /^Die 1,/ }).click();
+    await expect(reroll).toContainText('COST 0');
+    await page.getByTestId('scorecard-row-threeKind').click();
+    await expect(reroll).toContainText('COST 2');
+    await expect(play).toContainText('LAST PLAY. Three of a Kind');
+    await expect(play.locator('.play-equation')).toContainText('INFERNO');
+    await expect(page.getByTestId('bribery-invest')).toBeInViewport();
+    await expect(page.getByRole('button', { name: 'DISARM', exact: true })).toBeVisible();
+    for (const [i, button] of [reroll, play].entries()) {
+      const box = (await button.boundingBox())!;
+      expect(box).toEqual(boxes[i]);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      for (const r of await textBounds(button)) {
+        expect(r.left).toBeGreaterThanOrEqual(box.x - 1);
+        expect(r.right, r.text!).toBeLessThanOrEqual(box.x + box.width + 1);
+        expect(r.top).toBeGreaterThanOrEqual(box.y - 1);
+        expect(r.bottom).toBeLessThanOrEqual(box.y + box.height + 1);
+      }
+    }
+    for (const line of [reroll.locator('.reroll-action-resource'), play.locator('.play-equation')])
+      expect(await line.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(12);
+    await capture(page, 'charged-dock-' + width);
+  });
+
+  test(`die detail text, signed valuation and closing at ${width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const state = replay().states[58];
+    const ids = state.diceInventory.roster;
+    state.diceInventory.instances[ids[0]!].effects = [];
+    state.diceInventory.instances[ids[1]!].effects = [createDieEffect(ids[1]!, 'conjoined')];
+    state.diceInventory.instances[ids[2]!].effects = (['missingLink', 'doubleTime', 'sustainable'] as const).map(type =>
+      createDieEffect(ids[2]!, type, 3));
+    state.diceInventory.instances[ids[3]!].effects = [createDieEffect(ids[3]!, 'jealous')];
+    await resume(page, state);
+    for (let slot = 0; slot < 4; slot++) {
+      const open = page.getByTestId('collection-slot-roster-' + slot).getByRole('button', { name: 'INFO' });
+      await open.click();
+      const dialog = page.getByRole('dialog', { name: 'DIE DETAILS' });
+      await expect(dialog.getByRole('button', { name: 'Close die details' })).toBeInViewport();
+      const header = dialog.locator('.shop-die-details-identity');
+      await expect(header.locator('[data-rive-initialized=true]')).toBeVisible();
+      const value = dieSellBreakdown(state.diceInventory.instances[ids[slot]!]).total;
+      await expect(header.locator('.currency-amount')).toHaveText(value + 'G');
+      if (slot === 3) expect(value).toBeLessThan(0);
+      if (slot === 2 && width < 600) await page.addStyleTag({ content: 'html {font-size:200% !important}' });
+      const identity = await textBounds(header.locator(':scope > p'));
+      const valuation = await textBounds(header.locator('.shop-die-valuation'));
+      expect(identity.length).toBeGreaterThan(0);
+      for (const a of identity) for (const b of valuation)
+        expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true);
+      for (const r of [...identity, ...valuation]) {
+        expect(r.left).toBeGreaterThanOrEqual(0);
+        expect(r.right, r.text!).toBeLessThanOrEqual(width);
+      }
+      if (slot === 1 || slot === 2) await capture(page, (slot === 1 ? 'detail-' : 'multi-detail-') + width);
+      await dialog.getByRole('button', { name: 'CLOSE', exact: true }).last().click();
+      await expect(dialog).toBeHidden();
+      if (slot === 2 && width < 600) await page.addStyleTag({ content: 'html {font-size:100% !important}' });
+    }
+  });
+}
+
+test('boss highlight follows its badge and unaffordable prices stay legible', async ({ page }) => {
+  const state = replay().states[24];
+  state.gold = 0;
+  await resume(page, state);
+  const badge = page.getByTestId('shop-encounter-badge');
+  const highlight = page.getByTestId('tip-highlight');
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: width === 1280 ? 900 : width === 390 ? 844 : 740 });
+    await openGameMenu(page);
+    await expect(highlight).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => {
+      const [b, h] = await Promise.all([badge.boundingBox(), highlight.boundingBox()]);
+      if (!b || !h) return Infinity;
+      return Math.max(Math.abs(h.x + 5 - b.x), Math.abs(h.y + 5 - b.y),
+        Math.abs(h.width - 10 - b.width), Math.abs(h.height - 10 - b.height));
+    }).toBeLessThan(1);
+    const buy = page.locator('.dice-offer-buy[data-unaffordable]').first();
+    await expect(buy).toBeDisabled();
+    const price = buy.locator('.currency-value');
+    const contrast = await price.evaluate(el => {
+      const luminance = (color: string) => color.match(/\d+/g)!.slice(0, 3).map(Number)
+        .map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
+        .reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+      return (luminance(getComputedStyle(el).color) + .05) /
+        (luminance(getComputedStyle(el.closest('button')!).backgroundColor) + .05);
+    });
+    expect(contrast).toBeGreaterThanOrEqual(4.5);
+    await capture(page, 'shop-badge-price-' + width);
+  }
 });

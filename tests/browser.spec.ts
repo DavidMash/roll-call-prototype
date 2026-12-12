@@ -1096,7 +1096,7 @@ test('mobile staged Shop keeps each section, navigation, and the compact Roster 
   await page.locator('.dice-offer .dice-offer-info').first().click();
   const offerDetails = page.getByRole('dialog', { name: 'DIE DETAILS' });
   await expect(offerDetails).toBeVisible();
-  await offerDetails.getByRole('button', { name: 'CLOSE' }).click();
+  await offerDetails.getByRole('button', { name: 'CLOSE', exact: true }).click();
   await expect(offerDetails).toBeHidden();
   await expect(page.locator('.roster-grid .collection-slot')).toHaveCount(5);
   await expect(page.locator('.storage-grid .collection-slot')).toHaveCount(5);

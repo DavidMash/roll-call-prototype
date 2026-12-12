@@ -168,7 +168,8 @@ test.describe.serial('Flame UX audit captures', () => {
     const reroll = await page.getByTestId('manual-reroll').boundingBox();
     const play = await page.getByTestId('play-action').boundingBox();
     expect(Math.abs(reroll!.y - play!.y)).toBeLessThan(1);
-    expect((await page.getByTestId('run-action-row').boundingBox())!.height).toBeLessThanOrEqual(54);
+    // Without modifiers the dock reserves just one decision row and its padding.
+    expect((await page.getByTestId('run-action-row').boundingBox())!.height).toBeLessThanOrEqual(Math.max(reroll!.height, play!.height) + 16);
   });
 
   for (const viewport of BREAKPOINTS) {

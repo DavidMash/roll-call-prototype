@@ -330,7 +330,7 @@ function itemActivationBaseError(state: GameState, itemId: number, target?: Item
 }
 
 export function batteryPackRestriction(state: Pick<Board, 'chargeXMult' | 'maxCharge'>): string | null {
-  if (state.maxCharge <= 1) return 'Stoke a Charge Flame to raise your maximum above ×1.';
+  if (state.maxCharge <= 1) return 'Your maximum is ×1. Raise it by stoking a Flame that builds Charge.';
   if (state.chargeXMult >= state.maxCharge - 1e-9) return 'Charge is full. Spend stored Charge to make room.';
   return null;
 }

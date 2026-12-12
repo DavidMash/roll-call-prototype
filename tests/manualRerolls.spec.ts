@@ -83,7 +83,8 @@ test('mixed Flywheel selections preview the authoritative uncovered-die cost', a
   await page.getByRole('button', { name: /^Die 3,/ }).click();
 
   const reroll = page.getByTestId('manual-reroll');
-  await expect(reroll.locator('.reroll-action-resource')).toHaveText('3 DICE · COST 2 · 3 LEFT');
+  await expect(reroll.locator('.reroll-action-main')).toHaveText('REROLL 3 DICE');
+  await expect(reroll.locator('.reroll-action-resource > span')).toHaveText(['COST 2', '3 LEFT']);
   await expect(reroll).toHaveAccessibleName('REROLL 3 DICE · COST 2 · 3 REROLLS LEFT');
 });
 function deadBoardRun(rescue: boolean) {
@@ -414,7 +415,7 @@ for (const playbackSpeed of ['sequenced', 'instant'] as const) test(`dead board 
   expect(game.shop).toEqual(expectedShop);
   await page.getByTestId('collection-slot-roster-0').getByRole('button', { name: 'INFO' }).click();
   await expect(page.getByRole('dialog', { name: 'DIE DETAILS' })).toBeVisible();
-  await page.getByRole('dialog', { name: 'DIE DETAILS' }).getByRole('button', { name: 'CLOSE' }).click();
+  await page.getByRole('dialog', { name: 'DIE DETAILS' }).getByRole('button', { name: 'CLOSE', exact: true }).click();
   await page.getByTestId('stat-lives').click();
   await expect(page.getByRole('dialog', { name: 'RESTORE LIVES' })).toBeVisible();
   await page.keyboard.press('Escape');

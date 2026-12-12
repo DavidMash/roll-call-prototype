@@ -13,6 +13,6 @@ export function ItemDescription({ type, board, showPrerequisite = true }: {
     <RichDescription copy={linkTerms([text(ITEMS[type].description)], ['hand', 'round', 'xMult', 'charge', 'capacity',
       'scorecard', 'manualReroll', 'diceEffect', 'life', 'roundTarget', 'gold', 'temper', 'bust',
       'shop', 'forge', 'inferno', 'stoke', 'ember'])} />
-    {condition && <Text size="sm" mt={4} fw={650}><RichDescription copy={linkTerms([text(condition)], ['stoke', 'flame', 'charge'])} /></Text>}
+    {condition && <Text size="sm" mt={4} fw={650}><RichDescription copy={linkTerms([text(condition)], ['stoke', 'flame'])} /></Text>}
   </div>;
 }

@@ -143,7 +143,7 @@ test('Shop uses clickable tabs, local Back history, global currency, and no dupl
   const offerDetails = page.getByRole('dialog', { name: 'DIE DETAILS' });
   await expect(offerDetails.locator('.rive-die-visual')).toHaveAttribute('data-rive-initialized', 'true');
   expect(JSON.parse(await offerDetails.locator('.rive-die-visual').getAttribute('data-rive-values') ?? '{}').size).toBe(100);
-  await offerDetails.getByRole('button', { name: 'CLOSE' }).click();
+  await offerDetails.getByRole('button', { name: 'CLOSE', exact: true }).click();
   await goToShopStage(page, 'forge'); await expect(page.getByTestId('forge-shop')).toBeVisible();
   await expect(page.getByTestId('shop-back')).toHaveText('BACK');
   await expect(page.getByTestId('dice-dock')).toHaveCount(0);

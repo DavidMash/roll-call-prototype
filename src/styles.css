@@ -247,13 +247,18 @@ button { font: inherit; }
 .gameplay-actions { flex: 0 1 330px; display: grid; justify-items: stretch; gap: 7px; padding: 0 4px 5px; }
 .play-action .mantine-Button-label { min-width: 0; white-space: normal; line-height: 1.05; text-align: center; }
 .reroll-action { position: relative; width: 158px; max-width: 100%; min-width: 0; overflow: hidden; }
-.reroll-action .mantine-Button-label { position: relative; z-index: 1; width: 100%; min-width: 0; }
-.reroll-resource-fill { position: absolute; z-index: 0; inset: 0; transform-origin: left center; pointer-events: none;
-  background: linear-gradient(90deg, rgba(46,214,143,.16), rgba(46,214,143,.07)); transition: transform 160ms ease; }
+.reroll-action .mantine-Button-inner, .reroll-action .mantine-Button-label { position: static; }
+.reroll-action .mantine-Button-label { width: 100%; min-width: 0; }
+.reroll-resource-fill { position: absolute; z-index: 0; inset: auto 0 0; height: 3px; transform-origin: left center; pointer-events: none;
+  background: #528f7a; transition: transform 160ms ease; }
 .reroll-action-copy { display: flex; width: 100%; min-width: 0; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
 .reroll-action-main { max-width: 100%; overflow: hidden; font-size: .78rem; font-weight: 900; letter-spacing: .025em; text-overflow: ellipsis; white-space: nowrap; }
-.reroll-action-resource { max-width: 100%; margin-top: 2px; color: var(--mantine-color-gray-4); font-size: .52rem;
-  font-weight: 750; letter-spacing: 0; white-space: nowrap; }
+.reroll-action-resource { max-width: 100%; margin-top: 2px; color: var(--mantine-color-gray-4); font-size: .8125rem;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 0 .55em; line-height: 1.15; font-weight: 650; letter-spacing: 0; }
+.reroll-action-resource > span { white-space: nowrap; }
+@media (min-width: 601px) {
+  .reroll-action-resource > span + span::before { content: '·'; margin-inline-end: .55em; }
+}
 .speed-demon-meter { position: relative; flex: 0 0 42px; height: 8px; overflow: visible; border: 1px solid var(--mantine-color-gray-6); border-radius: 999px; background: var(--mantine-color-dark-7); }
 .speed-demon-meter-fill { width: 100%; height: 100%; transform-origin: left center; border-radius: inherit; background: linear-gradient(90deg, var(--mantine-color-orange-5), var(--mantine-color-yellow-3)); transition: transform 80ms linear; }
 .speed-demon-meter.is-revealed { border-color: var(--mantine-color-yellow-4); box-shadow: 0 0 10px color-mix(in srgb, var(--mantine-color-yellow-4) 65%, transparent); }
@@ -1135,8 +1140,6 @@ button { font: inherit; }
   .active-gameplay .round-action-layout .run-action-left,
   .active-gameplay .round-action-layout .run-action-left .mantine-Button-root { width: 100%; }
   .active-gameplay .reroll-action { min-width: 0; }
-  .active-gameplay .reroll-action-main { font-size: clamp(.66rem, 2.8vw, .78rem); }
-  .active-gameplay .reroll-action-resource { font-size: clamp(.4rem, 1.75vw, .52rem); }
 }
 
 @media (min-width: 801px) {
@@ -1831,10 +1834,9 @@ body, #root { overflow: hidden; }
   .burn-it-down-copy { display: grid; gap: 1px; line-height: 1.1; }
   .burn-it-down-copy > span { white-space: normal; }
   .burn-it-down-copy .burn-it-down-reason { display: block; font-size: .58rem; }
-  .run-action-row:has(.round-action-layout.has-play-modifiers) { height: 102px; min-height: 102px; }
   .active-gameplay .round-action-layout.has-play-modifiers {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-    grid-template-rows: 44px 44px; grid-template-areas: 'modifiers modifiers' 'reroll play';
+    grid-template-rows: minmax(44px, auto) auto; grid-template-areas: 'modifiers modifiers' 'reroll play';
     gap: 4px 6px;
   }
   .active-gameplay .round-action-layout.has-play-modifiers > .run-action-left {
@@ -2232,8 +2234,15 @@ body, #root { overflow: hidden; }
 
 /* Decision controls keep their footprint while the selected scoring pattern changes. */
 .play-action .mantine-Button-label { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
-.play-action-title { font-weight: 850; }
-.play-equation { font-size: .76em; font-weight: 650; }
+.play-action-title { font-size: .9375rem; font-weight: 850; }
+.play-equation { max-width: 100%; font-size: .8125rem; line-height: 1.15; font-weight: 650; overflow-wrap: anywhere; }
+.run-action-row:has(.round-action-layout) { height: auto; }
+.round-action-layout :is(.reroll-action, .play-action) { height: auto; min-height: 3.25rem; }
+.run-action-row .gameplay-actions:has(.round-action-layout) { max-width: 800px; }
+.reroll-action-main { font-size: .875rem; }
+.dice-offer-buy[data-unaffordable]:disabled { color: #b6b9bd; background: #292c30; opacity: 1; }
+.dice-offer-buy .currency-amount { font-size: .8125rem; font-weight: 800; }
+.dice-offer-buy[data-unaffordable] .currency-value { color: #e1e3e6; }
 .round-action-layout .play-action { padding-inline: 4px; }
 .reroll-action .reroll-action-resource { white-space: normal; }
 .tip-card-message .glossary-term { pointer-events: auto; }
@@ -2253,7 +2262,30 @@ body, #root { overflow: hidden; }
 .flame-choice-intro { margin-block: 4px 8px; }
 @media (max-width: 600px) {
   .dice-offer-die-stage:has(.animated[data-conjoined]) { padding-bottom: 16px; }
-  .play-action-title { font-size: clamp(.65rem, 3vw, .86rem); }
+  .active-gameplay .round-action-layout,
+  .active-gameplay .round-action-layout.has-play-modifiers { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .active-gameplay .round-action-layout :is(.reroll-action, .play-action) { min-height: 4.5rem; padding: .2rem; }
+  .active-gameplay .round-action-layout .play-action { flex: 1; }
+  .round-action-layout .play-action-title, .reroll-action-main { font-size: .875rem; }
+  .round-action-layout :is(.play-equation, .reroll-action-resource) { font-size: .75rem; }
+  .reroll-action-main { white-space: normal; overflow: visible; }
+  .reroll-action-resource { flex-direction: column; }
+  .shop-die-details-body { container-type: inline-size; padding-inline: clamp(12px, 4vw, 20px); overflow-wrap: anywhere; }
+  .shop-die-details-identity { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem .75rem; }
+  @container (max-width: 13em) {
+    .shop-die-details-identity { grid-template-columns: minmax(0, 1fr); }
+    .shop-die-details-identity .collectible-die-visual { justify-self: center; }
+  }
+  .shop-die-details-identity .die-effects-label { justify-content: flex-start; }
+  .shop-die-details-identity .die-type-label { max-width: 100%; }
+  .shop-die-details-identity .die-type-label > span { white-space: normal; overflow-wrap: anywhere; }
+  .shop-die-details-identity .shop-die-valuation { grid-column: 1 / -1; align-items: flex-start; }
+  .dice-offer-die-stage .animated[data-single-workout],
+  .collection-slot .animated[data-single-workout] { translate: -10px 0; }
+}
+
+@media (max-width: 360px) {
+  .active-gameplay .round-action-layout.has-play-modifiers :is(.reroll-action, .play-action) { min-height: 5.25rem; }
 }
 
 .tip-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding: 6px 10px; }
@@ -2267,6 +2299,11 @@ body, #root { overflow: hidden; }
   .active-gameplay .round-screen:has(.tip-card) .scorecard-panel { flex: none !important; overflow: visible; }
 }
 
+@media (min-height: 480px) and (max-height: 580px) and (max-width: 600px) {
+  .active-gameplay .round-screen:has(.tip-card) { overflow: hidden; }
+  .active-gameplay .round-screen:has(.tip-card) .scorecard-panel { flex: 1 1 auto !important; overflow-y: auto; }
+  .active-gameplay .round-screen:has(.tip-card) .scorecard { min-height: 250px; }
+}
 .collection-slot .collectible-die-visual.animated[data-conjoined] { margin-bottom: 20px; }
 .main-content > .tips-layer .tip-card { margin-bottom: 6px; }
 @media (max-height: 450px) {

@@ -131,7 +131,7 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
   },
   {
     id: 'boss-rounds', revision: 1, title: 'BOSS ROUNDS', priority: 850, lifetime: 'context',
-    eligibility: facts => acknowledgedBossIntroBeforeShop(facts.state), anchor: '[data-testid="shop-stage-indicator"]',
+    eligibility: facts => acknowledgedBossIntroBeforeShop(facts.state), anchor: '[data-testid="shop-encounter-badge"]',
     variants: [{ id: 'default', message: 'Prepare for the Boss Effect in this Shop. Select the encounter badge to review its rule and rewards.' }],
   },
   {

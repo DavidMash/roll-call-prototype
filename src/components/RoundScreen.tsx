@@ -303,10 +303,11 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
                 data-normal-fill-percent={Math.round(normalRerollFill * 100)} onClick={submitReroll}>
                 <span className="reroll-resource-fill" style={{ transform: `scaleX(${normalRerollFill})` }} aria-hidden="true" />
                 <span className="reroll-action-copy">
-                  <span className="reroll-action-main">{rerollCost.fullyCoveredByFlywheel ? 'FLYWHEEL' : 'REROLL'}</span>
-                  <span className="reroll-action-resource">{selectedRerollDice > 0
-                    ? `${selectedRerollDice} ${selectedRerollDice === 1 ? 'DIE' : 'DICE'} · COST ${rerollCost.resourceCost} · ${rerollVisualResourceText}${lightningEligible ? ' · STRIKE' : ''}`
-                    : rerollVisualResourceText}</span>
+                  <span className="reroll-action-main">{rerollMainText}</span>
+                  <span className="reroll-action-resource">
+                    {selectedRerollDice > 0 && <span>{rerollCost.fullyCoveredByFlywheel && `${selectedRerollDice} ${selectedRerollDice === 1 ? 'DIE' : 'DICE'} · `}COST {rerollCost.resourceCost}</span>}
+                    <span>{rerollVisualResourceText}{lightningEligible ? ' · STRIKE' : ''}</span>
+                  </span>
                 </span>
               </Button>
             </> : undefined}

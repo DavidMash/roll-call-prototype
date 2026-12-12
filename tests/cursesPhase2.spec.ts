@@ -63,7 +63,7 @@ test('Cursed dice reorder within Roster but reject Storage swaps without optimis
   await storage.locator('.collection-slot-main').click();
   await expect(cursed).toHaveClass(/invalid-drop-target/);
   await cursed.locator('.collection-slot-main').click();
-  await expect(page.getByRole('status')).toContainText('Cursed Die cannot be moved out of the Roster');
+  await expect(page.locator('.collection-move-notice').and(page.getByRole('status'))).toContainText('Cursed Die cannot be moved out of the Roster');
   let saved = (await readRunState(page))!;
   expect(saved.diceInventory.storage[0]).toBe(storageId);
   expect(saved.diceInventory.roster[0]).toBe(0);
@@ -117,7 +117,7 @@ for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: '
     await expect(details.locator('.rive-die-visual')).toHaveAttribute('data-rive-initialized', 'true');
     await page.waitForTimeout(350);
     await page.screenshot({ path: testInfo.outputPath(`phase-2-rank-details-${viewport.name}.png`), fullPage: true });
-    await details.getByRole('button', { name: 'CLOSE' }).click();
+    await details.getByRole('button', { name: 'CLOSE', exact: true }).click();
 
     const forge = cursesPhase2Fixture('cursed-consolidation');
     await installRunState(page, forge); await enterRun(page);
@@ -187,7 +187,7 @@ test.describe('Physical face details', () => {
       await page.getByTestId(`collection-slot-roster-${index}`).getByRole('button', { name: 'INFO' }).tap();
       const dialog = page.getByRole('dialog', { name: 'DIE DETAILS' });
       await expect(dialog.getByRole('group', { name: 'Die faces' }).getByRole('button')).toHaveText(ranks.map(String));
-      await dialog.getByRole('button', { name: 'CLOSE' }).tap();
+      await dialog.getByRole('button', { name: 'CLOSE', exact: true }).tap();
     }
   });
 

@@ -325,7 +325,7 @@ export function ShopScreen({ guidance, board: resolvedBoard, inventory: resolved
           <div className="dice-offer-die-stage"><CollectibleDieVisual die={offerDie} animated={animatedDice} preview variant="card"
             presentationId={`shop-offer-${offer.id}`} riveSize={ATTACHMENT_SAFE_PREVIEW_RIVE_SIZE} /></div>
           <CurrencySpendButton targetId={currencySpendTarget.buyDie(offer.id)} data-testid={`buy-die-${offer.id}`}
-            className="dice-offer-buy" size="compact-xs" fullWidth disabled={actionBusy || !available || !affordable || collectionFull}
+            className="dice-offer-buy" data-unaffordable={available && !affordable || undefined} size="compact-xs" fullWidth disabled={actionBusy || !available || !affordable || collectionFull}
             aria-label={offer.purchased ? 'Purchased' : collectionFull ? 'Collection full' : free ? 'Buy die for free'
               : `Buy die for ${offer.price} Gold${affordable ? '' : ', unavailable'}`}
             onClick={() => submit({ type: 'BUY_DIE', offerId: offer.id })}>{offer.purchased ? 'PURCHASED' : collectionFull ? 'COLLECTION FULL' : free ? 'FREE' : <span className="button-currency-label">BUY <CurrencyAmount currency="gold" value={offer.price} accessible={false} /></span>}</CurrencySpendButton>
@@ -542,12 +542,12 @@ export function ShopScreen({ guidance, board: resolvedBoard, inventory: resolved
     </Modal>
 
     <Modal opened={detailDie !== null} onClose={() => setDetailDie(null)} title="DIE DETAILS" centered size="lg"
-      scrollAreaComponent={ScrollArea.Autosize}>{detailDie && <Stack>
+      closeButtonProps={{ 'aria-label': 'Close die details' }} classNames={{ body: 'shop-die-details-body' }}>{detailDie && <Stack>
       <Group justify="space-between" align="center" wrap="nowrap" className="shop-die-details-identity">
         <CollectibleDieVisual die={detailDie} animated={animatedDice} preview variant="detail"
           presentationId={`shop-detail-${detailDie.id}`} />
         <Text fw={900} size="lg">{detailDie.effects.length ? <DieEffectsLabel effects={detailDie.effects} /> : 'Normal'}</Text>
-        <Stack gap={4} align="flex-end"><Text size="sm" c="dimmed">Current {dieSellBreakdown(detailDie).total > 0 ? 'sell' : 'removal'} value: <CurrencyAmount currency="gold" value={dieSellBreakdown(detailDie).total} /></Text>
+        <Stack className="shop-die-valuation" gap={4} align="flex-end"><Text size="sm" c="dimmed">Current {dieSellBreakdown(detailDie).total > 0 ? 'sell' : 'removal'} value: <CurrencyAmount currency="gold" value={dieSellBreakdown(detailDie).total} /></Text>
           <CursedRosterLock die={detailDie} />
           {!!detailDie.effects.length && <Text size="sm" c="dimmed">Rating {formatForgeValue(dieForgeRating(detailDie))}</Text>}</Stack></Group><EffectDetails die={detailDie} />
       <DieRankPool die={detailDie} fetchTarget={board.fetchTarget} />

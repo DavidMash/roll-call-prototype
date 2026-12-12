@@ -47,11 +47,12 @@ test('shared action row keeps manipulation left and progression right on narrow 
 
   const emptySelection = await roundButtonGeometry(page);
   await die(page, 0).click();
-  await expect(page.getByTestId('manual-reroll').locator('.reroll-action-main')).toHaveText('REROLL');
-  await expect(page.getByTestId('manual-reroll').locator('.reroll-action-resource')).toHaveText('1 DIE · COST 1 · 3 LEFT');
+  await expect(page.getByTestId('manual-reroll').locator('.reroll-action-main')).toHaveText('REROLL 1 DIE');
+  await expect(page.getByTestId('manual-reroll').locator('.reroll-action-resource > span')).toHaveText(['COST 1', '3 LEFT']);
   const oneSelected = await roundButtonGeometry(page);
   for (const id of [1, 2, 3, 4]) await die(page, id).click();
-  await expect(page.getByTestId('manual-reroll').locator('.reroll-action-resource')).toHaveText('5 DICE · COST 5 · 3 LEFT');
+  await expect(page.getByTestId('manual-reroll').locator('.reroll-action-main')).toHaveText('REROLL 5 DICE');
+  await expect(page.getByTestId('manual-reroll').locator('.reroll-action-resource > span')).toHaveText(['COST 5', '3 LEFT']);
   const fiveSelected = await roundButtonGeometry(page);
   for (const geometry of [oneSelected, fiveSelected]) {
     expect(geometry.reroll.x).toBeCloseTo(emptySelection.reroll.x, 5);

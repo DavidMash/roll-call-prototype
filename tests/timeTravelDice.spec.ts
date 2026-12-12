@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { activeFace } from '../src/game/dice';
 import { dispatch, newRun } from '../src/game/engine';
 import type { Action } from '../src/game/types';
@@ -13,15 +16,42 @@ test.beforeEach(({}, info) => { info.snapshotSuffix = ''; });
 const december6Ids = [32, 22, 10, 18, 29];
 const december8Ids = [11, 10, 14, 2, 12];
 
-async function chooseTimeTravel(page: Page, fixture: typeof december6 | typeof december8, offerId: number) {
-  let state = newRun(fixture.seed).state;
-  for (const action of fixture.actions as Action[]) {
+async function loadDecember6(page: Page) {
+  const file = new URL('./fixtures/time-travel/625a632d-667.json.gz', import.meta.url);
+  const { provenance, snapshot } = JSON.parse(gunzipSync(readFileSync(file)).toString('utf8'));
+  const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+  expect(provenance).toEqual({
+    source: 'tests/fixtures/time-travel/625a632d.json', revision: '73cb5f6558cd14f65c9a2a596440866811d0bca2',
+    action: 667, offer: 106,
+    journalSha256: '754d7149c32d036a2883d16ede542340e88deb8f0be6d51af2be7c2a7c0b8691',
+    snapshotSha256: 'bed4a6e19d21085ec8459610208e8b93679fc4bfbc981d8d8edb2d077250c107',
+  });
+  expect(digest(december6)).toBe(provenance.journalSha256);
+  expect(digest(snapshot)).toBe(provenance.snapshotSha256);
+  await page.goto('/');
+  await page.evaluate(async payload => {
+    // @ts-expect-error Vite serves this module to the browser.
+    const { IndexedDbRunRepository } = await import('/src/game/runRepository.ts');
+    await new IndexedDbRunRepository().importSnapshot(payload, { replaceExisting: false });
+  }, snapshot);
+  await page.goto('/?speed=instant');
+  const state = await readRunState(page);
+  expect(state?.nextActionId).toBe(667);
+  expect(state?.specialOffer?.offers).toContainEqual(expect.objectContaining({ id: 106, type: 'timeTravel' }));
+}
+
+async function loadDecember8(page: Page) {
+  let state = newRun(december8.seed).state;
+  for (const action of december8.actions as Action[]) {
     const next = dispatch(state, action);
     if (next.error) throw new Error(`Action ${state.nextActionId + 1}: ${next.error}`);
     state = next.state;
   }
-  expect(state.specialOffer?.offers).toContainEqual(expect.objectContaining({ id: offerId, type: 'timeTravel' }));
+  expect(state.specialOffer?.offers).toContainEqual(expect.objectContaining({ id: 31, type: 'timeTravel' }));
   await installRunState(page, state);
+}
+
+async function chooseTimeTravel(page: Page) {
   await enterRun(page);
   await page.locator('.special-offer-card').filter({ hasText: 'Time Travel' }).getByRole('button', { name: 'CHOOSE' }).click();
   await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
@@ -85,7 +115,8 @@ async function playSingle(page: Page, id: number, hand: 'ones' | 'twos') {
 }
 
 test('Time Travel 668 shows the committed pips and numerals before playing die 29 as Ones', async ({ page }) => {
-  await chooseTimeTravel(page, december6, 106);
+  await loadDecember6(page);
+  await chooseTimeTravel(page);
   const settled = (await readRunState(page))!;
   expect(settled.nextActionId).toBe(668);
   expect(settled.dice.map(die => [die.id, activeFace(die).rank])).toEqual([[32, 5], [22, 4], [10, 1], [18, 4], [29, 1]]);
@@ -106,7 +137,8 @@ function faceTrace(page: Page) {
 }
 
 test('reloading the settled Time Travel round displays its faces without another throw', async ({ page }) => {
-  await chooseTimeTravel(page, december6, 106);
+  await loadDecember6(page);
+  await chooseTimeTravel(page);
   const commands = (await faceTrace(page)).filter(entry => entry.kind === 'opening_command' && entry.initialRollPublished);
   expect(commands.map(entry => entry.dieId)).toEqual(december6Ids);
   await page.reload();
@@ -119,7 +151,8 @@ test('reloading the settled Time Travel round displays its faces without another
 });
 
 test('Time Travel 177 keeps the untouched dice correct through plays 178 and 179', async ({ page }) => {
-  await chooseTimeTravel(page, december8, 31);
+  await loadDecember8(page);
+  await chooseTimeTravel(page);
   await playSingle(page, 12, 'ones');
   await playSingle(page, 12, 'twos');
   const settled = (await readRunState(page))!;
