@@ -44,7 +44,7 @@ function isBadDreamCheckpoint(value: unknown): value is BadDreamCheckpoint {
 function isGameState(value: unknown): value is GameState {
   if (!isRecord(value) || typeof value.seed !== 'string' || !value.seed
     || typeof value.phase !== 'string' || !PHASES.has(value.phase)) return false;
-  const template = newRun(value.seed).state;
+  const template = newRun(value.seed, undefined, { rulesRevision: 1 }).state;
   const { roundCheckpoint: _round, badDreamCheckpoint: _dream, ...baseTemplate } = template;
   if (!hasTemplateShape(value, baseTemplate)) return false;
   if (value.roundCheckpoint !== null && (!isRecord(value.roundCheckpoint) || !isRollbackState(value.roundCheckpoint))) return false;

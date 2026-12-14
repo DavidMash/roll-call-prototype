@@ -3,9 +3,9 @@ import { attachLedger, compactRuntimeLedger, compactRuntimeStats, createRunLedge
 import { normalizeGameState } from './engine';
 import { createStats } from './telemetry';
 import type { GameState, RunLedgerChunk, RunSession } from './types';
-import { RUN_HISTORY_V2_RULESET, type RunHistoryV2Coverage, type RunHistoryV2Event } from './runHistoryV2';
+import { type RunHistoryV2Coverage, type RunHistoryV2Event } from './runHistoryV2';
 import { decodePortableJson, encodePortableJson, type PortableJsonValue } from './portableJson';
-import { RUN_RANDOM_RULESET } from './rng';
+import { CURRENT_RULESET, snapshotRuleset, supportedRuleset, type SnapshotRuleset } from './rulesRevision';
 
 export type RunSlot = 'normal' | 'tutorial' | 'scenario' | 'daily';
 export type PersistenceStatus =
@@ -32,7 +32,7 @@ export const RUN_DATABASE_NAME = 'roll-call-runs';
 export const RUN_DATABASE_VERSION = 1;
 export const SESSION_FORMAT_VERSION = 3;
 export const RUN_SNAPSHOT_FORMAT_VERSION = 1 as const;
-export const RUN_SNAPSHOT_RULESET = `${RUN_HISTORY_V2_RULESET}:${RUN_RANDOM_RULESET}` as const;
+export const RUN_SNAPSHOT_RULESET = CURRENT_RULESET;
 const SESSION_STORE = 'sessions';
 const LEDGER_STORE = 'ledgerChunks';
 const RUN_INDEX = 'runId';
@@ -53,7 +53,7 @@ type StoredChunk = RunLedgerChunk & { key: [string, number] };
 
 export interface PortableRunSnapshot {
   formatVersion: typeof RUN_SNAPSHOT_FORMAT_VERSION;
-  ruleset: typeof RUN_SNAPSHOT_RULESET;
+  ruleset: SnapshotRuleset;
   slot: RunSlot;
   runId: string;
   committedActionId: number;
@@ -189,7 +189,7 @@ function snapshotFromRecords(record: SessionRecord, chunks: StoredChunk[]): Port
   const sorted = [...chunks].sort((a, b) => a.ordinal - b.ordinal);
   return {
     formatVersion: RUN_SNAPSHOT_FORMAT_VERSION,
-    ruleset: RUN_SNAPSHOT_RULESET,
+    ruleset: snapshotRuleset(record.state.rulesRevision),
     slot: record.slot,
     runId: record.runId,
     committedActionId: record.committedActionId,
@@ -218,7 +218,7 @@ function recordsFromSnapshot(value: unknown, base?: PortableRunSnapshot): { reco
   if (!isRecord(value)) throw snapshotError('root must be an object.');
   if (value.formatVersion !== RUN_SNAPSHOT_FORMAT_VERSION)
     throw snapshotError('transport format is incompatible.');
-  if (value.ruleset !== RUN_SNAPSHOT_RULESET) throw snapshotError('ruleset is incompatible.');
+  if (!supportedRuleset(value.ruleset)) throw snapshotError('ruleset is incompatible.');
   requireSlot(value.slot);
   if (typeof value.runId !== 'string' || !value.runId) throw snapshotError('run ID is missing.');
   if (!isSafeCounter(value.committedActionId) || !isSafeCounter(value.committedHistorySeq))
@@ -245,6 +245,8 @@ function recordsFromSnapshot(value: unknown, base?: PortableRunSnapshot): { reco
     throw snapshotError(error instanceof Error ? error.message : String(error));
   }
   if (!isRecord(decodedState)) throw snapshotError('session state is invalid.');
+  if (snapshotRuleset(decodedState.rulesRevision) !== value.ruleset)
+    throw snapshotError('session rules revision does not match the envelope.');
   if (typeof decodedState.seed !== 'string' || !decodedState.seed)
     throw snapshotError('session seed is missing.');
   if (decodedState.nextActionId !== value.committedActionId
@@ -310,6 +312,8 @@ function recordsFromSnapshot(value: unknown, base?: PortableRunSnapshot): { reco
       throw snapshotError(`ledger chunk ${ordinal} does not match its action.`);
     }
     for (const event of chunk.events) {
+      if (event.kind === 'run_started' && snapshotRuleset(event.rulesRevision) !== value.ruleset)
+        throw snapshotError('run start rules revision does not match the envelope.');
       if (!isSafeCounter(event.seq) || !isSafeCounter(event.actionId))
         throw snapshotError(`ledger chunk ${ordinal} contains invalid event IDs.`);
       eventSeqs.push(event.seq);

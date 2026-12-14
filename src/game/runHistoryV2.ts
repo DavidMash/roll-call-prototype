@@ -96,6 +96,7 @@ export type HandSideEffect =
     hand?: HandId; hands?: HandId[]; dieIds?: number[]; state?: string };
 
 export interface RunStartedEvent extends RunHistoryV2Envelope {
+  rulesRevision?: import('./rulesRevision').RulesRevision;
   kind: 'run_started';
   schemaVersion: typeof RUN_HISTORY_V2_SCHEMA_VERSION;
   ruleset: typeof RUN_HISTORY_V2_RULESET;

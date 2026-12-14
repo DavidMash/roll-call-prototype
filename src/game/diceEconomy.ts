@@ -1,10 +1,11 @@
+import type { RulesRevision } from './rulesRevision';
 import { createCollectibleDie } from './dice';
 import { randomIndex } from './rng';
 import { SHOP_SPECIAL_DIE_TYPES, SPECIAL_DICE } from './specialDice';
 import type { CollectibleDie, DiceInventory, DiceOffer, DiceRarity, DiceSlotRef, DieId, RandomSource, SpecialDieType } from './types';
 export type { SpecialDieType } from './types';
 import { plainDescription, specialDieVerboseDescription } from './effectDescriptions';
-import { CONFIG } from './config';
+import { doubleTimeScores, CONFIG } from './config';
 export { dieSellBreakdown } from './forge';
 
 export const DICE_OFFER_COUNT = 3;
@@ -82,7 +83,7 @@ export function purchaseDie(inventory: DiceInventory, type: SpecialDieType): { d
   return { die, slot };
 }
 
-export function fusionEffectSummary(type: SpecialDieType, fromLevel: number, toLevel: number): { label: string; before: string; after: string } {
+export function fusionEffectSummary(type: SpecialDieType, fromLevel: number, toLevel: number, revision: RulesRevision = 2): { label: string; before: string; after: string } {
   const numeric = (level: number): string => {
     switch (type) {
       case 'basic': return `×${level} raw face Pips`;
@@ -98,10 +99,9 @@ export function fusionEffectSummary(type: SpecialDieType, fromLevel: number, toL
       case 'freePlay': return `×${level} die Pips`;
       case 'jumpingBean': return `${level * 3} Uses per Round`;
       case 'doubleTime': {
-        const guaranteed = Math.floor(level / 4);
-        const remainder = level % 4;
-        const base = guaranteed ? `Always Scores ${guaranteed + 1} times` : `${remainder * 25}% chance to Score twice`;
-        return guaranteed && remainder ? `${base} + ${remainder * 25}% chance to Score ${guaranteed + 2} times` : base;
+        const { guaranteed, chance } = doubleTimeScores(level, revision);
+        const base = guaranteed ? `Always Scores ${guaranteed + 1} times` : `${chance * 100}% chance to Score twice`;
+        return guaranteed && chance ? `${base} + ${chance * 100}% chance to Score ${guaranteed + 2} times` : base;
       }
       case 'furnace': return `+${CONFIG.furnacePipsPerGoldPerLevel * level} Pips/Gold, max +${CONFIG.furnaceMaxGoldPerRound * CONFIG.furnacePipsPerGoldPerLevel * level}`;
       case 'jealous': return `${level + 1} Scores`;
@@ -121,6 +121,6 @@ export function fusionEffectSummary(type: SpecialDieType, fromLevel: number, toL
   return { label: labels[type] ?? 'Uses per Round', before: numeric(fromLevel), after: numeric(toLevel) };
 }
 
-export function dieEffectDescription(type: SpecialDieType, level: number): string {
-  return plainDescription(specialDieVerboseDescription(type, level));
+export function dieEffectDescription(type: SpecialDieType, level: number, revision: RulesRevision = 2): string {
+  return plainDescription(specialDieVerboseDescription(type, level, revision));
 }

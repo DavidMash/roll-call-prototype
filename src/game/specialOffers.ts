@@ -1,3 +1,4 @@
+import type { RulesRevision } from './rulesRevision';
 import { HANDS } from './hands';
 import { flameInstances } from './flames';
 import type { GameState, HandId, ItemRarity, RandomSource, Rarity, Shop, SpecialOffer, SpecialOfferEffects, SpecialOfferType } from './types';
@@ -106,9 +107,9 @@ export function specialOfferName(offer: SpecialOffer): string {
   return offer.type === 'focus' && offer.hand ? `Focus: ${HANDS[offer.hand].name}` : SPECIAL_OFFERS[offer.type].name;
 }
 
-export function specialOfferDescription(offer: SpecialOffer): string {
+export function specialOfferDescription(offer: SpecialOffer, revision: RulesRevision = 2): string {
   if (offer.type === 'item') return ITEMS[offer.itemType].description;
-  return plainDescription(specialOfferCopy(offer, offer.type === 'focus' && offer.hand ? HANDS[offer.hand].name : undefined));
+  return plainDescription(specialOfferCopy(offer, offer.type === 'focus' && offer.hand ? HANDS[offer.hand].name : undefined, revision));
 }
 
 export const specialOfferRarity = (offer: SpecialOffer): Rarity | ItemRarity =>

@@ -5,7 +5,7 @@ import { BRIBERY_ROUND_GOLD_CAP, captureHandStart, composeXMult, countScoringDic
 import { handStats, planQualification } from './hands';
 import { finalizeScore, resolvedDiePipsContributions, type ScoringParticipant } from './scoring';
 import { effectOf, effectRuntime, isCursedEffect } from './specialDice';
-import { CONFIG } from './config';
+import { doubleTimeScores, CONFIG } from './config';
 import { activeItems, littleInfernoFactor } from './items';
 import type { Board, CollectibleDie, HandId, XMultFactor } from './types';
 
@@ -86,7 +86,7 @@ export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds:
     let occurrences = qualification.effects.some(effect => effect.dieId === participant.id && effect.effect === 'conjoined') ? 2 : 1;
     if (collectible) {
       const doubleTime = effectOf(collectible, 'doubleTime');
-      if (doubleTime) occurrences *= 1 + Math.floor(doubleTime.level / 4);
+      if (doubleTime) occurrences *= 1 + doubleTimeScores(doubleTime.level, board.rulesRevision ?? 1).guaranteed;
       const loneWolf = effectOf(collectible, 'loneWolf');
       if (loneWolf && selectedDieIds.length === 1 && participant.role === 'selected') occurrences *= loneWolf.level + 1;
       const jealous = effectOf(collectible, 'jealous');

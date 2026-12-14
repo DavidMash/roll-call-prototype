@@ -156,7 +156,7 @@ describe('Cursed Effect registry and rank pools', () => {
 describe('Jealous and Brittle authoritative play behavior', () => {
   it('requires every available Jealous die and multiplies existing score multiplicity', () => {
     let state = game('jealous-multiplicity');
-    const die = equip(state, 0, [['jealous', 1], ['doubleTime', 4]]);
+    const die = equip(state, 0, [['jealous', 1], ['doubleTime', 1]]);
     die.value = 1;
     expect(requiredEncounterDieIds(state)).toEqual([die.id]);
     expect(validateAction(state, { type: 'PLAY', hand: 'ones', dieIds: [1] })).toContain('required');

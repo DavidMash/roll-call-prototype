@@ -21,11 +21,11 @@ function EffectPanel({ board, die, effect }: {
   board: Board; die: CollectibleDie; effect: DieEffectInstance;
 }) {
   const definition = SPECIAL_DICE[effect.type];
-  const details = effectDetails(die, effect, board.dieRoundState[die.id]);
+  const details = effectDetails(die, effect, board.dieRoundState[die.id], board.rulesRevision ?? 1);
   return <Paper withBorder p="sm" className="die-details-effect" data-effect-id={effect.id}>
     <Group justify="space-between" align="center"><Text fw={900}><DieTypeLabel type={effect.type} level={effect.level} /></Text>
       <Badge size="sm" variant="light" className={`rarity-badge rarity-${definition.rarity}`}>{definition.rarity}</Badge></Group>
-    <RichDescription copy={definition.verboseDescription(effect.level)} />
+    <RichDescription copy={definition.verboseDescription(effect.level, board.rulesRevision ?? 1)} />
     {effect.type === 'chameleon' && <RichDescription copy={chameleonTieDetail} size="xs" className="die-effect-detail" />}
     {details.status.length > 0 && <section aria-label={`${definition.name} current status`}>
       <Text size="xs" fw={850} tt="uppercase" c="dimmed" mt="xs" mb={4}>Current status</Text>

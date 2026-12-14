@@ -1,3 +1,4 @@
+import { highestHandTieRule, lowestHandTieRule } from '../game/effectDescriptions';
 import { Badge, Button, Text, Tooltip } from '@mantine/core';
 import { useMemo, useRef } from 'react';
 import { encounterHandIds, handIsStructurallyImpossible, handStats, HANDS, relativeHandStrengthTiers, leftHand } from '../game/hands';
@@ -105,14 +106,14 @@ function ScorecardSection({ title, hands, board, selection, availability, resolv
               </span>
             </span>
             {(isUltimate || isDoubleOrNothingTarget || isBenchWarmer || magicianCalled) && <span className="scorecard-marker-badges">
-              {isUltimate && <Tooltip label="Your highest-level Hand. Ties favor the Hand lower on the scorecard." multiline maw={300} withArrow>
+              {isUltimate && <Tooltip label={`Your highest-level Hand. ${highestHandTieRule}`} multiline maw={300} withArrow>
                 <Badge className="ultimate-badge" size="xs" color="grape" variant="light" data-testid={`ultimate-badge-${hand}`}><span className="wide-label">ULTIMATE</span><span className="compact-label">U</span></Badge>
               </Tooltip>}
-              {isDoubleOrNothingTarget && <Tooltip label="One of your three highest-level Possible Hands." multiline maw={300} withArrow>
+              {isDoubleOrNothingTarget && <Tooltip label={`One of your three highest-level Possible Hands. ${highestHandTieRule}`} multiline maw={300} withArrow>
                 <Badge className="double-or-nothing-target-badge" size="xs" color="orange" variant="light"
                   data-testid={`double-or-nothing-target-${hand}`}><span className="wide-label">DOUBLE</span><span className="compact-label">D/N</span></Badge>
               </Tooltip>}
-              {isBenchWarmer && <Tooltip label="Your lowest-level hand." multiline maw={300} withArrow>
+              {isBenchWarmer && <Tooltip label={board.rulesRevision === 2 ? `Your lowest-level Hand. ${lowestHandTieRule}` : "Your lowest-level hand."} multiline maw={300} withArrow>
                 <Badge className="bench-warmer-badge" size="xs" color="orange" variant="light" data-testid={`bench-warmer-badge-${hand}`}><span className="wide-label">BENCH WARMER</span><span className="compact-label">B</span></Badge>
               </Tooltip>}
               {magicianCalled && <Badge className="magician-call-badge" size="xs" color={magicianCompleted ? 'teal' : 'grape'} variant="light"

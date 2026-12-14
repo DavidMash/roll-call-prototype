@@ -1,3 +1,4 @@
+import { LEGACY_RULESET, supportedRuleset } from '../src/game/rulesRevision.ts';
 import type {
   DailyAttemptRecord, DailyHistoryDay, DailyStanding, DailyLeaderboardEntry, DailyResultWrite, DailyRunStatus, DailyRunStore,
   DailySaveRecord, DailySaveWrite,
@@ -6,7 +7,7 @@ import {
   DailyAttemptNotFoundError, DailyAttemptOwnershipError, DailyCutoffError,
   DailyIdempotencyError, DailyResultConflictError, DailySaveConflictError, DailySnapshotMismatchError,
 } from '../server/dailyRunStore.ts';
-import { DAILY_RUN_FORMAT_VERSION, type DailyChallenge } from '../server/dailyRunVerifier.ts';
+import { dailyChallengeAt, DAILY_RUN_FORMAT_VERSION, type DailyChallenge } from '../server/dailyRunVerifier.ts';
 import type { D1Database, R2Bucket } from './cloudflareTypes.ts';
 import { decodePortableJson } from '../src/game/portableJson.ts';
 import { runRecordsFromSnapshot } from '../src/game/playerRecords.ts';
@@ -81,14 +82,14 @@ export class D1DailyRunStore implements DailyRunStore {
   }
 
   async status(userId: string, challenge: DailyChallenge, knownSave?: string): Promise<DailyRunStatus> {
-    await this.ensureChallenge(challenge);
+    challenge = await this.ensureChallenge(challenge);
     const attempt = await this.attemptForUser(userId, challenge.id);
     return this.buildStatus(userId, challenge, attempt, knownSave);
   }
 
   async start(userId: string, challenge: DailyChallenge, now: number): Promise<DailyRunStatus> {
     if (now >= challenge.cutoffAt) throw new DailyCutoffError();
-    await this.ensureChallenge(challenge);
+    challenge = await this.ensureChallenge(challenge);
     await this.database.prepare(`insert into daily_attempt
       (id, challenge_id, user_id, revision, updated_at)
       values (?, ?, ?, 0, ?) on conflict(challenge_id, user_id) do nothing`)
@@ -109,7 +110,7 @@ export class D1DailyRunStore implements DailyRunStore {
     }
     if (before.completed_at !== null) throw new DailyCutoffError();
     const state = decodePortableJson(input.snapshot.session.state) as { seed?: unknown };
-    if (state.seed !== before.seed) throw new DailySnapshotMismatchError();
+    if (state.seed !== before.seed || input.snapshot.ruleset !== before.ruleset) throw new DailySnapshotMismatchError();
     const objectKey = `daily/${before.challenge_id}/${(await sha256(userId)).slice(0, 32)}/${input.writeId}-${crypto.randomUUID()}.json`;
     const object = await this.bucket.put(objectKey, input.snapshotJson, {
       httpMetadata: { contentType: 'application/json; charset=utf-8' },
@@ -295,7 +296,16 @@ export class D1DailyRunStore implements DailyRunStore {
     return added;
   }
 
-  private async ensureChallenge(challenge: DailyChallenge): Promise<void> {
+  private async ensureChallenge(challenge: DailyChallenge): Promise<DailyChallenge> {
+    // The first challenge served during rollout finishes on the old rules.
+    // Persist its cutoff once so every isolate agrees after the next reset.
+    await this.database.prepare(`insert into feature_state (key, value, updated_at)
+      values ('balance_v2_daily_from', ?, ?) on conflict(key) do nothing`)
+      .bind(String(challenge.cutoffAt), Date.now()).run();
+    const activation = await this.database.prepare(`select value from feature_state
+      where key = 'balance_v2_daily_from'`).all<{ value: string }>();
+    if (challenge.startsAt < Number(activation.results[0].value))
+      challenge = dailyChallengeAt(challenge.startsAt, LEGACY_RULESET);
     await this.database.prepare(`insert into daily_challenge
       (id, seed, ruleset, game_version, starting_setup, starts_at, cutoff_at, created_at)
       values (?, ?, ?, ?, ?, ?, ?, ?) on conflict(id) do nothing`).bind(challenge.id, challenge.seed,
@@ -307,10 +317,10 @@ export class D1DailyRunStore implements DailyRunStore {
         starts_at: number; cutoff_at: number;
       }>();
     const saved = row.results[0];
-    if (!saved || saved.seed !== challenge.seed || saved.ruleset !== challenge.ruleset
-      || saved.game_version !== challenge.gameVersion || saved.starting_setup !== challenge.startingSetup
+    if (!saved || !supportedRuleset(saved.ruleset) || saved.starting_setup !== challenge.startingSetup
       || saved.starts_at !== challenge.startsAt
       || saved.cutoff_at !== challenge.cutoffAt) throw new Error('Daily challenge definition mismatch.');
+    return { ...challenge, ruleset: saved.ruleset, seed: saved.seed, gameVersion: saved.game_version };
   }
 
   private attemptQuery(where: string) {

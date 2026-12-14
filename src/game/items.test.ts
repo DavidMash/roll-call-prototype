@@ -415,7 +415,7 @@ describe('Shop and permanent item mechanics', () => {
     let state = game('andres-hammer');
     equip(state, 0, [['hollow', 1], ['bonus', 1]]);
     equip(state, 1, [['hollow', 1], ['golden', 1]]);
-    shop(state); state.temper = 1; state.forgeUnlocked = true; state.shop!.stage = 'forge';
+    shop(state); state.temper = 0; state.forgeUnlocked = true; state.shop!.stage = 'forge';
     state = use(state, 'andresHammer').state;
     const rejected = dispatch(state, { type: 'CONFIRM_FORGE' }, constant());
     expect(rejected.error).toMatch(/two Forge ingredient/i);
@@ -424,7 +424,7 @@ describe('Shop and permanent item mechanics', () => {
     state = dispatch(state, { type: 'SET_FORGE_INGREDIENT', socket: 'B', dieId: 1 }, constant()).state;
     const forged = dispatch(state, { type: 'CONFIRM_FORGE' }, constant());
     expect(forged.error).toBeUndefined();
-    expect(forged.state.temper).toBe(1);
+    expect(forged.state.temper).toBe(0);
     expect(activeItems(forged.state, 'andresHammer')).toHaveLength(0);
   });
 });

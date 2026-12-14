@@ -1,3 +1,4 @@
+import { snapshotRuleset } from './rulesRevision';
 import { CONFIG, lifeRestoreCost, offerRerollCost } from './config';
 import { createDiceInventory, distinctDieOutcomes, reconcileDieRankPool, sameOutcomeIdentity, wholeDieEffectSuppressed } from './dice';
 import { Resolver } from './effects';
@@ -35,7 +36,7 @@ import { eligibleFetchTargets, fetchTargetIsEligible } from './fetchTarget';
 import { createInfernoEvaluation, evaluateEngulfmentOffering, infernoDieInterest, infernoEvidenceInsights, ownedEngulfmentAssets } from './engulfment';
 import { initialInfernoMeterPresentation, normalizeInfernoMeterPresentation } from './infernoMeter';
 import { initialHexerState, normalizeHexerState } from './hexer';
-import { activeItems, discountedDicePrice, initialItemDiscovery, initialItemInventory, itemActivationError,
+import { effectiveForgePrice, discountedDicePrice, initialItemDiscovery, initialItemInventory, itemActivationError,
   itemById, ITEMS, normalizeItemInventory } from './items';
 import type { Action, Board, DiceInventory, FlameSlotIndex, GameState, MagicRerollChoice, RandomSource, Resolution, ScenarioRunState, Shop, ShopStage } from './types';
 
@@ -429,6 +430,7 @@ function repairFetchTargetOnLoad(state: GameState): void {
 }
 
 export function normalizeGameState(state: GameState): GameState {
+  snapshotRuleset(state.rulesRevision);
   const next = cloneGameState(state);
   next.randomState = next.randomState?.ruleset === RUN_RANDOM_RULESET
     ? { ruleset: RUN_RANDOM_RULESET, roundOrdinals: { ...(next.randomState.roundOrdinals ?? {}) } }
@@ -542,6 +544,8 @@ export function normalizeGameState(state: GameState): GameState {
       throw new Error('Saved checkpoint does not match the current rollback schema.');
     assertDiceInventory(next.roundCheckpoint.diceInventory, next.roundCheckpoint.encounterDice);
     const checkpoint = next.roundCheckpoint.board;
+    if (snapshotRuleset(checkpoint.rulesRevision) !== snapshotRuleset(next.rulesRevision))
+      throw new Error('Saved checkpoint rules revision differs from its run.');
     checkpoint.randomState = checkpoint.randomState?.ruleset === RUN_RANDOM_RULESET
       ? { ruleset: RUN_RANDOM_RULESET, roundOrdinals: { ...(checkpoint.randomState.roundOrdinals ?? {}) } }
       : { ruleset: RUN_RANDOM_RULESET, roundOrdinals: {} };
@@ -1070,7 +1074,7 @@ export function validateAction(state: Board | GameState, action: Action): string
     if (incompatibility) return incompatibility;
     if (action.type === 'CONFIRM_FORGE') {
       const preview = previewForge(dieA, dieB);
-      const finalCost = activeItems(state, 'andresHammer').length ? 0n : preview.cost;
+      const { cost: finalCost } = effectiveForgePrice(state, preview.cost);
       if (finalCost > BigInt(state.temper)) return `Not enough Temper; ${formatForgeValue(finalCost)} required.`;
       if (action.destination) {
         if (!slotExists(state.diceInventory, action.destination)) return 'Choose a valid Forge destination.';
@@ -1187,11 +1191,12 @@ function rejectedActionHasLegacyMigration(state: GameState, normalized: GameStat
   return exactJson(comparable) !== exactJson(state);
 }
 
-export interface NewRunOptions { debugTraceMode?: DebugTraceMode; scenario?: ScenarioDefinition; runMode?: 'normal' | 'tutorial' }
+export interface NewRunOptions { rulesRevision?: Board['rulesRevision']; debugTraceMode?: DebugTraceMode; scenario?: ScenarioDefinition; runMode?: 'normal' | 'tutorial' }
 
 export function newRun(seed: string, random?: RandomSource, options?: NewRunOptions): Resolution {
   const diceInventory = createDiceInventory();
   const state: GameState = {
+    ...(options?.rulesRevision === 1 ? {} : { rulesRevision: 2 as const }),
     phase: 'round', runMode: options?.runMode ?? 'normal', scenario: null,
     seed, rngState: hashSeed(seed), round: 1, target: BigInt(CONFIG.baseTarget),
     score: 0n, gold: CONFIG.startingGold, temper: 0, forgeUnlocked: false,
@@ -1331,8 +1336,8 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         const ingredientB = collectibleDieById(next, selection.dieBId!)!;
         const ingredients = [ingredientA, ingredientB].sort((a, b) => a.id - b.id) as [typeof ingredientA, typeof ingredientB];
         const preview = previewForge(ingredientA, ingredientB);
-        const hammerActive = activeItems(next, 'andresHammer').length > 0;
-        const cost = hammerActive ? 0 : Number(preview.cost);
+        const { hammerActive, cost: price } = effectiveForgePrice(next, preview.cost);
+        const cost = Number(price);
         const evidenceRounds = evaluateEngulfmentOffering(next, ownedEngulfmentAssets(next)).evidenceRounds;
         const interestA = infernoDieInterest(next, ingredientA, evidenceRounds);
         const interestB = infernoDieInterest(next, ingredientB, evidenceRounds);

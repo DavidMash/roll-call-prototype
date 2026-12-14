@@ -1,3 +1,4 @@
+import type { RulesRevision } from './rulesRevision';
 import { chapterNumberForRound } from './chapters';
 import {
   assemblyLineMultiplier, benchWarmerMultiplier, blackHoleMultiplier, casualMultiplier, cleanSweepMultiplier,
@@ -12,7 +13,7 @@ import {
   FLAMES,
 } from './flames';
 import { availableHandIds, availableRightHandIds, availableLeftHandIds, leftHand } from './hands';
-import { canonicalRunHistoryV2Events } from './runHistoryV2Timeline';
+import { classifyRunHistoryV2Timelines } from './runHistoryV2Timeline';
 import { finalizeScore, infernoMultiplier, INFERNO_BASE, scoreWeightedMultiplier } from './scoring';
 import { exactRatioNumber, type ExactScore } from './scoreMath';
 import { formatPlayerNumber } from './copy';
@@ -160,13 +161,22 @@ function flameWindowMetrics(
   return { asset, clears: clearEvents.length, utilized, power: Number(power.toFixed(12)) };
 }
 
+type InfernoHistory = Pick<GameState, 'historyV2' | 'historyV2Coverage'> & { rulesRevision?: RulesRevision };
+
+function infernoHistoryEvents(state: InfernoHistory) {
+  // The explorer still shows the actual rewind. Only Inferno scoring keeps
+  // credit for clears on the previous Time Travel branch.
+  return classifyRunHistoryV2Timelines(state.historyV2, state.historyV2Coverage,
+    event => state.rulesRevision !== 2 || event.reason !== 'time_travel').canonicalEvents();
+}
+
 /** Deterministic, factual observations about the Flames that remain relevant to the player. */
 export function infernoEvidenceInsights(
-  state: Pick<GameState, 'historyV2' | 'historyV2Coverage'>,
+  state: InfernoHistory,
   assets: readonly EngulfmentAssetRef[],
 ): string[] {
   if (!assets.length) return ['You sacrificed all your Flames.'];
-  const canonical = canonicalRunHistoryV2Events(state.historyV2, state.historyV2Coverage);
+  const canonical = infernoHistoryEvents(state);
   const clears = canonical.filter((event): event is RoundAttemptFinishedEvent =>
     event.kind === 'round_attempt_finished' && event.outcome === 'cleared');
   const latestClears = clears.slice(-ENGULFMENT_EVIDENCE_ROUNDS);
@@ -233,16 +243,16 @@ export function infernoEvidenceInsights(
 }
 
 /**
- * Authoritative realized-score evaluator: six latest canonical clears,
+ * Authoritative realized-score evaluator: six latest qualifying clears,
  * score-weighted inside each Round and equal-weighted between Rounds. Score
  * packages later removed by a wager and score destroyed by Burn It Down are
  * excluded because they did not survive into the cleared Round score.
  */
 export function evaluateEngulfmentOffering(
-  state: Pick<GameState, 'historyV2' | 'historyV2Coverage'>,
+  state: InfernoHistory,
   assets: readonly EngulfmentAssetRef[],
 ): EngulfmentOfferingEvaluation {
-  const canonical = canonicalRunHistoryV2Events(state.historyV2, state.historyV2Coverage);
+  const canonical = infernoHistoryEvents(state);
   const clears = canonical.filter(event => event.kind === 'round_attempt_finished' && event.outcome === 'cleared')
     .slice(-ENGULFMENT_EVIDENCE_ROUNDS);
   const selectedInstanceIds = new Set(assets.map(asset => asset.instanceId));
@@ -319,11 +329,11 @@ function dieEventIsMaterial(event: RunHistoryV2Event, lineage: ReadonlySet<numbe
 }
 
 export function recentDieRelevance(
-  state: Pick<GameState, 'historyV2' | 'historyV2Coverage'>,
+  state: InfernoHistory,
   die: Pick<CollectibleDie, 'id' | 'lineage'>,
   evidenceRounds?: readonly EngulfmentEvidenceRoundTelemetry[],
 ): DieRelevance {
-  const canonical = canonicalRunHistoryV2Events(state.historyV2, state.historyV2Coverage);
+  const canonical = infernoHistoryEvents(state);
   const rounds = evidenceRounds ?? canonical.filter((event): event is RoundAttemptFinishedEvent =>
     event.kind === 'round_attempt_finished' && event.outcome === 'cleared').slice(-ENGULFMENT_EVIDENCE_ROUNDS)
     .map(event => ({ round: event.round, attempt: event.attempt, timelineId: event.timelineId, handCount: 0, multiplier: 1 }));

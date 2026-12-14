@@ -1,3 +1,4 @@
+import { useRulesRevision } from './RulesRevisionContext';
 import { Modal, SimpleGrid, Stack, Tabs, Text, Title } from '@mantine/core';
 import { CONFIG } from '../game/config';
 import { FLAMES, FLAME_IDS } from '../game/flames';
@@ -6,7 +7,7 @@ import { BOSSES, BOSS_TYPES, MINI_BOSS_TYPES } from '../game/bosses';
 import type { HandId } from '../game/types';
 import { SPECIAL_OFFERS, SPECIAL_OFFER_IDS } from '../game/specialOffers';
 import { SPECIAL_DICE, SPECIAL_DIE_TYPES } from '../game/specialDice';
-import { completeDieEffectDescription } from '../game/effectDescriptions';
+import { flameVerboseDescription, specialOfferVerboseDescription, completeDieEffectDescription } from '../game/effectDescriptions';
 import { RarityBadge } from './RarityBadge';
 import { DieTypeLabel } from './DieTypeLabel';
 import { RichDescription } from './RichDescription';
@@ -31,6 +32,7 @@ function RuleSection({ title, children }: { title: string; children: React.React
 }
 
 export function HelpModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
+  const revision = useRulesRevision();
   return <Modal opened={opened} onClose={onClose} title="How to Play" size="xl" centered transitionProps={{ duration: 0 }}>
     <Tabs defaultValue="play">
       <Tabs.List grow><Tabs.Tab value="play">How to Play</Tabs.Tab><Tabs.Tab value="scoring">Scoring</Tabs.Tab><Tabs.Tab value="hands">Hands</Tabs.Tab><Tabs.Tab value="dice">Dice</Tabs.Tab><Tabs.Tab value="flames">Flames</Tabs.Tab><Tabs.Tab value="offers">Offers</Tabs.Tab><Tabs.Tab value="bosses">Bosses</Tabs.Tab><Tabs.Tab value="shop">Shop</Tabs.Tab></Tabs.List>
@@ -42,7 +44,7 @@ export function HelpModal({ opened, onClose }: { opened: boolean; onClose: () =>
         <RuleSection title="LIVES">Busting costs a Life and sends you back to the Shop. Fail without any of your {CONFIG.maxLives} Lives remaining and the run ends.</RuleSection>
       </Stack></Tabs.Panel>
       <Tabs.Panel value="offers" pt="md"><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">{SPECIAL_OFFER_IDS.map(id => <div key={id} className="help-item">
-        <Text size="sm" fw={700}>{SPECIAL_OFFERS[id].name} <RarityBadge rarity={SPECIAL_OFFERS[id].rarity} compact /></Text><RichDescription copy={SPECIAL_OFFERS[id].verboseDescription} size="xs" />
+        <Text size="sm" fw={700}>{SPECIAL_OFFERS[id].name} <RarityBadge rarity={SPECIAL_OFFERS[id].rarity} compact /></Text><RichDescription copy={specialOfferVerboseDescription(id, undefined, revision)} size="xs" />
       </div>)}</SimpleGrid></Tabs.Panel>
       <Tabs.Panel value="scoring" pt="md"><Stack gap="xs">
         <Title order={3}>Pips × Mult × XMult = Score</Title>
@@ -58,14 +60,14 @@ export function HelpModal({ opened, onClose }: { opened: boolean; onClose: () =>
         </div>)}</SimpleGrid></div>
       </Stack></Tabs.Panel>
       <Tabs.Panel value="dice" pt="md"><Stack gap="sm"><Text size="sm">Your collection begins with five Roster slots and five Storage slots. Inferno Rewards can expand the active Roster to six or seven; Storage dice stay out of the Round. Each special effect has a unique rule plus a consistent color and icon identity.</Text><Text size="sm">The Forge appears once you have Temper and at least two special dice. Choose two unordered dice to combine: shared effects gain levels, while different effects are carried into the forged result. After the Forge is revealed, Normal dice can contribute Basic levels.</Text><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">{SPECIAL_DIE_TYPES.map(id => <div key={id} className="help-item" data-testid={`help-die-${id}`}>
-        <Text size="sm" fw={700}><DieTypeLabel type={id} /> <RarityBadge rarity={SPECIAL_DICE[id].rarity!} compact /></Text><RichDescription copy={completeDieEffectDescription([{ type: id, level: 1 }])} size="xs" />
+        <Text size="sm" fw={700}><DieTypeLabel type={id} /> <RarityBadge rarity={SPECIAL_DICE[id].rarity!} compact /></Text><RichDescription copy={completeDieEffectDescription([{ type: id, level: 1 }], revision)} size="xs" />
       </div>)}</SimpleGrid></Stack></Tabs.Panel>
       <Tabs.Panel value="flames" pt="md"><Stack gap="sm">
         <Text size="sm">You can keep up to five Flames. Feed Gold to an Ember in Fire Keeping to strengthen it; at 100 Gold, it becomes a Bonfire.</Text>
         <Text size="sm"><strong>Charge:</strong> Charge starts at ×1. Charge Flames multiply it in trigger order up to their shared Max Charge. Multiple developed Charge Flames also raise Max Charge through pair synergy. Arm the stored factor for your next manual Play.</Text>
         <Text size="sm"><strong>Inferno Deal:</strong> After at least three clears, the Inferno evaluates realized Flame power across up to your latest {ENGULFMENT_EVIDENCE_ROUNDS} canonical cleared Rounds. Once impressed at ×{ENGULFMENT_REQUIRED_MULTIPLIER}, it names the smallest Flame bundle that supports its best offer and may also request an important die. Take the frozen deal or decline it and clear another Round before it can offer again.</Text>
         <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">{FLAME_IDS.map(id => <div key={id} className="help-item" data-testid={`help-flame-${id}`}>
-          <Text size="sm" fw={700}>🔥 {FLAMES[id].name} <RarityBadge rarity={FLAMES[id].rarity} compact /></Text><RichDescription copy={FLAMES[id].verboseDescription} size="xs" />
+          <Text size="sm" fw={700}>🔥 {FLAMES[id].name} <RarityBadge rarity={FLAMES[id].rarity} compact /></Text><RichDescription copy={flameVerboseDescription(id, revision)} size="xs" />
         </div>)}</SimpleGrid>
       </Stack></Tabs.Panel>
       <Tabs.Panel value="bosses" pt="md"><Stack gap="md">

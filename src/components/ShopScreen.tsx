@@ -1,3 +1,5 @@
+import { useRulesRevision } from './RulesRevisionContext';
+import { effectiveForgePrice } from '../game/items';
 import { ActionIcon, Badge, Button, Card, Group, Modal, Paper, Progress, ScrollArea, Stack, Tabs, Text, UnstyledButton } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
 import { BOSSES, isMiniBossType } from '../game/bosses';
@@ -82,10 +84,11 @@ function CollectionDieCard({ die, slot, selected, dragging, dropTarget, invalidD
 }
 
 function EffectDetails({ die }: { die: CollectibleDie }) {
+  const revision = useRulesRevision();
   return <Stack gap="sm">{die.effects.map(effect => <Paper key={effect.id} withBorder p="sm" className="forge-effect-summary">
     <Group justify="space-between"><Text fw={900}><DieTypeLabel type={effect.type} level={effect.level} /></Text>
       <RarityBadge rarity={SPECIAL_DICE[effect.type].rarity} compact /></Group>
-    <RichDescription copy={SPECIAL_DICE[effect.type].verboseDescription(effect.level)} />
+    <RichDescription copy={SPECIAL_DICE[effect.type].verboseDescription(effect.level, revision)} />
     {effect.type === 'chameleon' && <RichDescription copy={chameleonTieDetail} size="xs" />}
     {effect.type === 'vintage' && <><Text size="xs">Appreciation: <CurrencyAmount currency="gold" value={effect.persistent.vintageAppreciation} sign="+" /></Text>
       {effect.persistent.greedyVintageInvestment > 0 && <Text size="xs">Greedy-funded value: <CurrencyAmount currency="gold" value={effect.persistent.greedyVintageInvestment} sign="+" /></Text>}</>}
@@ -240,7 +243,8 @@ export function ShopScreen({ guidance, board: resolvedBoard, inventory: resolved
   const dieB = selection.dieBId == null ? null : inventory.instances[selection.dieBId] ?? null;
   const forgeError = dieA && dieB ? forgeCompatibilityError(dieA, dieB) : null;
   const forgePreview = dieA && dieB && !forgeError ? previewForge(dieA, dieB) : null;
-  const forgeAffordable = !!forgePreview && forgePreview.cost <= BigInt(board.temper);
+  const { cost: forgeCost, hammerActive } = effectiveForgePrice(board, forgePreview?.cost ?? 0n);
+  const forgeAffordable = !!forgePreview && forgeCost <= BigInt(board.temper);
   const forgeResult: CollectibleDie | null = forgePreview?.result ?? null;
   function forgeDestinationValid(slot: DiceSlotRef): boolean {
     if (!forgePreview || !forgeAffordable || actionBusy) return false;
@@ -412,7 +416,7 @@ export function ShopScreen({ guidance, board: resolvedBoard, inventory: resolved
         {resultPlacementArmed && <Text size="xs" c="teal">Choose an empty or ingredient slot for the result.</Text>}
         <CurrencySpendButton targetId={currencySpendTarget.forge} data-testid="forge-confirm" fullWidth color="orange"
           disabled={actionBusy || !forgeAffordable} onClick={() => { setResultPlacementArmed(false); submit({ type: 'CONFIRM_FORGE' }); }}>
-          <span aria-label={`Forge for ${forgePreview.cost} Temper${forgeAffordable ? '' : ', unavailable'}`}>FORGE <CurrencyAmount currency="temper" value={forgePreview.cost} accessible={false} /></span>
+          <span aria-label={`Forge for ${forgeCost} Temper${forgeAffordable ? '' : ', unavailable'}`}>FORGE <CurrencyAmount currency="temper" value={forgeCost} accessible={false} /></span>
         </CurrencySpendButton></div>}</div>
       <Stack gap={5} mt="xs" className="dice-collection forge-collection"><Group justify="space-between"><Text size="xs" fw={850} tt="uppercase">Storage</Text><Text size="xs" c="dimmed">Select a die, then choose an ingredient slot.</Text></Group>
         {collectionNotice && <Text className="collection-move-notice" size="xs" c="orange" role="status">{collectionNotice}</Text>}
@@ -499,10 +503,11 @@ export function ShopScreen({ guidance, board: resolvedBoard, inventory: resolved
         {forgePreview.combinedHollowLevel > 0 && <Paper withBorder p="xs" className="hollow-forge-discount" data-testid="hollow-forge-discount">
           <Group justify="space-between"><Text size="xs">Original cost</Text><Text size="xs" td="line-through"><CurrencyAmount currency="temper" value={forgePreview.normalCost} /></Text></Group>
           <Group justify="space-between"><Text size="xs" fw={850}>Hollow {forgePreview.combinedHollowLevel} · {hollowDiscountLabel(forgePreview.combinedHollowLevel)} discount</Text>
-            <Text size="xs" c="orange">Minimum 1 Temper</Text></Group>
-          <Group justify="space-between"><Text size="sm" fw={900}>Final cost</Text><Text size="sm" fw={950}><CurrencyAmount currency="temper" value={forgePreview.cost} /></Text></Group>
+            <Text size="xs" c="orange">{hammerActive ? "Minimum 1 Temper before Hammer" : "Minimum 1 Temper"}</Text></Group>
+          <Group justify="space-between"><Text size="sm" fw={900}>Final cost</Text><Text size="sm" fw={950}><CurrencyAmount currency="temper" value={forgeCost} /></Text></Group>
         </Paper>}
-        {!forgeAffordable && <Text size="xs" c="red" role="status">You need <CurrencyAmount currency="temper" value={forgePreview.cost - BigInt(board.temper)} /> more to Forge.</Text>}
+        {hammerActive && <Text size="xs">Andre's Hammer covers this Forge.</Text>}
+        {!forgeAffordable && <Text size="xs" c="red" role="status">You need <CurrencyAmount currency="temper" value={forgeCost - BigInt(board.temper)} /> more to Forge.</Text>}
         <Button variant="default" onClick={() => setForgeDetailsOpen(false)}>CLOSE</Button>
       </Stack>}
     </Modal>

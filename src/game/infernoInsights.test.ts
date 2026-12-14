@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newRun } from './engine';
-import { infernoEvidenceInsights } from './engulfment';
+import { evaluateEngulfmentOffering, infernoEvidenceInsights } from './engulfment';
 import type { EngulfmentAssetRef, Flame, GameState } from './types';
 import type { RunHistoryV2Event } from './runHistoryV2';
 
@@ -73,7 +73,7 @@ describe('factual Inferno evidence insights', () => {
     expect(infernoEvidenceInsights(meaningful, [asset(1, 'momentum')]).join(' ')).toContain('providing more power');
   });
 
-  it('excludes rolled-back clears from the recent window', () => {
+  it('retains Time Travel clears for new runs and excludes them under legacy rules', () => {
     const state = evidenceState(Array.from({ length: 6 }, () => ({})));
     const abandonedStart = state.nextHistorySeq;
     const extra = evidenceState([{ 1: 4 }]).historyV2.map((event, index) => ({ ...event,
@@ -82,6 +82,15 @@ describe('factual Inferno evidence insights', () => {
       round: 6, attempt: 1, actionId: 8, timelineId: 1, reason: 'time_travel',
       fromTimelineId: 0, toTimelineId: 1, abandonedFromSeq: abandonedStart,
       abandonedThroughSeq: abandonedStart + extra.length - 1, canonicalRound: 6, canonicalAttempt: 1 });
+    expect(infernoEvidenceInsights(state, [asset(1, 'momentum')]).join(' ')).toContain('strongest Flame');
+    const replayed = evidenceState([{ 1: 2 }]).historyV2.map((event, index) => ({ ...event,
+      seq: abandonedStart + extra.length + 1 + index, round: 7, timelineId: 1 }));
+    state.historyV2.push(...replayed);
+    const window = evaluateEngulfmentOffering(state, [asset(1, 'momentum')]).evidenceRounds;
+    expect(window.map(clear => clear.round)).toEqual([3, 4, 5, 6, 7, 7]);
+    expect(window.slice(-2).map(clear => [clear.timelineId, clear.multiplier])).toEqual([[0, 4], [1, 2]]);
+    state.historyV2.splice(-replayed.length);
+    delete state.rulesRevision;
     expect(infernoEvidenceInsights(state, [asset(1, 'momentum')]).join(' ')).toContain('provided no power');
   });
 

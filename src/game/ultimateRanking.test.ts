@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { captureHandStart, handXMultContributions, placeFlameInstance, standardFlameMultiplier } from './flames';
-import { HAND_IDS, initialHandLevels, rankedHands, trainedHandStrength, ultimateHands } from './hands';
+import { benchWarmerHand, casualHands, HAND_IDS, initialHandLevels, rankedHands, trainedHandStrength, ultimateHands } from './hands';
 import { newRun } from './engine';
 import { Resolver } from './effects';
 import { renderRunHistoryV2Event } from './runHistoryV2Renderer';
@@ -8,6 +8,19 @@ import { renderRunHistoryV2Event } from './runHistoryV2Renderer';
 const constant = (value = .2) => ({ next: () => value });
 
 describe('Ultimate Hand ranking', () => {
+  it('breaks Full House and Four of a Kind ties by column position, including filtered or unlocked rows', () => {
+    const levels = initialHandLevels();
+    expect(benchWarmerHand(levels, ['fourKind', 'fullHouse'])).toBe('fullHouse');
+    const audited = { ...levels, fullHouse: 5, largeStraight: 5, fiveKind: 5, fourKind: 6 };
+    const tied = ['fullHouse', 'fourKind', 'largeStraight', 'fiveKind'] as const;
+    expect(benchWarmerHand(audited, tied, 1)).toBe('largeStraight');
+    expect(benchWarmerHand(audited, tied)).toBe('fullHouse');
+    expect(ultimateHands(levels, ['fourKind', 'fullHouse'])).toEqual(['fourKind']);
+    expect(casualHands(levels, ['evens', 'sixKind', 'chance', 'twoPair'])).toEqual(['sixKind', 'twoPair', 'chance']);
+    levels.fullHouse++;
+    expect(benchWarmerHand(levels, ['fullHouse', 'fourKind'])).toBe('fourKind');
+  });
+
   it('returns exactly one hand and uses lower scorecard position at tied levels', () => {
     const levels = initialHandLevels();
     expect(ultimateHands(levels)).toEqual(['fiveKind']);

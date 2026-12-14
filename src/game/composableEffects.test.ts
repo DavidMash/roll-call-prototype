@@ -6,8 +6,8 @@ import { createDieEffect, effectRuntime, resetDieRoundState } from './specialDic
 import type { GameState, RandomSource, Rank, SpecialDieType } from './types';
 
 const constant = (value = .99): RandomSource => ({ next: () => value });
-function state(values: Rank[] = [1, 2, 3, 4, 5]): GameState {
-  const game = newRun('composable-effects', constant()).state;
+function state(values: Rank[] = [1, 2, 3, 4, 5], rulesRevision: 1 | 2 = 2): GameState {
+  const game = newRun('composable-effects', constant(), { rulesRevision }).state;
   values.forEach((value, index) => { game.diceInventory.instances[index].value = value; });
   syncActiveDiceProjection(game); game.target = 1_000_000n; game.stats.rounds.at(-1)!.target = game.target;
   return game;
@@ -41,9 +41,20 @@ describe('composable qualification planning', () => {
 });
 
 describe('score expansion and once-per-hand effects', () => {
+  it.each([[1, 1, 1], [1, 4, 2], [2, 1, 2], [2, 2, 3], [2, 4, 5]] as const)(
+    'revision %i Double Time level %i produces %i occurrences with an unsuccessful legacy roll',
+    (revision, level, count) => {
+      const game = state(undefined, revision);
+      effects(game, 0, [['doubleTime', level]]);
+      const result = dispatch(game, { type: 'PLAY', hand: 'ones', dieIds: [0] }, constant(.99));
+      const scores = result.ledgerChunk.events.filter(event => event.kind === 'hand_scored');
+      expect(scores).toHaveLength(1);
+      expect(scores[0].scoreOccurrences).toHaveLength(count);
+    });
+
   it('expands Conjoined, then Double Time, then Lone Wolf multiplicatively without a cap', () => {
     const game = state([1, 2, 3, 4, 5]);
-    const die = effects(game, 0, [['conjoined', 1], ['doubleTime', 4], ['loneWolf', 1], ['bonus', 1]]);
+    const die = effects(game, 0, [['conjoined', 1], ['doubleTime', 1], ['loneWolf', 1], ['bonus', 1]]);
     const plan = planQualification(rosterDice(game), 'pair', [die.id], { roundState: game.dieRoundState });
     const result = dispatch(game, { type: 'PLAY', hand: 'pair', dieIds: [die.id],
       qualificationClaims: plan.resourceClaims.map(claim => ({ dieId: claim.dieId, effect: claim.effect, effectInstanceId: claim.effectInstanceId })) }, constant(.99));
@@ -57,7 +68,7 @@ describe('score expansion and once-per-hand effects', () => {
 
   it('spends Sustainable once for a hand even when the die has many Score occurrences', () => {
     const game = state([1, 2, 3, 4, 5]);
-    const die = effects(game, 0, [['doubleTime', 8], ['loneWolf', 2], ['sustainable', 2]]);
+    const die = effects(game, 0, [['doubleTime', 2], ['loneWolf', 2], ['sustainable', 2]]);
     const sustainable = die.effects.find(effect => effect.type === 'sustainable')!;
     const result = dispatch(game, { type: 'PLAY', hand: 'ones', dieIds: [die.id] }, constant(.99));
     expect(result.error).toBeUndefined();
@@ -68,7 +79,7 @@ describe('score expansion and once-per-hand effects', () => {
   it('pays Jackpot once for the winning Play regardless of expanded occurrences', () => {
     const game = state([1, 2, 3, 4, 5]);
     game.target = 1n; game.stats.rounds.at(-1)!.target = 1n;
-    const die = effects(game, 0, [['doubleTime', 8], ['loneWolf', 2], ['jackpot', 2]]);
+    const die = effects(game, 0, [['doubleTime', 2], ['loneWolf', 2], ['jackpot', 2]]);
     const before = game.gold;
     const result = dispatch(game, { type: 'PLAY', hand: 'ones', dieIds: [die.id] }, constant(.99));
     expect(result.error).toBeUndefined();

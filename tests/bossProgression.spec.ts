@@ -226,6 +226,14 @@ test('every boss uses a readable compact mobile status without displacing core g
     const compact = page.locator('.boss-compact-row');
     await expect(compact).toBeVisible();
     await expect(compact).toContainText(expected);
+    if (type === 'snakeEyes' || type === 'infected') {
+      await compact.getByRole('button', { name: 'Boss information' }).click();
+      const modal = page.getByRole('dialog');
+      await expect(modal.getByText(BOSSES[type].shortRule, { exact: true })).toHaveCount(1);
+      await expect(modal).toContainText('D1 · face 1, D2 · face 2');
+      await expect(modal).toContainText('Clear bonus');
+      await page.keyboard.press('Escape');
+    }
     await expect(page.locator('.boss-full-details')).toHaveCount(0);
     const fits = await page.evaluate(() => {
       const root = document.documentElement;
@@ -356,7 +364,7 @@ test('scorecard Ultimate badges require the Flame or Bonfire and match the domai
   await expect(page.locator('[data-testid^="ultimate-badge-"]')).toHaveCount(1);
   for (const hand of HAND_IDS) await expect(page.getByTestId(`ultimate-badge-${hand}`)).toHaveCount(expected.includes(hand) ? 1 : 0);
   await page.getByTestId('ultimate-badge-ones').hover();
-  await expect(page.getByText('Your highest-level Hand. Ties favor the Hand lower on the scorecard.')).toBeVisible();
+  await expect(page.getByText('Your highest-level Hand. Ties favor later rows, reading down the Left column and then down the Right.')).toBeVisible();
 
   game.flameSlots[0] = { ...ultimate, investedGold: 100, stage: 'bonfire' };
   await installRunState(page, game);

@@ -327,6 +327,7 @@ export interface HandStartSnapshot {
   playSource: import('./types').HandPlaySource;
   roundPlayCount: number;
   roundStartLives: number;
+  rulesRevision?: Board['rulesRevision'];
   roundStartRosterSize: number;
   precedingShopDiePurchase: boolean;
   dareDevilCount: number;
@@ -363,7 +364,7 @@ export interface HandStartSnapshot {
     activeEffects: SpecialDieType[]; enhancementCount: number }[];
 }
 
-export function captureHandStart(state: Pick<GameState, 'score' | 'target' | 'infernoMultiplier' | 'gold' | 'manualRerollsRemaining' | 'manualRerollsUsedThisRound' | 'specialOfferEffects' | 'handPlayCounts' | 'handLevels' | 'targetPracticeHand' | 'hotStreakGoal' | 'hotStreakCharges' | 'handFamilyFlameStages' | 'progressiveFlames' | 'chargeXMult' | 'chargeArmed' | 'sixPackXMult' | 'sixPackLeftHandsPlayed' | 'minigunLeftStreak' | 'flameSlots' | 'dice' | 'dieRoundState' | 'lifetimeNormalShopGoldSpent' | 'boss' | 'bossSilenced' | 'consumed' | 'scorecardCycleConsumed' | 'fetchTarget' | 'roundPlayCount' | 'roundStartLives' | 'roundStartRosterSize' | 'precedingShopDiePurchase' | 'interactiveFlames' | 'infernoRewards'>, hand: HandId, selectedDieIds: number[], speedDemonDecisionMs: number | null = null, playSource: import('./types').HandPlaySource = 'manual', wager: { allIn?: boolean; doubleOrNothingRedemption?: boolean } = {}): HandStartSnapshot {
+export function captureHandStart(state: Pick<GameState, 'rulesRevision' | 'score' | 'target' | 'infernoMultiplier' | 'gold' | 'manualRerollsRemaining' | 'manualRerollsUsedThisRound' | 'specialOfferEffects' | 'handPlayCounts' | 'handLevels' | 'targetPracticeHand' | 'hotStreakGoal' | 'hotStreakCharges' | 'handFamilyFlameStages' | 'progressiveFlames' | 'chargeXMult' | 'chargeArmed' | 'sixPackXMult' | 'sixPackLeftHandsPlayed' | 'minigunLeftStreak' | 'flameSlots' | 'dice' | 'dieRoundState' | 'lifetimeNormalShopGoldSpent' | 'boss' | 'bossSilenced' | 'consumed' | 'scorecardCycleConsumed' | 'fetchTarget' | 'roundPlayCount' | 'roundStartLives' | 'roundStartRosterSize' | 'precedingShopDiePurchase' | 'interactiveFlames' | 'infernoRewards'>, hand: HandId, selectedDieIds: number[], speedDemonDecisionMs: number | null = null, playSource: import('./types').HandPlaySource = 'manual', wager: { allIn?: boolean; doubleOrNothingRedemption?: boolean } = {}): HandStartSnapshot {
   const hands = availableHandIds(state);
   const ultimate = ultimateHands(state.handLevels, hands);
   const availableDice = availablePlayableDice(state);
@@ -377,6 +378,7 @@ export function captureHandStart(state: Pick<GameState, 'score' | 'target' | 'in
     playSource,
     roundPlayCount: state.roundPlayCount,
     roundStartLives: state.roundStartLives,
+    rulesRevision: state.rulesRevision,
     roundStartRosterSize: state.roundStartRosterSize,
     precedingShopDiePurchase: state.precedingShopDiePurchase,
     dareDevilCount: state.interactiveFlames.dareDevilCount,
@@ -387,7 +389,7 @@ export function captureHandStart(state: Pick<GameState, 'score' | 'target' | 'in
     ultimateHands: ultimate,
     casualHands: casualHands(state.handLevels, hands),
     ultimatePlayable: ultimate.some(target => currentlyPlayableManualHands(state).includes(target)),
-    benchWarmerHand: benchWarmerHand(state.handLevels, hands),
+    benchWarmerHand: benchWarmerHand(state.handLevels, hands, state.rulesRevision ?? 1),
     targetPracticeHand: state.targetPracticeHand,
     hotStreakGoal: state.hotStreakGoal,
     hotStreakCharges: state.hotStreakCharges,
@@ -483,7 +485,7 @@ const qualifies = (id: Flame, snapshot: HandStartSnapshot, hand: HandId, scoring
     case 'benchWarmer': return hand === snapshot.benchWarmerHand;
     case 'epinephrine': return snapshot.roundStartLives === 1 && snapshot.roundPlayCount === 0;
     case 'punchCard': return snapshot.precedingShopDiePurchase && snapshot.roundPlayCount === 0;
-    case 'blackHole': return snapshot.roundStartRosterSize < 5 && snapshot.roundPlayCount === 0;
+    case 'blackHole': return snapshot.roundStartRosterSize < 5 && (snapshot.rulesRevision === 2 || snapshot.roundPlayCount === 0);
     case 'assemblyLine': return countPlayedDiceWithActiveEffects(snapshot, ['clockwork']) > 0;
     case 'gymBros': return countPlayedDiceWithActiveEffects(snapshot, ['workout']) > 0;
     case 'dareDevil': return snapshot.dareDevilCount > 0 && snapshot.ultimateHands.includes(hand);

@@ -1,4 +1,5 @@
-import { LocalSaveChanged, RUN_SNAPSHOT_FORMAT_VERSION, RUN_SNAPSHOT_RULESET, SESSION_FORMAT_VERSION,
+import { supportedRuleset } from '../game/rulesRevision';
+import { LocalSaveChanged, RUN_SNAPSHOT_FORMAT_VERSION, SESSION_FORMAT_VERSION,
   type PortableRunSnapshot, type RunRepository } from '../game/runRepository';
 import { CloudApiError, type CloudSaveApi, type RemoteSave } from './cloudApi';
 import { reconcileSave, type SaveConflictReason } from './reconcileSave';
@@ -26,7 +27,7 @@ interface PendingWrite {
 
 const compatibleSnapshot = (snapshot: PortableRunSnapshot) =>
   snapshot?.formatVersion === RUN_SNAPSHOT_FORMAT_VERSION
-  && snapshot.ruleset === RUN_SNAPSHOT_RULESET
+  && supportedRuleset(snapshot.ruleset)
   && snapshot.session?.formatVersion === SESSION_FORMAT_VERSION;
 
 export class CloudSaveCoordinator {

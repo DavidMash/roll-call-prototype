@@ -1,3 +1,4 @@
+import type { RulesRevision } from './rulesRevision';
 import {
   IconBarbell, IconCirclesRelation, IconClockBolt, IconClockCog, IconClover, IconCoin, IconCopy,
   IconFlame, IconHexagon, IconHourglassHigh, IconJumpRope, IconLink, IconMagnet, IconPalette, IconPlayerPlay,
@@ -27,7 +28,7 @@ export interface SpecialDieDefinition {
   cursed: boolean;
   /** Null means the Effect can level without an authored cap. */
   maxLevel: number | null;
-  verboseDescription: (level: number) => RichText;
+  verboseDescription: (level: number, revision?: RulesRevision) => RichText;
   shortDescription?: string;
 }
 
@@ -37,7 +38,7 @@ const definition = (type: SpecialDieType, name: string, rarity: DiceRarity, icon
   activation: SpecialDieDefinition['activation'] = 'automatic',
   cursed = false, maxLevel: number | null = null): SpecialDieDefinition => ({
     type, name, rarity, icon, color, invocationScale, activation, cursed, maxLevel, ...economy,
-    verboseDescription: level => specialDieVerboseDescription(type, level),
+    verboseDescription: (level, revision) => specialDieVerboseDescription(type, level, revision),
   });
 
 const economy = (purchasePrice: number, componentSalvage: number, forgeBaseWeight: number) =>

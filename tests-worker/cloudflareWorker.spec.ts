@@ -1,3 +1,4 @@
+import { rulesRevision, LEGACY_RULESET, CURRENT_RULESET, type SnapshotRuleset } from '../src/game/rulesRevision';
 import { expect, test, type APIRequestContext, type BrowserContext } from '@playwright/test';
 import { dispatch, newRun } from '../src/game/engine';
 import { Resolver } from '../src/game/effects';
@@ -54,7 +55,9 @@ test('resumes an interrupted oversized Daily upload and ranks its incremental up
     await request.post('/__local-test/daily-clock', { data: { now: activation.challenge.cutoffAt + 1 } });
     const status = await browserDailyRunApi.start('alice');
     const repository = new MemoryRunRepository();
-    let result = newRun(status.challenge.seed);
+    expect(activation.challenge.ruleset).toBe(LEGACY_RULESET);
+    expect(status.challenge.ruleset).toBe(CURRENT_RULESET);
+    let result = newRun(status.challenge.seed, undefined, { rulesRevision: rulesRevision(status.challenge.ruleset) });
     // Sustain an effect-heavy round so the genuine event stream exceeds the legacy cap quickly.
     result.state.target = 10n ** 40n;
     result.state.manualRerollsRemaining = 1000;
@@ -192,9 +195,9 @@ function dailyActionStream(seed: string, limit: number): Action[] {
 }
 
 async function snapshot(seed: string, options?: { offer?: boolean; actions?: number; score?: bigint;
-  round?: number; slot?: 'normal' | 'daily'; lost?: boolean }): Promise<PortableRunSnapshot> {
+  round?: number; slot?: 'normal' | 'daily'; ruleset?: SnapshotRuleset; lost?: boolean }): Promise<PortableRunSnapshot> {
   const repository = new MemoryRunRepository();
-  const initial = newRun(seed, { next: () => .25 });
+  const initial = newRun(seed, { next: () => .25 }, { rulesRevision: rulesRevision(options?.ruleset ?? CURRENT_RULESET) });
   if (options?.score !== undefined) initial.state.score = options.score;
   if (options?.round !== undefined) {
     initial.state.round = options.round;
@@ -242,9 +245,9 @@ async function advanced(base: PortableRunSnapshot, dieId: number): Promise<Porta
   return (await repository.exportSnapshot(base.slot))!;
 }
 
-async function dailySnapshots(seed: string, score: bigint, round: number) {
+async function dailySnapshots(challenge: { seed: string; ruleset: SnapshotRuleset }, score: bigint, round: number) {
   const repository = new MemoryRunRepository();
-  const initial = newRun(seed, { next: () => .25 });
+  const initial = newRun(challenge.seed, { next: () => .25 }, { rulesRevision: rulesRevision(challenge.ruleset) });
   await repository.commit('daily', initial.session, [initial.ledgerChunk]);
   initial.state.score = score;
   initial.state.round = round;
@@ -444,7 +447,7 @@ test('older devices silently resume newer Free Play and Daily moves', async ({ b
     const base = await snapshot('continue-history');
     expect((await put(first.request, 'alice', saveBody(base, crypto.randomUUID()))).ok()).toBe(true);
     const status = await (await first.request.post('/api/daily/attempt', { headers })).json();
-    const daily = await snapshot(status.challenge.seed, { slot: 'daily' });
+    const daily = await snapshot(status.challenge.seed, { ruleset: status.challenge.ruleset, slot: 'daily' });
     const dailyWrite = (snap: PortableRunSnapshot, revision: number) =>
       first.request.put('/api/daily/save', { headers, data: { attemptId: status.attempt.id,
         ...saveBody(snap, crypto.randomUUID(), revision, revision ? snap.runId : null) } });
@@ -720,7 +723,7 @@ test('plays, resumes, finishes, ranks, and enforces Daily Run ownership and cuto
     });
     expect(initialStatusResponse.ok(), await initialStatusResponse.text()).toBe(true);
     const initialStatus = await initialStatusResponse.json() as {
-      challenge: { id: string; seed: string; cutoffAt: number }; attempt: null;
+      challenge: { id: string; seed: string; ruleset: SnapshotRuleset; cutoffAt: number }; attempt: null;
     };
     expect(initialStatus.attempt).toBeNull();
     const startPage = await alice.newPage();
@@ -742,11 +745,11 @@ test('plays, resumes, finishes, ranks, and enforces Daily Run ownership and cuto
     const started = await (await alice.request.get('/api/daily', {
       headers: { 'x-roll-call-account-id': 'alice' },
     })).json() as { attempt: { id: string; save: { revision: number; runId: string } };
-      challenge: { seed: string } };
+      challenge: { seed: string; ruleset: SnapshotRuleset } };
     expect(started.challenge.seed).toBe(initialStatus.challenge.seed);
 
     const exact = 10n ** 220n + 9007199254740993n;
-    const aliceRun = await dailySnapshots(initialStatus.challenge.seed, exact, 4);
+    const aliceRun = await dailySnapshots(initialStatus.challenge, exact, 4);
     const firstWrite = await alice.request.put('/api/daily/save', {
       headers: { 'x-roll-call-account-id': 'alice' }, data: {
         attemptId: started.attempt.id, expectedRevision: started.attempt.save.revision,
@@ -827,7 +830,7 @@ test('plays, resumes, finishes, ranks, and enforces Daily Run ownership and cuto
     const bobStart = await (await bob.request.post('/api/daily/attempt', {
       headers: { 'x-roll-call-account-id': 'bob' },
     })).json() as { attempt: { id: string } };
-    const bobRun = await dailySnapshots(initialStatus.challenge.seed, exact, 4);
+    const bobRun = await dailySnapshots(initialStatus.challenge, exact, 4);
     const bobWrite = await bob.request.put('/api/daily/save', {
       headers: { 'x-roll-call-account-id': 'bob' }, data: {
         attemptId: bobStart.attempt.id, expectedRevision: 0, expectedRunId: null,
@@ -861,7 +864,7 @@ test('plays, resumes, finishes, ranks, and enforces Daily Run ownership and cuto
     const pendingStart = await (await unfinished.request.post('/api/daily/attempt', {
       headers: { 'x-roll-call-account-id': 'offer-player' },
     })).json() as { attempt: { id: string } };
-    const pendingRun = await dailySnapshots(initialStatus.challenge.seed, 5n, 2);
+    const pendingRun = await dailySnapshots(initialStatus.challenge, 5n, 2);
     const pendingWrite = await unfinished.request.put('/api/daily/save', {
       headers: { 'x-roll-call-account-id': 'offer-player' }, data: {
         attemptId: pendingStart.attempt.id, expectedRevision: 0, expectedRunId: null,
@@ -922,12 +925,12 @@ test('plays, resumes, finishes, ranks, and enforces Daily Run ownership and cuto
     // The next Daily can beat only the round record; both account maxima survive independently.
     const nextStatus = await (await alice.request.get('/api/daily', {
       headers: { 'x-roll-call-account-id': 'alice' },
-    })).json() as { challenge: { seed: string }; attempt: null };
+    })).json() as { challenge: { seed: string; ruleset: SnapshotRuleset }; attempt: null };
     expect(nextStatus.attempt).toBeNull();
     const nextStart = await (await alice.request.post('/api/daily/attempt', {
       headers: { 'x-roll-call-account-id': 'alice' },
     })).json() as { attempt: { id: string } };
-    const fartherRun = await snapshot(nextStatus.challenge.seed, { slot: 'daily', score: 7n, round: 22 });
+    const fartherRun = await snapshot(nextStatus.challenge.seed, { ruleset: nextStatus.challenge.ruleset, slot: 'daily', score: 7n, round: 22 });
     const fartherWrite = await alice.request.put('/api/daily/save', {
       headers: { 'x-roll-call-account-id': 'alice' }, data: {
         attemptId: nextStart.attempt.id, expectedRevision: 0, expectedRunId: null,
@@ -978,7 +981,7 @@ test('public profiles, official Daily awards, and durable notifications converge
     await request.post('/__local-test/daily-clock', { data: { now: activation.challenge.cutoffAt + 1 } });
     const eligible = await (await alice.request.get('/api/daily', {
       headers: { 'x-roll-call-account-id': 'alice' },
-    })).json() as { challenge: { id: string; seed: string; cutoffAt: number } };
+    })).json() as { challenge: { id: string; seed: string; ruleset: SnapshotRuleset; cutoffAt: number } };
 
     const rename = await bob.request.patch('/api/players/me/display-name', {
       headers: { 'x-roll-call-account-id': 'bob' }, data: { displayName: 'Lucky Dice' },
@@ -997,8 +1000,8 @@ test('public profiles, official Daily awards, and durable notifications converge
     const saveProgress = async (context: BrowserContext, userId: string, score: bigint, round: number) => {
       const started = await (await context.request.post('/api/daily/attempt', {
         headers: { 'x-roll-call-account-id': userId },
-      })).json() as { attempt: { id: string }; challenge: { seed: string } };
-      const run = await dailySnapshots(started.challenge.seed, score, round);
+      })).json() as { attempt: { id: string }; challenge: { seed: string; ruleset: SnapshotRuleset } };
+      const run = await dailySnapshots(started.challenge, score, round);
       const response = await context.request.put('/api/daily/save', {
         headers: { 'x-roll-call-account-id': userId }, data: { attemptId: started.attempt.id,
           expectedRevision: 0, expectedRunId: null, runId: run.active.runId,
@@ -1029,7 +1032,7 @@ test('public profiles, official Daily awards, and durable notifications converge
     await boardPage.close();
 
     await request.post('/__local-test/daily-clock', { data: { now: eligible.challenge.cutoffAt + 1 } });
-    const late = await dailySnapshots(eligible.challenge.seed, 1_000n, 9);
+    const late = await dailySnapshots(eligible.challenge, 1_000n, 9);
     const lateWrite = await alice.request.put('/api/daily/save', {
       headers: { 'x-roll-call-account-id': 'alice' }, data: { attemptId: aliceProgress.attemptId,
         expectedRevision: 1, expectedRunId: aliceProgress.run.active.runId, runId: late.active.runId,
@@ -1579,12 +1582,12 @@ test('Daily saves and local-mode uploads create filterable summaries that accept
     const status = await alice.request.get('/api/daily', {
       headers: { 'x-roll-call-account-id': 'alice' },
     });
-    const challenge = (await status.json() as { challenge: { seed: string } }).challenge;
+    const challenge = (await status.json() as { challenge: { seed: string; ruleset: SnapshotRuleset } }).challenge;
     const started = await alice.request.post('/api/daily/attempt', {
       headers: { 'x-roll-call-account-id': 'alice' },
     });
     const attemptId = (await started.json() as { attempt: { id: string } }).attempt.id;
-    const daily = await dailySnapshots(challenge.seed, 777n, 2);
+    const daily = await dailySnapshots(challenge, 777n, 2);
     const dailyWrite = await alice.request.put('/api/daily/save', {
       headers: { 'x-roll-call-account-id': 'alice' }, data: {
         attemptId, expectedRevision: 0, expectedRunId: null, runId: daily.active.runId,

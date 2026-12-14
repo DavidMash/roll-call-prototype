@@ -1,3 +1,4 @@
+import type { RulesRevision } from './rulesRevision';
 import { activeFace, lowestAvailableRank } from './dice';
 import { dieEffectDescription, fusionEffectSummary } from './diceEconomy';
 import { dieSellBreakdown } from './forge';
@@ -104,7 +105,7 @@ const usesRemaining = (effect: DieEffectInstance, runtime: DieEffectRoundRuntime
   `${runtime?.invocationsRemaining ?? invocationCapacity(effect)} / ${invocationCapacity(effect)}`;
 
 export function effectDetails(die: CollectibleDie, effect: DieEffectInstance,
-  dieRuntime: DieRoundRuntime | undefined): EffectDetails {
+  dieRuntime: DieRoundRuntime | undefined, revision: RulesRevision = 2): EffectDetails {
   const level = effect.level;
   const runtime = effectRuntime(dieRuntime, effect);
   const status: DieStatusRow[] = [];
@@ -146,7 +147,7 @@ export function effectDetails(die: CollectibleDie, effect: DieEffectInstance,
       { label: 'Scoring bonus', value: `+${CONFIG.tankScoringPips * level} Pips` },
       { label: 'Current face', value: String(activeFace(die).rank) }); break;
     case 'freePlay': status.push({ label: 'Manual Reroll Free Play', value: `×${level} die Pips` }); break;
-    case 'doubleTime': status.push({ label: 'Additional Score chance', value: fusionEffectSummary('doubleTime', level, level).before }); break;
+    case 'doubleTime': status.push({ label: revision === 2 ? 'Scores per occurrence' : 'Additional Score chance', value: fusionEffectSummary('doubleTime', level, level, revision).before }); break;
     case 'magic': status.push({ label: 'Uses Remaining', value: usesRemaining(effect, runtime) },
       { label: 'Activation', value: 'Manual Reroll' }); break;
     case 'furnace': {
@@ -162,7 +163,7 @@ export function effectDetails(die: CollectibleDie, effect: DieEffectInstance,
     case 'hollow': status.push({ label: 'Natural Pips', value: '0' },
       { label: 'Forge divisor', value: level < 53 ? `÷${2 ** level}` : `÷2^${level}` }); break;
   }
-  return { description: dieEffectDescription(effect.type, level), status };
+  return { description: dieEffectDescription(effect.type, level, revision), status };
 }
 
 export const effectDefinition = (type: SpecialDieType) => SPECIAL_DICE[type];

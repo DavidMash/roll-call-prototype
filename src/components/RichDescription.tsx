@@ -1,3 +1,4 @@
+import { useRulesRevision } from './RulesRevisionContext';
 import { ActionIcon, Button, Group, Popover, Stack, Text } from '@mantine/core';
 import { IconArrowLeft, IconX } from '@tabler/icons-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -12,9 +13,9 @@ type Reference = { kind: 'term'; id: GlossaryTermId } | { kind: 'effect'; effect
 
 const effectName = (reference: EffectReference): string => reference.kind === 'die' ? SPECIAL_DICE[reference.id].name
   : reference.kind === 'flame' ? FLAMES[reference.id].name : SPECIAL_OFFERS[reference.id].name;
-const effectCopy = (reference: EffectReference): RichText => reference.kind === 'die'
-  ? specialDieVerboseDescription(reference.id, 1)
-  : reference.kind === 'flame' ? flameVerboseDescription(reference.id) : specialOfferVerboseDescription(reference.id);
+const effectCopy = (reference: EffectReference, revision: ReturnType<typeof useRulesRevision>): RichText => reference.kind === 'die'
+  ? specialDieVerboseDescription(reference.id, 1, revision)
+  : reference.kind === 'flame' ? flameVerboseDescription(reference.id, revision) : specialOfferVerboseDescription(reference.id, undefined, revision);
 
 function RichTokens({ copy, open }: { copy: RichText; open: (reference: Reference, trigger: HTMLElement) => void }) {
   return <>{copy.map((token, index) => token.kind === 'text' ? <span key={index}>{token.value}</span>
@@ -36,6 +37,7 @@ export function RichDescription({ copy, size = 'sm', className, tipOwned = false
   size?: 'xs' | 'sm' | 'md';
   className?: string;
 }) {
+  const revision = useRulesRevision();
   const [stack, setStack] = useState<Reference[]>([]);
   const opener = useRef<HTMLElement | null>(null);
   const dropdown = useRef<HTMLDivElement>(null);
@@ -51,7 +53,7 @@ export function RichDescription({ copy, size = 'sm', className, tipOwned = false
   const title = current?.kind === 'term' ? GLOSSARY[current.id].label
     : current?.kind === 'effect' ? effectName(current.effect) : '';
   const detail = current?.kind === 'term' ? GLOSSARY[current.id].definition
-    : current?.kind === 'effect' ? effectCopy(current.effect) : [];
+    : current?.kind === 'effect' ? effectCopy(current.effect, revision) : [];
   const open = (reference: Reference, trigger: HTMLElement) => {
     if (!stack.length) opener.current = trigger;
     else nestedTriggers.current.push(trigger.getAttribute('aria-label') ?? '');

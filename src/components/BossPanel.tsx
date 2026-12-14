@@ -5,7 +5,8 @@ import { HANDS } from '../game/hands';
 import type { Board } from '../game/types';
 import { formatPlayerNumber } from '../game/copy';
 import { InfoCircleIcon } from './InfoPopover';
-import { CurrencyAmount } from './CurrencyAmount';
+import { EncounterBonus } from './EncounterBonus';
+import { activeDieLabel } from '../game/inventory';
 
 export function BossPanel({ board }: { board: Board }) {
   const [infoOpen, setInfoOpen] = useState(false);
@@ -13,7 +14,6 @@ export function BossPanel({ board }: { board: Board }) {
   if (!boss) return null;
   const definition = BOSSES[boss.type];
   const tier = isMiniBossType(boss.type) ? 'MINI-BOSS' : 'BOSS';
-  const temperReward = isMiniBossType(boss.type) ? 2 : 3;
   const compactStatus = (() => {
     if (board.bossSilenced) return 'SILENCED';
     switch (boss.type) {
@@ -51,10 +51,18 @@ export function BossPanel({ board }: { board: Board }) {
       case 'neglected': return boss.restored
         ? `Restored: ${boss.neglectedHands.map(hand => HANDS[hand].name).join(' and ')}.`
         : `Unavailable: ${boss.neglectedHands.map(hand => HANDS[hand].name).join(' and ')}. ${formatPlayerNumber(boss.handsPlayed)} of 6 hands played.`;
-      case 'marathon': return `${Object.keys(boss.cooldowns).length} hand${Object.keys(boss.cooldowns).length === 1 ? '' : 's'} currently cooling down.`;
-      case 'quickdraw': return boss.rightShotUsed ? 'Every later Right Play scores at ×0.25.' : 'Your first Right Play scores normally.';
-      case 'pendulum': return `${boss.requestedSection.toUpperCase()} requested. Correct section scores fully and switches; wrong section scores ×0.5.`;
-      default: return compactStatus;
+      case 'marathon': return Object.entries(boss.cooldowns).filter(([, remaining]) => remaining > 0)
+        .map(([hand, remaining]) => `${HANDS[hand as keyof typeof HANDS].name} · ${remaining} Play${remaining === 1 ? '' : 's'} remaining`).join(', ') || 'All hands are ready.';
+      case 'quickdraw': return boss.rightShotUsed ? 'Opening Right Play spent.' : 'Opening Right Play available.';
+      case 'pendulum': return `Requested section · ${boss.requestedSection.toUpperCase()}`;
+      case 'mugger': return boss.spent && boss.revealedHand ? `Ambush spent on ${HANDS[boss.revealedHand].name}.` : 'The ambush is still hidden.';
+      case 'snakeEyes':
+      case 'infected': {
+        const faces = boss.type === 'snakeEyes' ? boss.mutatedFaces : boss.infectedFaces;
+        return faces.map(({ dieId, physicalFace }) => `${activeDieLabel(board, dieId)} · face ${physicalFace}`).join(', ')
+          || 'No faces affected yet.';
+      }
+      default: return null;
     }
   })();
   return <>
@@ -72,9 +80,9 @@ export function BossPanel({ board }: { board: Board }) {
       classNames={{ root: 'boss-info-modal' }} data-testid="boss-info-modal">
       <Stack gap="sm">
         <Text>{definition.shortRule}</Text>
-        <Paper p="sm" className="boss-info-current"><Text size="xs" fw={900} tt="uppercase" c="dimmed">Current state</Text>
-          <Text size="sm" mt={3}>{modalState}</Text></Paper>
-        <Text size="sm" fw={850} c="orange">Defeat: <CurrencyAmount currency="temper" value={temperReward} sign="+" /></Text>
+        {modalState && <Paper p="sm" className="boss-info-current"><Text size="xs" fw={900} tt="uppercase" c="dimmed">Current state</Text>
+          <Text size="sm" mt={3}>{modalState}</Text></Paper>}
+        <EncounterBonus miniBoss={isMiniBossType(boss.type)} />
         {boss.type === 'magician' && !boss.returned && <Group gap={4} data-testid="magician-calls">
           {boss.calledHands.map(hand => <Badge key={hand} size="xs" variant="light"
             color={boss.completedHands.includes(hand) ? 'teal' : 'grape'}>{boss.completedHands.includes(hand) ? '✓ ' : ''}{HANDS[hand].name}</Badge>)}

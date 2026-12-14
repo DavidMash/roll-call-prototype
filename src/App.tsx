@@ -1,3 +1,4 @@
+import { RulesRevisionContext } from './components/RulesRevisionContext';
 import { Alert, Button, Container, Group, Paper, Stack, Text, Title } from '@mantine/core';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { RunInfoModal } from './components/DebugPanel';
@@ -15,7 +16,7 @@ import { ChapterSplash } from './components/ChapterSplash';
 import { RoundSummaryScreen } from './components/RoundSummaryScreen';
 import { SpecialOfferScreen } from './components/SpecialOfferScreen';
 import { screenTheme } from './game/screenThemes';
-import { emptySelection, toggleBoardDie } from './game/selection';
+import { emptySelection, normalizeBoardSelection, toggleBoardDie } from './game/selection';
 import type { Action } from './game/types';
 import { useGame } from './useGame';
 import type { PlaybackSpeed } from './useGame';
@@ -243,6 +244,8 @@ export default function App() {
       currencyTransfers.prepareResolution(before, resolution.state, action, resolution.events, activation);
       if (action.type === 'UNLOCK_WARDEN_DIE') {
         setSelection(toggleBoardDie(resolution.state, emptySelection(), action.dieId));
+      } else if (action.type === 'DEPLOY_TANK') {
+        setSelection(current => normalizeBoardSelection(resolution.state, current));
       } else if (!['TOGGLE_CHARGE', 'TOGGLE_ALL_IN', 'ACTIVATE_BRIBERY', 'ACTIVATE_BURN_IT_DOWN',
         'ACTIVATE_GREASE_THE_ENGINE'].includes(action.type)) setSelection(emptySelection());
     })) return false;
@@ -326,7 +329,7 @@ export default function App() {
       setRequestedMode(null);
       setFreshRunEntry(!start.resumed);
       if (!start.resumed && !dailyGame.restartResolution(newRun(start.seed,
-        undefined, { debugTraceMode: initialDebugTraceMode }))) return;
+        undefined, { rulesRevision: start.rulesRevision, debugTraceMode: initialDebugTraceMode }))) return;
       setSelection(emptySelection()); setSelectedFlameOffer(null);
       setRunInfoOpen(false); setRestoreLivesOpen(false); setFaceDetails(null); setFlameDetails(null);
       setRunMode('daily');
@@ -441,7 +444,7 @@ export default function App() {
     </Container>{canPlay && <PlayerProfileModal controller={playerProfiles} account={cloudAccount} />}
     {welcome.needed && welcomeReady && <PlaytestWelcome key={cloudAccount.user?.id} onDismiss={welcome.dismiss} />}
     {canPlay && !welcome.needed && <AchievementNotification controller={playerProfiles} />}</>;
-  return <><PlayerProfileModal controller={playerProfiles} account={modeAccount} />
+  return <RulesRevisionContext.Provider value={board.rulesRevision ?? 1}><PlayerProfileModal controller={playerProfiles} account={modeAccount} />
     <AchievementNotification controller={playerProfiles} /><RiveDiceProvider riveFile={riveEnabled ? riveFile.riveFile : null}
     status={riveUnavailable ? 'failed' : riveFile.status} activePoses={activeRivePoses}
     expandedTray={board.phase === 'round' || board.phase === 'flameSelection'}
@@ -566,5 +569,5 @@ export default function App() {
       onClose={() => setPlaytestNoteContext(null)} />}
     <CurrencyTransferLayer />
     </RoundScoreTransfer>
-  </Container></RunActionRowContext.Provider></CurrencyTransferProvider></RiveDiceProvider></>;
+  </Container></RunActionRowContext.Provider></CurrencyTransferProvider></RiveDiceProvider></RulesRevisionContext.Provider>;
 }

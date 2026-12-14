@@ -41,7 +41,7 @@ async function loadDecember6(page: Page) {
 }
 
 async function loadDecember8(page: Page) {
-  let state = newRun(december8.seed).state;
+  let state = newRun(december8.seed, undefined, { rulesRevision: 1 }).state;
   for (const action of december8.actions as Action[]) {
     const next = dispatch(state, action);
     if (next.error) throw new Error(`Action ${state.nextActionId + 1}: ${next.error}`);

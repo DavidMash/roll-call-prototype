@@ -1,3 +1,4 @@
+import type { RulesRevision } from './rulesRevision';
 import type { Board, DieEffectInstance, Flame, SpecialDieType, SpecialOffer, SpecialOfferType } from './types';
 import type { RichText } from './richText';
 import { effect, richTextToPlain, term, text } from './richText';
@@ -5,15 +6,18 @@ import { linkTerms } from './linkedCopy';
 import { GLOSSARY } from './glossary';
 import * as scaling from './flameScaling';
 import { formatPlayerNumber } from './copy';
-import { CONFIG } from './config';
+import { doubleTimeScores, CONFIG } from './config';
+
+export const highestHandTieRule = 'Ties favor later rows, reading down the Left column and then down the Right.';
+export const lowestHandTieRule = 'Ties favor earlier rows, reading down the Left column and then down the Right.';
 
 const uses = (count: number): RichText => [text(`This power can be used ${count} ${count === 1 ? 'time' : 'times'} per Round.`)];
 const sentenceWithUses = (sentence: RichText, count: number): RichText => [...sentence, text(' '), ...uses(count)];
 
-export function specialDieVerboseDescription(type: SpecialDieType, level: number): RichText {
+export function specialDieVerboseDescription(type: SpecialDieType, level: number, revision: RulesRevision = 2): RichText {
   const count = Math.max(1, Math.floor(level));
-  const guaranteedAdditionalScores = Math.floor(count / 4);
-  const additionalScoreChance = (count % 4) * 25;
+  const { guaranteed: guaranteedAdditionalScores, chance } = doubleTimeScores(count, revision);
+  const additionalScoreChance = chance * 100;
   const doubleTimeCopy: RichText = guaranteedAdditionalScores === 0
     ? [text('Each time this die '), term('score', 'Scores'), text(`, there is a ${additionalScoreChance}% chance that it will Score a second time.`)]
     : [text('Each time this die '), term('score', 'Scores'),
@@ -75,10 +79,10 @@ export function specialDieVerboseDescription(type: SpecialDieType, level: number
 export const CURSED_ROSTER_RESTRICTION_SENTENCE = 'This die cannot be removed from the Roster.';
 
 /** Complete mechanics copy; the whole-die Roster restriction is appended exactly once. */
-export function completeDieEffectDescription(effects: readonly Pick<DieEffectInstance, 'type' | 'level'>[]): RichText {
+export function completeDieEffectDescription(effects: readonly Pick<DieEffectInstance, 'type' | 'level'>[], revision: RulesRevision = 2): RichText {
   const copy = effects.flatMap((effect, index) => [
     ...(index ? [text(' ')] : []),
-    ...specialDieVerboseDescription(effect.type, effect.level),
+    ...specialDieVerboseDescription(effect.type, effect.level, revision),
   ]);
   return effects.some(effect => ['jealous', 'brittle', 'greedy', 'hollow', 'pandora', 'diminished'].includes(effect.type))
     ? [...copy, ...(copy.length ? [text(' ')] : []), text(CURSED_ROSTER_RESTRICTION_SENTENCE)] : copy;
@@ -88,16 +92,16 @@ export const chameleonTieDetail: RichText = [text('If multiple faces are tied fo
 
 /** Offers and reference entries quote the Bonfire. Owned Flames use their actual investment. */
 /** Keep capacity formulas in the detail view. The offer needs the trigger and its payoff. */
-export function flameOfferTrigger(id: Flame): RichText {
-  return [term('bonfire'), text(' (100 Gold invested) · '), ...flameTriggerDescription(id, 100)];
+export function flameOfferTrigger(id: Flame, revision: RulesRevision = 2): RichText {
+  return [term('bonfire'), text(' (100 Gold invested) · '), ...flameTriggerDescription(id, 100, revision)];
 }
 
-export function flameVerboseDescription(id: Flame): RichText {
-  return [term('bonfire'), text(' (100 Gold invested) · '), ...flameDescriptionAtInvestment(id, 100)];
+export function flameVerboseDescription(id: Flame, revision: RulesRevision = 2): RichText {
+  return [term('bonfire'), text(' (100 Gold invested) · '), ...flameDescriptionAtInvestment(id, 100, undefined, revision)];
 }
 
-export function flameDescriptionAtInvestment(id: Flame, gold: number, board?: Board): RichText {
-  const copy = flameTriggerDescription(id, gold, board);
+export function flameDescriptionAtInvestment(id: Flame, gold: number, board?: Board, revision: RulesRevision = board ? board.rulesRevision ?? 1 : 2): RichText {
+  const copy = flameTriggerDescription(id, gold, revision, board);
   if (!scaling.isChargeFlame(id)) return copy;
   const solo = scaling.maxChargeContribution(gold);
   const cap = text(` Adds +${formatPlayerNumber(solo - 1)} to Max Charge (×${formatPlayerNumber(solo)} solo).`);
@@ -109,13 +113,13 @@ export function flameDescriptionAtInvestment(id: Flame, gold: number, board?: Bo
   return synergy > 0 ? [...copy, cap, text(` Your other Charge Flames add +${formatPlayerNumber(synergy)} more through pair synergy.`)] : [...copy, cap];
 }
 
-function flameTriggerDescription(id: Flame, gold: number, board?: Board): RichText {
+function flameTriggerDescription(id: Flame, gold: number, revision: RulesRevision, board?: Board): RichText {
   const factor = (value: number) => `×${formatPlayerNumber(value)}`;
   const xMult = (value: number): RichText => [text(factor(value) + ' '), term('xMult')];
   const charge = (value: number): RichText => [text(factor(value) + ' '), term('charge')];
   switch (id) {
     case 'ultimate': return [text('Your highest-level '), term('hand'), text(' gains '), ...xMult(scaling.standardFlameMultiplier(gold)),
-      text('. Ties favor the Hand lower on the scorecard.')];
+      text(`. ${highestHandTieRule}`)];
     case 'minigun': return [text('Consecutive '), term('leftHand', 'Left Hands'),
       text(` gain ${factor(scaling.minigunMultiplier(gold, 1))} on the first Play, rising in equal steps to `),
       ...xMult(scaling.minigunMultiplier(gold, 6)), text(' on the sixth. Playing a Right Hand resets the chain.')];
@@ -130,7 +134,7 @@ function flameTriggerDescription(id: Flame, gold: number, board?: Board): RichTe
     case 'jumpStart': return [text('Each die in a '), term('manualReroll'), text(' multiplies your current '), term('charge'),
       text(` by ${factor(scaling.jumpStartChargeGain(gold))}, including dice covered by Flywheel.`)];
     case 'powerSurge': return [text('Playing your highest-level '), term('hand'), text(' multiplies your current '), term('charge'),
-      text(` by ${factor(scaling.powerSurgeChargeMultiplier(gold))}. Ties favor the Hand lower on the scorecard.`)];
+      text(` by ${factor(scaling.powerSurgeChargeMultiplier(gold))}. ${highestHandTieRule}`)];
     case 'speedDemon': return [text('Play within 1 second for '), ...xMult(scaling.speedDemonMultiplier(gold, 0)),
       text('. The bonus fades evenly to ×1 at 5 seconds.')];
     case 'sixPack': return [text('Each '), term('round'), text(' starts at '), ...xMult(scaling.sixPackStartingMultiplier(gold)),
@@ -170,7 +174,7 @@ function flameTriggerDescription(id: Flame, gold: number, board?: Board): RichTe
     case 'allHandsOnDeck': return [text('Play every available die in one Hand to multiply '), term('charge'),
       text(` by 1 + ${formatPlayerNumber(scaling.allHandsOnDeckChargeGain(gold, 1) - 1)} per die (${factor(scaling.allHandsOnDeckChargeGain(gold, 5))} with five dice).`)];
     case 'casual': return [text('Your three highest-ranked Hands gain '), ...xMult(scaling.casualMultiplier(gold)),
-      text(' until you use a '), term('manualReroll'), text(' this Round. Equal-level ties favor Hands lower on the scorecard.')];
+      text(' until you use a '), term('manualReroll'), text(` this Round. ${highestHandTieRule}`)];
     case 'freeRealEstate': return [term('freePlay', 'Free Plays'), text(' gain '), ...xMult(scaling.freeRealEstateMultiplier(gold)), text('.')];
     case 'heavyHitters': return [text('If your Played dice contribute more scoring '), term('pips'),
       text(' than their visible face values, the Hand gains '), ...xMult(scaling.heavyHittersMultiplier(gold)), text('.')];
@@ -181,12 +185,12 @@ function flameTriggerDescription(id: Flame, gold: number, board?: Board): RichTe
     case 'cleanSweep': return [text('The final '), term('possibleHand'), text(' needed to complete the scorecard gains '),
       ...xMult(scaling.cleanSweepMultiplier(gold)), text('.')];
     case 'benchWarmer': return [text('Your lowest-level Hand is your Bench Warmer. Playing it grants '),
-      ...xMult(scaling.benchWarmerMultiplier(gold)), text('.')];
+      ...xMult(scaling.benchWarmerMultiplier(gold)), text(revision === 2 ? `. ${lowestHandTieRule}` : '.')];
     case 'epinephrine': return [text('If you start the Round with exactly 1 Life, your first Play gains '),
       ...xMult(scaling.epinephrineMultiplier(gold)), text('.')];
     case 'punchCard': return [text('If you bought a die in the previous Shop, your first Play gains '),
       ...xMult(scaling.punchCardMultiplier(gold)), text('.')];
-    case 'blackHole': return [text('On your first Play, each die short of a five-die Roster at Round start adds '),
+    case 'blackHole': return [text((revision === 2 ? 'On every Hand Play, ' : 'On your first Play, ') + 'each die short of a five-die Roster at Round start adds '),
       text(`+${formatPlayerNumber(scaling.blackHoleMultiplier(gold, 1) - 1)} to this Flame’s `), term('xMult'),
       text(`, starting from ×1 (${factor(scaling.blackHoleMultiplier(gold, 4))} with four missing).`)];
     case 'burnItDown': return [term('onCommand'), text(', sacrifice your Round Score to multiply '), term('charge'),
@@ -210,7 +214,7 @@ function flameTriggerDescription(id: Flame, gold: number, board?: Board): RichTe
       text(`+${formatPlayerNumber(scaling.dareDevilMultiplier(gold, 1) - 1)} to this Flame’s `), term('xMult'),
       text(` for your next Ultimate Hand, starting at ×1 and reaching ${factor(scaling.dareDevilMultiplier(gold, 4))} after four Dares.`)];
     case 'doubleOrNothing': return [text('After manually Playing one of your three highest-level '), term('possibleHand', 'Possible Hands'),
-      text(', you may give up that Play’s Score to reopen its Hand until your next manual Play. Equal-level ties favor Hands lower on the scorecard. Manually replay that Hand later for '),
+      text(`, you may give up that Play’s Score to reopen its Hand until your next manual Play. ${highestHandTieRule} Manually replay that Hand later for `),
       ...xMult(scaling.doubleOrNothingMultiplier(gold)), text('.')];
     case 'allIn': return [term('onCommand'), text(', arm your next manual Play for '), ...xMult(scaling.allInMultiplier(gold)),
       text('. If that Play and its resulting Free Plays do not clear the Round, their Score is removed.')];
@@ -232,12 +236,12 @@ function perDieXMult(multiplier: (gold: number, dice: number) => number, gold: n
     text(`, starting at ×1 (×${formatPlayerNumber(multiplier(gold, 5))} with five matching dice).`)];
 }
 
-export function specialOfferVerboseDescription(type: SpecialOfferType, handName?: string): RichText {
+export function specialOfferVerboseDescription(type: SpecialOfferType, handName?: string, revision: RulesRevision = 2): RichText {
   const descriptions: Record<SpecialOfferType, RichText> = {
     onTheHouse: [text('In the next Shop, the first die you purchase and the first individual '), term('training'), text(' you purchase will both be free.')],
     greatFairy: [text('Restore all of your missing '), term('life', 'Lives'), text('. If you already have the maximum number of Lives, gain 15 Gold instead.')],
     focus: [term('training', 'Train'), text(` ${handName ?? '[HAND]'} four times without spending any Gold.`)],
-    timeTravel: [text('Return to Round 1 of the current Chapter while keeping your current '), term('build'), text('.')],
+    timeTravel: [text('Return to Round 1 of the current Chapter while keeping your current '), term('build'), text(revision === 2 ? '. The Inferno remembers earlier clears. Clearing a Round again counts as another clear.' : '.')],
     carePackage: [text('Gain 3 additional '), term('manualReroll', 'Manual Rerolls'), text('. Unlike your normal Rerolls, any of these that you do not use will carry over into later '), term('round', 'Rounds'), text('.')],
     silence: [text('The next '), term('bossEffect'), text(' that would affect your run will be disabled.')],
     taxEvasion: [text('For the next 3 '), term('round', 'Rounds'), text(', the amount of '), term('interest'), text(' you earn will be doubled.')],
@@ -254,5 +258,5 @@ export const plainDescription = (copy: RichText): string => richTextToPlain(copy
   effectLabel: reference => reference.id,
 });
 
-export const specialOfferCopy = (offer: Extract<SpecialOffer, { type: SpecialOfferType }>, handName?: string): RichText =>
-  specialOfferVerboseDescription(offer.type, handName);
+export const specialOfferCopy = (offer: Extract<SpecialOffer, { type: SpecialOfferType }>, handName?: string, revision: RulesRevision = 2): RichText =>
+  specialOfferVerboseDescription(offer.type, handName, revision);

@@ -6,7 +6,7 @@ import { RarityBadge } from './RarityBadge';
 import { activeDieLabel } from '../game/inventory';
 import { linkTerms } from '../game/linkedCopy';
 import { RichDescription } from './RichDescription';
-import { flameDescriptionAtInvestment } from '../game/effectDescriptions';
+import { flameVerboseDescription, flameDescriptionAtInvestment } from '../game/effectDescriptions';
 import { HANDS } from '../game/hands';
 import { CurrencyAmount } from './CurrencyAmount';
 
@@ -26,9 +26,9 @@ export function FlameDetailsModal({ board, inventory: _inventory, target, busy: 
   const isEmber = !!instance && instance.stage === 'ember';
   if (!flameId) return null;
   const definition = FLAMES[flameId];
-  const description = instance ? flameDescriptionAtInvestment(flameId, invested, board) : definition.verboseDescription;
+  const description = instance ? flameDescriptionAtInvestment(flameId, invested, board) : flameVerboseDescription(flameId, board.rulesRevision ?? 1);
   const bonfirePreview = isEmber && <details><summary>At full strength</summary>
-    <RichDescription copy={linkTerms(definition.verboseDescription, ['gold', 'capacity', 'charge'])} /></details>;
+    <RichDescription copy={linkTerms(flameVerboseDescription(flameId, board.rulesRevision ?? 1), ['gold', 'capacity', 'charge'])} /></details>;
   if (target?.kind === 'info') return <Modal opened onClose={onClose} title={definition.name} centered
     transitionProps={{ duration: 0 }} data-testid="flame-info-dialog" closeButtonProps={{ 'aria-label': 'Close' }}>
     <Stack gap="sm"><RichDescription copy={linkTerms(description, ['gold', 'capacity', 'charge'])} />{bonfirePreview}

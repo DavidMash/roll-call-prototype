@@ -30,10 +30,11 @@ export interface RunHistoryV2TimelineClassification {
  * later event merely because a timeline id was reused by migrated data.
  */
 export function classifyRunHistoryV2Timelines(events: readonly RunHistoryV2Event[],
-  coverage: RunHistoryV2Coverage = { complete: true, firstRound: 1, firstActionId: 0, firstSeq: 0 }): RunHistoryV2TimelineClassification {
+  coverage: RunHistoryV2Coverage = { complete: true, firstRound: 1, firstActionId: 0, firstSeq: 0 },
+  includeRestore: (event: CheckpointRestoredEvent) => boolean = () => true): RunHistoryV2TimelineClassification {
   const ordered = [...events].sort((a, b) => a.seq - b.seq);
-  const ranges = ordered.filter((event): event is CheckpointRestoredEvent => event.kind === 'checkpoint_restored')
-    .map(event => ({ reason: event.reason, fromTimelineId: event.fromTimelineId, toTimelineId: event.toTimelineId,
+  const restores = ordered.filter((event): event is CheckpointRestoredEvent => event.kind === 'checkpoint_restored' && includeRestore(event));
+  const ranges = restores.map(event => ({ reason: event.reason, fromTimelineId: event.fromTimelineId, toTimelineId: event.toTimelineId,
       fromSeq: event.abandonedFromSeq, throughSeq: event.abandonedThroughSeq,
       canonicalRound: event.canonicalRound, canonicalAttempt: event.canonicalAttempt }));
   const intervals = ranges.map(range => [range.fromSeq, range.throughSeq] as [number, number])
@@ -45,7 +46,7 @@ export function classifyRunHistoryV2Timelines(events: readonly RunHistoryV2Event
       return merged;
     }, []);
   const retainedSeqs = new Map<number, CheckpointRestoredEvent['reason']>();
-  for (const restore of ordered.filter((event): event is CheckpointRestoredEvent => event.kind === 'checkpoint_restored'))
+  for (const restore of restores)
     for (const seq of restore.retainedSeqs ?? []) retainedSeqs.set(seq, restore.reason);
   const abandonedSeqs = { has(seq: number) {
     if (retainedSeqs.has(seq)) return false;

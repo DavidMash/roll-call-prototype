@@ -138,6 +138,11 @@ export function itemSlotIndex(state: Pick<GameState, 'itemInventory'>, id: numbe
   return state.itemInventory.slots.findIndex(item => item?.id === id);
 }
 
+export function effectiveForgePrice(state: Pick<GameState, 'itemInventory'>, ordinaryCost: bigint) {
+  const hammerActive = activeItems(state, 'andresHammer').length > 0;
+  return { hammerActive, cost: hammerActive ? 0n : ordinaryCost };
+}
+
 export function activeItems(state: Pick<GameState, 'itemInventory'>, type?: ItemType): ItemInstance[] {
   return state.itemInventory.slots.filter((item): item is ItemInstance => !!item && item.state === 'active'
     && (!type || item.type === type));

@@ -78,7 +78,7 @@ export function SpecialOfferScreen({ board, busy, submit }: {
             <RarityBadge rarity={rarity} compact />
             <div style={{ flex: 1 }}>{offer.type === 'item' ? <ItemDescription type={offer.itemType} board={board} />
               : <RichDescription copy={specialOfferCopy(offer,
-                offer.type === 'focus' && offer.hand ? HANDS[offer.hand].name : undefined)} />}</div>
+                offer.type === 'focus' && offer.hand ? HANDS[offer.hand].name : undefined, board.rulesRevision ?? 1)} />}</div>
             <Button color="teal" disabled={busy || selection.acquired} onClick={() => submit({ type: 'CHOOSE_SPECIAL_OFFER', offerId: offer.id })}>
               {chosen ? 'CHOSEN' : 'CHOOSE'}
             </Button>

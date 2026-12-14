@@ -775,6 +775,8 @@ export interface AddressedRandomState {
   roundOrdinals: Record<string, number>;
 }
 export interface Board {
+  /** Absent on saves made before the balance update. */
+  rulesRevision?: import('./rulesRevision').RulesRevision;
   phase: Phase;
   runMode: RunMode;
   scenario: ScenarioRunState | null;

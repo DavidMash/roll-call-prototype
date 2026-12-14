@@ -416,6 +416,14 @@ describe('Round-start and preceding-Shop snapshots', () => {
     },
   );
 
+  it.each([1, 2] as const)('uses revision %i on a later short-roster hand', revision => {
+    const state = game(); state.rulesRevision = revision;
+    state.roundStartRosterSize = 3; state.roundPlayCount = 1;
+    own(state, 'blackHole'); state.dice[0].value = 1;
+    new Resolver(state, constant()).play('ones', [0]);
+    expect(flameFactor(state, 'blackHole')).toBe(revision === 2 ? blackHoleMultiplier(100, 2) : undefined);
+  });
+
   it('Black Hole ignores Warden and Magician temporary availability', () => {
     for (const boss of ['warden', 'magician'] as const) {
       const state = game(); own(state, 'blackHole'); state.roundStartRosterSize = 5;

@@ -9,7 +9,7 @@ import type { RichText } from './richText';
 
 const effectCopies = (): RichText[] => [
   ...SPECIAL_DIE_TYPES.map(type => specialDieVerboseDescription(type, 1)),
-  ...FLAME_IDS.map(flameVerboseDescription),
+  ...FLAME_IDS.map(id => flameVerboseDescription(id)),
   ...SPECIAL_OFFER_IDS.map(type => specialOfferVerboseDescription(type)),
 ];
 
@@ -81,7 +81,8 @@ describe('structured beginner-facing effect copy', () => {
     expect(plainDescription(specialDieVerboseDescription('bonus', 3))).toContain('+12 Pips');
     expect(plainDescription(specialDieVerboseDescription('clockwork', 2))).toContain('next 6 Rolls');
     expect(plainDescription(specialDieVerboseDescription('teamPlayer', 2))).toContain('3 times as many Pips');
-    expect(plainDescription(specialDieVerboseDescription('doubleTime', 5))).toContain('1 additional time, with a 25% chance');
+    expect(plainDescription(specialDieVerboseDescription('doubleTime', 5))).toContain('5 additional times');
+    expect(plainDescription(specialDieVerboseDescription('doubleTime', 5, 1))).toContain('1 additional time, with a 25% chance');
     expect(plainDescription(specialDieVerboseDescription('jackpot', 2))).toContain('6 Gold');
     expect(plainDescription(specialDieVerboseDescription('jackpot', 2))).toContain('Round Goal');
     expect(plainDescription(specialOfferVerboseDescription('focus'))).toContain('[HAND]');

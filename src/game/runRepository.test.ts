@@ -1,3 +1,4 @@
+import { CURRENT_RULESET, LEGACY_RULESET } from './rulesRevision';
 import { describe, expect, it } from 'vitest';
 import { dispatch, newRun } from './engine';
 import { compactRuntimeLedger, ledgerForState, sessionForState } from './ledger';
@@ -9,6 +10,20 @@ import type { RunHistoryV2Event } from './runHistoryV2';
 import type { RunLedgerChunk } from './types';
 
 describe('run ledger repository', () => {
+  it.each([1, 2] as const)('round-trips revision %i and rejects relabeling an existing run', async revision => {
+    const repository = new MemoryRunRepository();
+    const initial = newRun('rules-compatibility', undefined, { rulesRevision: revision });
+    await repository.commit('normal', initial.session, [initial.ledgerChunk]);
+    const snapshot = (await repository.exportSnapshot('normal'))!;
+    expect(snapshot.ruleset).toBe(revision === 2 ? CURRENT_RULESET : LEGACY_RULESET);
+    const restored = new MemoryRunRepository();
+    await restored.importSnapshot(snapshot, { replaceExisting: false });
+    const state = (await restored.load('normal'))!.session.state;
+    expect(state.rulesRevision ?? 1).toBe(revision);
+    await expect(restored.importSnapshot({ ...snapshot, ruleset: revision === 2 ? LEGACY_RULESET : CURRENT_RULESET },
+      { replaceExisting: true })).rejects.toThrow(/rules revision/);
+  });
+
   it('commits immutable ordered chunks separately from compact game state', async () => {
     const repository = new MemoryRunRepository();
     const initial = newRun('ledger-atomic', { next: () => 0 });

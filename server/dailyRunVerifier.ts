@@ -1,10 +1,11 @@
+import { CURRENT_RULESET, rulesRevision, supportedRuleset, type SnapshotRuleset } from '../src/game/rulesRevision.ts';
 import { dispatch, newRun } from '../src/game/engine.ts';
 import { cloneGameState, ledgerForState, sessionForState } from '../src/game/ledger.ts';
 import {
   higherExactScore, playerRecordsFromCommittedState, type PlayerRecords,
 } from '../src/game/playerRecords.ts';
 import {
-  MemoryRunRepository, RUN_SNAPSHOT_RULESET, type PortableRunSnapshot,
+  MemoryRunRepository, type PortableRunSnapshot,
 } from '../src/game/runRepository.ts';
 import { ROLL_CALL_GAME_VERSION } from '../src/game/gameVersion.ts';
 import type { Action, Resolution, RunLedgerChunk } from '../src/game/types.ts';
@@ -20,7 +21,7 @@ export interface DailyChallenge {
   date: string;
   id: string;
   seed: string;
-  ruleset: typeof RUN_SNAPSHOT_RULESET;
+  ruleset: SnapshotRuleset;
   gameVersion: string;
   startingSetup: string;
   startsAt: number;
@@ -93,7 +94,7 @@ export function dailyResetForLocalDate(id: string): number {
   throw new Error(`Could not resolve the daily reset for ${id}.`);
 }
 
-export function dailyChallengeAt(timestamp = Date.now()): DailyChallenge {
+export function dailyChallengeAt(timestamp = Date.now(), ruleset: SnapshotRuleset = CURRENT_RULESET): DailyChallenge {
   const today = dateId(localParts(timestamp));
   const challengeDate = timestamp >= dailyResetForLocalDate(today) ? today : adjacentDate(today, -1);
   const challengeId = `${challengeDate}@v${DAILY_RUN_FORMAT_VERSION}`;
@@ -103,8 +104,8 @@ export function dailyChallengeAt(timestamp = Date.now()): DailyChallenge {
     formatVersion: DAILY_RUN_FORMAT_VERSION,
     date: challengeDate,
     id: challengeId,
-    seed: `daily:${challengeDate}:${RUN_SNAPSHOT_RULESET}:${DAILY_RUN_STARTING_SETUP}`,
-    ruleset: RUN_SNAPSHOT_RULESET,
+    seed: `daily:${challengeDate}:${ruleset}:${DAILY_RUN_STARTING_SETUP}`,
+    ruleset,
     gameVersion: ROLL_CALL_GAME_VERSION,
     startingSetup: DAILY_RUN_STARTING_SETUP,
     startsAt,
@@ -113,10 +114,10 @@ export function dailyChallengeAt(timestamp = Date.now()): DailyChallenge {
 }
 
 export const standardDailySetup: DailySetupFactory = challenge => {
-  if (challenge.ruleset !== RUN_SNAPSHOT_RULESET) throw new Error('Daily ruleset is incompatible.');
+  if (!supportedRuleset(challenge.ruleset)) throw new Error('Daily ruleset is incompatible.');
   if (challenge.startingSetup !== DAILY_RUN_STARTING_SETUP)
     throw new Error('Daily starting setup is incompatible.');
-  return newRun(challenge.seed);
+  return newRun(challenge.seed, undefined, { rulesRevision: rulesRevision(challenge.ruleset) });
 };
 
 function view(attempt: Attempt): DailyAttemptView {
@@ -173,7 +174,7 @@ export class DailyRunPrototype {
 
   start(accountId: string, challenge: DailyChallenge): DailyAttemptView {
     if (!accountId) throw new Error('A signed-in account is required.');
-    if (challenge.formatVersion !== DAILY_RUN_FORMAT_VERSION || challenge.ruleset !== RUN_SNAPSHOT_RULESET)
+    if (challenge.formatVersion !== DAILY_RUN_FORMAT_VERSION || !supportedRuleset(challenge.ruleset))
       throw new Error('Daily challenge is incompatible.');
     const key = attemptKey(accountId, challenge.id);
     const existing = this.attempts.get(key);

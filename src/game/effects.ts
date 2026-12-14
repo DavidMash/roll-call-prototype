@@ -1,4 +1,4 @@
-import { bossRewardForEncounter, bossTemperForEncounter, CONFIG, HEXER_CONFIG, interestForGoldAtCap, roundReward } from './config';
+import { bossRewardForEncounter, bossTemperForEncounter, doubleTimeScores, CONFIG, HEXER_CONFIG, interestForGoldAtCap, roundReward } from './config';
 import { activeFace, availableRanks, createCollectibleDie, faceOutcomeIdentity, lowestAvailableRank,
   reconcileDieRankPool, rollPhysicalDie, sameOutcomeIdentity, scoringPips, wholeDieEffectSuppressed } from './dice';
 import {
@@ -240,6 +240,7 @@ export class Resolver {
 
   emitRunStarted(): void {
     this.emitV2({ kind: 'run_started', schemaVersion: RUN_HISTORY_V2_SCHEMA_VERSION, ruleset: RUN_HISTORY_V2_RULESET,
+      ...(this.state.rulesRevision && { rulesRevision: this.state.rulesRevision }),
       randomRuleset: RUN_RANDOM_RULESET,
       gameVersion: ROLL_CALL_GAME_VERSION,
       seed: this.state.seed, initialLives: this.state.lives, initialGold: this.state.gold,
@@ -556,7 +557,7 @@ export class Resolver {
   }
   recordBenchWarmerTarget(reason: Extract<RunHistoryV2EventInput, { kind: 'bench_warmer_target_changed' }>['reason'], force = false): void {
     if (!flameByType(this.state, 'benchWarmer')) return;
-    const target = benchWarmerHand(this.state.handLevels, availableHandIds(this.state));
+    const target = benchWarmerHand(this.state.handLevels, availableHandIds(this.state), this.state.rulesRevision ?? 1);
     const prior = [...this.state.historyV2].reverse().find(event => event.kind === 'bench_warmer_target_changed');
     if (!force && prior?.kind === 'bench_warmer_target_changed' && prior.target === target) return;
     this.emitV2({ kind: 'bench_warmer_target_changed', target, reason });
@@ -1075,10 +1076,9 @@ export class Resolver {
       }
       const doubleTime = collectible && !wholeDieEffectSuppressed(collectible) ? effectOf(collectible, 'doubleTime') : undefined;
       if (doubleTime) branches = branches.flatMap((branch, branchIndex) => {
-        const guaranteed = Math.floor(doubleTime.level / 4);
-        const remainder = doubleTime.level % 4;
-        const extras = guaranteed + (remainder > 0
-          && probabilityCheck(this.eventRng('die.doubleTime.check', doubleTime.id), remainder * .25) ? 1 : 0);
+        const { guaranteed, chance } = doubleTimeScores(doubleTime.level, this.state.rulesRevision ?? 1);
+        const extras = guaranteed + (chance > 0
+          && probabilityCheck(this.eventRng('die.doubleTime.check', doubleTime.id), chance) ? 1 : 0);
         this.emitSpecial(collectible!, doubleTime, `Double Time created ${extras} additional Score${extras === 1 ? '' : 's'}`,
           'score', undefined, undefined, { amount: extras });
         return [branch, ...Array.from({ length: extras }, (_, index) => ({ ...branch,
@@ -3653,7 +3653,7 @@ export class Resolver {
     const rarity = SPECIAL_OFFERS[offer.type].rarity;
     this.commitSpecialOfferAcceptance(offer);
     this.emit({ type: 'SPECIAL_OFFER_SELECTED', hand: offer.hand, rarity,
-      message: `${specialOfferName(offer)} [${rarityLabel(rarity)}] selected — ${specialOfferDescription(offer)}` });
+      message: `${specialOfferName(offer)} [${rarityLabel(rarity)}] selected — ${specialOfferDescription(offer, this.state.rulesRevision ?? 1)}` });
     if (timeTravelDestination !== null) {
       this.nextTimeline('time_travel', timeTravelDestination, 1, 'chapter_start');
       this.state.round = timeTravelDestination;

@@ -17,7 +17,7 @@ import type { Action, GameState } from '../src/game/types';
 import { enterRun, installRunState, openGameMenu, readRunState } from './uiHelpers';
 
 function replay() {
-  let result = newRun(journal.seed);
+  let result = newRun(journal.seed, undefined, { rulesRevision: 1 });
   const states = [result.state];
   const events = [...result.ledgerChunk.events];
   for (const action of journal.actions as Action[]) {
@@ -316,6 +316,50 @@ test('Conjoined in the collection, forge socket and combined result', async ({ p
   await page.getByTestId('forge-socket-b').click();
   await expect(page.getByTestId('forge-result-preview').locator('[data-rive-initialized=true]')).toBeVisible();
   await capture(page, 'conjoined-forge');
+});
+
+test('an armed Hammer forges at zero Temper', async ({ page }) => {
+  await page.addInitScript(key => localStorage.setItem(key, 'false'), TIPS_ENABLED_STORAGE_KEY);
+  const state = replay().states[58];
+  state.temper = 0;
+  state.forgeUnlocked = true;
+  const hammer = grantItem(state, 'andresHammer');
+  const armed = dispatch(state, { type: 'ACTIVATE_ITEM', itemId: hammer.id });
+  expect(armed.error).toBeUndefined();
+  await resume(page, armed.state);
+  await page.getByTestId('shop-stage-forge').click();
+  for (const [index, socket] of ['a', 'b'].entries()) {
+    await page.getByTestId(`collection-slot-roster-${index}`).locator('.collection-slot-main').click();
+    await page.getByTestId(`forge-socket-${socket}`).click();
+  }
+  const confirm = page.getByTestId('forge-confirm');
+  await expect(confirm).toHaveAccessibleName('Forge for 0 Temper');
+  await expect(page.getByTestId('forge-result-preview')).toHaveAttribute('aria-disabled', 'false');
+  await confirm.click();
+  await expect.poll(async () => (await readRunState(page))?.itemInventory.slots.some(item => item?.id === hammer.id)).toBe(false);
+  expect((await readRunState(page))?.temper).toBe(0);
+});
+
+test('deploying Tank keeps the selected hand and updates the Play preview', async ({ page }) => {
+  await page.addInitScript(key => localStorage.setItem(key, 'false'), TIPS_ENABLED_STORAGE_KEY);
+  const state = replay().states[1];
+  const die = rosterDice(state)[0];
+  die.effects = [createDieEffect(die.id, 'tank')];
+  syncActiveDiceProjection(state); state.dieRoundState = resetDieRoundState(rosterDice(state));
+  await resume(page, state);
+  const chance = page.getByTestId('scorecard-row-chance');
+  await chance.click();
+  const selected = page.locator('.die-selection-target[aria-pressed="true"]');
+  const selection = () => selected.evaluateAll(nodes => nodes.map(node => node.closest('[data-die-id]')?.getAttribute('data-die-id')));
+  const before = await selection();
+  expect(before).toContain(String(die.id));
+  const play = page.getByTestId('play-action');
+  const equation = await play.getAttribute('aria-label');
+  await page.getByTestId(`tank-action-${die.id}`).click();
+  await expect(chance).toHaveAttribute('aria-pressed', 'true');
+  await expect(play).toBeEnabled();
+  await expect(play).not.toHaveAttribute('aria-label', equation!);
+  expect(await selection()).toEqual(before);
 });
 
 test('Tips-off mobile hand and reroll controls fit the same dock', async ({ page }) => {

@@ -1,3 +1,4 @@
+import type { RulesRevision } from './rulesRevision';
 import { activeFace, HAND_RANKS, wholeDieEffectSuppressed } from './dice';
 import type { QualificationEffect, QualificationPlan } from './resolution';
 import { effectOf, effectRuntime } from './specialDice';
@@ -56,9 +57,10 @@ export const FINAL_LEFT_HAND_ORDER: HandId[] = ['ones', 'twos', 'threes', 'fours
 export const FINAL_RIGHT_HAND_ORDER: HandId[] = ['pair', 'twoPair', 'miniStraight', 'threeKind', 'oddStraight',
   'evenStraight', 'smallStraight', 'threePair', 'fullHouse', 'fourKind', 'wideStraight', 'doubleTriple',
   'largeStraight', 'fullerHouse', 'fiveKind', 'xlStraight', 'sixKind'];
+const scorecardOrder = [...FINAL_LEFT_HAND_ORDER, ...FINAL_RIGHT_HAND_ORDER];
 export const availableHandIds = (state: { unlockedHands?: readonly HandId[]; infernoRewards?: { unlockedHands: readonly HandId[] } }): HandId[] => {
   const unlocked = new Set(state.unlockedHands ?? state.infernoRewards?.unlockedHands ?? []);
-  return [...FINAL_LEFT_HAND_ORDER, ...FINAL_RIGHT_HAND_ORDER].filter(hand => HAND_IDS.includes(hand) || unlocked.has(hand));
+  return scorecardOrder.filter(hand => HAND_IDS.includes(hand) || unlocked.has(hand));
 };
 export const availableLeftHandIds = (state: Parameters<typeof availableHandIds>[0]) =>
   availableHandIds(state).filter(hand => FINAL_LEFT_HAND_ORDER.includes(hand));
@@ -172,15 +174,16 @@ export function rankedHands(handLevels: HandLevels, hands: readonly HandId[] = H
   return [...hands].sort((a, b) => {
     const levelDifference = handLevels[b] - handLevels[a];
     if (levelDifference) return levelDifference;
-    // The input is canonical scorecard order. Lower Hands win equal-level ties.
-    return hands.indexOf(b) - hands.indexOf(a);
+    return scorecardOrder.indexOf(b) - scorecardOrder.indexOf(a);
   });
 }
 export const ultimateHands = (handLevels: HandLevels, hands: readonly HandId[] = HAND_IDS): HandId[] =>
   rankedHands(handLevels, hands).slice(0, ULTIMATE_HAND_COUNT);
 export const casualHands = (handLevels: HandLevels, hands: readonly HandId[] = HAND_IDS): HandId[] =>
   rankedHands(handLevels, hands).slice(0, CASUAL_HAND_COUNT);
-export function rankedBenchWarmerHands(handLevels: HandLevels, hands: readonly HandId[] = HAND_IDS): HandId[] {
+export function rankedBenchWarmerHands(handLevels: HandLevels, hands: readonly HandId[] = HAND_IDS,
+  revision: RulesRevision = 2): HandId[] {
+  if (revision === 2) return rankedHands(handLevels, hands).reverse();
   return [...hands].sort((a, b) => {
     const levelDifference = handLevels[a] - handLevels[b];
     if (levelDifference) return levelDifference;
@@ -192,8 +195,8 @@ export function rankedBenchWarmerHands(handLevels: HandLevels, hands: readonly H
     return hands.indexOf(a) - hands.indexOf(b);
   });
 }
-export const benchWarmerHand = (handLevels: HandLevels, hands: readonly HandId[] = HAND_IDS): HandId =>
-  rankedBenchWarmerHands(handLevels, hands)[0];
+export const benchWarmerHand = (handLevels: HandLevels, hands: readonly HandId[] = HAND_IDS,
+  revision: RulesRevision = 2): HandId => rankedBenchWarmerHands(handLevels, hands, revision)[0];
 export const initialHandLevels = (): Record<HandId, number> =>
   Object.fromEntries([...ALL_HAND_IDS, 'sevens'].map(hand => [hand, 1])) as Record<HandId, number>;
 export const initialHandPlayCounts = (): Record<HandId, number> =>

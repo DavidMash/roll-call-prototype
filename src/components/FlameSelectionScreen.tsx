@@ -50,7 +50,7 @@ export function FlameSelectionScreen({ board, event, busy, selectedOffer, setSel
             aria-label={`About ${FLAMES[item.flame].name}, ${rarityLabel(FLAMES[item.flame].rarity)} Flame`}
             onClick={() => openFlameDetails({ flame: item.flame, kind: 'offer' })}>ⓘ</Button>
         </Group><Group gap={4} wrap="nowrap"><RarityBadge rarity={FLAMES[item.flame].rarity} compact /><Badge size="xs" color="teal">FREE</Badge></Group></Group>
-        <div className="flame-offer-description"><RichDescription copy={linkTerms(flameOfferTrigger(item.flame), ['gold', 'capacity', 'manualReroll', 'hand', 'scorecard'])} size="xs" />
+        <div className="flame-offer-description"><RichDescription copy={linkTerms(flameOfferTrigger(item.flame, board.rulesRevision ?? 1), ['gold', 'capacity', 'manualReroll', 'hand', 'scorecard'])} size="xs" />
           {isChargeFlame(item.flame) && <Text size="xs" mt={4}>Arm stored Charge before the hand you want to multiply.</Text>}</div>
         <Button className="flame-offer-action" size="compact-xs" fullWidth mt="xs" color="orange" disabled={busy || reward.acquired}
           onClick={() => choose(item.id)}>{full ? 'SELECT TO REPLACE' : 'SELECT FLAME'}</Button>

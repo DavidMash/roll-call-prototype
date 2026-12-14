@@ -1,3 +1,4 @@
+import { rulesRevision, type RulesRevision } from '../game/rulesRevision';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DailyRunStatus, DailySaveRecord } from '../../server/dailyRunStore';
 import { LocalSaveChanged, type PortableRunSnapshot, type RunRepository } from '../game/runRepository';
@@ -261,7 +262,7 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
   const chooseCloud = useCallback(() => resolveConflict('cloud'), [resolveConflict]);
   const chooseLocal = useCallback(() => resolveConflict('local'), [resolveConflict]);
 
-  const startOrResume = useCallback(async (): Promise<{ seed: string; resumed: boolean }> => {
+  const startOrResume = useCallback(async (): Promise<{ seed: string; resumed: boolean; rulesRevision: RulesRevision }> => {
     if (!accountId) throw new Error('Sign in to play the Daily Run.');
     const token = generation.current;
     if (pendingWrite.current || uploading.current) await flush();
@@ -281,7 +282,7 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
     const resumed = !!status.attempt.save || !!await repository.load('daily');
     if (resumed) await reloadRef.current();
     if (pending.current) void flush();
-    return { seed: status.challenge.seed, resumed };
+    return { seed: status.challenge.seed, resumed, rulesRevision: rulesRevision(status.challenge.ruleset) };
   }, [accountId, api, reconcileStatus, repository, flush, publish]);
 
   const finish = useCallback(async () => {
