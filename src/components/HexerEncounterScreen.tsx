@@ -6,6 +6,7 @@ import { hexerCurseName, hexerDrawbackDescription } from '../game/hexer';
 import { SPECIAL_DICE } from '../game/specialDice';
 import type { Action, GameState } from '../game/types';
 import { CollectibleDieVisual } from './CollectibleDieVisual';
+import { HexerEyes } from './EncounterEyes';
 
 type Stage = 'black' | 'first' | 'second' | 'reveal';
 
@@ -63,6 +64,10 @@ export function HexerEncounterScreen({ state, animatedDice, submit }: {
     {stage !== 'reveal' && <Button className="hexer-skip" size="compact-xs" variant="subtle"
       onClick={event => { event.stopPropagation(); setStage('reveal'); }}>SKIP</Button>}
     <div className="hexer-encounter-content" aria-live="polite">
+      {(stage === 'first' || stage === 'second') && <>
+        <HexerEyes />
+        <Title order={1} className="hexer-name">THE HEXER</Title>
+      </>}
       {stage === 'first' && <Text className="hexer-dialogue" data-testid="hexer-dialogue-first">
         {encounter.firstLine}
       </Text>}

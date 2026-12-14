@@ -1,0 +1,109 @@
+/* A common baseline and room for the tallest plume keep the meter steady across poses. */
+.inferno-eyes {
+  position: relative;
+  width: clamp(118px, min(38vw, 24svh), 232px);
+  aspect-ratio: 1 / 1.32;
+  pointer-events: none;
+}
+.inferno-eyes img, .inferno-gaze, .hexer-eyes svg { display: block; width: 100%; }
+.inferno-lids, .inferno-open, .inferno-fire { position: absolute; left: 0; }
+.inferno-lids {
+  bottom: 10%;
+  transition: opacity 280ms ease;
+}
+.inferno-eyes[data-pose="dormant"] .inferno-lids { filter: grayscale(1) brightness(1.55); }
+.inferno-eyes:is([data-pose="watching"], [data-pose="offer"]) .inferno-lids { opacity: 0; }
+.inferno-open {
+  bottom: 0;
+  width: 100%;
+  opacity: 0;
+  transform: scaleY(.03);
+  transition: opacity 320ms ease, transform 350ms ease;
+}
+.inferno-eyes[data-pose="watching"] .inferno-open { opacity: 1; transform: none; }
+.inferno-eyes[data-pose="watching"] .inferno-gaze { animation: inferno-rock 2.9s ease-in-out infinite alternate; }
+.inferno-eyes[data-pose="watching"] .inferno-pupils { animation: inferno-look 2.7s ease-in-out infinite alternate; }
+.inferno-eyes[data-pose="offer"] .inferno-open {
+  transform: none;
+  transition: opacity 220ms 100ms ease;
+}
+.inferno-eyes[data-pose="offer"] ellipse {
+  transform-box: fill-box;
+  transform-origin: center;
+  scale: 2.5 1;
+  transition: scale 160ms ease-out;
+}
+.inferno-fire {
+  bottom: 0;
+  left: -10%;
+  width: 120%;
+  display: grid;
+}
+.inferno-fire img {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transform-origin: center bottom;
+}
+.inferno-fire-left { clip-path: inset(0 50% 0 0); }
+.inferno-fire-right { clip-path: inset(0 0 0 50%); }
+.inferno-eyes[data-pose="offer"] .inferno-fire img {
+  animation: inferno-ignite 300ms 70ms ease-out both;
+}
+.inferno-eyes[data-pose="offer"] .inferno-fire .inferno-fire-right { animation-delay: 155ms; }
+.inferno-meter-screen[data-auto-continue="false"] .inferno-eyes[data-pose="offer"] .inferno-fire img {
+  animation-play-state: paused;
+}
+@keyframes inferno-rock {
+  from { transform: translate(-2px, 1px) rotate(-1.8deg); }
+  to { transform: translate(2px, -2px) rotate(1.8deg); }
+}
+@keyframes inferno-look {
+  0%, 18% { transform: translate(-13px, -1px); }
+  76%, 100% { transform: translate(13px, 1px); }
+}
+@keyframes inferno-ignite {
+  from { opacity: 0; transform: scaleY(.24); }
+  to { opacity: 1; transform: scaleY(1); }
+}
+
+.hexer-eyes {
+  width: clamp(150px, 43.6vw, 228px);
+  margin-bottom: 22px;
+  filter: brightness(1.18);
+  animation: hexer-bob 2.9s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+.hexer-encounter-screen .hexer-name {
+  color: #d8efdc;
+  font-size: clamp(1.9rem, 5.3vw, 2.22rem);
+  letter-spacing: .12em;
+  line-height: 1.18;
+  font-weight: 800;
+  margin: 0 0 15px;
+}
+.hexer-encounter-screen .hexer-dialogue { min-height: 2.8em; }
+.hexer-encounter-screen:is(.stage-first, .stage-second) .hexer-encounter-content { padding-top: 1.5rem; }
+.hexer-pupils { animation: hexer-glance 4.8s linear infinite; }
+.stage-second .hexer-eyes svg { animation: hexer-chuckle 700ms ease-in-out; }
+.stage-second .hexer-pupils { animation: hexer-look-back 125ms ease-out both; }
+@keyframes hexer-bob {
+  from { transform: translate(-1px, -3px) rotate(-1.4deg); }
+  to { transform: translate(1px, 3px) rotate(1.4deg); }
+}
+@keyframes hexer-glance {
+  0%, 28%, 100% { transform: translate(-48px, 0); }
+  31%, 96% { transform: translate(60px, -8px); }
+}
+@keyframes hexer-look-back {
+  from { transform: translate(60px, -8px); }
+  to { transform: translate(0, 0); }
+}
+@keyframes hexer-chuckle {
+  0%, 38%, 80%, 100% { transform: none; }
+  22% { transform: translateY(-5px) rotate(-1.5deg) scaleY(.88); }
+  60% { transform: translateY(-4px) rotate(-1deg) scaleY(.9); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inferno-eyes *, .hexer-eyes, .hexer-eyes * { animation: none !important; transition: none !important; }
+  .inferno-eyes[data-pose="offer"] .inferno-fire img { opacity: 1; }
+}

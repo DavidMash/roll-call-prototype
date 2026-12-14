@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createDieEffect } from '../src/game/specialDice';
-import { createInfernoEvaluation } from '../src/game/engulfment';
+import { createInfernoEvaluation, infernoPowerForInterest } from '../src/game/engulfment';
 import { prepareInfernoMeterPresentation } from '../src/game/infernoMeter';
 import { TIPS_PROGRESS_STORAGE_KEY } from '../src/tips/persistence';
 import { enterRun, installRunState, readRunState } from './uiHelpers';
@@ -104,12 +104,14 @@ test('the Inferno tip pauses auto-continue until it is dismissed', async ({ page
   await expect(page.getByTestId('inferno-meter-countdown')).toHaveCount(0);
   await page.clock.fastForward(10_000);
   await expect(meter).toBeVisible();
+  await expect(meter.locator('.inferno-eyes')).toHaveAttribute('data-pose', 'watching');
   await expect(meter.getByText(/getting this much out of your Flames/)).toHaveCSS('opacity', '1');
 
   await tip.getByRole('button', { name: 'GOT IT', exact: true }).click();
   await expect(page.getByTestId('inferno-meter-countdown')).toHaveText('5');
   await page.clock.fastForward(4_900);
   await expect(meter).toBeVisible();
+  await expect(meter.locator('.inferno-eyes')).toHaveAttribute('data-pose', 'offer');
   await page.clock.fastForward(100);
   await expect(page.getByTestId('inferno-deal')).toBeVisible();
 });
@@ -185,6 +187,8 @@ test('rejected Inferno meter stays frozen and gray while factual power keeps upd
   await enterRun(page);
   const meter = page.getByTestId('inferno-meter-screen');
   await expect(meter).toHaveAttribute('data-dormant', 'true');
+  await expect(meter.locator('.inferno-eyes')).toHaveAttribute('data-pose', 'dormant');
+  await expect(meter.locator('.inferno-open, .inferno-fire')).toHaveCount(0);
   await expect(meter).toHaveAttribute('data-actual-power', '2');
   await expect(meter).toContainText('You rejected the last offer. The Inferno will return in 3 rounds.');
   await expect(meter.getByTestId('inferno-power-label')).toContainText('\u00d725.0');
@@ -200,6 +204,48 @@ test('Inferno meter supports reduced motion and a narrow mobile layout', async (
   await expect(meter).toBeVisible();
   await expect(meter.getByTestId('inferno-power-label')).toContainText('\u00d724.0');
   await expect(meter.getByTestId('inferno-dice-contribution')).toBeVisible();
+  await expect(meter.locator('.inferno-eyes')).toHaveAttribute('data-pose', 'offer');
+  await expect(meter.locator('.inferno-fire-left')).toHaveCSS('animation-name', 'none');
   await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
   await expect(page.locator('body')).not.toHaveCSS('overflow-x', 'scroll');
 });
+
+test('an active evaluation opens the eyes, then closes them when there is no offer', async ({ page }) => {
+  await installRunState(page, readyInfernoMeter('eyes-no-offer', 10));
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 60_000));
+  await enterRun(page);
+  const eyes = page.locator('.inferno-eyes');
+  await expect(eyes).toHaveAttribute('data-pose', 'closed');
+  await page.clock.runFor(420);
+  await expect(eyes).toHaveAttribute('data-pose', 'watching');
+  await page.clock.runFor(2000);
+  await expect(eyes).toHaveAttribute('data-pose', 'closed');
+  await expect(eyes.locator('.inferno-fire')).toHaveCount(0);
+});
+
+for (const tier of [1, 2, 3, 4, 5, 6]) {
+  test(`the committed tier ${tier} flares before the offer`, async ({ page }) => {
+    // A qualifying die promotes 24 Flame power directly to the third offer tier.
+    const power = tier === 3 ? 24 : Math.ceil(infernoPowerForInterest((tier - 1) * 15 + 3));
+    const state = readyInfernoMeter(`eye-tier-${tier}`, power, tier === 3);
+    expect(state.infernoEvaluation?.tier).toBe(tier);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await markInfernoTipSeen(page);
+    await installRunState(page, state);
+    await page.clock.install();
+    await page.clock.pauseAt(new Date(Date.now() + 60_000));
+    await enterRun(page);
+    const eyes = page.locator('.inferno-eyes');
+    await page.clock.runFor(4000);
+    await expect(eyes).toHaveAttribute('data-pose', 'watching');
+    await page.clock.runFor(600);
+    await expect(eyes).toHaveAttribute('data-pose', 'offer');
+    await expect(eyes).toHaveAttribute('data-tier', String(tier));
+    await expect(eyes.locator('.inferno-fire-left')).toHaveAttribute('src', new RegExp(`tier-${tier}\\.webp`));
+    await expect(eyes.locator('.inferno-fire')).toBeInViewport({ ratio: 1 });
+    await page.clock.runFor(400);
+    await expect(page.getByTestId('inferno-deal')).toBeVisible();
+    await expect(eyes).toHaveCount(0);
+  });
+}

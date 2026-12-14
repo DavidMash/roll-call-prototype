@@ -5,6 +5,7 @@ import { INFERNO_TIER_POWER_THRESHOLDS } from '../game/engulfment';
 import { infernoMeterPosition } from '../game/infernoMeter';
 import type { Action, Board } from '../game/types';
 import { RunActionPortal } from './RunActionRow';
+import { InfernoEyes, type InfernoEyePose } from './EncounterEyes';
 
 export const INFERNO_METER_AUTO_CONTINUE_MS = 5_000;
 export const INFERNO_FLAME_ANIMATION_MS = 820;
@@ -12,6 +13,7 @@ export const INFERNO_DIE_ANIMATION_MS = 460;
 const FLAME_HOLD_MS = 420;
 const DICE_TEXT_DELAY_MS = FLAME_HOLD_MS + INFERNO_FLAME_ANIMATION_MS + 160;
 const DICE_EXTENSION_DELAY_MS = DICE_TEXT_DELAY_MS + 360;
+const OFFER_FLARE_MS = 900;
 
 const heatStops = [
   { r: 151, g: 43, b: 24 }, { r: 221, g: 72, b: 25 }, { r: 255, g: 132, b: 28 },
@@ -49,6 +51,8 @@ export function InfernoMeterScreen({ board, submit, autoContinue = true }: {
   const [diceExtended, setDiceExtended] = useState(dormant || reducedMotion);
   const [displayPower, setDisplayPower] = useState(dormant || reducedMotion ? displayedFlamePower : startFlamePower);
   const [countdown, setCountdown] = useState(Math.ceil(INFERNO_METER_AUTO_CONTINUE_MS / 1000));
+  const tier = dormant ? undefined : board.infernoEvaluation?.tier;
+  const [eyePose, setEyePose] = useState<InfernoEyePose>('closed');
   const continued = useRef(false);
   function continueOnce() {
     if (continued.current) return;
@@ -63,13 +67,24 @@ export function InfernoMeterScreen({ board, submit, autoContinue = true }: {
     const deadline = performance.now() + INFERNO_METER_AUTO_CONTINUE_MS;
     const interval = window.setInterval(() => setCountdown(Math.max(1,
       Math.ceil((deadline - performance.now()) / 1000))), 100);
+    const flareTimer = tier ? window.setTimeout(() => setEyePose('offer'),
+      INFERNO_METER_AUTO_CONTINUE_MS - OFFER_FLARE_MS) : undefined;
     const autoContinueTimer = window.setTimeout(onAutoContinue, INFERNO_METER_AUTO_CONTINUE_MS);
 
     return () => {
       window.clearInterval(interval);
+      window.clearTimeout(flareTimer);
       window.clearTimeout(autoContinueTimer);
     };
-  }, [autoContinue]);
+  }, [autoContinue, tier]);
+
+  useEffect(() => {
+    if (dormant) return;
+    const open = window.setTimeout(() => setEyePose('watching'), 80);
+    const close = tier ? undefined : window.setTimeout(() => setEyePose('closed'),
+      FLAME_HOLD_MS + INFERNO_FLAME_ANIMATION_MS + 900);
+    return () => { window.clearTimeout(open); window.clearTimeout(close); };
+  }, [dormant, tier]);
 
   useEffect(() => {
     if (dormant || reducedMotion) {
@@ -122,10 +137,11 @@ export function InfernoMeterScreen({ board, submit, autoContinue = true }: {
   } as CSSProperties;
 
   return <section className={`inferno-meter-screen ${meter.dormant ? 'is-dormant' : ''}`}
-    data-testid="inferno-meter-screen" data-dormant={meter.dormant ? 'true' : 'false'}
+    data-testid="inferno-meter-screen" data-dormant={meter.dormant ? 'true' : 'false'} data-auto-continue={autoContinue}
     data-actual-power={meter.actualFlamePower} data-checkpoint-count={meter.checkpointCount}
     aria-labelledby="inferno-meter-title" style={style}>
     <Stack align="center" gap="md" className="inferno-meter-content">
+      <InfernoEyes pose={dormant ? 'dormant' : reducedMotion ? (tier ? 'offer' : 'closed') : eyePose} tier={tier} />
       <div className="inferno-meter-heading">
         <Title order={1} id="inferno-meter-title">THE INFERNO</Title>
         <Text>Utilize your Flames to impress The Inferno.</Text>

@@ -1942,7 +1942,7 @@ body, #root { overflow: hidden; }
 }
 .inferno-evaluation-screen { min-height: min(72vh, 680px); padding: clamp(1rem, 4vw, 3rem); text-align: center; border: 1px solid rgba(235, 70, 40, .34); border-radius: 14px; background: radial-gradient(circle at 50% 100%, #32100c, #121014 56%); }
 .inferno-meter-screen {
-  min-height: min(72vh, 680px); display: grid; place-items: center; padding: clamp(1rem, 4vw, 3rem);
+  min-height: min(72vh, 680px); display: grid; place-items: start center; padding: .5rem clamp(1rem, 4vw, 3rem) 1rem;
   border: 1px solid rgba(235, 70, 40, .34); border-radius: 14px;
   background: radial-gradient(circle at 50% 82%, rgba(113, 28, 15, .64), #121014 64%); text-align: center;
 }
@@ -2005,7 +2005,7 @@ body, #root { overflow: hidden; }
 .inferno-meter-screen.is-dormant .inferno-meter-checkpoint { background: #85898c; box-shadow: 0 0 0 2px rgba(12,12,14,.8); }
 .inferno-meter-continue { border: 1px solid rgba(255,112,67,.35); }
 @media (max-width: 520px) {
-  .inferno-meter-screen { min-height: min(66dvh, 560px); padding: 1rem .7rem; }
+  .inferno-meter-screen { min-height: min(66dvh, 560px); padding: .4rem .7rem 1rem; }
   .inferno-meter-heading h1 { font-size: clamp(1.65rem, 9vw, 2.4rem); }
   .inferno-meter-stage-copy { min-height: 3.6rem; font-size: .87rem; }
   .inferno-meter-shell { width: 100%; padding-inline: 5px; }
