@@ -1,12 +1,18 @@
 import {
   IconBatteryCharging, IconBomb, IconCampfire, IconClipboardHeart, IconCopy, IconCreditCard,
   IconCup, IconFirstAidKit, IconFlame, IconFlameFilled, IconHammer, IconIroningSteam,
-  IconPlayerTrackPrev, IconRoute, IconSkull, IconVaccine,
+  IconBook, IconMusic, IconBottle, IconReceiptTax, IconVolumeOff, IconClock, IconPlayerTrackPrev, IconRoute, IconSkull, IconVaccine,
 } from '@tabler/icons-react';
 import type { ItemType } from '../game/types';
 
 /** One replaceable, code-owned vector mapping; item mechanics never depend on artwork. */
 export const ITEM_ICON_COMPONENTS = {
+  playbook: IconBook,
+  whistle: IconMusic,
+  fairyInABottle: IconBottle,
+  taxEvasion: IconReceiptTax,
+  silencer: IconVolumeOff,
+  timeMachine: IconClock,
   littleInferno: IconFlame,
   batteryPack: IconBatteryCharging,
   emergencyPack: IconFirstAidKit,

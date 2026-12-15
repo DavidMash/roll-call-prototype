@@ -140,12 +140,13 @@ describe('Phase 2 item reward generation', () => {
       expect(create()).toEqual(first);
       expect(first).toHaveLength(3);
       const items = first.filter((offer): offer is Extract<SpecialOffer, { type: 'item' }> => offer.type === 'item');
+      expect(items).toHaveLength(3);
       expect(new Set(items.map(offer => offer.itemType)).size).toBe(items.length);
     }
   });
 
   it('falls back to three existing non-item offers when every slot is active', () => {
-    const state = newRun('all-active-family-fallback', constant()).state;
+    const state = newRun('all-active-family-fallback', constant(), { rulesRevision: 2 }).state;
     const little = grantItem(state, 'littleInferno');
     little.state = 'active'; little.active = { kind: 'littleInferno', hand: 'ones', factor: 5 };
     const policy = grantItem(state, 'lifeInsurance');

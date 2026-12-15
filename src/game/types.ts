@@ -60,7 +60,8 @@ export type HandId =
 export type ItemType =
   | 'littleInferno' | 'batteryPack' | 'emergencyPack' | 'refreshment' | 'rewinder' | 'escapeRope'
   | 'cherryBomb' | 'lifeInsurance' | 'hotIron' | 'discountCard' | 'growthHormone' | 'cloneMachine'
-  | 'andresHammer' | 'infernoLure' | 'hexerLure' | 'firewood';
+  | 'andresHammer' | 'infernoLure' | 'hexerLure' | 'firewood'
+  | 'playbook' | 'whistle' | 'fairyInABottle' | 'taxEvasion' | 'silencer' | 'timeMachine';
 export type ItemInstanceId = number;
 export type ItemRarity = DiceRarity;
 export type ItemEnvironment = 'round' | 'shop';
@@ -73,6 +74,8 @@ export type ItemActiveState =
   | { kind: 'littleInferno'; hand: HandId; factor: 5 }
   | { kind: 'lifeInsurance' }
   | { kind: 'hotIron' }
+  | { kind: 'playbook' }
+  | { kind: 'taxEvasion'; roundsRemaining: number }
   | { kind: 'discountCard'; shopVisitId: number }
   | { kind: 'andresHammer' }
   | { kind: 'infernoLure'; factor: 1.65 }
@@ -546,6 +549,7 @@ export interface SpecialOfferSelection {
 export interface ChapterLifecycleState {
   /** The post-R3 reward for this Chapter has already been selected. */
   specialOfferConsumed: boolean;
+  flameRewardConsumed?: boolean;
 }
 export interface SpecialOfferEffects {
   onTheHouse: boolean;
@@ -812,6 +816,8 @@ export interface Board {
   chapterLifecycle: Partial<Record<number, ChapterLifecycleState>>;
   boss: BossRuntimeState | null;
   bossSilenced: boolean;
+  /** Mid-round suppression preserves the encounter's original goal. */
+  silencerUsed?: boolean;
   currentNodeId: string;
   bust: BustSummary | null;
   /** Playback-only terminal dice. Never used as authoritative gameplay state. */
@@ -1255,6 +1261,8 @@ export interface BustSummary {
   lifeInsuranceTriggered?: boolean;
 }
 export interface GameStateBase extends Board {
+  /** Journaled opt-in for ordinary runs started under an earlier ruleset. */
+  adoptedItemOffers?: true;
   /** Authoritative owned-die collection. Board.dice is only the active encounter reference projection. */
   diceInventory: DiceInventory;
   /** Temporary, non-owned dice created by the current encounter. */
@@ -1294,7 +1302,9 @@ export interface EngulfmentAssetRef {
   instanceId: FlameInstanceId;
   slot: FlameSlotIndex;
 }
-export type Action =
+export type Action = RunAction & { adoptItemOffers?: true };
+
+type RunAction =
   | { type: 'PLAY'; hand: HandId; dieIds: number[]; decisionMs?: number;
       qualificationClaims?: { dieId: DieId; effect: 'mirror' | 'missingLink' | 'conjoined'; effectInstanceId?: string }[] }
   | { type: 'MANUAL_REROLL'; dieIds: number[]; magicChoices?: MagicRerollChoice[] }

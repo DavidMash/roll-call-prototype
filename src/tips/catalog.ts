@@ -11,7 +11,7 @@ import { linkTerms } from '../game/linkedCopy';
 import { effect, text, type GlossaryTermId, type RichText } from '../game/richText';
 
 const tipTerms: Record<TipTopicId, GlossaryTermId[]> = {
-  welcome: ['hand'], 'round-goal': ['roundTarget', 'round'], 'play-hand': ['hand', 'scorecard', 'play'],
+  'item-offers': [], welcome: ['hand'], 'round-goal': ['roundTarget', 'round'], 'play-hand': ['hand', 'scorecard', 'play'],
   'read-score': ['pips', 'mult', 'scorecard', 'manualReroll'], 'used-hands': ['scorecard', 'hand', 'round', 'manualReroll'],
   'reroll-dice': ['manualReroll'], 'round-payout': ['gold', 'shop', 'training'],
   'first-temper': ['temper', 'overkill', 'forge', 'scorecard'], 'first-shop': ['roster', 'gold', 'training', 'diceEffect', 'shop', 'hand'],
@@ -148,6 +148,13 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
       const { amount, source } = temperAward(state)!;
       return `You earned ${amount} Temper${source ? ' from ' + source : ''}. Save it to combine dice when the Forge opens.`;
     } }],
+  },
+  {
+    id: 'item-offers', revision: 1, title: 'SPECIAL OFFERS', priority: 801, lifetime: 'screen',
+    eligibility: ({ state }) => state.phase === 'specialOffer' && !!state.specialOffer?.offers.length
+      && state.specialOffer.offers.every(offer => offer.type === 'item'),
+    anchor: '[data-tutorial="special-offers"]',
+    variants: [{ id: 'default', message: 'Take one Item to keep in your inventory. Select Use when you want its effect.' }],
   },
   {
     id: 'flames', revision: 1, title: 'FLAMES', priority: 800, lifetime: 'screen',

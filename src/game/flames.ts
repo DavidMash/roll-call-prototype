@@ -485,7 +485,7 @@ const qualifies = (id: Flame, snapshot: HandStartSnapshot, hand: HandId, scoring
     case 'benchWarmer': return hand === snapshot.benchWarmerHand;
     case 'epinephrine': return snapshot.roundStartLives === 1 && snapshot.roundPlayCount === 0;
     case 'punchCard': return snapshot.precedingShopDiePurchase && snapshot.roundPlayCount === 0;
-    case 'blackHole': return snapshot.roundStartRosterSize < 5 && (snapshot.rulesRevision === 2 || snapshot.roundPlayCount === 0);
+    case 'blackHole': return snapshot.roundStartRosterSize < 5 && ((snapshot.rulesRevision ?? 1) >= 2 || snapshot.roundPlayCount === 0);
     case 'assemblyLine': return countPlayedDiceWithActiveEffects(snapshot, ['clockwork']) > 0;
     case 'gymBros': return countPlayedDiceWithActiveEffects(snapshot, ['workout']) > 0;
     case 'dareDevil': return snapshot.dareDevilCount > 0 && snapshot.ultimateHands.includes(hand);

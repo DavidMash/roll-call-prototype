@@ -28,10 +28,10 @@ function infernoOffer(seed: string, offers: InfernoRewardOfferId[]): GameState {
 test('item Special Offer shows canonical information and acquires into an empty slot', async ({ page }) => {
   await installRunState(page, itemOffer('item-offer-browser', 'refreshment'));
   await enterRun(page);
-  const card = page.getByRole('heading', { name: 'Gain a Refreshment', exact: true }).locator('..');
+  const card = page.getByRole('heading', { name: 'Refreshment', exact: true }).locator('..');
   await expect(card.locator('[data-item-icon="refreshment"]')).toBeVisible();
   await expect(card.locator('.item-canonical-description')).toHaveText('Refresh the entire Scorecard, restoring all consumed Hand uses. Single use.');
-  await card.getByRole('button', { name: 'CHOOSE', exact: true }).click();
+  await card.getByRole('button', { name: 'TAKE', exact: true }).click();
   await expect(page.getByTestId('dice-shop')).toBeVisible();
   expect((await readRunState(page))!.itemInventory.slots[0]).toMatchObject({ type: 'refreshment', state: 'held' });
   expect((await readRunState(page))!.specialOfferRepetition.recentAccepted)
@@ -46,14 +46,14 @@ test('full item inventory persists replacement, protects active items, cancels, 
   grantItem(state, 'rewinder');
   await installRunState(page, state);
   await enterRun(page);
-  await page.getByRole('heading', { name: 'Gain a Cherry Bomb', exact: true }).locator('..')
-    .getByRole('button', { name: 'CHOOSE', exact: true }).click();
+  await page.getByRole('heading', { name: 'Cherry Bomb', exact: true }).locator('..')
+    .getByRole('button', { name: 'TAKE', exact: true }).click();
   const modal = page.getByRole('dialog', { name: 'Replace a held item' });
   await expect(modal).toBeVisible();
   await expect(modal.getByText('Life Insurance').locator('..').getByRole('button', { name: 'ACTIVE' })).toBeDisabled();
   await expect(modal.getByRole('button', { name: 'CANCEL', exact: true })).toBeVisible();
   await page.waitForTimeout(300);
-  await page.screenshot({ path: 'docs/consumables/screenshots/phase-2/item-replacement-desktop.png', fullPage: true });
+  await page.screenshot({ path: test.info().outputPath('item-replacement-desktop.png'), fullPage: true });
 
   const pending = (await readRunState(page))!;
   expect(pending.specialOffer?.pendingItemOfferId).toBe(801);
@@ -66,8 +66,8 @@ test('full item inventory persists replacement, protects active items, cancels, 
   expect((await readRunState(page))!.itemInventory).toEqual(pending.itemInventory);
   expect((await readRunState(page))!.specialOfferRepetition).toEqual(pending.specialOfferRepetition);
 
-  await page.getByRole('heading', { name: 'Gain a Cherry Bomb', exact: true }).locator('..')
-    .getByRole('button', { name: 'CHOOSE', exact: true }).click();
+  await page.getByRole('heading', { name: 'Cherry Bomb', exact: true }).locator('..')
+    .getByRole('button', { name: 'TAKE', exact: true }).click();
   await page.getByRole('dialog', { name: 'Replace a held item' }).getByText('Emergency Pack').locator('..')
     .getByRole('button', { name: 'SELECT TO REPLACE' }).click();
   await page.getByRole('button', { name: 'CONFIRM REPLACEMENT', exact: true }).click();
@@ -86,7 +86,7 @@ test('Inferno item rewards present and settle Stockpile and Bigger Backpack', as
   await expect(page.getByRole('heading', { name: 'Item Stockpile', exact: true })).toBeVisible();
   await expect(page.getByText('Fill your empty item slots with random items.', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Bigger Backpack', exact: true })).toBeVisible();
-  await page.screenshot({ path: 'docs/consumables/screenshots/phase-2/inferno-item-rewards-desktop.png', fullPage: true });
+  await page.screenshot({ path: test.info().outputPath('inferno-item-rewards-desktop.png'), fullPage: true });
   await page.getByRole('heading', { name: 'Item Stockpile', exact: true }).locator('..').locator('..')
     .getByRole('button', { name: 'CLAIM', exact: true }).click();
   await expect(page.getByTestId('dice-shop')).toBeVisible();

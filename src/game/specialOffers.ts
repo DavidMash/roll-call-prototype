@@ -4,7 +4,7 @@ import { flameInstances } from './flames';
 import type { GameState, HandId, ItemRarity, RandomSource, Rarity, Shop, SpecialOffer, SpecialOfferEffects, SpecialOfferType } from './types';
 import type { RichText } from './richText';
 import { plainDescription, specialOfferCopy, specialOfferVerboseDescription } from './effectDescriptions';
-import { itemAcquisitionLabel, ITEMS } from './items';
+import { ITEMS } from './items';
 import { probabilityCheck } from './rng';
 
 export const SPECIAL_OFFER_COLOR = '#2ED68F';
@@ -103,7 +103,7 @@ export const fireKeeperInvestment = (currentInvestment: number): number => {
 };
 
 export function specialOfferName(offer: SpecialOffer): string {
-  if (offer.type === 'item') return itemAcquisitionLabel(offer.itemType);
+  if (offer.type === 'item') return ITEMS[offer.itemType].name;
   return offer.type === 'focus' && offer.hand ? `Focus: ${HANDS[offer.hand].name}` : SPECIAL_OFFERS[offer.type].name;
 }
 

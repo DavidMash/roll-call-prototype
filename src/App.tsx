@@ -556,7 +556,7 @@ export default function App() {
       seedInput={seedInput} setSeedInput={setSeedInput} startSeed={() => restart(seedInput.trim())}
       restartSeed={() => restart(state.seed)} newSeed={() => restart(freshSeed())}
       hideRunControls={runMode === 'daily'} />}
-    <HelpModal opened={helpOpen} onClose={() => setHelpOpen(false)} />
+    <HelpModal board={board} opened={helpOpen} onClose={() => setHelpOpen(false)} />
     <RestoreLivesModal board={board} opened={restoreLivesOpen && board.phase === 'shop'} busy={busy}
       onClose={() => setRestoreLivesOpen(false)} submit={submit} />
     <FaceDetailsModal board={board} target={faceDetails} diceDisplay={diceDisplay} animatedDice={animatedDiceRequested}

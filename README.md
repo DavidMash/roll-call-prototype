@@ -64,7 +64,7 @@ Navigation consumes no RNG and does not rebuild offers or session state. FORGE a
 - TRAIN displays the scorecard and allows every hand to be trained repeatedly.
 - FLAMES manages the five global Flame slots. The bottom CTA advances through available sections and exits from the final one.
 
-Special Offers and Flame Selection are post-Boss rewards outside the normal staged Shop.
+Mini-Boss Special Offers present three inventory Items. Take one to keep it, then select Use in its listed window. Big Bosses award Flame Selection. See the [Item rewards and compatibility notes](docs/consumables/item-offers.md).
 
 ## Training
 
@@ -75,7 +75,7 @@ relativeTier = max(0, currentLevel - frozenBaseline)
 cost = 2 × 2^relativeTier
 ```
 
-Training one hand never changes another hand's quote during that visit. On The House waives the first individual Training purchase. Team Training is an Uncommon Special Offer that raises every hand by one before the next Shop captures its baselines.
+Training one hand leaves the other hands’ quotes intact. Whistle raises the six lowest-level available Hands, using Bench Warmer’s tie order. Playbook arms a three-level increase for the next manually played Hand, applied before scoring.
 
 ## Flames and Inferno
 

@@ -375,7 +375,7 @@ function normalizeScoreWagerRuntime(state: Pick<Board, 'scoreWagers'>): void {
 }
 
 function normalizeSilencedBossGoal(state: GameState): void {
-  if (state.phase !== 'round' || !state.bossSilenced || !state.boss) return;
+  if (state.phase !== 'round' || !state.bossSilenced || state.silencerUsed || !state.boss) return;
   const breakdown = getEncounterGoalBreakdown(state.round, state.boss.type, true, () => null,
     startingTargetForScenario(state.scenario));
   state.target = breakdown.finalGoal;
@@ -407,10 +407,10 @@ function normalizeScenarioTargetState(board: Pick<Board, 'scenario'>): void {
   delete legacy.targetOverrides;
 }
 
-function authoritativeTargetForState(state: Pick<Board, 'scenario' | 'round' | 'bossSchedule' | 'boss' | 'bossSilenced'>): ExactScore {
+function authoritativeTargetForState(state: Pick<Board, 'scenario' | 'round' | 'bossSchedule' | 'boss' | 'bossSilenced' | 'silencerUsed'>): ExactScore {
   const boss = state.boss?.type ?? state.bossSchedule?.[state.round] ?? null;
   const bossForRound = (round: number) => state.bossSchedule?.[round] ?? null;
-  return getEncounterGoalBreakdown(state.round, boss, state.bossSilenced, bossForRound,
+  return getEncounterGoalBreakdown(state.round, boss, state.bossSilenced && !state.silencerUsed, bossForRound,
     startingTargetForScenario(state.scenario)).finalGoal;
 }
 
@@ -1144,9 +1144,8 @@ function execute(state: GameState, run: (resolver: Resolver) => void, random?: R
   }
   next.rngState = resolver.rngStateAfterResolution
     ?? (random instanceof SeededRng ? random.state : next.rngState);
-  // Time Travel resolves the destination round in the offer action itself.
-  const opensRoundFromOffer = action?.type === 'CHOOSE_SPECIAL_OFFER' && resolver.events.some(isRoundOpeningRoll);
-  const events = action && usesImmediateMutationPresentation(action) && !opensRoundFromOffer
+  const opensRound = resolver.events.some(isRoundOpeningRoll);
+  const events = action && usesImmediateMutationPresentation(action) && !opensRound
     ? resolver.events.filter(event => event.type === 'MAP_TRANSITION' || event.type === 'CHAPTER_STARTED')
     : resolver.events;
   appendDebugTrace(next.debugTrace, { round: next.round, attempt: next.roundAttemptNumber,
@@ -1196,7 +1195,7 @@ export interface NewRunOptions { rulesRevision?: Board['rulesRevision']; debugTr
 export function newRun(seed: string, random?: RandomSource, options?: NewRunOptions): Resolution {
   const diceInventory = createDiceInventory();
   const state: GameState = {
-    ...(options?.rulesRevision === 1 ? {} : { rulesRevision: 2 as const }),
+    ...(options?.rulesRevision === 1 ? {} : { rulesRevision: options?.rulesRevision ?? 3 }),
     phase: 'round', runMode: options?.runMode ?? 'normal', scenario: null,
     seed, rngState: hashSeed(seed), round: 1, target: BigInt(CONFIG.baseTarget),
     score: 0n, gold: CONFIG.startingGold, temper: 0, forgeUnlocked: false,
@@ -1246,6 +1245,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
   }
   return execute(normalized, resolver => {
     const next = resolver.state;
+    if (action.adoptItemOffers) next.adoptedItemOffers = true;
     next.actionJournal.push(structuredClone(action));
     next.nextActionId++;
     switch (action.type) {

@@ -167,7 +167,7 @@ function infernoHistoryEvents(state: InfernoHistory) {
   // The explorer still shows the actual rewind. Only Inferno scoring keeps
   // credit for clears on the previous Time Travel branch.
   return classifyRunHistoryV2Timelines(state.historyV2, state.historyV2Coverage,
-    event => state.rulesRevision !== 2 || event.reason !== 'time_travel').canonicalEvents();
+    event => event.reason !== 'time_travel' || ((state.rulesRevision ?? 1) < 2 && event.itemSource !== 'timeMachine')).canonicalEvents();
 }
 
 /** Deterministic, factual observations about the Flames that remain relevant to the player. */

@@ -59,9 +59,9 @@ function forceBust(state: GameState): void {
 }
 
 describe('item registry, inventory, eligibility, and validation', () => {
-  it('defines all 16 unique canonical items and exact centralized rarity weights', () => {
-    expect(ITEM_TYPES).toHaveLength(16);
-    expect(new Set(ITEM_TYPES.map(type => ITEMS[type].name)).size).toBe(16);
+  it('defines all 22 unique canonical items and exact centralized rarity weights', () => {
+    expect(ITEM_TYPES).toHaveLength(22);
+    expect(new Set(ITEM_TYPES.map(type => ITEMS[type].name)).size).toBe(22);
     expect(ITEM_TYPES.every(type => ITEMS[type].description.endsWith('Single use.'))).toBe(true);
     expect(ITEM_RARITY_WEIGHTS).toEqual({ common: 50, uncommon: 32, rare: 15, legendary: 3 });
   });

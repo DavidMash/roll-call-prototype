@@ -23,7 +23,7 @@ const constant = (value = 0): RandomSource => ({ next: () => value });
 const sequence = (...values: number[]): RandomSource => ({ next: () => values.shift() ?? 0 });
 
 function offerState(type: SpecialOfferType, hand?: HandId): GameState {
-  const state = newRun(`offer-${type}`, constant(.2)).state;
+  const state = newRun(`offer-${type}`, constant(.2), { rulesRevision: 2 }).state;
   state.phase = 'specialOffer';
   state.round = 3;
   state.shop = null;

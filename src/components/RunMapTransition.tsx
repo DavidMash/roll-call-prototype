@@ -191,7 +191,7 @@ export function RunMapTransition({ seed, event, onContinue }: { seed: string; ev
           const state = chapterMapNodeState(index, currentIndex);
           const displayNode = state === 'current' && event.boss ? { ...node, boss: event.boss } : node;
           const target = encounterTarget(displayNode, round => event.board.bossSchedule[round] ?? null,
-            startingTargetForScenario(event.board.scenario), state === 'current' && event.board.bossSilenced);
+            startingTargetForScenario(event.board.scenario), state === 'current' && event.board.bossSilenced && !event.board.silencerUsed);
           const formattedTarget = target === null ? null : formatExactScore(target);
           const progress = index / Math.max(1, nodes.length - 1);
           const miniWeight = Math.round((1 - Math.min(1, progress)) * 100);

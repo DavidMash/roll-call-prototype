@@ -148,6 +148,7 @@ function validateBatch(batch: DailyActionBatch): string | null {
     return 'Action batch must contain between 1 and 2,000 actions.';
   if (batch.actions.some(action => !action || typeof action !== 'object' || typeof action.type !== 'string'))
     return 'Action batch contains a malformed action.';
+  if (batch.actions.some(action => action.adoptItemOffers)) return 'Daily rules are fixed for the challenge.';
   return null;
 }
 
@@ -259,6 +260,7 @@ export function replayDailyActions(challenge: DailyChallenge, actions: readonly 
   let resolution = setup(challenge);
   const chunks = [resolution.ledgerChunk];
   for (let index = 0; index < actions.length; index++) {
+    if (actions[index].adoptItemOffers) throw new Error('Daily rules are fixed for the challenge.');
     resolution = dispatch(resolution.state, structuredClone(actions[index]));
     if (resolution.error) throw new Error(`Action ${index} was rejected: ${resolution.error}`);
     chunks.push(resolution.ledgerChunk);

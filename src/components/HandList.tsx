@@ -86,7 +86,7 @@ function ScorecardSection({ title, hands, board, selection, availability, resolv
           ? board.scoreWagers.pendingDoubleOrNothing : null;
         return <div key={hand} className={`scorecard-row-shell ${showQuickPlay ? 'has-quick-play' : ''}${wagerOffer ? ' has-double-wager' : ''}`} data-tutorial={`hand-${hand}`}>
         <Button variant={selected ? 'light' : 'subtle'} color={selected ? 'teal' : 'gray'}
-          className={`scorecard-row ${state} ${resolvingHand ? '' : `strength-${strengthTier}`} ${targeted ? 'targeted' : ''} ${board.boss?.type === 'caller' && board.boss.calledHand === hand ? 'caller-called' : ''} ${board.boss?.type === 'fly' && board.boss.flyHand === hand ? 'fly-row' : ''}`} data-testid={`scorecard-row-${hand}`} data-state={state} data-strength-tier={strengthTier}
+          className={`scorecard-row ${state} ${resolvingHand ? '' : `strength-${strengthTier}`} ${targeted ? 'targeted' : ''} ${!board.bossSilenced && board.boss?.type === 'caller' && board.boss.calledHand === hand ? 'caller-called' : ''} ${!board.bossSilenced && board.boss?.type === 'fly' && board.boss.flyHand === hand ? 'fly-row' : ''}`} data-testid={`scorecard-row-${hand}`} data-state={state} data-strength-tier={strengthTier}
           disabled={busy || impossible || !playable} onClick={() => onSelect(hand)} aria-pressed={selected}
           aria-keyshortcuts={selected && canSubmit ? 'Enter' : undefined}
           aria-label={`${definition.name} · Lv. ${formatPlayerNumber(stats.level)} · ×${formatPlayerNumber(stats.handMultiplier)} Mult${handAnnotations.map(annotation => ` · ${annotation.source} ${annotation.label}`).join('')}${magicianCalled ? ` · Magician call ${magicianCompleted ? 'completed' : 'pending'}` : ''} · ${scoreLabel}${impossible ? ' · Impossible' : ''}${used ? ' · Used' : ''}${neglected ? ' · Neglected' : ''}`}>
@@ -97,7 +97,7 @@ function ScorecardSection({ title, hands, board, selection, availability, resolv
                   key={`${annotation.kind}:${annotation.source}`} title={`${annotation.source}: ${annotation.label}`}>
                   <span className="wide-label">{annotation.label} </span><span className="compact-label">{annotation.label.slice(0, 1)} </span>
                 </span>)}
-                {board.boss?.type === 'fly' && board.boss.flyHand === hand && <span className="fly-marker" title="The Fly is here"><span className="wide-label">● FLY </span><span className="compact-label">● </span></span>}
+                {!board.bossSilenced && board.boss?.type === 'fly' && board.boss.flyHand === hand && <span className="fly-marker" title="The Fly is here"><span className="wide-label">● FLY </span><span className="compact-label">● </span></span>}
                 <span className="hand-name-full">{definition.name}</span><span className="hand-name-compact">{MOBILE_HAND_NAMES[hand] ?? definition.name}</span>
               </span>
               <span className="hand-level" data-testid={`scorecard-stats-${hand}`}>
@@ -113,7 +113,7 @@ function ScorecardSection({ title, hands, board, selection, availability, resolv
                 <Badge className="double-or-nothing-target-badge" size="xs" color="orange" variant="light"
                   data-testid={`double-or-nothing-target-${hand}`}><span className="wide-label">DOUBLE</span><span className="compact-label">D/N</span></Badge>
               </Tooltip>}
-              {isBenchWarmer && <Tooltip label={board.rulesRevision === 2 ? `Your lowest-level Hand. ${lowestHandTieRule}` : "Your lowest-level hand."} multiline maw={300} withArrow>
+              {isBenchWarmer && <Tooltip label={(board.rulesRevision ?? 1) >= 2 ? `Your lowest-level Hand. ${lowestHandTieRule}` : "Your lowest-level hand."} multiline maw={300} withArrow>
                 <Badge className="bench-warmer-badge" size="xs" color="orange" variant="light" data-testid={`bench-warmer-badge-${hand}`}><span className="wide-label">BENCH WARMER</span><span className="compact-label">B</span></Badge>
               </Tooltip>}
               {magicianCalled && <Badge className="magician-call-badge" size="xs" color={magicianCompleted ? 'teal' : 'grape'} variant="light"

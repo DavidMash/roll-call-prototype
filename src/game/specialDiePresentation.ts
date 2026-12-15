@@ -147,7 +147,7 @@ export function effectDetails(die: CollectibleDie, effect: DieEffectInstance,
       { label: 'Scoring bonus', value: `+${CONFIG.tankScoringPips * level} Pips` },
       { label: 'Current face', value: String(activeFace(die).rank) }); break;
     case 'freePlay': status.push({ label: 'Manual Reroll Free Play', value: `×${level} die Pips` }); break;
-    case 'doubleTime': status.push({ label: revision === 2 ? 'Scores per occurrence' : 'Additional Score chance', value: fusionEffectSummary('doubleTime', level, level, revision).before }); break;
+    case 'doubleTime': status.push({ label: revision >= 2 ? 'Scores per occurrence' : 'Additional Score chance', value: fusionEffectSummary('doubleTime', level, level, revision).before }); break;
     case 'magic': status.push({ label: 'Uses Remaining', value: usesRemaining(effect, runtime) },
       { label: 'Activation', value: 'Manual Reroll' }); break;
     case 'furnace': {

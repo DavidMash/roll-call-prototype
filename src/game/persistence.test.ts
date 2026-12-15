@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newRun } from './engine';
-import { compactGameStateForPersistence, isResumableRun, loadPersistedRun, RUN_STORAGE_KEY, RUN_STORAGE_VERSION, savePersistedRun } from './persistence';
+import { compactGameStateForPersistence, isResumableRun, loadPersistedRun, RUN_STORAGE_KEY, savePersistedRun } from './persistence';
 import { stringifyExactJson } from './scoreMath';
 import { createInfernoEvaluation } from './engulfment';
 import { placeFlameInstance } from './flames';
@@ -49,10 +49,10 @@ describe('run persistence', () => {
     expect(loadPersistedRun(storage, null)).toBeNull();
   });
 
-  it('rejects a well-formed save from the previous storage version', () => {
+  it('rejects a well-formed save from unsupported version 39', () => {
     const storage = new MemoryStorage();
     const previous = newRun('previous-version').state;
-    storage.setItem(RUN_STORAGE_KEY, stringifyExactJson({ version: RUN_STORAGE_VERSION - 1, state: previous }));
+    storage.setItem(RUN_STORAGE_KEY, stringifyExactJson({ version: 39, state: previous }));
     expect(loadPersistedRun(storage, previous.seed)).toBeNull();
   });
 });

@@ -189,7 +189,7 @@ test('touch definitions protect the offer decision and expose Battery Pack inves
     await expect(page.getByRole('dialog', { name: 'Charge definition' }).getByRole('button', { name: 'Explain Max Charge' })).toBeFocused();
     await page.getByRole('button', { name: 'Close definition' }).tap();
     expect((await readRunState(page))?.nextActionId).toBe(34);
-    const choose = card.getByRole('button', { name: 'CHOOSE' });
+    const choose = card.getByRole('button', { name: 'TAKE' });
     await card.getByRole('button', { name: 'Explain Charge', exact: true }).first().tap();
     // Tap a choice outside the open definition to dismiss without making a selection.
     const otherChoice = page.locator('.special-offer-card').filter({ hasText: 'Care Package' }).getByRole('button', { name: 'CHOOSE' });

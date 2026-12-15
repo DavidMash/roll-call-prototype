@@ -326,11 +326,11 @@ export function scorecardCycleRelevantHands(state: Pick<Board, 'boss' | 'bossSil
 }
 
 export function wouldCompleteScorecardCycle(
-  state: Pick<Board, 'boss' | 'bossSilenced' | 'dice' | 'dieRoundState' | 'scorecardCycleConsumed'>,
+  state: Pick<Board, 'boss' | 'silencerUsed' | 'bossSilenced' | 'dice' | 'dieRoundState' | 'scorecardCycleConsumed'>,
   hand: HandId,
   consumesHand: boolean,
 ): boolean {
-  if (!consumesHand || state.boss?.type === 'marathon') return false;
+  if (!consumesHand || (!state.silencerUsed && state.boss?.type === 'marathon')) return false;
   const cycle = new Set(state.scorecardCycleConsumed);
   cycle.add(hand);
   // The sixth Neglected Play restores its locked Hands before the post-Play refresh check.

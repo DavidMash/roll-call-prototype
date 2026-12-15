@@ -241,7 +241,8 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     submit: (action: Action, onAccepted?: (resolution: Resolution) => void) => {
       if (busy || submitting.current) return false;
       submitting.current = true;
-      const next = dispatch(result.state, action);
+      const adoptItemOffers = slot !== 'daily' && (result.state.rulesRevision ?? 1) < 3 && !result.state.adoptedItemOffers;
+      const next = dispatch(result.state, adoptItemOffers ? { ...action, adoptItemOffers: true } : action);
       if (next.error) {
         submitting.current = false;
         setError(next.error);

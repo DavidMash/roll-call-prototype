@@ -588,6 +588,7 @@ function summarizeItemEvents(sourceEvents: readonly RunHistoryV2Event[]): ItemHi
       continue;
     }
     if (event.transition === 'applied') {
+      if (event.itemType === 'taxEvasion') result.actualGoldEarned += numeric(event, 'bonusInterest');
       if (event.itemType === 'discountCard') result.purchaseGoldSaved += numeric(event, 'goldSaved');
       continue;
     }

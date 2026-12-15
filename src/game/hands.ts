@@ -183,7 +183,7 @@ export const casualHands = (handLevels: HandLevels, hands: readonly HandId[] = H
   rankedHands(handLevels, hands).slice(0, CASUAL_HAND_COUNT);
 export function rankedBenchWarmerHands(handLevels: HandLevels, hands: readonly HandId[] = HAND_IDS,
   revision: RulesRevision = 2): HandId[] {
-  if (revision === 2) return rankedHands(handLevels, hands).reverse();
+  if (revision >= 2) return rankedHands(handLevels, hands).reverse();
   return [...hands].sort((a, b) => {
     const levelDifference = handLevels[a] - handLevels[b];
     if (levelDifference) return levelDifference;

@@ -3,7 +3,7 @@ import type { GameEvent, GameState, HandId } from '../game/types';
 
 export type TipTopicId =
   | 'welcome' | 'round-goal' | 'play-hand' | 'read-score' | 'used-hands' | 'reroll-dice'
-  | 'first-temper' | 'round-payout' | 'first-shop' | 'boss-rounds' | 'flames' | 'stoke-flame' | 'charge'
+  | 'first-temper' | 'round-payout' | 'first-shop' | 'boss-rounds' | 'item-offers' | 'flames' | 'stoke-flame' | 'charge'
   | 'scorecard-refresh' | 'inferno' | 'forging' | 'bust' | 'roster-storage';
 
 export type TipLifetime = 'opening' | 'screen' | 'context' | 'event';

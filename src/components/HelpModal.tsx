@@ -4,10 +4,10 @@ import { CONFIG } from '../game/config';
 import { FLAMES, FLAME_IDS } from '../game/flames';
 import { HANDS, RIGHT_HAND_IDS, LEFT_HAND_IDS } from '../game/hands';
 import { BOSSES, BOSS_TYPES, MINI_BOSS_TYPES } from '../game/bosses';
-import type { HandId } from '../game/types';
-import { SPECIAL_OFFERS, SPECIAL_OFFER_IDS } from '../game/specialOffers';
+import type { Board, HandId } from '../game/types';
+import { ITEMS, ITEM_TYPES, itemDescription, itemUseWindow } from '../game/items';
 import { SPECIAL_DICE, SPECIAL_DIE_TYPES } from '../game/specialDice';
-import { flameVerboseDescription, specialOfferVerboseDescription, completeDieEffectDescription } from '../game/effectDescriptions';
+import { flameVerboseDescription, completeDieEffectDescription } from '../game/effectDescriptions';
 import { RarityBadge } from './RarityBadge';
 import { DieTypeLabel } from './DieTypeLabel';
 import { RichDescription } from './RichDescription';
@@ -31,7 +31,7 @@ function RuleSection({ title, children }: { title: string; children: React.React
   return <div className="help-item"><Title order={4}>{title}</Title><Text size="sm" mt={3}>{children}</Text></div>;
 }
 
-export function HelpModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
+export function HelpModal({ opened, onClose, board }: { opened: boolean; onClose: () => void; board?: Board }) {
   const revision = useRulesRevision();
   return <Modal opened={opened} onClose={onClose} title="How to Play" size="xl" centered transitionProps={{ duration: 0 }}>
     <Tabs defaultValue="play">
@@ -43,8 +43,8 @@ export function HelpModal({ opened, onClose }: { opened: boolean; onClose: () =>
         <RuleSection title="MANUAL REROLLS">You get {CONFIG.manualRerollsPerRound} Manual Rerolls each Round. Each selected die normally costs one. An available Flywheel use automatically covers only that die's cost.</RuleSection>
         <RuleSection title="LIVES">Busting costs a Life and sends you back to the Shop. Fail without any of your {CONFIG.maxLives} Lives remaining and the run ends.</RuleSection>
       </Stack></Tabs.Panel>
-      <Tabs.Panel value="offers" pt="md"><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">{SPECIAL_OFFER_IDS.map(id => <div key={id} className="help-item">
-        <Text size="sm" fw={700}>{SPECIAL_OFFERS[id].name} <RarityBadge rarity={SPECIAL_OFFERS[id].rarity} compact /></Text><RichDescription copy={specialOfferVerboseDescription(id, undefined, revision)} size="xs" />
+      <Tabs.Panel value="offers" pt="md"><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">{ITEM_TYPES.map(id => <div key={id} className="help-item">
+        <Text size="sm" fw={700}>{ITEMS[id].name} <RarityBadge rarity={ITEMS[id].rarity} compact /></Text><Text size="xs">Use during {itemUseWindow(id)}. {board ? itemDescription(id, board) : ITEMS[id].description}</Text>
       </div>)}</SimpleGrid></Tabs.Panel>
       <Tabs.Panel value="scoring" pt="md"><Stack gap="xs">
         <Title order={3}>Pips × Mult × XMult = Score</Title>

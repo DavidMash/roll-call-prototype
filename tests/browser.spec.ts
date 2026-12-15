@@ -138,7 +138,7 @@ async function progressSpecialOffer(page: Page, game: GameState): Promise<GameSt
     return next;
   }
   const offer = game.specialOffer!.offers.find(item => item.type !== 'timeTravel') ?? game.specialOffer!.offers[0];
-  await page.getByRole('heading', { name: specialOfferName(offer), exact: true }).locator('..').getByRole('button', { name: 'CHOOSE' }).click();
+  await page.getByRole('heading', { name: specialOfferName(offer), exact: true }).locator('..').getByRole('button', { name: offer.type === 'item' ? 'TAKE' : 'CHOOSE' }).click();
   const next = dispatch(game, { type: 'CHOOSE_SPECIAL_OFFER', offerId: offer.id }).state;
   await matchBoard(page, next);
   return next;

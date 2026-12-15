@@ -189,7 +189,7 @@ function snapshotFromRecords(record: SessionRecord, chunks: StoredChunk[]): Port
   const sorted = [...chunks].sort((a, b) => a.ordinal - b.ordinal);
   return {
     formatVersion: RUN_SNAPSHOT_FORMAT_VERSION,
-    ruleset: snapshotRuleset(record.state.rulesRevision),
+    ruleset: record.state.adoptedItemOffers ? CURRENT_RULESET : snapshotRuleset(record.state.rulesRevision),
     slot: record.slot,
     runId: record.runId,
     committedActionId: record.committedActionId,
@@ -245,7 +245,9 @@ function recordsFromSnapshot(value: unknown, base?: PortableRunSnapshot): { reco
     throw snapshotError(error instanceof Error ? error.message : String(error));
   }
   if (!isRecord(decodedState)) throw snapshotError('session state is invalid.');
-  if (snapshotRuleset(decodedState.rulesRevision) !== value.ruleset)
+  const startingRuleset = snapshotRuleset(decodedState.rulesRevision);
+  if (decodedState.adoptedItemOffers && value.slot === 'daily') throw snapshotError('Daily rules are fixed.');
+  if ((decodedState.adoptedItemOffers ? CURRENT_RULESET : startingRuleset) !== value.ruleset)
     throw snapshotError('session rules revision does not match the envelope.');
   if (typeof decodedState.seed !== 'string' || !decodedState.seed)
     throw snapshotError('session seed is missing.');
@@ -312,7 +314,7 @@ function recordsFromSnapshot(value: unknown, base?: PortableRunSnapshot): { reco
       throw snapshotError(`ledger chunk ${ordinal} does not match its action.`);
     }
     for (const event of chunk.events) {
-      if (event.kind === 'run_started' && snapshotRuleset(event.rulesRevision) !== value.ruleset)
+      if (event.kind === 'run_started' && snapshotRuleset(event.rulesRevision) !== startingRuleset)
         throw snapshotError('run start rules revision does not match the envelope.');
       if (!isSafeCounter(event.seq) || !isSafeCounter(event.actionId))
         throw snapshotError(`ledger chunk ${ordinal} contains invalid event IDs.`);

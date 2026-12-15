@@ -6,7 +6,7 @@ import { handStats, planQualification } from './hands';
 import { finalizeScore, resolvedDiePipsContributions, type ScoringParticipant } from './scoring';
 import { effectOf, effectRuntime, isCursedEffect } from './specialDice';
 import { doubleTimeScores, CONFIG } from './config';
-import { activeItems, littleInfernoFactor } from './items';
+import { activeItems, littleInfernoFactor, PLAYBOOK_LEVELS } from './items';
 import type { Board, CollectibleDie, HandId, XMultFactor } from './types';
 
 export interface CanonicalPlayPreview {
@@ -109,9 +109,12 @@ export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds:
     }
     pipsByDie.set(participant.id, { pips: amount, role: participant.role });
   }
-  const stats = handStats(hand, board.handLevels[hand]);
+  const books = activeItems(board, 'playbook').length;
+  const handLevel = board.handLevels[hand] + books * PLAYBOOK_LEVELS;
+  const scoringBoard = books ? { ...board, handLevels: { ...board.handLevels, [hand]: handLevel } } : board;
+  const stats = handStats(hand, handLevel);
   const pips = [...pipsByDie.values()].reduce((sum, item) => sum + item.pips, 0);
-  const snapshot = captureHandStart(board, hand, selectedDieIds, decisionMs, 'manual', {
+  const snapshot = captureHandStart(scoringBoard, hand, selectedDieIds, decisionMs, 'manual', {
     allIn: board.scoreWagers.allInArmed,
     doubleOrNothingRedemption: board.scoreWagers.doubleOrNothing?.hand === hand,
   });
@@ -120,7 +123,7 @@ export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds:
   snapshot.playedDiceScoringPips = [...pipsByDie.entries()].filter(([id]) => selectedSet.has(id))
     .reduce((sum, [, item]) => sum + item.pips, 0);
   snapshot.scoringDiceEnhancementCount = countScoringDiceEnhancementComponents(snapshot, participants.map(item => item.id));
-  const xMultFactors = handXMultContributions(snapshot, hand, board.handLevels[hand], participants.map(item => item.id));
+  const xMultFactors = handXMultContributions(snapshot, hand, handLevel, participants.map(item => item.id));
   const itemFactor = littleInfernoFactor(board, hand);
   if (itemFactor > 1) xMultFactors.push({ source: 'littleInferno', value: itemFactor, dieId: null,
     detail: `${activeItems(board, 'littleInferno').filter(item => item.active?.kind === 'littleInferno'

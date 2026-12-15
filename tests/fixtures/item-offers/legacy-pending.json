@@ -1,0 +1,24 @@
+{
+  "version": 40,
+  "board": {
+    "round": 3,
+    "phase": "specialOffer",
+    "rulesRevision": 2,
+    "shop": null,
+    "specialOffer": {
+      "offers": [
+        { "id": 701, "type": "teamTraining" },
+        { "id": 702, "type": "focus", "hand": "largeStraight" },
+        { "id": 703, "type": "item", "itemType": "emergencyPack" }
+      ],
+      "screenOrdinal": 1,
+      "acquired": false,
+      "pendingItemOfferId": null
+    },
+    "specialOfferRepetition": {
+      "screenOrdinal": 1,
+      "lastPresented": { "screenOrdinal": 1, "identities": ["ordinary:teamTraining", "ordinary:focus", "item:emergencyPack"] },
+      "recentAccepted": []
+    }
+  }
+}

@@ -1,4 +1,4 @@
-import { availableHandIds } from './hands';
+import { availableHandIds, HANDS, rankedBenchWarmerHands } from './hands';
 import { flameInstances } from './flames';
 import { collectibleDieById, ownedDice, rosterDice } from './inventory';
 import { effectMaximumLevel, invocationCapacity, isCollectibleCursed } from './specialDice';
@@ -14,7 +14,7 @@ export interface ItemDefinition {
   rarity: ItemRarity;
   environments: readonly ItemEnvironment[];
   target: ItemTargetKind | null;
-  discovery: 'start' | 'chapterOne' | 'inferno' | 'hexer';
+  discovery: 'start' | 'chapterOne' | 'inferno' | 'hexer' | 'specialOffer';
 }
 
 const definition = (type: ItemType, name: string, description: string, rarity: ItemRarity,
@@ -25,6 +25,18 @@ const definition = (type: ItemType, name: string, description: string, rarity: I
 };
 
 export const ITEMS: Record<ItemType, ItemDefinition> = {
+  playbook: definition('playbook', 'Playbook',
+    'Arm to permanently raise the next Hand you manually play by 3 levels before it scores. Single use.', 'rare', ['round'], null, 'specialOffer'),
+  whistle: definition('whistle', 'Whistle',
+    'Permanently raise your six lowest-level Hands by 1 level each. Single use.', 'uncommon', ['round', 'shop'], null, 'specialOffer'),
+  fairyInABottle: definition('fairyInABottle', 'Fairy in a Bottle',
+    'Restore all missing Lives. Single use.', 'uncommon', ['round', 'shop'], null, 'specialOffer'),
+  taxEvasion: definition('taxEvasion', 'Tax Evasion',
+    'Double Interest for the next two Round payouts. Single use.', 'uncommon', ['shop'], null, 'specialOffer'),
+  silencer: definition('silencer', 'Silencer',
+    'Disable the current Boss Effect for the rest of this Round. Single use.', 'rare', ['round'], null, 'specialOffer'),
+  timeMachine: definition('timeMachine', 'Time Machine',
+    'Return to Round 1 of this Chapter with your current build and resources. Single use.', 'legendary', ['shop'], null, 'specialOffer'),
   littleInferno: definition('littleInferno', 'Little Inferno',
     'Choose a Hand. That Hand gains ×5 XMULT for the remainder of the Round. Single use.', 'rare', ['round'], 'hand'),
   batteryPack: definition('batteryPack', 'Battery Pack',
@@ -59,6 +71,7 @@ export const ITEMS: Record<ItemType, ItemDefinition> = {
     'Stoke an Ember of your choice by 30. Single use.', 'common', ['round', 'shop'], 'ember', 'chapterOne'),
 };
 
+export const PLAYBOOK_LEVELS = 3;
 export const ITEM_TYPES = Object.keys(ITEMS) as ItemType[];
 export const ITEM_RARITY_ORDER: readonly ItemRarity[] = ['common', 'uncommon', 'rare', 'legendary'];
 export const ITEM_RARITY_WEIGHTS: Readonly<Record<ItemRarity, number>> = {
@@ -66,27 +79,6 @@ export const ITEM_RARITY_WEIGHTS: Readonly<Record<ItemRarity, number>> = {
 };
 export const INITIAL_ITEM_CAPACITY = 3;
 export const MAX_ITEM_CAPACITY = 5;
-
-const ITEM_ACQUISITION_LABELS: Record<ItemType, string> = {
-  littleInferno: 'Gain Little Inferno',
-  batteryPack: 'Gain a Battery Pack',
-  emergencyPack: 'Gain an Emergency Pack',
-  refreshment: 'Gain a Refreshment',
-  rewinder: 'Gain a Rewinder',
-  escapeRope: 'Gain an Escape Rope',
-  cherryBomb: 'Gain a Cherry Bomb',
-  lifeInsurance: 'Gain Life Insurance',
-  hotIron: 'Gain a Hot Iron',
-  discountCard: 'Gain a Discount Card',
-  growthHormone: 'Gain a Growth Hormone',
-  cloneMachine: 'Gain a Clone Machine',
-  andresHammer: "Gain Andre's Hammer",
-  infernoLure: 'Gain an Inferno Lure',
-  hexerLure: 'Gain a Hexer Lure',
-  firewood: 'Gain Firewood',
-};
-
-export const itemAcquisitionLabel = (type: ItemType): string => ITEM_ACQUISITION_LABELS[type];
 
 export const initialItemInventory = (): ItemInventory => ({
   capacity: INITIAL_ITEM_CAPACITY,
@@ -228,10 +220,10 @@ export function increaseItemCapacity(state: ItemInventoryState): number {
   return state.itemInventory.capacity;
 }
 
-export function eligibleItemTypes(state: Pick<GameState, 'itemDiscovery'>): ItemType[] {
+export function eligibleItemTypes(state: Pick<GameState, 'itemDiscovery'>, specialOffer = false): ItemType[] {
   return ITEM_TYPES.filter(type => {
     const discovery = ITEMS[type].discovery;
-    return discovery === 'start'
+    return discovery === 'start' || (specialOffer && discovery === 'specialOffer')
       || (discovery === 'chapterOne' && state.itemDiscovery.chapterOneCompleted)
       || (discovery === 'inferno' && state.itemDiscovery.infernoEncountered)
       || (discovery === 'hexer' && state.itemDiscovery.curseReceived);
@@ -252,8 +244,8 @@ export interface ItemGenerationResult {
 
 /** Same rarity-first generator with diagnostics; the compatibility wrapper above preserves every RNG call. */
 export function generateItemTypeWithDiagnostics(state: Pick<GameState, 'itemDiscovery'>, rng: RandomSource,
-  excluded: readonly ItemType[] = []): ItemGenerationResult {
-  const candidates = eligibleItemTypes(state).filter(type => !excluded.includes(type));
+  excluded: readonly ItemType[] = [], specialOffer = false): ItemGenerationResult {
+  const candidates = eligibleItemTypes(state, specialOffer).filter(type => !excluded.includes(type));
   if (!candidates.length) return { type: null, rolledRarity: null, selectedRarity: null, rarityFallback: false };
   const roll = rng.next();
   if (!Number.isFinite(roll) || roll < 0 || roll >= 1) throw new Error('RNG must return a number in [0, 1).');
@@ -319,6 +311,34 @@ export function rewinderRestorableUses(state: GameState): number {
   return total;
 }
 
+export function whistleHands(state: Pick<Board, 'infernoRewards' | 'handLevels' | 'rulesRevision'>) {
+  return rankedBenchWarmerHands(state.handLevels, availableHandIds(state), state.rulesRevision ?? 1).slice(0, 6);
+}
+
+export function itemDescription(type: ItemType, board: Board): string {
+  if (type !== 'whistle') return ITEMS[type].description;
+  return `Permanently raise ${whistleHands(board).map(hand => HANDS[hand].name).join(', ')} by 1 level each. Targets are your six lowest-level Hands. Single use.`;
+}
+
+export function itemUseWindow(type: ItemType): string {
+  if (type === 'silencer') return 'Boss Round';
+  return ITEMS[type].environments.map(window => window === 'round' ? 'Round' : 'Shop').join(' or ');
+}
+
+function silencerAvailable(state: Board): boolean {
+  const boss = state.boss;
+  if (!boss || state.bossSilenced) return false;
+  switch (boss.type) {
+    case 'tightrope': return false;
+    case 'neglected': return !boss.restored;
+    case 'magician': return !boss.returned && boss.missingDieId !== null;
+    case 'warden': return boss.activeDieIds.length < boss.encounterDieIds.length || boss.startingDieId === null;
+    case 'mugger': return !boss.spent;
+    case 'fly': return !boss.caught;
+    default: return true;
+  }
+}
+
 function itemActivationBaseError(state: GameState, itemId: number, target?: ItemTarget): string | null {
   const item = itemById(state, itemId);
   if (!item) return 'Choose a held item.';
@@ -348,6 +368,10 @@ export function itemActivationError(state: GameState, itemId: number, target?: I
   switch (item.type) {
     case 'littleInferno':
       return target?.kind === 'hand' && availableHandIds(state).includes(target.hand) ? null : 'Choose an unlocked Hand.';
+    case 'fairyInABottle': return state.lives >= state.infernoRewards.upgrades.maxLives ? 'Lives are full.' : null;
+    case 'silencer': return silencerAvailable(state) ? null : 'Requires an active, suppressible Boss Effect.';
+    case 'taxEvasion': return activeItems(state, 'taxEvasion').length || state.specialOfferEffects.taxEvasionRounds > 0
+      ? 'Tax Evasion is already active.' : null;
     case 'batteryPack': return batteryPackRestriction(state);
     case 'refreshment': return state.consumed.some(hand => availableHandIds(state).includes(hand)) ? null : 'No Hand uses can be restored.';
     case 'rewinder': return rewinderRestorableUses(state) > 0 ? null : 'No limited-use Dice Effects can be restored.';

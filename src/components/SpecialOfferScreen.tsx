@@ -10,7 +10,7 @@ import { RichDescription } from './RichDescription';
 import { specialOfferCopy } from '../game/effectDescriptions';
 import { HANDS } from '../game/hands';
 import { useCurrencyPlaybackActive } from './CurrencyTransfers';
-import { ITEMS } from '../game/items';
+import { ITEMS, itemUseWindow, itemAcquisitionPossible } from '../game/items';
 import { ItemDescription } from './ItemDescription';
 import { ItemIcon } from './ItemIcon';
 
@@ -32,6 +32,7 @@ export function SpecialOfferScreen({ board, busy, submit }: {
       submit({ type: 'CONTINUE_SPECIAL_OFFER' });
     }
   }, [busy, currencyPlaybackActive, selection.acquired, submit]);
+  const canTake = itemAcquisitionPossible(board);
   return <Stack gap="md" className="special-offer-screen">
     <Modal opened={!!pendingItemOffer} onClose={() => submit({ type: 'CANCEL_ITEM_REPLACEMENT' })}
       title="Replace a held item" centered size="lg" data-testid="item-replacement-modal">
@@ -40,6 +41,7 @@ export function SpecialOfferScreen({ board, busy, submit }: {
           <Text size="xs" fw={850} tt="uppercase" c="teal">New item</Text>
           <Title order={3}><ItemIcon type={pendingItemOffer.itemType} size={23} className="item-offer-inline-icon" /> {specialOfferName(pendingItemOffer)}</Title>
           <RarityBadge rarity={specialOfferRarity(pendingItemOffer)} compact />
+          <Text size="sm">Use during {itemUseWindow(pendingItemOffer.itemType)}</Text>
           <ItemDescription type={pendingItemOffer.itemType} board={board} />
         </Paper>
         <Text fw={700}>Choose one held item to permanently replace. Active items cannot be replaced, and no compensation is awarded.</Text>
@@ -67,6 +69,7 @@ export function SpecialOfferScreen({ board, busy, submit }: {
         <Badge color="teal" variant="light">CHOOSE 1</Badge>
       </Group>
     </Paper>
+    {!canTake && selection.offers.some(offer => offer.type === 'item') && <Text>Every inventory slot holds an active Item. Skip to continue.</Text>}
     <SimpleGrid cols={{ base: 1, sm: Math.max(1, Math.min(3, selection.offers.length)) }} spacing="md" data-tutorial="special-offers">
       {selection.offers.map(offer => {
         const chosen = selection.chosen?.id === offer.id;
@@ -76,11 +79,12 @@ export function SpecialOfferScreen({ board, busy, submit }: {
           <Stack gap="sm" h="100%">
             <Title order={3}>{offer.type === 'item' && <><ItemIcon type={offer.itemType} size={23} className="item-offer-inline-icon" /> </>}{specialOfferName(offer)}</Title>
             <RarityBadge rarity={rarity} compact />
+            {offer.type === 'item' && <Text size="sm">Use during {itemUseWindow(offer.itemType)}</Text>}
             <div style={{ flex: 1 }}>{offer.type === 'item' ? <ItemDescription type={offer.itemType} board={board} />
               : <RichDescription copy={specialOfferCopy(offer,
                 offer.type === 'focus' && offer.hand ? HANDS[offer.hand].name : undefined, board.rulesRevision ?? 1)} />}</div>
-            <Button color="teal" disabled={busy || selection.acquired} onClick={() => submit({ type: 'CHOOSE_SPECIAL_OFFER', offerId: offer.id })}>
-              {chosen ? 'CHOSEN' : 'CHOOSE'}
+            <Button color="teal" disabled={busy || selection.acquired || (offer.type === 'item' && !canTake)} onClick={() => submit({ type: 'CHOOSE_SPECIAL_OFFER', offerId: offer.id })}>
+              {chosen ? 'CHOSEN' : offer.type === 'item' ? 'TAKE' : 'CHOOSE'}
             </Button>
           </Stack>
         </Paper>;

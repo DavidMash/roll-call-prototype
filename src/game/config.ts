@@ -1,7 +1,7 @@
 import type { RulesRevision } from './rulesRevision';
 
 export function doubleTimeScores(level: number, revision: RulesRevision) {
-  return revision === 2 ? { guaranteed: level, chance: 0 }
+  return revision >= 2 ? { guaranteed: level, chance: 0 }
     : { guaranteed: Math.floor(level / 4), chance: (level % 4) / 4 };
 }
 

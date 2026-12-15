@@ -303,7 +303,8 @@ test('playback blocks a second item while the first authoritative result is anim
   await expect(modal.getByRole('button', { name: 'Use Emergency Pack' })).toBeDisabled();
 });
 
-test('targeted and non-targeted catalogs remain exactly four and twelve items', () => {
+test('catalog contains four targeted and eighteen non-targeted Items', () => {
   expect(targetedTypes.size).toBe(4);
-  expect(Object.keys(ITEMS).filter(type => !targetedTypes.has(type as ItemType))).toHaveLength(12);
+  expect(Object.values(ITEMS).filter(item => item.target).map(item => item.type).sort()).toEqual([...targetedTypes].sort());
+  expect(Object.values(ITEMS).filter(item => !item.target)).toHaveLength(18);
 });

@@ -2,6 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import { Resolver } from '../src/game/effects';
+import { grantItem } from '../src/game/items';
+import { syncActiveDiceProjection } from '../src/game/inventory';
 import { activeFace } from '../src/game/dice';
 import { dispatch, newRun } from '../src/game/engine';
 import type { Action } from '../src/game/types';
@@ -57,6 +60,49 @@ async function chooseTimeTravel(page: Page) {
   await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.locator('.dice-dock .die-selection-target:enabled')).toHaveCount(5);
 }
+
+test('using a Time Machine in Chapter 5 lands every die once and preserves the settled faces on reload', async ({ page }) => {
+  await loadDecember6(page);
+  const reference = (await readRunState(page))!;
+  // Use the known roster and seed under current rules to check against the
+  // independently verified pips and numeral images from the original defect.
+  const shop = newRun(reference.seed).state;
+  shop.diceInventory = structuredClone(reference.diceInventory);
+  syncActiveDiceProjection(shop);
+  shop.round = 30;
+  shop.gold = 82;
+  shop.temper = 11;
+  shop.lives = 2;
+  shop.chapterLifecycle[5] = { specialOfferConsumed: true };
+  new Resolver(shop).openShop();
+  const machine = grantItem(shop, 'timeMachine');
+  await installRunState(page, shop);
+  await enterRun(page);
+  await page.getByTestId('item-slot-1').click();
+  await page.getByRole('button', { name: 'Use Time Machine' }).click();
+  await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.locator('.dice-dock .die-selection-target:enabled')).toHaveCount(5);
+  const result = (await readRunState(page))!;
+  expect(result).toMatchObject({ round: 25, gold: 82, temper: 11, lives: 2,
+    chapterLifecycle: { 5: { specialOfferConsumed: true, flameRewardConsumed: true } } });
+  expect(result.itemInventory.slots.some(item => item?.id === machine.id)).toBe(false);
+  expect(result.dice.map(die => [die.id, activeFace(die).rank])).toEqual([[32, 5], [22, 4], [10, 1], [18, 4], [29, 1]]);
+  expect(result.historyV2.filter(event => event.kind === 'item_lifecycle' && event.itemType === 'timeMachine'
+    && event.transition === 'resolved')).toHaveLength(1);
+  expect((await faceTrace(page)).filter(entry => entry.kind === 'opening_command' && entry.initialRollPublished)
+    .map(entry => entry.dieId)).toEqual(december6Ids);
+  await expectFaces(page, december6Ids, '668-pips-54141.png');
+  await useNumerals(page);
+  await expectFaces(page, december6Ids, '668-numerals-54141.png');
+  await page.reload();
+  await enterRun(page);
+  await expectFaces(page, december6Ids, '668-numerals-54141.png');
+  const menu = await openGameMenu(page);
+  await menu.getByText('PIPS', { exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expectFaces(page, december6Ids, '668-pips-54141.png');
+  expect((await faceTrace(page)).some(entry => entry.kind === 'opening_command')).toBe(false);
+});
 
 async function useNumerals(page: Page) {
   const menu = await openGameMenu(page);

@@ -5,7 +5,7 @@ import { FLAMES, flameInstances } from '../game/flames';
 import { handStats, HANDS } from '../game/hands';
 import { collectibleDieById, ownedDice } from '../game/inventory';
 import {
-  clonePlacement, itemActivationAvailability, itemActivationError, ITEMS,
+  clonePlacement, itemActivationAvailability, itemActivationError, ITEMS, itemUseWindow,
 } from '../game/items';
 import { diceRarityClassName, diceRarityLabel } from '../game/rarity';
 import { effectMaximumLevel, SPECIAL_DICE } from '../game/specialDice';
@@ -29,6 +29,8 @@ export function activeItemStatus(board: Board, item: ItemInstance): string | nul
   switch (item.active.kind) {
     case 'littleInferno': return `${HANDS[item.active.hand].name} has ×${item.active.factor} XMULT for this Round attempt.`;
     case 'lifeInsurance': return `Active policy · ${Math.min(100, board.roundPlayCount * 10)} Gold if you Bust now.`;
+    case 'playbook': return 'Armed · your next manually played Hand gains 3 levels before scoring.';
+    case 'taxEvasion': return `Double Interest · ${item.active.roundsRemaining} Round payouts remaining.`;
     case 'hotIron': return 'Waiting for the next played Hand · awards 25 Temper if that Hand wins the Round.';
     case 'discountCard': return 'Active for this Shop visit · Dice purchases cost 50% less.';
     case 'andresHammer': return "Ready · the next successful Forge costs no Temper.";
@@ -286,6 +288,7 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange }: {
                       <div><Text fw={900}>{definition.name}</Text><RarityBadge rarity={definition.rarity} compact /></div></Group>
                     {item.state === 'active' && <Badge color="orange" variant="light">ACTIVE</Badge>}
                   </Group>
+                  <Text size="xs" c="dimmed">Use during {itemUseWindow(item.type)}</Text>
                   <ItemDescription type={item.type} board={board} showPrerequisite={board.phase !== 'round'} />
                   <div className="item-availability" role="status">
                     {activeStatus ? <Text size="sm" c="orange" fw={750}>{activeStatus}</Text>

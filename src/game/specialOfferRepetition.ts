@@ -40,6 +40,19 @@ export function specialOfferIdentity(offer: SpecialOffer): SpecialOfferIdentity 
   return offer.type === 'item' ? `item:${offer.itemType}` : `ordinary:${offer.type}`;
 }
 
+/** Preserve experienced-screen exclusions across a journaled rules transition. */
+export function migrateLegacyOfferIdentities(state: Pick<GameState, 'specialOfferRepetition'>): void {
+  const aliases: Partial<Record<SpecialOfferIdentity, SpecialOfferIdentity>> = {
+    'ordinary:focus': 'item:playbook', 'ordinary:teamTraining': 'item:whistle',
+    'ordinary:bottledFairy': 'item:fairyInABottle', 'ordinary:greatFairy': 'item:fairyInABottle',
+    'ordinary:taxEvasion': 'item:taxEvasion', 'ordinary:silence': 'item:silencer',
+    'ordinary:timeTravel': 'item:timeMachine',
+  };
+  const memory = state.specialOfferRepetition;
+  if (memory.lastPresented) memory.lastPresented.identities = memory.lastPresented.identities.map(id => aliases[id] ?? id);
+  for (const entry of memory.recentAccepted) entry.identity = aliases[entry.identity] ?? entry.identity;
+}
+
 export const ordinaryOfferIdentity = (type: SpecialOfferType): SpecialOfferIdentity => `ordinary:${type}`;
 export const itemOfferIdentity = (type: ItemType): SpecialOfferIdentity => `item:${type}`;
 

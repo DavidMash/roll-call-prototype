@@ -261,8 +261,8 @@ export interface TeamTrainingAppliedEvent extends RunHistoryV2Envelope {
 export interface ShopVisitCompletedEvent extends RunHistoryV2Envelope {
   kind: 'shop_visit_completed';
   shopVisitId: number;
-  stage: Exclude<ShopStage, 'shop'>;
-  progression: 'next_round' | 'retry_round' | 'next_chapter';
+  stage: ShopStage;
+  progression: 'next_round' | 'retry_round' | 'next_chapter' | 'time_machine';
 }
 
 export interface EngulfmentOfferingTelemetry {
@@ -508,7 +508,7 @@ export interface AllInEvent extends RunHistoryV2Envelope {
 export interface UltimateTargetsChangedEvent extends RunHistoryV2Envelope {
   kind: 'ultimate_targets_changed';
   targets: HandId[];
-  reason: 'acquired' | 'training' | 'focus' | 'team_training' | 'engulfment' | 'round_start' | 'retry';
+  reason: 'acquired' | 'training' | 'whistle' | 'playbook' | 'focus' | 'team_training' | 'engulfment' | 'round_start' | 'retry';
 }
 
 export interface BenchWarmerTargetChangedEvent extends RunHistoryV2Envelope {
@@ -585,6 +585,7 @@ export interface CheckpointRestoredEvent extends RunHistoryV2Envelope {
   /** Persistent build/economy events retained across a progression-only relocation. */
   retainedSeqs?: number[];
   relocation?: 'chapter_start' | 'post_r3_shop';
+  itemSource?: 'timeMachine';
   /** Declares that relocation changed progression only; the live build remains authoritative. */
   preservedState?: 'current_build';
   /** Canonical copies of persistent side effects from otherwise rewound hand events. */
