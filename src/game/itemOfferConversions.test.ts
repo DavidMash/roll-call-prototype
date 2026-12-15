@@ -6,7 +6,7 @@ import { availableHandIds, HANDS, rankedBenchWarmerHands } from './hands';
 import { activeItems, eligibleItemTypes, grantItem, ITEMS, itemById, itemDescription, whistleHands } from './items';
 import frozenLegacyScreen from '../../tests/fixtures/item-offers/legacy-pending.json';
 import { stringifyExactJson } from './scoreMath';
-import { CURRENT_RULESET } from './rulesRevision';
+import { ITEM_OFFERS_RULESET } from './rulesRevision';
 import { MemoryRunRepository } from './runRepository';
 import { loadPersistedRun, savePersistedRun } from './persistence';
 import { interestForGoldAtCap } from './config';
@@ -96,7 +96,7 @@ describe('Items-only Special Offers', () => {
     const result = dispatch(initial.state, { type: 'ACTIVATE_ITEM', itemId: book.id, adoptItemOffers: true }, fixed);
     await repository.commit('normal', result.session, [result.ledgerChunk]);
     const snapshot = (await repository.exportSnapshot('normal'))!;
-    expect(snapshot.ruleset).toBe(CURRENT_RULESET);
+    expect(snapshot.ruleset).toBe(ITEM_OFFERS_RULESET);
     const restored = new MemoryRunRepository();
     await restored.importSnapshot(snapshot, { replaceExisting: false });
     const { state } = (await restored.load('normal'))!.session;

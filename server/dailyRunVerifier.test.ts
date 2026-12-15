@@ -1,3 +1,7 @@
+import { Resolver } from '../src/game/effects';
+import { ITEM_OFFERS_RULESET } from '../src/game/rulesRevision';
+import { standardDailySetup } from './dailyRunVerifier';
+import { itemRewardScope } from '../src/game/itemRewards';
 import { describe, expect, it } from 'vitest';
 import { activeEncounterDice, unavailableEncounterHands } from '../src/game/bosses';
 import { dispatch, newRun } from '../src/game/engine';
@@ -63,7 +67,7 @@ function automaticAction(game: GameState): Action | null {
   if (game.phase === 'specialOffer') {
     if (game.specialOffer!.acquired) return { type: 'CONTINUE_SPECIAL_OFFER' };
     const offer = game.specialOffer!.offers.find(item => item.type !== 'timeTravel') ?? game.specialOffer!.offers[0];
-    return { type: 'CHOOSE_SPECIAL_OFFER', offerId: offer.id };
+    return { type: 'CHOOSE_SPECIAL_OFFER', offerId: offer.id, scope: itemRewardScope(game.specialOffer!) };
   }
   if (game.phase === 'flameSelection') {
     if (game.flameSelection!.acquired) return { type: 'CONTINUE_FLAME_SELECTION' };
@@ -204,5 +208,24 @@ describe('Daily Run authoritative replay', () => {
       furthestRoundReached: earlyReplay.furthestRoundReached });
     expect(long.result.highestScore).toBe(replayDailyActions(definition, actions).highestScore);
     console.info('DAILY_REPLAY_MEASUREMENTS', JSON.stringify({ early, long }));
+  });
+
+  it.each([ITEM_OFFERS_RULESET, RUN_SNAPSHOT_RULESET])('replays a Mini-Boss reward under the issued Daily ruleset %s', ruleset => {
+    const daily = challenge({ ruleset });
+    const setup: DailySetupFactory = definition => {
+      const initial = standardDailySetup(definition);
+      initial.state.round = 3;
+      new Resolver(initial.state).openSpecialOffer();
+      return initial;
+    };
+    const pending = setup(daily).state;
+    const screen = pending.specialOffer!;
+    const command: Action = { type: 'CHOOSE_SPECIAL_OFFER', offerId: screen.offers[1].id,
+      ...(screen.reward && { scope: itemRewardScope(screen) }) };
+    expect(!!screen.reward).toBe(ruleset === RUN_SNAPSHOT_RULESET);
+    const result = replayDailyActions(daily, [command], setup);
+    expect(result.state.itemInventory).toEqual(dispatch(pending, command).state.itemInventory);
+    expect(result.state.phase).toBe('shop');
+    expect(() => replayDailyActions(daily, [command, command], setup)).toThrow(/rejected/i);
   });
 });

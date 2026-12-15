@@ -14,7 +14,7 @@ import { TopHud } from './components/TopHud';
 import { RunMapTransition } from './components/RunMapTransition';
 import { ChapterSplash } from './components/ChapterSplash';
 import { RoundSummaryScreen } from './components/RoundSummaryScreen';
-import { SpecialOfferScreen } from './components/SpecialOfferScreen';
+import { ItemRewardScreen } from './components/ItemRewardScreen';
 import { screenTheme } from './game/screenThemes';
 import { emptySelection, normalizeBoardSelection, toggleBoardDie } from './game/selection';
 import type { Action } from './game/types';
@@ -499,7 +499,7 @@ export default function App() {
           onHome={() => continueScenarioCompletion('home')} endRunFeedback={overallFeedback} />
         : board.phase === 'flameSelection' && board.flameSelection ? <FlameSelectionScreen board={board} event={event} busy={busy}
         selectedOffer={selectedFlameOffer} setSelectedOffer={setSelectedFlameOffer} submit={submit} skip={game.skip} openFlameDetails={openFlameDetails} />
-        : board.phase === 'specialOffer' && board.specialOffer ? <SpecialOfferScreen board={board} busy={busy} submit={submit} />
+        : board.phase === 'specialOffer' && board.specialOffer ? <ItemRewardScreen board={board} busy={busy} submit={submit} />
         : board.phase === 'shop' && board.shop ? <ShopScreen guidance={guidance} board={board} inventory={state.diceInventory} event={event} busy={busy}
         animatedDice={animatedDiceRequested}
         submit={submit} openFlameDetails={openFlameDetails} />

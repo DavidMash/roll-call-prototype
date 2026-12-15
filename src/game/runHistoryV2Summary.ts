@@ -808,7 +808,8 @@ export function summarizeRunHistoryV2(events: readonly RunHistoryV2Event[], stat
           pool.total++; add(pool.byRarity, offer.rarity, 1);
           if (event.pool === 'dice' && isSpecialDieType(offer.contentId)) specialDieMetricFor(offer.contentId).offersShown++;
         }
-        pool.bySource[event.reason] = (pool.bySource[event.reason] ?? 0) + event.offers.length;
+        const source = event.itemReward?.source ?? event.reason;
+        pool.bySource[source] = (pool.bySource[source] ?? 0) + event.offers.length;
         break;
       }
       case 'shop_transaction': {

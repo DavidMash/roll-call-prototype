@@ -20,6 +20,7 @@ import { appendCriticalDiagnostic, appendDebugTrace, createDebugTrace, normalize
 import { isRollbackState } from './rollback';
 import { assertDiceInventory, collectibleDieById, ownedDice, rosterDice, rosterDieLabel, syncActiveDiceProjection } from './inventory';
 import { effectInstanceId, effectOf, effectRuntime, isBrittleBroken, isCollectibleCursed, normalizeDieRoundRuntime, requireEffect, resetDieRoundState, SPECIAL_DICE } from './specialDice';
+import { itemRewardScope, remainingItemSelections, validateSavedItemReward } from './itemRewards';
 import { dicePurchaseIsFree, initialSpecialOfferEffects, SPECIAL_OFFER_IDS } from './specialOffers';
 import { initialSpecialOfferRepetitionState, normalizeSpecialOfferRepetitionState } from './specialOfferRepetition';
 import { createTrainingSession, quoteTraining } from './training';
@@ -214,6 +215,13 @@ function normalizeSpecialRuntime(state: Board): void {
     state.specialOfferEffects[key] = Math.max(0, Math.floor(state.specialOfferEffects[key]));
   state.bossSilenced ??= false;
   state.specialOffer ??= null;
+  if (state.specialOffer?.reward) {
+    if (state.rulesRevision !== 4 || state.phase !== 'specialOffer'
+      || (state.specialOffer.reward.continuation === 'resumeShop' && !state.shop))
+      throw new Error('Saved Item reward has an incompatible continuation or rules revision.');
+    validateSavedItemReward(state.specialOffer);
+    return;
+  }
   if (state.specialOffer) {
     state.specialOffer.acquired = state.specialOffer.acquired === true;
     state.specialOffer.offers = (state.specialOffer.offers ?? []).filter(offer => Number.isSafeInteger(offer.id)
@@ -532,6 +540,8 @@ export function normalizeGameState(state: GameState): GameState {
     next.bossSilenced || next.boss?.type !== 'neglected' || next.boss.restored || !next.boss.neglectedHands.includes(hand));
   normalizeSpecialRuntime(next);
   next.specialOfferRepetition = normalizeSpecialOfferRepetitionState(next.specialOfferRepetition);
+  if (next.specialOffer?.reward && next.specialOffer.screenOrdinal !== next.specialOfferRepetition.screenOrdinal)
+    throw new Error('Saved Item reward does not match the experienced reward screen.');
   normalizeSilencedBossGoal(next);
   normalizeChapterLifecycle(next);
   if (next.shop) {
@@ -958,6 +968,15 @@ export function validateAction(state: Board | GameState, action: Action): string
     || action.type === 'CANCEL_ITEM_REPLACEMENT' || action.type === 'CONTINUE_SPECIAL_OFFER'
     || action.type === 'SKIP_SPECIAL_OFFER') {
     if (state.phase !== 'specialOffer' || !state.specialOffer) return 'This action requires an open Special Offer.';
+    const selection = state.specialOffer;
+    const scope = itemRewardScope(selection);
+    const supplied = 'scope' in action ? action.scope : undefined;
+    if (scope?.screenOrdinal !== supplied?.screenOrdinal || scope?.step !== supplied?.step)
+      return 'This reward action is stale. Choose from the current screen.';
+    if (action.type === 'CHOOSE_SPECIAL_OFFER' || action.type === 'CONFIRM_ITEM_REPLACEMENT') {
+      if (selection.reward?.claimedOfferIds.includes(action.offerId)) return 'This Item has already been taken.';
+      if (selection.reward && remainingItemSelections(selection) <= 0) return 'No Item selections remain.';
+    }
     if (action.type === 'CHOOSE_SPECIAL_OFFER') {
       if (state.specialOffer.acquired) return 'Only one Special Offer may be chosen.';
       if (state.specialOffer.pendingItemOfferId != null) return 'Finish or cancel the pending item replacement first.';
@@ -1195,7 +1214,7 @@ export interface NewRunOptions { rulesRevision?: Board['rulesRevision']; debugTr
 export function newRun(seed: string, random?: RandomSource, options?: NewRunOptions): Resolution {
   const diceInventory = createDiceInventory();
   const state: GameState = {
-    ...(options?.rulesRevision === 1 ? {} : { rulesRevision: options?.rulesRevision ?? 3 }),
+    ...(options?.rulesRevision === 1 ? {} : { rulesRevision: options?.rulesRevision ?? 4 }),
     phase: 'round', runMode: options?.runMode ?? 'normal', scenario: null,
     seed, rngState: hashSeed(seed), round: 1, target: BigInt(CONFIG.baseTarget),
     score: 0n, gold: CONFIG.startingGold, temper: 0, forgeUnlocked: false,
@@ -1245,7 +1264,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
   }
   return execute(normalized, resolver => {
     const next = resolver.state;
-    if (action.adoptItemOffers) next.adoptedItemOffers = true;
+    if (action.adoptItemOffers && (next.rulesRevision ?? 1) < 3) next.adoptedItemOffers = true;
     next.actionJournal.push(structuredClone(action));
     next.nextActionId++;
     switch (action.type) {
@@ -1482,23 +1501,15 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         break;
       case 'CHOOSE_SPECIAL_OFFER':
         resolver.chooseSpecialOffer(action.offerId);
-        if (next.specialOffer?.acquired) resolver.continueSpecialOffer();
         break;
       case 'CONFIRM_ITEM_REPLACEMENT':
         resolver.confirmItemReplacement(action.offerId, action.replacedItemId);
-        resolver.continueSpecialOffer();
         break;
       case 'CANCEL_ITEM_REPLACEMENT':
         resolver.cancelItemReplacement();
         break;
       case 'CONTINUE_SPECIAL_OFFER': resolver.continueSpecialOffer(); break;
-      case 'SKIP_SPECIAL_OFFER': {
-        const chapter = chapterNumberForRound(next.round);
-        next.chapterLifecycle[chapter] = { specialOfferConsumed: true };
-        resolver.emit({ type: 'SPECIAL_OFFER_SKIPPED', message: `Skipped Special Offer for round ${formatPlayerNumber(next.round)}` });
-        resolver.openShop();
-        break;
-      }
+      case 'SKIP_SPECIAL_OFFER': resolver.skipSpecialOffer(); break;
       case 'REROLL_OFFERS': {
         const free = (next.shop!.freeOfferRerollsUsed ?? 0) < next.infernoRewards.upgrades.freeShopRerolls;
         const cost = free ? 0 : offerRerollCost(next.shop!.offerRerolls);

@@ -1,3 +1,4 @@
+import { itemRewardScope } from '../src/game/itemRewards';
 import { activeEncounterDice, requiredEncounterDieIds, unavailableEncounterHands } from '../src/game/bosses';
 import { dispatch, newRun } from '../src/game/engine';
 import { combinationsForHand, handOptions } from '../src/game/hands';
@@ -47,7 +48,7 @@ export function winningSettleRun() {
       } else if (game.phase === 'specialOffer') {
         const offer = game.specialOffer!.offers.find(item => item.type !== 'timeTravel') ?? game.specialOffer!.offers[0];
         action = game.specialOffer!.acquired ? { type: 'CONTINUE_SPECIAL_OFFER' }
-          : { type: 'CHOOSE_SPECIAL_OFFER', offerId: offer.id };
+          : { type: 'CHOOSE_SPECIAL_OFFER', offerId: offer.id, scope: itemRewardScope(game.specialOffer!) };
       } else if (game.phase === 'shop') {
         if (game.shop!.exitUnlocked === false) {
           action = { type: 'UNLOCK_SHOP_EXIT' };

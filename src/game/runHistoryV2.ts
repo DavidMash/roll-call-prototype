@@ -2,7 +2,7 @@ import type {
   BossFaceMutation, BossType, ChallengeId, DiceRarity, DiceSlotRef, DieType, EngulfmentAssetRef, Flame, FlameInstanceId, GoldSource, GoldSpendSource, HandId, HandLevels, HandPlaySource,
   FlameSlotIndex, FlameStage, InfernoEvaluationState, InfernoRewardCategory, InfernoRewardOfferId,
   InfernoRewardRarity, Rarity, Rank, RunNodeType, ShopStage, SpecialOfferIdentity, SpecialOfferType,
-  SpecialDieType, TemperSource, TemperSpendSource, ChargeGrowthRecord, ItemInstanceId, ItemRarity, ItemTarget, ItemType,
+  SpecialDieType, TemperSource, TemperSpendSource, ChargeGrowthRecord, ItemInstanceId, ItemRewardRequest, ItemRarity, ItemTarget, ItemType,
 } from './types';
 import type { RoundGoalBreakdown } from './goals';
 import type { ExactDecimal, ExactScore } from './scoreMath';
@@ -309,6 +309,7 @@ export interface EngulfmentAttemptedEvent extends RunHistoryV2Envelope {
 export interface ShopOffersPresentedEvent extends RunHistoryV2Envelope {
   kind: 'shop_offers_presented';
   pool: 'dice' | 'flame' | 'special_offer';
+  itemReward?: Pick<ItemRewardRequest, 'source' | 'allowance'>;
   reason: 'initial' | 'reroll' | 'reward';
   /** Present for normal-Shop Dice impressions so transactions can be joined to one persistent visit. */
   shopVisitId?: number;
@@ -342,7 +343,9 @@ export type ShopTransaction =
       frozenBaseline: number; relativeTier: number; normalPrice: number | null; cost: number;
       waivedByOnTheHouse: boolean; purchaseCount: number }
   | { type: 'life_restored'; cost: number; livesBefore: number; livesAfter: number }
-  | { type: 'special_offer_selected'; identity: SpecialOfferIdentity; screenOrdinal: number;
+  | { type: 'item_reward_completed'; source: ItemRewardRequest['source']; screenOrdinal: number;
+      claimedOfferIds: number[]; reason: 'claimed' | 'skipped' }
+  | { type: 'special_offer_selected'; source?: ItemRewardRequest['source']; offerId?: number; identity: SpecialOfferIdentity; screenOrdinal: number;
       offer?: SpecialOfferType; itemType?: ItemType; rarity: Rarity | ItemRarity; hand?: HandId };
 
 export interface ShopTransactionEvent extends RunHistoryV2Envelope {
@@ -607,7 +610,7 @@ export interface ItemLifecycleEvent extends RunHistoryV2Envelope {
   itemType: ItemType;
   rarity: ItemRarity;
   transition: 'acquired' | 'replaced' | 'activated' | 'applied' | 'resolved' | 'expired';
-  source?: 'specialOffer' | 'itemStockpile' | 'development';
+  source?: ItemRewardRequest['source'] | 'itemStockpile' | 'development';
   slot?: number;
   discardedItem?: { itemId: ItemInstanceId; itemType: ItemType; rarity: ItemRarity };
   target?: ItemTarget;

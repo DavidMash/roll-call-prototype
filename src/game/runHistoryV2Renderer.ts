@@ -122,7 +122,7 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
     case 'training_session_started': return `TRAINING SESSION · Shop ${number(event.shopVisitId)} · Left baseline ${number(event.leftBaseline)} · Right baseline ${number(event.rightBaseline)}`;
     case 'team_training_applied': return `TEAM TRAINING · Offer ${number(event.offerId)} · all hands +1`;
     case 'shop_visit_completed': return `SHOP ${number(event.shopVisitId)} COMPLETE · ${label(event.progression)}`;
-    case 'shop_offers_presented': return `OFFERS · ${event.pool}${event.shopVisitId === undefined ? '' : ` · Shop ${number(event.shopVisitId)}`}`
+    case 'shop_offers_presented': return `OFFERS · ${event.itemReward ? `${label(event.itemReward.source)} · choose ${number(event.itemReward.allowance)}` : event.pool}${event.shopVisitId === undefined ? '' : ` · Shop ${number(event.shopVisitId)}`}`
       + `${event.repetition ? ` · Screen ${number(event.repetition.screenOrdinal)} · relaxed U${number(event.repetition.relaxed.unselected.length)}/A${number(event.repetition.relaxed.accepted.length)}` : ''}`
       + ` · ${event.offers.map(offer => `${offer.identity ?? offer.contentId} [${offer.rarity}]`).join(', ')}`;
     case 'shop_transaction': {
@@ -151,7 +151,9 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
           return `DICE FORGE · ingredients #${number(transaction.ingredientIds[0])} + #${number(transaction.ingredientIds[1])} → result #${number(transaction.resultId)} · ${transaction.effects.map(effect => `${specialDieLabel(effect.type)}${effect.level > 1 ? ` ${formatEffectLevel(effect.level)}` : ''}`).join(' + ')} · undiscounted Forge rating ${transaction.forgeRating} · ${costAudit} · ${label(transaction.destination.area)} ${number(transaction.destination.index + 1)}`;
         }
         case 'dice_offers_rerolled': return `DICE OFFERS REROLLED · ${number(transaction.cost)}G · ${transaction.oldOfferIds.join(',')} → ${transaction.newOfferIds.join(',')} · reroll ${number(transaction.rerollCount)}`;
-        case 'special_offer_selected': return `SPECIAL OFFER ACCEPTED · Screen ${number(transaction.screenOrdinal)} · ${transaction.identity} [${transaction.rarity}]`;
+        case 'item_reward_completed': return `${transaction.source === 'quest' ? 'QUEST REWARD' : 'SPECIAL OFFER'} COMPLETE · Screen ${number(transaction.screenOrdinal)} · ${number(transaction.claimedOfferIds.length)} taken`
+          + (transaction.reason === 'skipped' ? ' · remaining selections skipped' : '');
+        case 'special_offer_selected': return `${transaction.source === 'quest' ? 'QUEST REWARD' : 'SPECIAL OFFER'} ACCEPTED · Screen ${number(transaction.screenOrdinal)} · ${transaction.identity} [${transaction.rarity}]`;
         default: return `SHOP · ${transaction.type} · ${'amount' in transaction ? number(transaction.amount) : ''}`.trim();
       }
     }

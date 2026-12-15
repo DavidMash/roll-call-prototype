@@ -64,7 +64,7 @@ Navigation consumes no RNG and does not rebuild offers or session state. FORGE a
 - TRAIN displays the scorecard and allows every hand to be trained repeatedly.
 - FLAMES manages the five global Flame slots. The bottom CTA advances through available sections and exits from the final one.
 
-Mini-Boss Special Offers present three inventory Items. Take one to keep it, then select Use in its listed window. Big Bosses award Flame Selection. See the [Item rewards and compatibility notes](docs/consumables/item-offers.md).
+Mini-Boss Special Offers present three inventory Items. Take one to keep it, then select Use in its listed window. Big Bosses award Flame Selection. See the [Item catalog](docs/consumables/item-offers.md) and [shared reward sessions](docs/consumables/item-reward-sessions.md).
 
 ## Training
 

@@ -1,3 +1,4 @@
+import { itemRewardScope } from '../src/game/itemRewards';
 import { rulesRevision, LEGACY_RULESET, CURRENT_RULESET, type SnapshotRuleset } from '../src/game/rulesRevision';
 import { expect, test, type APIRequestContext, type BrowserContext } from '@playwright/test';
 import { dispatch, newRun } from '../src/game/engine';
@@ -5,7 +6,7 @@ import { Resolver } from '../src/game/effects';
 import { activeEncounterDice, unavailableEncounterHands } from '../src/game/bosses';
 import { handOptions } from '../src/game/hands';
 import { handScore } from '../src/game/scoring';
-import { ledgerForState, sessionForState } from '../src/game/ledger';
+import { chunkForResolution, ledgerForState, sessionForState } from '../src/game/ledger';
 import {
   MemoryRunRepository, RUN_DATABASE_NAME, RUN_DATABASE_VERSION, type PortableRunSnapshot,
 } from '../src/game/runRepository';
@@ -171,7 +172,7 @@ function dailyAutomaticAction(game: GameState): Action | null {
   if (game.phase === 'specialOffer') {
     if (game.specialOffer!.acquired) return { type: 'CONTINUE_SPECIAL_OFFER' };
     const offer = game.specialOffer!.offers.find(item => item.type !== 'timeTravel') ?? game.specialOffer!.offers[0];
-    return { type: 'CHOOSE_SPECIAL_OFFER', offerId: offer.id };
+    return { type: 'CHOOSE_SPECIAL_OFFER', offerId: offer.id, scope: itemRewardScope(game.specialOffer!) };
   }
   if (game.phase === 'flameSelection') return game.flameSelection!.acquired
     ? { type: 'CONTINUE_FLAME_SELECTION' }
@@ -1839,6 +1840,53 @@ test('reports an event-heavy full-bundle sync and resumes an open Special Offer 
     const accountButton = page.getByRole('button', { name: 'Offer Player account' });
     await accountButton.hover();
     await expect(page.getByRole('tooltip')).toContainText('Saved to cloud');
+  } finally {
+    await source.close();
+    await destination.close();
+  }
+});
+
+test('restores a partially claimed Item reward to a fresh device through D1 and R2', async ({ browser, request }) => {
+  await reset(request);
+  const account = 'item-reward-player';
+  const source = await browser.newContext();
+  const destination = await browser.newContext();
+  async function remoteState() {
+    const response = await destination.request.get('/api/saves/active', { headers: { 'x-roll-call-account-id': account } });
+    const { save } = await response.json();
+    const repo = new MemoryRunRepository();
+    await repo.importSnapshot(save.snapshot, { replaceExisting: false });
+    return (await repo.load('normal'))!.session.state;
+  }
+  try {
+    await login(source, account);
+    await login(destination, account);
+    const initial = newRun('local-worker-item-reward');
+    new Resolver(initial.state).openItemReward({ source: 'quest', heading: 'QUEST REWARDS', allowance: 2, continuation: 'openShop' });
+    const repo = new MemoryRunRepository();
+    await repo.commit('normal', initial.session, [chunkForResolution(initial.state, null, null, 0)]);
+    const seed = (await repo.exportSnapshot('normal'))!;
+    const upload = await put(source.request, account, saveBody(seed, '30000000-0000-4000-8000-000000000010'));
+    expect(upload.ok(), await upload.text()).toBe(true);
+    const first = await source.newPage();
+    await first.goto('/');
+    await first.getByRole('button', { name: /Continue Free Play, Chapter/ }).click();
+    await first.locator('.special-offer-card').nth(1).getByRole('button', { name: 'TAKE', exact: true }).click();
+    const offers = initial.state.specialOffer!.offers;
+    await expect.poll(async () => (await remoteState()).specialOffer?.reward?.claimedOfferIds).toEqual([offers[1].id]);
+    const second = await destination.newPage();
+    await second.goto('/');
+    await second.getByRole('button', { name: /Continue Free Play, Chapter/ }).click();
+    await expect(second.locator('.special-offer-heading')).toContainText('Choose 1 more Item');
+    const cards = second.locator('.special-offer-card');
+    await expect(cards.nth(1).getByRole('button', { name: 'TAKEN' })).toBeDisabled();
+    await cards.nth(0).getByRole('button', { name: 'TAKE', exact: true }).click();
+    await expect.poll(async () => (await remoteState()).phase).toBe('shop');
+    const finished = await remoteState();
+    expect(finished.itemInventory.slots.filter(item => item?.state === 'held')).toHaveLength(2);
+    expect(finished.specialOfferRepetition.recentAccepted).toHaveLength(2);
+    expect(finished.historyV2.filter(event => event.kind === 'shop_transaction' &&
+      event.transaction.type === 'item_reward_completed')).toHaveLength(1);
   } finally {
     await source.close();
     await destination.close();

@@ -1,3 +1,4 @@
+import { itemRewardScope } from '../src/game/itemRewards';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { newRun, dispatch } from '../src/game/engine';
@@ -139,7 +140,7 @@ async function progressSpecialOffer(page: Page, game: GameState): Promise<GameSt
   }
   const offer = game.specialOffer!.offers.find(item => item.type !== 'timeTravel') ?? game.specialOffer!.offers[0];
   await page.getByRole('heading', { name: specialOfferName(offer), exact: true }).locator('..').getByRole('button', { name: offer.type === 'item' ? 'TAKE' : 'CHOOSE' }).click();
-  const next = dispatch(game, { type: 'CHOOSE_SPECIAL_OFFER', offerId: offer.id }).state;
+  const next = dispatch(game, { type: 'CHOOSE_SPECIAL_OFFER', offerId: offer.id, scope: itemRewardScope(game.specialOffer!) }).state;
   await matchBoard(page, next);
   return next;
 }
@@ -240,7 +241,7 @@ function highInterestState() {
         const offer = game.specialOffer!.offers.find(item => item.type !== 'timeTravel') ?? game.specialOffer!.offers[0];
         game = dispatch(game, game.specialOffer!.acquired
           ? { type: 'CONTINUE_SPECIAL_OFFER' }
-          : { type: 'CHOOSE_SPECIAL_OFFER', offerId: offer.id }).state;
+          : { type: 'CHOOSE_SPECIAL_OFFER', offerId: offer.id, scope: itemRewardScope(game.specialOffer!) }).state;
       }
     }
   }

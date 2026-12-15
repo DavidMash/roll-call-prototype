@@ -979,6 +979,8 @@ button { font: inherit; }
   color: rgba(255,255,255,.78); font-size: .56rem; font-weight: 850; line-height: 1.05; letter-spacing: .025em; }
 .node-target-value { min-width: 0; font-size: clamp(.48rem, 1.9vw, .56rem); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .special-offer-heading, .special-offer-card { border-color: color-mix(in srgb, #2ED68F 32%, transparent); }
+.special-offer-card.reward-taken { background-color: color-mix(in srgb, #2ED68F 6%, var(--mantine-color-body)); }
+.special-offer-card.reward-taken .mantine-Button-root:disabled { color: var(--mantine-color-teal-1); background: var(--mantine-color-teal-9); }
 .special-offer-card.selected { border-color: #2ED68F; box-shadow: 0 0 24px color-mix(in srgb, #2ED68F 18%, transparent); }
 .map-continue { position: relative; overflow: hidden; isolation: isolate; border-radius: var(--mantine-radius-sm);
   background: color-mix(in srgb, var(--screen-primary) 18%, #151b20); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--screen-primary) 48%, transparent); }

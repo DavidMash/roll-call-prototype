@@ -47,6 +47,7 @@ import {
   rollItemSpecialOfferFamily, SPECIAL_OFFERS, specialOfferDescription, specialOfferName, specialOfferRarity,
   usableManualRerolls,
 } from './specialOffers';
+import { generateItemRewardChoices, miniBossItemReward, remainingItemSelections, validateRewardRequest } from './itemRewards';
 import { createTrainingSession } from './training';
 import { forgeRevealEligible } from './forge';
 import {
@@ -59,7 +60,7 @@ import {
   commitSpecialOfferAcceptance, commitSpecialOfferPresentation, migrateLegacyOfferIdentities, planSpecialOfferRepetition, specialOfferIdentity,
 } from './specialOfferRepetition';
 import type { ChargeFlame, HandStartSnapshot } from './flames';
-import type { CollectibleDie, DiceSlotRef, DieEffectInstance, EventRecord, Face, Flame, FlameInstanceId, GameEvent, GameState, GoldSource, GoldSpendSource, HandId, HandPlaySource, HandScoreAccumulator, InfernoRewardOfferId, ItemInstance, ItemTarget, ItemType, LightningStrikePrediction, MagicRerollChoice, RandomSource, Rank, ResolvedDiePips, RunNode, ScorePackage, ScoreSource, SpecialDieType, SpecialOffer, TemperSource, TemperSpendSource } from './types';
+import type { CollectibleDie, DiceSlotRef, DieEffectInstance, EventRecord, Face, Flame, FlameInstanceId, GameEvent, GameState, GoldSource, GoldSpendSource, HandId, HandPlaySource, HandScoreAccumulator, InfernoRewardOfferId, ItemInstance, ItemRewardRequest, ItemTarget, ItemType, LightningStrikePrediction, MagicRerollChoice, RandomSource, Rank, ResolvedDiePips, RunNode, ScorePackage, ScoreSource, SpecialDieType, SpecialOffer, TemperSource, TemperSpendSource } from './types';
 import type {
   FlameOrigin, HandSideEffect, HistoryDieState, MultContribution, PipsContribution,
   RollBatchEvent, RollEffect, RollReason, RunHistoryV2Event, RunHistoryV2EventInput, XMultContribution,
@@ -680,7 +681,7 @@ export class Resolver {
   }
 
   private emitItemAcquisition(result: ReturnType<typeof acquireItem>,
-    source: 'specialOffer' | 'itemStockpile'): void {
+    source: ItemRewardRequest['source'] | 'itemStockpile'): void {
     const { item, slot, replaced } = result;
     const details: NonNullable<EventRecord['itemDetails']> = { source, slot };
     if (replaced) {
@@ -701,7 +702,9 @@ export class Resolver {
   private commitSpecialOfferAcceptance(offer: SpecialOffer): void {
     const accepted = commitSpecialOfferAcceptance(this.state, offer);
     this.emitV2({ kind: 'shop_transaction', transaction: {
-      type: 'special_offer_selected', identity: accepted.identity, screenOrdinal: accepted.screenOrdinal,
+      type: 'special_offer_selected',
+      ...(this.state.specialOffer?.reward && { source: this.state.specialOffer.reward.source, offerId: offer.id }),
+      identity: accepted.identity, screenOrdinal: accepted.screenOrdinal,
       ...(offer.type === 'item' ? { itemType: offer.itemType } : { offer: offer.type, hand: offer.hand }),
       rarity: specialOfferRarity(offer),
     } });
@@ -3124,7 +3127,7 @@ export class Resolver {
       this.emitV2({ kind: 'flame_action', flame: 'bribery', action: { type: 'bribery_round_reset', ...priorBribery } });
     this.v2LastCharge = 1;
     this.state.flameSelection = null; this.state.specialOffer = null; this.state.bust = null;
-    this.state.stats.roundReached = this.state.rulesRevision === 3 || this.state.adoptedItemOffers
+    this.state.stats.roundReached = (this.state.rulesRevision ?? 1) >= 3 || this.state.adoptedItemOffers
       ? Math.max(this.state.stats.roundReached, this.state.round) : this.state.round;
     this.state.encounterDice = [];
     syncActiveDiceProjection(this.state);
@@ -3277,7 +3280,7 @@ export class Resolver {
     if (selected.length !== nonItemCount)
       throw new Error('Unable to generate a valid duplicate-free Special Offer screen.');
     let nonItemIndex = 0;
-    this.state.specialOffer!.offers = generatedItems.map(itemType => {
+    const offers = generatedItems.map(itemType => {
       if (itemType) return { id: this.state.nextOfferId++, type: 'item', itemType } satisfies SpecialOffer;
       const type = selected[nonItemIndex++];
       const offer: SpecialOffer = { id: this.state.nextOfferId++, type };
@@ -3287,37 +3290,30 @@ export class Resolver {
       }
       return offer;
     });
-    return { repetition, familyFallbacks, rarityFallbacks };
-  }
-
-  private generateItemSpecialOffers(rng: RandomSource, repetitionProtection: boolean) {
-    const pool = eligibleItemTypes(this.state, true);
-    const repetition = planSpecialOfferRepetition(this.state, [], pool, 0, 3, repetitionProtection);
-    const excluded = pool.filter(type => !repetition.itemCandidates.includes(type));
-    let rarityFallbacks = 0;
-    this.state.specialOffer!.offers = Array.from({ length: 3 }, (): SpecialOffer => {
-      const draw = generateItemTypeWithDiagnostics(this.state, rng, excluded, true);
-      if (!draw.type) throw new Error('Special Offer requires three eligible Item types.');
-      excluded.push(draw.type);
-      if (draw.rarityFallback) rarityFallbacks++;
-      return { id: this.state.nextOfferId++, type: 'item', itemType: draw.type };
-    });
-    return { repetition, familyFallbacks: 0, rarityFallbacks };
+    return { offers, repetition, familyFallbacks, rarityFallbacks };
   }
 
   freshSpecialOffers(repetitionProtection = true): void {
-    const rng = this.fixedRng('offer.special', chapterNumberForRound(this.state.round), this.state.round);
+    const selection = this.state.specialOffer!;
+    const reward = selection.reward;
+    if (reward && selection.offers.length) throw new Error('Item reward choices are already frozen.');
+    const rng = reward?.source === 'quest'
+      ? this.fixedRng('reward.items', this.state.round, this.state.specialOfferRepetition.screenOrdinal + 1)
+      : this.fixedRng('offer.special', chapterNumberForRound(this.state.round), this.state.round);
     if (this.state.adoptedItemOffers) migrateLegacyOfferIdentities(this.state);
-    const { repetition, familyFallbacks, rarityFallbacks } = this.state.rulesRevision === 3 || this.state.adoptedItemOffers
-      ? this.generateItemSpecialOffers(rng, repetitionProtection)
+    const itemOnly = !!reward || (this.state.rulesRevision ?? 1) >= 3 || this.state.adoptedItemOffers;
+    const { offers, repetition, familyFallbacks, rarityFallbacks } = itemOnly
+      ? generateItemRewardChoices(this.state, rng, repetitionProtection)
       : this.generateLegacySpecialOffers(rng, repetitionProtection);
-    this.state.specialOffer!.screenOrdinal = repetition.screenOrdinal;
-    commitSpecialOfferPresentation(this.state, repetition.screenOrdinal, this.state.specialOffer!.offers);
-    const offerSet = this.state.specialOffer!.offers.map(offer => ({ name: specialOfferName(offer), rarity: specialOfferRarity(offer) }));
+    selection.offers = offers;
+    selection.screenOrdinal = repetition.screenOrdinal;
+    commitSpecialOfferPresentation(this.state, repetition.screenOrdinal, offers);
+    const offerSet = offers.map(offer => ({ name: specialOfferName(offer), rarity: specialOfferRarity(offer) }));
     this.log({ type: 'SPECIAL_OFFER_OPENED', offerSet,
-      message: `Special Offers: ${offerSet.map(item => `${item.name} [${diceRarityLabel(item.rarity)}]`).join(', ')}` });
+      message: `${reward?.heading ?? 'Special Offers'}: ${offerSet.map(item => `${item.name} [${diceRarityLabel(item.rarity)}]`).join(', ')}` });
     this.emitV2({ kind: 'shop_offers_presented', pool: 'special_offer', reason: 'reward',
-      offers: this.state.specialOffer!.offers.map(offer => ({ id: offer.id,
+      ...(reward && { itemReward: { source: reward.source, allowance: reward.allowance } }),
+      offers: offers.map(offer => ({ id: offer.id,
         contentId: offer.type === 'item' ? offer.itemType : offer.type, rarity: specialOfferRarity(offer),
         identity: specialOfferIdentity(offer) })),
       repetition: { screenOrdinal: repetition.screenOrdinal, excluded: repetition.excluded,
@@ -3660,14 +3656,33 @@ export class Resolver {
       this.openShop();
       return;
     }
-    this.restoreMagicianDie();
-    this.clearEncounterDice();
-    this.state.boss = null; this.state.bossSilenced = false;
-    this.state.phase = 'specialOffer'; this.state.shop = null; this.state.flameSelection = null; this.state.roundSummary = null;
-    this.state.specialOffer = { offers: [], acquired: false, pendingItemOfferId: null };
-    this.mapTransition(specialOfferNodeAfter(this.state.round));
+    if (this.state.rulesRevision === 4) this.openItemReward(miniBossItemReward);
+    else this.beginRewardScreen();
+  }
+
+  /** Engine entry point for an earned reward. Only the Mini-Boss calls it in live gameplay. */
+  openItemReward(request: ItemRewardRequest): void {
+    if (this.state.rulesRevision !== 4) throw new Error('Shared Item rewards require rules revision 4.');
+    if (this.state.specialOffer) throw new Error('Finish the open reward first.');
+    validateRewardRequest(request);
+    if (request.continuation === 'resumeShop' && (this.state.phase !== 'shop' || !this.state.shop))
+      throw new Error('A Shop visit is required to resume it after the reward.');
+    this.beginRewardScreen(request);
+  }
+
+  private beginRewardScreen(request?: ItemRewardRequest): void {
+    if (request?.continuation !== 'resumeShop') {
+      this.restoreMagicianDie();
+      this.clearEncounterDice();
+      this.state.boss = null; this.state.bossSilenced = false;
+      this.state.shop = null;
+    }
+    this.state.phase = 'specialOffer'; this.state.flameSelection = null; this.state.roundSummary = null;
+    this.state.specialOffer = { offers: [], acquired: false, pendingItemOfferId: null,
+      ...(request && { reward: { ...request, claimedOfferIds: [], step: 0 } }) };
+    if (!request || request.source === 'specialOffer') this.mapTransition(specialOfferNodeAfter(this.state.round));
     this.freshSpecialOffers();
-    this.emit({ type: 'SPECIAL_OFFER_OPENED', message: 'Special Offer — choose one' });
+    this.emit({ type: 'SPECIAL_OFFER_OPENED', message: request?.heading ?? 'Special Offer — choose one' });
   }
   chooseSpecialOffer(offerId: number): void {
     const selection = this.state.specialOffer!;
@@ -3677,19 +3692,14 @@ export class Resolver {
       if (emptySlot < 0) {
         if (!replaceableHeldItems(this.state).length) throw new Error('Every item slot is active; no replacement is legal.');
         selection.pendingItemOfferId = offer.id;
+        if (selection.reward) selection.reward.step++;
         return;
       }
-      const result = acquireItem(this.state, offer.itemType);
-      selection.acquired = true;
-      selection.chosen = structuredClone(offer);
-      selection.pendingItemOfferId = null;
-      const chapter = chapterNumberForRound(this.state.round);
-      this.state.chapterLifecycle[chapter] = { specialOfferConsumed: true };
-      this.emitItemAcquisition(result, 'specialOffer');
-      this.commitSpecialOfferAcceptance(offer);
+      this.settleItemOffer(offer);
       return;
     }
     this.resolveLegacyOffer(offer);
+    this.continueSpecialOffer();
   }
 
   private resolveLegacyOffer(offer: Exclude<SpecialOffer, { type: 'item' }>): void {
@@ -3770,22 +3780,67 @@ export class Resolver {
     const offer = selection.offers.find(item => item.id === offerId);
     if (!offer || offer.type !== 'item' || selection.pendingItemOfferId !== offer.id)
       throw new Error('That item offer is not awaiting replacement.');
-    const result = acquireItem(this.state, offer.itemType, replacedItemId);
-    selection.acquired = true;
-    selection.chosen = structuredClone(offer);
-    selection.pendingItemOfferId = null;
-    const chapter = chapterNumberForRound(this.state.round);
-    this.state.chapterLifecycle[chapter] = { specialOfferConsumed: true };
-    this.emitItemAcquisition(result, 'specialOffer');
-    this.commitSpecialOfferAcceptance(offer);
+    this.settleItemOffer(offer, replacedItemId);
   }
+
+  private settleItemOffer(offer: Extract<SpecialOffer, { type: 'item' }>, replacedItemId?: number): void {
+    const selection = this.state.specialOffer!;
+    const reward = selection.reward;
+    const result = acquireItem(this.state, offer.itemType, replacedItemId);
+    selection.pendingItemOfferId = null;
+    if (reward) {
+      reward.claimedOfferIds.push(offer.id);
+      reward.step++;
+    } else {
+      selection.acquired = true;
+      selection.chosen = structuredClone(offer);
+      this.state.chapterLifecycle[chapterNumberForRound(this.state.round)] = { specialOfferConsumed: true };
+    }
+    this.emitItemAcquisition(result, reward?.source ?? 'specialOffer');
+    this.commitSpecialOfferAcceptance(offer);
+    if (remainingItemSelections(selection) === 0) {
+      if (reward) this.completeItemReward('claimed');
+      else this.continueSpecialOffer();
+    }
+  }
+
   cancelItemReplacement(): void {
     const selection = this.state.specialOffer!;
     if (selection.pendingItemOfferId == null) throw new Error('No item replacement is pending.');
     selection.pendingItemOfferId = null;
+    if (selection.reward) selection.reward.step++;
   }
+
+  skipSpecialOffer(): void {
+    const selection = this.state.specialOffer!;
+    this.emit({ type: 'SPECIAL_OFFER_SKIPPED', message: selection.reward
+      ? `Skipped remaining ${selection.reward.heading} selections`
+      : `Skipped Special Offer for round ${this.format(this.state.round)}` });
+    if (selection.reward) this.completeItemReward('skipped');
+    else {
+      this.state.chapterLifecycle[chapterNumberForRound(this.state.round)] = { specialOfferConsumed: true };
+      this.openShop();
+    }
+  }
+
+  private completeItemReward(reason: 'skipped' | 'claimed'): void {
+    const selection = this.state.specialOffer!;
+    const reward = selection.reward!;
+    if (reward.source === 'specialOffer') {
+      const chapter = chapterNumberForRound(this.state.round);
+      this.state.chapterLifecycle[chapter] = { ...this.state.chapterLifecycle[chapter], specialOfferConsumed: true };
+    }
+    this.emitV2({ kind: 'shop_transaction', transaction: { type: 'item_reward_completed', reason,
+      source: reward.source, screenOrdinal: selection.screenOrdinal!, claimedOfferIds: [...reward.claimedOfferIds] } });
+    this.state.specialOffer = null;
+    if (reward.continuation === 'resumeShop') this.state.phase = 'shop';
+    else this.openShop();
+  }
+
   continueSpecialOffer(): void {
-    const timeTravel = this.state.specialOffer?.chosen?.type === 'timeTravel';
+    const selection = this.state.specialOffer;
+    if (!selection?.acquired) throw new Error('Choose a Special Offer before continuing.');
+    const timeTravel = selection.chosen?.type === 'timeTravel';
     if (timeTravel) {
       this.state.roundAttemptNumber = 1;
       this.startRound(false, 'backward');

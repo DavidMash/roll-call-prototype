@@ -5,7 +5,7 @@ import { createStats } from './telemetry';
 import type { GameState, RunLedgerChunk, RunSession } from './types';
 import { type RunHistoryV2Coverage, type RunHistoryV2Event } from './runHistoryV2';
 import { decodePortableJson, encodePortableJson, type PortableJsonValue } from './portableJson';
-import { CURRENT_RULESET, snapshotRuleset, supportedRuleset, type SnapshotRuleset } from './rulesRevision';
+import { CURRENT_RULESET, ITEM_OFFERS_RULESET, snapshotRuleset, supportedRuleset, type SnapshotRuleset } from './rulesRevision';
 
 export type RunSlot = 'normal' | 'tutorial' | 'scenario' | 'daily';
 export type PersistenceStatus =
@@ -189,7 +189,7 @@ function snapshotFromRecords(record: SessionRecord, chunks: StoredChunk[]): Port
   const sorted = [...chunks].sort((a, b) => a.ordinal - b.ordinal);
   return {
     formatVersion: RUN_SNAPSHOT_FORMAT_VERSION,
-    ruleset: record.state.adoptedItemOffers ? CURRENT_RULESET : snapshotRuleset(record.state.rulesRevision),
+    ruleset: record.state.adoptedItemOffers ? ITEM_OFFERS_RULESET : snapshotRuleset(record.state.rulesRevision),
     slot: record.slot,
     runId: record.runId,
     committedActionId: record.committedActionId,
@@ -247,7 +247,7 @@ function recordsFromSnapshot(value: unknown, base?: PortableRunSnapshot): { reco
   if (!isRecord(decodedState)) throw snapshotError('session state is invalid.');
   const startingRuleset = snapshotRuleset(decodedState.rulesRevision);
   if (decodedState.adoptedItemOffers && value.slot === 'daily') throw snapshotError('Daily rules are fixed.');
-  if ((decodedState.adoptedItemOffers ? CURRENT_RULESET : startingRuleset) !== value.ruleset)
+  if ((decodedState.adoptedItemOffers ? ITEM_OFFERS_RULESET : startingRuleset) !== value.ruleset)
     throw snapshotError('session rules revision does not match the envelope.');
   if (typeof decodedState.seed !== 'string' || !decodedState.seed)
     throw snapshotError('session seed is missing.');

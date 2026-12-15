@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { newRun } from '../game/engine';
 import { FlameSelectionScreen } from './FlameSelectionScreen';
-import { SpecialOfferScreen } from './SpecialOfferScreen';
+import { ItemRewardScreen } from './ItemRewardScreen';
 
 const wrap = (node: React.ReactNode) => renderToStaticMarkup(<MantineProvider>{node}</MantineProvider>);
 
@@ -25,7 +25,7 @@ describe('restrained rarity presentation', () => {
     specialBoard.specialOffer = { offers: [
       { id: 1, type: 'carePackage' }, { id: 2, type: 'teamTraining' }, { id: 3, type: 'timeTravel' },
     ], acquired: false };
-    const specialHtml = wrap(<SpecialOfferScreen board={specialBoard} busy={false} submit={() => {}} />);
+    const specialHtml = wrap(<ItemRewardScreen board={specialBoard} busy={false} submit={() => {}} />);
     expect(specialHtml).toContain('aria-label="Care Package, Common Special Offer"');
     expect(specialHtml).toContain('aria-label="Team Training, Uncommon Special Offer"');
     expect(specialHtml).toContain('aria-label="Time Travel, Rare Special Offer"');

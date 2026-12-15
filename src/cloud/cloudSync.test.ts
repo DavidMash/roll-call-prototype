@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { Resolver } from '../game/effects';
+import { itemRewardScope } from '../game/itemRewards';
+import { chunkForResolution } from '../game/ledger';
 import { dispatch, newRun } from '../game/engine';
 import { MemoryRunRepository, type PortableRunSnapshot } from '../game/runRepository';
 import { CloudApiError, type CloudSaveApi, type RemoteSave } from './cloudApi';
@@ -296,5 +299,34 @@ describe('cloud save coordinator', () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(writes.map(write => write.account)).toEqual(['alice', 'bob']);
     expect(coordinator.snapshot.accountId).toBe('bob');
+  });
+
+  it('uploads and restores a partially claimed screen and resumes its remaining selection once', async () => {
+    const initial = newRun('cloud-multi-reward');
+    new Resolver(initial.state).openItemReward({ source: 'quest', heading: 'QUEST REWARDS', allowance: 2, continuation: 'openShop' });
+    const local = new MemoryRunRepository();
+    // The fixture opens the earned reward inside the initial action's ledger chunk.
+    await local.commit('normal', initial.session, [chunkForResolution(initial.state, null, null, 0)]);
+    const screen = initial.state.specialOffer!;
+    const first = dispatch(initial.state, { type: 'CHOOSE_SPECIAL_OFFER', scope: itemRewardScope(screen), offerId: screen.offers[0].id });
+    expect(first.error).toBeFalsy();
+    await local.commit('normal', first.session, [first.ledgerChunk]);
+    const remote = new AccountCloudApi();
+    const upload = new CloudSaveCoordinator(local, remote, () => undefined);
+    await upload.bindAccount('alice');
+    await waitFor(() => upload.snapshot.status === 'saved');
+    const empty = new MemoryRunRepository();
+    const download = new CloudSaveCoordinator(empty, remote, () => undefined);
+    await download.bindAccount('alice');
+    const state = (await empty.load('normal'))!.session.state;
+    expect(state.specialOffer).toEqual(first.state.specialOffer);
+    expect(state.itemInventory).toEqual(first.state.itemInventory);
+    expect(state.specialOfferRepetition).toEqual(first.state.specialOfferRepetition);
+    const command = { type: 'CHOOSE_SPECIAL_OFFER', scope: itemRewardScope(state.specialOffer!), offerId: screen.offers[2].id } as const;
+    const next = dispatch(state, command);
+    expect(next.error).toBeFalsy();
+    expect(next.state.phase).toBe('shop');
+    expect(next.state.itemInventory.slots.filter(Boolean)).toHaveLength(2);
+    expect(dispatch(next.state, command).error).toBeTruthy();
   });
 });

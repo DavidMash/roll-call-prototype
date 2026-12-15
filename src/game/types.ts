@@ -529,6 +529,21 @@ export type SpecialOfferType = 'onTheHouse' | 'greatFairy' | 'focus' | 'timeTrav
 export type SpecialOffer = { id: number; type: SpecialOfferType; hand?: HandId }
   | { id: number; type: 'item'; itemType: ItemType };
 export type SpecialOfferIdentity = `ordinary:${SpecialOfferType}` | `item:${ItemType}`;
+export interface ItemRewardRequest {
+  source: 'specialOffer' | 'quest';
+  heading: string;
+  allowance: 1 | 2 | 3;
+  continuation: 'openShop' | 'resumeShop';
+}
+export interface ItemRewardSession extends ItemRewardRequest {
+  claimedOfferIds: number[];
+  /** Increments on a claim, opening replacement, or cancellation. */
+  step: number;
+}
+export interface ItemRewardScope {
+  screenOrdinal: number;
+  step: number;
+}
 export interface SpecialOfferRepetitionState {
   /** Monotonic experienced Special Offer screen count. Never belongs to a rollback checkpoint. */
   screenOrdinal: number;
@@ -538,6 +553,8 @@ export interface SpecialOfferRepetitionState {
   recentAccepted: { screenOrdinal: number; identity: SpecialOfferIdentity }[];
 }
 export interface SpecialOfferSelection {
+  /** Absent on historical choose-one screens. */
+  reward?: ItemRewardSession;
   offers: SpecialOffer[];
   acquired: boolean;
   chosen?: SpecialOffer;
@@ -1347,11 +1364,11 @@ type RunAction =
   | { type: 'CANCEL_INFERNO_MAKE_ROOM' }
   | { type: 'CONTINUE_FLAME_SELECTION' }
   | { type: 'SKIP_FLAME_SELECTION' }
-  | { type: 'CHOOSE_SPECIAL_OFFER'; offerId: number }
-  | { type: 'CONFIRM_ITEM_REPLACEMENT'; offerId: number; replacedItemId: ItemInstanceId }
-  | { type: 'CANCEL_ITEM_REPLACEMENT' }
+  | { type: 'CHOOSE_SPECIAL_OFFER'; offerId: number; scope?: ItemRewardScope }
+  | { type: 'CONFIRM_ITEM_REPLACEMENT'; offerId: number; replacedItemId: ItemInstanceId; scope?: ItemRewardScope }
+  | { type: 'CANCEL_ITEM_REPLACEMENT'; scope?: ItemRewardScope }
   | { type: 'CONTINUE_SPECIAL_OFFER' }
-  | { type: 'SKIP_SPECIAL_OFFER' }
+  | { type: 'SKIP_SPECIAL_OFFER'; scope?: ItemRewardScope }
   | { type: 'RESTORE_LIFE' }
   | { type: 'RETRY_ROUND' }
   | { type: 'RETREAT' }
