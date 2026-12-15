@@ -597,6 +597,19 @@ export interface CheckpointRestoredEvent extends RunHistoryV2Envelope {
   retainedCarePackageSpends?: { sourceSeq: number; charges: number }[];
 }
 
+/** Committed contract transitions and objective progress survive Round rewinds. */
+export interface QuestLifecycleEvent extends RunHistoryV2Envelope {
+  kind: 'quest_lifecycle';
+  questId: string;
+  character: import('./characters').OrdinaryCharacter;
+  stage: import('./quests').QuestStage;
+  offer?: Pick<import('./quests').QuestTerms, 'objective' | 'requirements' | 'highRisk' | 'expectedGold'> & { allowance: 1 | 2 | 3 };
+  progress: Record<string, number>;
+  settlementId?: string;
+  failure?: string;
+  gold?: number;
+}
+
 /** Durable Hexer diagnostics. Probabilities are intentionally exposed only in exported history/debug surfaces. */
 export interface HexerLifecycleEvent extends RunHistoryV2Envelope {
   kind: 'hexer_lifecycle';
@@ -658,7 +671,7 @@ export type RunHistoryV2Event = RunStartedEvent | ChapterStartedEvent | RoundAtt
   | BossStateChangedEvent | UltimateTargetsChangedEvent | BenchWarmerTargetChangedEvent | FlameRuntimeChangedEvent | FlameSequenceEvent | ScorecardRefreshedEvent | RoundAttemptFinishedEvent
   | FlameActionEvent
   | ScorePackageCompletedEvent | ScorePackageRemovedEvent | DoubleOrNothingEvent | AllInEvent
-  | HexerLifecycleEvent | ItemLifecycleEvent | ItemInventoryChangedEvent | CheckpointRestoredEvent | RunFinishedEvent | ErrorEvent | MapTransitionV2Event;
+  | QuestLifecycleEvent | HexerLifecycleEvent | ItemLifecycleEvent | ItemInventoryChangedEvent | CheckpointRestoredEvent | RunFinishedEvent | ErrorEvent | MapTransitionV2Event;
 
 type EnvelopeKeys = Exclude<keyof RunHistoryV2Envelope, 'kind'>;
 export type RunHistoryV2EventInput = RunHistoryV2Event extends infer Event

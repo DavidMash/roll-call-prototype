@@ -80,7 +80,7 @@ function delayedSpendTarget(action: Action): DelayedSpendTarget | null {
   return target ? { ...target, selector: `[data-currency-spend-target="${target.id}"]` } : null;
 }
 
-const GOLD_SOURCES: GoldSource[] = ['golden', 'jackpot', 'diceSale', 'roundBase', 'unusedRerolls', 'interest', 'bossReward', 'specialOffer', 'infernoReward', 'lifeInsurance'];
+const GOLD_SOURCES: GoldSource[] = ['golden', 'jackpot', 'diceSale', 'roundBase', 'unusedRerolls', 'interest', 'bossReward', 'specialOffer', 'infernoReward', 'lifeInsurance', 'quest'];
 const GOLD_SPEND_SOURCES: GoldSpendSource[] = ['dicePurchase', 'diceOfferReroll', 'handTraining', 'flameInvestment', 'lifeRestore', 'furnace', 'greaseTheEngine', 'bribery', 'diceRemoval'];
 const TEMPER_SOURCES: TemperSource[] = ['overkill', 'boardRefresh', 'miniBoss', 'boss', 'bonfire', 'engulfment', 'infernoReward', 'hotIron'];
 const TEMPER_SPEND_SOURCES: TemperSpendSource[] = ['fusion', 'forge'];
@@ -459,28 +459,25 @@ export function CurrencyTransferProvider({ controller, children }: { controller:
   return <CurrencyTransferContext.Provider value={controller}>{children}</CurrencyTransferContext.Provider>;
 }
 
-export function useCurrencyPresentation(currency: TransferCurrency, fallback: number): number {
+// Reward screens can also render outside the animated run HUD.
+const subscribeWithoutHud = () => () => {};
+const noCurrencySnapshot = () => null;
+function useCurrencySnapshot(): CurrencySnapshot | null {
   const controller = useContext(CurrencyTransferContext);
-  const snapshot = useSyncExternalStore(controller?.subscribe ?? (() => () => undefined),
-    controller?.getSnapshot ?? (() => ({ gold: fallback, temper: fallback, particles: [], active: false, pendingSpend: null })),
-    controller?.getSnapshot ?? (() => ({ gold: fallback, temper: fallback, particles: [], active: false, pendingSpend: null })));
-  return controller ? snapshot[currency] : fallback;
+  const snapshot = controller?.getSnapshot ?? noCurrencySnapshot;
+  return useSyncExternalStore<CurrencySnapshot | null>(controller?.subscribe ?? subscribeWithoutHud, snapshot, snapshot);
+}
+
+export function useCurrencyPresentation(currency: TransferCurrency, fallback: number): number {
+  return useCurrencySnapshot()?.[currency] ?? fallback;
 }
 
 export function useCurrencyPlaybackActive(): boolean {
-  const controller = useContext(CurrencyTransferContext);
-  const snapshot = useSyncExternalStore(controller?.subscribe ?? (() => () => undefined),
-    controller?.getSnapshot ?? (() => ({ gold: 0, temper: 0, particles: [], active: false, pendingSpend: null })),
-    controller?.getSnapshot ?? (() => ({ gold: 0, temper: 0, particles: [], active: false, pendingSpend: null })));
-  return controller ? snapshot.active : false;
+  return useCurrencySnapshot()?.active ?? false;
 }
 
 export function usePendingSpendPresentation(): PendingSpendPresentation | null {
-  const controller = useContext(CurrencyTransferContext);
-  const snapshot = useSyncExternalStore(controller?.subscribe ?? (() => () => undefined),
-    controller?.getSnapshot ?? (() => ({ gold: 0, temper: 0, particles: [], active: false, pendingSpend: null })),
-    controller?.getSnapshot ?? (() => ({ gold: 0, temper: 0, particles: [], active: false, pendingSpend: null })));
-  return controller ? snapshot.pendingSpend : null;
+  return useCurrencySnapshot()?.pendingSpend ?? null;
 }
 
 export function useCancelCurrencyPlayback(): () => void {
@@ -504,12 +501,9 @@ export function CurrencySpendButton({ targetId, className, children, ...props }:
 }
 
 export function CurrencyTransferLayer() {
-  const controller = useContext(CurrencyTransferContext);
-  const snapshot = useSyncExternalStore(controller?.subscribe ?? (() => () => undefined),
-    controller?.getSnapshot ?? (() => ({ gold: 0, temper: 0, particles: [], active: false, pendingSpend: null })),
-    controller?.getSnapshot ?? (() => ({ gold: 0, temper: 0, particles: [], active: false, pendingSpend: null })));
+  const snapshot = useCurrencySnapshot();
   return <div className="currency-transfer-layer" aria-hidden="true" data-testid="currency-transfer-layer">
-    {snapshot.particles.map(particle => <span key={particle.id}
+    {snapshot?.particles.map(particle => <span key={particle.id}
       className={`currency-particle currency-particle-${particle.currency}`}
       data-testid="currency-particle" data-currency={particle.currency} data-direction={particle.direction}
       data-source={particle.sourceName}

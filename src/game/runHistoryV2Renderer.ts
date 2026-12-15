@@ -220,6 +220,16 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
     case 'bench_warmer_target_changed': return `BENCH WARMER · ${HANDS[event.target].name}`;
     case 'scorecard_refreshed': return 'SCORECARD · refreshed';
     case 'round_attempt_finished': return `${event.outcome === 'cleared' ? 'CLEAR' : 'BUST'} · ${number(event.score)} / ${number(event.target)}`;
+    case 'quest_lifecycle': {
+      const parts = ['QUEST', 'The ' + label(event.character), label(event.stage)];
+      if (event.offer) parts.push(event.offer.objective, 'Choose ' + event.offer.allowance + ' of 3 Items');
+      if (event.stage === 'active') {
+        for (const [id, count] of Object.entries(event.progress)) parts.push(label(id) + ' ' + number(count));
+      }
+      if (event.failure) parts.push(event.failure);
+      if (event.gold) parts.push('+' + number(event.gold) + ' Gold');
+      return parts.join(' · ');
+    }
     case 'hexer_lifecycle': {
       const item = event.event;
       if (item.kind === 'activated') return `HEXER · ACTIVATED · cooldown ${number(item.cooldownBefore ?? 0)}→${number(item.cooldownAfter ?? 0)} · Curse bag ${item.bagAfter?.map(specialDieLabel).join(' → ') ?? 'empty'}`;

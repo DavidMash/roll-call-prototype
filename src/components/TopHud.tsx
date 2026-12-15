@@ -16,6 +16,8 @@ import { CurrencyAmount, type Currency } from './CurrencyAmount';
 import { withSpeedDemonDecisionTime, type FlamePresentation } from '../game/flamePresentation';
 import type { DecisionTimer } from '../game/decisionTimer';
 import { useCurrencyPresentation, usePendingSpendPresentation } from './CurrencyTransfers';
+import type { Quest } from '../game/quests';
+import { QuestButton } from './characters/QuestEncounter';
 import { ItemInventory } from './ItemInventory';
 import { IconHelpCircle, IconInfoCircle } from '@tabler/icons-react';
 
@@ -87,7 +89,7 @@ function SpeedDemonFlameBadge({ flame, presentation, resolved, openFlameDetails,
 export function TopHud({ board: resolvedBoard, state, event, flamePresentation = [], decisionTimer, speed, setSpeed,
   diceDisplay, setDiceDisplay, diceRenderer, setDiceRenderer, rendererSwitchDisabled = false,
   animatedDiceUnavailable = false, openRunInfo, openHelp, openRestoreLives, openFlameDetails,
-  openPlaytestNote, accountControl, returnToTitle, busy, submit, onMenuOpenChange, onItemInventoryOpenChange,
+  openPlaytestNote, accountControl, quest, onQuestOpenChange, returnToTitle, busy, submit, onMenuOpenChange, onItemInventoryOpenChange,
   tipsEnabled, setTipsEnabled }: {
   board: Board;
   state: GameState;
@@ -108,6 +110,8 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
   openFlameDetails: (target: FlameDetailsTarget) => void;
   openPlaytestNote?: () => void;
   accountControl?: ReactNode;
+  quest?: Quest;
+  onQuestOpenChange?: (open: boolean) => void;
   returnToTitle: () => void;
   busy: boolean;
   submit: (action: Action) => boolean;
@@ -166,19 +170,20 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
     setDrawerOpen(opened);
     onMenuOpenChange?.(opened);
   }
+  const stageIndicator = <span className="title-stage" data-testid="stat-round" aria-label={stageLabel}>
+    <strong className="hud-stage-value">
+      {board.runMode === 'scenario' ? <><span className="hud-stage-segment"><span className="hud-stage-letter">S</span></span>{' '}
+        <span className="hud-stage-segment"><span className="hud-stage-letter">R</span>{formatPlayerNumber(board.round)}</span></>
+        : <><span className="hud-stage-segment"><span className="hud-stage-letter">C</span>{formatPlayerNumber(chapter.chapterNumber)}</span>{' '}
+          <span className="hud-stage-segment"><span className="hud-stage-letter">R</span>{formatPlayerNumber(chapter.chapterRound)}</span></>}
+    </strong>
+  </span>;
   return <>
   <Box component="header" className="top-hud">
     <Group className="top-hud-row" justify="space-between" wrap="nowrap">
       <div className="game-title-block">
-        <Text className="game-title">ROLL CALL</Text>
-        <div className="title-stage" data-testid="stat-round" aria-label={stageLabel}>
-          <strong className="hud-stage-value">
-            {board.runMode === 'scenario' ? <><span className="hud-stage-segment"><span className="hud-stage-letter">S</span></span>{' '}
-              <span className="hud-stage-segment"><span className="hud-stage-letter">R</span>{formatPlayerNumber(board.round)}</span></>
-              : <><span className="hud-stage-segment"><span className="hud-stage-letter">C</span>{formatPlayerNumber(chapter.chapterNumber)}</span>{' '}
-                <span className="hud-stage-segment"><span className="hud-stage-letter">R</span>{formatPlayerNumber(chapter.chapterRound)}</span></>}
-          </strong>
-        </div>
+        {quest ? <QuestButton quest={quest} round={board.round} onOpenChange={onQuestOpenChange} disabled={busy}
+          stageIndicator={stageIndicator}/> : <><Text className="game-title">ROLL CALL</Text>{stageIndicator}</>}
       </div>
       <div className="hud-resources">
         <Group className="hud-stats" gap="xs" wrap="nowrap">

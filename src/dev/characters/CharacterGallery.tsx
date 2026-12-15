@@ -1,3 +1,4 @@
+import { CharacterStage } from '../../components/characters/CharacterStage';
 import { Button } from '@mantine/core';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { CharacterEyes } from '../../components/characters/CharacterEyes';
@@ -36,7 +37,7 @@ function Encounter({ id, shipment }: { id: Character; shipment?: Delivery }) {
   const [pose, setPose] = useState<Pose>('entrance');
   const [sequence, setSequence] = useState(0);
   const [line, setLine] = useState(0);
-  const [name, , , lines] = characters[id];
+  const [, , , lines] = characters[id];
   useEffect(() => {
     if (pose !== 'entrance') return;
     const timer = window.setTimeout(() => setPose('idle'), id === 'enforcer' ? 3500 : 2300);
@@ -55,15 +56,10 @@ function Encounter({ id, shipment }: { id: Character; shipment?: Delivery }) {
         {Object.entries(deliveries).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
     </header>
-    <section className="encounter-stage" aria-label={name + ' encounter'}>
-      <div className="encounter-copy">
-        <CharacterEyes key={'pose-' + sequence} character={id} pose={pose}/>
-        <h1>{name}</h1>
-        <p key={'line-' + line} className="encounter-line" aria-live="polite">{lines[shipment ? (line + 1) % lines.length : line]}</p>
+    <CharacterStage id={id} pose={pose} sequence={sequence} line={lines[shipment ? (line + 1) % lines.length : line]}>
         {shipment ? <CaravanShipment highRisk={shipment === 'shipment-high-risk'} onResponse={accepted => perform(accepted === null ? 'idle' : accepted ? 'pleased' : 'displeased')}/>
           : <Button variant="default" className="dialogue-next" onClick={nextLine}>Next line <span aria-hidden="true">→</span></Button>}
-      </div>
-    </section>
+    </CharacterStage>
     <footer className="pose-desk" aria-label="Development controls"><span className="desk-title">Pose controls</span>
       <div role="group" aria-label="Preview pose">{(id === 'hexer' ? referencePoses : poses).map(p =>
         <button type="button" key={p} aria-pressed={pose === p} onClick={() => perform(p)}>{p === 'entrance' ? 'Replay entrance' : p[0].toUpperCase() + p.slice(1)}</button>)}

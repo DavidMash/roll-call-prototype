@@ -11,6 +11,8 @@ import { RoundScreen } from './components/RoundScreen';
 import { RestoreLivesModal } from './components/RestoreLivesModal';
 import { ShopScreen } from './components/ShopScreen';
 import { TopHud } from './components/TopHud';
+import { QuestEncounter } from './components/characters/QuestEncounter';
+import { currentQuest } from './game/quests';
 import { RunMapTransition } from './components/RunMapTransition';
 import { ChapterSplash } from './components/ChapterSplash';
 import { RoundSummaryScreen } from './components/RoundSummaryScreen';
@@ -103,6 +105,7 @@ export default function App() {
   const [gameMenuOpen, setGameMenuOpen] = useState(false);
   const [playtestNoteContext, setPlaytestNoteContext] = useState<PlaytestNoteContext | null>(null);
   const [dailySignInPromptOpen, setDailySignInPromptOpen] = useState(false);
+  const [questOpen, setQuestOpen] = useState(false);
   const [itemInventoryOpen, setItemInventoryOpen] = useState(false);
   const [faceDetails, setFaceDetails] = useState<FaceDetailsTarget | null>(null);
   const [flameDetails, setFlameDetails] = useState<FlameDetailsTarget | null>(null);
@@ -162,11 +165,12 @@ export default function App() {
   const theme = screenTheme(showingBossIntro ? state : board);
   const diceBoard = board.bustPresentationDice ? { ...board, dice: board.bustPresentationDice } : board;
   const activeRivePoses = useMemo(() => riveActivePoses(diceBoard, selection), [diceBoard, selection]);
+  const quest = currentQuest(state);
   const showingChapterSplash = event?.type === 'CHAPTER_STARTED';
   const showingMap = isChapterMapTransition(event);
   const playtestNoteOpen = playtestNoteContext !== null;
   const dockActionsEnabled = !busy && !showingChapterSplash && !showingMap && !gameMenuOpen && !runInfoOpen && !helpOpen
-    && !restoreLivesOpen && !itemInventoryOpen && !playtestNoteOpen && faceDetails === null && flameDetails === null;
+    && !restoreLivesOpen && !itemInventoryOpen && !questOpen && !playtestNoteOpen && faceDetails === null && flameDetails === null;
   const anyDialogOpen = useAnyDialogOpen();
   const tips = useTips({
     active: runMode !== null && !(runMode === 'scenario' && scenarioView !== 'playing'),
@@ -465,7 +469,8 @@ export default function App() {
       openRunInfo={() => setRunInfoOpen(true)} openHelp={() => setHelpOpen(true)}
       openPlaytestNote={cloudAccount.user ? openMidRunNote : undefined}
       openRestoreLives={() => setRestoreLivesOpen(true)} openFlameDetails={openFlameDetails} onMenuOpenChange={setGameMenuOpen}
-      onItemInventoryOpenChange={setItemInventoryOpen} busy={busy} submit={submit} returnToTitle={returnToTitle}
+      quest={!showingMap && (board.phase === 'round' || board.phase === 'shop') && quest && ['active', 'failed'].includes(quest.stage) ? quest : undefined}
+      onQuestOpenChange={setQuestOpen} onItemInventoryOpenChange={setItemInventoryOpen} busy={busy} submit={submit} returnToTitle={returnToTitle}
       tipsEnabled={tipsEnabled} setTipsEnabled={tips.toggle} />}
     {game.error && <Alert color="orange" withCloseButton onClose={game.clearError} my="xs" py={5} title="Action unavailable">{game.error}</Alert>}
     {game.persistenceStatus.kind === 'unsaved' && <Alert color="red" my="xs" py={5} title="Run is not saved">
@@ -485,6 +490,7 @@ export default function App() {
         && <span className="visually-hidden">EVENT {progress.current} / {progress.total}</span>}
       {event?.type === 'CHAPTER_STARTED' ? <ChapterSplash key={event.id} event={event} onComplete={game.continuePlayback} />
         : showingMap ? <RunMapTransition key={event!.id} seed={state.seed} event={event!} onContinue={game.continuePlayback} />
+        : board.phase === 'quest' && quest ? <QuestEncounter key={quest.id} quest={quest} round={state.round} submit={submit} busy={busy}/>
         : showingBossIntro ? <BossEncounterScreen board={state} busy={busy} submit={submit} />
         : board.phase === 'roundSummary' && board.roundSummary ? <RoundSummaryScreen discoveredTemper={state.stats.temperEarned > 0 || tipProgress.seen.has('first-temper@1')} board={board} busy={busy} submit={submit} />
         : board.phase === 'infernoMeter' && board.infernoMeter.current ? <InfernoMeterScreen board={board}
@@ -537,7 +543,7 @@ export default function App() {
           </Paper>
         </Stack>
         : <RoundScreen guidance={guidance} board={board} event={event} busy={busy} openingRollPending={game.roundOpeningRollPending}
-          inputBlocked={busy || gameMenuOpen || itemInventoryOpen || runInfoOpen || helpOpen || restoreLivesOpen || playtestNoteOpen || faceDetails !== null || flameDetails !== null}
+          inputBlocked={busy || gameMenuOpen || itemInventoryOpen || questOpen || runInfoOpen || helpOpen || restoreLivesOpen || playtestNoteOpen || faceDetails !== null || flameDetails !== null}
           selection={selection} setSelection={setSelection} submit={submit} skip={game.skip} diceDisplay={diceDisplay} decisionTimer={decisionTimer}
           animatedDice={animatedDiceRequested}
           onFlamePresentationChange={updateFlamePresentation} />}

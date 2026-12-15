@@ -1,0 +1,9 @@
+body:has(.quest-lab) { --paper: #f2ece0; --muted: #b1aca3; --rule: #363632; }
+body:has(.quest-lab), #root:has(.quest-lab) { height: auto; min-height: 100dvh; overflow: visible; }
+.quest-lab { width: min(100%, 900px); margin: auto; padding: 16px; }
+.quest-lab header { border-bottom: 1px solid #454640; padding-bottom: 16px; margin-bottom: 14px; }
+.quest-lab h1 { margin-block: 10px; }
+.quest-lab-stage { padding: 12px; }
+.quest-lab-stage h2 { margin: 0; }
+.quest-lab .cargo-manifest button { color: #f1ede2; }
+.quest-lab .quest-contract .cargo-manifest { margin-block: 10px; }

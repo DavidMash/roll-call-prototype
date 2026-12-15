@@ -1,4 +1,5 @@
 import { itemRewardScope } from '../src/game/itemRewards';
+import { partialQuestRewardFixture } from '../src/dev/characters/questFixtures';
 import { rulesRevision, LEGACY_RULESET, CURRENT_RULESET, type SnapshotRuleset } from '../src/game/rulesRevision';
 import { expect, test, type APIRequestContext, type BrowserContext } from '@playwright/test';
 import { dispatch, newRun } from '../src/game/engine';
@@ -1890,6 +1891,39 @@ test('restores a partially claimed Item reward to a fresh device through D1 and 
   } finally {
     await source.close();
     await destination.close();
+  }
+});
+
+test('restores a committed Quest receipt and its remaining selection through the local Worker', async ({ browser, request }) => {
+  await reset(request);
+  const account = 'quest-settlement-player';
+  const source = await browser.newContext(), destination = await browser.newContext();
+  try {
+    await login(source, account);
+    await login(destination, account);
+    const steps = partialQuestRewardFixture();
+    const partial = steps.at(-1)!;
+    const repo = new MemoryRunRepository();
+    await repo.commit('normal', partial.session, steps.map(step => step.ledgerChunk));
+    const snapshot = (await repo.exportSnapshot('normal'))!;
+    const response = await put(source.request, account, saveBody(snapshot, crypto.randomUUID()));
+    expect(response.ok(), await response.text()).toBe(true);
+    const page = await destination.newPage();
+    await page.goto('/');
+    await page.getByRole('button', {name:/Continue Free Play, Chapter/}).click();
+    await expect(page.getByRole('button',{name:'TAKEN',exact:true})).toBeDisabled();
+    await page.getByRole('button',{name:'TAKE',exact:true}).first().click();
+    await expect.poll(async () => {
+      const res = await source.request.get('/api/saves/active', {headers:{'x-roll-call-account-id':account}});
+      const stored = new MemoryRunRepository();
+      await stored.importSnapshot((await res.json()).save.snapshot, {replaceExisting:false});
+      const state = (await stored.load('normal'))!.session.state;
+      const q = state.quests!.contracts.at(-1)!;
+      return {phase:state.phase, stage:q.stage, receipt:q.settlement, favor:state.quests!.favor, gold:state.gold};
+    }).toEqual({phase:'shop', stage:'completed', receipt:partial.state.quests!.contracts[0].settlement,
+      favor:partial.state.quests!.favor, gold:partial.state.gold});
+  } finally {
+    await Promise.all([source.close(),destination.close()]);
   }
 });
 

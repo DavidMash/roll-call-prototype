@@ -378,6 +378,7 @@ function storedSessionFromRecords(record: SessionRecord, chunks: RunLedgerChunk[
 }
 
 export class IndexedDbRunRepository implements RunRepository {
+  constructor(private readonly databaseName = RUN_DATABASE_NAME) {}
   private database: Promise<IDBDatabase> | null = null;
   private readonly exports = new Map<RunSlot, { generation: string; chunks: PortableRunSnapshot['chunks'] }>();
 
@@ -385,7 +386,7 @@ export class IndexedDbRunRepository implements RunRepository {
     if (this.database) return this.database;
     this.database = new Promise((resolve, reject) => {
       if (typeof indexedDB === 'undefined') { reject(new Error('IndexedDB is unavailable.')); return; }
-      const request = indexedDB.open(RUN_DATABASE_NAME, RUN_DATABASE_VERSION);
+      const request = indexedDB.open(this.databaseName, RUN_DATABASE_VERSION);
       request.onupgradeneeded = () => {
         const database = request.result;
         if (!database.objectStoreNames.contains(SESSION_STORE))

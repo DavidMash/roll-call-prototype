@@ -3,6 +3,7 @@ import { CONFIG, lifeRestoreCost, offerRerollCost } from './config';
 import { createDiceInventory, distinctDieOutcomes, reconcileDieRankPool, sameOutcomeIdentity, wholeDieEffectSuppressed } from './dice';
 import { Resolver } from './effects';
 import { isRoundOpeningRoll } from './openingThrow';
+import { assertQuestJournal, isQuestAction, questActionError } from './quests';
 import type { ResolverOptions } from './effects';
 import {
   createFlameInstance, emptyFlameSlots, flameByType, flameEffectText, flameInstances, flameStokeLimits, FLAMES, hasOwnedChargeFlame,
@@ -217,7 +218,8 @@ function normalizeSpecialRuntime(state: Board): void {
   state.specialOffer ??= null;
   if (state.specialOffer?.reward) {
     if (state.rulesRevision !== 4 || state.phase !== 'specialOffer'
-      || (state.specialOffer.reward.continuation === 'resumeShop' && !state.shop))
+      || (state.specialOffer.reward.continuation === 'resumeShop' && !state.shop)
+      || (state.specialOffer.reward.continuation === 'postRound' && !state.roundSummary))
       throw new Error('Saved Item reward has an incompatible continuation or rules revision.');
     validateSavedItemReward(state.specialOffer);
     return;
@@ -539,6 +541,7 @@ export function normalizeGameState(state: GameState): GameState {
   next.scorecardCycleConsumed ??= next.consumed.filter(hand =>
     next.bossSilenced || next.boss?.type !== 'neglected' || next.boss.restored || !next.boss.neglectedHands.includes(hand));
   normalizeSpecialRuntime(next);
+  assertQuestJournal(next);
   next.specialOfferRepetition = normalizeSpecialOfferRepetitionState(next.specialOfferRepetition);
   if (next.specialOffer?.reward && next.specialOffer.screenOrdinal !== next.specialOfferRepetition.screenOrdinal)
     throw new Error('Saved Item reward does not match the experienced reward screen.');
@@ -757,6 +760,8 @@ function validateInteractiveFlame(state: Board | GameState, flame: import('./typ
 }
 
 export function validateAction(state: Board | GameState, action: Action): string | null {
+  if (isQuestAction(action)) return 'diceInventory' in state ? questActionError(state, action) : 'Quest decisions require the run state.';
+  if (state.phase === 'quest') return 'Finish the character encounter first.';
   if (action.type === 'ACTIVATE_ITEM') return 'diceInventory' in state
     ? itemActivationError(state, action.itemId, action.target)
     : 'The authoritative run state is required to activate an item.';
@@ -1284,6 +1289,8 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
       case 'DECLINE_DOUBLE_OR_NOTHING': resolver.declineDoubleOrNothing(action.reason); break;
       case 'TOGGLE_ALL_IN': resolver.toggleAllIn(); break;
       case 'ACTIVATE_ITEM': resolver.activateItem(action.itemId, action.target); break;
+      case 'SHOW_QUEST_OFFER': case 'ACCEPT_QUEST': case 'DECLINE_QUEST': case 'SETTLE_QUEST': case 'REFUSE_QUEST':
+        resolver.questDecision(action); break;
       case 'RETREAT': resolver.retreat(); break;
       case 'INVOKE_CHAMELEON': resolver.invokeChameleon(action.dieId); break;
       case 'DEPLOY_TANK': resolver.deployTank(action.dieId); break;
@@ -1590,11 +1597,12 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
       case 'NEXT_CHAPTER':
         resolver.emitV2({ kind: 'shop_visit_completed', shopVisitId: next.shop!.visitId!,
           stage: next.shop!.stage as Exclude<NonNullable<Shop['stage']>, 'shop'>, progression: 'next_chapter' });
-        next.round++; next.roundAttemptNumber = 1; resolver.startRound(); break;
+        next.round++; next.roundAttemptNumber = 1; resolver.startChapterRound(); break;
       case 'NEXT_ROUND':
         resolver.emitV2({ kind: 'shop_visit_completed', shopVisitId: next.shop!.visitId!,
           stage: next.shop!.stage as Exclude<NonNullable<Shop['stage']>, 'shop'>, progression: 'next_round' });
         next.round++; next.roundAttemptNumber = 1; resolver.startRound(); break;
     }
+    if (next.quests) resolver.refreshQuestProgress();
   }, random, options, action, true);
 }

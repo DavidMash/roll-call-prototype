@@ -1,0 +1,9 @@
+.encounter-stage { display: grid; flex: 1; place-items: center; padding: clamp(16px,4.4vh,56px) 14px; }
+.encounter-copy { width: min(100%, 680px); display: flex; flex-direction: column; align-items: center; text-align: center; }
+.encounter-copy .character-art { width: min(100%, 545px); margin-bottom: clamp(8px,2.8vh,25px); }
+.encounter-copy h1 { margin: 0; font-size: clamp(1.85rem,5.3vw,2.22rem); line-height: 1.18;
+  letter-spacing: .12em; text-transform: uppercase; font-weight: 800; color: color-mix(in srgb, var(--accent) 40%, #f0ebe3); }
+.encounter-line { margin: 13px 0 0; max-width: 620px; min-height: 2.8em; color: #f2f0ec;
+  font-size: clamp(1.25rem,3.8vw,2.15rem); line-height: 1.4; letter-spacing: .015em; animation: hexer-line-arrival .4s ease both; }
+
+@media (prefers-reduced-motion: reduce) { .encounter-line { animation: none; } }

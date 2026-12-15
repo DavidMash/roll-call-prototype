@@ -4,7 +4,7 @@ import { infernoMultiplier } from './scoring';
 import { ownedDice } from './inventory';
 import { availableHandIds } from './hands';
 import type {
-  DiceRarity, DieEffectInstance, Flame, FlameInstance, GoldSource, GoldSpendSource, HandId, HexerCurseType,
+  DiceRarity, DieEffectInstance, Flame, FlameInstance, GoldBySource, GoldSource, GoldSpendSource, HandId, HexerCurseType,
   InfernoPermanentUpgrades, InfernoRewardCategory, InfernoRewardOfferId, InfernoRewardRarity,
   ItemRarity, ItemType, Rarity, SpecialDieType, SpecialOfferIdentity, SpecialOfferType,
   TemperSource, TemperSpendSource, GameState,
@@ -124,7 +124,7 @@ export interface HexerHistoryMetrics {
 }
 
 export interface EconomyAuditBucket {
-  goldEarnedBySource: Record<GoldSource, number>;
+  goldEarnedBySource: GoldBySource;
   goldSpentBySource: Record<GoldSpendSource, number>;
   temperEarnedBySource: Record<TemperSource, number>;
   temperSpentBySource: Record<TemperSpendSource, number>;
@@ -199,7 +199,7 @@ export interface CanonicalRunMetrics {
   finalHandLevels: Record<HandId, number>;
   scoreByHand: ScoreCounts<HandId>;
   highestClearedRoundScore: ExactScore;
-  goldEarnedBySource: Record<GoldSource, number>;
+  goldEarnedBySource: GoldBySource;
   goldSpentByCategory: Record<GoldSpendSource, number>;
   temperEarnedBySource: Record<TemperSource, number>;
   temperSpentByCategory: Record<TemperSpendSource, number>;
@@ -334,7 +334,7 @@ const newSpecialDieMetric = (): SpecialDieBalanceMetric => ({
   activations: 0, invocationsSpent: 0, commandUses: 0, scoreOccurrences: 0, additionalScores: 0,
 });
 
-const goldEarnedRecord = (): Record<GoldSource, number> => ({ golden: 0, jackpot: 0, diceSale: 0,
+const goldEarnedRecord = (): GoldBySource => ({ golden: 0, jackpot: 0, diceSale: 0,
   roundBase: 0, unusedRerolls: 0, interest: 0, bossReward: 0, specialOffer: 0, infernoReward: 0,
   lifeInsurance: 0 });
 const goldSpentRecord = (): Record<GoldSpendSource, number> => ({ dicePurchase: 0, diceOfferReroll: 0,
@@ -349,7 +349,7 @@ const emptyEconomyBucket = (): EconomyAuditBucket => ({ goldEarnedBySource: gold
   temperEarnedTotal: 0, temperSpentTotal: 0 });
 
 function addGoldEarned(bucket: EconomyAuditBucket, source: GoldSource, amount: number): void {
-  bucket.goldEarnedBySource[source] += amount;
+  bucket.goldEarnedBySource[source] = (bucket.goldEarnedBySource[source] ?? 0) + amount;
   bucket.goldEarnedTotal += amount;
 }
 function addGoldSpent(bucket: EconomyAuditBucket, source: GoldSpendSource, amount: number): void {

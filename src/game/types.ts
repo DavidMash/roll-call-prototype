@@ -100,7 +100,7 @@ export type LeftHandId = 'ones' | 'twos' | 'threes' | 'fours' | 'fives' | 'sixes
   | 'odds' | 'evens' | 'chance';
 export type RightHandId = Exclude<HandId, LeftHandId>;
 export type HandSection = 'left' | 'right';
-export type Phase = 'round' | 'roundSummary' | 'infernoMeter' | 'inferno' | 'infernoReward' | 'hexer' | 'scenarioComplete' | 'bust' | 'flameSelection' | 'specialOffer' | 'shop' | 'lost' | 'error';
+export type Phase = 'quest' | 'round' | 'roundSummary' | 'infernoMeter' | 'inferno' | 'infernoReward' | 'hexer' | 'scenarioComplete' | 'bust' | 'flameSelection' | 'specialOffer' | 'shop' | 'lost' | 'error';
 export type ScoreSource = 'hand' | 'curtainCall' | 'jumpingBean' | 'hitchhiker' | 'boss' | 'cherryBomb';
 export type HandPlaySource = 'manual' | 'jumpingBean' | 'freePlay';
 export type RunMode = 'normal' | 'tutorial' | 'scenario';
@@ -113,7 +113,8 @@ export interface ScenarioRunState {
   completionPending: boolean;
   completionAcknowledged: boolean;
 }
-export type GoldSource = 'golden' | 'jackpot' | 'diceSale' | 'roundBase' | 'unusedRerolls' | 'interest' | 'bossReward' | 'specialOffer' | 'infernoReward' | 'lifeInsurance';
+export type GoldSource = 'golden' | 'jackpot' | 'diceSale' | 'roundBase' | 'unusedRerolls' | 'interest' | 'bossReward' | 'specialOffer' | 'infernoReward' | 'lifeInsurance' | 'quest';
+export type GoldBySource = Record<Exclude<GoldSource, 'quest'>, number> & { quest?: number };
 export type GoldSpendSource = 'dicePurchase' | 'diceOfferReroll' | 'handTraining' | 'flameInvestment' | 'lifeRestore'
   | 'furnace' | 'greaseTheEngine' | 'bribery' | 'greedy' | 'diceRemoval';
 export type TemperSource = 'overkill' | 'boardRefresh' | 'miniBoss' | 'boss' | 'bonfire' | 'engulfment' | 'infernoReward' | 'hotIron';
@@ -530,10 +531,11 @@ export type SpecialOffer = { id: number; type: SpecialOfferType; hand?: HandId }
   | { id: number; type: 'item'; itemType: ItemType };
 export type SpecialOfferIdentity = `ordinary:${SpecialOfferType}` | `item:${ItemType}`;
 export interface ItemRewardRequest {
+  settlementId?: string;
   source: 'specialOffer' | 'quest';
   heading: string;
   allowance: 1 | 2 | 3;
-  continuation: 'openShop' | 'resumeShop';
+  continuation: 'openShop' | 'resumeShop' | 'postRound';
 }
 export interface ItemRewardSession extends ItemRewardRequest {
   claimedOfferIds: number[];
@@ -948,7 +950,7 @@ export interface RoundStats {
   scoreByHand: Partial<Record<HandId, ExactScore>>;
   effectScore: ExactScore;
   goldBefore: number;
-  goldBySourceBefore: Record<GoldSource, number>;
+  goldBySourceBefore: GoldBySource;
   payout: RoundPayout | null;
 }
 export interface ManualRerollStats {
@@ -1118,7 +1120,7 @@ export interface RunStats {
   manualRerolls: ManualRerollStats[];
   deadBoardRescues: number;
   goldEarned: number;
-  goldBySource: Record<GoldSource, number>;
+  goldBySource: GoldBySource;
   goldSpent: number;
   goldSpentBySource: Record<GoldSpendSource, number>;
   temperEarned: number;
@@ -1278,6 +1280,8 @@ export interface BustSummary {
   lifeInsuranceTriggered?: boolean;
 }
 export interface GameStateBase extends Board {
+  /** Experienced run history, outside the rewindable Board. Absent in runs without Quest content. */
+  quests?: import('./quests').QuestJournal;
   /** Journaled opt-in for ordinary runs started under an earlier ruleset. */
   adoptedItemOffers?: true;
   /** Authoritative owned-die collection. Board.dice is only the active encounter reference projection. */
@@ -1322,6 +1326,7 @@ export interface EngulfmentAssetRef {
 export type Action = RunAction & { adoptItemOffers?: true };
 
 type RunAction =
+  | import('./quests').QuestAction
   | { type: 'PLAY'; hand: HandId; dieIds: number[]; decisionMs?: number;
       qualificationClaims?: { dieId: DieId; effect: 'mirror' | 'missingLink' | 'conjoined'; effectInstanceId?: string }[] }
   | { type: 'MANUAL_REROLL'; dieIds: number[]; magicChoices?: MagicRerollChoice[] }

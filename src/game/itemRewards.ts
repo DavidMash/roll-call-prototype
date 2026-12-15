@@ -8,7 +8,8 @@ export const miniBossItemReward: Readonly<ItemRewardRequest> = {
 
 export function validateRewardRequest(request: ItemRewardRequest): void {
   if (!['specialOffer', 'quest'].includes(request.source) || !request.heading?.trim()
-    || ![1, 2, 3].includes(request.allowance) || !['openShop', 'resumeShop'].includes(request.continuation))
+    || ![1, 2, 3].includes(request.allowance) || !['openShop', 'resumeShop', 'postRound'].includes(request.continuation)
+    || (request.continuation === 'postRound' && request.source !== 'quest'))
     throw new Error('Invalid Item reward configuration.');
 }
 

@@ -80,6 +80,9 @@ import { hasLegalManualReroll, resolveManualRerollCost } from './manualRerolls';
 import { eligibleFetchTargets, fetchTargetIsEligible, type FetchRetargetReason } from './fetchTarget';
 import { activateHexer, processHexerRound } from './hexer';
 
+import { commitQuestSettlement, currentQuest, liveQuestRegistry, observeQuest, offerChapterQuest, questActionError, questComplete,
+  type Quest, type QuestAction, type QuestEvent, type QuestRegistry } from './quests';
+
 type RollTrigger = { dieId: number; face: Face; kind: 'jumpingBean'; rerollEventId: string; selectedNumber: Rank };
 type CurtainCallContext = { dieId: number; multiplier: number; manualRerollEventId: string };
 type V2HandDraft = {
@@ -108,7 +111,9 @@ type HandResolution = {
   wouldConsumeHand: boolean;
   consumesHand: boolean;
 };
+
 export interface ResolverOptions {
+  questRegistry?: QuestRegistry;
   /** Test-only parity switch; gameplay and playback instrumentation must remain identical when V2 is disabled. */
   disableHistoryV2?: boolean;
   /** Test-only legacy path used to prove optimized playback snapshots are equivalent. */
@@ -292,9 +297,9 @@ export class Resolver {
         .includes(event.change.type);
       if (event.kind === 'engulfment_attempted') return event.success;
       return ['shop_transaction', 'temper_changed', 'team_training_applied', 'inferno_suspension_changed',
-        'inferno_reward_claimed', 'hexer_lifecycle', 'item_lifecycle', 'item_inventory_changed'].includes(event.kind);
+        'inferno_reward_claimed', 'hexer_lifecycle', 'quest_lifecycle', 'item_lifecycle', 'item_inventory_changed'].includes(event.kind);
     };
-    const persistsAcrossAttemptRestore = (event: RunHistoryV2Event): boolean => event.kind === 'item_lifecycle'
+    const persistsAcrossAttemptRestore = (event: RunHistoryV2Event): boolean => event.kind === 'quest_lifecycle' || event.kind === 'item_lifecycle'
       || event.kind === 'item_inventory_changed'
       || (event.kind === 'temper_changed' && event.source === 'bonfire')
       || (event.kind === 'flame_changed' && ['stoked', 'bonfire_created'].includes(event.change.type));
@@ -583,7 +588,7 @@ export class Resolver {
   addGold(amount: number, message: string, goldSource: GoldSource, dieId?: number): void {
     this.state.gold += amount;
     this.state.stats.goldEarned += amount;
-    this.state.stats.goldBySource[goldSource] += amount;
+    this.state.stats.goldBySource[goldSource] = (this.state.stats.goldBySource[goldSource] ?? 0) + amount;
     this.emit({ type: 'GOLD_ADDED', amount, message, goldSource, dieIds: dieId === undefined ? undefined : [dieId] });
   }
   spendGold(amount: number, message: string, goldSpendSource: GoldSpendSource): void {
@@ -2906,6 +2911,7 @@ export class Resolver {
       reason, manualRerollsRemaining: this.state.manualRerollsRemaining,
       playableHandsRemaining: currentlyPlayableManualHands(this.state).length,
     };
+    this.updateQuestObjective(reason);
     const badDreamContinues = reason === 'bust' && failure.livesAfter === 0 && this.state.specialOfferEffects.badDreamRounds > 0
       && !!this.state.badDreamCheckpoint;
     if (failure.livesAfter > 0 || badDreamContinues)
@@ -3084,6 +3090,85 @@ export class Resolver {
     this.continuePostRoundDestination();
   }
 
+  private get questRegistry() { return this.options.questRegistry ?? liveQuestRegistry(this.state.rulesRevision); }
+
+  private recordQuest(q: Quest) {
+    this.emitV2({ kind: 'quest_lifecycle', character: q.character, questId: q.id, stage: q.stage, progress: { ...q.progress },
+      ...(q.stage === 'encounter' && { offer: { objective: q.terms.objective, requirements: structuredClone(q.terms.requirements),
+        highRisk: q.terms.highRisk, expectedGold: q.terms.expectedGold, allowance: q.allowance } }),
+      ...(q.failure && { failure: q.failure }), ...(q.settlement && { settlementId: q.settlement.id, ...(q.stage !== 'completed' && { gold: q.settlement.gold }) }) });
+  }
+
+  startChapterRound() {
+    const chapter = chapterNumberForRound(this.state.round);
+    const quest = offerChapterQuest(this.state, chapter, this.questRegistry);
+    if (!quest) { this.startRound(); return; }
+    this.state.phase = 'quest';
+    this.enterChapterIfNeeded(this.state.round);
+    this.recordQuest(quest);
+  }
+
+  private updateQuestObjective(event: QuestEvent) {
+    const q = currentQuest(this.state);
+    if (!q || (q.stage !== 'active' && q.stage !== 'failed')) return;
+    const prior = q.stage;
+    const progress = { ...q.progress };
+    observeQuest(this.state, this.questRegistry, event);
+    if (q.stage !== prior || q.terms.requirements.some(r => q.progress[r.id] !== progress[r.id])) this.recordQuest(q);
+  }
+
+  refreshQuestProgress() {
+    const q = currentQuest(this.state);
+    if (!q || (q.stage !== 'active' && q.stage !== 'failed')) return;
+    const progress = this.questRegistry[q.character]?.measure?.(this.state, q);
+    if (progress && q.terms.requirements.some(r => (progress[r.id] ?? 0) !== (q.progress[r.id] ?? 0))) {
+      q.progress = { ...progress };
+      this.recordQuest(q);
+    }
+  }
+
+  beginQuestSettlement(continuation: ItemRewardRequest['continuation'] = 'resumeShop') {
+    const q = currentQuest(this.state);
+    if (!q || q.chapter !== chapterNumberForRound(this.state.round) || !['active','failed'].includes(q.stage)) return;
+    if (continuation === 'postRound' ? !this.state.roundSummary : this.state.phase !== 'shop' || !this.state.shop)
+      throw new Error('Quest settlement requires its owning destination.');
+    q.continuation = continuation;
+    this.refreshQuestProgress();
+    this.updateQuestObjective('settlementDue');
+    const success = questComplete(q);
+    if (!success) q.failure ??= 'The objective was incomplete at Chapter’s end.';
+    q.settlementGold = this.questRegistry[q.character]?.compensation?.(this.state, q, success) ?? (success ? q.terms.expectedGold : 0);
+    if (!Number.isSafeInteger(q.settlementGold) || q.settlementGold < 0) throw new Error('Invalid Quest settlement quote.');
+    q.stage = 'settlement';
+    this.state.phase = 'quest';
+    this.recordQuest(q);
+    if (q.terms.settlementMode === 'automatic') this.questDecision({ type: 'SETTLE_QUEST', questId: q.id });
+  }
+
+  questDecision(action: QuestAction) {
+    const error = questActionError(this.state, action);
+    if (error) throw new Error(error);
+    const q = currentQuest(this.state)!;
+    if (action.type === 'SHOW_QUEST_OFFER') {
+      q.stage = 'offer';
+      this.recordQuest(q);
+    } else if (action.type === 'ACCEPT_QUEST' || action.type === 'DECLINE_QUEST') {
+      q.stage = action.type === 'ACCEPT_QUEST' ? 'active' : 'declined';
+      if (q.stage === 'active') this.questRegistry[q.character]?.accepted?.(this.state, q);
+      this.recordQuest(q);
+      this.startRound();
+    } else {
+      const receipt = commitQuestSettlement(this.state, q, action.type === 'REFUSE_QUEST');
+      this.questRegistry[q.character]?.settled?.(this.state, q);
+      if (receipt.gold) this.addGold(receipt.gold, 'Quest payment: +' + receipt.gold + ' Gold', 'quest');
+      this.recordQuest(q);
+      const continuation = q.continuation!;
+      this.state.phase = continuation === 'postRound' ? 'roundSummary' : 'shop';
+      if (receipt.outcome === 'completed') this.openItemReward({ source: 'quest', heading: 'QUEST REWARDS',
+        allowance: q.allowance, continuation, settlementId: receipt.id });
+      else this.continueItemReward(continuation);
+    }
+  }
   startRound(retry = false, direction: 'forward' | 'backward' = 'forward'): void {
     if (retry) {
       const priorBust = this.state.stats.busts.at(-1);
@@ -3639,6 +3724,7 @@ export class Resolver {
       this.emit({ type: 'SPECIAL_EFFECT_TRIGGERED', message: 'On The House made the first Dice and individual Training purchases free' });
     }
     this.emit({ type: 'SHOP_OPENED', message: 'Shop opened; gameplay faces preserved' });
+    if (postBoss && direction === 'forward') this.beginQuestSettlement();
   }
   openFlameSelection(): void {
     this.restoreMagicianDie();
@@ -3660,24 +3746,26 @@ export class Resolver {
     else this.beginRewardScreen();
   }
 
-  /** Engine entry point for an earned reward. Only the Mini-Boss calls it in live gameplay. */
+  /** Shared by Mini-Boss rewards and committed Quest settlements. */
   openItemReward(request: ItemRewardRequest): void {
     if (this.state.rulesRevision !== 4) throw new Error('Shared Item rewards require rules revision 4.');
     if (this.state.specialOffer) throw new Error('Finish the open reward first.');
     validateRewardRequest(request);
     if (request.continuation === 'resumeShop' && (this.state.phase !== 'shop' || !this.state.shop))
       throw new Error('A Shop visit is required to resume it after the reward.');
+    if (request.continuation === 'postRound' && !this.state.roundSummary) throw new Error('A committed Round summary is required.');
     this.beginRewardScreen(request);
   }
 
   private beginRewardScreen(request?: ItemRewardRequest): void {
-    if (request?.continuation !== 'resumeShop') {
+    if (!request || request.continuation === 'openShop') {
       this.restoreMagicianDie();
       this.clearEncounterDice();
       this.state.boss = null; this.state.bossSilenced = false;
       this.state.shop = null;
     }
-    this.state.phase = 'specialOffer'; this.state.flameSelection = null; this.state.roundSummary = null;
+    this.state.phase = 'specialOffer'; this.state.flameSelection = null;
+    if (request?.continuation !== 'postRound') this.state.roundSummary = null;
     this.state.specialOffer = { offers: [], acquired: false, pendingItemOfferId: null,
       ...(request && { reward: { ...request, claimedOfferIds: [], step: 0 } }) };
     if (!request || request.source === 'specialOffer') this.mapTransition(specialOfferNodeAfter(this.state.round));
@@ -3832,8 +3920,19 @@ export class Resolver {
     }
     this.emitV2({ kind: 'shop_transaction', transaction: { type: 'item_reward_completed', reason,
       source: reward.source, screenOrdinal: selection.screenOrdinal!, claimedOfferIds: [...reward.claimedOfferIds] } });
+    if (reward.settlementId) {
+      const q = currentQuest(this.state);
+      if (!q?.settlement || q.stage !== 'rewards' || q.settlement.id !== reward.settlementId) throw new Error('Quest reward mismatch.');
+      q.stage = 'completed';
+      this.recordQuest(q);
+    }
     this.state.specialOffer = null;
-    if (reward.continuation === 'resumeShop') this.state.phase = 'shop';
+    this.continueItemReward(reward.continuation);
+  }
+
+  private continueItemReward(continuation: ItemRewardRequest['continuation']) {
+    if (continuation === 'resumeShop') this.state.phase = 'shop';
+    else if (continuation === 'postRound') this.continuePostRoundDestination();
     else this.openShop();
   }
 
@@ -3909,6 +4008,7 @@ export class Resolver {
     const mandatoryBossSatisfied = this.state.bossSilenced || this.state.boss?.type !== 'warden'
       || this.state.boss.startingDieId !== null;
     if (this.state.score >= this.state.target && mandatoryBossSatisfied) {
+      this.updateQuestObjective('roundCleared');
       current.cleared = true; current.clearMargin = this.state.score - this.state.target;
       current.manualRerollsRemainingAtClear = this.state.manualRerollsRemaining;
       if (this.state.boss) {

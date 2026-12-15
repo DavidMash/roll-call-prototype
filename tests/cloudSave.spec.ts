@@ -1,6 +1,38 @@
+import { gunzipSync } from 'node:zlib';
 import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
+import { partialQuestRewardFixture } from '../src/dev/characters/questFixtures';
+import { enterRun, readRunState, seedRunSession } from './uiHelpers';
 
 interface MockCloudSave { revision: number; runId: string; snapshot: unknown; updatedAt: number }
+
+test('a second device resumes partial Quest rewards without repeating the settlement', async ({ browser }) => {
+  const cloud: { save: MockCloudSave | null } = { save: null };
+  const first = await browser.newContext(), second = await browser.newContext();
+  try {
+    await Promise.all([installAccountRoutes(first, cloud), installAccountRoutes(second, cloud)]);
+    const source = await first.newPage();
+    await source.goto('/@vite/client');
+    const state = partialQuestRewardFixture().at(-1)!.state;
+    await seedRunSession(source, state);
+    await source.goto('/');
+    await expect.poll(() => cloud.save?.revision).toBe(1);
+    const restored = await second.newPage();
+    await restored.goto('/');
+    await expect.poll(async () => (await readRunState(restored))?.specialOffer).toEqual(state.specialOffer);
+    await enterRun(restored);
+    await expect(restored.getByRole('button', { name: 'TAKEN', exact: true })).toBeDisabled();
+    await restored.getByRole('button',{name:'TAKE',exact:true}).first().click();
+    await expect.poll(async () => (await readRunState(restored))?.phase).toBe('shop');
+    const result = (await readRunState(restored))!;
+    expect(result.gold).toBe(state.gold);
+    expect(result.quests?.favor).toEqual(state.quests!.favor);
+    expect(result.quests!.contracts[0].settlement).toEqual(state.quests!.contracts[0].settlement);
+    expect(result.quests!.contracts[0].stage).toBe('completed');
+    expect(result.actionJournal.filter(a => a.type === 'SETTLE_QUEST')).toHaveLength(1);
+  } finally {
+    await Promise.all([first.close(), second.close()]);
+  }
+});
 
 function installAccountRoutes(context: BrowserContext, state: { save: MockCloudSave | null }) {
   return Promise.all([
@@ -18,7 +50,9 @@ function installAccountRoutes(context: BrowserContext, state: { save: MockCloudS
         await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ save: state.save }) });
         return;
       }
-      const body = route.request().postDataJSON() as { expectedRevision: number; expectedRunId: string | null;
+      const request = route.request();
+      const body = (request.headers()['content-encoding'] === 'gzip'
+        ? JSON.parse(gunzipSync(request.postDataBuffer()!).toString('utf8')) : request.postDataJSON()) as { expectedRevision: number; expectedRunId: string | null;
         runId: string; snapshot: unknown };
       if ((state.save?.revision ?? 0) !== body.expectedRevision || (state.save?.runId ?? null) !== body.expectedRunId) {
         await route.fulfill({ status: 409, contentType: 'application/json',

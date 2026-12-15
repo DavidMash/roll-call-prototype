@@ -1,0 +1,17 @@
+.quest-encounter { position: fixed; inset: 0; overflow-y: auto; z-index: 180; background: #020202; color: #f2f0ec; }
+.quest-encounter .encounter-stage { min-height: 100%; padding: 16px; }
+.quest-encounter .character-art { width: min(100%,380px); margin: 0; }
+.quest-encounter .encounter-line { font-size: clamp(1.12rem,3vw,1.7rem); min-height: 0; margin: 8px 0 16px; }
+.quest-contract { width: min(100%,440px); margin-inline: auto; padding: 14px; border: 1px solid #444337; background: #161715; border-radius: 8px; text-align: left; }
+.quest-contract h2 { margin: 0; font-size: 1.05rem; line-height: 1.3; color: #eeeadd; }
+.quest-contract p { margin: 5px 0; font-size: .82rem; color: #c9c5b9; }
+.quest-contract .quest-risk { padding: 6px 8px; background: #33241a; color: #ffd3a7; }
+.quest-requirements { margin: 10px 0 0; font-size: .85rem; }
+.quest-requirements > div { display: flex; justify-content: space-between; gap: 7px; border-top: 1px solid #3a3b34; padding: 4px 0; }
+.quest-requirements dd { margin: 0; font-weight: bold; text-align: right; color: #f3d3a4; }
+.quest-shortcut { text-align: right; }
+.quest-shortcut button { min-height: 44px; }
+.quest-trigger-copy { display: grid; gap: 3px; text-align: left; }
+.quest-trigger-copy > span:first-child { display: flex; align-items: center; gap: 4px; }
+.quest-shortcut .quest-stage-trigger { padding-inline: 5px; }
+.quest-encounter button { min-height: 42px; }

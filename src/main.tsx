@@ -28,6 +28,9 @@ const route = window.location.pathname.replace(/\/+$/, '');
 if (import.meta.env.DEV && route === '/character-gallery') {
   const CharacterGallery = React.lazy(() => import('./dev/characters/CharacterGallery'));
   root.render(provider(<React.Suspense fallback={null}><CharacterGallery /></React.Suspense>));
+} else if (import.meta.env.DEV && route === '/quest-lab') {
+  const QuestLab = React.lazy(() => import('./dev/characters/QuestLab'));
+  root.render(provider(<React.Suspense fallback={null}><QuestLab /></React.Suspense>));
 } else {
   root.render(provider(route === '/dice-animation-tester' ? <AdminDiceAnimationTester /> : <App />));
 }
