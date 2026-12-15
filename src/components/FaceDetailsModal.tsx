@@ -11,6 +11,7 @@ import { CollectibleDieVisual } from './CollectibleDieVisual';
 import { DieEffectsLabel, DieTypeLabel } from './DieTypeLabel';
 import { PipFace } from './PipFace';
 import { RichDescription } from './RichDescription';
+import { DieDetailsDialog } from './DieDetailsDialog';
 import { CurrencyAmount } from './CurrencyAmount';
 import { RiveDieVisual, useRiveDiceContext } from '../RiveDice';
 import { CursedRosterLock, DieRankPool, DieValuationBreakdown } from './DieManagementPresentation';
@@ -45,9 +46,7 @@ function CollectibleDetails({ board, die, displayedFace, animatedDice, liveRunti
   const markedFace = face.bossMutation ? face : die.faces.find(candidate => candidate.bossMutation);
   const mutation = markedFace?.bossMutation;
   const sale = dieSellBreakdown(die);
-  return <Modal opened onClose={onClose} title={die.effects.length ? <DieEffectsLabel effects={die.effects} uppercase /> : 'DIE DETAILS'}
-    size="lg" centered transitionProps={{ duration: 0 }} data-testid="die-details-modal" scrollAreaComponent={ScrollArea.Autosize}>
-    <Stack gap="sm">
+  return <DieDetailsDialog onClose={onClose} title={die.effects.length ? <DieEffectsLabel effects={die.effects} uppercase /> : 'DIE DETAILS'}>
       <Group align="center" wrap="nowrap" className="die-details-identity">
         <CollectibleDieVisual die={die} animated={animatedDice} variant="detail" preview={!liveRuntime}
           runtime={liveRuntime ? board.dieRoundState[die.id] : undefined} presentationId={`face-detail-${die.id}`} />
@@ -65,8 +64,7 @@ function CollectibleDetails({ board, die, displayedFace, animatedDice, liveRunti
       {mutation?.kind === 'snakeEyes' && <Paper className="die-mutation-warning snake-eyes" p="xs" role="status"><Text size="xs" fw={900}>SNAKE EYES</Text>
         <Text size="sm">This face was changed from {mutation.originalRank} to {markedFace!.rank} for this encounter.</Text></Paper>}
       <Button variant="default" onClick={onClose}>Close</Button>
-    </Stack>
-  </Modal>;
+  </DieDetailsDialog>;
 }
 
 function CursedDieDetails({ board, dieId, initialFace, diceDisplay, animatedDice, onClose }: {

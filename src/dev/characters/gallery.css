@@ -1,0 +1,109 @@
+/* The game owns a fixed viewport. The studio is a document and scrolls normally. */
+body:has(.character-lab), #root:has(.character-lab) {
+  height: auto; min-height: 100dvh; overflow: visible;
+}
+.character-lab {
+  --paper: #f2ece0; --muted: #b1aca3; --rule: #363632;
+  min-height: 100dvh; color: var(--paper); background: #101110;
+  font-family: var(--mantine-font-family); line-height: 1.4;
+}
+.character-lab *, .character-lab *::before { box-sizing: border-box; }
+.character-lab a { color: inherit; text-decoration: none; }
+.character-lab :is(button, select, a):focus-visible { outline: 2px solid #efcd86; outline-offset: 3px; }
+.character-lab h1:focus { outline: none; }
+.character-index { width: min(1160px, 100%); margin: auto; padding: 0 clamp(16px,4.6vw,64px) 48px; }
+.catalog-nav, .preview-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.catalog-nav { border-bottom: 1px solid var(--rule); padding: 10px 0; font-size: .8rem; color: var(--muted); }
+.catalog-nav div { display: flex; align-items: baseline; gap: .7em; }
+.catalog-nav b { color: var(--paper); }
+.catalog-nav div span { opacity: .48; }
+.catalog-nav a, .preview-nav a { min-height: 44px; display: inline-flex; align-items: center; gap: .6em; }
+.catalog-nav a:hover, .preview-nav a:hover { color: white; text-decoration: underline; }
+.catalog-title { padding: clamp(24px,4vw,52px) 0 23px; }
+.catalog-title h1 { font-size: clamp(2.35rem,5.6vw,4.25rem); font-weight: 710; letter-spacing: -.065em; line-height: 1.05; margin: 0; }
+.catalog-title p { color: var(--muted); margin: 11px 0 0; max-width: 52ch; font-size: .96rem; }
+.shipment-feature { position: relative; display: grid; grid-template-columns: minmax(190px,1fr) minmax(0,1.5fr); align-items: center;
+  padding: 18px clamp(16px,3.4vw,44px); margin-bottom: 18px; overflow: hidden;
+  border: 1px solid #514233; border-radius: 8px; background: radial-gradient(ellipse at 70% 56%, #19130c 0%, #080808 65%); }
+.catalog-kicker, .desk-title { font-size: .69rem; letter-spacing: .11em; text-transform: uppercase; font-weight: 700; }
+.catalog-kicker, .shipment-feature p { color: #edc48d; }
+.shipment-feature h2 { font-size: clamp(1.8rem,3.8vw,3.1rem); margin: 5px 0 6px; letter-spacing: -.055em; }
+.shipment-feature p { font-size: .87rem; margin: 0; }
+.shipment-feature p span { margin-left: .3em; }
+.shipment-feature:hover { border-color: #ae8860; }
+.portrait-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.portrait-grid.comparing { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.portrait-card { min-width: 0; display: flex; flex-direction: column; background: #060706; border: 1px solid #33342f;
+  border-radius: 7px; overflow: hidden; transition: border-color .2s; }
+.portrait-card:hover { border-color: var(--accent); }
+.portrait-card .character-art { margin: 9px 0 3px; }
+.card-caption { display: flex; align-items: center; justify-content: space-between; gap: 3px;
+  padding: 11px 16px 13px; border-top: 1px solid #22231f; background: #141513; }
+.card-caption strong { display: block; font-size: 1rem; letter-spacing: -.02em; }
+.card-caption small { display: block; color: var(--muted); font-size: .77rem; }
+.card-arrow { color: var(--accent); font-size: 1.1rem; }
+.character-view { background: #020202; min-height: 100dvh; display: flex; flex-direction: column; }
+.preview-nav, .pose-desk { background: #111211; color: var(--muted); font-size: .8rem; padding: 5px clamp(12px,3vw,40px); }
+.preview-nav { border-bottom: 1px solid #252723; }
+.preview-nav label { display: flex; align-items: center; gap: 9px; }
+.preview-nav select { max-width: 54vw; color: var(--paper); background: #1b1c1a; border: 1px solid var(--rule); border-radius: 5px; min-height: 44px; font: inherit; padding: 0 8px; }
+.encounter-stage { display: grid; flex: 1; place-items: center; padding: clamp(16px,4.4vh,56px) 14px; }
+.encounter-copy { width: min(100%, 680px); display: flex; flex-direction: column; align-items: center; text-align: center; }
+.encounter-copy .character-art { width: min(100%, 545px); margin-bottom: clamp(8px,2.8vh,25px); }
+.encounter-copy h1 { margin: 0; font-size: clamp(1.85rem,5.3vw,2.22rem); line-height: 1.18;
+  letter-spacing: .12em; text-transform: uppercase; font-weight: 800; color: color-mix(in srgb, var(--accent) 40%, #f0ebe3); }
+.encounter-line { margin: 13px 0 0; max-width: 620px; min-height: 2.8em; color: #f2f0ec;
+  font-size: clamp(1.25rem,3.8vw,2.15rem); line-height: 1.4; letter-spacing: .015em; animation: hexer-line-arrival .4s ease both; }
+.dialogue-next { min-height: 44px; margin-top: 12px; }
+.dialogue-next span[aria-hidden] { margin-left: .6em; }
+.pose-desk { display: flex; align-items: center; justify-content: center; gap: 16px; padding-block: 8px; border-top: 1px solid #292a26; }
+.pose-desk > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; }
+.pose-desk button { min-height: 44px; padding: 0 12px; border: 1px solid transparent; border-radius: 4px; background: transparent;
+  color: #bdbbb3; font: inherit; text-transform: capitalize; cursor: pointer; }
+.pose-desk button:hover { background: #21221f; }
+.pose-desk button[aria-pressed="true"] { border-color: #575649; background: #282822; color: #f3e8cc; }
+.with-shipment .encounter-stage { padding-block: 14px; }
+.with-shipment .character-art { width: min(100%,400px); margin-bottom: 3px; }
+.with-shipment .encounter-line { font-size: clamp(1.12rem,2.5vw,1.65rem); min-height: auto; margin: 8px 0 18px; }
+.shipment { width: min(100%,420px); padding: 16px; background: #10110f; border: 1px solid #3b3b32; border-radius: 8px; }
+.shipment h2 { margin: 0; font-size: 1.12rem; }
+.shipment p { margin: 3px 0 11px; color: var(--muted); font-size: .85rem; }
+.cargo-manifest { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border-block: 1px solid var(--rule); padding: 10px 0; }
+.cargo-manifest > button { cursor: pointer; border: 0; background: transparent; color: var(--paper); padding: 4px; display: grid; place-items: center; align-content: start; font-size: .81rem; }
+.cargo-manifest > button + button { border-left: 1px solid var(--rule); }
+.cargo-manifest > button:hover { background: #23231f; }
+.cargo-manifest > button:focus-visible { outline-offset: -2px; }
+.cargo-detail .cargo-token { width: 92px; height: 92px; }
+.cargo-token { display: grid; place-items: center; width: 70px; height: 70px; }
+.cargo-token > div { width: 100%; height: 100%; }
+.cargo-manifest strong { margin-top: 4px; }
+.cargo-manifest span { color: var(--muted); font-size: .73rem; }
+.shipment-actions { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.shipment-payment { display: grid; grid-template-columns: 1fr 1.2fr; gap: 8px; margin: 13px 0; }
+.shipment-payment dt { color: var(--muted); font-size: .74rem; }
+.shipment-payment dd { margin: 2px 0 0; font-size: .88rem; font-weight: 750; color: #e8c38d; }
+.shipment-risk { padding: 8px; margin-bottom: 8px; border-left: 3px solid #ed9d67; background: #302017; color: #ffd2a8; }
+.shipment-risk strong { margin-right: .6em; }
+.cargo-level-control { display: flex; align-items: center; gap: 12px; font-size: .875rem; }
+.cargo-level-control select { background: #242522; color: #f2ece0; min-width: 60px; min-height: 44px; border: 1px solid #66685f; border-radius: 5px; padding-inline: 8px; }
+.shipment-actions button { min-height: 44px; flex: 1; }
+.shipment-actions span[role="status"] { font-size: .86rem; }
+@media (max-width: 720px) {
+  .portrait-grid, .portrait-grid.comparing { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .desk-title { display: none; }
+}
+@media (max-width: 520px) {
+  .catalog-nav { font-size: .75rem; }
+  .shipment-feature { grid-template-columns: 1fr; padding-bottom: 12px; }
+  .shipment-feature .character-art { grid-row: 1; }
+  .shipment-feature h2 { margin: 3px 0; }
+  .portrait-grid { gap: 8px; }
+  .card-caption { padding: 8px; }
+  .card-caption strong { font-size: .86rem; }
+  .card-caption small { font-size: .68rem; }
+  .pose-desk { padding: 5px; }
+  .pose-desk button { padding: 0 7px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .character-lab .encounter-line, .portrait-card { animation: none; transition: none; }
+}
