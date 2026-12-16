@@ -14,7 +14,8 @@ export type BossType = BigBossType | MiniBossType | LegacyBossType;
 export interface ChapterPlan {
   chapterNumber: number;
   miniBoss: MiniBossType;
-  boss: BigBossType;
+  boss: BigBossType | 'pendulum';
+  kingdom?: import('./kingdoms').KingdomId;
 }
 export type RunNodeType = 'normal_round' | 'mini_boss_round' | 'boss_round' | 'shop' | 'flame_selection' | 'special_offer';
 export type Flame =
@@ -1195,7 +1196,8 @@ export interface EventRecord {
   direction?: 'forward' | 'backward';
   chapterNumber?: number;
   chapterMiniBoss?: MiniBossType;
-  chapterBoss?: BigBossType;
+  chapterBoss?: ChapterPlan['boss'];
+  kingdom?: import('./kingdoms').KingdomId;
   hand?: HandId;
   playSource?: HandPlaySource;
   handConsumed?: boolean;

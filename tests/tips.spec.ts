@@ -7,7 +7,8 @@ async function enterFreshRound(page: Page) {
   await page.goto('/?speed=instant');
   await expect(page.getByText(/Tutorial/i)).toHaveCount(0);
   await page.getByRole('button', { name: 'FREE PLAY', exact: true }).click();
-  await expect(page.getByTestId('chapter-splash')).toHaveCount(0, { timeout: 5_000 });
+  await page.getByTestId('chapter-splash').click();
+  await expect(page.getByTestId('chapter-splash')).toHaveCount(0);
   const map = page.getByTestId('run-map-transition');
   await expect(map).toBeVisible();
   await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
@@ -65,7 +66,8 @@ test('an unread opening resumes on reload and acknowledgment persists across rep
   await menu.getByRole('button', { name: 'Return to main menu' }).click();
   await page.getByRole('button', { name: 'NEW FREE PLAY' }).click();
   await page.getByRole('button', { name: 'START FREE PLAY' }).click();
-  await expect(page.getByTestId('chapter-splash')).toHaveCount(0, { timeout: 5_000 });
+  await page.getByTestId('chapter-splash').click();
+  await expect(page.getByTestId('chapter-splash')).toHaveCount(0);
   await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByTestId('tip-card')).not.toContainText('WELCOME TO ROLL CALL');
 });
@@ -158,7 +160,8 @@ async function playFirstHand(browser: Browser, tipsEnabled: boolean) {
   const page = await context.newPage();
   await page.goto('/?seed=tips-determinism&speed=instant');
   await page.getByRole('button', { name: 'FREE PLAY', exact: true }).click();
-  await expect(page.getByTestId('chapter-splash')).toHaveCount(0, { timeout: 5_000 });
+  await page.getByTestId('chapter-splash').click();
+  await expect(page.getByTestId('chapter-splash')).toHaveCount(0);
   await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
   await page.locator('.scorecard-row[data-state="playable"]').first().click();
   await page.getByTestId('play-action').click();

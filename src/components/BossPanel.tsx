@@ -1,9 +1,11 @@
+import { EncounterRule } from './EncounterRule';
 import { ActionIcon, Badge, Group, Modal, Paper, Stack, Text } from '@mantine/core';
 import { useState } from 'react';
-import { BOSSES, isMiniBossType } from '../game/bosses';
+import { encounterInfo } from '../game/bosses';
+import { SPECIAL_DICE } from '../game/specialDice';
 import { HANDS } from '../game/hands';
 import type { Board } from '../game/types';
-import { formatPlayerNumber } from '../game/copy';
+import { formatExactScore, formatPlayerNumber } from '../game/copy';
 import { InfoCircleIcon } from './InfoPopover';
 import { EncounterBonus } from './EncounterBonus';
 import { activeDieLabel } from '../game/inventory';
@@ -12,8 +14,8 @@ export function BossPanel({ board }: { board: Board }) {
   const [infoOpen, setInfoOpen] = useState(false);
   const boss = board.boss;
   if (!boss) return null;
-  const definition = BOSSES[boss.type];
-  const tier = isMiniBossType(boss.type) ? 'MINI-BOSS' : 'BOSS';
+  const definition = encounterInfo(board, board.round, boss.type);
+  const tier = definition.tier;
   const compactStatus = (() => {
     if (board.bossSilenced) return 'SILENCED';
     switch (boss.type) {
@@ -59,7 +61,15 @@ export function BossPanel({ board }: { board: Board }) {
       case 'snakeEyes':
       case 'infected': {
         const faces = boss.type === 'snakeEyes' ? boss.mutatedFaces : boss.infectedFaces;
-        return faces.map(({ dieId, physicalFace }) => `${activeDieLabel(board, dieId)} · face ${physicalFace}`).join(', ')
+        return faces.map(({ dieId, physicalFace }) => {
+          const label = `${activeDieLabel(board, dieId)} · face ${physicalFace}`;
+          if (!definition.kingdom) return label;
+          if (boss.type === 'snakeEyes') return label + ' → One';
+          const die = board.dice.find(candidate => candidate.id === dieId);
+          if (!die || die.owner !== 'player') return label;
+          const effects = die.effects.map(effect => SPECIAL_DICE[effect.type].name).join(', ');
+          return effects && die.value === physicalFace ? `${label} (suppressed: ${effects})` : label;
+        }).join(', ')
           || 'No faces affected yet.';
       }
       default: return null;
@@ -73,16 +83,19 @@ export function BossPanel({ board }: { board: Board }) {
           <Text component="span" size="xs" fw={800} className="boss-bar-status" data-testid={`boss-status-${boss.type}`}> · {compactStatus}</Text>
         </div>
         <ActionIcon className="info-popover-trigger boss-info-button" size="sm" variant="subtle" color="gray"
-          aria-label="Boss information" onClick={() => setInfoOpen(true)}><InfoCircleIcon /></ActionIcon>
+          aria-label={definition.kingdom ? 'Final Trial information' : 'Boss information'} onClick={() => setInfoOpen(true)}><InfoCircleIcon /></ActionIcon>
       </div>
     </Paper>
     <Modal opened={infoOpen} onClose={() => setInfoOpen(false)} title={`${tier} · ${definition.name}`} centered
       classNames={{ root: 'boss-info-modal' }} data-testid="boss-info-modal">
       <Stack gap="sm">
-        <Text>{definition.shortRule}</Text>
+        <Text><EncounterRule encounter={definition}/></Text>
+        {definition.kingdom && <Text size="sm">Goal · {formatExactScore(board.target)}</Text>}
+        {definition.kingdom && boss.type === 'caller' && <Text size="sm">Manual plays until deadline · {boss.playsRemaining}.
+          A missed demand halves your accumulated score. Current amount at risk · {formatExactScore(board.score / 2n)}.</Text>}
         {modalState && <Paper p="sm" className="boss-info-current"><Text size="xs" fw={900} tt="uppercase" c="dimmed">Current state</Text>
           <Text size="sm" mt={3}>{modalState}</Text></Paper>}
-        <EncounterBonus miniBoss={isMiniBossType(boss.type)} />
+        <EncounterBonus miniBoss={definition.mini} />
         {boss.type === 'magician' && !boss.returned && <Group gap={4} data-testid="magician-calls">
           {boss.calledHands.map(hand => <Badge key={hand} size="xs" variant="light"
             color={boss.completedHands.includes(hand) ? 'teal' : 'grape'}>{boss.completedHands.includes(hand) ? '✓ ' : ''}{HANDS[hand].name}</Badge>)}

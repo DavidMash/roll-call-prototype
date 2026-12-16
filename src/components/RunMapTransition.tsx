@@ -1,7 +1,10 @@
-import { Button, Paper } from '@mantine/core';
+import { KINGDOMS, type Kingdom } from '../game/kingdoms';
+import { Button, Modal, Paper, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { useEffect, useRef, useState } from 'react';
-import { BOSSES } from '../game/bosses';
+import { EncounterBonus } from './EncounterBonus';
+import { EncounterRule } from './EncounterRule';
+import { BOSSES, encounterInfo } from '../game/bosses';
 import { chapterNumberForRound, chapterRoundForRound } from '../game/chapters';
 import { formatExactScore, formatPlayerNumber } from '../game/copy';
 import { startingTargetForScenario } from '../game/goals';
@@ -76,28 +79,31 @@ function compactGlyph(node: RunNode) {
   return '•';
 }
 
-function visibleNodeLabel(node: RunNode) {
+function visibleNodeLabel(node: RunNode, kingdom?: Kingdom) {
+  if (node.type === 'boss_round' && kingdom) return kingdom.trialName;
   if (node.type === 'normal_round') return `R${formatPlayerNumber(chapterRoundForRound(node.round))}`;
   if (node.type === 'shop') return 'SHOP';
   if (node.type === 'mini_boss_round' || node.type === 'boss_round') return node.boss ? BOSSES[node.boss].name : nodeLabel(node);
   return nodeLabel(node);
 }
 
-function accessibleNodeLabel(node: RunNode, chapterNumber: number, state: MapNodeState) {
+function accessibleNodeLabel(node: RunNode, chapterNumber: number, state: MapNodeState, kingdom?: Kingdom) {
   const stateLabel = state === 'current' ? 'current destination' : state;
   if (node.type === 'normal_round') return `Chapter ${chapterNumber} Round ${chapterRoundForRound(node.round)}, ${stateLabel}`;
   if (node.type === 'shop') {
     return node.id.startsWith('shop:after-round:')
-      ? `Final Shop after Chapter ${chapterNumber} Boss, ${stateLabel}`
+      ? `Final Shop after Chapter ${chapterNumber} ${kingdom ? 'Final Trial' : 'Boss'}, ${stateLabel}`
       : `Shop after Chapter ${chapterNumber} Round ${Math.max(1, chapterRoundForRound(node.round) - 1)}, ${stateLabel}`;
   }
   if (node.type === 'mini_boss_round') return `${node.boss ? BOSSES[node.boss].name : `Chapter ${chapterNumber}`} Mini-Boss, ${stateLabel}`;
+  if (node.type === 'boss_round' && kingdom) return `${kingdom.trialName} Final Trial, ${stateLabel}`;
   if (node.type === 'boss_round') return `${node.boss ? BOSSES[node.boss].name : `Chapter ${chapterNumber}`} Boss, ${stateLabel}`;
   return `${nodeLabel(node)}, ${stateLabel}`;
 }
 
 export function RunMapTransition({ seed, event, onContinue }: { seed: string; event: GameEvent; onContinue: () => void }) {
   const [countdown, setCountdown] = useState(MAP_AUTO_CONTINUE_SECONDS);
+  const [inspecting, setInspecting] = useState(false);
   const [exiting, setExiting] = useState(false);
   const reducedMotion = useReducedMotion();
   const continued = useRef(false);
@@ -120,6 +126,7 @@ export function RunMapTransition({ seed, event, onContinue }: { seed: string; ev
     exitTimeoutRef.current = window.setTimeout(continueOnce, MAP_EXIT_MS);
   };
   useEffect(() => {
+    if (inspecting) return;
     const deadline = performance.now() + MAP_AUTO_CONTINUE_MS;
     setCountdown(MAP_AUTO_CONTINUE_SECONDS);
     const interval = window.setInterval(() => {
@@ -131,7 +138,7 @@ export function RunMapTransition({ seed, event, onContinue }: { seed: string; ev
       window.clearTimeout(timeout);
       if (exitTimeoutRef.current !== null) window.clearTimeout(exitTimeoutRef.current);
     };
-  }, [event.id]);
+  }, [event.id, inspecting]);
 
   const destination = event.toNode ?? '';
   const destinationRound = Number(destination.match(/\d+/)?.[0] ?? event.round);
@@ -146,15 +153,17 @@ export function RunMapTransition({ seed, event, onContinue }: { seed: string; ev
   const activeSegmentIndex = fromIndex >= 0 && Math.abs(fromIndex - currentIndex) === 1
     ? Math.min(fromIndex, currentIndex) : -1;
   const miniBossColor = SCREEN_THEMES[plan?.miniBoss ?? 'round'].accent;
-  const bossColor = SCREEN_THEMES[plan?.boss ?? 'round'].accent;
+  const kingdom = plan?.kingdom && KINGDOMS[plan.kingdom];
+  const trialNode = nodes.find(node => node.type === 'boss_round');
+  const bossColor = kingdom?.primary ?? SCREEN_THEMES[plan?.boss ?? 'round'].accent;
 
   return <Paper className={`run-map-transition ${event.boss ? 'boss-reveal' : ''} ${exiting ? 'map-exiting' : ''}`}
-    data-direction={event.direction ?? 'forward'}
+    data-kingdom={plan?.kingdom} data-direction={event.direction ?? 'forward'}
     data-testid="run-map-transition" data-destination={destination} role="status" aria-live="polite"
     style={{ '--map-exit-duration': `${MAP_EXIT_MS}ms`, '--chapter-mini': miniBossColor,
       '--chapter-boss': bossColor } as React.CSSProperties}>
     <div className="map-toolbar">
-      <div className="map-kicker">CHAPTER {chapterNumber}</div>
+      <div className="map-kicker">CHAPTER {chapterNumber}{kingdom && ` · ${kingdom.name}`}</div>
       <RunActionPortal><div className="run-action-primary"><div className="map-continue"
         style={{ '--map-auto-continue-duration': `${MAP_AUTO_CONTINUE_MS}ms` } as React.CSSProperties}>
         <span className="map-continue-fill" aria-hidden="true" />
@@ -191,31 +200,47 @@ export function RunMapTransition({ seed, event, onContinue }: { seed: string; ev
           const state = chapterMapNodeState(index, currentIndex);
           const displayNode = state === 'current' && event.boss ? { ...node, boss: event.boss } : node;
           const target = encounterTarget(displayNode, round => event.board.bossSchedule[round] ?? null,
-            startingTargetForScenario(event.board.scenario), state === 'current' && event.board.bossSilenced && !event.board.silencerUsed);
+            startingTargetForScenario(event.board.scenario), state === 'current' && event.board.bossSilenced && !event.board.silencerUsed, event.board.rulesRevision);
           const formattedTarget = target === null ? null : formatExactScore(target);
           const progress = index / Math.max(1, nodes.length - 1);
           const miniWeight = Math.round((1 - Math.min(1, progress)) * 100);
           const arcColor = `color-mix(in srgb, ${miniBossColor} ${miniWeight}%, ${bossColor})`;
+          const inspectable = !!kingdom && node.type === 'boss_round';
+          const NodeTag = inspectable ? 'button' : 'div';
           return <div key={node.id} className={`run-map-stop row-${point.row} align-${point.align} is-${state}`}
             role="listitem" data-testid={`chapter-map-node-${index}`} data-node-id={node.id} data-node-kind={node.type}
             data-node-label={nodeLabel(node)} data-node-index={index} data-slot-index={point.slot} data-row={point.row} data-state={state}
             data-map-x={point.x} data-map-y={point.y} data-pulse={state === 'current' ? 'true' : undefined}
             style={{ left: `${point.x}%`, top: `${point.y}%`, '--node-arc-color': arcColor } as React.CSSProperties}>
-            <div className={`run-map-node node-${node.type}`} aria-current={state === 'current' ? 'step' : undefined}
-              aria-label={accessibleNodeLabel(displayNode, chapterNumber, state)} title={accessibleNodeLabel(displayNode, chapterNumber, state)}
+            <NodeTag type={inspectable ? 'button' : undefined}
+              onClick={inspectable ? () => { if (!exitingRef.current && !continued.current) setInspecting(true); } : undefined}
+              aria-haspopup={inspectable ? 'dialog' : undefined}
+              className={`run-map-node node-${node.type}`} aria-current={state === 'current' ? 'step' : undefined}
+              aria-label={accessibleNodeLabel(displayNode, chapterNumber, state, kingdom)} title={accessibleNodeLabel(displayNode, chapterNumber, state, kingdom)}
               data-tutorial={state === 'current' ? 'chapter-map-current' : undefined}>
               {state !== 'current' && <span className="node-glyph" aria-hidden="true">{compactGlyph(node)}</span>}
               {state === 'current' && <span className="current-node-copy">
-                <span className="node-label">{visibleNodeLabel(displayNode)}</span>
+                <span className="node-label">{visibleNodeLabel(displayNode, kingdom)}</span>
                 {formattedTarget !== null && <span className="node-target" data-testid="current-round-target">
                   <span>TARGET</span><span className="node-target-value">{formattedTarget}</span>
                 </span>}
               </span>}
               {node.type === 'boss_round' && <span className="boss-reward-badge" aria-label="Flame reward" title="Flame reward">🔥</span>}
-            </div>
+            </NodeTag>
+            {inspectable && state !== 'current' && <span className="map-trial-caption" aria-hidden="true">{kingdom.trialName}</span>}
           </div>;
         })}
       </div>
     </div>
+    {kingdom && trialNode?.boss && <Modal opened={inspecting} onClose={() => setInspecting(false)} centered
+      title={`FINAL TRIAL · ${kingdom.trialName}`}>
+      <Stack gap="sm">
+        <EncounterRule encounter={encounterInfo(event.board, trialNode.round, trialNode.boss)}/>
+        <Text>Goal · {formatExactScore(encounterTarget(trialNode, r => event.board.bossSchedule[r],
+          startingTargetForScenario(event.board.scenario), false, event.board.rulesRevision)!)}</Text>
+        <EncounterBonus miniBoss={false}/>
+        <Button variant="default" onClick={() => setInspecting(false)}>Close</Button>
+      </Stack>
+    </Modal>}
   </Paper>;
 }

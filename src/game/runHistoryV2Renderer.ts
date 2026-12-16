@@ -1,3 +1,4 @@
+import { KINGDOMS } from './kingdoms';
 import { ITEMS } from './items';
 import { FLAMES } from './flames';
 import { HANDS } from './hands';
@@ -102,10 +103,10 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
   switch (event.kind) {
     case 'run_started': return `RUN · ${event.seed} · schema ${event.schemaVersion} · ${event.ruleset} · starting wallet ${number(event.initialGold)}G / ${number(event.initialTemper ?? 0)}T`
       + (event.runMode === 'scenario' ? ` · SCENARIO ${event.scenarioName ?? event.scenarioId} (${event.scenarioId} v${event.scenarioVersion})` : '');
-    case 'chapter_started': return `CHAPTER ${number(event.chapter)} · ${event.miniBoss} / ${event.boss}`;
+    case 'chapter_started': return event.kingdom ? `CHAPTER ${number(event.chapter)} · ${KINGDOMS[event.kingdom].name} · Final Trial: ${KINGDOMS[event.kingdom].trialName}` : `CHAPTER ${number(event.chapter)} · ${event.miniBoss} / ${event.boss}`;
     case 'round_attempt_started': {
       const target = event.target as typeof event.target & { final?: number };
-      return `ROUND ${number(event.round)} · Attempt ${number(event.attempt)} · Goal ${number(target.finalGoal ?? target.final ?? 0)}${event.boss ? ` · ${event.boss}` : ''}`;
+      return `ROUND ${number(event.round)} · Attempt ${number(event.attempt)} · Goal ${number(target.finalGoal ?? target.final ?? 0)}${event.kingdom ? ` · FINAL TRIAL · ${KINGDOMS[event.kingdom].trialName}` : event.boss ? ` · ${event.boss}` : ''}`;
     }
     case 'hand_scored': return renderHandScoredV2(event);
     case 'special_die_activated': return `SPECIAL DIE · ${specialDieLabel(event.dieType)} Lv${number(event.level)} · ${die(event.dieId)} · ${event.detail}`;
@@ -207,25 +208,30 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
     case 'inferno_evaluated': return `INFERNO EVALUATION · ${event.evaluation.success ? 'READY' : 'NOT YET'} · effective ×${number(event.evaluation.effectiveValue)} / ×${number(event.evaluation.threshold)} · meter ${number((event.evaluation.previousReadiness ?? 0) * 100)}% → ${number(event.evaluation.readiness * 100)}% · ${event.evaluation.flames.length} Flame${event.evaluation.flames.length === 1 ? '' : 's'}`;
     case 'inferno_suspension_changed': return `INFERNO · ${event.suspended ? 'SUSPENDED' : 'REACTIVATED'} · ${event.reason}`;
     case 'boss_state_changed': {
+      const name = (legacy: string) => event.kingdom
+        ? `FINAL TRIAL · ${KINGDOMS[event.kingdom].trialName}` : `BOSS · ${legacy}`;
       if (event.boss === 'warden' && event.change === 'warden_release') {
         const die = event.dieIds[0] === undefined ? 'unknown die' : `die ${event.dieIds[0]}`;
-        if (event.state === 'initial') return `BOSS · Warden initial ${die} active`;
-        if (event.hand) return `BOSS · Warden released ${die} after ${HANDS[event.hand].name} · ${number(event.amount ?? 0)} active`;
-        return `BOSS · Warden released ${die}`;
+        if (event.state === 'initial') return `${name('Warden')} initial ${die} active`;
+        if (event.hand) return `${name('Warden')} released ${die} after ${HANDS[event.hand].name} · ${number(event.amount ?? 0)} active`;
+        return `${name('Warden')} released ${die}`;
       }
-      if (event.boss === 'caller' && event.change === 'called' && event.hand) return `BOSS · Caller called ${HANDS[event.hand].name}`;
-      if (event.boss === 'fly' && event.change === 'target' && event.hand) return `BOSS · Fly moved to ${HANDS[event.hand].name}`;
-      if (event.boss === 'fly' && event.change === 'caught' && event.hand) return `BOSS · Fly caught on ${HANDS[event.hand].name}`;
+      if (event.boss === 'caller' && event.change === 'called' && event.hand) return `${name('Caller')} called ${HANDS[event.hand].name}`;
+      if (event.boss === 'fly' && event.change === 'target' && event.hand) return `${name('Fly')} moved to ${HANDS[event.hand].name}`;
+      if (event.boss === 'fly' && event.change === 'caught' && event.hand) return `${name('Fly')} caught on ${HANDS[event.hand].name}`;
       if (event.boss === 'pendulum' && event.change === 'requested' && event.state?.startsWith('requested_'))
-        return `BOSS · Pendulum requested section: ${event.state.slice(10).toUpperCase()}`;
+        return `${name('Pendulum')} requested section: ${event.state.slice(10).toUpperCase()}`;
       if (event.boss === 'pendulum' && event.change === 'remained' && event.state?.startsWith('remained_'))
-        return `BOSS · Pendulum ×0.5 · remained on ${event.state.slice(9).toUpperCase()}`;
-      return `BOSS · ${label(event.boss)} · ${label(event.change)}`;
+        return `${name('Pendulum')} ×0.5 · remained on ${event.state.slice(9).toUpperCase()}`;
+      const details = [label(event.change)];
+      if (event.kingdom && event.hand) details.push(HANDS[event.hand].name);
+      if (event.kingdom && event.dieIds.length) details.push(event.dieIds.map(id => `Die #${id}`).join(', '));
+      return `${name(label(event.boss))} · ${details.join(' · ')}`;
     }
     case 'ultimate_targets_changed': return `ULTIMATE TARGETS · ${event.targets.map(hand => HANDS[hand].name).join(', ')}`;
     case 'bench_warmer_target_changed': return `BENCH WARMER · ${HANDS[event.target].name}`;
     case 'scorecard_refreshed': return 'SCORECARD · refreshed';
-    case 'round_attempt_finished': return `${event.outcome === 'cleared' ? 'CLEAR' : 'BUST'} · ${number(event.score)} / ${number(event.target)}`;
+    case 'round_attempt_finished': return `${event.kingdom && event.outcome === 'cleared' ? `KINGDOM CONQUERED · ${KINGDOMS[event.kingdom].name} · ` : ''}${event.outcome === 'cleared' ? 'CLEAR' : 'BUST'} · ${number(event.score)} / ${number(event.target)}`;
     case 'quest_lifecycle': {
       const parts = ['QUEST', 'The ' + label(event.character), label(event.stage)];
       if (event.offer) parts.push(event.offer.objective, 'rewardBasis' in event.offer ? 'Rewards depend on Pelts delivered' : 'Choose ' + event.offer.allowance + ' of 3 Items');

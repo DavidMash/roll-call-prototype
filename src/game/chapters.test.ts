@@ -43,7 +43,7 @@ describe('Chapter round presentation', () => {
 
 describe('Chapter encounter planning', () => {
   it('plans and persists both deterministic tier-specific encounters together', () => {
-    const state = newRun('chapter-plan').state;
+    const state = newRun('chapter-plan', undefined, { rulesRevision: 11 }).state;
     for (let chapterNumber = 1; chapterNumber <= 24; chapterNumber++) {
       const plan = ensureChapterPlan(state, chapterNumber);
       const { miniBossRound, bossRound } = chapterEncounterRounds(chapterNumber);

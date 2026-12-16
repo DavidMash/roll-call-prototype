@@ -1,3 +1,4 @@
+import { KINGDOMS, KINGDOM_IDS } from '../game/kingdoms';
 import { useRulesRevision } from './RulesRevisionContext';
 import { Modal, SimpleGrid, Stack, Tabs, Text, Title } from '@mantine/core';
 import { CONFIG } from '../game/config';
@@ -35,7 +36,7 @@ export function HelpModal({ opened, onClose, board }: { opened: boolean; onClose
   const revision = useRulesRevision();
   return <Modal opened={opened} onClose={onClose} title="How to Play" size="xl" centered transitionProps={{ duration: 0 }}>
     <Tabs defaultValue="play">
-      <Tabs.List grow><Tabs.Tab value="play">How to Play</Tabs.Tab><Tabs.Tab value="scoring">Scoring</Tabs.Tab><Tabs.Tab value="hands">Hands</Tabs.Tab><Tabs.Tab value="dice">Dice</Tabs.Tab><Tabs.Tab value="flames">Flames</Tabs.Tab><Tabs.Tab value="offers">Offers</Tabs.Tab><Tabs.Tab value="bosses">Bosses</Tabs.Tab><Tabs.Tab value="shop">Shop</Tabs.Tab></Tabs.List>
+      <Tabs.List grow><Tabs.Tab value="play">How to Play</Tabs.Tab><Tabs.Tab value="scoring">Scoring</Tabs.Tab><Tabs.Tab value="hands">Hands</Tabs.Tab><Tabs.Tab value="dice">Dice</Tabs.Tab><Tabs.Tab value="flames">Flames</Tabs.Tab><Tabs.Tab value="offers">Offers</Tabs.Tab><Tabs.Tab value="bosses">{revision >= 12 ? 'Encounters' : 'Bosses'}</Tabs.Tab><Tabs.Tab value="shop">Shop</Tabs.Tab></Tabs.List>
       <Tabs.Panel value="play" pt="md"><Stack gap="xs">
         <RuleSection title="PLAY HANDS">Choose a hand, select the dice that score, and Play.</RuleSection>
         <RuleSection title="PLAY, FREE PLAY, SCORE">A Play commits a hand and rerolls its selected dice afterward. A Free Play does neither. Each die contribution is a Score and may activate its effect.</RuleSection>
@@ -44,7 +45,7 @@ export function HelpModal({ opened, onClose, board }: { opened: boolean; onClose
         <RuleSection title="LIVES">Busting costs a Life and sends you back to the Shop. Fail without any of your {CONFIG.maxLives} Lives remaining and the run ends.</RuleSection>
       </Stack></Tabs.Panel>
       <Tabs.Panel value="offers" pt="md"><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">{ordinaryItemsForRevision(revision).map(id => <div key={id} className="help-item">
-        <Text size="sm" fw={700}>{ITEMS[id].name} <RarityBadge rarity={ITEMS[id].rarity} compact /></Text><Text size="xs">Use during {itemUseWindow(id)}. {board ? itemDescription(id, board) : ITEMS[id].description}</Text>
+        <Text size="sm" fw={700}>{ITEMS[id].name} <RarityBadge rarity={ITEMS[id].rarity} compact /></Text><Text size="xs">Use during {itemUseWindow(id, revision)}. {board ? itemDescription(id, board) : ITEMS[id].description}</Text>
       </div>)}</SimpleGrid></Tabs.Panel>
       <Tabs.Panel value="scoring" pt="md"><Stack gap="xs">
         <Title order={3}>Pips × Mult × XMult = Score</Title>
@@ -71,10 +72,12 @@ export function HelpModal({ opened, onClose, board }: { opened: boolean; onClose
         </div>)}</SimpleGrid>
       </Stack></Tabs.Panel>
       <Tabs.Panel value="bosses" pt="md"><Stack gap="md">
-        <div><Title order={4}>MINI-BOSSES</Title><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" mt="xs">{MINI_BOSS_TYPES.map(id => <div key={id} className="help-item">
+        <div><Title order={4}>MINI-BOSSES</Title><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" mt="xs">{MINI_BOSS_TYPES.filter(id => revision < 12 || id !== 'pendulum').map(id => <div key={id} className="help-item">
           <Text size="sm" fw={700}>{BOSSES[id].name}</Text><Text size="xs" c="dimmed">{BOSSES[id].shortRule}</Text>
         </div>)}</SimpleGrid></div>
-        <div><Title order={4}>BOSSES</Title><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" mt="xs">{BOSS_TYPES.map(id => <div key={id} className="help-item">
+        <div><Title order={4}>{revision >= 12 ? 'FINAL TRIALS' : 'BOSSES'}</Title><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" mt="xs">{revision >= 12 ? KINGDOM_IDS.map(id => <div key={id} className="help-item">
+          <Text size="sm" fw={700}>{KINGDOMS[id].trialName}</Text><Text size="xs" c="dimmed">{KINGDOMS[id].rule}</Text>
+        </div>) : BOSS_TYPES.map(id => <div key={id} className="help-item">
           <Text size="sm" fw={700}>{BOSSES[id].name}</Text><Text size="xs" c="dimmed">{BOSSES[id].shortRule}</Text>
         </div>)}</SimpleGrid></div>
       </Stack></Tabs.Panel>

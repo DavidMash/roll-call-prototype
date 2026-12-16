@@ -63,7 +63,7 @@ async function playOne(page: Page, game: GameState) {
   return next;
 }
 async function reachBossShop(page: Page, boss: BigBossType, seed = `boss-browser-${boss}`) {
-  let game = newRun(seed).state;
+  let game = newRun(seed, undefined, { rulesRevision: 11 }).state;
   game.phase = 'shop';
   game.round = 5;
   game.currentNodeId = 'shop:before-round:6';
@@ -95,6 +95,7 @@ test('local route transition auto-continues after its visible themed three-secon
   await page.goto('/?seed=map-browser&speed=sequenced');
   await enterRun(page);
   const map = page.getByTestId('run-map-transition');
+  await page.getByTestId('chapter-splash').click();
   await expect(map).toBeVisible();
   expect(await map.evaluate(element => getComputedStyle(element).animationName)).toContain('map-screen-in');
   await expect(map).toHaveAttribute('data-destination', 'round:1');
@@ -149,6 +150,7 @@ test('local route transition auto-continues after its visible themed three-secon
   await enterRun(page);
   const reducedMap = page.getByTestId('run-map-transition');
   const reducedContinue = page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true });
+  await page.getByTestId('chapter-splash').click();
   await expect(reducedMap).toBeVisible();
   expect(await reducedMap.evaluate(element => getComputedStyle(element).animationName)).toBe('none');
   expect(await reducedMap.locator('[data-pulse="true"] .run-map-node').evaluate(element => getComputedStyle(element).animationName)).toBe('none');
@@ -210,7 +212,7 @@ test('every boss uses a readable compact mobile status without displacing core g
     ['snakeEyes', 'Scored faces become 1s'],
     ['infected', '2 infected faces'],
   ] as const) {
-    const game = newRun(seed).state;
+    const game = newRun(seed, undefined, { rulesRevision: 11 }).state;
     game.round = 3;
     game.target = 410n;
     game.boss = createBossRuntime(seed, game.round, type);
@@ -250,7 +252,7 @@ test('every boss uses a readable compact mobile status without displacing core g
 
 test('desktop boss HUD stays concise and does not repeat the full rule', async ({ page }) => {
   const seed = 'desktop-boss-layout';
-  const game = newRun(seed).state;
+  const game = newRun(seed, undefined, { rulesRevision: 11 }).state;
   game.round = 3;
   game.boss = createBossRuntime(seed, game.round, 'caller');
   await page.setViewportSize({ width: 1024, height: 768 });
@@ -266,7 +268,7 @@ test('desktop boss HUD stays concise and does not repeat the full rule', async (
 
 test('Boss information stays pinned right and opens the shared accessible modal', async ({ page }) => {
   const seed = 'boss-info-layout';
-  const game = newRun(seed).state;
+  const game = newRun(seed, undefined, { rulesRevision: 11 }).state;
   game.round = 6;
   game.boss = createBossRuntime(seed, game.round, 'caller');
   await page.setViewportSize({ width: 320, height: 700 });
@@ -306,7 +308,7 @@ test('Boss information stays pinned right and opens the shared accessible modal'
 
 test('score resolution owns the layer above a stationary Boss bar', async ({ page }) => {
   const seed = 'boss-score-layer';
-  const game = newRun(seed).state;
+  const game = newRun(seed, undefined, { rulesRevision: 11 }).state;
   game.round = 6;
   game.target = 1_000_000n;
   game.boss = createBossRuntime(seed, game.round, 'caller');
@@ -350,7 +352,7 @@ test('score resolution owns the layer above a stationary Boss bar', async ({ pag
 
 test('scorecard Ultimate badges require the Flame or Bonfire and match the domain ranking', async ({ page }) => {
   const seed = 'ultimate-scorecard-badges';
-  const game = newRun(seed).state;
+  const game = newRun(seed, undefined, { rulesRevision: 11 }).state;
   await page.goto(`/?seed=${seed}&speed=instant`);
   await ready(page);
   await expect(page.locator('[data-testid^="ultimate-badge-"]')).toHaveCount(0);

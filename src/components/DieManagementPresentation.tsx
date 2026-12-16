@@ -1,3 +1,4 @@
+import { useRulesRevision } from './RulesRevisionContext';
 import { CURRENT_RULES_REVISION, type RulesRevision } from '../game/rulesRevision';
 import { useState, type CSSProperties } from 'react';
 import { Badge, Group, Paper, Stack, Text, Tooltip } from '@mantine/core';
@@ -51,6 +52,7 @@ export function DieValuationBreakdown({ die, compact = false, revision = CURRENT
 }
 
 export function DieRankPool({ die, fetchTarget }: { die: CollectibleDie; fetchTarget?: Board['fetchTarget'] }) {
+  const revision = useRulesRevision();
   const [preview, setPreview] = useState<number | null>(null);
   const [pinned, setPinned] = useState<number | null>(null);
   function dismiss() { setPreview(null); setPinned(null); }
@@ -74,8 +76,8 @@ export function DieRankPool({ die, fetchTarget }: { die: CollectibleDie; fetchTa
     if (changed) details.push(`Changed with Chameleon (${base[index]} → ${permanent})`);
     if (jumps) details.push('Jumping Bean face');
     if (weighted) details.push(`Weighted ${(100 * weights[index] / totalWeight).toFixed(1)}% · chance for this face on an ordinary roll${suppressed ? ' (weighting suppressed)' : ''}`);
-    if (mutation?.kind === 'snakeEyes') details.push(`Snake Eyes · encounter change (${permanent} → ${face.rank})`);
-    if (mutation?.kind === 'infected') details.push('Infected · −3 Pips and die effects suppressed while exposed');
+    if (mutation?.kind === 'snakeEyes') details.push(`${revision >= 12 ? 'The First Legion' : 'Snake Eyes'} · encounter change (${permanent} → ${face.rank})`);
+    if (mutation?.kind === 'infected') details.push(`Infected · −3 Pips while exposed. Special effects on this Die: ${die.effects.map(effect => SPECIAL_DICE[effect.type].name).join(', ') || 'none'}.`);
     if (fetch) details.push('FETCH target');
     return { slot, rank: face.rank, changed, jumps, mutation, fetch, details };
   });
@@ -104,7 +106,7 @@ export function DieRankPool({ die, fetchTarget }: { die: CollectibleDie; fetchTa
             }
           }}>
           {face.rank}
-          {face.mutation && <span className="rank-face-mark" aria-hidden="true">{face.mutation.kind === 'infected' ? 'INF' : 'EYES'}</span>}
+          {face.mutation && <span className="rank-face-mark" aria-hidden="true">{face.mutation.kind === 'infected' ? 'INF' : revision >= 12 ? '→1' : 'EYES'}</span>}
           {face.fetch && <span className="rank-face-mark" aria-hidden="true">FETCH</span>}
         </button>
       </Tooltip>)}</div>

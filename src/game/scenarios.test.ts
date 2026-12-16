@@ -204,6 +204,7 @@ describe('Scenario progression and completion', () => {
   it('keeps Map previews, Round initialization, Boss modifiers, and history on one authoritative calculation', () => {
     for (const definition of SCENARIOS) {
       const state = newRun(`scenario-goal-track-${definition.id}`, constant, { scenario: definition }).state;
+      expect(state.rulesRevision).toBe(11);
       for (let round = 1; round <= 6; round++) {
         state.round = round;
         if (round === 3) state.bossSchedule[round] = 'tightrope';

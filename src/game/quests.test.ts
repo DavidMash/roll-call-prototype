@@ -107,6 +107,7 @@ describe('ordinary Quest foundations', () => {
       expect(currentQuest(reload(active))).toEqual(currentQuest(active));
       const last=advanceFixture(active,f,'settlement').at(-1)!.state;
       const quote=currentQuest(last)!;
+      expect(last.chapterPlans[quote.chapter]?.kingdom).toBe(active.chapterPlans[quote.chapter]?.kingdom);
       const failed=f==='incomplete'||f==='failed';
       expect(quote.stage).toBe(f==='automatic' ? 'rewards':'settlement');
       expect(quote.settlementGold).toBe(failed?12:35);

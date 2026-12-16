@@ -1,7 +1,7 @@
 import { Resolver } from '../src/game/effects';
 import { questRandom } from '../src/game/quests';
 import { hexerChapterStart } from '../src/dev/characters/hexerChapterFixtures';
-import { HUNTER_RULESET, ITEM_SALES_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, COLLECTOR_RULESET, CARGO_ECONOMY_RULESET, CARAVAN_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET } from '../src/game/rulesRevision';
+import { HEXER_RULESET, CURRENT_RULESET, HUNTER_RULESET, ITEM_SALES_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, COLLECTOR_RULESET, CARGO_ECONOMY_RULESET, CARAVAN_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET } from '../src/game/rulesRevision';
 import { standardDailySetup } from './dailyRunVerifier';
 import { grantItem } from '../src/game/items';
 import { itemRewardScope } from '../src/game/itemRewards';
@@ -272,6 +272,18 @@ describe('Daily Run authoritative replay', () => {
       expect(state.quests?.contracts[0]?.character).toBe(expected);
       expect(state.phase).toBe(expected ? 'quest' : 'round');
     }
+  });
+
+  it.each([HEXER_RULESET, CURRENT_RULESET])('replays Chapter plans under the issued ruleset %s', ruleset => {
+    const daily = challenge({ruleset});
+    const actions: Action[] = [{type:'NEXT_CHAPTER'}];
+    const replay = () => replayDailyActions(daily, actions, finalShop(6)).state;
+    const first = replay();
+    expect(first.chapterPlans[2]).toBeDefined();
+    expect(Boolean(first.chapterPlans[2]?.kingdom)).toBe(ruleset === CURRENT_RULESET);
+    expect(replay().chapterPlans).toEqual(first.chapterPlans);
+    expect(replay().bossSchedule).toEqual(first.bossSchedule);
+    expect(replay().dice).toEqual(first.dice);
   });
 
   it('replays a Chapter Hexer reveal and its opening roll under the issued rules', () => {

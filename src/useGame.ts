@@ -114,7 +114,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
       }, SCORE_SUMMARY_HOLD_MS);
       return () => window.clearTimeout(timeout);
     }
-    if (speed === 'instant' && currentEvent?.type === 'CHAPTER_STARTED') {
+    if (speed === 'instant' && currentEvent?.type === 'CHAPTER_STARTED' && !currentEvent.kingdom) {
       setIndex(current => nextPresentedEventIndex(result.events, current));
       return;
     }

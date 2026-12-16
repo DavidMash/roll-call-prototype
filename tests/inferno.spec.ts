@@ -81,7 +81,9 @@ for (const speed of ['sequenced', 'instant'] as const) {
   test(`Inferno meter auto-continues after five real-time seconds at ${speed} playback speed`, async ({ page }) => {
     await markInfernoTipSeen(page);
     await installRunState(page, readyInfernoMeter(`inferno-meter-auto-${speed}`), speed);
-    await page.clock.install();
+    const time = new Date('2026-01-01T12:00:00Z');
+    await page.clock.install({time});
+    await page.clock.pauseAt(new Date(time.getTime() + 1000));
     await enterRun(page);
     const meter = page.getByTestId('inferno-meter-screen');
     await expect(meter).toBeVisible();

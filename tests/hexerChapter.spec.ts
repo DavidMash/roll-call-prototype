@@ -13,6 +13,7 @@ for (const width of [320,390,430,768,1280]) test('Chapter-opening Hexer reveals 
   await enterRun(page);
   await page.getByRole('button',{name:'NEXT CHAPTER',exact:true}).click();
   await expect(page.getByTestId('chapter-splash')).toBeVisible();
+  await page.getByTestId('chapter-splash').tap();
   const encounter = page.getByTestId('hexer-encounter');
   await expect(encounter.getByRole('heading',{name:'THE HEXER'})).toBeVisible();
   await expect(encounter.getByRole('button',{name:/Accept|Decline/})).toHaveCount(0);

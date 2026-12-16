@@ -156,7 +156,7 @@ test.describe('Physical face details', () => {
     const initialLayout = await layout();
     await firstFace.tap();
     const notes = page.getByRole('tooltip');
-    for (const text of ['Changed with Chameleon (1 → 6)', 'Jumping Bean face', 'Weighted', 'Snake Eyes', 'FETCH target'])
+    for (const text of ['Changed with Chameleon (1 → 6)', 'Jumping Bean face', 'Weighted', (state.rulesRevision ?? 1) >= 12 ? 'The First Legion' : 'Snake Eyes', 'FETCH target'])
       await expect(notes).toContainText(text);
     expect(await layout()).toEqual(initialLayout);
     await faces.getByRole('button', { name: /Face 2, rank 1/ }).tap();

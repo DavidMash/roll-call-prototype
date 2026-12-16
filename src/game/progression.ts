@@ -66,10 +66,10 @@ export function nodeLabel(node: RunNode): string {
 }
 
 export function encounterTarget(node: RunNode, bossForRound?: BossForRound,
-  startingTarget: ExactScore = NORMAL_STARTING_TARGET, bossSilenced = false): ExactScore | null {
+  startingTarget: ExactScore = NORMAL_STARTING_TARGET, bossSilenced = false, revision = 1): ExactScore | null {
   if (node.type !== 'normal_round' && node.type !== 'mini_boss_round' && node.type !== 'boss_round') return null;
   return getEncounterGoalBreakdown(node.round, node.boss ?? null, bossSilenced, bossForRound,
-    startingTarget).finalGoal;
+    startingTarget, revision).finalGoal;
 }
 
 export const nodeDescription = (node: RunNode) => node.boss ? BOSSES[node.boss].name : nodeLabel(node);

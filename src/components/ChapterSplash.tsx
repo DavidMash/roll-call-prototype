@@ -1,3 +1,4 @@
+import { KINGDOMS } from '../game/kingdoms';
 import { Paper, Text, Title } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { useEffect, useRef } from 'react';
@@ -15,26 +16,37 @@ export function ChapterSplash({ event, onComplete }: { event: GameEvent; onCompl
   const chapterNumber = event.chapterNumber ?? 1;
   const miniBoss = event.chapterMiniBoss;
   const boss = event.chapterBoss;
+  const kingdom = event.kingdom && KINGDOMS[event.kingdom];
+  const duration = kingdom ? 6000 : reducedMotion ? REDUCED_MOTION_SPLASH_DURATION_MS : CHAPTER_SPLASH_DURATION_MS;
   const startColor = miniBoss ? SCREEN_THEMES[miniBoss].accent : SCREEN_THEMES.round.accent;
-  const endColor = boss ? SCREEN_THEMES[boss].accent : SCREEN_THEMES.round.accentStrong;
+  const endColor = kingdom ? kingdom.primary : boss ? SCREEN_THEMES[boss].accent : SCREEN_THEMES.round.accentStrong;
 
+  function advance() {
+    if (completed.current) return;
+    completed.current = true;
+    onCompleteRef.current();
+  }
   useEffect(() => {
-    const timeout = window.setTimeout(() => {
-      if (completed.current) return;
-      completed.current = true;
-      onCompleteRef.current();
-    }, reducedMotion ? REDUCED_MOTION_SPLASH_DURATION_MS : CHAPTER_SPLASH_DURATION_MS);
-    return () => window.clearTimeout(timeout);
-  }, [event.id, reducedMotion]);
+    completed.current = false;
+    const timeout = window.setTimeout(advance, duration);
+    const keydown = (event: KeyboardEvent) => {
+      if (!event.repeat && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); advance(); }
+    };
+    if (kingdom) window.addEventListener('keydown', keydown);
+    return () => { window.clearTimeout(timeout); window.removeEventListener('keydown', keydown); };
+  }, [event.id, duration, kingdom]);
 
-  return <Paper className="chapter-splash" data-testid="chapter-splash" role="status" aria-live="polite"
-    data-chapter={chapterNumber} data-start-color={startColor} data-end-color={endColor}
+  return <Paper className="chapter-splash" data-testid="chapter-splash" role={kingdom ? 'button' : 'status'} aria-live="polite"
+    tabIndex={kingdom ? 0 : undefined} onClick={kingdom ? advance : undefined}
+    aria-label={kingdom ? `Chapter ${chapterNumber}. ${kingdom.name}. ${kingdom.flavor} Continue` : undefined}
+    data-chapter={chapterNumber} data-kingdom={event.kingdom} data-start-color={startColor} data-end-color={endColor}
     style={{ '--chapter-start': startColor, '--chapter-end': endColor,
-      '--chapter-splash-duration': `${CHAPTER_SPLASH_DURATION_MS}ms` } as React.CSSProperties}>
+      '--chapter-splash-duration': `${duration}ms` } as React.CSSProperties}>
     <div className="chapter-splash-light" aria-hidden="true" />
     <div className="chapter-splash-title">
-      <Text className="chapter-splash-kicker">ROLL CALL</Text>
-      <Title order={1}>CHAPTER {chapterNumber}</Title>
+      <Text className="chapter-splash-kicker">{kingdom ? `CHAPTER ${chapterNumber}` : 'ROLL CALL'}</Text>
+      <Title order={1}>{kingdom ? kingdom.name : `CHAPTER ${chapterNumber}`}</Title>
+      {kingdom && <Text className="kingdom-flavor">{kingdom.flavor}</Text>}
     </div>
   </Paper>;
 }

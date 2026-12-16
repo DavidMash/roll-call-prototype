@@ -1,3 +1,4 @@
+import { useRulesRevision } from './RulesRevisionContext';
 import { Paper, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { activeFace, scoringPips } from '../game/dice';
@@ -53,6 +54,7 @@ export function Die({ die, animated = false, rosterSlot, display, selected, high
   lockedReason, allowIneligibleClick = false, onClick, onDetails, onDropOffer, fetchTarget, hotPotato = false, pipsPop,
   directActions, roundRuntime, event = null, riveSurface, presentationId, openingThrow, hiddenUntilOpening = false,
   onOpeningThrowReady, onOpeningThrowEnded }: Props) {
+  const revision = useRulesRevision();
   const riveDice = useRiveDiceContext();
   const face = activeFace(die);
   const pips = scoringPips(face);
@@ -112,7 +114,7 @@ export function Die({ die, animated = false, rosterSlot, display, selected, high
       <div className="die-flight-arc">
       <Text size="xs" c="dimmed" className="die-id">{die.owner === 'boss' ? 'CURSED' : playerLabel}</Text>
       {wardenLocked && <div className="die-lock-overlay" aria-hidden="true"><span>🔒</span><span>{wardenSelectable ? 'SELECT' : 'LOCKED'}</span></div>}
-      {mutation?.kind === 'snakeEyes' && <span className="boss-face-badge" aria-hidden="true" title="Snake Eyes">S</span>}
+      {mutation?.kind === 'snakeEyes' && <span className="boss-face-badge" aria-hidden="true" title={revision >= 12 ? 'Transformed face · The First Legion' : 'Snake Eyes'}>{revision >= 12 ? '1' : 'S'}</span>}
       {mutation?.kind === 'infected' && <span className="boss-face-badge infected" aria-hidden="true" title="Infected">!</span>}
       {isFetchTarget && <span className="fetch-face-badge" aria-hidden="true" title="Fetch target">FETCH</span>}
       {hotPotato && <span className="hot-potato-badge" aria-hidden="true" title="Hot Potato">HOT</span>}

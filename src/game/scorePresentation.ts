@@ -1,5 +1,5 @@
 import { formatExactScore, formatPlayerNumber } from './copy';
-import { BOSSES } from './bosses';
+import { encounterInfo } from './bosses';
 import type { GameEvent } from './types';
 import type { ExactScore } from './scoreMath';
 
@@ -45,7 +45,7 @@ export function scorePresentation(event: GameEvent | null): ScorePresentation | 
       showHandMult: accumulator.handMultRevealed,
       xMult: accumulator.currentXMult,
       bossFactor: accumulator.bossFactor,
-      bossLabel: event.board.boss ? BOSSES[event.board.boss.type].name.replace(/^THE /, '') : 'BOSS MODIFIER',
+      bossLabel: event.board.boss ? encounterInfo(event.board, event.round, event.board.boss.type).name.replace(/^THE /, '') : 'BOSS MODIFIER',
       finalScore: event.type === 'HAND_SCORE_FINALIZED' || event.type === 'SCORE_ADDED' ? accumulator.finalScore : null,
       showXMult: Math.abs(accumulator.currentXMult - 1) > 1e-9,
       activeMetric,

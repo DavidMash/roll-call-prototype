@@ -1,3 +1,4 @@
+import { trialAt } from './kingdoms';
 import type { Board, BossType } from './types';
 
 export type ScreenThemeId = 'round' | 'shop' | 'flame' | 'specialOffer' | BossType;
@@ -56,4 +57,11 @@ export function screenThemeId(board: Pick<Board, 'phase' | 'boss' | 'roundSummar
   if (board.phase === 'round' && board.boss) return board.boss.type;
   return 'round';
 }
-export const screenTheme = (board: Pick<Board, 'phase' | 'boss' | 'roundSummary' | 'shop'>) => SCREEN_THEMES[screenThemeId(board)];
+export function screenTheme(board: Pick<Board, 'phase' | 'boss' | 'roundSummary' | 'shop'> & Partial<Pick<Board, 'round' | 'chapterPlans'>>) {
+  const id = screenThemeId(board);
+  const base = SCREEN_THEMES[id];
+  const intro = board.phase === 'shop' && board.shop?.encounterIntro;
+  const round = intro && !intro.acknowledged ? intro.round : board.round;
+  const kingdom = board.chapterPlans && round && trialAt({ chapterPlans: board.chapterPlans }, round);
+  return kingdom && kingdom.mechanic === id ? theme(id, kingdom.trialName, base.icon, kingdom.primary, kingdom.secondary) : base;
+}

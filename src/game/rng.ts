@@ -58,3 +58,21 @@ export function probabilityCheck(rng: RandomSource, chance: number): boolean {
   if (!Number.isFinite(value) || value < 0 || value >= 1) throw new Error('RNG must return a number in [0, 1).');
   return value < chance;
 }
+
+/** Each Chapter draws one unseen eligible member. A refill excludes the previous draw when possible. */
+export function chapterBagChoice<T extends string>(chapter: number, eligibleAt: (chapter: number) => readonly T[],
+  streamAt: (chapter: number) => RandomSource): T {
+  if (!Number.isSafeInteger(chapter) || chapter < 1) throw new RangeError('Chapter must be a positive integer.');
+  const seen = new Set<T>();
+  let previous: T | undefined;
+  for (let n = 1; n <= chapter; n++) {
+    const eligible = eligibleAt(n);
+    if (!eligible.length) throw new Error('Chapter bag has no eligible entries.');
+    if (eligible.every(id => seen.has(id))) seen.clear();
+    let candidates = eligible.filter(id => !seen.has(id));
+    if (candidates.length > 1) candidates = candidates.filter(id => id !== previous);
+    previous = candidates[Math.floor(streamAt(n).next() * candidates.length)];
+    seen.add(previous);
+  }
+  return previous!;
+}

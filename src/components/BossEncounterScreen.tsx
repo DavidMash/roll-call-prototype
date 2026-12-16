@@ -1,5 +1,8 @@
+import { EncounterRule } from './EncounterRule';
+import { targetForRound, startingTargetForScenario } from '../game/goals';
+import { formatExactScore } from '../game/copy';
 import { Badge, Button, Paper, Stack, Text, Title } from '@mantine/core';
-import { BOSSES, isMiniBossType } from '../game/bosses';
+import { encounterInfo } from '../game/bosses';
 import { chapterLabel } from '../game/chapters';
 import type { Action, Board } from '../game/types';
 import { EncounterBonus } from './EncounterBonus';
@@ -12,9 +15,8 @@ export function BossEncounterScreen({ board, busy, submit }: {
 }) {
   const intro = board.shop?.encounterIntro;
   if (!intro || intro.acknowledged) return null;
-  const boss = BOSSES[intro.boss];
-  const miniBoss = isMiniBossType(intro.boss);
-  const tier = miniBoss ? 'MINI-BOSS' : 'BOSS';
+  const boss = encounterInfo(board, intro.round, intro.boss);
+  const { mini: miniBoss, tier } = boss;
 
   return <section className="boss-encounter-screen" data-testid="boss-encounter-screen"
     data-boss={intro.boss} data-round={intro.round} aria-labelledby="boss-encounter-name"
@@ -25,7 +27,9 @@ export function BossEncounterScreen({ board, busy, submit }: {
         <Badge className="boss-encounter-tier" variant="light">{tier} · {chapterLabel(intro.round)}</Badge>
         <Text className="boss-encounter-kicker">ENCOUNTER AHEAD</Text>
         <Title id="boss-encounter-name" order={1}>{boss.name}</Title>
-        <Text className="boss-encounter-rule" ta="center">{boss.shortRule}</Text>
+        <Text className="boss-encounter-rule" ta="center"><EncounterRule encounter={boss}/></Text>
+        {boss.kingdom && <Text>Goal · {formatExactScore(targetForRound(intro.round, intro.boss, r => board.bossSchedule[r],
+          startingTargetForScenario(board.scenario), board.rulesRevision))}</Text>}
         <Text className="boss-encounter-reward" fw={900}><EncounterBonus miniBoss={miniBoss} /></Text>
       </Stack>
     </Paper>

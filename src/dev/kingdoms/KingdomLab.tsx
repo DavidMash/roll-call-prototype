@@ -1,0 +1,113 @@
+import { Button, Group, Select, Stack, Switch, Text } from '@mantine/core';
+import { Fragment, useState } from 'react';
+import { ChapterSplash } from '../../components/ChapterSplash';
+import { RunMapTransition } from '../../components/RunMapTransition';
+import { BossEncounterScreen } from '../../components/BossEncounterScreen';
+import { RoundScreen } from '../../components/RoundScreen';
+import { RoundSummaryScreen } from '../../components/RoundSummaryScreen';
+import { QuestEncounter } from '../../components/characters/QuestEncounter';
+import { HexerEncounterScreen } from '../../components/HexerEncounterScreen';
+import { ItemRewardScreen } from '../../components/ItemRewardScreen';
+import { RulesRevisionContext } from '../../components/RulesRevisionContext';
+import { DecisionTimer } from '../../game/decisionTimer';
+import { emptySelection } from '../../game/selection';
+import { currentQuest } from '../../game/quests';
+import { dispatch } from '../../game/engine';
+import { activeEncounterDice, requiredEncounterDieIds, unavailableEncounterHands } from '../../game/bosses';
+import { availableHandIds, handOptions } from '../../game/hands';
+import { handScore } from '../../game/scoring';
+import { KINGDOM_IDS, KINGDOMS, type KingdomId } from '../../game/kingdoms';
+import type { Action, GameEvent, GameState } from '../../game/types';
+import { kingdomFixture, unlockFixtureShop, type KingdomScene } from './fixtures';
+
+const scenes: KingdomScene[] = ['chapter', 'map', 'preparation', 'trial', 'conquest', 'quest', 'hexer', 'quiet', 'rewind'];
+const params = new URLSearchParams(location.search);
+const initialKingdom = KINGDOM_IDS.find(id => id === params.get('kingdom')) ?? 'draconian';
+const initialScene = scenes.find(s => s === params.get('scene')) ?? 'chapter';
+
+function chapterTransitions(events: GameEvent[]) {
+  return events.filter(event => event.type === 'CHAPTER_STARTED'
+    || (event.type === 'MAP_TRANSITION' && event.board.phase === 'round'));
+}
+
+export default function KingdomLab() {
+  const [id, setId] = useState<KingdomId>(initialKingdom);
+  const [scene, setScene] = useState<KingdomScene>(initialScene);
+  const [developed, setDeveloped] = useState(params.has('developed'));
+  const [initial] = useState(() => kingdomFixture(id, scene, developed));
+  const [state, setState] = useState(initial.state);
+  const [events, setEvents] = useState(() => chapterTransitions(initial.events));
+  const [selection, setSelection] = useState(emptySelection);
+  const [timer] = useState(() => new DecisionTimer());
+  const [error, setError] = useState('');
+  const [previewKey, setPreviewKey] = useState(0);
+  const event = events[0];
+
+  function show(next: {state: GameState; events: GameEvent[]; error?: string}) {
+    if (next.error || next.state.phase === 'error') {
+      setError(next.error ?? next.state.stats.resolutionError ?? 'Resolution failed');
+      return;
+    }
+    setError('');
+    setState(next.state);
+    setEvents(chapterTransitions(next.events));
+    setSelection(emptySelection());
+  }
+
+  function submit(action: Action) { show(dispatch(state, action)); }
+  function loadPreview() {
+    setPreviewKey(key => key + 1);
+    show(kingdomFixture(id, scene, developed));
+  }
+  function nextShop() {
+    const next = structuredClone(state);
+    unlockFixtureShop(next);
+    const type = next.bust ? 'RETRY_ROUND' : next.shop?.kind === 'post_boss' ? 'NEXT_CHAPTER' : 'NEXT_ROUND';
+    show(dispatch(next, { type }));
+  }
+  function suggestedPlay() {
+    if (state.boss?.type === 'warden' && state.boss.startingDieId === null) {
+      submit({ type: 'UNLOCK_WARDEN_DIE', dieId: state.boss.encounterDieIds[0] });
+      return;
+    }
+    const dice = activeEncounterDice(state);
+    const hands = handOptions(dice, unavailableEncounterHands(state), requiredEncounterDieIds(state),
+      state.dieRoundState, availableHandIds(state));
+    const choices = hands.filter(hand => !hand.consumed).flatMap(hand =>
+      hand.combinations.map(ids => ({
+        hand: hand.id, ids, score: handScore(dice, hand.id, ids, state.handLevels[hand.id]).score,
+      })));
+    const best = choices.reduce<(typeof choices)[number] | undefined>((current, choice) =>
+      !current || choice.score > current.score ? choice : current, undefined);
+    if (best) submit({ type: 'PLAY', hand: best.hand, dieIds: best.ids });
+  }
+  const advance = () => setEvents(rest => rest.slice(1));
+  const quest = currentQuest(state);
+  const machine = state.itemInventory.slots.find(item => item?.type === 'timeMachine');
+  return <RulesRevisionContext.Provider value={state.rulesRevision ?? 1}><main style={{maxWidth:960,margin:'auto',padding:12}}>
+    <Group mb="md" align="end">
+      <Select label="Kingdom" value={id} data={KINGDOM_IDS.map(value => ({value,label:KINGDOMS[value].name}))} onChange={v => v && setId(v as KingdomId)}/>
+      <Select label="Preview" value={scene} data={scenes} onChange={v => v && setScene(v as KingdomScene)}/>
+      <Switch label="Developed build" checked={developed} onChange={e => setDeveloped(e.currentTarget.checked)}/>
+      <Button onClick={loadPreview}>Load preview</Button>
+    </Group>
+    {error && <Text role="alert" c="red">{error}</Text>}
+    <Fragment key={previewKey}>{event?.type === 'CHAPTER_STARTED' ? <ChapterSplash key={event.id} event={event} onComplete={advance}/> :
+      event ? <RunMapTransition key={event.id} seed={state.seed} event={event} onContinue={advance}/> :
+      state.phase === 'hexer' ? <HexerEncounterScreen state={state} animatedDice submit={submit}/> :
+      state.phase === 'quest' && quest ? <QuestEncounter key={quest.id} state={state} quest={quest} round={state.round} submit={submit}/> :
+      state.phase === 'roundSummary' ? <RoundSummaryScreen board={state} busy={false} submit={submit}/> :
+      state.phase === 'specialOffer' ? <ItemRewardScreen board={state} state={state} busy={false} submit={submit}/> :
+      state.phase === 'shop' && state.shop?.encounterIntro && !state.shop.encounterIntro.acknowledged ?
+        <BossEncounterScreen board={state} busy={false} submit={submit}/> :
+      state.phase === 'shop' ? <Group><Text>Shop · Round {state.round}</Text><Button onClick={nextShop}>Leave Shop</Button>
+        {machine && <Button onClick={() => submit({type:'ACTIVATE_ITEM',itemId:machine.id})}>Use Time Machine</Button>}</Group> :
+      state.phase === 'infernoMeter' ? <Button onClick={() => submit({type:'CONTINUE_INFERNO_METER'})}>Continue Inferno meter</Button> :
+      state.phase === 'inferno' ? <Button onClick={() => submit({type:state.infernoEvaluation?.success?'NOT_YET':'CONTINUE_INFERNO_EVALUATION'})}>Continue Inferno</Button> :
+      state.phase === 'flameSelection' ? <Group data-testid="lab-flames">{state.flameSelection?.offers.map(o => <Button key={o.id} onClick={() => submit({type:'CHOOSE_FLAME',offerId:o.id})}>{o.flame}</Button>)}</Group> :
+      state.phase === 'round' ? <Stack><Button variant="subtle" onClick={suggestedPlay}>Play suggested Hand</Button>
+        <RoundScreen board={state} event={null} busy={false} inputBlocked={false} selection={selection} setSelection={setSelection}
+          submit={submit} skip={() => {}} diceDisplay="pips" decisionTimer={timer}/></Stack> : <Text>{state.phase}</Text>}
+    </Fragment>
+  </main></RulesRevisionContext.Provider>;
+}

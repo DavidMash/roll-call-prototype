@@ -115,6 +115,8 @@ export interface RunStartedEvent extends RunHistoryV2Envelope {
 
 export interface ChapterStartedEvent extends RunHistoryV2Envelope {
   kind: 'chapter_started';
+  kingdom?: import('./kingdoms').KingdomId;
+  finalTrial?: import('./kingdoms').Kingdom['trial'];
   chapter: number;
   miniBoss: BossType;
   boss: BossType;
@@ -122,6 +124,7 @@ export interface ChapterStartedEvent extends RunHistoryV2Envelope {
 
 export interface RoundAttemptStartedEvent extends RunHistoryV2Envelope {
   kind: 'round_attempt_started';
+  kingdom?: import('./kingdoms').KingdomId;
   chapter: number;
   chapterRound: number;
   retry: boolean;
@@ -379,6 +382,7 @@ export interface ChargeChangedEvent extends RunHistoryV2Envelope {
 
 export interface BossStateChangedEvent extends RunHistoryV2Envelope {
   kind: 'boss_state_changed';
+  kingdom?: import('./kingdoms').KingdomId;
   boss: BossType;
   change: 'started' | 'cleared' | 'state' | 'warden_target' | 'warden_unlock' | 'warden_release' | 'face'
     | 'called' | 'target' | 'requested' | 'remained' | 'caught';
@@ -568,6 +572,7 @@ export interface ScorecardRefreshedEvent extends RunHistoryV2Envelope {
 
 export interface RoundAttemptFinishedEvent extends RunHistoryV2Envelope {
   kind: 'round_attempt_finished';
+  kingdom?: import('./kingdoms').KingdomId;
   outcome: 'cleared' | 'bust';
   score: ExactScore;
   target: ExactScore;

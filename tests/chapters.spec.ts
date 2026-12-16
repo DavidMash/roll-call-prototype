@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { KINGDOMS } from '../src/game/kingdoms';
 import { BOSSES, bossTypeForRound } from '../src/game/bosses';
 import { newRun } from '../src/game/engine';
 import { targetForRound } from '../src/game/goals';
@@ -29,7 +30,7 @@ test('Chapter splash leads into one complete current-Chapter map without reveali
   expect(await dock.locator('button').evaluateAll(buttons => buttons.every(button => (button as HTMLButtonElement).disabled))).toBe(true);
   await expect(splash).toHaveText(/CHAPTER 1/);
   await expect(splash).toHaveAttribute('data-start-color', BOSSES[expected.miniBoss].primary);
-  await expect(splash).toHaveAttribute('data-end-color', BOSSES[expected.boss].primary);
+  await expect(splash).toHaveAttribute('data-end-color', KINGDOMS[expected.kingdom!].primary);
   await expect(splash).not.toContainText(BOSSES[expected.miniBoss].name);
   await expect(splash).not.toContainText(BOSSES[expected.boss].name);
   expect(await page.evaluate(() => {
@@ -39,11 +40,11 @@ test('Chapter splash leads into one complete current-Chapter map without reveali
   })).toBe(true);
 
   const map = page.getByTestId('run-map-transition');
-  await expect(map).toBeVisible({ timeout: 4_000 });
+  await expect(map).toBeVisible({ timeout: 9_000 });
   expect(await dockHandle!.evaluate(element => element === document.querySelector('[data-testid="dice-dock"]'))).toBe(true);
   await expect(dock).not.toHaveAttribute('data-cinematic', 'true');
   await expect(page.locator('[data-testid="dice-dock"]')).toHaveCount(1);
-  await expect(map.locator('.map-kicker')).toHaveText('CHAPTER 1');
+  await expect(map.locator('.map-kicker')).toHaveText(`CHAPTER 1 · ${KINGDOMS[expected.kingdom!].name}`);
   expect(await map.locator('.run-map-node').evaluateAll(nodes => nodes.map(node => (node.parentElement as HTMLElement).dataset.nodeLabel))).toEqual([
     'R1', 'SHOP', 'R2', 'SHOP', 'MINI-BOSS', 'SHOP',
     'R4', 'SHOP', 'R5', 'SHOP', 'BOSS', 'SHOP',
@@ -161,7 +162,7 @@ test('desktop Chapter map stays centered and compact instead of stretching into 
   await enterRun(page);
 
   const map = page.getByTestId('run-map-transition');
-  await expect(map).toBeVisible({ timeout: 4_000 });
+  await expect(map).toBeVisible({ timeout: 9_000 });
   const layout = await map.evaluate(element => {
     const panel = (element as HTMLElement).getBoundingClientRect();
     const trackElement = element.querySelector<HTMLElement>('.run-map-track')!;
@@ -200,8 +201,8 @@ test('expanded current Round preserves a substantially large formatted target wi
   await installRun(page, state);
   await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
   const map = page.getByTestId('run-map-transition');
-  await expect(map).toBeVisible({ timeout: 4_000 });
-  const expected = targetForRound(targetRound, null, round => bossTypeForRound(state.seed, round))
+  await expect(map).toBeVisible({ timeout: 9_000 });
+  const expected = targetForRound(targetRound, null, round => bossTypeForRound(state.seed, round, state.rulesRevision), undefined, state.rulesRevision)
     .toLocaleString('en-US', { maximumFractionDigits: 3 });
   const target = map.getByTestId('current-round-target');
   await expect(target).toContainText(`TARGET${expected}`);
@@ -219,7 +220,7 @@ test('expanded current Round preserves a substantially large formatted target wi
 });
 
 test('the post-Boss Shop stays in the completed Chapter until NEXT CHAPTER starts the next one', async ({ page }) => {
-  const state = newRun('chapter-boundary').state;
+  const state = newRun('chapter-boundary', undefined, { rulesRevision: 11 }).state;
   state.round = 6;
   state.phase = 'flameSelection';
   state.currentNodeId = 'flame:after-round:6';
@@ -268,7 +269,7 @@ test('the post-Boss Shop stays in the completed Chapter until NEXT CHAPTER start
   await expect(splash).toHaveText(/CHAPTER 2/);
   await expect(splash.getByText(/STORAGE SLOT/)).toHaveCount(0);
   await expect(splash.getByText(/COLLECTION EXPANDED/)).toHaveCount(0);
-  await expect(map).toBeVisible({ timeout: 4_000 });
+  await expect(map).toBeVisible({ timeout: 9_000 });
   await expect(map.locator('.map-kicker')).toHaveText('CHAPTER 2');
   await expect(map.locator('.run-map-track')).toHaveAttribute('data-chapter', '2');
   await expect(map).toHaveAttribute('data-destination', 'round:7');

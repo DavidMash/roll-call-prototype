@@ -351,13 +351,14 @@ export function whistleHands(state: Pick<Board, 'infernoRewards' | 'handLevels' 
 }
 
 export function itemDescription(type: ItemType, board: Board): string {
+  if (type === 'silencer' && (board.rulesRevision ?? 1) >= 12) return 'Disable the current Mini-Boss or Final Trial rule for the rest of this Round. Single use.';
   if (type !== 'whistle') return ITEMS[type].description;
   return `Permanently raise ${whistleHands(board).map(hand => HANDS[hand].name).join(', ')} by 1 level each. Targets are your six lowest-level Hands. Single use.`;
 }
 
-export function itemUseWindow(type: ItemType): string {
+export function itemUseWindow(type: ItemType, revision: number = CURRENT_RULES_REVISION): string {
   if (type === 'pelt') return 'Quest Item';
-  if (type === 'silencer') return 'Boss Round';
+  if (type === 'silencer') return revision >= 12 ? 'Mini-Boss or Final Trial' : 'Boss Round';
   return ITEMS[type].environments.map(window => window === 'round' ? 'Round' : 'Shop').join(' or ');
 }
 
@@ -406,7 +407,7 @@ export function itemActivationError(state: GameState, itemId: number, target?: I
     case 'littleInferno':
       return target?.kind === 'hand' && availableHandIds(state).includes(target.hand) ? null : 'Choose an unlocked Hand.';
     case 'fairyInABottle': return state.lives >= state.infernoRewards.upgrades.maxLives ? 'Lives are full.' : null;
-    case 'silencer': return silencerAvailable(state) ? null : 'Requires an active, suppressible Boss Effect.';
+    case 'silencer': return silencerAvailable(state) ? null : (state.rulesRevision ?? 1) >= 12 ? 'Requires an active, suppressible Mini-Boss or Final Trial rule.' : 'Requires an active, suppressible Boss Effect.';
     case 'taxEvasion': return activeItems(state, 'taxEvasion').length || state.specialOfferEffects.taxEvasionRounds > 0
       ? 'Tax Evasion is already active.' : null;
     case 'batteryPack': return batteryPackRestriction(state);

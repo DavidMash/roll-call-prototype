@@ -179,6 +179,9 @@ async function reachDeadBoard(page: Page, rescue: boolean) {
 test('strategic single-die and multi-die rerolls cost charges, clear selection and preserve hand play', async ({ page }) => {
   let game = newRun('manual-browser').state;
   await page.goto('/?seed=manual-browser&speed=instant');
+  await page.locator('main').waitFor();
+  await enterRun(page);
+  await page.getByTestId('chapter-splash').click();
   await matchRound(page, game);
   await expect(page.getByTestId('manual-reroll')).toHaveAccessibleName('REROLL · 3 REROLLS LEFT');
   await expect(page.getByTestId('manual-reroll')).toHaveAttribute('data-normal-fill-percent', '100');

@@ -1,3 +1,4 @@
+import { KINGDOMS, kingdomForChapter } from './kingdoms';
 import { bossTypeForRound, isBigBossType, isMiniBossType } from './bosses';
 import type { BigBossType, BossType, ChapterPlan, MiniBossType } from './types';
 
@@ -10,6 +11,7 @@ export interface ChapterPosition {
 
 interface ChapterPlanningState {
   seed: string;
+  rulesRevision?: number;
   bossSchedule: Partial<Record<number, BossType>>;
   chapterPlans: Partial<Record<number, ChapterPlan>>;
 }
@@ -45,7 +47,7 @@ export function fullChapterLabels(globalRound: number): { chapter: string; round
 
 /**
  * Materializes both encounters together when a Chapter is first entered. The
- * existing deterministic tier-specific bags remain the source of selection.
+ * rules revision selects either kingdom and midpoint bags or the historical Boss bags.
  */
 export function ensureChapterPlan(state: ChapterPlanningState, chapterNumber: number): ChapterPlan {
   const chapter = positiveInteger(chapterNumber);
@@ -53,6 +55,16 @@ export function ensureChapterPlan(state: ChapterPlanningState, chapterNumber: nu
   if (existing) return existing;
 
   const { miniBossRound, bossRound } = chapterEncounterRounds(chapter);
+  if ((state.rulesRevision ?? 1) >= 12) {
+    const kingdom = kingdomForChapter(state.seed, chapter);
+    const miniBoss = bossTypeForRound(state.seed, miniBossRound, state.rulesRevision) as MiniBossType;
+    const boss = KINGDOMS[kingdom].mechanic;
+    const plan = { chapterNumber: chapter, kingdom, miniBoss, boss };
+    state.chapterPlans[chapter] = plan;
+    state.bossSchedule[miniBossRound] = miniBoss;
+    state.bossSchedule[bossRound] = boss;
+    return plan;
+  }
   const scheduledMiniBoss = state.bossSchedule[miniBossRound];
   const scheduledBoss = state.bossSchedule[bossRound];
   const selectedMiniBoss = isMiniBossType(scheduledMiniBoss as BossType)

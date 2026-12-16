@@ -1,5 +1,5 @@
 import { Button, Group, Paper, Stack, Text, Title } from '@mantine/core';
-import { BOSSES, isMiniBossType } from '../game/bosses';
+import { encounterInfo } from '../game/bosses';
 import type { Action, Board } from '../game/types';
 import { formatPlayerNumber, formatScoreProgress } from '../game/copy';
 import { fullChapterLabels } from '../game/chapters';
@@ -10,7 +10,9 @@ import { CurrencyAmount } from './CurrencyAmount';
 
 export function RoundSummaryScreen({ board, busy, submit, discoveredTemper = false }: { board: Board; discoveredTemper?: boolean; busy: boolean; submit: (action: Action) => void }) {
   const summary = board.roundSummary!;
-  const miniBoss = summary.bossType ? isMiniBossType(summary.bossType) : false;
+  const encounter = summary.bossType && encounterInfo(board, summary.round, summary.bossType);
+  const miniBoss = encounter && encounter.mini;
+  const kingdom = encounter && encounter.kingdom;
   const labels = fullChapterLabels(summary.round);
   const displayLabels = board.runMode === 'scenario'
     ? { chapter: 'SCENARIO', round: `ROUND ${formatPlayerNumber(summary.round)}` } : labels;
@@ -21,13 +23,13 @@ export function RoundSummaryScreen({ board, busy, submit, discoveredTemper = fal
     { label: 'Golden', amount: summary.sources.goldenGold },
     { label: 'Jackpot', amount: summary.sources.jackpotGold },
     { label: 'Other Gold', amount: summary.sources.otherGold },
-    { label: miniBoss ? 'Mini-Boss Reward' : 'Boss Reward', amount: summary.sources.bossRewardGold },
+    { label: miniBoss ? 'Mini-Boss Reward' : kingdom ? 'Final Trial Reward' : 'Boss Reward', amount: summary.sources.bossRewardGold },
   ];
   const temperRows = [
     { label: 'Overkill', amount: summary.temper.overkill },
     { label: 'Board Refresh', amount: summary.temper.boardRefresh },
     { label: 'Mini-Boss', amount: summary.temper.miniBoss },
-    { label: 'Boss', amount: summary.temper.boss },
+    { label: kingdom ? 'Final Trial' : 'Boss', amount: summary.temper.boss },
     { label: (summary.temper.hotIron ?? 0) > 25 ? `Hot Iron ×${(summary.temper.hotIron ?? 0) / 25}` : 'Hot Iron', amount: summary.temper.hotIron ?? 0 },
   ];
   return <Paper className="round-summary-screen" p={{ base: 'md', sm: 'xl' }} data-testid="round-summary">
@@ -35,8 +37,8 @@ export function RoundSummaryScreen({ board, busy, submit, discoveredTemper = fal
       <div className="round-summary-heading">
         <Text className="summary-chapter" fw={900}>{displayLabels.chapter}</Text>
         <Text className="summary-kicker" fw={900}>{displayLabels.round}</Text>
-        <Title order={2}>{summary.encounterType === 'boss' ? `${miniBoss ? 'MINI-BOSS' : 'BOSS'} DEFEATED` : `${displayLabels.round} CLEARED`}</Title>
-        {summary.encounterType === 'boss' && <Text fw={850}>{BOSSES[summary.bossType!].name}</Text>}
+        <Title order={2}>{kingdom ? 'KINGDOM CONQUERED' : summary.encounterType === 'boss' ? `${miniBoss ? 'MINI-BOSS' : 'BOSS'} DEFEATED` : `${displayLabels.round} CLEARED`}</Title>
+        {summary.encounterType === 'boss' && <Text fw={850}>{kingdom ? kingdom.name : encounter?.name}</Text>}
         <Text fw={800} size="lg" data-testid="summary-score">{formatScoreProgress(summary.score, summary.target)}</Text>
       </div>
       <Paper className="summary-gold-card" p="md" data-tutorial="payout">

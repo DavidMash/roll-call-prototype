@@ -1,3 +1,4 @@
+import { EncounterRule } from './EncounterRule';
 import type { RulesRevision } from '../game/rulesRevision';
 import { saleFailsDelivery } from '../game/cargo';
 import type { Quest } from '../game/quests';
@@ -5,10 +6,11 @@ import { useRulesRevision } from './RulesRevisionContext';
 import { effectiveForgePrice } from '../game/items';
 import { ActionIcon, Badge, Button, Card, Group, Modal, Paper, Progress, ScrollArea, Stack, Tabs, Text, UnstyledButton } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
-import { BOSSES, isMiniBossType } from '../game/bosses';
+import { encounterInfo } from '../game/bosses';
 import { chapterLabel, chapterRoundForRound } from '../game/chapters';
 import { offerRerollCost } from '../game/config';
-import { formatPlayerNumber } from '../game/copy';
+import { formatExactScore, formatPlayerNumber } from '../game/copy';
+import { startingTargetForScenario, targetForRound } from '../game/goals';
 import { createCollectibleDie } from '../game/dice';
 import { quoteDieDisposal } from '../game/dieManagement';
 import { firstPurchaseSlot, slotValue } from '../game/diceEconomy';
@@ -114,7 +116,8 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
   const nextChapter = !returnedFromBust && shop.kind === 'post_boss';
   const preparationRound = returnedFromBust ? board.round : board.round + 1;
   const upcomingBoss = board.bossSchedule[preparationRound];
-  const preparationName = upcomingBoss ? BOSSES[upcomingBoss].name : chapterLabel(preparationRound);
+  const upcoming = upcomingBoss && encounterInfo(board, preparationRound, upcomingBoss);
+  const preparationName = upcoming?.name ?? chapterLabel(preparationRound);
   const retryRound = chapterRoundForRound(board.round);
   const [selectedSlot, setSelectedSlot] = useState<DiceSlotRef | null>(null);
   const [draggingSlot, setDraggingSlot] = useState<DiceSlotRef | null>(null);
@@ -481,12 +484,14 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
         {returnedFromBust ? `RETRY ROUND ${formatPlayerNumber(retryRound)}` : nextChapter ? 'NEXT CHAPTER' : 'NEXT ROUND'} →</Button>} /></RunActionPortal>
 
     <Modal opened={bossDetailsOpen && !!upcomingBoss} onClose={() => setBossDetailsOpen(false)} centered
-      title={upcomingBoss ? `${isMiniBossType(upcomingBoss) ? 'MINI-BOSS' : 'BOSS'} · ${BOSSES[upcomingBoss].name}` : 'ENCOUNTER DETAILS'}
+      title={upcoming ? `${upcoming.tier} · ${upcoming.name}` : 'ENCOUNTER DETAILS'}
       data-testid="shop-encounter-modal">
       {upcomingBoss && <Stack gap="sm">
         <Text size="xs" fw={900} tt="uppercase" c="dimmed">Incoming · {chapterLabel(preparationRound)}</Text>
-        <Text>{BOSSES[upcomingBoss].shortRule}</Text>
-        <Text size="sm" fw={850} c="orange"><EncounterBonus miniBoss={isMiniBossType(upcomingBoss)} /></Text>
+        <Text>{upcoming && <EncounterRule encounter={upcoming}/>}</Text>
+        {upcoming?.kingdom && <Text size="sm">Goal · {formatExactScore(targetForRound(preparationRound, upcomingBoss,
+          r => board.bossSchedule[r], startingTargetForScenario(board.scenario), board.rulesRevision))}</Text>}
+        <Text size="sm" fw={850} c="orange"><EncounterBonus miniBoss={!!upcoming?.mini} /></Text>
         <Button variant="default" onClick={() => setBossDetailsOpen(false)}>CLOSE</Button>
       </Stack>}
     </Modal>

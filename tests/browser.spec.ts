@@ -68,6 +68,8 @@ function unlockShopExit(game: GameState): GameState {
 async function ready(page: Page) {
   await page.locator('main').waitFor();
   await enterRun(page);
+  const splash = page.getByTestId('chapter-splash');
+  if (await splash.getAttribute('role', { timeout: 100 }).catch(() => null) === 'button') await splash.click();
   for (let barrier = 0; barrier < 2; barrier++) {
     await expect(page.getByText(/^EVENT \d+ \/ \d+$/)).toHaveCount(0);
     const map = page.getByTestId('run-map-transition');
@@ -987,7 +989,7 @@ test('whole-die details show live status and only contextual boss face mutations
 
   await page.getByTestId(`flame-die-${dice[1].id}`).getByRole('button', { name: 'View details for Bonus' }).click();
   details = page.getByRole('dialog', { name: 'BONUS' });
-  await expect(details).toContainText('SNAKE EYES');
+  await expect(details).toContainText('THE FIRST LEGION');
   await expect(details).toContainText(`changed from ${originalRank} to 1`);
   await expect(details).not.toContainText('INFECTED FACE');
   await details.getByRole('button', { name: 'Close' }).click();
@@ -1532,6 +1534,7 @@ test('settled progress resumes across reloads and return visits with seed-aware 
   const different = newRun('different-browser-run').state;
   await page.goto('/?seed=different-browser-run&speed=instant');
   await enterRun(page);
+  await page.getByTestId('chapter-splash').click();
   await expect(page.getByTestId('stat-round')).toContainText('C1 R1');
   await page.reload();
   await page.locator('main').waitFor();
@@ -1544,6 +1547,7 @@ test('settled progress resumes across reloads and return visits with seed-aware 
   await runInfo.getByRole('button', { name: 'New seed', exact: true }).click();
   const generatedSeed = new URL(page.url()).searchParams.get('seed');
   expect(generatedSeed).toMatch(/^roll-/);
+  await page.getByTestId('chapter-splash').click();
   await expect(page.getByTestId('stat-round')).toContainText('C1 R1');
   await page.reload();
   await matchBoard(page, newRun(generatedSeed!).state);

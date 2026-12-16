@@ -1,3 +1,4 @@
+import { KINGDOMS, trialAt } from './kingdoms';
 import { bossRewardForEncounter, bossTemperForEncounter, doubleTimeScores, CONFIG, HEXER_CONFIG, interestForGoldAtCap, roundReward } from './config';
 import { activeFace, availableRanks, createCollectibleDie, faceOutcomeIdentity, lowestAvailableRank,
   reconcileDieRankPool, rollPhysicalDie, sameOutcomeIdentity, scoringPips, wholeDieEffectSuppressed } from './dice';
@@ -21,8 +22,8 @@ import { diceRarityLabel, OFFER_RARITY_WEIGHTS, rarityFirstSelection, rarityLabe
 import { createDiceOffers, firstPurchaseSlot, setSlotValue } from './diceEconomy';
 import { applyHandContribution, applyXMult, createHandAccumulator, finalizeHandScore, resolvedDiePipsContributions, type HandScoreContribution, type ScoringParticipant } from './scoring';
 import { boardSnapshot } from './telemetry';
-import { activeEncounterDice, bossTypeForRound, CALLER_HAND_POOL, cleanupTemporaryBossFaces, createBossRuntime, currentlyPlayableManualHands, handIsPhysicallyAttainable,
-  isBigBossRound, isMiniBossType, requiredEncounterDieIds, scorecardCycleRelevantHands, unavailableEncounterHands,
+import { activeEncounterDice, miniBossAt, bossTypeForRound, CALLER_HAND_POOL, cleanupTemporaryBossFaces, createBossRuntime, currentlyPlayableManualHands, handIsPhysicallyAttainable,
+  isBigBossRound, requiredEncounterDieIds, scorecardCycleRelevantHands, unavailableEncounterHands,
   wouldCompleteScorecardCycle } from './bosses';
 import { getEncounterGoalBreakdown, startingTargetForScenario } from './goals';
 import { encounterNode, flameNodeAfter, postBossShopNodeAfter, shopNodeBefore, specialOfferNodeAfter, timeTravelDestinationRound } from './progression';
@@ -242,7 +243,10 @@ export class Resolver {
 
   emitV2(input: RunHistoryV2EventInput): RunHistoryV2Event {
     const { parentSeq, ...payload } = input;
-    const event = { ...payload, seq: this.state.nextHistorySeq++, round: this.state.round,
+    const trial = (input.kind === 'round_attempt_started' || input.kind === 'round_attempt_finished' || input.kind === 'boss_state_changed')
+      && input.boss && trialAt(this.state, this.state.round, input.boss);
+    const event = { ...payload, ...(trial && { kingdom: this.state.chapterPlans[chapterNumberForRound(this.state.round)]!.kingdom }),
+      seq: this.state.nextHistorySeq++, round: this.state.round,
       attempt: this.state.roundAttemptNumber, actionId: this.state.nextActionId,
       timelineId: this.state.historyV2TimelineId, ...(parentSeq === undefined ? {} : { parentSeq }) } as RunHistoryV2Event;
     if (!this.options.disableHistoryV2) this.state.historyV2.push(event);
@@ -385,7 +389,7 @@ export class Resolver {
         break;
       case 'CHAPTER_STARTED':
         if (record.chapterNumber && record.chapterMiniBoss && record.chapterBoss) this.emitV2({ kind: 'chapter_started',
-          chapter: record.chapterNumber, miniBoss: record.chapterMiniBoss, boss: record.chapterBoss });
+          chapter: record.chapterNumber, miniBoss: record.chapterMiniBoss, boss: record.chapterBoss, ...(record.kingdom && { kingdom: record.kingdom, finalTrial: KINGDOMS[record.kingdom].trial }) });
         break;
       case 'GOLD_ADDED':
         if (record.goldSource && ['roundBase', 'unusedRerolls', 'interest', 'bossReward'].includes(record.goldSource)) break;
@@ -504,6 +508,10 @@ export class Resolver {
     return typeof value === 'bigint' ? formatExactScore(value)
       : typeof value === 'string' ? formatExactDecimal(value) : formatPlayerNumber(value);
   }
+  private challengeName(legacyName: string): string {
+    const boss = this.state.boss;
+    return (boss && trialAt(this.state, this.state.round, boss.type)?.trialName) ?? legacyName;
+  }
   private emitRecord(event: Omit<EventRecord, 'id' | 'round'>, reusePreviousBoard: boolean): void {
     if (++this.resolutionEventCount > CONFIG.resolutionEventCap) throw new Error(`Resolution exceeded ${CONFIG.resolutionEventCap} events. Check for an infinite ability chain.`);
     const record = { ...event, ...(this.handAccumulator ? { handScore: structuredClone(this.handAccumulator) } : {}),
@@ -546,7 +554,7 @@ export class Resolver {
     if (this.state.presentedChapters.includes(chapterNumber)) return;
     this.state.presentedChapters.push(chapterNumber);
     this.emit({
-      type: 'CHAPTER_STARTED', chapterNumber, chapterMiniBoss: plan.miniBoss, chapterBoss: plan.boss,
+      type: 'CHAPTER_STARTED', chapterNumber, chapterMiniBoss: plan.miniBoss, chapterBoss: plan.boss, ...(plan.kingdom && { kingdom: plan.kingdom }),
       message: `Chapter ${chapterNumber} entered`,
     });
   }
@@ -1797,7 +1805,7 @@ export class Resolver {
     boss.satisfied = false;
     boss.satisfyingSource = null;
     this.emit({ type: 'CALLER_CALLED', boss: 'caller', hand: boss.calledHand, amount: boss.playsRemaining,
-      message: `The Caller demands ${HANDS[boss.calledHand].name} by manual hand ${this.format(boss.callDeadline)}` });
+      message: `${this.challengeName('The Caller')} demands ${HANDS[boss.calledHand].name} by manual hand ${this.format(boss.callDeadline)}` });
   }
   private resolveCallerCall(hand: HandId, source: HandPlaySource): void {
     if (this.state.bossSilenced) return;
@@ -1817,7 +1825,7 @@ export class Resolver {
       this.state.stats.callerEvents.push({ round: this.state.round, attempt: this.state.roundAttemptNumber,
         calledHand: boss.calledHand, playsRemaining: boss.playsRemaining, satisfied: true, source, expired: false });
       this.emit({ type: 'CALLER_CHANGED', boss: 'caller', hand, playSource: source,
-        message: `${HANDS[hand].name} answered The Caller${source === 'jumpingBean' ? ' via Jumping Bean' : ''}` });
+        message: `${HANDS[hand].name} answered ${this.challengeName('The Caller')}${source === 'jumpingBean' ? ' via Jumping Bean' : ''}` });
       this.issueCallerCall(previous);
       return;
     }
@@ -1831,14 +1839,14 @@ export class Resolver {
     boss.callsMissed = (boss.callsMissed ?? 0) + 1;
     if (this.state.score >= this.state.target) {
       this.emit({ type: 'CALLER_CHANGED', boss: 'caller', amount: 0,
-        message: 'The Caller missed call, but the scored hand cleared the encounter before the penalty.' });
+        message: `${this.challengeName('The Caller')} missed call, but the scored hand cleared the encounter before the penalty.` });
       return;
     }
     const before = this.state.score;
     const after = roundPositiveScoreHalf(before);
     const penalty = after - before;
-    if (penalty) this.addScore(penalty, 'boss', `The Caller missed call: ${this.format(before)} → ${this.format(after)}`, [], undefined);
-    else this.emit({ type: 'CALLER_CHANGED', boss: 'caller', amount: 0, message: 'The Caller missed call; round score remains 0' });
+    if (penalty) this.addScore(penalty, 'boss', `${this.challengeName('The Caller')} missed call: ${this.format(before)} → ${this.format(after)}`, [], undefined);
+    else this.emit({ type: 'CALLER_CHANGED', boss: 'caller', amount: 0, message: `${this.challengeName('The Caller')} missed call; round score remains 0` });
     this.issueCallerCall(previous);
   }
 
@@ -2007,14 +2015,14 @@ export class Resolver {
       || boss.completedHands.includes(hand)) return false;
     boss.completedHands.push(hand);
     this.emit({ type: 'BOSS_HAND_CHANGED', boss: boss.type, hand, amount: boss.completedHands.length,
-      message: `The Magician call completed: ${HANDS[hand].name} (${this.format(boss.completedHands.length)} / 3)` });
+      message: `${this.challengeName('The Magician')} call completed: ${HANDS[hand].name} (${this.format(boss.completedHands.length)} / 3)` });
     if (boss.completedHands.length < boss.calledHands.length) return false;
     const die = boss.missingDieId === null ? undefined : this.state.dice.find(item => item.id === boss.missingDieId);
     if (!die) throw new Error('The Magician could not return its missing die.');
     boss.returned = true;
     this.emit({ type: 'BOSS_HAND_CHANGED', boss: boss.type, dieIds: [die.id],
-      message: `The Magician returned ${this.dieLabel(die.id)}` });
-    this.rollBatch([die.id], 'The Magician return roll', 'gameplay', false, 'magician_return');
+      message: `${this.challengeName('The Magician')} returned ${this.dieLabel(die.id)}` });
+    this.rollBatch([die.id], `${this.challengeName('The Magician')} return roll`, 'gameplay', false, 'magician_return');
     return true;
   }
 
@@ -2232,7 +2240,7 @@ export class Resolver {
       face.rank = 1;
       boss.mutatedFaces.push({ dieId: die.id, physicalFace });
       this.emit({ type: 'BOSS_FACE_CHANGED', boss: 'snakeEyes', dieIds: [die.id], face: 1,
-        message: `${this.dieLabel(die.id)} face ${physicalFace} became Snake-Eyed (1)` });
+        message: `${this.dieLabel(die.id)} face ${physicalFace} ${trialAt(this.state, this.state.round) ? 'became a One' : 'became Snake-Eyed (1)'}` });
     }
   }
   private resolveInfected(scoringIds: number[]): void {
@@ -2259,7 +2267,7 @@ export class Resolver {
     const encounter = this.state.stats.bossEncounters.at(-1);
     if (encounter?.boss === 'warden') encounter.wardenStartingDieId = dieId;
     this.emit({ type: 'WARDEN_DIE_RELEASED', boss: 'warden', dieIds: [dieId], amount: 1,
-      bossState: 'initial', message: `${this.dieLabel(dieId)} chosen as The Warden's initial active die` });
+      bossState: 'initial', message: `${this.dieLabel(dieId)} chosen as ${this.challengeName('The Warden')}'s initial active die` });
     this.ensureHotPotatoTarget();
     this.evaluate();
     if (this.state.phase === 'round') this.state.decisionId++;
@@ -3416,16 +3424,16 @@ export class Resolver {
     syncActiveDiceProjection(this.state);
     this.state.dieRoundState = resetDieRoundState(rosterDice(this.state));
     const bossType = this.state.bossSchedule[this.state.round]
-      ?? (this.state.round > 60 ? bossTypeForRound(this.state.seed, this.state.round) : null);
+      ?? (this.state.round > 60 ? bossTypeForRound(this.state.seed, this.state.round, this.state.rulesRevision) : null);
     if (bossType) this.state.bossSchedule[this.state.round] = bossType;
     const bossSilenced = !!bossType && this.state.specialOfferEffects.silence;
     const bossForGoalRound = (candidateRound: number) => {
       return this.state.bossSchedule[candidateRound]
-        ?? (candidateRound > 60 ? bossTypeForRound(this.state.seed, candidateRound) : null);
+        ?? (candidateRound > 60 ? bossTypeForRound(this.state.seed, candidateRound, this.state.rulesRevision) : null);
     };
     const targetBreakdown = getEncounterGoalBreakdown(
       this.state.round, bossType ?? null, bossSilenced, bossForGoalRound,
-      startingTargetForScenario(this.state.scenario),
+      startingTargetForScenario(this.state.scenario), this.state.rulesRevision,
     );
     const { chapter: _targetChapter, localRound: _targetLocalRound, ...computedHistoryTargetBreakdown } = targetBreakdown;
     const { chapterNumber: scenarioChapter, chapterRound: scenarioChapterRound } = chapterPosition(this.state.round);
@@ -3483,13 +3491,13 @@ export class Resolver {
       if (this.state.bossSilenced) this.emit({ type: 'SPECIAL_EFFECT_TRIGGERED', boss: boss.type,
         message: `Silence disabled ${boss.type.toUpperCase()} for this encounter` });
       if (!this.state.bossSilenced && boss.type === 'caller') this.emit({ type: 'CALLER_CALLED', boss: 'caller', hand: boss.calledHand, amount: 3,
-        message: `The Caller demands ${HANDS[boss.calledHand].name} within 3 plays` });
+        message: `${this.challengeName('The Caller')} demands ${HANDS[boss.calledHand].name} within 3 plays` });
       if (!this.state.bossSilenced && boss.type === 'fly' && boss.flyHand) this.emit({ type: 'BOSS_HAND_CHANGED', boss: 'fly', hand: boss.flyHand,
         bossState: 'target', message: `The Fly started on ${HANDS[boss.flyHand].name}` });
       if (!this.state.bossSilenced && boss.type === 'magician') this.emit({ type: 'BOSS_HAND_CHANGED', boss: boss.type,
         message: boss.missingDieId === null
-          ? `The Magician calls ${boss.calledHands.map(hand => HANDS[hand].name).join(', ')}; the final die remains`
-          : `The Magician calls ${boss.calledHands.map(hand => HANDS[hand].name).join(', ')}; ${this.dieLabel(boss.missingDieId)} disappeared` });
+          ? `${this.challengeName('The Magician')} calls ${boss.calledHands.map(hand => HANDS[hand].name).join(', ')}; the final die remains`
+          : `${this.challengeName('The Magician')} calls ${boss.calledHands.map(hand => HANDS[hand].name).join(', ')}; ${this.dieLabel(boss.missingDieId)} disappeared` });
       if (!this.state.bossSilenced && boss.type === 'neglected') this.emit({ type: 'BOSS_HAND_CHANGED', boss: boss.type,
         hands: [...boss.neglectedHands], amount: 0, bossState: 'restricted',
         message: `The Neglected disabled ${boss.neglectedHands.map(hand => HANDS[hand].name).join(' and ')} until 6 hands have been played` });
@@ -4241,13 +4249,15 @@ export class Resolver {
       const bossType = this.state.boss?.type ?? null;
       if (bossType && chapterNumberForRound(this.state.round) === 1 && chapterRoundForRound(this.state.round) === 6)
         this.state.itemDiscovery.chapterOneCompleted = true;
-      const bossRewardLabel = bossType && isMiniBossType(bossType) ? 'Mini-Boss Reward' : 'Boss Reward';
+      const mini = !!bossType && miniBossAt(this.state.round, bossType, this.state.rulesRevision);
+      const trial = bossType && trialAt(this.state, this.state.round, bossType);
+      const bossRewardLabel = mini ? 'Mini-Boss Reward' : trial ? 'Final Trial Reward' : 'Boss Reward';
       const taxPolicy = activeItems(this.state, 'taxEvasion')[0];
       const heldGoldSnapshot = this.state.gold;
       const payout = { baseGold: roundReward(), unusedRerollGold: this.state.manualRerollsRemaining,
         interestGold: interestForGoldAtCap(heldGoldSnapshot, this.state.infernoRewards.upgrades.interestCap)
           * (this.state.specialOfferEffects.taxEvasionRounds > 0 || taxPolicy ? 2 : 1),
-        bossRewardGold: bossType ? bossRewardForEncounter(isMiniBossType(bossType)) : 0,
+        bossRewardGold: bossType ? bossRewardForEncounter(mini) : 0,
         heldGoldSnapshot, totalRoundRewardGold: 0 };
       payout.totalRoundRewardGold = payout.baseGold + payout.unusedRerollGold + payout.interestGold + payout.bossRewardGold;
       current.payout = payout; this.state.lastRoundPayout = payout;
@@ -4258,8 +4268,8 @@ export class Resolver {
       const overkill = this.state.target > 0n
         ? Number(((this.state.score - this.state.target) * 5n) / this.state.target) : 0;
       this.addTemper(Math.max(0, Math.min(this.state.infernoRewards.upgrades.overkillTemperCap, overkill)), 'overkill', 'Overkill');
-      if (bossType) this.addTemper(bossTemperForEncounter(isMiniBossType(bossType)),
-        isMiniBossType(bossType) ? 'miniBoss' : 'boss', isMiniBossType(bossType) ? 'Mini-Boss defeated' : 'Boss defeated');
+      if (bossType) this.addTemper(bossTemperForEncounter(mini),
+        mini ? 'miniBoss' : 'boss', mini ? 'Mini-Boss defeated' : trial ? 'Final Trial cleared' : 'Boss defeated');
       this.commitRoundTemper();
       const goldenGold = this.state.stats.goldBySource.golden - current.goldBySourceBefore.golden;
       const jackpotGold = this.state.stats.goldBySource.jackpot - current.goldBySourceBefore.jackpot;
@@ -4300,7 +4310,7 @@ export class Resolver {
         encounterType: summary.encounterType, goldBefore: summary.goldBefore, goldAfter: summary.goldAfter,
         goldEarnedTotal: totalGoldEarned, baseRewardGold: payout.baseGold, unusedRerollGold: payout.unusedRerollGold,
         interestGold: payout.interestGold, bossRewardGold: payout.bossRewardGold, goldenGold, jackpotGold,
-        message: `${bossType ? `${isMiniBossType(bossType) ? 'Mini-Boss' : 'Boss'} defeated` : `Round ${this.format(this.state.round)} cleared`} · Gold ${this.format(summary.goldBefore)} → ${this.format(summary.goldAfter)} (+${this.format(totalGoldEarned)})` });
+        message: `${trial ? `Kingdom conquered · ${trial.name}` : bossType ? `${mini ? 'Mini-Boss' : 'Boss'} defeated` : `Round ${this.format(this.state.round)} cleared`} · Gold ${this.format(summary.goldBefore)} → ${this.format(summary.goldAfter)} (+${this.format(totalGoldEarned)})` });
       this.performInfernoEvaluation();
     } else if (this.state.bossSilenced || this.state.boss?.type !== 'warden' || this.state.boss.startingDieId !== null) {
       if (hasPlayableHand(activeEncounterDice(this.state), unavailableEncounterHands(this.state),

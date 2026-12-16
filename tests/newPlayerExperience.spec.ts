@@ -105,7 +105,7 @@ for (const speed of ['normal', 'fast', 'instant']) test(`first decision in a fre
   expect((await readRunState(page))?.nextActionId).toBe(1);
 });
 
-for (const [action, title] of [[11, 'BUILD YOUR ROSTER'], [24, 'BOSS ROUNDS']] as const)
+for (const [action, title] of [[11, 'BUILD YOUR ROSTER'], [24, 'ENCOUNTER PREPARATION']] as const)
   test(`${title} survives exit unlock and a menu interruption`, async ({ page }) => {
     await resume(page, replay().states[action], 'sequenced');
     const card = page.getByTestId('tip-card');
@@ -128,11 +128,11 @@ for (const [action, title] of [[11, 'BUILD YOUR ROSTER'], [24, 'BOSS ROUNDS']] a
 test('moving beyond an unread Shop decision retires it for that visit', async ({ page }) => {
   await resume(page, replay().states[24]);
   const card = page.getByTestId('tip-card');
-  await expect(card).toContainText('BOSS ROUNDS');
+  await expect(card).toContainText('ENCOUNTER PREPARATION');
   await page.getByTestId('shop-stage-train').click();
-  await expect(page.getByText('BOSS ROUNDS', { exact: true })).toBeHidden();
+  await expect(page.getByText('ENCOUNTER PREPARATION', { exact: true })).toBeHidden();
   await page.getByTestId('shop-stage-shop').click();
-  await expect(page.getByText('BOSS ROUNDS', { exact: true })).toBeHidden();
+  await expect(page.getByText('ENCOUNTER PREPARATION', { exact: true })).toBeHidden();
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{"seen":[]}').seen, TIPS_PROGRESS_STORAGE_KEY))
     .not.toContain('boss-rounds@1');
 });
@@ -436,7 +436,7 @@ test('both guaranteed boss bonuses match the payout breakdown and are inspectabl
     const detail = page.getByRole('dialog');
     await expect(detail).toContainText(promised);
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('tip-card')).toContainText('BOSS ROUNDS');
+    await expect(page.getByTestId('tip-card')).toContainText('ENCOUNTER PREPARATION');
   }
 });
 

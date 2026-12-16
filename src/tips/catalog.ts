@@ -130,9 +130,9 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     variants: [{ id: 'default', message: facts => `${facts.scoreSnapshot!.handName} is now used on the Scorecard.` }],
   },
   {
-    id: 'boss-rounds', revision: 1, title: 'BOSS ROUNDS', priority: 850, lifetime: 'context',
+    id: 'boss-rounds', revision: 1, title: 'ENCOUNTER PREPARATION', priority: 850, lifetime: 'context',
     eligibility: facts => acknowledgedBossIntroBeforeShop(facts.state), anchor: '[data-testid="shop-encounter-badge"]',
-    variants: [{ id: 'default', message: 'Prepare for the Boss Effect in this Shop. Select the encounter badge to review its rule and rewards.' }],
+    variants: [{ id: 'default', message: 'Select the encounter badge in this Shop to review the upcoming rule and rewards.' }],
   },
   {
     id: 'round-payout', revision: 1, title: 'ROUND PAYOUT', priority: 820, lifetime: 'screen',

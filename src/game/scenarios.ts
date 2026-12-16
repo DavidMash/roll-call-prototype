@@ -1,3 +1,4 @@
+import type { RulesRevision } from './rulesRevision';
 import { createCollectibleDie, reconcileDieRankPool } from './dice';
 import { createFlameInstance, emptyFlameSlots, FLAMES, recalculateMaxCharge } from './flames';
 import { HAND_IDS, RIGHT_HAND_IDS, LEFT_HAND_IDS, initialHandLevels } from './hands';
@@ -22,6 +23,8 @@ export interface ScenarioHandTrainingDefinition {
   overrides?: Partial<Record<HandId, number>>;
 }
 export interface ScenarioDefinition {
+  /** Authored progression and replay rules for this version. */
+  rulesRevision?: RulesRevision;
   id: ScenarioId;
   version: number;
   name: string;
@@ -48,7 +51,7 @@ const repeatedDice = (count: number, effects: readonly ScenarioDieEffectDefiniti
 
 export const SCENARIOS: readonly ScenarioDefinition[] = [
   {
-    id: 'scared-straight', version: 2, name: 'Scared Straight',
+    id: 'scared-straight', version: 2, rulesRevision: 11, name: 'Scared Straight',
     tagline: 'Build a straight-focused engine and prove it can survive all the way to Engulfment.',
     startingTarget: 6_000n, startingGold: 10, startingTemper: 0, startingLives: 3,
     roster: repeatedDice(5, [{ key: 'tank', level: 3 }, { key: 'clockwork', level: 1 }]),
@@ -58,7 +61,7 @@ export const SCENARIOS: readonly ScenarioDefinition[] = [
     featuredHands: ['smallStraight', 'largeStraight'],
   },
   {
-    id: 'short-circuit', version: 1, name: 'Short Circuit',
+    id: 'short-circuit', version: 1, rulesRevision: 11, name: 'Short Circuit',
     tagline: 'Turn precision and Charge into an engine powerful enough to Engulf.',
     startingTarget: 6_000n, startingGold: 10, startingTemper: 0, startingLives: 3,
     roster: repeatedDice(5, [{ key: 'magnetic', level: 1 }]),
@@ -67,7 +70,7 @@ export const SCENARIOS: readonly ScenarioDefinition[] = [
     featuredHands: ['fiveKind'],
   },
   {
-    id: 'popcorn', version: 1, name: 'Popcorn',
+    id: 'popcorn', version: 1, rulesRevision: 11, name: 'Popcorn',
     tagline: 'Ride a chaotic chain of jumping dice and rerolls all the way to Engulfment.',
     startingTarget: 9_000n, startingGold: 5, startingTemper: 0, startingLives: 3,
     roster: repeatedDice(5, [{ key: 'jumpingBean', level: 5 }, { key: 'chameleon', level: 1 }, { key: 'weighted', level: 1 }]),
@@ -76,7 +79,7 @@ export const SCENARIOS: readonly ScenarioDefinition[] = [
     featuredHands: ['ones', 'twos', 'threes', 'fours', 'fives', 'sixes'],
   },
   {
-    id: 'money-bags', version: 3, name: 'Money Bags',
+    id: 'money-bags', version: 3, rulesRevision: 11, name: 'Money Bags',
     tagline: 'Make money, spend money, and turn an economy engine into real scoring power.',
     startingTarget: 4_000n, startingGold: 15, startingTemper: 0, startingLives: 3,
     roster: repeatedDice(5, [{ key: 'golden', level: 1 }, { key: 'jackpot', level: 1 }, { key: 'furnace', level: 3 }]),
@@ -84,7 +87,7 @@ export const SCENARIOS: readonly ScenarioDefinition[] = [
     handTraining: { left: 4, right: 5 },
   },
   {
-    id: 'extra-die', version: 3, name: 'Extra Die!',
+    id: 'extra-die', version: 3, rulesRevision: 11, name: 'Extra Die!',
     tagline: 'Start with six Basic dice and new six-die Hands. Build from scratch and prove the expanded roster can reach Engulfment.',
     startingTarget: 2_000n, startingGold: 0, startingTemper: 0, startingLives: 3,
     roster: repeatedDice(6, [{ key: 'basic', level: 1 }]),
@@ -94,7 +97,7 @@ export const SCENARIOS: readonly ScenarioDefinition[] = [
     featuredHands: ['threePair', 'wideStraight'],
   },
   {
-    id: 'house-rules', version: 4, name: 'House Rules',
+    id: 'house-rules', version: 4, rulesRevision: 11, name: 'House Rules',
     tagline: 'Start with a normal Basic roster but an expanded scorecard. Use the extra scoring options to build toward Engulfment.',
     startingTarget: 2_000n, startingGold: 0, startingTemper: 0, startingLives: 3,
     roster: repeatedDice(5, [{ key: 'basic', level: 1 }]),

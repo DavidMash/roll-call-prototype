@@ -15,6 +15,8 @@ async function start(page: Page, fixture: string) {
   await page.getByRole('option', { name: fixture, exact: true }).click();
   await button(page, 'Enter next Chapter').click();
   await expect(page.getByTestId('chapter-splash')).toBeVisible();
+  const intro = page.getByTestId('chapter-splash');
+  if (await intro.getAttribute('role') === 'button') await intro.click();
   await expect(button(page, 'Skip dialogue')).toBeVisible();
 }
 async function continueMap(page: Page) {

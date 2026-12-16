@@ -36,7 +36,7 @@ function equipRosterSize(state: GameState, count: 5 | 6 | 7): void {
 }
 
 function startWarden(count: 5 | 6 | 7 = 5, unlockedHands: HandId[] = []): { state: GameState; resolver: Resolver } {
-  const state = newRun(REPRO_SEED, constant()).state;
+  const state = newRun(REPRO_SEED, constant(), { rulesRevision: 11 }).state;
   equipRosterSize(state, count);
   state.round = 84;
   state.roundAttemptNumber = 1;
@@ -82,7 +82,7 @@ describe('Warden Hand-release progression', () => {
   });
 
   it('keeps a locked Jumping Bean from spending a use or playing during the opening roll', () => {
-    const state = newRun(REPRO_SEED, constant()).state;
+    const state = newRun(REPRO_SEED, constant(), { rulesRevision: 11 }).state;
     state.round = 84;
     const die = rosterDice(state)[0];
     const effect = createDieEffect(die.id, 'jumpingBean', 1);

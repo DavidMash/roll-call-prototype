@@ -1,3 +1,4 @@
+import { trialAt } from './kingdoms';
 import { saleFailsDelivery, heavyRestraints } from './cargo';
 import { CURRENT_RULES_REVISION, snapshotRuleset } from './rulesRevision';
 import { CONFIG, lifeRestoreCost, offerRerollCost } from './config';
@@ -389,7 +390,7 @@ function normalizeScoreWagerRuntime(state: Pick<Board, 'scoreWagers'>): void {
 function normalizeSilencedBossGoal(state: GameState): void {
   if (state.phase !== 'round' || !state.bossSilenced || state.silencerUsed || !state.boss) return;
   const breakdown = getEncounterGoalBreakdown(state.round, state.boss.type, true, () => null,
-    startingTargetForScenario(state.scenario));
+    startingTargetForScenario(state.scenario), state.rulesRevision);
   state.target = breakdown.finalGoal;
   const currentRound = [...state.stats.rounds].reverse().find(round =>
     round.round === state.round && round.attempt === state.roundAttemptNumber && !round.cleared);
@@ -419,11 +420,11 @@ function normalizeScenarioTargetState(board: Pick<Board, 'scenario'>): void {
   delete legacy.targetOverrides;
 }
 
-function authoritativeTargetForState(state: Pick<Board, 'scenario' | 'round' | 'bossSchedule' | 'boss' | 'bossSilenced' | 'silencerUsed'>): ExactScore {
+function authoritativeTargetForState(state: Pick<Board, 'scenario' | 'round' | 'bossSchedule' | 'boss' | 'bossSilenced' | 'silencerUsed' | 'rulesRevision'>): ExactScore {
   const boss = state.boss?.type ?? state.bossSchedule?.[state.round] ?? null;
   const bossForRound = (round: number) => state.bossSchedule?.[round] ?? null;
   return getEncounterGoalBreakdown(state.round, boss, state.bossSilenced && !state.silencerUsed, bossForRound,
-    startingTargetForScenario(state.scenario)).finalGoal;
+    startingTargetForScenario(state.scenario), state.rulesRevision).finalGoal;
 }
 
 function repairFetchTargetOnLoad(state: GameState): void {
@@ -483,7 +484,7 @@ export function normalizeGameState(state: GameState): GameState {
     .map(die => [die.id, normalizeDieRoundRuntime(die, next.dieRoundState[die.id])]));
   if (next.scenario && next.phase === 'round') next.target = authoritativeTargetForState(next);
   else if (typeof next.target === 'number' && !Number.isSafeInteger(next.target))
-    next.target = targetForRound(next.round, next.boss?.type ?? next.bossSchedule?.[next.round] ?? null);
+    next.target = targetForRound(next.round, next.boss?.type ?? next.bossSchedule?.[next.round] ?? null, undefined, startingTargetForScenario(next.scenario), next.rulesRevision);
   next.engulfmentLevel = Math.max(0, Math.floor(next.engulfmentLevel ?? 0));
   next.infernoMultiplier = exact(next.infernoMultiplier, exactInferno(next.engulfmentLevel));
   normalizeBoardScores(next);
@@ -613,7 +614,7 @@ export function normalizeGameState(state: GameState): GameState {
     normalizeInfernoRewards(checkpoint, next.roundCheckpoint.diceInventory);
     if (checkpoint.specialOfferEffects.silence && checkpoint.bossSchedule[checkpoint.round])
       checkpoint.target = getEncounterGoalBreakdown(checkpoint.round, checkpoint.bossSchedule[checkpoint.round] ?? null, true,
-        () => null, startingTargetForScenario(checkpoint.scenario)).finalGoal;
+        () => null, startingTargetForScenario(checkpoint.scenario), checkpoint.rulesRevision).finalGoal;
     normalizeChapterLifecycle(checkpoint);
     if (checkpoint.shop) normalizeShop(checkpoint.shop, checkpoint);
     recalculateMaxCharge(checkpoint);
@@ -645,7 +646,7 @@ export function normalizeGameState(state: GameState): GameState {
   next.roundSummary ??= null;
   next.fetchTarget ??= null;
   next.stats.jumpingBeanFreePlays ??= [];
-  next.bossSchedule ??= bossSchedule(next.seed);
+  next.bossSchedule ??= bossSchedule(next.seed, 60, next.rulesRevision);
   next.chapterPlans ??= {};
   next.presentedChapters ??= Array.from({ length: chapterNumberForRound(next.round) }, (_, index) => index + 1);
   ensureChapterPlan(next, chapterNumberForRound(next.round));
@@ -750,7 +751,7 @@ function validateManualReroll(state: Board | GameState, dieIds: readonly number[
   magicChoices: readonly MagicRerollChoice[] = []): string | null {
   if (state.phase !== 'round') return 'Manual rerolls can only be used during a gameplay round.';
   if (!state.bossSilenced && state.boss?.type === 'warden' && state.boss.startingDieId === null)
-    return "Choose The Warden's initial active die before taking another action.";
+    return trialAt(state, state.round, 'warden') ? 'Choose the initial active Die for The Dungeon before taking another action.' : "Choose The Warden's initial active die before taking another action.";
   if (!dieIds.length) return 'Select at least one die to reroll.';
   if (new Set(dieIds).size !== dieIds.length
     || dieIds.some(id => !Number.isInteger(id) || !activeEncounterDice(state).some(die => die.id === id)))
@@ -763,7 +764,7 @@ function validateManualReroll(state: Board | GameState, dieIds: readonly number[
 function validateInteractiveFlame(state: Board | GameState, flame: import('./types').Flame): string | null {
   if (state.phase !== 'round') return 'Flame actions can only be used during an active Round.';
   if (!state.bossSilenced && state.boss?.type === 'warden' && state.boss.startingDieId === null)
-    return "Choose The Warden's initial active die before taking another action.";
+    return trialAt(state, state.round, 'warden') ? 'Choose the initial active Die for The Dungeon before taking another action.' : "Choose The Warden's initial active die before taking another action.";
   const instance = flameByType(state, flame);
   if (!instance) return `This run does not own ${FLAMES[flame].name}.`;
   if (instance.investedGold <= 0) return `${FLAMES[flame].name} needs investment before it can be used.`;
@@ -962,7 +963,7 @@ export function validateAction(state: Board | GameState, action: Action): string
   if (action.type === 'PLAY') {
     if (state.phase !== 'round') return 'Hands can only be played during a round.';
     if (!state.bossSilenced && state.boss?.type === 'warden' && state.boss.startingDieId === null)
-      return "Choose The Warden's initial active die before committing a Hand.";
+      return trialAt(state, state.round, 'warden') ? 'Choose the initial active Die for The Dungeon before committing a Hand.' : "Choose The Warden's initial active die before committing a Hand.";
     if (action.decisionMs !== undefined && (!Number.isFinite(action.decisionMs) || action.decisionMs < 0)) return 'Decision time must be a nonnegative number.';
     if (unavailableEncounterHands(state).includes(action.hand)) return state.boss?.type === 'marathon'
       ? 'That hand is still cooling down.' : 'That hand has already been consumed or is unavailable.';
@@ -977,7 +978,7 @@ export function validateAction(state: Board | GameState, action: Action): string
   }
   if (action.type === 'UNLOCK_WARDEN_DIE') {
     if (state.phase !== 'round' || state.bossSilenced || state.boss?.type !== 'warden') return 'Dice can only be unlocked during The Warden encounter.';
-    if (state.boss.startingDieId !== null) return "The Warden's initial active die has already been chosen.";
+    if (state.boss.startingDieId !== null) return trialAt(state, state.round, 'warden') ? 'The starting Die has already been chosen.' : "The Warden's initial active die has already been chosen.";
     const die = state.dice.find(item => item.id === action.dieId && item.owner === 'player');
     if (!die || !state.boss.encounterDieIds.includes(die.id) || state.boss.activeDieIds.includes(die.id))
       return 'Choose a locked Roster die.';
@@ -1260,8 +1261,9 @@ export interface NewRunOptions { rulesRevision?: Board['rulesRevision']; debugTr
 
 export function newRun(seed: string, random?: RandomSource, options?: NewRunOptions): Resolution {
   const diceInventory = createDiceInventory();
+  const revision = options?.rulesRevision ?? options?.scenario?.rulesRevision ?? CURRENT_RULES_REVISION;
   const state: GameState = {
-    ...(options?.rulesRevision === 1 ? {} : { rulesRevision: options?.rulesRevision ?? CURRENT_RULES_REVISION }),
+    ...(revision === 1 ? {} : { rulesRevision: revision }),
     phase: 'round', runMode: options?.runMode ?? 'normal', scenario: null,
     seed, rngState: hashSeed(seed), round: 1, target: BigInt(CONFIG.baseTarget),
     score: 0n, gold: CONFIG.startingGold, temper: 0, forgeUnlocked: false,

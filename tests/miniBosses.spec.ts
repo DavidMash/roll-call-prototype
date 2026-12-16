@@ -9,7 +9,7 @@ import { placeFlameInstance } from '../src/game/flames';
 const constant = (value = .2): RandomSource => ({ next: () => value });
 
 function shopBeforeMini(type: BossType): GameState {
-  const state = newRun(`browser-mini-${type}`, constant()).state;
+  const state = newRun(`browser-mini-${type}`, constant(), { rulesRevision: 11 }).state;
   state.phase = 'shop';
   state.round = 2;
   state.currentNodeId = 'shop:before-round:3';

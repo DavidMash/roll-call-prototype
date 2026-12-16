@@ -906,6 +906,9 @@ button { font: inherit; }
 .chapter-splash-title { text-align: center; text-shadow: 0 2px 18px rgba(0,0,0,.8), 0 0 38px rgba(255,255,255,.18); }
 .chapter-splash-title h1 { margin: 0; font-size: clamp(2.25rem, 8vw, 5.5rem); font-weight: 950; letter-spacing: .08em; }
 .chapter-splash-kicker { margin-bottom: 8px; color: rgba(255,255,255,.72); font-size: .68rem; font-weight: 900; letter-spacing: .32em; }
+.chapter-splash[data-kingdom] { cursor: pointer; padding: clamp(18px, 5vw, 54px); }
+.chapter-splash[data-kingdom] h1 { max-width: 17ch; margin-inline: auto; font-size: clamp(1.9rem, 6vw, 4.6rem); line-height: 1.04; text-wrap: balance; }
+.kingdom-flavor { white-space: pre-line; margin: 1.25rem auto 0; max-width: 42ch; line-height: 1.5; text-wrap: pretty; }
 @keyframes chapter-splash-fade { 0% { opacity: 0; } 15%, 78% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes chapter-start-light { 0%, 18% { opacity: 1; transform: translateX(-3%) scale(1); } 80%, 100% { opacity: .16; transform: translateX(7%) scale(1.08); } }
 @keyframes chapter-end-light { 0%, 20% { opacity: .08; transform: translateX(-6%) scale(.94); } 78%, 100% { opacity: 1; transform: translateX(3%) scale(1.08); } }
@@ -2350,3 +2353,18 @@ body, #root { overflow: hidden; }
 .scorecard-row-shell[data-prey] .scorecard-row:disabled { opacity:.8; }
 .prey-locator { pointer-events:auto; background:#241d13; color:#ffd185; border:1px solid #79603c; border-radius:4px; cursor:pointer; }
 @media(max-width:767px){.prey-paw .wide-label{display:none}.prey-paw svg{width:10px;height:10px}}
+
+@media (max-width: 360px) {
+  .run-map-stop.is-current .node-normal_round { --current-width: 84px; }
+}
+
+button.run-map-node { font: inherit; cursor: pointer; }
+button.run-map-node:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.map-trial-caption {
+  position: absolute; top: 34px; left: 0; transform: translateX(-50%);
+  width: clamp(75px, 19vw, 112px); text-align: center; pointer-events: none;
+  color: var(--chapter-boss); font-weight: 850; font-size: .63rem; line-height: 1.15;
+}
+
+.main-content > .run-map-transition[data-kingdom] { min-height: 0; }
+.run-map-transition[data-kingdom] .map-kicker { color: color-mix(in srgb, var(--chapter-boss) 55%, white); }

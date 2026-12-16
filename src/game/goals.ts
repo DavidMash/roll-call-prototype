@@ -47,8 +47,8 @@ function standaloneContext(value: GoalDecimalInput): typeof Decimal {
   return decimalConstructorForDigits(estimatedDigits);
 }
 
-function exactBossGoal(D: typeof Decimal, type: BossType | null | undefined, raw: InstanceType<typeof Decimal>) {
-  if (type === 'marathon') return raw.times(3);
+function exactBossGoal(D: typeof Decimal, type: BossType | null | undefined, raw: InstanceType<typeof Decimal>, revision: number) {
+  if (type === 'marathon') return raw.times(bossGoalModifier('marathon', revision));
   if (type === 'quickdraw') return D.max(new D(CONFIG.targetRounding), raw.div(3));
   if (type === 'tightrope') return raw.times('0.5');
   return raw;
@@ -129,25 +129,25 @@ export function beautifyGoal(rawGoal: GoalDecimalInput, adjacentRawGoals: readon
 }
 
 function postBossRawGoal(round: number, boss: BossType | null | undefined,
-  startingTarget: ExactScore): ExactDecimal {
+  startingTarget: ExactScore, revision: number): ExactDecimal {
   const { chapterNumber } = chapterPosition(round);
   const D = goalContext(chapterNumber, startingTarget);
-  return exactBossGoal(D, boss, new D(getRawRoundGoal(round, startingTarget))).toFixed();
+  return exactBossGoal(D, boss, new D(getRawRoundGoal(round, startingTarget)), revision).toFixed();
 }
 
 export function getRoundGoalBreakdown(globalRound: number, boss: BossType | null = null,
   bossForRound: BossForRound = () => null,
-  startingTarget: ExactScore = NORMAL_STARTING_TARGET): RoundGoalBreakdown {
+  startingTarget: ExactScore = NORMAL_STARTING_TARGET, revision = 1): RoundGoalBreakdown {
   const round = positiveInteger(globalRound);
   const { chapterNumber, chapterRound } = chapterPosition(round);
   const D = goalContext(chapterNumber, startingTarget);
   const chapterBase = getChapterBaseGoal(chapterNumber, startingTarget);
   const localMultiplier = LOCAL_ROUND_GOAL_MULTIPLIERS[chapterRound - 1];
   const neutralRawGoal = new D(chapterBase).times(String(localMultiplier)).toFixed();
-  const postBossRawGoalValue = exactBossGoal(D, boss, new D(neutralRawGoal)).toFixed();
+  const postBossRawGoalValue = exactBossGoal(D, boss, new D(neutralRawGoal), revision).toFixed();
   const adjacentRawGoals = [
-    ...(round > 1 ? [postBossRawGoal(round - 1, bossForRound(round - 1), startingTarget)] : []),
-    postBossRawGoal(round + 1, bossForRound(round + 1), startingTarget),
+    ...(round > 1 ? [postBossRawGoal(round - 1, bossForRound(round - 1), startingTarget, revision)] : []),
+    postBossRawGoal(round + 1, bossForRound(round + 1), startingTarget, revision),
   ];
   return {
     chapter: chapterNumber,
@@ -155,7 +155,7 @@ export function getRoundGoalBreakdown(globalRound: number, boss: BossType | null
     localRound: chapterRound,
     localMultiplier,
     neutralRawGoal,
-    bossModifier: boss ? bossGoalModifier(boss) : 1,
+    bossModifier: boss ? bossGoalModifier(boss, revision) : 1,
     postBossRawGoal: postBossRawGoalValue,
     ...beautifyGoal(postBossRawGoalValue, adjacentRawGoals),
   };
@@ -169,15 +169,15 @@ export function getRoundGoalBreakdown(globalRound: number, boss: BossType | null
  */
 export function getEncounterGoalBreakdown(globalRound: number, boss: BossType | null,
   bossSilenced: boolean, bossForRound: BossForRound = () => null,
-  startingTarget: ExactScore = NORMAL_STARTING_TARGET): RoundGoalBreakdown {
+  startingTarget: ExactScore = NORMAL_STARTING_TARGET, revision = 1): RoundGoalBreakdown {
   return bossSilenced
-    ? getRoundGoalBreakdown(globalRound, null, () => null, startingTarget)
-    : getRoundGoalBreakdown(globalRound, boss, bossForRound, startingTarget);
+    ? getRoundGoalBreakdown(globalRound, null, () => null, startingTarget, revision)
+    : getRoundGoalBreakdown(globalRound, boss, bossForRound, startingTarget, revision);
 }
 
 export function targetForRound(globalRound: number, boss: BossType | null = null,
-  bossForRound?: BossForRound, startingTarget: ExactScore = NORMAL_STARTING_TARGET): ExactScore {
-  return getRoundGoalBreakdown(globalRound, boss, bossForRound, startingTarget).finalGoal;
+  bossForRound?: BossForRound, startingTarget: ExactScore = NORMAL_STARTING_TARGET, revision = 1): ExactScore {
+  return getRoundGoalBreakdown(globalRound, boss, bossForRound, startingTarget, revision).finalGoal;
 }
 
 export const startingTargetForScenario = (scenario: ScenarioRunState | null | undefined): ExactScore =>

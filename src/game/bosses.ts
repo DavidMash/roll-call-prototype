@@ -1,5 +1,6 @@
+import { KINGDOMS, trialAt, kingdomForChapter, HARVEST_GOAL_MULTIPLIER } from './kingdoms';
 import { CONFIG } from './config';
-import { addressedRng, type SeededRng } from './rng';
+import { addressedRng, chapterBagChoice, type SeededRng } from './rng';
 import { encounterHandIds, handIsStructurallyImpossible, handOptions, HANDS, HAND_IDS,
   rightHand, RIGHT_HAND_IDS, leftHand, LEFT_HAND_IDS } from './hands';
 import { effectOf, isBrittleBroken } from './specialDice';
@@ -120,6 +121,18 @@ export const isBossRound = (round: number) => isMiniBossRound(round) || isBigBos
 export const isMiniBossType = (type: BossType): type is MiniBossType => MINI_BOSS_TYPES.includes(type as MiniBossType);
 export const isBigBossType = (type: BossType): type is BigBossType => BOSS_TYPES.includes(type as BigBossType);
 
+/** The reward tier belongs to the scheduled slot. Legacy schedules classified by mechanic. */
+export const miniBossAt = (round: number, type: BossType, revision = 1) =>
+  revision >= 12 && isBossRound(round) ? isMiniBossRound(round) : isMiniBossType(type);
+
+export function encounterInfo(board: Pick<Board, 'chapterPlans' | 'rulesRevision'>, round: number, type: BossType) {
+  const kingdom = trialAt(board, round, type);
+  const mini = miniBossAt(round, type, board.rulesRevision);
+  const definition = BOSSES[type];
+  return { ...definition, mini, kingdom, tier: mini ? 'MINI-BOSS' : kingdom ? 'FINAL TRIAL' : 'BOSS',
+    ...(kingdom && { name: kingdom.trialName, shortRule: kingdom.rule, primary: kingdom.primary, secondary: kingdom.secondary }) };
+}
+
 const miniBossesUnlockedIn = (chapter: number): readonly MiniBossType[] => chapter < 2
   ? ['capitalReturn', 'crawler', 'quickdraw', 'pendulum']
   : MINI_BOSS_TYPES;
@@ -129,33 +142,26 @@ const bossesUnlockedIn = (chapter: number): readonly BigBossType[] => chapter < 
     ? ['magician', 'snakeEyes', 'juggler', 'warden', 'caller', 'fly', 'infected']
     : BOSS_TYPES;
 
-function encounterForChapter<T extends BossType>(seed: string, tier: 'mini' | 'big', throughChapter: number,
+function encounterForChapter<T extends BossType>(seed: string, tier: 'mini' | 'big', chapter: number,
   unlocked: (chapter: number) => readonly T[]): T {
-  const seen = new Set<T>();
-  let previous: T | null = null;
-  for (let chapter = 1; chapter <= throughChapter; chapter++) {
-    const eligible = [...unlocked(chapter)];
-    if (eligible.every(type => seen.has(type))) seen.clear();
-    let candidates = eligible.filter(type => !seen.has(type));
-    if (candidates.length > 1 && previous) candidates = candidates.filter(type => type !== previous);
-    const rng = addressedRng(seed, 'boss.schedule', tier, chapter);
-    previous = candidates[Math.floor(rng.next() * candidates.length)];
-    seen.add(previous);
-  }
-  return previous!;
+  return chapterBagChoice(chapter, unlocked, n => addressedRng(seed, 'boss.schedule', tier, n));
 }
 
-export function bossTypeForRound(seed: string, round: number): BossType | null {
+export function bossTypeForRound(seed: string, round: number, revision = 1): BossType | null {
   if (!isBossRound(round)) return null;
   const chapter = Math.ceil(round / 6);
+  if (revision >= 12) {
+    if (isBigBossRound(round)) return KINGDOMS[kingdomForChapter(seed, chapter)].mechanic;
+    return encounterForChapter(seed, 'mini', chapter, n => miniBossesUnlockedIn(n).filter(type => type !== 'pendulum'));
+  }
   return isMiniBossRound(round)
     ? encounterForChapter(seed, 'mini', chapter, miniBossesUnlockedIn)
     : encounterForChapter(seed, 'big', chapter, bossesUnlockedIn);
 }
 
-export function bossSchedule(seed: string, throughRound = 60): Partial<Record<number, BossType>> {
+export function bossSchedule(seed: string, throughRound = 60, revision = 1): Partial<Record<number, BossType>> {
   const schedule: Partial<Record<number, BossType>> = {};
-  for (let round = 3; round <= throughRound; round += 3) schedule[round] = bossTypeForRound(seed, round)!;
+  for (let round = 3; round <= throughRound; round += 3) schedule[round] = bossTypeForRound(seed, round, revision)!;
   return schedule;
 }
 
@@ -178,8 +184,8 @@ export function flyHandForRound(seed: string, round: number, dieCount: number = 
   return eligible.length ? eligible[Math.floor(rng.next() * eligible.length)] : null;
 }
 
-export function bossGoalModifier(type: BossType): number {
-  return type === 'marathon' ? 3
+export function bossGoalModifier(type: BossType, revision = 1): number {
+  return type === 'marathon' ? (revision >= 12 ? HARVEST_GOAL_MULTIPLIER : 3)
     : type === 'quickdraw' ? 1 / 3
       : type === 'tightrope' ? 0.5
         : 1;
