@@ -10,19 +10,21 @@ import { handScore } from '../../game/scoring';
 import type { Action, GameState, HandId } from '../../game/types';
 
 import { isItemSaleFixture, itemSaleFixtures, itemSaleStart } from './itemSaleFixtures';
+import { hunterFixtures, hunterStart, isHunterFixture, hunterPlay } from './hunterFixtures';
 import { collectorFixtures, collectorStart, isCollectorFixture } from './collectorStart';
 import { liveQuestRegistry } from '../../game/quests';
 import { caravanFixtures, caravanStart, isCaravanFixture } from './caravanStart';
 import { caravanBehavior } from '../../game/caravan';
 import { cargoFixture, cargoFixtures, type CargoFixture } from './cargoFixtures';
 export const fixtures = {
-  ...cargoFixtures, ...caravanFixtures, ...collectorFixtures, ...itemSaleFixtures,
+  ...hunterFixtures, ...cargoFixtures, ...caravanFixtures, ...collectorFixtures, ...itemSaleFixtures,
   standard: 'Standard delivery', highRisk: 'High Risk delivery', favored: 'Favored delivery',
   favoredRisk: 'Favored High Risk delivery', incomplete: 'Incomplete delivery', failed: 'Failed objective',
   mandatory: 'Mandatory encounter', automatic: 'Automatic settlement',
 } as const;
 export type Fixture = keyof typeof fixtures;
 export function fixtureRegistry(fixture: Fixture): QuestRegistry {
+  if (isHunterFixture(fixture)) return liveQuestRegistry(10);
   if (isCollectorFixture(fixture)) return liveQuestRegistry(7);
   if (isCaravanFixture(fixture)) return {caravan:caravanBehavior};
   const mandatory = fixture === 'mandatory';
@@ -52,6 +54,7 @@ export function fixtureRegistry(fixture: Fixture): QuestRegistry {
 
 // A reproducible late-Shop starting snapshot. All operations after this setup are ordinary journaled commands.
 export function questFixture(fixture: Fixture) {
+  if (isHunterFixture(fixture)) return hunterStart(fixture);
   if (isItemSaleFixture(fixture)) return itemSaleStart(fixture);
   if (isCollectorFixture(fixture)) return collectorStart(fixture);
   if (isCaravanFixture(fixture)) return caravanStart(fixture);
@@ -75,10 +78,16 @@ export function questFixture(fixture: Fixture) {
 }
 
 export function fixtureAction(s: GameState): Action | undefined {
+  const hunt = currentQuest(s);
+  if (hunt?.hunt?.pendingRound !== undefined) return;
   switch (s.phase) {
     case 'round': {
       if (s.boss?.type === 'warden' && s.boss.startingDieId === null)
         return { type: 'UNLOCK_WARDEN_DIE', dieId: s.dice.find(d => d.owner === 'player')!.id };
+      if (hunt?.hunt && s.prey && !s.prey.captured) {
+        const capture = hunterPlay(s);
+        if (capture) return capture;
+      }
       const dice = activeEncounterDice(s);
       const caller = s.boss?.type === 'caller' && !s.boss.satisfied ? s.boss.calledHand : null;
       const options = handOptions(dice, unavailableEncounterHands(s)).filter(h => !h.consumed)
@@ -112,7 +121,7 @@ export function advanceFixture(initial: GameState, fixture: Fixture, destination
     if (step.error || step.state.phase === 'error') throw new Error(step.error ?? step.state.stats.resolutionError ?? 'Fixture failed');
     steps.push(step);
     s = step.state;
-    if (s.phase === 'quest' || (destination === 'shop' && s.phase === 'shop')
+    if (currentQuest(s)?.hunt?.pendingRound !== undefined || s.phase === 'quest' || (destination === 'shop' && s.phase === 'shop')
       || (destination === 'chapter' && action.type === 'NEXT_CHAPTER')
       || (destination === 'settlement' && currentQuest(s)?.stage === 'rewards')) return steps;
   }

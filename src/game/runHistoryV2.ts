@@ -603,10 +603,11 @@ export interface QuestLifecycleEvent extends RunHistoryV2Envelope {
   questId: string;
   character: import('./characters').OrdinaryCharacter;
   stage: import('./quests').QuestStage;
+  hunt?: {type:'capture'; hand: HandId; round:number} | {type:'decision'; decision:'replace'|'sell'|'leave'; round:number} | {type:'delivery'; itemIds:number[]};
   issuedDice?: number[];
   surrenderedDice?: number[];
   collection?: {required:number; owned:number; delivered:number};
-  offer?: Pick<import('./quests').QuestTerms, 'objective' | 'requirements' | 'highRisk' | 'expectedGold'> & { allowance: 1 | 2 | 3 };
+  offer?: Pick<import('./quests').QuestTerms, 'objective' | 'requirements' | 'highRisk' | 'expectedGold'> & ({ allowance: 1 | 2 | 3 } | { rewardBasis: 'deliveredPelts' });
   progress: Record<string, number>;
   settlementId?: string;
   failure?: string;
@@ -626,7 +627,7 @@ export interface ItemLifecycleEvent extends RunHistoryV2Envelope {
   itemType: ItemType;
   rarity: ItemRarity;
   transition: 'acquired' | 'replaced' | 'activated' | 'applied' | 'resolved' | 'expired';
-  source?: ItemRewardRequest['source'] | 'itemStockpile' | 'development';
+  source?: ItemRewardRequest['source'] | 'itemStockpile' | 'hunt' | 'development';
   slot?: number;
   discardedItem?: { itemId: ItemInstanceId; itemType: ItemType; rarity: ItemRarity };
   target?: ItemTarget;

@@ -3,7 +3,7 @@ import { createCollectibleDie, reconcileDieRankPool } from '../src/game/dice';
 import { newRun } from '../src/game/engine';
 import { Resolver } from '../src/game/effects';
 import { placeFlameInstance } from '../src/game/flames';
-import { grantItem, increaseItemCapacity, ITEMS } from '../src/game/items';
+import { grantItem, increaseItemCapacity, ITEMS, ITEM_TYPES } from '../src/game/items';
 import { rosterDice, syncActiveDiceProjection } from '../src/game/inventory';
 import { createDieEffect, resetDieRoundState } from '../src/game/specialDice';
 import type { GameState, ItemInstance, ItemType, RandomSource } from '../src/game/types';
@@ -308,8 +308,10 @@ test('playback blocks a second item while the first authoritative result is anim
   await expect(modal.getByRole('button', { name: 'Use Emergency Pack' })).toBeDisabled();
 });
 
-test('catalog contains four targeted and eighteen non-targeted Items', () => {
+test('ordinary catalog contains four targeted and eighteen non-targeted Items, with Pelt exclusive to Quests', () => {
   expect(targetedTypes.size).toBe(4);
   expect(Object.values(ITEMS).filter(item => item.target).map(item => item.type).sort()).toEqual([...targetedTypes].sort());
-  expect(Object.values(ITEMS).filter(item => !item.target)).toHaveLength(18);
+  expect(ITEM_TYPES.filter(type => !ITEMS[type].target)).toHaveLength(18);
+  expect(Object.values(ITEMS).filter(item => !ITEM_TYPES.includes(item.type)).map(item => item.type)).toEqual(['pelt']);
+  expect(ITEMS.pelt).toMatchObject({ discovery: 'quest', target: null, environments: [] });
 });

@@ -1,3 +1,5 @@
+import { IconPaw } from '@tabler/icons-react';
+import { PreyTracker } from './PreyTracker';
 import { highestHandTieRule, lowestHandTieRule } from '../game/effectDescriptions';
 import { Badge, Button, Text, Tooltip } from '@mantine/core';
 import { useMemo, useRef } from 'react';
@@ -84,15 +86,17 @@ function ScorecardSection({ title, hands, board, selection, availability, resolv
         const showQuickPlay = selected && canSubmit;
         const wagerOffer = board.scoreWagers.pendingDoubleOrNothing?.hand === hand
           ? board.scoreWagers.pendingDoubleOrNothing : null;
-        return <div key={hand} className={`scorecard-row-shell ${showQuickPlay ? 'has-quick-play' : ''}${wagerOffer ? ' has-double-wager' : ''}`} data-tutorial={`hand-${hand}`}>
+        return <div key={hand} className={`scorecard-row-shell ${showQuickPlay ? 'has-quick-play' : ''}${wagerOffer ? ' has-double-wager' : ''}`} data-tutorial={`hand-${hand}`} data-prey={board.prey?.hand === hand ? board.prey.captured ? 'captured' : 'available' : undefined}>
         <Button variant={selected ? 'light' : 'subtle'} color={selected ? 'teal' : 'gray'}
           className={`scorecard-row ${state} ${resolvingHand ? '' : `strength-${strengthTier}`} ${targeted ? 'targeted' : ''} ${!board.bossSilenced && board.boss?.type === 'caller' && board.boss.calledHand === hand ? 'caller-called' : ''} ${!board.bossSilenced && board.boss?.type === 'fly' && board.boss.flyHand === hand ? 'fly-row' : ''}`} data-testid={`scorecard-row-${hand}`} data-state={state} data-strength-tier={strengthTier}
           disabled={busy || impossible || !playable} onClick={() => onSelect(hand)} aria-pressed={selected}
           aria-keyshortcuts={selected && canSubmit ? 'Enter' : undefined}
-          aria-label={`${definition.name} · Lv. ${formatPlayerNumber(stats.level)} · ×${formatPlayerNumber(stats.handMultiplier)} Mult${handAnnotations.map(annotation => ` · ${annotation.source} ${annotation.label}`).join('')}${magicianCalled ? ` · Magician call ${magicianCompleted ? 'completed' : 'pending'}` : ''} · ${scoreLabel}${impossible ? ' · Impossible' : ''}${used ? ' · Used' : ''}${neglected ? ' · Neglected' : ''}`}>
+          aria-label={`${definition.name}${board.prey?.hand === hand ? board.prey.captured ? ' · PREY captured' : ' · PREY' : ''} · Lv. ${formatPlayerNumber(stats.level)} · ×${formatPlayerNumber(stats.handMultiplier)} Mult${handAnnotations.map(annotation => ` · ${annotation.source} ${annotation.label}`).join('')}${magicianCalled ? ` · Magician call ${magicianCompleted ? 'completed' : 'pending'}` : ''} · ${scoreLabel}${impossible ? ' · Impossible' : ''}${used ? ' · Used' : ''}${neglected ? ' · Neglected' : ''}`}>
           <span className="scorecard-row-copy">
             <span className="scorecard-hand-name" title={definition.name}>
               <span className="scorecard-name-line">
+                {board.prey?.hand === hand && <span className="prey-paw" title={board.prey.captured ? 'PREY captured' : 'PREY'}>
+                  <IconPaw size={12}/><span className="wide-label">{board.prey.captured ? 'CAUGHT' : 'PREY'}</span></span>}
                 {inlineAnnotations.map(annotation => <span className="target-marker"
                   key={`${annotation.kind}:${annotation.source}`} title={`${annotation.source}: ${annotation.label}`}>
                   <span className="wide-label">{annotation.label} </span><span className="compact-label">{annotation.label.slice(0, 1)} </span>
@@ -167,12 +171,14 @@ export function HandScorecardView({ board, selection, busy, canSubmit, submitPre
   onAcceptDoubleOrNothing, availability, resolvingHand }: Omit<HandScorecardProps, 'freezeAvailability'> & {
     availability: ScorecardAvailability;
   }) {
+  const card = useRef<HTMLDivElement>(null);
   const activeHands = encounterHandIds(board);
   const leftHands = activeHands.filter(leftHand);
   const rightHands = activeHands.filter(hand => !leftHand(hand));
   const activeDiceCount = activeEncounterDice(board).length;
   const currentlyUnavailable = new Set(unavailableEncounterHands(board));
-  return <div className="scorecard" data-resolving-hand={resolvingHand} data-tutorial="scorecard" data-tip-anchor="scorecard">
+  return <div ref={card} className="scorecard" data-resolving-hand={resolvingHand} data-tutorial="scorecard" data-tip-anchor="scorecard">
+    {board.prey && <PreyTracker prey={board.prey} card={card}/>}
     <div className="scorecard-grid">
       <ScorecardSection title="Left" hands={leftHands} {...{ board, selection, availability, resolvingHand, activeDiceCount, currentlyUnavailable, busy, canSubmit, submitPreview, onSelect, onSubmit, onAcceptDoubleOrNothing }} />
       <ScorecardSection title="Right" hands={rightHands} {...{ board, selection, availability, resolvingHand, activeDiceCount, currentlyUnavailable, busy, canSubmit, submitPreview, onSelect, onSubmit, onAcceptDoubleOrNothing }} />

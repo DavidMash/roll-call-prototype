@@ -15,6 +15,10 @@ import type { Action, GameEvent, GameState, Resolution } from '../../game/types'
 import { CargoManifest, type CargoManifestRow } from '../../components/characters/CargoManifest';
 import { advanceFixture, fixtures, fixtureRegistry, questFixture, type Fixture } from './questFixtures';
 import { CargoWorkbench } from './CargoWorkbench';
+import { HuntDetails, PeltDecision } from '../../components/characters/Hunt';
+import { HunterWorkbench } from './HunterWorkbench';
+import { CharacterStage } from '../../components/characters/CharacterStage';
+import { hunterScenario, isHunterFixture } from './hunterFixtures';
 import { collectorScenario } from './collectorFixtures';
 import { isCollectorFixture } from './collectorStart';
 import { caravanScenario, isCaravanFixture } from './caravanFixtures';
@@ -56,7 +60,7 @@ export default function QuestLab() {
     } catch (e) { setError(String(e)); }
     finally { writing.current = false; setBusy(false); }
   }
-  const reset = (preset: Fixture) => run(() => isCollectorFixture(preset) ? collectorScenario(preset) : isCaravanFixture(preset) ? caravanScenario(preset) : [questFixture(preset)],preset);
+  const reset = (preset: Fixture) => run(() => isHunterFixture(preset) ? hunterScenario(preset) : isCollectorFixture(preset) ? collectorScenario(preset) : isCaravanFixture(preset) ? caravanScenario(preset) : [questFixture(preset)],preset);
   const submit = (action: Action) => { if (state) void run(() => [dispatch(state, action, undefined, { questRegistry: fixtureRegistry(fixture) })]); };
   const q = state && currentQuest(state);
   const content = q?.character === 'caravan' ? <CargoManifest previewLevels shipment={q.terms.requirements.map(r => ({
@@ -73,13 +77,17 @@ export default function QuestLab() {
     {error && <Text role="alert" c="red">{error}</Text>}
     {event?.type === 'CHAPTER_STARTED' ? <ChapterSplash event={event} onComplete={() => setEvent(undefined)}/>
       : event?.type === 'MAP_TRANSITION' && state ? <RunMapTransition seed={state.seed} event={event} onContinue={() => setEvent(undefined)}/>
+      : fixture === 'huntSixPreview' && state && q?.hunt ? <CharacterStage id="hunter" pose="idle" line="All these… in a single Chapter?">
+        <Text size="sm">Six-Pelt settlement preview · current inventory limit is five slots.</Text>
+        <HuntDetails round={12} q={{...q,stage:'settlement',hunt:{...q.hunt,delivered:6}}}/>
+      </CharacterStage>
       : state?.phase === 'quest' && q ? <QuestEncounter state={state} key={q.id} quest={q} round={state.round} submit={submit} content={content} busy={busy}/>
       : state?.phase === 'infernoReward' && isItemSaleFixture(fixture) ? <InfernoRewardScreen board={state} inventory={state.diceInventory} busy={busy} submit={submit}/>
-      : state?.phase === 'specialOffer' ? <ItemRewardScreen board={state} submit={submit} busy={busy}/>
+      : state?.phase === 'specialOffer' ? <ItemRewardScreen board={state} state={state} submit={submit} busy={busy}/>
       : state && <Stack gap="sm" className="quest-lab-stage">
         <h2>Chapter {where!.chapterNumber} · {state.phase === 'shop' ? 'Shop' : 'Round ' + where!.chapterRound}</h2>
         <Text>{state.gold} Gold</Text>
-        {isItemSaleFixture(fixture) && <ItemInventory board={state} state={state} busy={busy} submit={action => {
+        {(isItemSaleFixture(fixture) || isHunterFixture(fixture)) && <ItemInventory board={state} state={state} busy={busy} submit={action => {
           if (writing.current) return false;
           const step = dispatch(state, action);
           if (step.error) return false;
@@ -87,8 +95,11 @@ export default function QuestLab() {
           return true;
         }}/>}
         {(Object.hasOwn(cargoFixtures, fixture) || ((isCaravanFixture(fixture) || isCollectorFixture(fixture)) && ['round','shop'].includes(state.phase))) && <CargoWorkbench state={state} beats={beats} busy={busy} submit={submit}/>}
-        {(isCaravanFixture(fixture) || isCollectorFixture(fixture)) && state.phase === 'shop' && state.itemInventory.slots.some(i => i?.type === 'timeMachine') &&
+        {(isHunterFixture(fixture) || isCaravanFixture(fixture) || isCollectorFixture(fixture)) && state.phase === 'shop' && state.itemInventory.slots.some(i => i?.type === 'timeMachine') &&
           <Button onClick={() => submit({type:'ACTIVATE_ITEM',itemId:state.itemInventory.slots.find(i => i?.type === 'timeMachine')!.id})}>Use Time Machine</Button>}
+        {q?.hunt?.pendingRound !== undefined && <PeltDecision state={state} quest={q} submit={submit}/>}
+        {isHunterFixture(fixture) && state.phase === 'round' && <HunterWorkbench state={state} busy={busy} submit={submit}/>}
+        {isHunterFixture(fixture) && state.phase === 'shop' && state.bust && <Button onClick={() => submit({type:'RETRY_ROUND'})}>Retry hunted Round</Button>}
         {q && <QuestButton state={state} quest={q} round={state.round} content={content}/>}
         {state.quests?.contracts.at(-1)?.settlement && !q && <Text>Settlement · {state.quests.contracts.at(-1)!.settlement!.outcome}</Text>}
         <Group>{q ? <>

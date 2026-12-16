@@ -15,7 +15,7 @@ export interface ItemDefinition {
   sellValue?: number;
   environments: readonly ItemEnvironment[];
   target: ItemTargetKind | null;
-  discovery: 'start' | 'chapterOne' | 'inferno' | 'hexer' | 'specialOffer';
+  discovery: 'quest' | 'start' | 'chapterOne' | 'inferno' | 'hexer' | 'specialOffer';
 }
 
 const definition = (type: ItemType, name: string, description: string, rarity: ItemRarity,
@@ -26,6 +26,8 @@ const definition = (type: ItemType, name: string, description: string, rarity: I
 };
 
 export const ITEMS: Record<ItemType, ItemDefinition> = {
+  pelt: { type: 'pelt', name: 'Pelt', description: 'Collected by capturing PREY. The Hunter buys your Pelts at Chapter’s end. Each Pelt occupies one Item slot. Selling early reduces your final reward.',
+    rarity: 'common', sellValue: 10, environments: [], target: null, discovery: 'quest' },
   playbook: definition('playbook', 'Playbook',
     'Arm to permanently raise the next Hand you manually play by 3 levels before it scores. Single use.', 'rare', ['round'], null, 'specialOffer'),
   whistle: definition('whistle', 'Whistle',
@@ -92,7 +94,10 @@ export function itemSaleError(state: Board, itemId: number): string | null {
 }
 
 export const PLAYBOOK_LEVELS = 3;
-export const ITEM_TYPES = Object.keys(ITEMS) as ItemType[];
+export function isOrdinaryItemType(value: unknown): value is ItemType {
+  return isItemType(value) && ITEMS[value].discovery !== 'quest';
+}
+export const ITEM_TYPES = Object.keys(ITEMS).filter(isOrdinaryItemType);
 export const ITEM_RARITY_ORDER: readonly ItemRarity[] = ['common', 'uncommon', 'rare', 'legendary'];
 export const ITEM_RARITY_WEIGHTS: Readonly<Record<ItemRarity, number>> = {
   common: 50, uncommon: 32, rare: 15, legendary: 3,
@@ -347,6 +352,7 @@ export function itemDescription(type: ItemType, board: Board): string {
 }
 
 export function itemUseWindow(type: ItemType): string {
+  if (type === 'pelt') return 'Quest Item';
   if (type === 'silencer') return 'Boss Round';
   return ITEMS[type].environments.map(window => window === 'round' ? 'Round' : 'Shop').join(' or ');
 }
@@ -368,6 +374,7 @@ function silencerAvailable(state: Board): boolean {
 function itemActivationBaseError(state: GameState, itemId: number, target?: ItemTarget): string | null {
   const item = itemById(state, itemId);
   if (!item) return 'Choose a held item.';
+  if (item.type === 'pelt') return 'Deliver to The Hunter at Chapter’s end or sell for Gold.';
   if (item.state !== 'held') return 'That item is already active.';
   const definition = ITEMS[item.type];
   const environment: ItemEnvironment | null = state.phase === 'round' ? 'round' : state.phase === 'shop' ? 'shop' : null;

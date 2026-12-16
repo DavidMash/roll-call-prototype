@@ -3,7 +3,7 @@ import { Badge, Button, Group, Modal, Paper, SimpleGrid, Stack, Text, Title } fr
 import { specialOfferName, specialOfferRarity } from '../game/specialOffers';
 import { diceRarityClassName, diceRarityLabel } from '../game/rarity';
 import { RarityBadge } from './RarityBadge';
-import type { Action, Board } from '../game/types';
+import type { Action, Board, GameState } from '../game/types';
 import { RunActionPortal } from './RunActionRow';
 import { RewardSkipConfirmation } from './RewardSkipConfirmation';
 import { useEffect, useRef, useState } from 'react';
@@ -15,10 +15,12 @@ import { ITEMS, itemUseWindow, fullActiveInventoryReason, itemAcquisitionPossibl
 import { itemRewardScope, rewardSelectionInstruction } from '../game/itemRewards';
 import { ItemDescription } from './ItemDescription';
 import { CurrencyAmount } from './CurrencyAmount';
+import { ItemSaleOptions } from './ItemSaleOptions';
 import { ItemSaleReview } from './ItemSaleReview';
 import { ItemIcon } from './ItemIcon';
 
-export function ItemRewardScreen({ board, busy, submit }: {
+export function ItemRewardScreen({ board, state, busy, submit }: {
+  state?: GameState;
   board: Board;
   busy: boolean;
   submit: (action: Action) => void;
@@ -56,23 +58,9 @@ export function ItemRewardScreen({ board, busy, submit }: {
           <ItemDescription type={pendingItemOffer.itemType} board={board} />
         </Paper>
         <Text fw={700}>{selling ? `Sell one held Item to make room for ${incomingName}.` : 'Choose one held item to permanently replace. Active items cannot be replaced, and no compensation is awarded.'}</Text>
-        <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
-          {board.itemInventory.slots.map((item, index) => item && <Paper key={item.id} withBorder p="sm"
-            className={`${diceRarityClassName(ITEMS[item.type].rarity)} ${replacementItemId === item.id ? 'selected' : ''}`}>
-            <Stack gap="xs" className={selling ? 'item-sale-option' : undefined}>
-              <Text fw={800}><ItemIcon type={item.type} size={18} className="item-offer-inline-icon" /> {index + 1}. {ITEMS[item.type].name}</Text>
-              <Text size="xs" c="dimmed">{item.state === 'active' ? 'ACTIVE · protected' : selling
-                ? <>Sell value · <CurrencyAmount currency="gold" value={itemSellValue(ITEMS[item.type])} /></>
-                : 'Held · will be permanently lost'}</Text>
-              <Button size="xs" variant={replacementItemId === item.id ? 'filled' : 'light'}
-                aria-pressed={replacementItemId === item.id} disabled={busy || item.state === 'active'} onClick={() => setReplacementItemId(item.id)}>
-                {item.state === 'active' ? 'ACTIVE' : replacementItemId === item.id ? 'SELECTED' : selling ? 'SELECT TO SELL' : 'SELECT TO REPLACE'}
-              </Button>
-            </Stack>
-          </Paper>)}
-        </SimpleGrid>
+        <ItemSaleOptions {...{board,selling,busy,replacementItemId,setReplacementItemId}}/>
         <Stack gap="xs" className={selling ? 'item-sale-confirmation' : undefined}>
-          {selling && outgoing && <ItemSaleReview item={outgoing} />}
+          {selling && outgoing && <ItemSaleReview item={outgoing} state={state} />}
           <Group justify="space-between">
             <Button variant="default" disabled={busy}
               onClick={() => submit({ type: 'CANCEL_ITEM_REPLACEMENT', ...scope })}>CANCEL</Button>

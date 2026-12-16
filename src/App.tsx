@@ -11,6 +11,7 @@ import { RoundScreen } from './components/RoundScreen';
 import { RestoreLivesModal } from './components/RestoreLivesModal';
 import { ShopScreen } from './components/ShopScreen';
 import { TopHud } from './components/TopHud';
+import { PeltDecision } from './components/characters/Hunt';
 import { QuestEncounter } from './components/characters/QuestEncounter';
 import { currentQuest } from './game/quests';
 import { RunMapTransition } from './components/RunMapTransition';
@@ -472,6 +473,7 @@ export default function App() {
       quest={!showingMap && (board.phase === 'round' || board.phase === 'shop') && quest && ['active', 'failed'].includes(quest.stage) ? quest : undefined}
       onQuestOpenChange={setQuestOpen} onItemInventoryOpenChange={setItemInventoryOpen} busy={busy} submit={submit} returnToTitle={returnToTitle}
       tipsEnabled={tipsEnabled} setTipsEnabled={tips.toggle} />}
+    {!busy && !showingMap && quest?.hunt?.pendingRound !== undefined && <PeltDecision state={state} quest={quest} submit={submit}/>}
     {game.error && <Alert color="orange" withCloseButton onClose={game.clearError} my="xs" py={5} title="Action unavailable">{game.error}</Alert>}
     {game.persistenceStatus.kind === 'unsaved' && <Alert color="red" my="xs" py={5} title="Run is not saved">
       <Group justify="space-between" align="center" wrap="wrap" gap="xs">
@@ -505,7 +507,7 @@ export default function App() {
           onHome={() => continueScenarioCompletion('home')} endRunFeedback={overallFeedback} />
         : board.phase === 'flameSelection' && board.flameSelection ? <FlameSelectionScreen board={board} event={event} busy={busy}
         selectedOffer={selectedFlameOffer} setSelectedOffer={setSelectedFlameOffer} submit={submit} skip={game.skip} openFlameDetails={openFlameDetails} />
-        : board.phase === 'specialOffer' && board.specialOffer ? <ItemRewardScreen board={board} busy={busy} submit={submit} />
+        : board.phase === 'specialOffer' && board.specialOffer ? <ItemRewardScreen state={state} board={board} busy={busy} submit={submit} />
         : board.phase === 'shop' && board.shop ? <ShopScreen quest={quest} guidance={guidance} board={board} inventory={state.diceInventory} event={event} busy={busy}
         animatedDice={animatedDiceRequested}
         submit={submit} openFlameDetails={openFlameDetails} />

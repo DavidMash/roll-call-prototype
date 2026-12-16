@@ -1,6 +1,6 @@
 import { Resolver } from '../src/game/effects';
 import { questRandom } from '../src/game/quests';
-import { COLLECTOR_CHAPTER_TWO_RULESET, COLLECTOR_RULESET, CARGO_ECONOMY_RULESET, CARAVAN_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET } from '../src/game/rulesRevision';
+import { ITEM_SALES_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, COLLECTOR_RULESET, CARGO_ECONOMY_RULESET, CARAVAN_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET } from '../src/game/rulesRevision';
 import { standardDailySetup } from './dailyRunVerifier';
 import { grantItem } from '../src/game/items';
 import { itemRewardScope } from '../src/game/itemRewards';
@@ -264,13 +264,31 @@ describe('Daily Run authoritative replay', () => {
     ['chapter-two-1', undefined, undefined],
   ] as const)('replays the Chapter 2 encounter for each issued Daily ruleset on seed %s', (seed, previous, current) => {
     for (const [ruleset, expected, revision] of [
-      [COLLECTOR_RULESET, previous, 7], [COLLECTOR_CHAPTER_TWO_RULESET, current, 8], [RUN_SNAPSHOT_RULESET, current, 9],
+      [COLLECTOR_RULESET, previous, 7], [COLLECTOR_CHAPTER_TWO_RULESET, current, 8], [ITEM_SALES_RULESET, current, 9],
     ] as const) {
       const state = replayDailyActions(challenge({ seed, ruleset }), [{ type: 'NEXT_CHAPTER' }], finalShop(6)).state;
       expect(state.rulesRevision).toBe(revision);
       expect(state.quests?.contracts[0]?.character).toBe(expected);
       expect(state.phase).toBe(expected ? 'quest' : 'round');
     }
+  });
+
+  it('replays Hunter placement, roll movement and one capture under the issued Daily ruleset', () => {
+    const seed = 'hunter-trail-14', daily = challenge({seed}), setup = finalShop(6);
+    const questId = seed + '/2/hunter';
+    const actions: Action[] = [{type:'NEXT_CHAPTER'}, {type:'SHOW_QUEST_OFFER',questId}, {type:'ACCEPT_QUEST',questId}];
+    const start = replayDailyActions(daily,actions,setup).state;
+    expect(start.prey).toMatchObject({hand:'threes',step:0});
+    actions.push({type:'MANUAL_REROLL',dieIds:[start.dice[0].id]});
+    const moved = replayDailyActions(daily,actions,setup).state;
+    expect(moved.prey).toMatchObject({hand:'fours',step:1});
+    const play = handOptions(activeEncounterDice(moved), unavailableEncounterHands(moved)).find(o => o.id === 'fours')!;
+    actions.push({type:'PLAY',hand:'fours',dieIds:play.combinations[0]});
+    const saved = replayDailyActions(daily,actions,setup).state;
+    expect(saved.prey?.captured).toBe(true);
+    expect(saved.itemInventory.slots.filter(i => i?.type === 'pelt')).toHaveLength(1);
+    expect(replayDailyActions(daily,actions,setup).state.itemInventory).toEqual(saved.itemInventory);
+    expect(replayDailyActions(challenge({seed,ruleset:ITEM_SALES_RULESET}),actions.slice(0,1),setup).state.quests?.contracts[0]?.character).not.toBe('hunter');
   });
 
   it('verifies an Item sale once on a new Daily and rejects it on an issued revision-eight Daily', () => {

@@ -83,6 +83,7 @@ import { eligibleFetchTargets, fetchTargetIsEligible, type FetchRetargetReason }
 import { activateHexer, processHexerRound } from './hexer';
 
 import { assistCollectorShop, collectedLevels, collectionQuote } from './collector';
+import { activeHunt, heldPelts, placePrey, trackPrey } from './hunter';
 import { commitQuestSettlement, currentQuest, failQuestObjective, liveQuestRegistry, observeQuest, offerChapterQuest, questActionError, questComplete,
   type Quest, type QuestAction, type QuestEvent, type QuestRegistry } from './quests';
 
@@ -699,18 +700,55 @@ export class Resolver {
     this.creditItemSale(item);
   }
 
-  private creditItemSale(item: ItemInstance, incoming?: ItemInstance): void {
+  private capturePrey(hand: HandId) {
+    const prey = this.state.prey;
+    if (!prey || prey.captured || prey.hand !== hand) return;
+    const q = activeHunt(this.state);
+    if (!q?.hunt || q.hunt.captures[this.state.round]) return;
+    prey.captured = true;
+    q.hunt.captures[this.state.round] = hand;
+    if (this.state.itemInventory.slots.some(item => item === null)) {
+      this.emitItemAcquisition(acquireItem(this.state, 'pelt'), 'hunt');
+    } else q.hunt.pendingRound = this.state.round;
+    this.recordQuest(q, false, {type:'capture', hand, round:this.state.round});
+  }
+
+  collectPeltIfSpaceOpened() {
+    const q = currentQuest(this.state);
+    if (q?.hunt?.pendingRound === undefined || !this.state.itemInventory.slots.includes(null)) return;
+    this.emitItemAcquisition(acquireItem(this.state, 'pelt'), 'hunt');
+    delete q.hunt.pendingRound;
+  }
+
+  resolvePelt(action: Extract<import('./types').Action, { type: 'RESOLVE_PELT' }>) {
+    const hunt = currentQuest(this.state)!.hunt!;
+    if (action.decision === 'replace') {
+      const result = acquireItem(this.state, 'pelt', action.replacedItemId);
+      this.creditItemSale(result.replaced!, result.item);
+      this.emitItemAcquisition(result, 'hunt');
+    } else if (action.decision === 'sell') {
+      // Reserve a receipt identity without ever installing the incoming copy.
+      const id = this.state.itemInventory.nextItemId++;
+      const checkpoint = this.state.roundCheckpoint?.board.itemInventory;
+      if (checkpoint) checkpoint.nextItemId = this.state.itemInventory.nextItemId;
+      this.creditItemSale({ id, type: 'pelt', state: 'held', active: null }, undefined, true);
+    }
+    delete hunt.pendingRound;
+    this.recordQuest(currentQuest(this.state)!, false, {type:'decision', decision:action.decision, round:action.round});
+  }
+
+  private creditItemSale(item: ItemInstance, incoming?: ItemInstance, soldIncoming = false): void {
     const definition = ITEMS[item.type];
     const amount = itemSellValue(definition);
     if (this.state.roundCheckpoint) this.state.roundCheckpoint.board.gold += amount;
     this.addGold(amount, `Sold ${definition.name} for ${amount} Gold`, 'itemSale', undefined, {
-      itemId: item.id, itemType: item.type, rarity: definition.rarity,
+      itemId: item.id, itemType: item.type, rarity: definition.rarity, ...(soldIncoming && { soldIncoming: true }),
       ...(incoming && { incoming: { itemId: incoming.id, itemType: incoming.type } }),
     });
   }
 
   private emitItemAcquisition(result: ReturnType<typeof acquireItem>,
-    source: ItemRewardRequest['source'] | 'itemStockpile'): void {
+    source: ItemRewardRequest['source'] | 'itemStockpile' | 'hunt'): void {
     const { item, slot } = result;
     const replaced = itemSellingEnabled(this.state) ? null : result.replaced;
     const details: NonNullable<EventRecord['itemDetails']> = { source, slot };
@@ -1650,6 +1688,8 @@ export class Resolver {
       attracted: result.attracted,
       ...(result.intercepted === undefined ? {} : { intercepted: result.intercepted }),
     }));
+    if (reasonId === 'initial_round' || reasonId === 'warden_opening') placePrey(this.state);
+    else if ((context === 'gameplay' || context === 'settle') && results.some(result => !result.intercepted)) trackPrey(this.state, true);
     this.applyPostRollReactions(batch, results);
     const effects = this.v2Roll.effects;
     this.v2Roll = null;
@@ -2407,6 +2447,7 @@ export class Resolver {
       { roundState: this.state.dieRoundState, claims: intent.qualificationClaims });
     if (!qualification.legal || qualification.ambiguousClaims)
       throw new Error('Committed Play has no unambiguous Qualification plan.');
+    this.capturePrey(hand);
     const freeBean = playSource === 'jumpingBean';
     const freePlay = playSource !== 'manual';
     if (!freePlay && intent.id === intent.rootPlayId) {
@@ -3182,9 +3223,9 @@ export class Resolver {
 
   private get questRegistry() { return this.options.questRegistry ?? liveQuestRegistry(this.state.rulesRevision); }
 
-  private recordQuest(q: Quest, issued = false) {
-    this.emitV2({ kind: 'quest_lifecycle', character: q.character, questId: q.id, stage: q.stage,
-      progress: q.collection && !q.settlement ? { [q.collection.type]: collectedLevels(this.state,q.collection.type) } : { ...q.progress },
+  private recordQuest(q: Quest, issued = false, huntEvent?: import('./runHistoryV2').QuestLifecycleEvent['hunt']) {
+    this.emitV2({ kind: 'quest_lifecycle', ...(huntEvent && { hunt: huntEvent }), character: q.character, questId: q.id, stage: q.stage,
+      progress: q.hunt ? { pelts: q.hunt.delivered ?? heldPelts(this.state), captures: Object.keys(q.hunt.captures).length } : q.collection && !q.settlement ? { [q.collection.type]: collectedLevels(this.state,q.collection.type) } : { ...q.progress },
       ...(q.collection?.review && q.settlement && q.stage !== 'completed' && { surrenderedDice:
         q.settlement.outcome === 'refused' ? [] : [...q.collection.review.selected],
         collection: { required: q.terms.requirements[0].required,
@@ -3194,8 +3235,8 @@ export class Resolver {
       ...(q.delivery?.quote && q.settlement && q.stage !== 'completed' && { surrenderedDice:
         q.settlement.outcome === 'refused' ? [] : q.delivery.quote.dice.map(d => d.id) }),
       ...(q.stage === 'encounter' && { offer: { objective: q.terms.objective, requirements: structuredClone(q.terms.requirements),
-        highRisk: q.terms.highRisk, expectedGold: q.terms.expectedGold, allowance: q.allowance } }),
-      ...(q.failure && { failure: q.failure }), ...(q.settlement && { settlementId: q.settlement.id, ...(q.stage !== 'completed' && { gold: q.settlement.gold }) }) });
+        highRisk: q.terms.highRisk, expectedGold: q.terms.expectedGold, ...(q.hunt ? {rewardBasis: 'deliveredPelts' as const} : {allowance:q.allowance}) } }),
+      ...(q.failure && { failure: q.failure }), ...(q.settlement && { settlementId: q.settlement.id, ...((q.stage !== 'completed' || huntEvent?.type === 'delivery') && { gold: q.settlement.gold }) }) });
   }
 
   startChapterRound() {
@@ -3287,6 +3328,7 @@ export class Resolver {
       this.recordQuest(q, q.stage === 'active');
       this.startRound();
     } else {
+      const delivered = q.hunt ? this.state.itemInventory.slots.flatMap(item => item?.type === 'pelt' ? [item.id] : []) : undefined;
       const receipt = commitQuestSettlement(this.state, q, action.type === 'REFUSE_QUEST');
       this.questRegistry[q.character]?.settled?.(this.state, q);
       if (review) {
@@ -3298,10 +3340,10 @@ export class Resolver {
         if (receipt.outcome !== 'refused' && q.delivery.quote!.physicalDice > 0) this.revalidateFetchTarget('die_removed');
       }
       if (receipt.gold) this.addGold(receipt.gold, 'Quest payment: +' + receipt.gold + ' Gold', 'quest');
-      this.recordQuest(q);
+      this.recordQuest(q, false, delivered && {type:'delivery', itemIds:delivered});
       const continuation = q.continuation!;
       this.state.phase = continuation === 'postRound' ? 'roundSummary' : 'shop';
-      if (receipt.outcome === 'completed') this.openItemReward({ source: 'quest', heading: 'QUEST REWARDS',
+      if (q.stage === 'rewards') this.openItemReward({ source: 'quest', heading: 'QUEST REWARDS',
         allowance: q.allowance, continuation, settlementId: receipt.id });
       else this.continueItemReward(continuation);
     }
@@ -3311,6 +3353,7 @@ export class Resolver {
       const priorBust = this.state.stats.busts.at(-1);
       if (priorBust?.round === this.state.round && !priorBust.retryStarted) priorBust.retryStarted = true;
     }
+    delete this.state.prey;
     this.state.randomState = { ruleset: RUN_RANDOM_RULESET, roundOrdinals: {} };
     const precedingShopDiePurchase = this.state.shop?.diePurchased === true;
     for (const item of activeItems(this.state, 'discountCard')) {
@@ -3446,6 +3489,8 @@ export class Resolver {
     } else this.rollBatch(activeEncounterDice(this.state).map(die => die.id), 'Initial round roll', 'gameplay', false, 'initial_round');
     this.drain();
     this.ensureNeglectedOpeningPlay();
+    if (this.state.prey) trackPrey(this.state, false);
+    else if (activeHunt(this.state)) placePrey(this.state);
     this.evaluate();
     if (v2RoundStarted.kind === 'round_attempt_started')
       v2RoundStarted.dice = activeEncounterDice(this.state).map(die => this.historyDie(die.id));

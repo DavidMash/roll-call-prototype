@@ -263,7 +263,7 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange }: {
       transitionProps={{ duration: 0 }} returnFocus trapFocus data-testid="item-inventory-modal"
       scrollAreaComponent={ScrollArea.Autosize} closeButtonProps={{ 'aria-label': 'Close item inventory' }}>
       {opened && (sale ? <Stack gap="md">
-        <ItemSaleReview item={sale} />
+        <ItemSaleReview item={sale} state={state} />
         <Group justify="flex-end">
           <Button variant="default" onClick={() => setSale(null)}>Cancel</Button>
           <Button color="red" aria-label={`Sell for ${itemSellValue(ITEMS[sale.type])} Gold`} disabled={busy || committing || !!itemSaleError(state, sale.id)}
@@ -299,10 +299,10 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange }: {
                 <Stack gap="sm" h="100%">
                   <Group justify="space-between" align="flex-start" wrap="nowrap">
                     <Group gap="sm" wrap="nowrap"><span className="item-modal-icon"><ItemIcon type={item.type} size={27} /></span>
-                      <div><Text fw={900}>{definition.name}</Text><RarityBadge rarity={definition.rarity} compact /></div></Group>
+                      <div><Text fw={900}>{definition.name}</Text>{item.type === 'pelt' ? <Badge color="yellow" size="xs">Quest Item</Badge> : <RarityBadge rarity={definition.rarity} compact />}</div></Group>
                     {item.state === 'active' && <Badge color="orange" variant="light">ACTIVE</Badge>}
                   </Group>
-                  <Text size="xs" c="dimmed">Use during {itemUseWindow(item.type)}</Text>
+                  <Text size="xs" c="dimmed">{item.type === 'pelt' ? 'Deliver at Chapter’s end' : 'Use during ' + itemUseWindow(item.type)}</Text>
                   <ItemDescription type={item.type} board={board} showPrerequisite={board.phase !== 'round'} />
                   <div className="item-availability" role="status">
                     {activeStatus ? <Text size="sm" c="orange" fw={750}>{activeStatus}{itemSellingEnabled(state) && ' Active Items cannot be sold.'}</Text>

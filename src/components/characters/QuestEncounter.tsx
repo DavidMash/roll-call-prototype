@@ -1,6 +1,7 @@
 import type { GameState, Action } from '../../game/types';
 import { availableCargoSlots, caravanLine } from '../../game/caravan';
 import { collectionReaction, collectionQuote, collectorReply } from '../../game/collector';
+import { HuntDetails } from './Hunt';
 import { CollectionManifest, CollectionSelection } from './CollectorCollection';
 import { CargoDecision, ShipmentManifest } from './CaravanDelivery';
 import { Button, FocusTrap, Group, Modal, ScrollArea, Stack, Text } from '@mantine/core';
@@ -15,7 +16,8 @@ import type { Pose } from './portraits';
 import { CharacterStage } from './CharacterStage';
 import './questEncounter.css';
 
-function ContractDetails({ q, round, content }: { q: Quest; round: number; content?: ReactNode }) {
+function ContractDetails({ q, round, content, state }: { state?: GameState; q: Quest; round: number; content?: ReactNode }) {
+  if (q.hunt) return <HuntDetails q={q} round={round} state={state}/>;
   const offered = q.stage === 'offer';
   const remaining = Math.max(0, q.chapter * ROUNDS_PER_CHAPTER - round);
   const paymentLabel = q.settlementGold !== undefined ? 'Settlement payment' : q.failure ? 'Original payment offer' : 'Expected payment';
@@ -48,7 +50,7 @@ export function QuestButton({ quest, round, state, content, onOpenChange, disabl
     <Modal opened={open} onClose={() => { if (!document.querySelector('[data-testid="die-details-modal"], .definition-popup')) toggle(false); }} centered title={questName(quest)} size="md" scrollAreaComponent={ScrollArea.Autosize}>
       <Stack gap="xs"><CharacterEyes character={quest.character}/>
         <Text fw={700}>{quest.stage === 'failed' ? 'Awaiting Chapter-end settlement' : 'Active Quest'}</Text>
-        <ContractDetails q={quest} round={round} content={quest.collection && state ? <CollectionManifest state={state} q={quest}/> : quest.delivery && state ? <ShipmentManifest q={quest} state={state}/> : content}/>
+        <ContractDetails q={quest} state={state} round={round} content={quest.collection && state ? <CollectionManifest state={state} q={quest}/> : quest.delivery && state ? <ShipmentManifest q={quest} state={state}/> : content}/>
         <Button variant="default" onClick={() => toggle(false)}>Close</Button></Stack>
     </Modal></div>;
 }
@@ -95,6 +97,8 @@ export function QuestEncounter({ quest: q, round, state, submit, content, busy =
       const quote = collectionQuote(q);
       setReaction(collectorReply(q,quote.complete ? 'complete' : quote.levels ? 'partial' : 'empty'));
     }
+    if (q.hunt && type === 'ACCEPT_QUEST') setReaction('Watch the tracks. I’ll meet you at Chapter’s end.');
+    if (q.hunt && type === 'DECLINE_QUEST') setReaction('Another time. Step quietly.');
     pending.current = true;
     setPose(type === 'DECLINE_QUEST' || type === 'REFUSE_QUEST' || (type === 'SETTLE_QUEST' && q.failure) ? 'displeased' : 'pleased');
     timers.current.push(window.setTimeout(() => setPose('exit'), reduced ? 0 : 350));
@@ -111,9 +115,9 @@ export function QuestEncounter({ quest: q, round, state, submit, content, busy =
       </Group> : q.collection && q.stage === 'settlement' ?
         <CollectionSelection state={state} q={q} submit={submit} busy={busy || pending.current} act={act}/> : q.delivery && (q.delivery.room || q.stage === 'settlement') ?
         <CargoDecision state={state} q={q} submit={submit} busy={busy || pending.current} act={act}/> :
-        <><ContractDetails q={q} round={round} content={q.collection ? <CollectionManifest state={state} q={q}/> : q.delivery ? <ShipmentManifest state={state} q={q}/> : content}/>
+        <><ContractDetails q={q} state={state} round={round} content={q.collection ? <CollectionManifest state={state} q={q}/> : q.delivery ? <ShipmentManifest state={state} q={q}/> : content}/>
         <Group justify="center" mt="sm">
-          {(q.stage === 'settlement' || !ordinaryCharacters[q.character].mandatory) && <Button variant="default" disabled={busy || pending.current}
+          {(!(q.hunt && q.stage === 'settlement') && (q.stage === 'settlement' || !ordinaryCharacters[q.character].mandatory)) && <Button variant="default" disabled={busy || pending.current}
             onClick={() => act(q.stage === 'settlement' ? 'REFUSE_QUEST' : 'DECLINE_QUEST')}>{q.stage === 'settlement' ? 'Refuse settlement' : 'Decline'}</Button>}
           <Button color="yellow" c="dark.9" disabled={busy || pending.current} onClick={() => act(q.stage === 'settlement' ? 'SETTLE_QUEST' : 'ACCEPT_QUEST')}>
             {q.stage === 'settlement' ? 'Settle Quest' : 'Accept Quest'}</Button>

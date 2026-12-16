@@ -62,7 +62,7 @@ export type ItemType =
   | 'littleInferno' | 'batteryPack' | 'emergencyPack' | 'refreshment' | 'rewinder' | 'escapeRope'
   | 'cherryBomb' | 'lifeInsurance' | 'hotIron' | 'discountCard' | 'growthHormone' | 'cloneMachine'
   | 'andresHammer' | 'infernoLure' | 'hexerLure' | 'firewood'
-  | 'playbook' | 'whistle' | 'fairyInABottle' | 'taxEvasion' | 'silencer' | 'timeMachine';
+  | 'playbook' | 'whistle' | 'fairyInABottle' | 'taxEvasion' | 'silencer' | 'timeMachine' | 'pelt';
 export type ItemInstanceId = number;
 export type ItemRarity = DiceRarity;
 export type ItemEnvironment = 'round' | 'shop';
@@ -115,6 +115,7 @@ export interface ScenarioRunState {
   completionAcknowledged: boolean;
 }
 export interface ItemSaleReceipt {
+  soldIncoming?: true;
   itemId: ItemInstanceId;
   itemType: ItemType;
   rarity: ItemRarity;
@@ -806,6 +807,7 @@ export interface AddressedRandomState {
   roundOrdinals: Record<string, number>;
 }
 export interface Board {
+  prey?: import('./hunter').Prey;
   /** Absent on saves made before the balance update. */
   rulesRevision?: import('./rulesRevision').RulesRevision;
   phase: Phase;
@@ -1380,6 +1382,7 @@ type RunAction =
   | { type: 'CONTINUE_FLAME_SELECTION' }
   | { type: 'SKIP_FLAME_SELECTION' }
   | { type: 'CHOOSE_SPECIAL_OFFER'; offerId: number; scope?: ItemRewardScope }
+  | { type: 'RESOLVE_PELT'; questId: string; round: number; decision: 'replace' | 'sell' | 'leave'; replacedItemId?: number }
   | { type: 'CONFIRM_ITEM_REPLACEMENT'; offerId: number; replacedItemId: ItemInstanceId; scope?: ItemRewardScope }
   | { type: 'CANCEL_ITEM_REPLACEMENT'; scope?: ItemRewardScope }
   | { type: 'CONTINUE_SPECIAL_OFFER' }

@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import { hunterStart } from '../src/dev/characters/hunterFixtures';
+import { heldPelts, hunterReward } from '../src/game/hunter';
 import { collectorStart } from '../src/dev/characters/collectorStart';
 import { caravanStart } from '../src/dev/characters/caravanStart';
 import { fixtureAction } from '../src/dev/characters/questFixtures';
@@ -7,11 +9,12 @@ import type { GameState } from '../src/game/types';
 import { HANDS } from '../src/game/hands';
 import { enterRun, setPlaybackSpeed, goToShopStage, installRunState, readRunState } from './uiHelpers';
 
-for (const character of ['Caravan','Collector'] as const) test('plays an ordinary '+character+' Chapter from Shop to Shop through the game UI', async ({page})=>{
+for (const character of ['Caravan','Collector','Hunter'] as const) test('plays an ordinary '+character+' Chapter from Shop to Shop through the game UI', async ({page})=>{
   test.setTimeout(150_000);
   await page.emulateMedia({reducedMotion:'reduce'});
   const collector = character === 'Collector';
-  const start = collector ? collectorStart('collectorChapter') : caravanStart('caravanFirst');
+  const hunter = character === 'Hunter';
+  const start = hunter ? hunterStart('huntChapter') : collector ? collectorStart('collectorChapter') : caravanStart('caravanFirst');
   await installRunState(page,start.state,'sequenced');
   await enterRun(page);
   const button=(name:string)=>page.getByRole('button',{name,exact:true});
@@ -22,6 +25,12 @@ for (const character of ['Caravan','Collector'] as const) test('plays an ordinar
   await page.getByTestId('run-action-row').getByRole('button',{name:'Continue',exact:true}).click();
   await expect(page.getByTestId('run-map-transition')).toHaveCount(0);
   await setPlaybackSpeed(page,'INSTANT');
+  if (hunter) {
+    await expect(page.locator('[data-tutorial="hand-threes"]')).toHaveAttribute('data-prey','available');
+    await page.getByRole('button',{name:/^Die 1,/}).click();
+    await page.getByTestId('manual-reroll').click();
+    await expect(page.locator('[data-tutorial="hand-fours"]')).toHaveAttribute('data-prey','available');
+  }
   const played=new Set<number>();
   let purchased = false;
   const skip=async()=>{await button('SKIP REWARD').click();await page.getByRole('dialog',{name:'Skip this reward?'}).getByRole('button',{name:'SKIP REWARD'}).click();};
@@ -40,9 +49,22 @@ for (const character of ['Caravan','Collector'] as const) test('plays an ordinar
       expect([...played]).toEqual(collector ? [13,14,15,16,17,18] : [7,8,9,10,11,12]);
       if (collector) expect(purchased).toBe(true);
       expect(state.shop!.visitId).toBe(preparedVisit);expect(state.shop!.offers).toEqual(preparedOffers);
-      expect(state.quests!.favor[q.character]).toBe(1);
-      expect(q.settlement?.gold).toBe(q.terms.expectedGold);
+      if (hunter) {
+        const delivered=q.hunt!.delivered!;
+        expect(delivered).toBeGreaterThanOrEqual(2);
+        expect(heldPelts(state)).toBe(0);
+        const reward=hunterReward(delivered,false);
+        expect(state.quests!.favor.hunter).toBe(reward.favor);
+        expect(q.settlement?.gold).toBe(reward.gold);
+        expect(state.itemInventory.slots.filter(Boolean)).toHaveLength(reward.selections);
+      } else {
+        expect(state.quests!.favor[q.character]).toBe(1);
+        expect(q.settlement?.gold).toBe(q.terms.expectedGold);
+      }
       return;
+    }
+    if (hunter && q.hunt?.pendingRound !== undefined) {
+      await button('Sell incoming Pelt · 10G').click();continue;
     }
     const primary=page.getByTestId('play-action');
     if(state.phase==='round' && await primary.isVisible()){
@@ -64,6 +86,11 @@ for (const character of ['Caravan','Collector'] as const) test('plays an ordinar
     }else if(state.phase==='roundSummary' && await page.getByTestId('round-summary').isVisible()){
       await page.getByRole('button',{name:/CONTINUE/i}).last().click();
     }else if(state.phase==='shop' && await page.getByTestId('shop-stage-shop').isVisible()){
+      if (hunter && played.size===1 && !purchased) {
+        await page.getByTestId('item-slot-1').click();
+        await expect(page.getByRole('dialog',{name:'ITEM INVENTORY'})).toContainText('Pelt');
+        await page.keyboard.press('Escape'); purchased=true;
+      }
       if (collector && !purchased) {
         await goToShopStage(page,'shop');
         const offer=state.shop!.offers.find(o=>o.dieType===q.collection!.type && !o.purchased);
@@ -88,6 +115,7 @@ for (const character of ['Caravan','Collector'] as const) test('plays an ordinar
     }else if(state.phase==='quest' && q.stage==='settlement'){
       preparedVisit=state.shop!.visitId;preparedOffers=state.shop!.offers;
       if(await button('Skip dialogue').isVisible())await button('Skip dialogue').click();
+      if(hunter && await button('Settle Quest').isVisible()) await button('Settle Quest').click();
       if(collector && await button('Hand Over Selected').isVisible()) {
         const choices=page.getByRole('button',{name:/^Select (roster|storage) /});
         for(const choice of await choices.all()) if(await choice.isEnabled() && await choice.getAttribute('aria-pressed')==='false') {

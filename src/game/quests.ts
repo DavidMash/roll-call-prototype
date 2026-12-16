@@ -1,3 +1,5 @@
+import { ALL_HAND_IDS } from './hands';
+import { hunterBehavior, hunterReward, heldPelts, type Hunt } from './hunter';
 import { collectorBehavior, collectionDecisionError, collectionQuote, validateCollection, type CollectionRequest } from './collector';
 import { caravanPayment } from './cargoEconomy';
 import { assertDelivery, availableCargoSlots, cargoSnapshot, caravanBehavior, type Delivery } from './caravan';
@@ -35,7 +37,7 @@ export interface QuestTerms {
 export interface Quest {
   id: string; character: OrdinaryCharacter; chapter: number; stage: QuestStage;
   terms: QuestTerms; allowance: ItemRewardRequest['allowance']; progress: Record<string, number>;
-  collection?: CollectionRequest; delivery?: Delivery; data?: JsonData; failure?: string;
+  hunt?: Hunt; collection?: CollectionRequest; delivery?: Delivery; data?: JsonData; failure?: string;
   continuation?: ItemRewardRequest['continuation'];
   settlementGold?: number;
   settlement?: { id: string; outcome: QuestOutcome; gold: number };
@@ -57,7 +59,7 @@ export function questCommand(q: Quest, type: QuestAction['type']): QuestAction {
 export interface QuestBehavior {
   eligible?(state: GameState): boolean;
   generate(state: GameState, random: { parameters: RandomSource; difficulty: RandomSource }, favor: number):
-    { terms: QuestTerms; progress?: Quest['progress']; data?: JsonData; delivery?: Delivery; collection?: CollectionRequest; allowance?: Quest['allowance'] };
+    { terms: QuestTerms; progress?: Quest['progress']; data?: JsonData; hunt?: Hunt; delivery?: Delivery; collection?: CollectionRequest; allowance?: Quest['allowance'] };
   /** Pure projection of objectives derived from mutable game state, including the Roster and Storage. */
   measure?(state: Readonly<GameState>, quest: Readonly<Quest>): Quest['progress'];
   observe?(state: GameState, quest: Quest, event: QuestEvent, random: RandomSource): void;
@@ -70,6 +72,7 @@ export type QuestRegistry = Partial<Record<OrdinaryCharacter, QuestBehavior>>;
 // Register only finished, versioned gameplay here. The development harness supplies its own registry.
 const emptyRegistry: Readonly<QuestRegistry> = Object.freeze({});
 export function liveQuestRegistry(revision: RulesRevision = 1): Readonly<QuestRegistry> {
+  if (revision >= 10) return { caravan: caravanBehavior, collector: collectorBehavior, hunter: hunterBehavior };
   if (revision >= 7) return { caravan: caravanBehavior, collector: collectorBehavior };
   return revision >= 5 ? { caravan: caravanBehavior } : emptyRegistry;
 }
@@ -144,6 +147,7 @@ export function questActionError(state: GameState, action: QuestAction): string 
   const quest = currentQuest(state);
   if (state.phase !== 'quest' || !quest || action.questId !== quest.id) return 'This Quest decision has expired.';
   if (quest.collection && quest.stage === 'settlement') return collectionDecisionError(state, quest, action);
+  if (quest.hunt && action.type === 'REFUSE_QUEST') return 'Confirm delivery to finish the Hunt.';
   if (action.type === 'SELECT_SPECIMEN') return 'No collection selection is available.';
   const d = quest.delivery;
   if (action.epoch !== d?.epoch) return 'This Quest decision has expired.';
@@ -173,13 +177,20 @@ export function commitQuestSettlement(state: GameState, q: Quest, refuse: boolea
     q.settlementGold = refuse ? 0 : collection.gold;
     q.progress = { [q.collection!.type]: refuse ? 0 : collection.levels };
   }
+  const hunt = q.hunt;
+  const reward = hunt ? hunterReward(heldPelts(state), hunt.favored) : undefined;
+  if (hunt && reward) {
+    hunt.delivered = heldPelts(state);
+    q.settlementGold = reward.gold;
+    if (reward.selections) q.allowance = reward.selections;
+  }
   const outcome = refuse ? 'refused' : success ? 'completed' : 'unsuccessful';
   const gold = refuse ? 0 : q.settlementGold!;
   if (!Number.isSafeInteger(gold) || gold < 0) throw new Error('Invalid Quest compensation.');
   q.settlement = { id: q.id + '/settled', outcome, gold };
-  q.stage = outcome === 'completed' ? 'rewards' : outcome;
+  q.stage = outcome === 'completed' && (!reward || reward.selections > 0) ? 'rewards' : outcome;
   const favor = state.quests!.favor;
-  let change = refuse ? -3 : success ? 1 : -1;
+  let change = reward?.favor ?? (refuse ? -3 : success ? 1 : -1);
   if (q.collection) {
     const owned = q.collection.review!.dice.reduce((sum, die) => sum + die.level, 0);
     change = Number(success);
@@ -201,6 +212,14 @@ function validateContract(q: Quest) {
     || new Set(t.requirements.map(r => r.id)).size !== t.requirements.length
     || !q.progress || typeof q.progress !== 'object' || Array.isArray(q.progress) || !Object.values(q.progress).every(whole))
     throw new Error('Invalid Quest terms or progress.');
+  if (q.hunt) {
+    const h = q.hunt;
+    const validRound = (r: number) => Number.isInteger(r) && chapterNumberForRound(r) === q.chapter;
+    if (q.character !== 'hunter' || typeof h.favored !== 'boolean' || !h.captures || Array.isArray(h.captures)
+      || !Object.entries(h.captures).every(([r, hand]) => validRound(Number(r)) && hand !== undefined && ALL_HAND_IDS.includes(hand))
+      || (h.pendingRound !== undefined && (q.stage !== 'active' || !h.captures[h.pendingRound]))
+      || (h.delivered !== undefined && (!whole(h.delivered) || h.delivered > 6))) throw new Error('Invalid Hunter contract.');
+  }
   assertDelivery(q);
   validateCollection(q);
   const committed = ['rewards', 'completed', 'unsuccessful', 'refused'].includes(q.stage);
@@ -228,12 +247,21 @@ export function assertQuestJournal(state: GameState) {
   const stages: QuestStage[] = ['encounter', 'offer', 'active', 'failed', 'settlement', 'rewards', 'completed', 'unsuccessful', 'refused', 'declined'];
   if (new Set(j.contracts.map(q => q.chapter)).size !== j.contracts.length) throw new Error('Duplicate Quest opportunity.');
   for (const q of j.contracts) {
-    if ((q.collection && (state.rulesRevision ?? 1) < 7) || (q.delivery && (state.rulesRevision ?? 1) < 5) || !known(q.character) || !j.opportunities.includes(q.chapter) || q.id !== state.seed + '/' + q.chapter + '/' + q.character
+    if ((q.hunt && ((state.rulesRevision ?? 1) < 10 || q.character !== 'hunter')) || (q.collection && (state.rulesRevision ?? 1) < 7) || (q.delivery && (state.rulesRevision ?? 1) < 5) || !known(q.character) || !j.opportunities.includes(q.chapter) || q.id !== state.seed + '/' + q.chapter + '/' + q.character
       || !stages.includes(q.stage) || ![1, 2, 3].includes(q.allowance)
       || (q !== j.contracts.at(-1) && !terminal(q.stage))) throw new Error('Invalid saved Quest identity or stage.');
     validateContract(q);
   }
   const q = currentQuest(state);
+  const p = state.prey;
+  if (p && ((state.rulesRevision ?? 1) < 10 || !Number.isSafeInteger(p.step) || p.step < 0
+    || (p.hand !== null && !ALL_HAND_IDS.includes(p.hand)) || typeof p.captured !== 'boolean'
+    || (state.phase === 'round' && (!q?.hunt || p.round !== state.round ||
+      p.captured !== !!q.hunt.captures[p.round] || p.captured && q.hunt.captures[p.round] !== p.hand)))) {
+    throw new Error('Invalid saved PREY.');
+  }
+  if (q?.hunt?.pendingRound !== undefined && (q.hunt.pendingRound !== state.round || !q.hunt.captures[state.round]))
+    throw new Error('Invalid pending Pelt.');
   const reward = state.specialOffer?.reward;
   if ((state.phase === 'quest' && ((q?.continuation === 'postRound' ? !state.roundSummary : !state.shop) || q?.chapter !== chapterNumberForRound(state.round)))
     || (state.phase === 'quest') !== (!!q && ['offer','encounter','settlement'].includes(q.stage))

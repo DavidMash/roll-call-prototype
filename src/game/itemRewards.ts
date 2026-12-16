@@ -1,4 +1,4 @@
-import { eligibleItemTypes, generateItemTypeWithDiagnostics, ITEMS } from './items';
+import { eligibleItemTypes, generateItemTypeWithDiagnostics, isOrdinaryItemType } from './items';
 import { planSpecialOfferRepetition } from './specialOfferRepetition';
 import type { GameState, ItemRewardRequest, ItemRewardScope, RandomSource, SpecialOffer, SpecialOfferSelection } from './types';
 
@@ -23,7 +23,7 @@ export function validateSavedItemReward(selection: SpecialOfferSelection): void 
   const pending = selection.pendingItemOfferId;
   if (!Number.isSafeInteger(selection.screenOrdinal) || selection.screenOrdinal! < 1
     || selection.offers.length !== 3 || ids.size !== 3 || families.size !== 3
-    || selection.offers.some(offer => !Number.isSafeInteger(offer.id) || offer.type !== 'item' || !Object.hasOwn(ITEMS, offer.itemType))
+    || selection.offers.some(offer => !Number.isSafeInteger(offer.id) || offer.type !== 'item' || !isOrdinaryItemType(offer.itemType))
     || selection.acquired || selection.chosen || !Array.isArray(claims) || claims.length >= reward.allowance
     || new Set(claims).size !== claims.length || claims.some(id => !ids.has(id))
     || !Number.isSafeInteger(reward.step) || reward.step < claims.length

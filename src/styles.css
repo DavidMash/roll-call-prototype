@@ -2334,3 +2334,19 @@ body, #root { overflow: hidden; }
     background: var(--mantine-color-body);
   }
 }
+
+.hunter-contract details { margin-block: .6rem; }
+.hunter-contract summary { cursor:pointer; padding:.45rem; color:#ebbb63; font-weight:700; }
+.hunter-contract table { border-collapse:collapse; margin:auto; width:min(100%, 24rem); font-variant-numeric:tabular-nums; }
+.hunter-contract th, .hunter-contract td { text-align:center; padding:.15rem .35rem; }
+.hunter-contract tr[aria-current="step"] { background:#382b16; color:#ffd58c; }
+.scorecard-row-shell[data-prey] { box-shadow: inset 2px 0 #d6a454; }
+.scorecard-row-shell[data-prey="captured"] { box-shadow:inset 2px 0 #7f8589; }
+.prey-paw { display:inline-flex; align-items:center; gap:2px; margin-inline-end:4px; color:#ffcc71; font-size:9px; font-weight:800; }
+[data-prey="captured"] .prey-paw { color:#a1a4a9; }
+.prey-flight { position:fixed; z-index:150; pointer-events:none; opacity:0; color:#ffcc71; }
+.prey-feedback { position:sticky; top:0; height:0; z-index:2; display:flex; justify-content:flex-end; align-items:flex-start; pointer-events:none; }
+.prey-feedback [role="status"]:not(:empty) { background:#241d13; color:#ffda90; padding:2px 7px; border-radius:4px; font-size:.75rem; }
+.scorecard-row-shell[data-prey] .scorecard-row:disabled { opacity:.8; }
+.prey-locator { pointer-events:auto; background:#241d13; color:#ffd185; border:1px solid #79603c; border-radius:4px; cursor:pointer; }
+@media(max-width:767px){.prey-paw .wide-label{display:none}.prey-paw svg{width:10px;height:10px}}

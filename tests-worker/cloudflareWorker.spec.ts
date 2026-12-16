@@ -1,3 +1,4 @@
+import { hunterScenario, hunterPlay } from '../src/dev/characters/hunterFixtures';
 import { itemSaleStart } from '../src/dev/characters/itemSaleFixtures';
 import { itemRewardScope } from '../src/game/itemRewards';
 import { questCommand } from '../src/game/quests';
@@ -1984,6 +1985,31 @@ test('confirms only the selected Collector specimens after a cross-device restor
         !!final.diceInventory.instances[keep.id],final.quests!.favor.collector,final.shop?.visitId];
     }).toEqual(['shop',s.gold+15,'unsuccessful',false,true,0,s.shop!.visitId]);
   } finally { await Promise.all([first.close(),second.close()]); }
+});
+
+test('restores an unclaimed Hunter Pelt on a second device and commits one incoming sale', async ({browser,request}) => {
+  await reset(request);
+  const account = 'cloud-hunter';
+  const a = await browser.newContext(), b = await browser.newContext();
+  try {
+    await login(a,account); await login(b,account);
+    const steps = hunterScenario('huntFull'), state = steps.at(-1)!.state;
+    const pending = dispatch(state,hunterPlay(state)!);
+    const repo = new MemoryRunRepository();
+    await repo.commit('normal',pending.session,[...steps.map(step=>step.ledgerChunk),pending.ledgerChunk]);
+    const uploaded = await put(a.request, account, saveBody((await repo.exportSnapshot('normal'))!, crypto.randomUUID()));
+    expect(uploaded.ok(), await uploaded.text()).toBe(true);
+    const page = await b.newPage();
+    await page.goto('/');
+    await page.getByRole('button',{name:/Continue Free Play, Chapter/}).click();
+    await page.getByRole('button',{name:'Sell incoming Pelt · 10G'}).click();
+    await expect(page.getByTestId('stat-gold')).toContainText(String(state.gold + 10));
+    await page.reload();
+    await page.getByRole('button',{name:/Continue Free Play, Chapter/}).click();
+    await expect(page.locator('[data-prey="captured"]')).toBeVisible();
+    await expect(page.getByTestId('pelt-decision')).toHaveCount(0);
+    await expect(page.getByTestId('stat-gold')).toContainText(String(state.gold + 10));
+  } finally { await Promise.all([a.close(),b.close()]); }
 });
 
 test('restores a partial Quest reward and its Item sale on a second device', async ({ browser, request }) => {

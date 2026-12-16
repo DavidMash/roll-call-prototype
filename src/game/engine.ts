@@ -4,6 +4,7 @@ import { CONFIG, lifeRestoreCost, offerRerollCost } from './config';
 import { createDiceInventory, distinctDieOutcomes, reconcileDieRankPool, sameOutcomeIdentity, wholeDieEffectSuppressed } from './dice';
 import { Resolver } from './effects';
 import { isRoundOpeningRoll } from './openingThrow';
+import { trackPrey } from './hunter';
 import { currentQuest, assertQuestJournal, isQuestAction, questActionError } from './quests';
 import type { ResolverOptions } from './effects';
 import {
@@ -40,7 +41,7 @@ import { createInfernoEvaluation, evaluateEngulfmentOffering, infernoDieInterest
 import { initialInfernoMeterPresentation, normalizeInfernoMeterPresentation } from './infernoMeter';
 import { initialHexerState, normalizeHexerState } from './hexer';
 import { effectiveForgePrice, discountedDicePrice, initialItemDiscovery, initialItemInventory, itemActivationError,
-  itemById, itemSaleError, itemSellingEnabled, fullActiveInventoryReason, ITEMS, normalizeItemInventory } from './items';
+  isOrdinaryItemType, itemById, itemSaleError, itemSellingEnabled, fullActiveInventoryReason, normalizeItemInventory } from './items';
 import type { Action, Board, DiceInventory, FlameSlotIndex, GameState, MagicRerollChoice, RandomSource, Resolution, ScenarioRunState, Shop, ShopStage } from './types';
 
 const exact = (value: unknown, fallback: ExactScore = 0n): ExactScore => value === undefined || value === null
@@ -228,7 +229,7 @@ function normalizeSpecialRuntime(state: Board): void {
   if (state.specialOffer) {
     state.specialOffer.acquired = state.specialOffer.acquired === true;
     state.specialOffer.offers = (state.specialOffer.offers ?? []).filter(offer => Number.isSafeInteger(offer.id)
-      && (offer.type === 'item' ? Object.hasOwn(ITEMS, offer.itemType) : SPECIAL_OFFER_IDS.includes(offer.type)));
+      && (offer.type === 'item' ? isOrdinaryItemType(offer.itemType) : SPECIAL_OFFER_IDS.includes(offer.type)));
     const pending = state.specialOffer.pendingItemOfferId;
     state.specialOffer.pendingItemOfferId = Number.isSafeInteger(pending)
       && state.specialOffer.offers.some(offer => offer.id === pending && offer.type === 'item') ? pending : null;
@@ -774,6 +775,17 @@ function saleError(state: Board | GameState, action: Extract<Action,{type:'SELL_
 }
 
 export function validateAction(state: Board | GameState, action: Action): string | null {
+  const pendingQuest = 'quests' in state ? currentQuest(state) : undefined;
+  if (action.type === 'RESOLVE_PELT') {
+    if (!pendingQuest?.hunt || pendingQuest.hunt.pendingRound === undefined || action.questId !== pendingQuest.id
+      || action.round !== pendingQuest.hunt.pendingRound) return 'This capture is already resolved.';
+    if (action.decision === 'replace') {
+      if (state.itemInventory.slots.some(item => item === null) || !state.itemInventory.slots.some(item =>
+        item && item.id === action.replacedItemId && item.state === 'held')) return 'Choose a held Item to sell.';
+    } else if (!['sell', 'leave'].includes(action.decision) || action.replacedItemId !== undefined) return 'Unknown Pelt decision.';
+    return null;
+  }
+  if (pendingQuest?.hunt?.pendingRound !== undefined) return 'Resolve the captured Pelt first.';
   if (isQuestAction(action)) return 'diceInventory' in state ? questActionError(state, action) : 'Quest decisions require the run state.';
   if (action.type === 'SELL_DIE') {
     if (state.phase === 'quest' || action.questId !== undefined) {
@@ -1011,12 +1023,12 @@ export function validateAction(state: Board | GameState, action: Action): string
       if (state.specialOffer.acquired) return 'Only one Special Offer may be chosen.';
       if (state.specialOffer.pendingItemOfferId != null) return 'Finish or cancel the pending item replacement first.';
       const offer = state.specialOffer.offers.find(candidate => candidate.id === action.offerId);
-      if (!offer) return 'Choose an available Special Offer.';
+      if (!offer || (offer.type === 'item' && !isOrdinaryItemType(offer.itemType))) return 'Choose an available Special Offer.';
       if (offer.type === 'item' && !state.itemInventory.slots.some(slot => slot === null || slot.state === 'held'))
         return fullActiveInventoryReason(state);
     } else if (action.type === 'CONFIRM_ITEM_REPLACEMENT') {
       const offer = selection.offers.find(candidate => candidate.id === action.offerId);
-      if (state.specialOffer.pendingItemOfferId !== action.offerId || offer?.type !== 'item' || !Object.hasOwn(ITEMS, offer.itemType))
+      if (state.specialOffer.pendingItemOfferId !== action.offerId || offer?.type !== 'item' || !isOrdinaryItemType(offer.itemType))
         return 'That item offer is not awaiting replacement.';
       if (state.itemInventory.slots.some(slot => slot === null)) return 'An empty item slot is available.';
       const replaced = itemById(state as GameState, action.replacedItemId);
@@ -1197,7 +1209,7 @@ function execute(state: GameState, run: (resolver: Resolver) => void, random?: R
 }
 
 const IMMEDIATE_MUTATION_ACTIONS = new Set<Action['type']>([
-  'BUY_DIE', 'MOVE_DIE', 'SET_FORGE_INGREDIENT', 'CONFIRM_FORGE', 'SELL_DIE', 'SELL_ITEM',
+  'BUY_DIE', 'MOVE_DIE', 'SET_FORGE_INGREDIENT', 'CONFIRM_FORGE', 'SELL_DIE', 'SELL_ITEM', 'RESOLVE_PELT',
   'TRAIN_HAND', 'STOKE_FLAME', 'REROLL_OFFERS', 'SET_SHOP_STAGE', 'SHOP_BACK',
   'RESTORE_LIFE', 'UNLOCK_SHOP_EXIT',
   'CHOOSE_INFERNO_REWARD', 'PLACE_INFERNO_DIE', 'CANCEL_INFERNO_MAKE_ROOM',
@@ -1304,6 +1316,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
       case 'ACCEPT_DOUBLE_OR_NOTHING': resolver.acceptDoubleOrNothing(); break;
       case 'DECLINE_DOUBLE_OR_NOTHING': resolver.declineDoubleOrNothing(action.reason); break;
       case 'TOGGLE_ALL_IN': resolver.toggleAllIn(); break;
+      case 'RESOLVE_PELT': resolver.resolvePelt(action); break;
       case 'SELL_ITEM': resolver.sellHeldItem(action.itemId); break;
       case 'ACTIVATE_ITEM': resolver.activateItem(action.itemId, action.target); break;
       case 'SHOW_QUEST_OFFER': case 'ACCEPT_QUEST': case 'DECLINE_QUEST': case 'SETTLE_QUEST': case 'REFUSE_QUEST':
@@ -1625,13 +1638,17 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
           stage: next.shop!.stage as Exclude<NonNullable<Shop['stage']>, 'shop'>, progression: 'next_round' });
         next.round++; next.roundAttemptNumber = 1; resolver.startRound(); break;
     }
+    if (next.prey || next.quests?.contracts.at(-1)?.hunt) resolver.collectPeltIfSpaceOpened();
+    if (next.prey) trackPrey(next, false);
     if (next.quests) resolver.refreshQuestProgress();
   }, random, options, action, true);
+  const failedHuntTransaction = result.state.phase === 'error' && !!currentQuest(state)?.hunt
+    && (action.type === 'SETTLE_QUEST' || result.state.prey?.captured && !state.prey?.captured);
   if (result.state.phase === 'error' && itemSellingEnabled(state)
-    && (action.type === 'SELL_ITEM' || action.type === 'CONFIRM_ITEM_REPLACEMENT')) {
+    && (failedHuntTransaction || action.type === 'SELL_ITEM' || action.type === 'RESOLVE_PELT' || action.type === 'CONFIRM_ITEM_REPLACEMENT')) {
     return { state, session: sessionForState(state), events: [],
       ledgerChunk: chunkForResolution(state, null, null, state.nextHistorySeq),
-      error: result.state.stats.resolutionError ?? 'The sale could not be completed.' };
+      error: result.state.stats.resolutionError ?? 'The transaction could not be completed.' };
   }
   return result;
 }

@@ -133,9 +133,10 @@ function sourceAnchor(action: Action, event: GameEvent | undefined, activation: 
   currency: TransferCurrency, sourceName: string): Anchor | undefined {
   if (currency === 'temper' && sourceName === 'bonfire' && action.type === 'STOKE_FLAME')
     return { selector: `[data-testid="fire-keeping-flame-${action.flameInstanceId}"]` };
-  if (sourceName === 'itemSale' && (action.type === 'SELL_ITEM' || action.type === 'CONFIRM_ITEM_REPLACEMENT')) {
+  if (sourceName === 'itemSale' && (action.type === 'SELL_ITEM' || action.type === 'CONFIRM_ITEM_REPLACEMENT' || action.type === 'RESOLVE_PELT')) {
     const id = action.type === 'SELL_ITEM' ? action.itemId : action.replacedItemId;
-    const point = visiblePointForSelector(`[data-item-sale-origin="${id}"]`) ?? activation;
+    const selector = id === undefined ? '[data-incoming-pelt-sale]' : `[data-item-sale-origin="${id}"]`;
+    const point = visiblePointForSelector(selector) ?? activation;
     if (point) return { point };
   }
   const dieId = event?.dieIds?.[0];

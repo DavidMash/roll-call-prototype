@@ -131,7 +131,7 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
       if (transaction.type === 'gold_earned' && transaction.itemSale) {
         const sale = transaction.itemSale;
         const incoming = sale.incoming ? ` · took ${ITEMS[sale.incoming.itemType].name} #${number(sale.incoming.itemId)}` : '';
-        return `ITEM SALE · ${ITEMS[sale.itemType].name} #${number(sale.itemId)} · ${label(sale.rarity)} · +${number(transaction.amount)}G${incoming}`;
+        return `${sale.soldIncoming ? 'INCOMING PELT SALE' : 'ITEM SALE'} · ${ITEMS[sale.itemType].name} #${number(sale.itemId)} · ${label(sale.rarity)} · +${number(transaction.amount)}G${incoming}`;
       }
       switch (transaction.type) {
         case 'dice_purchased': return `DICE PURCHASE · offer ${number(transaction.offerId)} · Die #${number(transaction.dieId)} ${specialDieLabel(transaction.dieType)} Lv${number(transaction.level)} · ${number(transaction.pricePaid)}G · ${label(transaction.destination.area)} ${number(transaction.destination.index + 1)}`;
@@ -228,7 +228,7 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
     case 'round_attempt_finished': return `${event.outcome === 'cleared' ? 'CLEAR' : 'BUST'} · ${number(event.score)} / ${number(event.target)}`;
     case 'quest_lifecycle': {
       const parts = ['QUEST', 'The ' + label(event.character), label(event.stage)];
-      if (event.offer) parts.push(event.offer.objective, 'Choose ' + event.offer.allowance + ' of 3 Items');
+      if (event.offer) parts.push(event.offer.objective, 'rewardBasis' in event.offer ? 'Rewards depend on Pelts delivered' : 'Choose ' + event.offer.allowance + ' of 3 Items');
       if (event.stage === 'active') {
         for (const [id, count] of Object.entries(event.progress)) parts.push(label(id) + ' ' + number(count));
       }
@@ -241,6 +241,9 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
       if (event.surrenderedDice?.length) parts.push('Handed over ' + event.surrenderedDice.map(die).join(', '));
       if (event.failure) parts.push(event.failure);
       if (event.gold) parts.push('+' + number(event.gold) + ' Gold');
+      if (event.hunt?.type === 'capture') parts.push('Captured PREY · ' + HANDS[event.hunt.hand].name);
+      if (event.hunt?.type === 'decision') parts.push('Incoming Pelt · ' + ({sell:'sold',leave:'left',replace:'taken'}[event.hunt.decision]));
+      if (event.hunt?.type === 'delivery') parts.push('Delivered ' + event.hunt.itemIds.length + ' Pelts');
       return parts.join(' · ');
     }
     case 'hexer_lifecycle': {

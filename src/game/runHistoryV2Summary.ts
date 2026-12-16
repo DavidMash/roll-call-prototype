@@ -570,12 +570,16 @@ function summarizeItemEvents(sourceEvents: readonly RunHistoryV2Event[]): ItemHi
       if (event.change === 'capacity_upgraded') result.inventoryCapacityUpgrades++;
       continue;
     }
+    if (event.kind === 'quest_lifecycle' && event.hunt?.type === 'delivery') {
+      for (const itemId of event.hunt.itemIds) duration(itemId, 'pelt');
+      continue;
+    }
     if (event.kind === 'shop_transaction' && event.transaction.type === 'gold_earned' && event.transaction.itemSale) {
       const { itemId, itemType } = event.transaction.itemSale;
       result.sales.count++;
       result.sales.gold += event.transaction.amount;
       add(result.sales.byItem, itemType, 1);
-      duration(itemId, itemType);
+      if (!event.transaction.itemSale.soldIncoming) duration(itemId, itemType);
       continue;
     }
     if (event.kind !== 'item_lifecycle') continue;
