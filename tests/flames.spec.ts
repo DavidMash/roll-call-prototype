@@ -48,7 +48,7 @@ test('Flame reward fills the first empty global slot without asking for a carrie
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: test.info().outputPath('flame-selection-320.png'), fullPage: true });
   await page.getByTestId('flame-offer-ultimate').getByRole('button', { name: 'SELECT FLAME' }).click();
-  await expect(page.getByRole('main').getByText('SHOP', { exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByText('CAMP', { exact: true })).toBeVisible();
 
   const saved = (await readRunState(page))!;
   expect(saved.flameSlots[1]).toMatchObject({ type: 'ultimate', investedGold: 0, stage: 'ember' });
@@ -67,7 +67,7 @@ test('a full fire requires an explicit replacement confirmation and leaves a hol
   const dialog = page.getByRole('dialog', { name: 'REPLACE A FLAME?' });
   await expect(dialog).toContainText('lose 12G invested');
   await dialog.getByRole('button', { name: 'REPLACE', exact: true }).click();
-  await expect(page.getByRole('main').getByText('SHOP', { exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByText('CAMP', { exact: true })).toBeVisible();
 
   const saved = (await readRunState(page))!;
   expect(saved.flameSlots[2]).toMatchObject({ type: 'ultimate', investedGold: 0, stage: 'ember' });

@@ -1,3 +1,4 @@
+import { displayScreenName } from '../game/copy';
 import { Button, SimpleGrid, Modal, Paper, Stack, Text } from '@mantine/core';
 import { chapterPosition } from '../game/chapters';
 import { decodePortableJson } from '../game/portableJson';
@@ -24,7 +25,7 @@ export function SaveConflictDialog({ conflict, date, message, chooseLocal, choos
           const pos = chapterPosition(state.round);
           const label = mode === 'Scenario' ? `Scenario · ${state.scenario?.name ?? 'Unknown scenario'}`
             : date ? `Daily Run · ${date}` : mode;
-          const phase = state.phase.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+          const phase = displayScreenName(state.phase.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase());
           const location = local ? 'This device' : 'Cloud';
           return <Paper key={source} withBorder p="sm" data-testid={`save-choice-${source}`}>
             <Stack gap={4}>

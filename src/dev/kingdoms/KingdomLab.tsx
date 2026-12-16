@@ -100,7 +100,7 @@ export default function KingdomLab() {
       <Button onClick={loadPreview}>Load preview</Button>
     </Group>
     {state.phase === 'round' && state.treasury && !event && <Group mb="xs">
-      <Button variant="default" disabled={!!validateAction(state,{type:'RETREAT'})} onClick={() => submit({type:'RETREAT'})}>Retreat to Shop</Button>
+      <Button variant="default" disabled={!!validateAction(state,{type:'RETREAT'})} onClick={() => submit({type:'RETREAT'})}>Retreat to Camp</Button>
       {quest?.hunt?.pendingRound !== undefined && <Button onClick={() => submit({type:'RESOLVE_PELT',questId:quest.id,round:quest.hunt!.pendingRound!,decision:'sell'})}>Sell captured Pelt</Button>}
     </Group>}
     {error && <Text role="alert" c="red">{error}</Text>}
@@ -112,7 +112,7 @@ export default function KingdomLab() {
       state.phase === 'specialOffer' ? <ItemRewardScreen board={state} state={state} busy={false} submit={submit}/> :
       state.phase === 'shop' && state.shop?.encounterIntro && !state.shop.encounterIntro.acknowledged ?
         <BossEncounterScreen board={state} busy={false} submit={submit}/> :
-      state.phase === 'shop' ? <Group><Text>Shop · Round {state.round}</Text><Button onClick={nextShop}>Leave Shop</Button>
+      state.phase === 'shop' ? <Group><Text>Camp · Round {state.round}</Text><Button onClick={nextShop}>Leave Camp</Button>
         {machine && <Button onClick={() => submit({type:'ACTIVATE_ITEM',itemId:machine.id})}>Use Time Machine</Button>}</Group> :
       state.phase === 'infernoMeter' ? <Button onClick={() => submit({type:'CONTINUE_INFERNO_METER'})}>Continue Inferno meter</Button> :
       state.phase === 'inferno' ? <Button onClick={() => submit({type:state.infernoEvaluation?.success?'NOT_YET':'CONTINUE_INFERNO_EVALUATION'})}>Continue Inferno</Button> :

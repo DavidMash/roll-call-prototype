@@ -128,6 +128,11 @@ test('a complete Chapter through the ordinary game shell', async ({page}, info) 
       await page.getByRole('button',{name:/^CONTINUE/}).click();
       if(local===3) await expect(page.getByRole('button',{name:'TAKE',exact:true})).toHaveCount(0);
       if(local===6) await page.getByRole('button',{name:'SELECT FLAME',exact:true}).first().click();
+      const visitRound=(await readRunState(page))!.chapterPlans[2]!.merchantRound;
+      if (global===visitRound) {
+        await expect(page.getByRole('heading',{name:'THE MERCHANT',exact:true})).toBeVisible();
+        await page.getByRole('button',{name:/CONTINUE TO CAMP/}).click();
+      }
       if (local===2 || local===5) await page.getByTestId('boss-encounter-continue').click();
       await expect(page.getByTestId('shop-stage-indicator')).toBeVisible({timeout:12000});
       await goToShopStage(page,'flames');
@@ -138,5 +143,6 @@ test('a complete Chapter through the ordinary game shell', async ({page}, info) 
   await expect(splash).not.toContainText('THE CLOCKWORK KINGDOM');
   const saved = (await readRunState(page))!;
   expect(saved.chapterPlans[2]?.kingdom).toBe('clockwork');
+  expect(saved.historyV2.filter(e=>e.kind==='merchant_visit' && e.chapter===2 && e.operation==='departed')).toHaveLength(1);
   expect(saved.historyV2.filter(e=>e.kind==='round_attempt_finished' && e.outcome==='cleared' && e.round>=7 && e.round<=12)).toHaveLength(6);
 });

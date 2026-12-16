@@ -1,0 +1,14 @@
+@import '../../components/merchant/merchantEyes.css';
+.merchant-art[data-character='opportunist'] {
+  --blink: 9.4s;
+  --look-time: 4.5s;
+  --idle-time: 8s;
+  --gaze: stock-glance;
+  --pleasure: 1.24;
+}
+.merchant-art[data-character='showman'] {
+  --pleasure: 1.45;
+  --displeasure: 0.45;
+  --idle: eye-cock;
+  --idle-time: 5.8s;
+}

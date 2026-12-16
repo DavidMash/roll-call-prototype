@@ -15,7 +15,7 @@ export function createStats(seed: string): RunStats {
     goldEarned: 0,
     goldBySource: { golden: 0, jackpot: 0, diceSale: 0, roundBase: 0, unusedRerolls: 0, interest: 0, bossReward: 0, specialOffer: 0, infernoReward: 0, lifeInsurance: 0 },
     goldSpent: 0,
-    goldSpentBySource: { dicePurchase: 0, diceOfferReroll: 0, handTraining: 0, flameInvestment: 0, lifeRestore: 0,
+    goldSpentBySource: { merchantPurchase:0, merchantRefresh:0, dicePurchase: 0, diceOfferReroll: 0, handTraining: 0, flameInvestment: 0, lifeRestore: 0,
       furnace: 0, greaseTheEngine: 0, bribery: 0, greedy: 0, diceRemoval: 0 },
     temperEarned: 0, temperSpent: 0,
     temperBySource: { overkill: 0, boardRefresh: 0, miniBoss: 0, boss: 0, bonfire: 0, engulfment: 0, infernoReward: 0, hotIron: 0 },
@@ -33,7 +33,7 @@ export function boardSnapshot(state: GameState): Board {
     chargeArmed, hotStreakGoal, hotStreakCharges, handFamilyFlameStages, progressiveFlames, lifetimeNormalShopGoldSpent, consumed, scorecardCycleConsumed, scoreByHand, effectScore,
     handLevels, handPlayCounts, targetPracticeHand, fetchTarget, lastRoundPayout, roundSummary, shop, flameSelection, specialOffer, infernoRewards } = state;
   return structuredClone({ ...(state.treasury && { treasury: state.treasury }), ...(state.attemptHands && { attemptHands: state.attemptHands }),
-    ...(state.prey && { prey: state.prey }), ...(state.silencerUsed && { silencerUsed: true }), ...(state.rulesRevision && { rulesRevision: state.rulesRevision }), phase, runMode, scenario, round, target, score, gold, temper, forgeUnlocked, roundTemper, lives, engulfmentLevel, infernoMultiplier, nextShopVisitId, nextFlameInstanceId, roundAttemptNumber, randomState, hexer, itemInventory, itemDiscovery, bossSchedule, chapterPlans, presentedChapters, chapterLifecycle, boss, currentNodeId, bust, bustPresentationDice,
+    ...(state.merchant && {merchant:state.merchant}), ...(state.prey && { prey: state.prey }), ...(state.silencerUsed && { silencerUsed: true }), ...(state.rulesRevision && { rulesRevision: state.rulesRevision }), phase, runMode, scenario, round, target, score, gold, temper, forgeUnlocked, roundTemper, lives, engulfmentLevel, infernoMultiplier, nextShopVisitId, nextFlameInstanceId, roundAttemptNumber, randomState, hexer, itemInventory, itemDiscovery, bossSchedule, chapterPlans, presentedChapters, chapterLifecycle, boss, currentNodeId, bust, bustPresentationDice,
     manualRerollsRemaining, manualRerollsUsedThisRound, specialOfferEffects, bossSilenced, dice, dieRoundState, flameSlots, chargeAttribution, chargeEvents, infernoProgress, infernoEvaluation, infernoEvaluationSuspendedUntilNewFlame, infernoDealCooldownRounds, infernoMeter,
     chargeXMult, maxCharge, chargeArmed, decisionId, sixPackXMult, sixPackLeftHandsPlayed, minigunLeftStreak, roundPlayCount, roundStartLives, roundStartRosterSize, precedingShopDiePurchase, interactiveFlames, scoreWagers, hotStreakGoal, hotStreakCharges, handFamilyFlameStages, progressiveFlames, lifetimeNormalShopGoldSpent, consumed, scorecardCycleConsumed, scoreByHand, effectScore,
     handLevels, handPlayCounts, targetPracticeHand, fetchTarget, lastRoundPayout, roundSummary, shop, flameSelection, specialOffer, infernoRewards });

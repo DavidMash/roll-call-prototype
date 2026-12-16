@@ -1,3 +1,5 @@
+import { MerchantEyes } from './components/merchant/MerchantEyes';
+import { MerchantScreen } from './components/merchant/MerchantScreen';
 import { RulesRevisionContext } from './components/RulesRevisionContext';
 import { Alert, Button, Container, Group, Paper, Stack, Text, Title } from '@mantine/core';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -77,6 +79,12 @@ const requestedSpeed = query.get('speed');
 const initialDebugTraceMode = query.get('debugTrace') === 'full' ? 'full' as const : 'bounded' as const;
 
 export default function App() {
+  const [merchantFarewell,setMerchantFarewell]=useState<boolean|null>(null);
+  useEffect(()=>{
+    if(merchantFarewell===null)return;
+    const timer=window.setTimeout(()=>setMerchantFarewell(null),750);
+    return ()=>window.clearTimeout(timer);
+  },[merchantFarewell]);
   const [runMode, setRunMode] = useState<'normal' | 'scenario' | 'daily' | null>(null);
   const [scenarioView, setScenarioView] = useState<'browser' | 'details' | 'playing'>('browser');
   const [selectedScenario, setSelectedScenario] = useState<ScenarioDefinition>(SCENARIOS[0]);
@@ -460,7 +468,7 @@ export default function App() {
     style={{ '--screen-primary': theme.accent, '--screen-secondary': theme.accentStrong } as React.CSSProperties}>
     <RoundScoreTransfer board={board} event={event} speed={game.playbackSpeed} animatedDice={riveEnabled} reducedMotion={game.reducedMotion}
       skipping={game.skipping} finishOutcome={game.finishOutcome}>
-    {!showingChapterSplash && !showingBossIntro && <TopHud board={board} state={state} event={event} flamePresentation={board.phase === 'round' ? flamePresentation : []} decisionTimer={decisionTimer} speed={speed}
+    {!showingChapterSplash && !showingBossIntro && board.phase !== 'merchant' && <TopHud board={board} state={state} event={event} flamePresentation={board.phase === 'round' ? flamePresentation : []} decisionTimer={decisionTimer} speed={speed}
       setSpeed={value => { setSpeedOverride(null); changePreference({ speed: value }); }}
       diceDisplay={diceDisplay} setDiceDisplay={value => changePreference({ diceDisplay: value })}
       diceRenderer={diceRenderer} setDiceRenderer={value => changePreference({ diceRenderer: value })} rendererSwitchDisabled={busy}
@@ -486,6 +494,7 @@ export default function App() {
       && <Alert color="orange" my="xs" py={5} title="Run history is partial">
         <Text size="sm">Saving has recovered, but the oldest diagnostic history was discarded while storage was unavailable. Gameplay remains saved and exports identify the missing interval.</Text>
       </Alert>}
+    {merchantFarewell!==null && <div className="merchant-farewell" aria-live="polite"><MerchantEyes pose={merchantFarewell?'exit':'departure'}/><p>{merchantFarewell?'Until we meet again!':'Just browsing, were we?'}</p></div>}
     <main className="main-content">
       {board.phase !== 'shop' && board.phase !== 'round' && guidance}
       {busy && !showingMap && event?.type !== 'ROUND_BUST' && event?.type !== 'CHAPTER_STARTED'
@@ -508,6 +517,7 @@ export default function App() {
         : board.phase === 'flameSelection' && board.flameSelection ? <FlameSelectionScreen board={board} event={event} busy={busy}
         selectedOffer={selectedFlameOffer} setSelectedOffer={setSelectedFlameOffer} submit={submit} skip={game.skip} openFlameDetails={openFlameDetails} />
         : board.phase === 'specialOffer' && board.specialOffer ? <ItemRewardScreen state={state} board={board} busy={busy} submit={submit} />
+        : board.phase === 'merchant' && state.merchant ? <MerchantScreen key={state.merchant.chapter} onDepart={setMerchantFarewell} arriving={event?.message==='The Merchant has arrived.'} state={state} busy={busy} submit={submit}/>
         : board.phase === 'shop' && board.shop ? <ShopScreen quest={quest} guidance={guidance} board={board} inventory={state.diceInventory} event={event} busy={busy}
         animatedDice={animatedDiceRequested}
         submit={submit} openFlameDetails={openFlameDetails} />
@@ -558,7 +568,7 @@ export default function App() {
       display={diceDisplay} selection={selection} setSelection={setSelection}
       selectedFlameOffer={selectedFlameOffer}
       submit={submit} openFaceDetails={setFaceDetails} openFlameDetails={openFlameDetails} />}
-    {board.phase !== 'inferno' && board.phase !== 'infernoReward' && <RunActionRow setTarget={setActionRowTarget} />}
+    {board.phase !== 'inferno' && board.phase !== 'infernoReward' && board.phase !== 'merchant' && <RunActionRow setTarget={setActionRowTarget} />}
     {runInfoOpen && <RunInfoModal state={state} repository={game.repository} runId={game.runSession.ledger.runId}
       busy={busy} opened onClose={() => setRunInfoOpen(false)}
       seedInput={seedInput} setSeedInput={setSeedInput} startSeed={() => restart(seedInput.trim())}

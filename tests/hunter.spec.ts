@@ -84,5 +84,5 @@ test('a seeded Chapter introduction leads to a Hunt, a capture, settlement and t
   const dialog=page.getByRole('dialog',{name:'The Hunter Quest'});
   await expect(dialog).toContainText(/Choose [123] of 3 Items/);await shot(page,'settlement');
   await button(page,'Settle Quest').click();await button(page,'TAKE').first().click();
-  await expect(page.getByRole('heading',{name:/Shop/})).toBeVisible();
+  await expect(page.getByRole('heading',{name:/Camp/})).toBeVisible();
 });

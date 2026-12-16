@@ -80,7 +80,7 @@ test('Hexer dialogue advances sequentially and refresh resumes the committed Man
   await expect(page.getByTestId('hexer-reveal')).toBeVisible();
   expect((await readRunState(page))!.hexer.encounterCount).toBe(1);
   await page.getByTestId('hexer-continue').click();
-  await expect(page.getByText('SHOP', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('CAMP', { exact: true }).first()).toBeVisible();
   const continued = (await readRunState(page))!;
   expect(continued.hexer.pendingEncounter).toBeNull();
   expect(continued.diceInventory.instances[inflictedId]).toBeDefined();

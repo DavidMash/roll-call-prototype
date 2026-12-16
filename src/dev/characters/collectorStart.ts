@@ -12,8 +12,8 @@ import type { SpecialDieType } from '../../game/types';
 export const collectorFixtures = {
   collectorChapter:'Collector · Chapter introduction', collectorCommon:'Collector · Common', collectorUncommon:'Collector · Uncommon',
   collectorRare:'Collector · Rare', collectorLegendary:'Collector · Legendary', collectorFavored:'Collector · Favored',
-  collectorDistrusted:'Collector · Distrusted', collectorShop:'Collector · initial Shop', collectorShop1:'Collector · first reroll',
-  collectorShop2:'Collector · second reroll', collectorShop3:'Collector · third reroll', collectorReady:'Collector · fulfilled in Shop',
+  collectorDistrusted:'Collector · Distrusted', collectorShop:'Collector · initial Camp', collectorShop1:'Collector · first Dice offer refresh',
+  collectorShop2:'Collector · second Dice offer refresh', collectorShop3:'Collector · third Dice offer refresh', collectorReady:'Collector · fulfilled at Camp',
   collectorSold:'Collector · sold specimen', collectorComplete:'Collector · complete collection', collectorPartial:'Collector · partial collection',
   collectorNone:'Collector · no specimens', collectorForged:'Collector · Forged specimens', collectorCursed:'Collector · Cursed specimens',
   collectorVintage:'Collector · Vintage appreciation', collectorEmpty:'Collector · surrender entire inventory',

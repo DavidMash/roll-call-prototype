@@ -338,7 +338,7 @@ const newSpecialDieMetric = (): SpecialDieBalanceMetric => ({
 const goldEarnedRecord = (): GoldBySource => ({ golden: 0, jackpot: 0, diceSale: 0,
   roundBase: 0, unusedRerolls: 0, interest: 0, bossReward: 0, specialOffer: 0, infernoReward: 0,
   lifeInsurance: 0 });
-const goldSpentRecord = (): Record<GoldSpendSource, number> => ({ dicePurchase: 0, diceOfferReroll: 0,
+const goldSpentRecord = (): Record<GoldSpendSource, number> => ({ merchantPurchase:0, merchantRefresh:0, dicePurchase: 0, diceOfferReroll: 0,
   handTraining: 0, flameInvestment: 0, lifeRestore: 0, furnace: 0, greaseTheEngine: 0, bribery: 0,
   greedy: 0, diceRemoval: 0 });
 const temperEarnedRecord = (): Record<TemperSource, number> => ({ overkill: 0, boardRefresh: 0,

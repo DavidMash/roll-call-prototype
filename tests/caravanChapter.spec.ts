@@ -9,7 +9,7 @@ import type { GameState } from '../src/game/types';
 import { HANDS } from '../src/game/hands';
 import { enterRun, setPlaybackSpeed, goToShopStage, installRunState, readRunState } from './uiHelpers';
 
-for (const character of ['Caravan','Collector','Hunter'] as const) test('plays an ordinary '+character+' Chapter from Shop to Shop through the game UI', async ({page})=>{
+for (const character of ['Caravan','Collector','Hunter'] as const) test('plays an ordinary '+character+' Chapter from Shop to Shop through the game UI', async ({page},info)=>{
   test.setTimeout(150_000);
   await page.emulateMedia({reducedMotion:'reduce'});
   const collector = character === 'Collector';
@@ -22,6 +22,8 @@ for (const character of ['Caravan','Collector','Hunter'] as const) test('plays a
   await expect(page.getByTestId('chapter-splash')).toBeVisible();
   await button('Skip dialogue').click(); await button('Accept Quest').click();
   await expect(page.getByTestId('run-map-transition')).toBeVisible();
+  await expect(page.getByTestId('map-merchant')).toBeVisible();
+  if(character==='Caravan') await page.screenshot({path:info.outputPath('merchant-map.png')});
   await page.getByTestId('run-action-row').getByRole('button',{name:'Continue',exact:true}).click();
   await expect(page.getByTestId('run-map-transition')).toHaveCount(0);
   await setPlaybackSpeed(page,'INSTANT');
@@ -33,6 +35,7 @@ for (const character of ['Caravan','Collector','Hunter'] as const) test('plays a
   }
   const played=new Set<number>();
   let purchased = false;
+  let merchantVisits=0;
   const skip=async()=>{await button('SKIP REWARD').click();await page.getByRole('dialog',{name:'Skip this reward?'}).getByRole('button',{name:'SKIP REWARD'}).click();};
   let preparedVisit: NonNullable<GameState['shop']>['visitId'];
   let preparedOffers: NonNullable<GameState['shop']>['offers'] | undefined;
@@ -44,8 +47,29 @@ for (const character of ['Caravan','Collector','Hunter'] as const) test('plays a
     if(await button('GOT IT').isVisible()){await button('GOT IT').click();continue;}
     if(await page.getByTestId('boss-encounter-continue').isVisible()){await page.getByTestId('boss-encounter-continue').click();await expect(page.getByTestId('boss-encounter-screen')).toHaveCount(0);continue;}
     const state=(await readRunState(page))!;
+    if(state.phase==='merchant') {
+      await expect(page.getByRole('heading',{name:'THE MERCHANT'})).toBeVisible();
+      merchantVisits++;
+      if(character==='Caravan') {
+        const wallet=state.gold;
+        const card=page.getByRole('article').first();
+        await card.getByRole('button',{name:/^Buy /}).click();
+        await expect(card).toContainText('SOLD');
+        await page.getByRole('button',{name:/Inventory ·/}).click();
+        const modal=page.getByRole('dialog');
+        await modal.getByRole('button',{name:/Sell ·/}).first().click();
+        await modal.getByRole('button',{name:/Sell for/}).click();
+        await page.keyboard.press('Escape');
+        await page.getByRole('button',{name:/Refresh · 5/}).click();
+        await expect.poll(async()=>(await readRunState(page))!.merchant!.paid).toBe(1);
+        expect((await readRunState(page))!.gold).toBeLessThan(wallet);
+      }
+      await page.getByRole('button',{name:/CONTINUE TO CAMP/}).click();
+      continue;
+    }
     const q=state.quests!.contracts[0];
     if(state.phase==='shop' && q.stage==='completed') {
+      expect(merchantVisits).toBe(1);
       expect([...played]).toEqual(collector ? [13,14,15,16,17,18] : [7,8,9,10,11,12]);
       if (collector) expect(purchased).toBe(true);
       expect(state.shop!.visitId).toBe(preparedVisit);expect(state.shop!.offers).toEqual(preparedOffers);
@@ -99,7 +123,7 @@ for (const character of ['Caravan','Collector','Hunter'] as const) test('plays a
           await expect.poll(async()=>(await readRunState(page))?.shop?.offers.find(o=>o.id===offer.id)?.purchased).toBe(true);
           purchased=true;
         } else {
-          await page.getByRole('button',{name:/^Reroll offers/i}).click();
+          await page.getByRole('button',{name:/^Refresh Dice offers/i}).click();
           await expect.poll(async()=>(await readRunState(page))?.shop?.offers[0].id).not.toBe(state.shop!.offers[0].id);
         }
         continue;

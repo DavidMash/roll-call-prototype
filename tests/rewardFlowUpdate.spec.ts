@@ -46,8 +46,8 @@ test('Flame selection claims into the first global slot and advances exactly onc
   await enterRun(page);
 
   await page.getByTestId('flame-offer-ultimate').getByRole('button', { name: 'Select Flame' }).click();
-  await expect(page.getByRole('main').getByText('SHOP', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: /CONTINUE TO SHOP/i })).toHaveCount(0);
+  await expect(page.getByRole('main').getByText('CAMP', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /CONTINUE TO CAMP/i })).toHaveCount(0);
 
   const saved = await persistedState(page);
   expect(saved.flameSlots[0]).toMatchObject({ type: 'ultimate', investedGold: 0, stage: 'ember' });
@@ -75,7 +75,7 @@ test('Flame replacement finishes its confirmation before automatic progression',
     (element as HTMLButtonElement).click();
     (element as HTMLButtonElement).click();
   });
-  await expect(page.getByRole('main').getByText('SHOP', { exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByText('CAMP', { exact: true })).toBeVisible();
   const saved = await persistedState(page);
   expect(saved.flameSlots[0]).toMatchObject({ type: 'ultimate', investedGold: 0, stage: 'ember' });
   expect(saved.actionJournal.filter(action => action.type === 'CHOOSE_FLAME')).toHaveLength(1);
@@ -105,7 +105,7 @@ test('reward skipping is keyboard-safe, cancelable, and single-submit on both re
     (element as HTMLButtonElement).click();
     (element as HTMLButtonElement).click();
   });
-  await expect(page.getByRole('main').getByText('SHOP', { exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByText('CAMP', { exact: true })).toBeVisible();
   let saved = await persistedState(page);
   expect(saved.actionJournal.filter(action => action.type === 'SKIP_FLAME_SELECTION')).toHaveLength(1);
   expect(saved.historyV2.filter(event => event.kind === 'flame_changed'
@@ -119,7 +119,7 @@ test('reward skipping is keyboard-safe, cancelable, and single-submit on both re
   await expect(page.getByRole('main').getByText('SPECIAL OFFER', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'SKIP REWARD', exact: true }).click();
   await confirmation.getByRole('button', { name: 'SKIP REWARD', exact: true }).click();
-  await expect(page.getByRole('main').getByText('SHOP', { exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByText('CAMP', { exact: true })).toBeVisible();
   saved = await persistedState(page);
   expect(saved.actionJournal.filter(action => action.type === 'SKIP_SPECIAL_OFFER')).toHaveLength(1);
   expect(saved.chapterLifecycle[1]?.specialOfferConsumed).toBe(true);
@@ -132,7 +132,7 @@ test('Special Offers apply and advance atomically under repeated input', async (
     (element as HTMLButtonElement).click();
     (element as HTMLButtonElement).click();
   });
-  await expect(page.getByRole('main').getByText('SHOP', { exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByText('CAMP', { exact: true })).toBeVisible();
   await expect(page.getByTestId('shop-stage-shop')).toHaveAttribute('data-active', 'true');
   await expect(page.getByTestId('shop-stage-continue')).toContainText('CONTINUE TO TRAINING');
   const saved = await persistedState(page);

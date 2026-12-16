@@ -17,7 +17,7 @@ interface PersistedRun {
   state: GameState;
 }
 
-const PHASES = new Set(['quest', 'round', 'roundSummary', 'infernoMeter', 'inferno', 'infernoReward', 'hexer', 'scenarioComplete', 'bust', 'flameSelection', 'specialOffer', 'shop', 'lost', 'error']);
+const PHASES = new Set(['merchant', 'quest', 'round', 'roundSummary', 'infernoMeter', 'inferno', 'infernoReward', 'hexer', 'scenarioComplete', 'bust', 'flameSelection', 'specialOffer', 'shop', 'lost', 'error']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

@@ -97,7 +97,7 @@ describe('item registry, inventory, eligibility, and validation', () => {
       const item = grantItem(state, type);
       state.phase = 'roundSummary';
       const result = dispatch(state, { type: 'ACTIVATE_ITEM', itemId: item.id }, constant());
-      expect(result.error, type).toMatch(/Round|Shop/i);
+      expect(result.error, type).toMatch(/Round|Camp/i);
       expect(result.state.itemInventory.slots.some(slot => slot?.id === item.id), type).toBe(true);
     }
   });

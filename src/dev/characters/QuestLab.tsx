@@ -88,7 +88,7 @@ export default function QuestLab() {
       : state?.phase === 'infernoReward' && isItemSaleFixture(fixture) ? <InfernoRewardScreen board={state} inventory={state.diceInventory} busy={busy} submit={submit}/>
       : state?.phase === 'specialOffer' ? <ItemRewardScreen board={state} state={state} submit={submit} busy={busy}/>
       : state && <Stack gap="sm" className="quest-lab-stage">
-        <h2>Chapter {where!.chapterNumber} · {state.phase === 'shop' ? 'Shop' : 'Round ' + where!.chapterRound}</h2>
+        <h2>Chapter {where!.chapterNumber} · {state.phase === 'shop' ? 'Camp' : 'Round ' + where!.chapterRound}</h2>
         <Text>{state.gold} Gold</Text>
         {(isItemSaleFixture(fixture) || isHunterFixture(fixture)) && <ItemInventory board={state} state={state} busy={busy} submit={action => {
           if (writing.current) return false;
@@ -105,12 +105,12 @@ export default function QuestLab() {
         {isHunterFixture(fixture) && state.phase === 'shop' && state.bust && <Button onClick={() => submit({type:'RETRY_ROUND'})}>Retry hunted Round</Button>}
         {q && <QuestButton state={state} quest={q} round={state.round} content={content}/>}
         {state.quests?.contracts.at(-1)?.settlement && !q && <Text>Settlement · {state.quests.contracts.at(-1)!.settlement!.outcome}</Text>}
-        {isHexerChapter(fixture) && state.phase === 'round' && <Button disabled={busy} onClick={() => void run(() => advanceFixture(state,fixture,'shop'))}>Play to next Shop</Button>}
+        {isHexerChapter(fixture) && state.phase === 'round' && <Button disabled={busy} onClick={() => void run(() => advanceFixture(state,fixture,'shop'))}>Play to next Camp</Button>}
         <Group>{q ? <>
-          {state.phase === 'round' && <Button disabled={busy} variant="default" onClick={() => void run(() => advanceFixture(state,fixture,'shop'))}>Play to next Shop</Button>}
+          {state.phase === 'round' && <Button disabled={busy} variant="default" onClick={() => void run(() => advanceFixture(state,fixture,'shop'))}>Play to next Camp</Button>}
           <Button disabled={busy} onClick={() => void run(() => advanceFixture(state,fixture,'settlement'))}>Play to settlement</Button>
         </> : !isItemSaleFixture(fixture) && <Button disabled={busy} onClick={() => void run(() => advanceFixture(state,fixture,'chapter'))}>Enter next Chapter</Button>}</Group>
       </Stack>}
-    {!state && !busy && <p>Select a fixture or reset to start at the final Shop.</p>}
+    {!state && !busy && <p>Select a fixture or reset to start at the final Camp.</p>}
   </main>;
 }

@@ -115,6 +115,7 @@ export interface RunStartedEvent extends RunHistoryV2Envelope {
 
 export interface ChapterStartedEvent extends RunHistoryV2Envelope {
   kind: 'chapter_started';
+  merchantRound?:number;
   kingdom?: import('./kingdoms').KingdomId;
   treasury?: import('./treasuries').TreasuryId;
   finalTrial?: import('./kingdoms').Kingdom['trial'];
@@ -636,7 +637,7 @@ export interface ItemLifecycleEvent extends RunHistoryV2Envelope {
   itemType: ItemType;
   rarity: ItemRarity;
   transition: 'acquired' | 'replaced' | 'activated' | 'applied' | 'resolved' | 'expired';
-  source?: ItemRewardRequest['source'] | 'itemStockpile' | 'hunt' | 'development';
+  source?: ItemRewardRequest['source'] | 'itemStockpile' | 'hunt' | 'merchant' | 'development';
   slot?: number;
   discardedItem?: { itemId: ItemInstanceId; itemType: ItemType; rarity: ItemRarity };
   target?: ItemTarget;
@@ -676,7 +677,12 @@ export interface MapTransitionV2Event extends RunHistoryV2Envelope {
   direction: 'forward' | 'backward';
 }
 
-export type RunHistoryV2Event = RunStartedEvent | ChapterStartedEvent | RoundAttemptStartedEvent | RollBatchEvent
+export interface MerchantEvent extends RunHistoryV2Envelope {
+  kind:'merchant_visit'; chapter:number; generation:number; operation:'arrived'|'bought'|'sold'|'refreshed'|'departed';
+  offers: { type:ItemType; price:number; sold:boolean; specialty:boolean }[];
+  balance:number; paidRefreshes:number; favor:number; itemId?:number; outgoingId?:number; offerId?:number; price?:number;
+}
+export type RunHistoryV2Event = MerchantEvent | RunStartedEvent | ChapterStartedEvent | RoundAttemptStartedEvent | RollBatchEvent
   | HandScoredEvent | SpecialDieActivatedEvent | FetchTargetChangedEvent | ShopVisitStartedEvent | ShopStageChangedEvent | TrainingSessionStartedEvent | TeamTrainingAppliedEvent | ShopVisitCompletedEvent
   | ShopOffersPresentedEvent | ShopTransactionEvent | TemperChangedEvent | FlameChangedEvent | ChargeChangedEvent | FlameChargeGeneratedEvent
   | EngulfmentAttemptedEvent | InfernoEvaluatedEvent | InfernoSuspensionChangedEvent

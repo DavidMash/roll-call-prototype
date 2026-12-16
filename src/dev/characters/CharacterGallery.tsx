@@ -1,3 +1,4 @@
+import { MerchantEyes, concepts, type Concept } from '../merchant/MerchantEyes';
 import { CharacterStage } from '../../components/characters/CharacterStage';
 import { Button } from '@mantine/core';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
@@ -24,6 +25,11 @@ function GalleryIndex({ compare }: { compare: boolean }) {
     {!compare && <a className="shipment-feature" href="#shipment"><div>
       <span className="catalog-kicker">Encounter mockup</span><h2>The Caravan</h2><p>Open delivery offer <span aria-hidden="true">→</span></p>
     </div><CharacterEyes character="caravan"/></a>}
+    <section className="merchant-gallery" aria-label="Merchant portrait studies">
+      <header><h2>Merchant portrait studies</h2><a href="/merchant-preview?view=compare">Compare Merchant portraits ↗</a></header>
+      <div>{(Object.keys(concepts) as Concept[]).map(id => <a key={id} href={'/merchant-preview?concept='+id}>
+        <MerchantEyes concept={id}/><strong>{concepts[id]}</strong></a>)}</div>
+    </section>
     <section className={'portrait-grid' + (compare ? ' comparing' : '')} aria-label="Character portraits">
       {roster.map(id => <a key={id} href={'#' + id} className="portrait-card" style={accent(id)}>
         <CharacterEyes character={id}/><div className="card-caption"><div><strong>{characters[id][0]}</strong><small>{characters[id][1]}</small></div>

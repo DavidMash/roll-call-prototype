@@ -32,7 +32,7 @@ test('active Special Offers render compact responsive status badges with canonic
   await expect(status).toBeVisible();
   await expect(status).toContainText('SPECIAL EFFECTS');
   for (const [type, label] of [
-    ['onTheHouse', 'On The House · Next Shop'],
+    ['onTheHouse', 'On The House · Next Camp'],
     ['carePackage', 'Care Package · 2 Manual Rerolls Left'],
     ['silence', 'Silence · Next Boss'],
     ['taxEvasion', 'Tax Evasion · 1 Round'],

@@ -123,7 +123,7 @@ test('Shop uses clickable tabs, local Back history, global currency, and no dupl
   await expect(page.getByRole('tablist')).toBeVisible();
   await expect(page.getByTestId('shop-stage-shop')).toHaveAttribute('data-active', 'true');
   await expect(page.getByText(/REROLL ALL DICE/i)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /REROLL OFFERS/i })).toBeVisible();
+  await expect(page.getByRole('button', { name: /REFRESH DICE OFFERS/i })).toBeVisible();
   await expect(page.getByTestId('stat-gold')).toBeVisible();
   await expect(page.getByTestId('stat-gold')).toHaveAttribute('aria-label', 'Gold 100');
   await expect(page.getByTestId('stat-gold').locator('.currency-symbol')).toHaveText('G');

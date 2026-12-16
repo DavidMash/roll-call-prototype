@@ -168,7 +168,7 @@ describe('temporary Special Offers', () => {
       badDreamRounds: 3,
     });
     expect(activeSpecialOfferStatusItems(effects).map(status => [status.type, status.label])).toEqual([
-      ['onTheHouse', 'On The House · Next Shop'],
+      ['onTheHouse', 'On The House · Next Camp'],
       ['carePackage', 'Care Package · 2 Manual Rerolls Left'],
       ['silence', 'Silence · Next Boss'],
       ['taxEvasion', 'Tax Evasion · 1 Round'],
@@ -626,8 +626,8 @@ describe('replay and checkpoint Special Offers', () => {
   });
 
   it('keeps the canonical player-facing descriptions exact', () => {
-    expect(SPECIAL_OFFERS.onTheHouse.description).toBe('In the next Shop, the first die you purchase and the first individual Training you purchase will both be free.');
+    expect(SPECIAL_OFFERS.onTheHouse.description).toBe('At the next Camp, the first die you purchase and the first individual Training you purchase will both be free.');
     expect(SPECIAL_OFFERS.timeTravel.description).toBe('Return to Round 1 of the current Chapter while keeping your current Build. The Inferno remembers earlier clears. Clearing a Round again counts as another clear.');
-    expect(SPECIAL_OFFERS.badDream.description).toBe('For the next 3 Rounds, if your run ends, you will return to the Shop after Round 3 with your current Build and 1 Heart.');
+    expect(SPECIAL_OFFERS.badDream.description).toBe('For the next 3 Rounds, if your run ends, you will return to Camp after Round 3 with your current Build and 1 Heart.');
   });
 });

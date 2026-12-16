@@ -71,12 +71,12 @@ test('Quest lab restores the Collector’s third Shop reroll and shows fulfilled
     await page.getByRole('combobox',{name:'Fixture'}).click();
     await page.getByRole('option',{name:'Collector · '+name,exact:true}).click();
   }
-  await select('third reroll');
-  const reroll=button(page,'Reroll offers for 24 Gold');
+  await select('third Dice offer refresh');
+  const reroll=button(page,'Refresh Dice offers for 24 Gold');
   await expect(reroll).toBeEnabled();
   await page.reload();
   await expect(reroll).toBeEnabled();
-  await select('fulfilled in Shop');
+  await select('fulfilled at Camp');
   await button(page,'Quest').click();
   await expect(page.getByRole('dialog')).toContainText('Currently owned: 4/3');
   await button(page,'Close').click();

@@ -7,7 +7,7 @@ import { FLAMES, FLAME_IDS } from '../game/flames';
 import { HANDS, RIGHT_HAND_IDS, LEFT_HAND_IDS } from '../game/hands';
 import { BOSSES, BOSS_TYPES, MINI_BOSS_TYPES } from '../game/bosses';
 import type { Board, HandId } from '../game/types';
-import { ITEMS, ordinaryItemsForRevision, itemDescription, itemUseWindow } from '../game/items';
+import { ITEMS, ordinaryItemsForRevision, itemDescription, itemUseInstruction } from '../game/items';
 import { SPECIAL_DICE, SPECIAL_DIE_TYPES } from '../game/specialDice';
 import { flameVerboseDescription, completeDieEffectDescription } from '../game/effectDescriptions';
 import { RarityBadge } from './RarityBadge';
@@ -37,16 +37,16 @@ export function HelpModal({ opened, onClose, board }: { opened: boolean; onClose
   const revision = useRulesRevision();
   return <Modal opened={opened} onClose={onClose} title="How to Play" size="xl" centered transitionProps={{ duration: 0 }}>
     <Tabs defaultValue="play">
-      <Tabs.List grow><Tabs.Tab value="play">How to Play</Tabs.Tab><Tabs.Tab value="scoring">Scoring</Tabs.Tab><Tabs.Tab value="hands">Hands</Tabs.Tab><Tabs.Tab value="dice">Dice</Tabs.Tab><Tabs.Tab value="flames">Flames</Tabs.Tab><Tabs.Tab value="offers">Offers</Tabs.Tab><Tabs.Tab value="bosses">{revision >= 12 ? 'Encounters' : 'Bosses'}</Tabs.Tab><Tabs.Tab value="shop">Shop</Tabs.Tab></Tabs.List>
+      <Tabs.List grow><Tabs.Tab value="play">How to Play</Tabs.Tab><Tabs.Tab value="scoring">Scoring</Tabs.Tab><Tabs.Tab value="hands">Hands</Tabs.Tab><Tabs.Tab value="dice">Dice</Tabs.Tab><Tabs.Tab value="flames">Flames</Tabs.Tab><Tabs.Tab value="offers">Offers</Tabs.Tab><Tabs.Tab value="bosses">{revision >= 12 ? 'Encounters' : 'Bosses'}</Tabs.Tab><Tabs.Tab value="shop">Camp</Tabs.Tab></Tabs.List>
       <Tabs.Panel value="play" pt="md"><Stack gap="xs">
         <RuleSection title="PLAY HANDS">Choose a hand, select the dice that score, and Play.</RuleSection>
         <RuleSection title="PLAY, FREE PLAY, SCORE">A Play commits a hand and rerolls its selected dice afterward. A Free Play does neither. Each die contribution is a Score and may activate its effect.</RuleSection>
         <RuleSection title="CLEAR THE ROUND TARGET">Reach the Round Target before you run out of playable Hands and Manual Rerolls.</RuleSection>
         <RuleSection title="MANUAL REROLLS">You get {CONFIG.manualRerollsPerRound} Manual Rerolls each Round. Each selected die normally costs one. An available Flywheel use automatically covers only that die's cost.</RuleSection>
-        <RuleSection title="LIVES">Busting costs a Life and sends you back to the Shop. Fail without any of your {CONFIG.maxLives} Lives remaining and the run ends.</RuleSection>
+        <RuleSection title="LIVES">Busting costs a Life and sends you back to Camp. Fail without any of your {CONFIG.maxLives} Lives remaining and the run ends.</RuleSection>
       </Stack></Tabs.Panel>
       <Tabs.Panel value="offers" pt="md"><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">{ordinaryItemsForRevision(revision).map(id => <div key={id} className="help-item">
-        <Text size="sm" fw={700}>{ITEMS[id].name} <RarityBadge rarity={ITEMS[id].rarity} compact /></Text><Text size="xs">Use during {itemUseWindow(id, revision)}. {board ? itemDescription(id, board) : ITEMS[id].description}</Text>
+        <Text size="sm" fw={700}>{ITEMS[id].name} <RarityBadge rarity={ITEMS[id].rarity} compact /></Text><Text size="xs">{itemUseInstruction(id, revision)}. {board ? itemDescription(id, board) : ITEMS[id].description}</Text>
       </div>)}</SimpleGrid></Tabs.Panel>
       <Tabs.Panel value="scoring" pt="md"><Stack gap="xs">
         <Title order={3}>Pips × Mult × XMult = Score</Title>
@@ -85,7 +85,7 @@ export function HelpModal({ opened, onClose, board }: { opened: boolean; onClose
         </div>)}</SimpleGrid></div>
       </Stack></Tabs.Panel>
       <Tabs.Panel value="shop" pt="md"><Stack gap="xs"><Text size="sm" fw={700}>DICE | TRAINING | FIRE KEEPING</Text>
-        <Text size="sm">Use the Shop tabs to move freely between sections without losing offers, purchases, Gold, Training prices, or Flame state. Fire Keeping appears after you acquire a Flame.</Text>
+        <Text size="sm">Use the Camp tabs to move freely between sections without losing offers, purchases, Gold, Training prices, or Flame state. Fire Keeping appears after you acquire a Flame.</Text>
         <Text size="sm">Training lets you improve any hand. A hand becomes more expensive as it rises above the rest of its Left or Right section; catching up right hands stays inexpensive.</Text>
       </Stack></Tabs.Panel>
     </Tabs>

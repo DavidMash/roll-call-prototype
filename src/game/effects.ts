@@ -1,3 +1,5 @@
+import { emptyQuestJournal } from './quests';
+import { stockMerchant, rememberShelf, merchantPrice, merchantRefreshPrice, type MerchantDecision } from './merchant';
 import { beginTreasury, recordMintRoll, recordTreasuryHand, STEP, TREASURY_GOLD, TREASURY_TEMPER, treasuryAt, TREASURIES, treasuryStatus } from './treasuries';
 import { KINGDOMS, trialAt } from './kingdoms';
 import { bossRewardForEncounter, bossTemperForEncounter, doubleTimeScores, CONFIG, HEXER_CONFIG, interestForGoldAtCap, roundReward } from './config';
@@ -392,7 +394,7 @@ export class Resolver {
         break;
       case 'CHAPTER_STARTED':
         if (record.chapterNumber && record.chapterMiniBoss && record.chapterBoss) this.emitV2({ kind: 'chapter_started',
-          chapter: record.chapterNumber, ...(record.treasury && { treasury: record.treasury }), miniBoss: record.chapterMiniBoss, boss: record.chapterBoss, ...(record.kingdom && { kingdom: record.kingdom, finalTrial: KINGDOMS[record.kingdom].trial }) });
+          chapter: record.chapterNumber, ...(this.state.chapterPlans[record.chapterNumber]?.merchantRound && {merchantRound:this.state.chapterPlans[record.chapterNumber]!.merchantRound}), ...(record.treasury && { treasury: record.treasury }), miniBoss: record.chapterMiniBoss, boss: record.chapterBoss, ...(record.kingdom && { kingdom: record.kingdom, finalTrial: KINGDOMS[record.kingdom].trial }) });
         break;
       case 'GOLD_ADDED':
         if (record.goldSource && ['roundBase', 'unusedRerolls', 'interest', 'bossReward', 'treasury'].includes(record.goldSource)) break;
@@ -614,7 +616,8 @@ export class Resolver {
   }
   spendGold(amount: number, message: string, goldSpendSource: GoldSpendSource): void {
     const roomRemoval = this.state.phase === 'quest' && goldSpendSource === 'diceRemoval' && currentQuest(this.state)?.delivery?.room;
-    if (this.state.phase !== 'shop' && !roomRemoval) throw new Error('Gold cannot be spent here.');
+    const merchantSpend = this.state.phase === 'merchant' && (goldSpendSource === 'merchantPurchase' || goldSpendSource === 'merchantRefresh');
+    if (this.state.phase !== 'shop' && !roomRemoval && !merchantSpend) throw new Error('Gold cannot be spent here.');
     this.state.gold -= amount;
     this.state.stats.goldSpent += amount;
     this.state.stats.goldSpentBySource[goldSpendSource] += amount;
@@ -713,6 +716,7 @@ export class Resolver {
     const item = removeItem(this.state, itemId);
     consumeItemInCheckpoint(this.state, itemId);
     this.creditItemSale(item);
+    if (this.state.phase==='merchant') this.recordMerchant('sold',{itemId});
   }
 
   private capturePrey(hand: HandId) {
@@ -757,13 +761,13 @@ export class Resolver {
     const amount = itemSellValue(definition);
     if (this.state.roundCheckpoint) this.state.roundCheckpoint.board.gold += amount;
     this.addGold(amount, `Sold ${definition.name} for ${amount} Gold`, 'itemSale', undefined, {
-      itemId: item.id, itemType: item.type, rarity: definition.rarity, ...(soldIncoming && { soldIncoming: true }),
+      itemId: item.id, itemType: item.type, rarity: definition.rarity, ...(this.state.phase==='merchant' && {merchantChapter:this.state.merchant!.chapter}), ...(soldIncoming && { soldIncoming: true }),
       ...(incoming && { incoming: { itemId: incoming.id, itemType: incoming.type } }),
     });
   }
 
   private emitItemAcquisition(result: ReturnType<typeof acquireItem>,
-    source: ItemRewardRequest['source'] | 'itemStockpile' | 'hunt'): void {
+    source: ItemRewardRequest['source'] | 'merchant' | 'itemStockpile' | 'hunt'): void {
     const { item, slot } = result;
     const replaced = itemSellingEnabled(this.state) ? null : result.replaced;
     const details: NonNullable<EventRecord['itemDetails']> = { source, slot };
@@ -957,7 +961,7 @@ export class Resolver {
         break;
       case 'discountCard':
         this.commitActiveItem(item, { kind: 'discountCard', shopVisitId: this.state.shop!.visitId! }, target,
-          'Discount Card activated for this Shop visit', { shopVisitId: this.state.shop!.visitId! });
+          'Discount Card activated for this Camp visit', { shopVisitId: this.state.shop!.visitId! });
         break;
       case 'growthHormone': {
         const die = collectibleDieById(this.state, (target as Extract<ItemTarget, { kind: 'die' }>).dieId)!;
@@ -3134,7 +3138,7 @@ export class Resolver {
       this.openShop('backward');
       if (insurancePayout) this.addGold(insurancePayout,
         `Life Insurance: +${insurancePayout} Gold for ${Math.min(10, insuranceHandPlays)} Hand plays`, 'lifeInsurance');
-      this.emit({ type: 'SPECIAL_EFFECT_TRIGGERED', message: 'Bad Dream returned the current build to the post-R3 Shop with 1 Life' });
+      this.emit({ type: 'SPECIAL_EFFECT_TRIGGERED', message: 'Bad Dream returned the current build to the post-R3 Camp with 1 Life' });
       return;
     }
     if (reason === 'bust') this.emitV2({ kind: 'round_attempt_finished', outcome: 'bust', score: failure.score, target: failure.target,
@@ -3181,7 +3185,7 @@ export class Resolver {
       if (priorStage !== 'shop') this.emitV2({ kind: 'shop_stage_changed', shopVisitId: this.state.shop!.visitId!,
         from: priorStage, to: 'shop' });
       this.emit({ type: 'SHOP_REOPENED_AFTER_BUST',
-        message: `Round ${this.format(failure.round)} attempt ${this.format(failure.attempt)} checkpoint restored · ${this.format(this.state.manualRerollsRemaining)} Rerolls left · returned to the same Shop · prepare for attempt ${this.format(failure.attempt + 1)}` });
+        message: `Round ${this.format(failure.round)} attempt ${this.format(failure.attempt)} checkpoint restored · ${this.format(this.state.manualRerollsRemaining)} Rerolls left · returned to the same Camp · prepare for attempt ${this.format(failure.attempt + 1)}` });
     } else {
       this.state.stats.loss = { round: failure.round, afterHand: failureLastHand, score: failure.score, afterAction: failureLastAction,
         manualRerollsRemaining: 0, values: failureValues, consumed: failureConsumed };
@@ -3212,9 +3216,108 @@ export class Resolver {
       message: 'Emergency Manual Reroll purchased · ' + treasury.bonus + ' Gold remains in the Treasury' });
   }
 
+  private recordMerchant(
+    operation: import('./runHistoryV2').MerchantEvent['operation'],
+    details: Pick<import('./runHistoryV2').MerchantEvent, 'itemId' | 'outgoingId' | 'offerId' | 'price'> = {},
+  ) {
+    const visit = this.state.merchant!;
+    this.emitV2({
+      kind: 'merchant_visit',
+      operation,
+      chapter: visit.chapter,
+      generation: visit.generation,
+      offers: visit.offers.map((o) => ({
+        type: o.type,
+        price: merchantPrice(o),
+        sold: o.sold,
+        specialty: o.discount,
+      })),
+      balance: this.state.gold,
+      paidRefreshes: visit.paid,
+      favor: this.state.quests?.favor.merchant ?? 0,
+      ...details,
+    });
+  }
+
+  resolveMerchant(decision: MerchantDecision): void {
+    const visit = this.state.merchant!;
+    if (decision.kind === 'leave') {
+      rememberShelf(visit);
+      visit.complete = true;
+      this.recordMerchant('departed');
+      this.openShop();
+      return;
+    }
+    if (decision.kind === 'refresh') {
+      const cost = merchantRefreshPrice(visit);
+      if (cost) {
+        this.spendGold(cost, 'Refreshed Merchant merchandise', 'merchantRefresh');
+        visit.paid++;
+      }
+      rememberShelf(visit);
+      visit.generation++;
+      stockMerchant(this.state, visit);
+      this.recordMerchant('refreshed', { price: cost });
+      this.emit({ type: 'SPECIAL_EFFECT_TRIGGERED', message: 'The Merchant refreshed the merchandise.' });
+      return;
+    }
+    const offer = visit.offers.find((o) => o.id === decision.offerId)!;
+    const result = acquireItem(this.state, offer.type, decision.outgoing);
+    if (result.replaced) this.creditItemSale(result.replaced, result.item);
+    this.spendGold(
+      merchantPrice(offer),
+      'Bought ' + ITEMS[offer.type].name + ' from the Merchant',
+      'merchantPurchase',
+    );
+    offer.sold = true;
+    if (!visit.purchases) {
+      this.state.quests ??= emptyQuestJournal();
+      this.state.quests.favor.merchant = Math.min(3, visit.benefits + 1);
+    }
+    visit.purchases++;
+    this.recordMerchant('bought', {
+      itemId: result.item.id,
+      outgoingId: result.replaced?.id,
+      offerId: offer.id,
+      price: merchantPrice(offer),
+    });
+    this.emitItemAcquisition(result, 'merchant');
+  }
+
+  openScheduledMerchant(): boolean {
+    const chapter = chapterNumberForRound(this.state.round);
+    const last = this.state.merchant;
+    if (
+      (this.state.rulesRevision ?? 1) >= 14 &&
+      this.state.chapterPlans[chapter]?.merchantRound === this.state.round &&
+      last?.chapter !== chapter
+    ) {
+      const favor = this.state.quests?.favor.merchant ?? 0;
+      this.state.merchant = {
+        chapter,
+        generation: 0,
+        paid: 0,
+        benefits: favor,
+        purchases: 0,
+        complete: false,
+        offers: [],
+        previous: last?.previous ?? [],
+        recent: last?.recent ?? [],
+      };
+      stockMerchant(this.state, this.state.merchant);
+      this.state.phase = 'merchant';
+      this.recordMerchant('arrived');
+      this.state.roundSummary = null;
+      this.emit({ type: 'SPECIAL_EFFECT_TRIGGERED', message: 'The Merchant has arrived.' });
+      return true;
+    }
+    return false;
+  }
+
   private continuePostRoundDestination(): void {
     const localRound = chapterRoundForRound(this.state.round);
     const bossReward = this.state.roundSummary?.encounterType === 'boss';
+    if (this.openScheduledMerchant()) return;
     if (!bossReward) this.openShop();
     else if (localRound === 3) {
       const lifecycle = this.state.chapterLifecycle[chapterNumberForRound(this.state.round)];
@@ -3429,7 +3532,7 @@ export class Resolver {
     const precedingShopDiePurchase = this.state.shop?.diePurchased === true;
     for (const item of activeItems(this.state, 'discountCard')) {
       removeItem(this.state, item.id);
-      this.emitItem(item, 'ITEM_EXPIRED', 'Discount Card expired when its Shop visit ended', undefined,
+      this.emitItem(item, 'ITEM_EXPIRED', 'Discount Card expired when its Camp visit ended', undefined,
         { shopVisitId: item.active?.kind === 'discountCard' ? item.active.shopVisitId : null });
     }
     const roundStartLives = this.state.lives;
@@ -3834,8 +3937,8 @@ export class Resolver {
         return `Maximum Hearts increased to ${upgrades.maxLives}; current Hearts increased to ${this.state.lives}.`;
       case 'higherInterest': upgrades.interestCap += 5; return `Maximum Interest payout increased to ${upgrades.interestCap} Gold.`;
       case 'higherInterest2': upgrades.interestCap += 10; return `Maximum Interest payout increased to ${upgrades.interestCap} Gold.`;
-      case 'freeShopReroll': upgrades.freeShopRerolls = 1; return 'The first dice-offer reroll in each Shop is free.';
-      case 'freeShopReroll2': upgrades.freeShopRerolls = 2; return 'The first 2 dice-offer rerolls in each Shop are free.';
+      case 'freeShopReroll': upgrades.freeShopRerolls = 1; return 'The first Dice offer refresh at each Camp is free.';
+      case 'freeShopReroll2': upgrades.freeShopRerolls = 2; return 'The first 2 Dice offer refreshes at each Camp are free.';
       case 'temperCapacity': upgrades.overkillTemperCap += 5; return `Maximum Overkill Temper increased to ${upgrades.overkillTemperCap}.`;
       case 'temperCapacity2': upgrades.overkillTemperCap += 10; return `Maximum Overkill Temper increased to ${upgrades.overkillTemperCap}.`;
       case 'goldWindfall': this.addGold(100, 'Inferno Reward · Gold Windfall: +100 Gold', 'infernoReward'); return 'Immediately gained 100 Gold.';
@@ -3992,7 +4095,7 @@ export class Resolver {
       this.state.specialOfferEffects.onTheHouse = false;
       this.emit({ type: 'SPECIAL_EFFECT_TRIGGERED', message: 'On The House made the first Dice and individual Training purchases free' });
     }
-    this.emit({ type: 'SHOP_OPENED', message: 'Shop opened; gameplay faces preserved' });
+    this.emit({ type: 'SHOP_OPENED', message: 'Camp opened; gameplay faces preserved' });
     if (postBoss && direction === 'forward') this.beginQuestSettlement();
   }
   openFlameSelection(): void {
@@ -4021,7 +4124,7 @@ export class Resolver {
     if (this.state.specialOffer) throw new Error('Finish the open reward first.');
     validateRewardRequest(request);
     if (request.continuation === 'resumeShop' && (this.state.phase !== 'shop' || !this.state.shop))
-      throw new Error('A Shop visit is required to resume it after the reward.');
+      throw new Error('A Camp visit is required to resume it after the reward.');
     if (request.continuation === 'postRound' && !this.state.roundSummary) throw new Error('A committed Round summary is required.');
     this.beginRewardScreen(request);
   }

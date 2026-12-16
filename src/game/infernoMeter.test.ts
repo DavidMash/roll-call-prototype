@@ -71,6 +71,7 @@ describe('Inferno rejection cooldown', () => {
     });
     state.phase = 'inferno';
     state = dispatch(state, { type: 'NOT_YET' }, constant).state;
+    if (state.phase === 'merchant') state = dispatch(state, { type: 'MERCHANT', chapter: state.merchant!.chapter, generation: state.merchant!.generation, expectedActionId: state.nextActionId, decision: { kind: 'leave' } }).state;
     expect(state.infernoDealCooldownRounds).toBe(3);
     expect(state.infernoMeter.frozen).not.toBeNull();
 
@@ -89,6 +90,7 @@ describe('Inferno rejection cooldown', () => {
       expect(state.infernoDealCooldownRounds).toBe(remaining);
       expect(state.infernoMeter.revealedCheckpointCount).toBe(revealedBeforeReload);
       state = dispatch(state, { type: 'CONTINUE_INFERNO_METER' }, constant).state;
+      if (state.phase === 'merchant') state = dispatch(state, { type: 'MERCHANT', chapter: state.merchant!.chapter, generation: state.merchant!.generation, expectedActionId: state.nextActionId, decision: { kind: 'leave' } }).state;
       expect(state.infernoDealCooldownRounds).toBe(remaining);
     }
 

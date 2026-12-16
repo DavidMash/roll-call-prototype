@@ -90,3 +90,10 @@ body:has(.character-lab), #root:has(.character-lab) {
 }
 .cargo-level-control { display: flex; align-items: center; gap: 12px; font-size: .875rem; }
 .cargo-level-control select { background: #242522; color: #f2ece0; min-width: 60px; min-height: 44px; border: 1px solid #66685f; border-radius: 5px; padding-inline: 8px; }
+
+.merchant-gallery { margin:24px 0; border-top:1px solid var(--rule); }
+.merchant-gallery header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.merchant-gallery header a { display:inline-flex; align-items:center; min-height:44px; color:#efcd86; }
+.merchant-gallery>div { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr)); gap:10px; }
+.merchant-gallery>div>a { display:block; background:#080907; border:1px solid var(--rule); border-radius:6px; }
+.merchant-gallery strong { display:block; padding:10px; }

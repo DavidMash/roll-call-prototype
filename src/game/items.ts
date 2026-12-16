@@ -61,7 +61,7 @@ export const ITEMS: Record<ItemType, ItemDefinition> = {
   hotIron: definition('hotIron', 'Hot Iron',
     'Earn 25 Temper if your next played Hand wins the Round. Single use.', 'rare', ['round']),
   discountCard: definition('discountCard', 'Discount Card',
-    'All Dice purchases cost 50% less during the current Shop visit. Single use.', 'common', ['shop']),
+    'All Dice purchases cost 50% less during the current Camp visit. Single use.', 'common', ['shop']),
   growthHormone: definition('growthHormone', 'Growth Hormone',
     'Choose a Die and increase all of its existing Effects by one level. Single use.', 'legendary', ['shop'], 'die'),
   cloneMachine: definition('cloneMachine', 'Clone Machine',
@@ -88,7 +88,7 @@ export function itemSellingEnabled(state: Pick<Board, 'rulesRevision'>): boolean
 
 export function itemSaleError(state: Board, itemId: number): string | null {
   if (!itemSellingEnabled(state)) return 'Item selling is unavailable under these run rules.';
-  if (state.phase !== 'round' && state.phase !== 'shop') return 'Sell Items during a Round or Shop.';
+  if (state.phase !== 'merchant' && state.phase !== 'round' && state.phase !== 'shop') return 'Sell Items during a Round or at Camp.';
   if (state.phase === 'round' && state.score >= state.target) return 'The Round is already resolved.';
   const item = state.itemInventory.slots.find(copy => copy?.id === itemId);
   if (!item) return 'This Item is no longer held.';
@@ -360,7 +360,14 @@ export function itemDescription(type: ItemType, board: Board): string {
 export function itemUseWindow(type: ItemType, revision: number = CURRENT_RULES_REVISION): string {
   if (type === 'pelt') return 'Quest Item';
   if (type === 'silencer') return revision >= 13 ? 'Treasury or Final Trial' : revision >= 12 ? 'Mini-Boss or Final Trial' : 'Boss Round';
-  return ITEMS[type].environments.map(window => window === 'round' ? 'Round' : 'Shop').join(' or ');
+  return ITEMS[type].environments.map(window => window === 'round' ? 'a Round' : 'at Camp').join(' or ');
+}
+
+export function itemUseInstruction(type: ItemType, revision: number = CURRENT_RULES_REVISION): string {
+  const window = itemUseWindow(type, revision);
+  if (type === 'pelt') return 'Deliver at Chapter’s end';
+  if (type === 'silencer') return 'Use during a ' + window;
+  return window === 'at Camp' ? 'Use at Camp' : 'Use during ' + window;
 }
 
 function silencerAvailable(state: Board): boolean {
@@ -387,8 +394,8 @@ function itemActivationBaseError(state: GameState, itemId: number, target?: Item
   const definition = ITEMS[item.type];
   const environment: ItemEnvironment | null = state.phase === 'round' ? 'round' : state.phase === 'shop' ? 'shop' : null;
   if (!environment || !definition.environments.includes(environment))
-    return definition.environments.length === 2 ? 'This item requires a Round or Shop.'
-      : `This item is only available during a ${definition.environments[0] === 'round' ? 'Round' : 'Shop visit'}.`;
+    return definition.environments.length === 2 ? 'Use this Item during a Round or at Camp.'
+      : definition.environments[0] === 'round' ? 'This item is only available during a Round.' : 'This Item is only available at Camp.';
   if (target && definition.target !== target.kind) return `Choose a valid ${definition.target === 'ember' ? 'Ember' : definition.target ?? 'target'}.`;
   if (!definition.target && target) return 'This item does not accept a target.';
   if (state.phase === 'round' && state.score >= state.target) return 'The Round is already resolved.';
@@ -419,7 +426,7 @@ export function itemActivationError(state: GameState, itemId: number, target?: I
     case 'escapeRope': return state.roundCheckpoint ? null : 'No Round checkpoint is available.';
     case 'lifeInsurance': return activeItems(state, 'lifeInsurance').length ? 'Life Insurance is already active.' : null;
     case 'discountCard': return activeItems(state, 'discountCard').some(active => active.active?.kind === 'discountCard'
-      && active.active.shopVisitId === state.shop?.visitId) ? 'A Discount Card is already active for this Shop visit.' : null;
+      && active.active.shopVisitId === state.shop?.visitId) ? 'A Discount Card is already active for this Camp visit.' : null;
     case 'growthHormone': {
       const die = target?.kind === 'die' ? collectibleDieById(state, target.dieId) : null;
       if (!die) return 'Choose an owned Die.';

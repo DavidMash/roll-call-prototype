@@ -74,7 +74,7 @@ export function RunInfoModal({ state, repository, runId, busy, opened, onClose, 
             <OverviewStat label="Seed" value={state.seed} /><OverviewStat label="Round" value={state.round} />
             <OverviewStat label="Attempt" value={state.roundAttemptNumber} /><OverviewStat label="Lives" value={`${formatPlayerNumber(state.lives)} / ${formatPlayerNumber(state.infernoRewards.upgrades.maxLives)}`} />
             <OverviewStat label="Score / goal" value={formatScoreProgress(state.score, state.target)} /><OverviewStat label="Gold" value={state.gold} />
-            <OverviewStat label="Shop spend" value={state.lifetimeNormalShopGoldSpent} /><OverviewStat label="Flame investment" value={state.stats.totalFlameInvestment} />
+            <OverviewStat label="Camp spend" value={state.lifetimeNormalShopGoldSpent} /><OverviewStat label="Flame investment" value={state.stats.totalFlameInvestment} />
             <OverviewStat label="Charge" value={`×${formatPlayerNumber(state.chargeXMult)} / ×${formatPlayerNumber(state.maxCharge)}${state.chargeArmed ? ' armed' : ''}`} />
             <OverviewStat label="Bonfires" value={flameInstances(state).filter(flame => flame.stage === 'bonfire').length} /><OverviewStat label="Inferno" value={state.engulfmentLevel} />
             <OverviewStat label="Bean free plays" value={state.stats.jumpingBeanFreePlays.length} /><OverviewStat label="Jackpot Gold" value={state.stats.goldBySource.jackpot} />

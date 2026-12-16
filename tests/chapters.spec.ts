@@ -47,8 +47,8 @@ test('Chapter splash leads into one complete current-Chapter map without reveali
   await expect(page.locator('[data-testid="dice-dock"]')).toHaveCount(1);
   await expect(map.locator('.map-kicker')).toHaveText(`CHAPTER 1 · ${KINGDOMS[expected.kingdom!].name}`);
   expect(await map.locator('.run-map-node').evaluateAll(nodes => nodes.map(node => (node.parentElement as HTMLElement).dataset.nodeLabel))).toEqual([
-    'R1', 'SHOP', 'R2', 'SHOP', 'TREASURY', 'SHOP',
-    'R4', 'SHOP', 'R5', 'SHOP', 'BOSS', 'SHOP',
+    'R1', 'CAMP', 'R2', 'CAMP', 'TREASURY', 'CAMP',
+    'R4', 'CAMP', 'R5', 'CAMP', 'BOSS', 'CAMP',
   ]);
   await expect(map.locator('[aria-current="step"] .node-label')).toHaveText('R1');
   await expect(map.getByTestId('current-round-target')).toHaveText('TARGET100');
@@ -244,11 +244,11 @@ test('the post-Boss Shop stays in the completed Chapter until NEXT CHAPTER start
   await expect(map.locator('.map-kicker')).toHaveText('CHAPTER 1');
   await expect(map.locator('.run-map-track')).toHaveAttribute('data-chapter', '1');
   expect(await map.locator('.run-map-node').evaluateAll(nodes => nodes.map(node => (node.parentElement as HTMLElement).dataset.nodeLabel))).toEqual([
-    'R1', 'SHOP', 'R2', 'SHOP', 'MINI-BOSS', 'SHOP',
-    'R4', 'SHOP', 'R5', 'SHOP', 'BOSS', 'SHOP',
+    'R1', 'CAMP', 'R2', 'CAMP', 'MINI-BOSS', 'CAMP',
+    'R4', 'CAMP', 'R5', 'CAMP', 'BOSS', 'CAMP',
   ]);
   await expect(map.locator('[aria-current="step"]')).toHaveCount(1);
-  await expect(map.locator('[aria-current="step"] .node-label')).toHaveText('SHOP');
+  await expect(map.locator('[aria-current="step"] .node-label')).toHaveText('CAMP');
   await expect(map.locator('[data-node-id="boss:6"]')).toHaveAttribute('data-state', 'completed');
   await expect(map.locator('.node-shop')).toHaveCount(6);
 

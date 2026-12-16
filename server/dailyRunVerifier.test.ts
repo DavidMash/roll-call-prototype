@@ -19,6 +19,29 @@ import {
   measureDailyReplay, rankDailyResults, replayDailyActions, type DailyChallenge, type DailySetupFactory,
 } from './dailyRunVerifier';
 
+it('replays paid Merchant transactions and departure under revision 14', () => {
+  const definition=challenge({ruleset:CURRENT_RULESET});
+  const setup=fixedSetup(s=>{
+    s.round=s.chapterPlans[1]!.merchantRound!;
+    s.gold=200;
+    new Resolver(s).openScheduledMerchant();
+  });
+  let state=setup(definition).state;
+  const actions:Action[]=[];
+  for(const decision of [{kind:'buy',offerId:0},{kind:'refresh'},{kind:'leave'}] as const) {
+    const action:Action={type:'MERCHANT',chapter:1,generation:state.merchant!.generation,expectedActionId:state.nextActionId,decision};
+    actions.push(action);
+    const result=dispatch(state,action);
+    expect(result.error).toBeUndefined();
+    state=result.state;
+  }
+  const restored=replayDailyActions(definition,actions,setup).state;
+  expect(restored.merchant).toEqual(state.merchant);
+  expect(restored.itemInventory).toEqual(state.itemInventory);
+  expect(restored.gold).toBe(state.gold);
+  expect(restored.phase).toBe('shop');
+});
+
 function finalShop(round: number): DailySetupFactory {
   return daily => {
     const initial = standardDailySetup(daily);

@@ -13,6 +13,7 @@ export type LegacyBossType = 'mugger';
 export type BossType = BigBossType | MiniBossType | LegacyBossType | 'archive' | 'foundry';
 export type MidpointMechanic = MiniBossType | 'juggler' | 'archive' | 'foundry';
 export interface ChapterPlan {
+  merchantRound?: number;
   chapterNumber: number;
   miniBoss: MidpointMechanic;
   treasury?: import('./treasuries').TreasuryId;
@@ -104,7 +105,7 @@ export type LeftHandId = 'ones' | 'twos' | 'threes' | 'fours' | 'fives' | 'sixes
   | 'odds' | 'evens' | 'chance';
 export type RightHandId = Exclude<HandId, LeftHandId>;
 export type HandSection = 'left' | 'right';
-export type Phase = 'quest' | 'round' | 'roundSummary' | 'infernoMeter' | 'inferno' | 'infernoReward' | 'hexer' | 'scenarioComplete' | 'bust' | 'flameSelection' | 'specialOffer' | 'shop' | 'lost' | 'error';
+export type Phase = 'merchant' | 'quest' | 'round' | 'roundSummary' | 'infernoMeter' | 'inferno' | 'infernoReward' | 'hexer' | 'scenarioComplete' | 'bust' | 'flameSelection' | 'specialOffer' | 'shop' | 'lost' | 'error';
 export type ScoreSource = 'hand' | 'curtainCall' | 'jumpingBean' | 'hitchhiker' | 'boss' | 'cherryBomb';
 export type HandPlaySource = 'manual' | 'jumpingBean' | 'freePlay';
 export type RunMode = 'normal' | 'tutorial' | 'scenario';
@@ -118,6 +119,7 @@ export interface ScenarioRunState {
   completionAcknowledged: boolean;
 }
 export interface ItemSaleReceipt {
+  merchantChapter?: number;
   soldIncoming?: true;
   itemId: ItemInstanceId;
   itemType: ItemType;
@@ -127,7 +129,7 @@ export interface ItemSaleReceipt {
 
 export type GoldSource = 'golden' | 'jackpot' | 'diceSale' | 'itemSale' | 'roundBase' | 'unusedRerolls' | 'interest' | 'bossReward' | 'specialOffer' | 'infernoReward' | 'lifeInsurance' | 'quest' | 'treasury';
 export type GoldBySource = Record<Exclude<GoldSource, 'quest' | 'itemSale' | 'treasury'>, number> & { quest?: number; itemSale?: number; treasury?: number };
-export type GoldSpendSource = 'dicePurchase' | 'diceOfferReroll' | 'handTraining' | 'flameInvestment' | 'lifeRestore'
+export type GoldSpendSource = 'merchantPurchase' | 'merchantRefresh' | 'dicePurchase' | 'diceOfferReroll' | 'handTraining' | 'flameInvestment' | 'lifeRestore'
   | 'furnace' | 'greaseTheEngine' | 'bribery' | 'greedy' | 'diceRemoval';
 export type TemperSource = 'overkill' | 'boardRefresh' | 'miniBoss' | 'boss' | 'bonfire' | 'engulfment' | 'infernoReward' | 'hotIron' | 'treasury';
 export type TemperSpendSource = 'fusion' | 'forge';
@@ -816,6 +818,7 @@ export interface AddressedRandomState {
   roundOrdinals: Record<string, number>;
 }
 export interface Board {
+  merchant?: import('./merchant').MerchantVisit;
   treasury?: import('./treasuries').TreasuryState;
   attemptHands?: HandId[];
   prey?: import('./hunter').Prey;
@@ -1379,6 +1382,7 @@ type RunAction =
       expectedSourceDieId: DieId; expectedDestinationDieId: DieId | null }
   | { type: 'SET_FORGE_INGREDIENT'; socket: 'A' | 'B'; dieId: DieId | null }
   | { type: 'CONFIRM_FORGE'; destination?: DiceSlotRef }
+  | { type:'MERCHANT'; chapter:number; generation:number; expectedActionId:number; decision:import('./merchant').MerchantDecision }
   | { type: 'SELL_ITEM'; itemId: ItemInstanceId; expectedActionId: number }
   | { type: 'SELL_DIE'; questId?: string; epoch?: number; slot: DiceSlotRef; expectedDieId: DieId }
   | { type: 'TRAIN_HAND'; hand: HandId }

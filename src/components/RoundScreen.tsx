@@ -264,7 +264,7 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
     {!roundBusy && !awaitingWardenChoice && deadBoard && <Alert className="round-status retreat-status" color="orange" py={5}
       title="NO PLAYABLE HANDS" role="status" data-testid="retreat-panel">
       <Group justify="space-between" align="center" gap="xs">
-        <Text size="sm">{board.lives > 1 ? 'Lose 1 Life and return to the previous Shop.'
+        <Text size="sm">{board.lives > 1 ? 'Lose 1 Life and return to the previous Camp.'
           : 'Retreating costs 1 Life. You only have 1 Life remaining.'}</Text>
         <Button size="compact-sm" color="orange" disabled={board.lives <= 1}
           onClick={() => submit({ type: 'RETREAT' })} data-testid="retreat-action">RETREAT</Button>

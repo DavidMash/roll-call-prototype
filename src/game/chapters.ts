@@ -1,3 +1,4 @@
+import { addressedRng, randomIndex } from './rng';
 import { TREASURIES, treasuryForChapter } from './treasuries';
 import { KINGDOMS, kingdomForChapter } from './kingdoms';
 import { bossTypeForRound, isBigBossType, isMiniBossType } from './bosses';
@@ -61,7 +62,11 @@ export function ensureChapterPlan(state: ChapterPlanningState, chapterNumber: nu
     const treasury = (state.rulesRevision ?? 1) >= 13 ? treasuryForChapter(state.seed, chapter) : undefined;
     const miniBoss = treasury ? TREASURIES[treasury].mechanic : bossTypeForRound(state.seed, miniBossRound, state.rulesRevision) as MiniBossType;
     const boss = KINGDOMS[kingdom].mechanic;
-    const plan = { chapterNumber: chapter, kingdom, miniBoss, boss, ...(treasury && { treasury }) };
+    const plan: ChapterPlan = { chapterNumber: chapter, kingdom, miniBoss, boss, ...(treasury && { treasury }) };
+    if ((state.rulesRevision ?? 1) >= 14) {
+      const location = addressedRng(state.seed, 'merchant-location', chapter);
+      plan.merchantRound = miniBossRound + randomIndex(location, 3);
+    }
     state.chapterPlans[chapter] = plan;
     state.bossSchedule[miniBossRound] = miniBoss;
     state.bossSchedule[bossRound] = boss;

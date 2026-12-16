@@ -114,5 +114,5 @@ test('Shop has no physical-dice reroll while offer rerolls remain available', as
   state.shop = { kind: 'between_rounds', offers: [], offerRerolls: 0, lifeRestores: 0 };
   await installRun(page, state, 'sequenced');
   await expect(page.getByRole('button', { name: /REROLL ALL DICE/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Reroll offers/i })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Refresh Dice offers/i })).toBeVisible();
 });

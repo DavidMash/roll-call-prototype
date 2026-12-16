@@ -67,7 +67,7 @@ export function nodeLabel(node: RunNode): string {
   if (node.type === 'boss_round') return 'BOSS';
   if (node.type === 'flame_selection') return 'FLAME';
   if (node.type === 'special_offer') return 'SPECIAL OFFER';
-  return 'SHOP';
+  return 'CAMP';
 }
 
 export function encounterTarget(node: RunNode, bossForRound?: BossForRound,

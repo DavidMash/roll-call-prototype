@@ -60,7 +60,7 @@ export function kingdomFixture(id: KingdomId, scene: KingdomScene, developed: bo
     seed = candidate; break;
   }
   if (!seed) throw new Error('No matching kingdom fixture seed.');
-  const initial = newRun(seed);
+  const initial = newRun(seed,undefined,{rulesRevision:13});
   let state = initial.state;
   if (scene === 'treasury-hunt') {
     state.round = (chapter-1)*6;

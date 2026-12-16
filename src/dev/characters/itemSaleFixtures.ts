@@ -6,7 +6,7 @@ import type { ItemType } from '../../game/types';
 
 export const itemSaleFixtures = {
   saleRound: 'Item sales · Round and rarities',
-  saleShop: 'Item sales · Shop and duplicate copies',
+  saleShop: 'Item sales · Camp and duplicate copies',
   saleSpecial: 'Item sales · full Special Offer',
   saleQuest: 'Item sales · three Quest selections',
   saleActive: 'Item sales · protected active inventory',

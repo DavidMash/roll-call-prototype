@@ -8,6 +8,12 @@ export function recoveryCopy(bust: BustSummary) {
   return { title: 'BUST', result: `${lost} Heart${lost === 1 ? '' : 's'} lost · ${bust.livesAfter} remaining` };
 }
 
+export function displayScreenName(screen: string): string {
+  if (screen === 'shop' || screen === 'shop:shop') return 'Camp';
+  if (screen.startsWith('shop:')) return 'Camp · ' + screen.slice(5);
+  return screen;
+}
+
 export const EMPTY_TEXT = {
   none: 'None',
   value: '—',

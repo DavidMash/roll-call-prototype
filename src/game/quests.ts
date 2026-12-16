@@ -47,7 +47,7 @@ export interface Quest {
 export interface QuestJournal {
   opportunities: number[];
   contracts: Quest[];
-  favor: Partial<Record<OrdinaryCharacter, number>>;
+  favor: Partial<Record<OrdinaryCharacter | 'merchant', number>>;
   excluded: OrdinaryCharacter[];
 }
 export type QuestAction =
@@ -269,7 +269,7 @@ export function assertQuestJournal(state: GameState) {
   if (!Array.isArray(j.opportunities) || new Set(j.opportunities).size !== j.opportunities.length
     || !j.opportunities.every(n => Number.isSafeInteger(n) && n >= 2) || !Array.isArray(j.contracts)
     || !Array.isArray(j.excluded) || !j.excluded.every(known)
-    || new Set(j.excluded).size !== j.excluded.length || !j.favor || Array.isArray(j.favor) || !Object.entries(j.favor).every(([id, n]) => known(id) && Number.isInteger(n) && n >= -3 && n <= 3))
+    || new Set(j.excluded).size !== j.excluded.length || !j.favor || Array.isArray(j.favor) || !Object.entries(j.favor).every(([id, n]) => (known(id) || id === 'merchant') && Number.isInteger(n) && n >= -3 && n <= 3))
     throw new Error('Invalid Quest journal.');
   const stages: QuestStage[] = ['encounter', 'offer', 'active', 'failed', 'settlement', 'rewards', 'completed', 'unsuccessful', 'refused', 'declined'];
   if (new Set(j.contracts.map(q => q.chapter)).size !== j.contracts.length) throw new Error('Duplicate Quest opportunity.');

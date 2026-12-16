@@ -192,7 +192,7 @@ function flameTriggerDescription(id: Flame, gold: number, revision: RulesRevisio
       ...xMult(scaling.benchWarmerMultiplier(gold)), text(revision >= 2 ? `. ${lowestHandTieRule}` : '.')];
     case 'epinephrine': return [text('If you start the Round with exactly 1 Life, your first Play gains '),
       ...xMult(scaling.epinephrineMultiplier(gold)), text('.')];
-    case 'punchCard': return [text('If you bought a die in the previous Shop, your first Play gains '),
+    case 'punchCard': return [text('If you bought a die at the previous Camp, your first Play gains '),
       ...xMult(scaling.punchCardMultiplier(gold)), text('.')];
     case 'blackHole': return [text((revision >= 2 ? 'On every Hand Play, ' : 'On your first Play, ') + 'each die short of a five-die Roster at Round start adds '),
       text(`+${formatPlayerNumber(scaling.blackHoleMultiplier(gold, 1) - 1)} to this Flame’s `), term('xMult'),
@@ -242,7 +242,7 @@ function perDieXMult(multiplier: (gold: number, dice: number) => number, gold: n
 
 export function specialOfferVerboseDescription(type: SpecialOfferType, handName?: string, revision: RulesRevision = 2): RichText {
   const descriptions: Record<SpecialOfferType, RichText> = {
-    onTheHouse: [text('In the next Shop, the first die you purchase and the first individual '), term('training'), text(' you purchase will both be free.')],
+    onTheHouse: [text('At the next Camp, the first die you purchase and the first individual '), term('training'), text(' you purchase will both be free.')],
     greatFairy: [text('Restore all of your missing '), term('life', 'Lives'), text('. If you already have the maximum number of Lives, gain 15 Gold instead.')],
     focus: [term('training', 'Train'), text(` ${handName ?? '[HAND]'} four times without spending any Gold.`)],
     timeTravel: [text('Return to Round 1 of the current Chapter while keeping your current '), term('build'), text(revision >= 2 ? '. The Inferno remembers earlier clears. Clearing a Round again counts as another clear.' : '.')],
@@ -251,7 +251,7 @@ export function specialOfferVerboseDescription(type: SpecialOfferType, handName?
     taxEvasion: [text('For the next 3 '), term('round', 'Rounds'), text(', the amount of '), term('interest'), text(' you earn will be doubled.')],
     fireKeeper: [text('A random '), term('ember'), text(' you currently hold moves halfway from its current investment toward '), term('bonfire'), text('. If the halfway point is not a whole number, it rounds up.')],
     bottledFairy: [text('For the next 3 '), term('round', 'Rounds'), text(', if you would '), term('bust'), text(', your '), term('manualReroll', 'Manual Rerolls'), text(' will refill once during that Round.')],
-    badDream: [text('For the next 3 '), term('round', 'Rounds'), text(', if your run ends, you will return to the Shop after Round 3 with your current '), term('build'), text(' and 1 '), term('life'), text('.')],
+    badDream: [text('For the next 3 '), term('round', 'Rounds'), text(', if your run ends, you will return to Camp after Round 3 with your current '), term('build'), text(' and 1 '), term('life'), text('.')],
     teamTraining: [text('Increase the level of every '), term('hand'), text(' by 1 for the rest of the run.')],
   };
   return linkTerms(descriptions[type], ['gold', 'shop', 'flame', 'scorecard']);

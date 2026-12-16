@@ -28,7 +28,7 @@ for (const width of [320, 390, 1280]) test(`take, replace, reload, and use Fairy
   await expect(cards).toHaveCount(3);
   await expect(cards.getByRole('heading')).toHaveText(['Fairy in a Bottle', 'Whistle', 'Playbook']);
   await expect(cards.nth(1)).toContainText(itemDescription('whistle', state));
-  await expect(cards.nth(0)).toContainText('Use during Round or Shop');
+  await expect(cards.nth(0)).toContainText('Use during a Round or at Camp');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await page.screenshot({ path: info.outputPath('take-and-whistle.png'), fullPage: true });
   const take = cards.nth(0).getByRole('button', { name: 'TAKE', exact: true });

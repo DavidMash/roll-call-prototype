@@ -23,7 +23,7 @@ describe('Boss encounter screen', () => {
     expect(html).toContain('+2');
     expect(html).toContain('Explain Gold');
     expect(html).toContain('Explain Temper');
-    expect(html).toContain('CONTINUE TO SHOP');
+    expect(html).toContain('CONTINUE TO CAMP');
     expect(html).toContain(`data-boss="${intro.boss}"`);
   });
   it('shows a paid Treasury when preparing for a Time Machine re-clear', () => {

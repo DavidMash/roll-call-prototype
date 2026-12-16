@@ -21,7 +21,7 @@ const scoredDie = (item: HandScoredEvent['scoringDice'][number]) => item.face ==
 const resolvedDie = (item: HandScoredEvent['resolvedDicePips'][number]) => item.face.rank === item.totalPips
   ? `${die(item.dieId)}=${number(item.totalPips)}`
   : `${die(item.dieId)} face ${number(item.face.rank)} · ${number(item.totalPips)} Pips`;
-const label = (value: string) => value.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2')
+const label = (value: string) => campHistoryText(value.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2'))
   .replace(/\b\w/g, character => character.toUpperCase());
 const specialDieLabel = (type: keyof typeof SPECIAL_DICE) => SPECIAL_DICE[type].name;
 
@@ -100,8 +100,18 @@ export function renderHandScoredV2(event: HandScoredEvent): string {
   ].join('\n');
 }
 
+function campHistoryText(value: string): string {
+  return value.replace(/\bfree shop rerolls\b/gi, 'free Dice offer refreshes')
+    .replace(/\bFree Shop Reroll/g, 'Free Dice Offer Refresh')
+    .replace(/\bdice[- ]offer rerolls\b/gi, 'Dice offer refreshes')
+    .replace(/\bdice[- ]offer reroll/gi, 'Dice offer refresh')
+    .replace(/\bin the Shop\b/gi, 'at Camp')
+    .replace(/\bSHOP\b/g, 'CAMP').replace(/\bshop\b/gi, 'Camp');
+}
+
 export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
   switch (event.kind) {
+    case 'merchant_visit': return `MERCHANT · Chapter ${event.chapter} · ${event.operation}${event.price===undefined?'':' · '+event.price+'G'} · ${event.offers.map(o=>ITEMS[o.type].name+' '+o.price+'G'+(o.sold?' SOLD':'')).join(' / ')} · balance ${event.balance}G`;
     case 'run_started': return `RUN · ${event.seed} · schema ${event.schemaVersion} · ${event.ruleset} · starting wallet ${number(event.initialGold)}G / ${number(event.initialTemper ?? 0)}T`
       + (event.runMode === 'scenario' ? ` · SCENARIO ${event.scenarioName ?? event.scenarioId} (${event.scenarioId} v${event.scenarioVersion})` : '');
     case 'chapter_started': return event.kingdom ? `CHAPTER ${number(event.chapter)} · ${KINGDOMS[event.kingdom].name}${event.treasury ? ' · Treasury: ' + TREASURIES[event.treasury].name : ''} · Final Trial: ${KINGDOMS[event.kingdom].trialName}` : `CHAPTER ${number(event.chapter)} · ${event.miniBoss} / ${event.boss}`;
@@ -110,22 +120,22 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
       return `ROUND ${number(event.round)} · Attempt ${number(event.attempt)} · Goal ${number(target.finalGoal ?? target.final ?? 0)}${event.treasury ? ` · TREASURY · ${TREASURIES[event.treasury].name}` : event.kingdom ? ` · FINAL TRIAL · ${KINGDOMS[event.kingdom].trialName}` : event.boss ? ` · ${event.boss}` : ''}`;
     }
     case 'hand_scored': return renderHandScoredV2(event);
-    case 'special_die_activated': return `SPECIAL DIE · ${specialDieLabel(event.dieType)} Lv${number(event.level)} · ${die(event.dieId)} · ${event.detail}`;
+    case 'special_die_activated': return `SPECIAL DIE · ${specialDieLabel(event.dieType)} Lv${number(event.level)} · ${die(event.dieId)} · ${campHistoryText(event.detail)}`;
     case 'fetch_target_changed': {
       const target = event.target ? `Die #${number(event.target.dieId)} · face ${number(event.target.physicalFace)}` : 'no target';
       if (!event.previous) return `FETCH TARGET · ${target}`;
       return `FETCH RETARGET · ${event.reason} · Die #${number(event.previous.dieId)} face ${number(event.previous.physicalFace)} → ${target}`;
     }
-    case 'inferno_reward_offered': return `INFERNO REWARD · OFFERED · ${event.offers.map(offer => `${offer.id} / ${offer.name} / ${offer.category} / ${offer.rarity}${offer.recycled ? ' / recycled' : ''}`).join('; ')}`;
-    case 'inferno_reward_claimed': return `INFERNO REWARD · CLAIMED · ${event.offerId} / ${event.name} / ${event.category} / ${event.rarity} · ${event.effect}${event.recycled ? ' · recycled' : ''}`;
+    case 'inferno_reward_offered': return `INFERNO REWARD · OFFERED · ${event.offers.map(offer => `${offer.id} / ${campHistoryText(offer.name)} / ${offer.category} / ${offer.rarity}${offer.recycled ? ' / recycled' : ''}`).join('; ')}`;
+    case 'inferno_reward_claimed': return `INFERNO REWARD · CLAIMED · ${event.offerId} / ${campHistoryText(event.name)} / ${event.category} / ${event.rarity} · ${campHistoryText(event.effect)}${event.recycled ? ' · recycled' : ''}`;
     case 'roll_batch': return `ROLL · ${event.reason} · ${event.results.map(result => `${die(result.dieId)} ${number(result.beforeFace)}→${number(result.afterFace)}`).join(' · ')}`;
-    case 'shop_visit_started': return `SHOP VISIT ${number(event.shopVisitId)} · ${event.reason} · ${label(event.initialStage)}`;
-    case 'shop_stage_changed': return `SHOP ${number(event.shopVisitId)} · ${label(event.from)} → ${label(event.to)}`;
+    case 'shop_visit_started': return `CAMP VISIT ${number(event.shopVisitId)} · ${event.reason} · ${label(event.initialStage)}`;
+    case 'shop_stage_changed': return `CAMP ${number(event.shopVisitId)} · ${label(event.from)} → ${label(event.to)}`;
     case 'temper_changed': return `TEMPER · ${event.operation.toUpperCase()} · ${event.source === 'fusion' ? 'Forge' : label(event.source)} ${event.operation === 'earned' ? '+' : '−'}${number(event.amount)}T · balance ${number(event.balance)}T`;
-    case 'training_session_started': return `TRAINING SESSION · Shop ${number(event.shopVisitId)} · Left baseline ${number(event.leftBaseline)} · Right baseline ${number(event.rightBaseline)}`;
+    case 'training_session_started': return `TRAINING SESSION · Camp ${number(event.shopVisitId)} · Left baseline ${number(event.leftBaseline)} · Right baseline ${number(event.rightBaseline)}`;
     case 'team_training_applied': return `TEAM TRAINING · Offer ${number(event.offerId)} · all hands +1`;
-    case 'shop_visit_completed': return `SHOP ${number(event.shopVisitId)} COMPLETE · ${label(event.progression)}`;
-    case 'shop_offers_presented': return `OFFERS · ${event.itemReward ? `${label(event.itemReward.source)} · choose ${number(event.itemReward.allowance)}` : event.pool}${event.shopVisitId === undefined ? '' : ` · Shop ${number(event.shopVisitId)}`}`
+    case 'shop_visit_completed': return `CAMP ${number(event.shopVisitId)} COMPLETE · ${label(event.progression)}`;
+    case 'shop_offers_presented': return `OFFERS · ${event.itemReward ? `${label(event.itemReward.source)} · choose ${number(event.itemReward.allowance)}` : label(event.pool)}${event.shopVisitId === undefined ? '' : ` · Camp ${number(event.shopVisitId)}`}`
       + `${event.repetition ? ` · Screen ${number(event.repetition.screenOrdinal)} · relaxed U${number(event.repetition.relaxed.unselected.length)}/A${number(event.repetition.relaxed.accepted.length)}` : ''}`
       + ` · ${event.offers.map(offer => `${offer.identity ?? offer.contentId} [${offer.rarity}]`).join(', ')}`;
     case 'shop_transaction': {
@@ -163,11 +173,11 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
           }
           return `DICE FORGE · ingredients #${number(transaction.ingredientIds[0])} + #${number(transaction.ingredientIds[1])} → result #${number(transaction.resultId)} · ${transaction.effects.map(effect => `${specialDieLabel(effect.type)}${effect.level > 1 ? ` ${formatEffectLevel(effect.level)}` : ''}`).join(' + ')} · undiscounted Forge rating ${transaction.forgeRating} · ${costAudit} · ${label(transaction.destination.area)} ${number(transaction.destination.index + 1)}`;
         }
-        case 'dice_offers_rerolled': return `DICE OFFERS REROLLED · ${number(transaction.cost)}G · ${transaction.oldOfferIds.join(',')} → ${transaction.newOfferIds.join(',')} · reroll ${number(transaction.rerollCount)}`;
+        case 'dice_offers_rerolled': return `DICE OFFERS REFRESHED · ${number(transaction.cost)}G · ${transaction.oldOfferIds.join(',')} → ${transaction.newOfferIds.join(',')} · refresh ${number(transaction.rerollCount)}`;
         case 'item_reward_completed': return `${transaction.source === 'quest' ? 'QUEST REWARD' : 'SPECIAL OFFER'} COMPLETE · Screen ${number(transaction.screenOrdinal)} · ${number(transaction.claimedOfferIds.length)} taken`
           + (transaction.reason === 'skipped' ? ' · remaining selections skipped' : '');
         case 'special_offer_selected': return `${transaction.source === 'quest' ? 'QUEST REWARD' : 'SPECIAL OFFER'} ACCEPTED · Screen ${number(transaction.screenOrdinal)} · ${transaction.identity} [${transaction.rarity}]`;
-        default: return `SHOP · ${transaction.type} · ${'amount' in transaction ? number(transaction.amount) : ''}`.trim();
+        default: return `CAMP · ${transaction.type} · ${'amount' in transaction ? number(transaction.amount) : ''}`.trim();
       }
     }
     case 'flame_changed': return `FLAME · ${event.change.type}${'flame' in event.change ? ` · ${FLAMES[event.change.flame].name}` : ''}`;
@@ -208,7 +218,7 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
         : `ALL IN FAILED · ${event.hand ? HANDS[event.hand].name : 'manual Play'} · −${number(event.scoreRemoved ?? 0n)} Score`;
     case 'charge_changed': return `CHARGE · ${event.operation} · ×${number(event.before)}→×${number(event.after)}`;
     case 'flame_charge_generated': return '';
-    case 'engulfment_attempted': return `ENGULFMENT · Shop ${number(event.shopVisitId)} · ${event.success ? 'SUCCESS' : 'OFFERING REJECTED'}`
+    case 'engulfment_attempted': return `ENGULFMENT · Camp ${number(event.shopVisitId)} · ${event.success ? 'SUCCESS' : 'OFFERING REJECTED'}`
       + ` · selected Flames ${event.selectedInstanceIds.join(', ') || 'none'} · joint power ×${number(event.selectedEffectivePower)}`
       + ` · earned factor ×${number(event.earnedInfernoFactor)} · Inferno ×${number(event.infernoMultiplierBefore)} → ×${number(event.infernoMultiplierAfter)}`;
     case 'inferno_evaluated': return `INFERNO EVALUATION · ${event.evaluation.success ? 'READY' : 'NOT YET'} · effective ×${number(event.evaluation.effectiveValue)} / ×${number(event.evaluation.threshold)} · meter ${number((event.evaluation.previousReadiness ?? 0) * 100)}% → ${number(event.evaluation.readiness * 100)}% · ${event.evaluation.flames.length} Flame${event.evaluation.flames.length === 1 ? '' : 's'}`;
@@ -288,8 +298,8 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
         + `${retainedCarePackage ? ` · ${number(retainedCarePackage)} retained Care Package spend${retainedCarePackage === 1 ? '' : 's'}` : ''}`;
     }
     case 'run_finished': return `RUN ${event.outcome.toUpperCase()} · Round ${number(event.finalRound)} · ${number(event.score)} / ${number(event.target)}`;
-    case 'error': return `ERROR · ${event.detail}`;
-    case 'map_transition': return `MAP · ${event.fromNode ?? 'start'} → ${event.toNode}`;
+    case 'error': return `ERROR · ${campHistoryText(event.detail)}`;
+    case 'map_transition': return `MAP · ${campHistoryText(event.fromNode ?? 'start')} → ${campHistoryText(event.toNode)}`;
   }
 }
 

@@ -49,8 +49,8 @@ test('the delivery survives reload from encounter through partial Item collectio
   await expect(page.getByTestId('die-details-modal')).toHaveCount(0);
   await expect(modal.getByText('Active Quest')).toBeVisible();
   await page.keyboard.press('Escape');
-  await button(page, 'Play to next Shop').click();
-  await expect(page.getByRole('heading',{name:/Chapter 2 · Shop/})).toBeVisible();
+  await button(page, 'Play to next Camp').click();
+  await expect(page.getByRole('heading',{name:/Chapter 2 · Camp/})).toBeVisible();
   await button(page, 'Play to settlement').click();
   await expect(button(page, 'Skip dialogue')).toBeVisible();
   await page.reload();

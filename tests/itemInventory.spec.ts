@@ -127,7 +127,7 @@ for (const revision of [8, 9] as const) test(`unavailable Items retain activatio
   state.maxCharge = state.chargeXMult;
   await load(page, state);
   const modal = await openFirstItem(page);
-  await expect(modal.getByTestId('inventory-item-discountCard')).toContainText('only available during a Shop visit');
+  await expect(modal.getByTestId('inventory-item-discountCard')).toContainText('only available at Camp');
   await expect(modal.getByTestId('inventory-item-discountCard').getByRole('button', { name: 'Use Discount Card' })).toBeDisabled();
   await expect(modal.getByTestId('inventory-item-batteryPack')).toContainText('Your maximum is ×1. Raise it by stoking a Flame that builds Charge.');
   await expect(modal.getByRole('button', {name:/discard|dispose/i})).toHaveCount(0);
@@ -169,7 +169,7 @@ test('active item status, refresh persistence, and Shop expiry remain visible in
   item.state = 'active'; item.active = { kind: 'discountCard', shopVisitId: state.shop!.visitId! };
   await load(page, state);
   await expect(page.getByTestId('item-slot-1')).toHaveAttribute('data-item-state', 'active');
-  await expect((await openFirstItem(page)).getByText(/Active for this Shop visit/)).toBeVisible();
+  await expect((await openFirstItem(page)).getByText(/Active for this Camp visit/)).toBeVisible();
   await page.keyboard.press('Escape');
   await page.reload();
   await enterRun(page);

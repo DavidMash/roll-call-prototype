@@ -431,7 +431,7 @@ test('both guaranteed boss bonuses match the payout breakdown and are inspectabl
     const promised = '+' + receipt.sources.bossRewardGold + ' Gold +' + (receipt.temper.miniBoss + receipt.temper.boss) + ' Temper';
     await resume(page, intro);
     await expect(page.getByTestId('boss-encounter-screen')).toContainText(promised);
-    await page.getByRole('button', { name: /CONTINUE TO SHOP/i }).click();
+    await page.getByRole('button', { name: /CONTINUE TO CAMP/i }).click();
     await page.getByTestId('shop-encounter-badge').click();
     const detail = page.getByRole('dialog');
     await expect(detail).toContainText(promised);

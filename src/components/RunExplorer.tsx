@@ -1,3 +1,4 @@
+import { displayScreenName } from '../game/copy';
 import { Alert, Badge, Button, Checkbox, Container, Group, Loader, Paper, Select, Stack, Switch, Table, Text, Title } from '@mantine/core';
 import { useEffect, useMemo, useState } from 'react';
 import { getExplorerRun, listExplorerRuns } from '../cloud/cloudApi';
@@ -21,7 +22,7 @@ function NoteCard({ note }: { note: PlaytestNoteRecord }) {
     <Group justify="space-between" align="flex-start">
       <Group gap="xs">{item && <Badge variant="light">{item.face} {item.label}</Badge>}
         <Text size="xs" c="dimmed">{date(note.createdAt)}</Text></Group>
-      {note.scope === 'mid_run' && <Text size="xs" c="dimmed">Round {note.round} · {note.screen} · action {note.latestActionId}</Text>}
+      {note.scope === 'mid_run' && <Text size="xs" c="dimmed">Round {note.round} · {displayScreenName(note.screen ?? '')} · action {note.latestActionId}</Text>}
     </Group>
     {note.body && <Text mt="xs" style={{ whiteSpace: 'pre-wrap' }}>{note.body}</Text>}
   </Paper>;

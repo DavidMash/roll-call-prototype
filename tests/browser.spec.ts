@@ -690,7 +690,7 @@ test('successful normal encounter shows a reconciled Round Summary before the Sh
   await page.getByRole('button', { name: 'CONTINUE', exact: false }).click();
   const shopMap = page.getByTestId('run-map-transition');
   await expect(shopMap).toHaveAttribute('data-destination', `shop:before-round:${game.round + 1}`);
-  await expect(shopMap.locator('[aria-current="step"] .node-label')).toHaveText('SHOP');
+  await expect(shopMap.locator('[aria-current="step"] .node-label')).toHaveText('CAMP');
   await expect(shopMap.locator('[aria-current="step"]')).not.toContainText('Prepare for');
   await expect(shopMap.locator('[aria-current="step"]')).not.toContainText('Goal');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
@@ -1086,7 +1086,7 @@ test('mobile staged Shop keeps each section, navigation, and the compact Roster 
   await expect(page.getByTestId('shop-stage-continue')).toBeInViewport();
   await expect(page.getByTestId('shop-stage-continue')).toContainText('CONTINUE TO TRAINING');
   await expect(page.getByRole('button', { name: /REROLL ALL DICE/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Reroll offers/i })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Refresh Dice offers/i })).toBeVisible();
   await expect(page.getByTestId('dice-dock')).toHaveCount(0);
   await expect(page.getByTestId('shop-roster-dock')).toBeInViewport();
   await expect(page.getByTestId('shop-dice-controls')).toHaveCount(0);
@@ -1346,11 +1346,11 @@ test('native drag-and-drop moves collection dice and Dice-offer rerolls stay aut
   await expect(page.getByTestId('collection-slot-roster-0').getByRole('button', { name: /Roster 1, empty/ })).toBeVisible();
   await expect(page.getByTestId('collection-slot-storage-0')).toHaveAttribute('data-die-id', '0');
   const oldOfferIds = game.shop!.offers.map(offer => offer.id);
-  await page.getByRole('button', { name: 'Reroll offers for 3 Gold', exact: true }).click();
+  await page.getByRole('button', { name: 'Refresh Dice offers for 3 Gold', exact: true }).click();
   game = dispatch(game, { type: 'REROLL_OFFERS' }).state;
   await expect(page.getByTestId('stat-gold').getByText(String(game.gold), { exact: true })).toBeVisible();
   await expect(page.locator('.dice-offer')).toHaveCount(3);
-  await expect(page.getByRole('button', { name: 'Reroll offers for 6 Gold', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Refresh Dice offers for 6 Gold', exact: true })).toBeVisible();
   expect(game.shop!.offers.map(offer => offer.id)).not.toEqual(oldOfferIds);
 });
 

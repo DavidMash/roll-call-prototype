@@ -25,7 +25,13 @@ const provider = (children: React.ReactNode) => <MantineProvider theme={theme} d
 // The shared RiveFile owns native WASM resources. React's development-only StrictMode
 // teardown/remount destroys that shared handle before the sibling canvases finish loading.
 const route = window.location.pathname.replace(/\/+$/, '');
-if (import.meta.env.DEV && route === '/kingdom-lab') {
+if (import.meta.env.DEV && route === '/merchant-lab') {
+  const Lab=React.lazy(()=>import('./dev/merchant/MerchantLab'));
+  root.render(provider(<React.Suspense fallback={null}><Lab/></React.Suspense>));
+} else if (import.meta.env.DEV && route === '/merchant-preview') {
+  const MerchantPreview = React.lazy(() => import('./dev/merchant/MerchantPreview'));
+  root.render(provider(<React.Suspense fallback={null}><MerchantPreview /></React.Suspense>));
+} else if (import.meta.env.DEV && route === '/kingdom-lab') {
   const KingdomLab = React.lazy(() => import('./dev/kingdoms/KingdomLab'));
   root.render(provider(<React.Suspense fallback={null}><KingdomLab /></React.Suspense>));
 } else if (import.meta.env.DEV && route === '/character-gallery') {

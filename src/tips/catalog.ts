@@ -62,10 +62,10 @@ function bustVariant(facts: TipsRuntimeFacts): string {
   if (bust.livesAfter <= 0)
     return `That Bust used your final Heart, so this run is over. You reached ${bust.score.toLocaleString()} of the ${bust.target.toLocaleString()} Round Goal.`;
   if (bust.reason === 'retreat')
-    return `You retreated and still have ${bust.livesAfter} ${bust.livesAfter === 1 ? 'Heart' : 'Hearts'} remaining. Use the Shop to adjust your build before trying the Round again.`;
+    return `You retreated and still have ${bust.livesAfter} ${bust.livesAfter === 1 ? 'Heart' : 'Hearts'} remaining. Adjust your build at Camp before trying the Round again.`;
   if (bust.manualRerollsRemaining === 0 && bust.playableHandsRemaining === 0)
-    return `No playable hands or rerolls remained. You have ${bust.livesAfter} ${bust.livesAfter === 1 ? 'Heart' : 'Hearts'} remaining. Regroup in the Shop, then retry.`;
-  return `You Busted before reaching the Round Goal and have ${bust.livesAfter} ${bust.livesAfter === 1 ? 'Heart' : 'Hearts'} remaining. Use the Shop to regroup before trying again.`;
+    return `No playable hands or rerolls remained. You have ${bust.livesAfter} ${bust.livesAfter === 1 ? 'Heart' : 'Hearts'} remaining. Regroup at Camp, then retry.`;
+  return `You Busted before reaching the Round Goal and have ${bust.livesAfter} ${bust.livesAfter === 1 ? 'Heart' : 'Hearts'} remaining. Regroup at Camp before trying again.`;
 }
 
 export function collectibleDieName(die: CollectibleDie): string {
@@ -134,13 +134,13 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
   {
     id: 'boss-rounds', revision: 1, title: 'ENCOUNTER PREPARATION', priority: 850, lifetime: 'context',
     eligibility: facts => acknowledgedBossIntroBeforeShop(facts.state), anchor: '[data-testid="shop-encounter-badge"]',
-    variants: [{ id: 'default', message: 'Select the encounter badge in this Shop to review the upcoming rule and rewards.' }],
+    variants: [{ id: 'default', message: 'Select the encounter badge at this Camp to review the upcoming rule and rewards.' }],
   },
   {
     id: 'round-payout', revision: 1, title: 'ROUND PAYOUT', priority: 820, lifetime: 'screen',
     eligibility: facts => facts.state.phase === 'roundSummary' && !!facts.state.roundSummary,
     anchor: '[data-testid="round-summary"]',
-    variants: [{ id: 'default', message: 'Spend Gold in the Shop on dice or training, or save it for later.' }],
+    variants: [{ id: 'default', message: 'Spend Gold at Camp on dice or training, or save it for later.' }],
   },
   {
     id: 'first-temper', revision: 1, title: 'TEMPER', priority: 835, lifetime: 'screen',
@@ -230,8 +230,8 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
       && hasFirstShopTipVariant(facts.state),
     anchor: '[data-testid="dice-shop"]',
     variants: [
-      { id: 'buy-die', when: facts => canBuyAnyDie(facts.state), message: 'You can afford a die. Inspect its effects before spending Gold.' },
-      { id: 'train-or-save', when: facts => !canBuyAnyDie(facts.state) && canAffordTraining(facts.state), message: 'These dice cost more Gold than you hold. Try Training a hand or save for the next Shop.' },
+      { id: 'buy-die', when: facts => canBuyAnyDie(facts.state), message: 'You can afford a Die at Camp. Inspect its effects before spending Gold.' },
+      { id: 'train-or-save', when: facts => !canBuyAnyDie(facts.state) && canAffordTraining(facts.state), message: 'These dice cost more Gold than you hold. Try Training a hand or save for the next Camp.' },
     ],
   },
   {

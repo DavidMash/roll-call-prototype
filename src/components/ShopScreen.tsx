@@ -298,7 +298,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
     </div>}
     <Paper p="xs" className="shop-stage-shell" data-testid="shop-stage-indicator"><Group className="shop-stage-row" justify="space-between" gap="xs" wrap="nowrap">
       <Tabs className="shop-stage-tabs" value={stage} onChange={value => { if (value && value !== stage) submit({ type: 'SET_SHOP_STAGE', stage: value as typeof stage }); }}>
-        <Tabs.List>{stages.map(value => <Tabs.Tab key={value} value={value} disabled={busy} data-testid={`shop-stage-${value}`}>{value.toUpperCase()}</Tabs.Tab>)}</Tabs.List>
+        <Tabs.List>{stages.map(value => <Tabs.Tab key={value} value={value} disabled={busy} data-testid={`shop-stage-${value}`}>{value === 'shop' ? 'CAMP' : value.toUpperCase()}</Tabs.Tab>)}</Tabs.List>
       </Tabs>
       {upcomingBoss ? <UnstyledButton className="shop-encounter-button" data-testid="shop-encounter-badge"
         aria-label={`View ${preparationName} encounter details`} onClick={() => setBossDetailsOpen(true)}>
@@ -317,8 +317,8 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
     {stage === 'shop' && <Paper p="xs" className="shop-section dice-shop-section" data-testid="dice-shop">
       <Group justify="space-between" className="section-heading"><Text fw={700} size="sm" tt="uppercase" lts=".08em">Dice</Text>
         <Button size="compact-xs" variant="default" disabled={actionBusy || board.gold < rerollCost}
-          aria-label={freeOfferReroll ? 'Reroll offers for free' : `Reroll offers for ${rerollCost} Gold`}
-          onClick={() => submit({ type: 'REROLL_OFFERS' })}><span className="button-currency-label">REROLL OFFERS {freeOfferReroll ? 'FREE' : <CurrencyAmount currency="gold" value={rerollCost} accessible={false} />}</span></Button></Group>
+          aria-label={freeOfferReroll ? 'Refresh Dice offers for free' : `Refresh Dice offers for ${rerollCost} Gold`}
+          onClick={() => submit({ type: 'REROLL_OFFERS' })}><span className="button-currency-label">REFRESH OFFERS {freeOfferReroll ? 'FREE' : <CurrencyAmount currency="gold" value={rerollCost} accessible={false} />}</span></Button></Group>
       <div className="dice-offer-grid">{shop.offers.map(offer => {
         const offerDie = createCollectibleDie(-offer.id - 1, offer.dieType);
         offerDie.value = ((offer.id % 6) + 1) as 1 | 2 | 3 | 4 | 5 | 6;

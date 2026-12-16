@@ -47,7 +47,7 @@ for (const width of [320, 390, 430, 768, 1280]) {
     await expect.poll(async () => (await readRunState(page))?.gold).toBe(initial.gold + price);
     let remainingGold = initial.gold + price;
     if (shop) {
-      await page.getByRole('button', { name: 'Reroll offers for 3 Gold' }).click();
+      await page.getByRole('button', { name: 'Refresh Dice offers for 3 Gold' }).click();
       remainingGold -= 3;
       await expect.poll(async () => (await readRunState(page))?.gold).toBe(remainingGold);
     }

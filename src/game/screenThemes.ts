@@ -27,7 +27,7 @@ const theme = (id: ScreenThemeId, label: string, icon: string, accent: string, s
 
 export const SCREEN_THEMES: Record<ScreenThemeId, ScreenTheme> = {
   round: theme('round', 'NORMAL ROUND', '◈', '#3B82F6', '#60A5FA'),
-  shop: theme('shop', 'SHOP', '●', '#F59E0B', '#FBBF24'),
+  shop: theme('shop', 'CAMP', '●', '#F59E0B', '#FBBF24'),
   flame: theme('flame', 'FLAME SELECTION', '🔥', '#EF4444', '#F97316'),
   specialOffer: theme('specialOffer', 'SPECIAL OFFER', '◆', '#2ED68F', '#5EEBAD'),
   archive: theme('archive', TREASURIES.archive.name, '◇', TREASURIES.archive.primary, TREASURIES.archive.secondary),

@@ -83,6 +83,8 @@ export function fixtureAction(s: GameState): Action | undefined {
   const hunt = currentQuest(s);
   if (hunt?.hunt?.pendingRound !== undefined) return;
   switch (s.phase) {
+    case 'merchant': return { type:'MERCHANT', chapter:s.merchant!.chapter, generation:s.merchant!.generation,
+      expectedActionId:s.nextActionId, decision:{kind:'leave'} };
     case 'round': {
       if (s.boss?.type === 'warden' && s.boss.startingDieId === null)
         return { type: 'UNLOCK_WARDEN_DIE', dieId: s.dice.find(d => d.owner === 'player')!.id };

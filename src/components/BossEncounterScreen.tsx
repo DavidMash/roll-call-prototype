@@ -36,6 +36,6 @@ export function BossEncounterScreen({ board, busy, submit }: {
     </Paper>
     <RunActionPortal><RunActionLayout className="boss-encounter-actions" right={<Button size="md" autoFocus
       disabled={busy} data-testid="boss-encounter-continue"
-      onClick={() => submit({ type: 'CONTINUE_BOSS_INTRO' })}>CONTINUE TO SHOP →</Button>} /></RunActionPortal>
+      onClick={() => submit({ type: 'CONTINUE_BOSS_INTRO' })}>CONTINUE TO CAMP →</Button>} /></RunActionPortal>
   </section>;
 }

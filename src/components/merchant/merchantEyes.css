@@ -1,0 +1,47 @@
+.merchant-art {
+  --pleasure: 1.16;
+  --displeasure: 0.68;
+}
+.merchant-art[data-reaction='purchase'] .merchant-reaction,
+.merchant-art[data-reaction='high-value'] .merchant-reaction {
+  animation: merchant-lift 0.6s ease-out;
+  transform-origin: center;
+}
+.merchant-art[data-reaction='high-value'] {
+  --lift: -9px;
+  --stretch: 1.28;
+}
+.merchant-art[data-reaction='refresh'] .eye-gaze {
+  animation: stock-glance 0.75s ease-in-out;
+}
+.merchant-art[data-reaction='departure'] .eye-blink {
+  animation: merchant-farewell 0.83s ease;
+}
+@keyframes merchant-lift {
+  40% {
+    transform: translateY(var(--lift, -5px)) scaleY(var(--stretch, 1.14));
+  }
+}
+@keyframes stock-glance {
+  0%,
+  100% {
+    transform: none;
+  }
+  40%,
+  70% {
+    transform: translate(6px, 5px);
+  }
+}
+@keyframes merchant-farewell {
+  50%,
+  70% {
+    transform: scaleY(0.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .merchant-art * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

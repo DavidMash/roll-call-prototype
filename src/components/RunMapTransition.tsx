@@ -83,7 +83,7 @@ function compactGlyph(node: RunNode) {
 function visibleNodeLabel(node: RunNode, kingdom?: Kingdom) {
   if (node.type === 'boss_round' && kingdom) return kingdom.trialName;
   if (node.type === 'normal_round') return `R${formatPlayerNumber(chapterRoundForRound(node.round))}`;
-  if (node.type === 'shop') return 'SHOP';
+  if (node.type === 'shop') return 'CAMP';
   if (node.type === 'mini_boss_round' || node.type === 'boss_round') return node.boss ? BOSSES[node.boss].name : nodeLabel(node);
   return nodeLabel(node);
 }
@@ -93,8 +93,8 @@ function accessibleNodeLabel(node: RunNode, chapterNumber: number, state: MapNod
   if (node.type === 'normal_round') return `Chapter ${chapterNumber} Round ${chapterRoundForRound(node.round)}, ${stateLabel}`;
   if (node.type === 'shop') {
     return node.id.startsWith('shop:after-round:')
-      ? `Final Shop after Chapter ${chapterNumber} ${kingdom ? 'Final Trial' : 'Boss'}, ${stateLabel}`
-      : `Shop after Chapter ${chapterNumber} Round ${Math.max(1, chapterRoundForRound(node.round) - 1)}, ${stateLabel}`;
+      ? `Final Camp after Chapter ${chapterNumber} ${kingdom ? 'Final Trial' : 'Boss'}, ${stateLabel}`
+      : `Camp after Chapter ${chapterNumber} Round ${Math.max(1, chapterRoundForRound(node.round) - 1)}, ${stateLabel}`;
   }
   if (node.type === 'mini_boss_round') return `${node.boss ? BOSSES[node.boss].name : `Chapter ${chapterNumber}`} Mini-Boss, ${stateLabel}`;
   if (node.type === 'boss_round' && kingdom) return `${kingdom.trialName} Final Trial, ${stateLabel}`;
@@ -211,6 +211,8 @@ export function RunMapTransition({ seed, event, onContinue }: { seed: string; ev
           const middle = !!treasury && node.type === 'treasury_round';
           const inspectable = middle || !!kingdom && node.type === 'boss_round';
           const label = middle ? treasury.name : visibleNodeLabel(displayNode, kingdom);
+          const merchantHere = plan?.merchantRound===node.round && node.type.endsWith('_round');
+          const merchantDone = event.board.merchant?.chapter===chapterNumber && event.board.merchant.complete;
           const accessible = middle ? treasury.name + ' Treasury, ' + state : accessibleNodeLabel(displayNode, chapterNumber, state, kingdom);
           const NodeTag = inspectable ? 'button' : 'div';
           return <div key={node.id} className={`run-map-stop row-${point.row} align-${point.align} is-${state}`}
@@ -222,7 +224,7 @@ export function RunMapTransition({ seed, event, onContinue }: { seed: string; ev
               onClick={inspectable ? () => { if (!exitingRef.current && !continued.current) setInspecting(middle ? 'treasury' : 'trial'); } : undefined}
               aria-haspopup={inspectable ? 'dialog' : undefined}
               className={`run-map-node node-${node.type === 'treasury_round' ? 'mini_boss_round' : node.type}`} aria-current={state === 'current' ? 'step' : undefined}
-              aria-label={accessible} title={accessible}
+              aria-label={accessible+(merchantHere?(merchantDone?', Merchant visited':', upcoming Merchant'):'')} title={accessible+(merchantHere?' · Merchant':'')}
               data-tutorial={state === 'current' ? 'chapter-map-current' : undefined}>
               {state !== 'current' && <span className="node-glyph" aria-hidden="true">{compactGlyph(node)}</span>}
               {state === 'current' && <span className="current-node-copy">
@@ -233,6 +235,7 @@ export function RunMapTransition({ seed, event, onContinue }: { seed: string; ev
               </span>}
               {node.type === 'boss_round' && <span className="boss-reward-badge" aria-label="Flame reward" title="Flame reward">🔥</span>}
             </NodeTag>
+            {merchantHere && <span className="map-merchant" data-testid="map-merchant" aria-hidden="true">Merchant {merchantDone?'✓':''}</span>}
             {inspectable && state !== 'current' && <span className="map-trial-caption" aria-hidden="true">{label}</span>}
           </div>;
         })}

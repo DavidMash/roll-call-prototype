@@ -171,7 +171,7 @@ describe('Items-only Special Offers', () => {
   it.each([0, 50])('doubles exactly two Interest settlements starting with %i Gold', initialGold => {
     let state = game();
     const first = grantItem(state, 'taxEvasion'), spare = grantItem(state, 'taxEvasion');
-    expect(dispatch(state, use(first.id)).error).toMatch(/shop/i);
+    expect(dispatch(state, use(first.id)).error).toMatch(/Camp/i);
     new Resolver(state, fixed).openShop();
     state = act(state, use(first.id));
     expect(dispatch(state, use(spare.id)).error).toMatch(/already active/i);
@@ -273,7 +273,7 @@ describe('Items-only Special Offers', () => {
     state.round = round;
     state.chapterLifecycle[2] = { specialOfferConsumed: true };
     const machine = grantItem(state, 'timeMachine');
-    expect(dispatch(state, use(machine.id)).error).toMatch(/shop/i);
+    expect(dispatch(state, use(machine.id)).error).toMatch(/Camp/i);
     new Resolver(state, fixed).openShop();
     state.gold = 61; state.temper = 17; state.lives = 2; state.handLevels.ones = 8;
     const companion = grantItem(state, 'playbook');

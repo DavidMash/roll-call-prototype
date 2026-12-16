@@ -14,7 +14,7 @@ import { ITEMS } from './items';
 
 const number = (value: number | bigint) => typeof value === 'bigint' ? formatExactScore(value) : formatPlayerNumber(value);
 const entries = (record: Record<string, number | bigint> | Partial<Record<string, number | bigint>>) => Object.entries(record)
-  .filter(([, value]) => value !== 0 && value !== 0n).map(([key, value]) => `${key} ${number(value ?? 0)}`).join(' · ') || 'None';
+  .filter(([, value]) => value !== 0 && value !== 0n).map(([key, value]) => `${key === 'diceOfferReroll' ? 'Dice offer refresh' : key} ${number(value ?? 0)}`).join(' · ') || 'None';
 const forgeSpendEntries = (record: Partial<Record<string, number | bigint>>) => {
   const combined: Partial<Record<string, number | bigint>> = {
     ...record, forge: Number(record.forge ?? 0) + Number(record.fusion ?? 0),
@@ -35,6 +35,9 @@ function offerLine(label: string, offers: OfferImpressions): string {
 export function renderRunSummaryV2(state: GameState): string {
   const summary = summarizeRunHistoryV2(state.historyV2, state);
   const { identity, experienced, canonical, coverage, economy, items, specialOfferRepetition } = summary;
+  const merchantSales=state.historyV2.reduce((total,event)=> event.kind==='shop_transaction'
+    && event.transaction.type==='gold_earned' && event.transaction.itemSale?.merchantChapter
+    ? total+event.transaction.amount : total,0);
   const incomplete = coverage.complete ? [] : [
     `INCOMPLETE V2 HISTORY · begins at Round ${number(coverage.firstRound)}, action ${number(coverage.firstActionId)}. Earlier activity is unavailable in V2 format.`,
     'Experienced totals and percentages below cover only the available V2 interval.',
@@ -100,6 +103,7 @@ export function renderRunSummaryV2(state: GameState): string {
     'ECONOMY · CANONICAL',
     `Starting balances: ${number(economy.startingGold)}G · ${number(economy.startingTemper)}T`,
     `Gold earned: ${number(economy.canonical.goldEarnedTotal)}G (${entries(canonical.goldEarnedBySource)})`,
+    ...((state.rulesRevision??1)>=14 ? [`Merchant activity experienced: purchases ${number(experienced.goldSpentByCategory.merchantPurchase??0)}G · refreshes ${number(experienced.goldSpentByCategory.merchantRefresh??0)}G · Item sale proceeds ${number(merchantSales)}G`] : []),
     `Gold spent: ${number(economy.canonical.goldSpentTotal)}G (${entries(canonical.goldSpentByCategory)})`,
     `Temper earned: ${number(economy.canonical.temperEarnedTotal)}T (${entries(canonical.temperEarnedBySource)})`,
     `Temper spent: ${number(economy.canonical.temperSpentTotal)}T (${forgeSpendEntries(canonical.temperSpentByCategory)})`,
@@ -112,7 +116,7 @@ export function renderRunSummaryV2(state: GameState): string {
     `Dice economy: ${number(experienced.diceEconomy.purchases)} purchases / ${number(experienced.diceEconomy.purchaseGold)}G · ${number(experienced.diceEconomy.sales)} sales / ${number(experienced.diceEconomy.saleGold)}G · ${number(experienced.diceEconomy.moves)} moves · ${number(experienced.diceEconomy.fusions)} fusions`,
     `Dice types: ${diceEconomy}`,
     `Training by hand: ${training}`,
-    `Shop reroll spend experienced: ${number(experienced.shopRerollSpend)}`,
+    `Dice offer refresh spend experienced: ${number(experienced.shopRerollSpend)}`,
     '',
     'BALANCE',
     offerLine('Dice offers', experienced.offerImpressions.dice),
@@ -129,7 +133,7 @@ export function renderRunSummaryV2(state: GameState): string {
     ...(bribery ? [`Bribery: ${number(bribery.briberyPurchases)} purchased · ${number(bribery.briberyGoldSpent)}G spent · ${number(bribery.briberyPayoffHands)} payoff Hands · max ${number(bribery.briberyMaxStack)} stacked / ×${number(bribery.briberyMaxFactor)}`] : []),
     `Flame lifecycle: acquired ${number(experienced.flameLifecycle.acquired)} · replaced ${number(experienced.flameLifecycle.replaced)} · invested ${number(experienced.flameLifecycle.stokedGold)}G · Bonfires ${number(experienced.flameLifecycle.bonfires)} · Engulfed ${number(experienced.flameLifecycle.engulfed)}`,
     `Inferno Rewards: ${number(infernoRewards.screens)} screens · claimed ${claimedInfernoRewards} · categories ${entries(infernoRewards.categoryCounts)} · rarities ${entries(infernoRewards.rarityCounts)} · recycled shown ${number(infernoRewards.recycledOffersShown)} / claimed ${number(infernoRewards.recycledOffersClaimed)}`,
-    `Inferno permanent upgrades: ${permanentInfernoUpgrades ? `roster ${number(permanentInfernoUpgrades.rosterCap)} · rerolls ${number(permanentInfernoUpgrades.manualRerolls)} · Hearts ${number(permanentInfernoUpgrades.maxLives)} · Interest ${number(permanentInfernoUpgrades.interestCap)}G · free Shop rerolls ${number(permanentInfernoUpgrades.freeShopRerolls)} · Overkill cap ${number(permanentInfernoUpgrades.overkillTemperCap)}T` : 'None'}`,
+    `Inferno permanent upgrades: ${permanentInfernoUpgrades ? `roster ${number(permanentInfernoUpgrades.rosterCap)} · rerolls ${number(permanentInfernoUpgrades.manualRerolls)} · Hearts ${number(permanentInfernoUpgrades.maxLives)} · Interest ${number(permanentInfernoUpgrades.interestCap)}G · free Dice offer refreshes ${number(permanentInfernoUpgrades.freeShopRerolls)} · Overkill cap ${number(permanentInfernoUpgrades.overkillTemperCap)}T` : 'None'}`,
     `Unlocked bonus Hands: ${unlockedBonusHands}`,
     `Special dice: ${specialDice}`,
     `Charge: armed ${number(experienced.charge.arms)} · consumed ${number(experienced.charge.consumes)} · resets ${number(experienced.charge.resets)}`,

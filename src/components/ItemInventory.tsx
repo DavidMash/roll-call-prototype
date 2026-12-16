@@ -5,7 +5,7 @@ import { FLAMES, flameInstances } from '../game/flames';
 import { handStats, HANDS } from '../game/hands';
 import { collectibleDieById, ownedDice } from '../game/inventory';
 import {
-  clonePlacement, itemActivationAvailability, itemActivationError, ITEMS, itemUseWindow, itemSaleError, itemSellingEnabled, itemSellValue,
+  clonePlacement, itemActivationAvailability, itemActivationError, ITEMS, itemUseInstruction, itemSaleError, itemSellingEnabled, itemSellValue,
 } from '../game/items';
 import { diceRarityClassName, diceRarityLabel } from '../game/rarity';
 import { effectMaximumLevel, SPECIAL_DICE } from '../game/specialDice';
@@ -33,7 +33,7 @@ export function activeItemStatus(board: Board, item: ItemInstance): string | nul
     case 'playbook': return 'Armed · your next manually played Hand gains 3 levels before scoring.';
     case 'taxEvasion': return `Double Interest · ${item.active.roundsRemaining} Round payouts remaining.`;
     case 'hotIron': return 'Waiting for the next played Hand · awards 25 Temper if that Hand wins the Round.';
-    case 'discountCard': return 'Active for this Shop visit · Dice purchases cost 50% less.';
+    case 'discountCard': return 'Active for this Camp visit · Dice purchases cost 50% less.';
     case 'andresHammer': return "Ready · the next successful Forge costs no Temper.";
     case 'infernoLure': return `Active for this Round's Inferno evaluation · perceived power ×${item.active.factor}.`;
     case 'hexerLure': return `Active for this Round · advances the Hexer's calculation by ${item.active.simulatedRounds} Rounds after a win.`;
@@ -302,7 +302,7 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange }: {
                       <div><Text fw={900}>{definition.name}</Text>{item.type === 'pelt' ? <Badge color="yellow" size="xs">Quest Item</Badge> : <RarityBadge rarity={definition.rarity} compact />}</div></Group>
                     {item.state === 'active' && <Badge color="orange" variant="light">ACTIVE</Badge>}
                   </Group>
-                  <Text size="xs" c="dimmed">{item.type === 'pelt' ? 'Deliver at Chapter’s end' : 'Use during ' + itemUseWindow(item.type, state.rulesRevision ?? 1)}</Text>
+                  <Text size="xs" c="dimmed">{itemUseInstruction(item.type, state.rulesRevision ?? 1)}</Text>
                   <ItemDescription type={item.type} board={board} showPrerequisite={board.phase !== 'round'} />
                   <div className="item-availability" role="status">
                     {activeStatus ? <Text size="sm" c="orange" fw={750}>{activeStatus}{itemSellingEnabled(state) && ' Active Items cannot be sold.'}</Text>

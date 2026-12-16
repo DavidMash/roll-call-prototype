@@ -40,7 +40,7 @@ export function FlameSelectionScreen({ board, event, busy, selectedOffer, setSel
     <Paper p="xs" className="shop-section flame-offers-section" data-tip-anchor="flame-offers">
       <Group justify="space-between" className="section-heading"><Text fw={700} size="sm" tt="uppercase">Flame Offers</Text></Group>
       {reward.offers.length === 0 && <Text ta="center" fw={900} py="md" data-testid="all-flames-collected">ALL FLAMES COLLECTED</Text>}
-      {reward.offers.length > 0 && <div className="flame-choice-intro"><RichDescription copy={[text('Choose an '), term('ember'), text('. '), term('stoke', 'Stoke'), text(' it with '), term('gold'), text(' in the Shop to grow its power.')]} /></div>}
+      {reward.offers.length > 0 && <div className="flame-choice-intro"><RichDescription copy={[text('Choose an '), term('ember'), text('. '), term('stoke', 'Stoke'), text(' it with '), term('gold'), text(' at Camp to grow its power.')]} /></div>}
       <div className="shop-grid flame-offers">{reward.offers.map(item => <Card key={item.id} p="sm"
         className={`flame-offer ${rarityClassName(FLAMES[item.flame].rarity)} ${selectedOffer === item.id ? 'selected' : ''}`}
         aria-label={`${FLAMES[item.flame].name}, ${rarityLabel(FLAMES[item.flame].rarity)} Flame`} data-testid={`flame-offer-${item.flame}`}>

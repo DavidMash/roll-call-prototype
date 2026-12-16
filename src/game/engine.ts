@@ -1,3 +1,4 @@
+import { assertMerchant, merchantError } from './merchant';
 import { trialAt } from './kingdoms';
 import { saleFailsDelivery, heavyRestraints } from './cargo';
 import { CURRENT_RULES_REVISION, snapshotRuleset } from './rulesRevision';
@@ -546,6 +547,7 @@ export function normalizeGameState(state: GameState): GameState {
     next.bossSilenced || next.boss?.type !== 'neglected' || next.boss.restored || !next.boss.neglectedHands.includes(hand));
   normalizeSpecialRuntime(next);
   assertQuestJournal(next);
+  assertMerchant(next);
   if ((next.rulesRevision ?? 1) >= 11) {
     const pending = next.hexer.pendingEncounter;
     if ((next.phase === 'hexer') !== !!pending || (pending && (pending.chapter !== chapterNumberForRound(next.round)
@@ -687,6 +689,8 @@ export function normalizeGameState(state: GameState): GameState {
   next.stats.goldBySource.specialOffer ??= 0;
   next.stats.goldBySource.infernoReward ??= 0;
   next.stats.goldBySource.lifeInsurance ??= 0;
+  next.stats.goldSpentBySource.merchantPurchase ??= 0;
+  next.stats.goldSpentBySource.merchantRefresh ??= 0;
   next.stats.goldSpentBySource.lifeRestore ??= 0;
   next.stats.goldSpentBySource.dicePurchase ??= 0;
   next.stats.goldSpentBySource.diceOfferReroll ??= 0;
@@ -788,6 +792,11 @@ export function validateAction(state: Board | GameState, action: Action): string
   if (state.phase === 'hexer' && state.hexer.pendingEncounter?.chapter !== undefined
     && action.type !== 'START_HEXER_PRESENTATION' && action.type !== 'CONTINUE_HEXER_ENCOUNTER')
     return 'Finish the Hexer encounter first.';
+  if (action.type === 'MERCHANT') {
+    if (!('nextActionId' in state) || action.expectedActionId !== state.nextActionId || state.merchant?.chapter !== action.chapter || state.merchant?.generation !== action.generation) return 'This transaction has expired.';
+    return merchantError(state,action.decision);
+  }
+  if (state.phase === 'merchant' && action.type !== 'SELL_ITEM') return 'Finish the Merchant visit first.';
   const pendingQuest = 'quests' in state ? currentQuest(state) : undefined;
   if (action.type === 'RESOLVE_PELT') {
     if (!pendingQuest?.hunt || pendingQuest.hunt.pendingRound === undefined || action.questId !== pendingQuest.id
@@ -804,7 +813,7 @@ export function validateAction(state: Board | GameState, action: Action): string
     if (state.phase === 'quest' || action.questId !== undefined) {
       const q = 'quests' in state ? currentQuest(state) : undefined;
       if (state.phase !== 'quest' || q?.stage !== 'offer' || !q.delivery?.room || q.id !== action.questId || q.delivery.epoch !== action.epoch) return 'The Cargo inventory decision has expired.';
-    } else if (state.phase !== 'shop' || state.shop?.stage !== 'shop') return 'Dice can only be sold during Shop.';
+    } else if (state.phase !== 'shop' || state.shop?.stage !== 'shop') return 'Dice can only be sold at Camp.';
     return saleError(state, action);
   }
   if (state.phase === 'quest') return 'Finish the character encounter first.';
@@ -997,7 +1006,7 @@ export function validateAction(state: Board | GameState, action: Action): string
     return null;
   }
   if (action.type === 'STOKE_FLAME') {
-    if (state.phase !== 'shop' || !state.shop) return 'Flames can only be Stoked in a normal Shop.';
+    if (state.phase !== 'shop' || !state.shop) return 'Flames can only be Stoked at Camp.';
     if (state.shop.stage !== 'flames') return 'Flames can only be Stoked during Flames.';
     const flame = flameInstances(state).find(item => item.instanceId === action.flameInstanceId);
     if (!flame) return 'Choose an active Flame to invest in.';
@@ -1074,37 +1083,37 @@ export function validateAction(state: Board | GameState, action: Action): string
   if (state.shop.encounterIntro && !state.shop.encounterIntro.acknowledged)
     return 'Continue through the Boss encounter introduction first.';
   if (action.type === 'SET_SHOP_STAGE') {
-    if (action.stage === state.shop.stage) return 'That Shop stage is already open.';
-    if (!availableShopStages(state).includes(action.stage)) return 'That Shop section is not available.';
+    if (action.stage === state.shop.stage) return 'That section of Camp is already open.';
+    if (!availableShopStages(state).includes(action.stage)) return 'That Camp section is not available.';
     return null;
   }
   if (action.type === 'SHOP_BACK') {
-    if ((state.shop.navigationHistory?.length ?? 1) <= 1) return 'There is no previous Shop page.';
+    if ((state.shop.navigationHistory?.length ?? 1) <= 1) return 'There is no previous Camp page.';
     return null;
   }
   if (action.type === 'UNLOCK_SHOP_EXIT') {
-    if (state.shop.exitUnlocked !== false) return 'Shop progression is already available.';
+    if (state.shop.exitUnlocked !== false) return 'Camp progression is already available.';
     return null;
   }
   if (state.shop.exitUnlocked === false
     && (action.type === 'NEXT_CHAPTER' || action.type === 'NEXT_ROUND' || action.type === 'RETRY_ROUND'))
-    return 'Shop progression is available one second after entry.';
+    return 'Camp progression is available one second after entry.';
   if ((action.type === 'NEXT_CHAPTER' || action.type === 'NEXT_ROUND' || action.type === 'RETRY_ROUND')
     && state.shop.stage !== availableShopStages(state).at(-1))
-    return `Finish the Shop from ${availableShopStages(state).at(-1)?.toUpperCase()}.`;
+    return `Visit ${availableShopStages(state).at(-1)?.toUpperCase()} before leaving Camp.`;
   if (action.type === 'RETRY_ROUND' && (!state.bust || state.lives <= 0))
-    return 'A returned Bust Shop is required to retry the round.';
+    return 'Retry the Round from Camp after a Bust.';
   if (action.type === 'NEXT_CHAPTER') {
     if (state.bust || state.shop.kind !== 'post_boss' || !isBigBossRound(state.round))
-      return 'Next Chapter is only available from the final post-Boss Shop.';
+      return 'Start the next Chapter from the final Camp of this Chapter.';
   }
   if (action.type === 'NEXT_ROUND' && state.shop.kind === 'post_boss' && !state.bust)
-    return 'Use Next Chapter after the final post-Boss Shop.';
+    return 'Use Next Chapter to leave the final Camp of this Chapter.';
   if (action.type === 'NEXT_ROUND' && state.bust) return 'Use Retry Round after preparing for the failed round.';
   if ((action.type === 'NEXT_ROUND' || action.type === 'NEXT_CHAPTER' || action.type === 'RETRY_ROUND')
     && 'diceInventory' in state && rosterDice(state).length === 0) return 'Equip at least one die before starting a Round.';
   if (action.type === 'BUY_DIE') {
-    if (state.shop.stage !== 'shop') return 'Dice can only be purchased during Shop.';
+    if (state.shop.stage !== 'shop') return 'Dice can only be purchased at Camp.';
     if (!('diceInventory' in state)) return 'The authoritative Dice inventory is required.';
     const offer = state.shop.offers.find(item => item.id === action.offerId);
     if (!offer || offer.purchased || !offer.dieType || !offer.rarity || offer.price === undefined)
@@ -1185,9 +1194,9 @@ export function validateAction(state: Board | GameState, action: Action): string
     if (state.gold < quote.actualPrice) return 'Not enough Gold to train this hand.';
   }
   if (action.type === 'REROLL_OFFERS') {
-    if (state.shop.stage !== 'shop') return 'Dice offers can only be rerolled during Shop.';
+    if (state.shop.stage !== 'shop') return 'Dice offers can only be refreshed at Camp.';
     const free = (state.shop.freeOfferRerollsUsed ?? 0) < state.infernoRewards.upgrades.freeShopRerolls;
-    if (!free && state.gold < offerRerollCost(state.shop.offerRerolls)) return 'Not enough Gold to reroll offers.';
+    if (!free && state.gold < offerRerollCost(state.shop.offerRerolls)) return 'Not enough Gold to refresh Dice offers.';
   }
   return null;
 }
@@ -1230,7 +1239,7 @@ function execute(state: GameState, run: (resolver: Resolver) => void, random?: R
 }
 
 const IMMEDIATE_MUTATION_ACTIONS = new Set<Action['type']>([
-  'BUY_DIE', 'MOVE_DIE', 'SET_FORGE_INGREDIENT', 'CONFIRM_FORGE', 'SELL_DIE', 'SELL_ITEM', 'RESOLVE_PELT',
+  'MERCHANT', 'BUY_DIE', 'MOVE_DIE', 'SET_FORGE_INGREDIENT', 'CONFIRM_FORGE', 'SELL_DIE', 'SELL_ITEM', 'RESOLVE_PELT',
   'TRAIN_HAND', 'STOKE_FLAME', 'REROLL_OFFERS', 'SET_SHOP_STAGE', 'SHOP_BACK',
   'RESTORE_LIFE', 'UNLOCK_SHOP_EXIT',
   'CHOOSE_INFERNO_REWARD', 'PLACE_INFERNO_DIE', 'CANCEL_INFERNO_MAKE_ROOM',
@@ -1329,6 +1338,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
           return { ...claim, effectInstanceId: claim.effectInstanceId ?? requireEffect(die, claim.effect).id,
             resource: 'invocation' as const, amount: 1 };
         }) ?? []); break;
+      case 'MERCHANT': resolver.resolveMerchant(action.decision); break;
       case 'BUY_VAULT_REROLL': resolver.buyVaultReroll(); break;
       case 'MANUAL_REROLL': resolver.manualReroll(action.dieIds, action.magicChoices); break;
       case 'ACTIVATE_BURN_IT_DOWN': resolver.burnItDown(); break;
@@ -1529,7 +1539,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         const slot = next.flameSlots.findIndex(item => item?.instanceId === flame.instanceId) as FlameSlotIndex;
         const source = 'shop' as const;
         const from = flame.investedGold;
-        resolver.spendGold(action.amount, `Stoked ${FLAMES[id].name}: −${formatPlayerNumber(action.amount)} Gold (Shop)`, 'flameInvestment');
+        resolver.spendGold(action.amount, `Stoked ${FLAMES[id].name}: −${formatPlayerNumber(action.amount)} Gold (Camp)`, 'flameInvestment');
         flame.investedGold += action.amount;
         next.infernoProgress.recentAction = 'flame_invested';
         recalculateMaxCharge(next);
@@ -1579,7 +1589,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         const free = (next.shop!.freeOfferRerollsUsed ?? 0) < next.infernoRewards.upgrades.freeShopRerolls;
         const cost = free ? 0 : offerRerollCost(next.shop!.offerRerolls);
         const oldOfferIds = next.shop!.offers.map(offer => offer.id);
-        if (cost) { resolver.spendGold(cost, 'Paid for Dice offer reroll', 'diceOfferReroll'); next.shop!.offerRerolls++; }
+        if (cost) { resolver.spendGold(cost, 'Paid for Dice offer refresh', 'diceOfferReroll'); next.shop!.offerRerolls++; }
         else next.shop!.freeOfferRerollsUsed = (next.shop!.freeOfferRerollsUsed ?? 0) + 1;
         next.stats.diceOfferRerolls++;
         resolver.freshOffers('reroll');
@@ -1645,7 +1655,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         next.stats.lifeRestores.push({ round: next.round, purchaseNumber, cost, goldBefore, goldAfter: next.gold,
           livesBefore, livesAfter: next.lives, lifetimeSpendBefore, lifetimeSpendAfter: next.lifetimeNormalShopGoldSpent });
         resolver.emit({ type: 'LIFE_RESTORED', amount: cost,
-          message: `Restore #${formatPlayerNumber(purchaseNumber)}: ${formatPlayerNumber(cost)} Gold · lives ${formatPlayerNumber(livesBefore)} → ${formatPlayerNumber(next.lives)} · lifetime shop spend +${formatPlayerNumber(cost)}` });
+          message: `Restore #${formatPlayerNumber(purchaseNumber)}: ${formatPlayerNumber(cost)} Gold · lives ${formatPlayerNumber(livesBefore)} → ${formatPlayerNumber(next.lives)} · lifetime Camp spend +${formatPlayerNumber(cost)}` });
         break;
       }
       case 'RETRY_ROUND':
@@ -1668,7 +1678,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
   const failedHuntTransaction = result.state.phase === 'error' && !!currentQuest(state)?.hunt
     && (action.type === 'SETTLE_QUEST' || result.state.prey?.captured && !state.prey?.captured);
   if (result.state.phase === 'error' && itemSellingEnabled(state)
-    && (failedHuntTransaction || action.type === 'SELL_ITEM' || action.type === 'RESOLVE_PELT' || action.type === 'CONFIRM_ITEM_REPLACEMENT')) {
+    && (failedHuntTransaction || action.type === 'MERCHANT' || action.type === 'SELL_ITEM' || action.type === 'RESOLVE_PELT' || action.type === 'CONFIRM_ITEM_REPLACEMENT')) {
     return { state, session: sessionForState(state), events: [],
       ledgerChunk: chunkForResolution(state, null, null, state.nextHistorySeq),
       error: result.state.stats.resolutionError ?? 'The transaction could not be completed.' };

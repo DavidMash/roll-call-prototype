@@ -1,5 +1,6 @@
 import { gunzipSync } from 'node:zlib';
 import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
+import { liveMerchantFixture } from '../src/dev/merchant/liveFixture';
 import { partialQuestRewardFixture } from '../src/dev/characters/questFixtures';
 import { enterRun, readRunState, seedRunSession } from './uiHelpers';
 
@@ -32,6 +33,29 @@ test('a second device resumes partial Quest rewards without repeating the settle
   } finally {
     await Promise.all([first.close(), second.close()]);
   }
+});
+
+test('a second device restores a purchased Merchant shelf and its spendable balance', async ({ browser }) => {
+  const cloud: { save: MockCloudSave | null } = { save: null };
+  const first = await browser.newContext(), second = await browser.newContext();
+  try {
+    await Promise.all([installAccountRoutes(first, cloud), installAccountRoutes(second, cloud)]);
+    const source = await first.newPage();
+    await source.goto('/@vite/client');
+    const state = liveMerchantFixture(4,'partial');
+    await seedRunSession(source,state);
+    await source.goto('/');
+    await expect.poll(() => cloud.save?.revision).toBe(1);
+    const restored = await second.newPage();
+    await restored.goto('/');
+    await expect.poll(async () => (await readRunState(restored))?.merchant).toEqual(state.merchant);
+    await enterRun(restored);
+    await expect(restored.getByRole('button',{name:/ sold$/})).toBeDisabled();
+    const next=(await readRunState(restored))!;
+    expect(next.gold).toBe(state.gold);
+    expect(next.itemInventory).toEqual(state.itemInventory);
+    expect(next.quests?.favor).toEqual(state.quests?.favor);
+  } finally { await Promise.all([first.close(),second.close()]); }
 });
 
 function installAccountRoutes(context: BrowserContext, state: { save: MockCloudSave | null }) {

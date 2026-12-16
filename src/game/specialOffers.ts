@@ -136,7 +136,7 @@ const countedStatus = (type: SpecialOfferType, count: number, unit: 'Round' | 'R
 export function activeSpecialOfferStatusItems(effects: SpecialOfferEffects): ActiveSpecialOfferStatus[] {
   const statuses: ActiveSpecialOfferStatus[] = [];
   if (effects.onTheHouse) statuses.push({
-    type: 'onTheHouse', label: 'On The House · Next Shop', description: SPECIAL_OFFERS.onTheHouse.description,
+    type: 'onTheHouse', label: 'On The House · Next Camp', description: SPECIAL_OFFERS.onTheHouse.description,
   });
   if (effects.carePackageRerolls > 0) statuses.push({
     type: 'carePackage',
