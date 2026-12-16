@@ -80,11 +80,12 @@ import { availableCargoSlots } from './caravan';
 import { breakFragileCargo, cargoInventory, heavyRestraints } from './cargo';
 import { hasLegalManualReroll, resolveManualRerollCost } from './manualRerolls';
 import { eligibleFetchTargets, fetchTargetIsEligible, type FetchRetargetReason } from './fetchTarget';
-import { activateHexer, processHexerRound } from './hexer';
+import { isQuestIssuer } from './characters';
+import { activateHexer, commitChapterHexer, processHexerRound } from './hexer';
 
 import { assistCollectorShop, collectedLevels, collectionQuote } from './collector';
 import { activeHunt, heldPelts, placePrey, trackPrey } from './hunter';
-import { commitQuestSettlement, currentQuest, failQuestObjective, liveQuestRegistry, observeQuest, offerChapterQuest, questActionError, questComplete,
+import { commitQuestSettlement, currentQuest, failQuestObjective, liveQuestRegistry, observeQuest, selectChapterCharacter, createChapterQuest, questActionError, questComplete,
   type Quest, type QuestAction, type QuestEvent, type QuestRegistry } from './quests';
 
 type RollTrigger = { dieId: number; face: Face; kind: 'jumpingBean'; rerollEventId: string; selectedNumber: Rank };
@@ -3173,6 +3174,7 @@ export class Resolver {
   }
 
   private continuePostRoundFlow(actualInfernoDeal = false): void {
+    if ((this.state.rulesRevision ?? 1) >= 11) { this.continuePostRoundDestination(); return; }
     const simulatedRounds = hexerLureRounds(this.state);
     if (simulatedRounds > 0) {
       const cooldownBefore = this.state.hexer.cooldownRemaining;
@@ -3217,8 +3219,10 @@ export class Resolver {
 
   continueHexerEncounter(): void {
     if (!this.state.hexer.pendingEncounter) throw new Error('A committed Hexer encounter is required.');
+    const chapterOpening = this.state.hexer.pendingEncounter.chapter !== undefined;
     this.state.hexer.pendingEncounter = null;
-    this.continuePostRoundDestination();
+    if (chapterOpening) this.startRound();
+    else this.continuePostRoundDestination();
   }
 
   private get questRegistry() { return this.options.questRegistry ?? liveQuestRegistry(this.state.rulesRevision); }
@@ -3239,10 +3243,24 @@ export class Resolver {
       ...(q.failure && { failure: q.failure }), ...(q.settlement && { settlementId: q.settlement.id, ...((q.stage !== 'completed' || huntEvent?.type === 'delivery') && { gold: q.settlement.gold }) }) });
   }
 
+  openChapterHexer(chapter: number) {
+    const encounter = commitChapterHexer(this.state, chapter, this.fixedRng('hexer.bag', chapter),
+      this.fixedRng('hexer.target', chapter), event => this.emitV2({ kind: 'hexer_lifecycle', event }));
+    if (encounter) this.state.phase = 'hexer';
+    else this.startRound();
+  }
+
   startChapterRound() {
     const chapter = chapterNumberForRound(this.state.round);
-    const quest = offerChapterQuest(this.state, chapter, this.questRegistry);
-    if (!quest) { this.startRound(); return; }
+    const registry = this.questRegistry;
+    const character = selectChapterCharacter(this.state, chapter, registry);
+    if (!character) { this.startRound(); return; }
+    if (!isQuestIssuer(character)) {
+      this.enterChapterIfNeeded(this.state.round);
+      registry[character]!.resolve(this, chapter);
+      return;
+    }
+    const quest = createChapterQuest(this.state, chapter, character, registry);
     this.state.phase = 'quest';
     this.enterChapterIfNeeded(this.state.round);
     this.recordQuest(quest);
@@ -4141,7 +4159,7 @@ export class Resolver {
     const meter = this.state.infernoMeter.current;
     if (!meter) throw new Error('Inferno meter is not available.');
     if (this.state.infernoEvaluation) {
-      if (this.state.runMode === 'normal') activateHexer(this.state,
+      if (this.state.runMode === 'normal' && (this.state.rulesRevision ?? 1) < 11) activateHexer(this.state,
         this.fixedRng('hexer.activate', this.state.round, this.state.roundAttemptNumber,
           this.state.hexer.encounterCount, this.state.hexer.nextEncounterId),
         event => { this.emitV2({ kind: 'hexer_lifecycle', event }); });

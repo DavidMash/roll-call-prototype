@@ -76,7 +76,7 @@ function record(state: GameState, event: Omit<HexerEventRecord, 'round' | 'attem
 
 /** Activates only when an actual Inferno Deal is first presented. The activating round is consumed. */
 export function activateHexer(state: GameState, rng: RandomSource, historyRecorder?: HexerHistoryRecorder): boolean {
-  if (state.hexer.activated) return false;
+  if ((state.rulesRevision ?? 1) >= 11 || state.hexer.activated) return false;
   const bagBefore = [...state.hexer.curseBag];
   state.hexer.activated = true;
   state.hexer.cooldownRemaining = HEXER_CONFIG.protectedRounds;
@@ -122,6 +122,11 @@ function consumeCurse(state: GameState, rng: RandomSource, curse: HexerCurseType
   return false;
 }
 
+export function canInflictCurse(state: GameState): boolean {
+  const bag = state.hexer.curseBag.length ? state.hexer.curseBag : HEXER_CURSES;
+  return !!manifestationDestination(state) || bag.some(curse => afflictionCandidates(state, curse).length > 0);
+}
+
 const MANIFESTATION_DIALOGUE: readonly (readonly [string, string])[] = [
   ['I have been sent to stop you from going further.', "Here's a little gift..."],
   ["You're still here?", 'Perhaps another gift will do the trick.'],
@@ -164,9 +169,16 @@ export interface HexerRandomSources {
 const hexerSources = (random: RandomSource | HexerRandomSources): HexerRandomSources =>
   'next' in random ? { check: random, bag: random, target: random } : random;
 
-function commitEncounter(state: GameState, random: RandomSource | HexerRandomSources,
+export function commitChapterHexer(state: GameState, chapter: number, bag: RandomSource, target: RandomSource,
   historyRecorder?: HexerHistoryRecorder): HexerEncounter | null {
-  const { bag: bagRng, target: targetRng } = hexerSources(random);
+  if ((state.rulesRevision ?? 1) < 11 || state.hexer.pendingEncounter || !canInflictCurse(state)) return null;
+  const encounter = commitEncounter(state, { bag, target }, historyRecorder, chapter);
+  if (encounter) state.itemDiscovery.curseReceived = true;
+  return encounter;
+}
+
+function commitEncounter(state: GameState, { bag: bagRng, target: targetRng }: Pick<HexerRandomSources, 'bag' | 'target'>,
+  historyRecorder?: HexerHistoryRecorder, chapter?: number): HexerEncounter | null {
   const bagRefilledBeforeDraw = !state.hexer.curseBag.length;
   if (bagRefilledBeforeDraw)
     state.hexer.curseBag = shuffledCurses(bagRng, state.hexer.lastInflictedCurse);
@@ -190,8 +202,10 @@ function commitEncounter(state: GameState, random: RandomSource | HexerRandomSou
     state.dieRoundState[die.id] = initialDieRoundRuntime(die);
     kind = 'manifestation';
   } else {
-    const selection = state.hexer.curseBag.map(item => ({ curse: item, candidates: afflictionCandidates(state, item) }))
-      .find(item => item.candidates.length > 0);
+    const choices = state.hexer.curseBag.map(item => ({ curse: item, candidates: afflictionCandidates(state, item) }))
+      .filter(item => item.candidates.length > 0);
+    const selection = chapter && state.hexer.curseBag.length === HEXER_CURSES.length
+      ? choices.find(item => item.curse !== state.hexer.lastInflictedCurse) ?? choices[0] : choices[0];
     if (!selection) return null;
     curse = selection.curse;
     die = selection.candidates[randomIndex(targetRng, selection.candidates.length)];
@@ -211,8 +225,10 @@ function commitEncounter(state: GameState, random: RandomSource | HexerRandomSou
   const encounterCount = state.hexer.encounterCount + 1;
   const baseChanceBeforeReset = state.hexer.accumulatedBaseChanceBps;
   const dialogue = hexerDialogue(encounterCount, kind);
+  const ordinal = state.hexer.nextEncounterId++;
   const encounter: HexerEncounter = {
-    id: `hexer:${state.hexer.nextEncounterId++}`,
+    id: chapter ? `${state.seed}/${chapter}/hexer` : `hexer:${ordinal}`,
+    ...(chapter && { chapter }),
     round: state.round,
     attempt: state.roundAttemptNumber,
     encounterCount,
@@ -231,17 +247,19 @@ function commitEncounter(state: GameState, random: RandomSource | HexerRandomSou
   };
   state.hexer.encounterCount = encounterCount;
   state.hexer.pendingEncounter = encounter;
-  state.hexer.accumulatedBaseChanceBps = 0;
-  state.hexer.cooldownRemaining = HEXER_CONFIG.protectedRounds;
+  if (!chapter) {
+    state.hexer.accumulatedBaseChanceBps = 0;
+    state.hexer.cooldownRemaining = HEXER_CONFIG.protectedRounds;
+  }
   record(state, { kind, curse, dieId: die.id, targetDieId: die.id,
     displacedDieId: displacedDieId ?? undefined,
     ...(displacedDieId !== null && manifestation && manifestation.storageSlot !== null
       ? { displacedDestination: { area: 'storage' as const, index: manifestation.storageSlot } } : {}),
     previousLevel, resultingLevel, bagBefore, bagAfter: [...state.hexer.curseBag],
     bagRefilledBeforeDraw, bagRefilledAfterDraw, encounterCount,
-    committedHandPlayCount: state.roundPlayCount, baseChanceBps: baseChanceBeforeReset,
-    accumulatedBaseChanceAfter: 0, cooldownBefore: 0,
-    cooldownAfter: HEXER_CONFIG.protectedRounds }, historyRecorder);
+    ...(chapter ? { chapter, character: 'hexer' as const, encounterId: encounter.id } : {
+      committedHandPlayCount: state.roundPlayCount, baseChanceBps: baseChanceBeforeReset,
+      accumulatedBaseChanceAfter: 0, cooldownBefore: 0, cooldownAfter: HEXER_CONFIG.protectedRounds }) }, historyRecorder);
   return encounter;
 }
 
@@ -255,7 +273,7 @@ export interface HexerRoundResult {
 export function processHexerRound(state: GameState, random: RandomSource | HexerRandomSources, actualInfernoDeal: boolean,
   historyRecorder?: HexerHistoryRecorder): HexerRoundResult {
   const sources = hexerSources(random);
-  if (!state.hexer.activated) return { processed: false, encounter: null, reason: 'inactive' };
+  if ((state.rulesRevision ?? 1) >= 11 || !state.hexer.activated) return { processed: false, encounter: null, reason: 'inactive' };
   const roundKey = hexerRoundKey(state);
   if (state.hexer.lastProcessedRoundKey === roundKey)
     return { processed: false, encounter: state.hexer.pendingEncounter, reason: 'duplicate' };

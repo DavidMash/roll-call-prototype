@@ -85,7 +85,7 @@ describe('ordinary Quest foundations', () => {
       [2, 'caravan', 2], [3, 'cartel', 2], [4, 'hunter', 1], [5, 'hitman', 1],
       [8, 'broker', 2], [10, 'collector', 1], [14, 'gambler', 2], [23, 'pilgrim', 2],
     ] as const) {
-      const q = offerChapterQuest(newRun('pool-golden-' + seed).state, 8, registry);
+      const q = offerChapterQuest(newRun('pool-golden-' + seed, undefined, {rulesRevision:10}).state, 8, registry);
       expect([q?.character, q?.terms.requirements[0].required]).toEqual([character, quantity]);
     }
   });

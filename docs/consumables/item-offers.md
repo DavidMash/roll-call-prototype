@@ -1,5 +1,8 @@
 # Phase 1 Item rewards
 
+Gameplay revision 11 moves The Hexer into the Chapter character pool and retires Hexer Lure. This document describes the earlier phase. [Current encounter and compatibility rules](../chapter-hexer/README.md)
+
+
 Each new Special Offer presents three distinct Item families from the eligible pool. Take grants a held copy with its own instance ID. Use is a separate player action. A full inventory offers replacement of a held copy. When every slot is active, the cards explain the restriction and the player can skip. Item Stockpile uses its original pool of 16 Items.
 
 | Previous offer | Item | Rarity | Use during | Effect |

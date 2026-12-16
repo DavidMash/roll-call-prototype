@@ -7,6 +7,8 @@ import type {
   ItemTarget, ItemTargetKind, ItemType, RandomSource,
 } from './types';
 
+import { CURRENT_RULES_REVISION } from './rulesRevision';
+
 export interface ItemDefinition {
   type: ItemType;
   name: string;
@@ -94,10 +96,12 @@ export function itemSaleError(state: Board, itemId: number): string | null {
 }
 
 export const PLAYBOOK_LEVELS = 3;
-export function isOrdinaryItemType(value: unknown): value is ItemType {
-  return isItemType(value) && ITEMS[value].discovery !== 'quest';
+export function isOrdinaryItemType(value: unknown, revision = CURRENT_RULES_REVISION): value is ItemType {
+  return isItemType(value) && ITEMS[value].discovery !== 'quest' && (revision < 11 || value !== 'hexerLure');
 }
-export const ITEM_TYPES = Object.keys(ITEMS).filter(isOrdinaryItemType);
+const historicalItemTypes = Object.keys(ITEMS).filter((value): value is ItemType => isOrdinaryItemType(value, 10));
+export const ITEM_TYPES = historicalItemTypes.filter(type => isOrdinaryItemType(type));
+export const ordinaryItemsForRevision = (revision: number) => revision < 11 ? historicalItemTypes : ITEM_TYPES;
 export const ITEM_RARITY_ORDER: readonly ItemRarity[] = ['common', 'uncommon', 'rare', 'legendary'];
 export const ITEM_RARITY_WEIGHTS: Readonly<Record<ItemRarity, number>> = {
   common: 50, uncommon: 32, rare: 15, legendary: 3,
@@ -251,8 +255,8 @@ export function increaseItemCapacity(state: ItemInventoryState): number {
   return state.itemInventory.capacity;
 }
 
-export function eligibleItemTypes(state: Pick<GameState, 'itemDiscovery'>, specialOffer = false): ItemType[] {
-  return ITEM_TYPES.filter(type => {
+export function eligibleItemTypes(state: Pick<GameState, 'itemDiscovery' | 'rulesRevision'>, specialOffer = false): ItemType[] {
+  return ordinaryItemsForRevision(state.rulesRevision ?? 1).filter(type => {
     const discovery = ITEMS[type].discovery;
     return discovery === 'start' || (specialOffer && discovery === 'specialOffer')
       || (discovery === 'chapterOne' && state.itemDiscovery.chapterOneCompleted)
@@ -261,7 +265,7 @@ export function eligibleItemTypes(state: Pick<GameState, 'itemDiscovery'>, speci
   });
 }
 
-export function generateItemType(state: Pick<GameState, 'itemDiscovery'>, rng: RandomSource,
+export function generateItemType(state: Pick<GameState, 'itemDiscovery' | 'rulesRevision'>, rng: RandomSource,
   excluded: readonly ItemType[] = []): ItemType | null {
   return generateItemTypeWithDiagnostics(state, rng, excluded).type;
 }
@@ -274,7 +278,7 @@ export interface ItemGenerationResult {
 }
 
 /** Same rarity-first generator with diagnostics; the compatibility wrapper above preserves every RNG call. */
-export function generateItemTypeWithDiagnostics(state: Pick<GameState, 'itemDiscovery'>, rng: RandomSource,
+export function generateItemTypeWithDiagnostics(state: Pick<GameState, 'itemDiscovery' | 'rulesRevision'>, rng: RandomSource,
   excluded: readonly ItemType[] = [], specialOffer = false): ItemGenerationResult {
   const candidates = eligibleItemTypes(state, specialOffer).filter(type => !excluded.includes(type));
   if (!candidates.length) return { type: null, rolledRarity: null, selectedRarity: null, rarityFallback: false };
@@ -426,7 +430,7 @@ export function itemActivationError(state: GameState, itemId: number, target?: I
     }
     case 'andresHammer': return activeItems(state, 'andresHammer').length ? "Andre's Hammer is already active." : null;
     case 'infernoLure': return flameInstances(state).length ? null : 'An owned Flame is required.';
-    case 'hexerLure': return state.hexer.activated ? null : 'The Hexer has not entered this run.';
+    case 'hexerLure': return (state.rulesRevision ?? 1) >= 11 ? 'This Item is retired.' : state.hexer.activated ? null : 'The Hexer has not entered this run.';
     case 'firewood': {
       const flame = target?.kind === 'ember'
         ? flameInstances(state).find(candidate => candidate.instanceId === target.flameInstanceId) : null;

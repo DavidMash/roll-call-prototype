@@ -16,7 +16,9 @@ import { liveQuestRegistry } from '../../game/quests';
 import { caravanFixtures, caravanStart, isCaravanFixture } from './caravanStart';
 import { caravanBehavior } from '../../game/caravan';
 import { cargoFixture, cargoFixtures, type CargoFixture } from './cargoFixtures';
+import { hexerChapters, hexerChapterStart, isHexerChapter } from './hexerChapterFixtures';
 export const fixtures = {
+  ...hexerChapters,
   ...hunterFixtures, ...cargoFixtures, ...caravanFixtures, ...collectorFixtures, ...itemSaleFixtures,
   standard: 'Standard delivery', highRisk: 'High Risk delivery', favored: 'Favored delivery',
   favoredRisk: 'Favored High Risk delivery', incomplete: 'Incomplete delivery', failed: 'Failed objective',
@@ -24,8 +26,7 @@ export const fixtures = {
 } as const;
 export type Fixture = keyof typeof fixtures;
 export function fixtureRegistry(fixture: Fixture): QuestRegistry {
-  if (isHunterFixture(fixture)) return liveQuestRegistry(10);
-  if (isCollectorFixture(fixture)) return liveQuestRegistry(7);
+  if (isHexerChapter(fixture) || isHunterFixture(fixture) || isCollectorFixture(fixture)) return liveQuestRegistry(11);
   if (isCaravanFixture(fixture)) return {caravan:caravanBehavior};
   const mandatory = fixture === 'mandatory';
   const inventoryBacked = Object.hasOwn(cargoFixtures, fixture);
@@ -54,6 +55,7 @@ export function fixtureRegistry(fixture: Fixture): QuestRegistry {
 
 // A reproducible late-Shop starting snapshot. All operations after this setup are ordinary journaled commands.
 export function questFixture(fixture: Fixture) {
+  if (isHexerChapter(fixture)) return hexerChapterStart(fixture);
   if (isHunterFixture(fixture)) return hunterStart(fixture);
   if (isItemSaleFixture(fixture)) return itemSaleStart(fixture);
   if (isCollectorFixture(fixture)) return collectorStart(fixture);
@@ -98,7 +100,7 @@ export function fixtureAction(s: GameState): Action | undefined {
     case 'roundSummary': return { type: 'CONTINUE_ROUND_SUMMARY' };
     case 'infernoMeter': return { type: 'CONTINUE_INFERNO_METER' };
     case 'inferno': return s.infernoEvaluation?.success && !s.infernoEvaluation.engulfed ? { type: 'NOT_YET' } : { type: 'CONTINUE_INFERNO_EVALUATION' };
-    case 'hexer': return { type: 'CONTINUE_HEXER_ENCOUNTER' };
+    case 'hexer': return { type: 'CONTINUE_HEXER_ENCOUNTER', encounterId: s.hexer.pendingEncounter?.id };
     case 'flameSelection': return { type: 'SKIP_FLAME_SELECTION' };
     case 'specialOffer': return { type: 'SKIP_SPECIAL_OFFER', scope: itemRewardScope(s.specialOffer!) };
     case 'shop': {

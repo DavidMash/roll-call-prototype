@@ -1,3 +1,4 @@
+import { hexerChapterStart } from '../src/dev/characters/hexerChapterFixtures';
 import { hunterScenario, hunterPlay } from '../src/dev/characters/hunterFixtures';
 import { itemSaleStart } from '../src/dev/characters/itemSaleFixtures';
 import { itemRewardScope } from '../src/game/itemRewards';
@@ -1985,6 +1986,34 @@ test('confirms only the selected Collector specimens after a cross-device restor
         !!final.diceInventory.instances[keep.id],final.quests!.favor.collector,final.shop?.visitId];
     }).toEqual(['shop',s.gold+15,'unsuccessful',false,true,0,s.shop!.visitId]);
   } finally { await Promise.all([first.close(),second.close()]); }
+});
+
+test('restores a single committed Chapter Hexer and continues on another device', async ({browser,request}) => {
+  await reset(request);
+  const account = 'cloud-chapter-hexer';
+  const first = await browser.newContext(), second = await browser.newContext();
+  try {
+    await login(first,account); await login(second,account);
+    const shop=hexerChapterStart('hexerFull');
+    const pending=dispatch(shop.state,{type:'NEXT_CHAPTER'});
+    const encounter=pending.state.hexer.pendingEncounter!;
+    const reveal=dispatch(pending.state,{type:'START_HEXER_PRESENTATION',encounterId:encounter.id});
+    const repo=new MemoryRunRepository();
+    await repo.commit('normal',reveal.session,[shop.ledgerChunk,pending.ledgerChunk,reveal.ledgerChunk]);
+    const uploaded=await put(first.request,account,saveBody((await repo.exportSnapshot('normal'))!,crypto.randomUUID()));
+    expect(uploaded.ok(),await uploaded.text()).toBe(true);
+    const page=await second.newPage();
+    await page.goto('/'); await page.getByRole('button',{name:/Continue Free Play, Chapter/}).click();
+    await expect(page.getByTestId('hexer-reveal')).toBeVisible();
+    await expect(page.getByTestId('hexer-encounter')).toHaveAttribute('data-encounter-id',encounter.id);
+    await page.getByTestId('hexer-continue').click();
+    await expect(page.getByTestId('run-map-transition')).toBeVisible();
+    await page.getByTestId('run-action-row').getByRole('button',{name:'Continue',exact:true}).click();
+    await expect(page.getByTestId('manual-reroll')).toBeVisible();
+    await page.reload(); await page.getByRole('button',{name:/Continue Free Play, Chapter/}).click();
+    await expect(page.getByTestId('hexer-reveal')).toHaveCount(0);
+    await expect(page.getByTestId('manual-reroll')).toBeVisible();
+  } finally {await Promise.all([first.close(),second.close()]);}
 });
 
 test('restores an unclaimed Hunter Pelt on a second device and commits one incoming sale', async ({browser,request}) => {

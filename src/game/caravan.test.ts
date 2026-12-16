@@ -104,7 +104,7 @@ describe('Caravan delivery', () => {
     }
   });
   it('includes retained goods in the next contract and issues its entire new shipment',()=>{
-    let refused=decide(fixture('caravanRefusal'),'REFUSE_QUEST');
+    let refused=decide(caravanScenario('caravanRefusal',10).at(-1)!.state,'REFUSE_QUEST');
     const retained=cargoSnapshot(refused);
     // Move to a later Chapter boundary in this same run. Each opportunity uses its real seeded roll.
     for(let chapter=3;chapter<=24;chapter++) {

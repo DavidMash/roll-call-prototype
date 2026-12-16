@@ -59,9 +59,9 @@ function forceBust(state: GameState): void {
 }
 
 describe('item registry, inventory, eligibility, and validation', () => {
-  it('defines all 22 unique canonical items and exact centralized rarity weights', () => {
-    expect(ITEM_TYPES).toHaveLength(22);
-    expect(new Set(ITEM_TYPES.map(type => ITEMS[type].name)).size).toBe(22);
+  it('defines all 21 unique canonical items and exact centralized rarity weights', () => {
+    expect(ITEM_TYPES).toHaveLength(21);
+    expect(new Set(ITEM_TYPES.map(type => ITEMS[type].name)).size).toBe(21);
     expect(ITEM_TYPES.every(type => ITEMS[type].description.endsWith('Single use.'))).toBe(true);
     expect(ITEM_RARITY_WEIGHTS).toEqual({ common: 50, uncommon: 32, rare: 15, legendary: 3 });
   });
@@ -85,7 +85,9 @@ describe('item registry, inventory, eligibility, and validation', () => {
     state.itemDiscovery.chapterOneCompleted = true;
     state.itemDiscovery.infernoEncountered = true;
     state.itemDiscovery.curseReceived = true;
-    expect(eligibleItemTypes(state)).toEqual(expect.arrayContaining(['firewood', 'infernoLure', 'hexerLure']));
+    expect(eligibleItemTypes(state)).toEqual(expect.arrayContaining(['firewood', 'infernoLure']));
+    expect(eligibleItemTypes(state)).not.toContain('hexerLure');
+    expect(eligibleItemTypes({...state, rulesRevision: 10})).toContain('hexerLure');
     expect(generateItemType(state, { next: (() => { const values = [.01, .5]; return () => values.shift()!; })() })).toBeTruthy();
   });
 
@@ -445,7 +447,7 @@ describe('Inferno, Hexer, Firewood, restoration, and persistence', () => {
   });
 
   it('applies Hexer Lure cooldown reduction and excess base chance before the one real check', () => {
-    let state = game('hexer-lure');
+    let state = newRun('hexer-lure', constant(), {rulesRevision:10}).state;
     activateHexer(state, constant(.2));
     state.hexer.lastProcessedRoundKey = null;
     state.hexer.cooldownRemaining = 2;

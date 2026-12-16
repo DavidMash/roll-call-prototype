@@ -4,7 +4,9 @@ import { collectorBehavior, collectionDecisionError, collectionQuote, validateCo
 import { caravanPayment } from './cargoEconomy';
 import { assertDelivery, availableCargoSlots, cargoSnapshot, caravanBehavior, type Delivery } from './caravan';
 import { chapterNumberForRound } from './chapters';
-import { characters, ordinaryCharacters, type OrdinaryCharacter } from './characters';
+import type { Resolver } from './effects';
+import { canInflictCurse } from './hexer';
+import { characters, ordinaryCharacters, chapterCharacters, isQuestIssuer, type ChapterCharacter, type OrdinaryCharacter } from './characters';
 import type { RulesRevision } from './rulesRevision';
 import { addressedRng, probabilityCheck, randomIndex } from './rng';
 import type { GameState, ItemRewardRequest, RandomSource } from './types';
@@ -68,10 +70,17 @@ export interface QuestBehavior {
   prepareSettlement?(state: GameState, quest: Quest): void;
   compensation?(state: GameState, quest: Quest, success: boolean): number;
 }
-export type QuestRegistry = Partial<Record<OrdinaryCharacter, QuestBehavior>>;
+interface ImmediateEncounterBehavior {
+  eligible?(state: GameState): boolean;
+  resolve(resolver: Resolver, chapter: number): void;
+}
+export type QuestRegistry = Partial<Record<OrdinaryCharacter, QuestBehavior>>
+  & Partial<Record<Exclude<ChapterCharacter, OrdinaryCharacter>, ImmediateEncounterBehavior>>;
 // Register only finished, versioned gameplay here. The development harness supplies its own registry.
 const emptyRegistry: Readonly<QuestRegistry> = Object.freeze({});
 export function liveQuestRegistry(revision: RulesRevision = 1): Readonly<QuestRegistry> {
+  if (revision >= 11) return { caravan: caravanBehavior, collector: collectorBehavior, hunter: hunterBehavior,
+    hexer: { eligible: canInflictCurse, resolve: (resolver, chapter) => resolver.openChapterHexer(chapter) } };
   if (revision >= 10) return { caravan: caravanBehavior, collector: collectorBehavior, hunter: hunterBehavior };
   if (revision >= 7) return { caravan: caravanBehavior, collector: collectorBehavior };
   return revision >= 5 ? { caravan: caravanBehavior } : emptyRegistry;
@@ -89,24 +98,37 @@ export function questRandom(seed: string, chapter: number, domain: string, ...ad
   return addressedRng(seed, 'quest.' + domain, chapter, ...address);
 }
 
-export function offerChapterQuest(state: GameState, chapter: number, registry: QuestRegistry): Quest | undefined {
-  if (chapter < 2 || (state.rulesRevision ?? 1) < 4 || state.runMode !== 'normal' || currentQuest(state)
+function chooseCharacter(pool: ChapterCharacter[], rng: RandomSource, revision: number): ChapterCharacter {
+  if (revision >= 11) {
+    const weight = (id: ChapterCharacter) => questRarityWeights[chapterCharacters[id].rarity];
+    let ticket = rng.next() * pool.reduce((sum, id) => sum + weight(id), 0);
+    return pool.find(id => (ticket -= weight(id)) < 0)!;
+  }
+  const tiers = (Object.keys(questRarityWeights) as (keyof typeof questRarityWeights)[]).filter(t => pool.some(id => chapterCharacters[id].rarity === t));
+  let ticket = rng.next() * tiers.reduce((sum, tier) => sum + questRarityWeights[tier], 0);
+  const tier = tiers.find(t => (ticket -= questRarityWeights[t]) < 0)!;
+  const candidates = pool.filter(id => chapterCharacters[id].rarity === tier);
+  return candidates[randomIndex(rng, candidates.length)];
+}
+
+export function selectChapterCharacter(state: GameState, chapter: number, registry: QuestRegistry): ChapterCharacter | undefined {
+  const revision = state.rulesRevision ?? 1;
+  if (chapter < 2 || revision < 4 || state.runMode !== 'normal' || currentQuest(state)
     || state.presentedChapters.includes(chapter) || state.quests?.opportunities.includes(chapter)) return;
-  const pool = (Object.keys(ordinaryCharacters) as OrdinaryCharacter[]).filter(id => registry[id]
-    && ordinaryCharacters[id].chapter <= chapter
-    // Earlier rules introduced the Collector in Chapter 3.
-    && !(id === 'collector' && chapter === 2 && (state.rulesRevision ?? 1) < 8)
-    && !state.quests?.excluded.includes(id) && (registry[id]?.eligible?.(state) ?? true));
+  const pool = (Object.keys(chapterCharacters) as ChapterCharacter[]).filter(id => registry[id]
+    && chapterCharacters[id].chapter <= chapter
+    && !(id === 'collector' && chapter === 2 && revision < 8)
+    && (id === 'hexer' ? revision >= 11 : !state.quests?.excluded.includes(id))
+    && (registry[id]?.eligible?.(state) ?? true));
   if (!pool.length) return;
   const journal = state.quests ??= emptyQuestJournal();
   journal.opportunities.push(chapter);
   if (!probabilityCheck(questRandom(state.seed, chapter, 'opportunity'), encounterChance(chapter))) return;
-  const tiers = (Object.keys(questRarityWeights) as (keyof typeof questRarityWeights)[]).filter(t => pool.some(id => ordinaryCharacters[id].rarity === t));
-  const rng = questRandom(state.seed, chapter, 'character');
-  let ticket = rng.next() * tiers.reduce((sum, tier) => sum + questRarityWeights[tier], 0);
-  const tier = tiers.find(t => (ticket -= questRarityWeights[t]) < 0)!;
-  const candidates = pool.filter(id => ordinaryCharacters[id].rarity === tier);
-  const character = candidates[randomIndex(rng, candidates.length)];
+  return chooseCharacter(pool, questRandom(state.seed, chapter, 'character'), revision);
+}
+
+export function createChapterQuest(state: GameState, chapter: number, character: OrdinaryCharacter, registry: QuestRegistry): Quest {
+  const journal = state.quests!;
   const favor = journal.favor[character] ?? 0;
   const draft = registry[character]!.generate(state, { parameters: questRandom(state.seed, chapter, 'parameters', character),
     difficulty: questRandom(state.seed, chapter, 'difficulty', character) }, favor);
@@ -115,6 +137,11 @@ export function offerChapterQuest(state: GameState, chapter: number, registry: Q
   validateContract(quest);
   journal.contracts.push(quest);
   return quest;
+}
+/** Quest-only preview for development seeds. Gameplay dispatches the selected interaction directly. */
+export function offerChapterQuest(state: GameState, chapter: number, registry: QuestRegistry) {
+  const id = selectChapterCharacter(state, chapter, registry);
+  if (id && isQuestIssuer(id)) return createChapterQuest(state, chapter, id, registry);
 }
 export function failQuestObjective(quest: Quest, reason: string): boolean {
   if (quest.stage !== 'active') return false;

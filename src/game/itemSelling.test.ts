@@ -16,11 +16,12 @@ describe('Item sales', () => {
   it('prices every physical Item using its catalog rarity and supports an independent override', () => {
     const groups = [
       [5, ['emergencyPack', 'rewinder', 'escapeRope', 'discountCard', 'firewood']],
-      [10, ['whistle', 'fairyInABottle', 'taxEvasion', 'batteryPack', 'refreshment', 'lifeInsurance', 'hexerLure']],
+      [10, ['whistle', 'fairyInABottle', 'taxEvasion', 'batteryPack', 'refreshment', 'lifeInsurance']],
       [15, ['playbook', 'silencer', 'littleInferno', 'cherryBomb', 'hotIron', 'andresHammer', 'infernoLure']],
       [20, ['timeMachine', 'growthHormone', 'cloneMachine']],
     ] as const;
     expect(groups.flatMap(([, types]) => [...types]).sort()).toEqual([...ITEM_TYPES].sort());
+    expect(itemSellValue(ITEMS.hexerLure)).toBe(10); // Historical sale receipts.
     for (const [price, types] of groups) for (const type of types) expect(itemSellValue(ITEMS[type])).toBe(price);
     expect(itemSellValue({ rarity: 'legendary', sellValue: 10 })).toBe(10);
   });

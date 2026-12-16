@@ -223,13 +223,13 @@ function normalizeSpecialRuntime(state: Board): void {
       || (state.specialOffer.reward.continuation === 'resumeShop' && !state.shop)
       || (state.specialOffer.reward.continuation === 'postRound' && !state.roundSummary))
       throw new Error('Saved Item reward has an incompatible continuation or rules revision.');
-    validateSavedItemReward(state.specialOffer);
+    validateSavedItemReward(state.specialOffer, state.rulesRevision ?? 1);
     return;
   }
   if (state.specialOffer) {
     state.specialOffer.acquired = state.specialOffer.acquired === true;
     state.specialOffer.offers = (state.specialOffer.offers ?? []).filter(offer => Number.isSafeInteger(offer.id)
-      && (offer.type === 'item' ? isOrdinaryItemType(offer.itemType) : SPECIAL_OFFER_IDS.includes(offer.type)));
+      && (offer.type === 'item' ? isOrdinaryItemType(offer.itemType, state.rulesRevision ?? 1) : SPECIAL_OFFER_IDS.includes(offer.type)));
     const pending = state.specialOffer.pendingItemOfferId;
     state.specialOffer.pendingItemOfferId = Number.isSafeInteger(pending)
       && state.specialOffer.offers.some(offer => offer.id === pending && offer.type === 'item') ? pending : null;
@@ -544,6 +544,14 @@ export function normalizeGameState(state: GameState): GameState {
     next.bossSilenced || next.boss?.type !== 'neglected' || next.boss.restored || !next.boss.neglectedHands.includes(hand));
   normalizeSpecialRuntime(next);
   assertQuestJournal(next);
+  if ((next.rulesRevision ?? 1) >= 11) {
+    const pending = next.hexer.pendingEncounter;
+    if ((next.phase === 'hexer') !== !!pending || (pending && (pending.chapter !== chapterNumberForRound(next.round)
+      || pending.id !== `${next.seed}/${pending.chapter}/hexer` || !next.quests?.opportunities.includes(pending.chapter)
+      || !next.diceInventory.roster.includes(pending.dieId)
+      || next.diceInventory.instances[pending.dieId]?.effects.find(e => e.type === pending.curse)?.level !== pending.resultingLevel)))
+      throw new Error('Invalid saved Chapter Hexer encounter.');
+  }
   next.specialOfferRepetition = normalizeSpecialOfferRepetitionState(next.specialOfferRepetition);
   if (next.specialOffer?.reward && next.specialOffer.screenOrdinal !== next.specialOfferRepetition.screenOrdinal)
     throw new Error('Saved Item reward does not match the experienced reward screen.');
@@ -775,6 +783,9 @@ function saleError(state: Board | GameState, action: Extract<Action,{type:'SELL_
 }
 
 export function validateAction(state: Board | GameState, action: Action): string | null {
+  if (state.phase === 'hexer' && state.hexer.pendingEncounter?.chapter !== undefined
+    && action.type !== 'START_HEXER_PRESENTATION' && action.type !== 'CONTINUE_HEXER_ENCOUNTER')
+    return 'Finish the Hexer encounter first.';
   const pendingQuest = 'quests' in state ? currentQuest(state) : undefined;
   if (action.type === 'RESOLVE_PELT') {
     if (!pendingQuest?.hunt || pendingQuest.hunt.pendingRound === undefined || action.questId !== pendingQuest.id
@@ -823,6 +834,9 @@ export function validateAction(state: Board | GameState, action: Action): string
   if (action.type === 'CONTINUE_INFERNO_EVALUATION') return state.phase === 'inferno' && !!state.infernoEvaluation
     && (!state.infernoEvaluation.success || state.infernoEvaluation.engulfed)
     ? null : 'A completed or insufficient Inferno evaluation is required.';
+  if ((action.type === 'START_HEXER_PRESENTATION' || action.type === 'CONTINUE_HEXER_ENCOUNTER')
+    && state.hexer.pendingEncounter?.chapter !== undefined && action.encounterId !== state.hexer.pendingEncounter.id)
+    return 'This Hexer encounter has expired.';
   if (action.type === 'START_HEXER_PRESENTATION') return state.phase === 'hexer'
     && !!state.hexer.pendingEncounter && state.hexer.pendingEncounter.presentationPending
     ? null : 'A pending Hexer presentation is required.';
@@ -1023,12 +1037,12 @@ export function validateAction(state: Board | GameState, action: Action): string
       if (state.specialOffer.acquired) return 'Only one Special Offer may be chosen.';
       if (state.specialOffer.pendingItemOfferId != null) return 'Finish or cancel the pending item replacement first.';
       const offer = state.specialOffer.offers.find(candidate => candidate.id === action.offerId);
-      if (!offer || (offer.type === 'item' && !isOrdinaryItemType(offer.itemType))) return 'Choose an available Special Offer.';
+      if (!offer || (offer.type === 'item' && !isOrdinaryItemType(offer.itemType, state.rulesRevision ?? 1))) return 'Choose an available Special Offer.';
       if (offer.type === 'item' && !state.itemInventory.slots.some(slot => slot === null || slot.state === 'held'))
         return fullActiveInventoryReason(state);
     } else if (action.type === 'CONFIRM_ITEM_REPLACEMENT') {
       const offer = selection.offers.find(candidate => candidate.id === action.offerId);
-      if (state.specialOffer.pendingItemOfferId !== action.offerId || offer?.type !== 'item' || !isOrdinaryItemType(offer.itemType))
+      if (state.specialOffer.pendingItemOfferId !== action.offerId || offer?.type !== 'item' || !isOrdinaryItemType(offer.itemType, state.rulesRevision ?? 1))
         return 'That item offer is not awaiting replacement.';
       if (state.itemInventory.slots.some(slot => slot === null)) return 'An empty item slot is available.';
       const replaced = itemById(state as GameState, action.replacedItemId);

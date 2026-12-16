@@ -14,7 +14,7 @@ export function validateRewardRequest(request: ItemRewardRequest): void {
 }
 
 /** Fail a damaged snapshot before another acquisition can spend one of its selections. */
-export function validateSavedItemReward(selection: SpecialOfferSelection): void {
+export function validateSavedItemReward(selection: SpecialOfferSelection, revision: number): void {
   const reward = selection.reward!;
   validateRewardRequest(reward);
   const ids = new Set(selection.offers.map(offer => offer.id));
@@ -23,7 +23,7 @@ export function validateSavedItemReward(selection: SpecialOfferSelection): void 
   const pending = selection.pendingItemOfferId;
   if (!Number.isSafeInteger(selection.screenOrdinal) || selection.screenOrdinal! < 1
     || selection.offers.length !== 3 || ids.size !== 3 || families.size !== 3
-    || selection.offers.some(offer => !Number.isSafeInteger(offer.id) || offer.type !== 'item' || !isOrdinaryItemType(offer.itemType))
+    || selection.offers.some(offer => !Number.isSafeInteger(offer.id) || offer.type !== 'item' || !isOrdinaryItemType(offer.itemType, revision))
     || selection.acquired || selection.chosen || !Array.isArray(claims) || claims.length >= reward.allowance
     || new Set(claims).size !== claims.length || claims.some(id => !ids.has(id))
     || !Number.isSafeInteger(reward.step) || reward.step < claims.length

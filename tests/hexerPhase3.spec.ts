@@ -24,7 +24,11 @@ test('the first actual Inferno Deal activates the Hexer without advancing its ac
   expect(dormant.hexer.activated).toBe(false);
   const state = readyInfernoMeter('hexer-first-inferno-deal');
   expect(state.hexer.activated).toBe(false);
-  const entered = dispatch(state, { type: 'CONTINUE_INFERNO_METER' }, fixed).state;
+  const modern = dispatch(state, {type:'CONTINUE_INFERNO_METER'}, fixed).state;
+  expect(modern.phase).toBe('inferno');
+  expect(modern.hexer).toMatchObject({activated:false,cooldownRemaining:0,curseBag:[]});
+  const legacy = readyInfernoMeter('hexer-first-inferno-deal', 25, false, 10);
+  const entered = dispatch(legacy, { type: 'CONTINUE_INFERNO_METER' }, fixed).state;
   expect(entered.phase).toBe('inferno');
   expect(entered.hexer).toMatchObject({ activated: true, cooldownRemaining: 6,
     accumulatedBaseChanceBps: 0, encounterCount: 0 });

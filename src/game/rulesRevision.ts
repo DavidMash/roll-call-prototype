@@ -1,8 +1,8 @@
 import { RUN_HISTORY_V2_RULESET } from './runHistoryV2';
 import { RUN_RANDOM_RULESET } from './rng';
 
-export type RulesRevision = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
-export const CURRENT_RULES_REVISION = 10;
+export type RulesRevision = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+export const CURRENT_RULES_REVISION = 11;
 export const LEGACY_RULESET = `${RUN_HISTORY_V2_RULESET}:${RUN_RANDOM_RULESET}` as const;
 export const BALANCE_RULESET = `${LEGACY_RULESET}:balance-v2` as const;
 export const ITEM_OFFERS_RULESET = `${BALANCE_RULESET}:item-offers-v3` as const;
@@ -12,9 +12,10 @@ export const CARGO_ECONOMY_RULESET = `${CARAVAN_RULESET}:cargo-economy-v6` as co
 export const COLLECTOR_RULESET = `${CARGO_ECONOMY_RULESET}:collector-v7` as const;
 export const COLLECTOR_CHAPTER_TWO_RULESET = `${COLLECTOR_RULESET}:collector-chapter-2-v8` as const;
 export const ITEM_SALES_RULESET = `${COLLECTOR_CHAPTER_TWO_RULESET}:item-sales-v9` as const;
-export const CURRENT_RULESET = `${ITEM_SALES_RULESET}:hunter-v10` as const;
+export const HUNTER_RULESET = `${ITEM_SALES_RULESET}:hunter-v10` as const;
+export const CURRENT_RULESET = `${HUNTER_RULESET}:chapter-hexer-v11` as const;
 const revisionRulesets = [LEGACY_RULESET, BALANCE_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET,
-  CARAVAN_RULESET, CARGO_ECONOMY_RULESET, COLLECTOR_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, ITEM_SALES_RULESET, CURRENT_RULESET] as const;
+  CARAVAN_RULESET, CARGO_ECONOMY_RULESET, COLLECTOR_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, ITEM_SALES_RULESET, HUNTER_RULESET, CURRENT_RULESET] as const;
 export type SnapshotRuleset = typeof revisionRulesets[number];
 
 export function snapshotRuleset(revision: unknown): SnapshotRuleset {

@@ -5,7 +5,7 @@ import { FLAMES, FLAME_IDS } from '../game/flames';
 import { HANDS, RIGHT_HAND_IDS, LEFT_HAND_IDS } from '../game/hands';
 import { BOSSES, BOSS_TYPES, MINI_BOSS_TYPES } from '../game/bosses';
 import type { Board, HandId } from '../game/types';
-import { ITEMS, ITEM_TYPES, itemDescription, itemUseWindow } from '../game/items';
+import { ITEMS, ordinaryItemsForRevision, itemDescription, itemUseWindow } from '../game/items';
 import { SPECIAL_DICE, SPECIAL_DIE_TYPES } from '../game/specialDice';
 import { flameVerboseDescription, completeDieEffectDescription } from '../game/effectDescriptions';
 import { RarityBadge } from './RarityBadge';
@@ -43,7 +43,7 @@ export function HelpModal({ opened, onClose, board }: { opened: boolean; onClose
         <RuleSection title="MANUAL REROLLS">You get {CONFIG.manualRerollsPerRound} Manual Rerolls each Round. Each selected die normally costs one. An available Flywheel use automatically covers only that die's cost.</RuleSection>
         <RuleSection title="LIVES">Busting costs a Life and sends you back to the Shop. Fail without any of your {CONFIG.maxLives} Lives remaining and the run ends.</RuleSection>
       </Stack></Tabs.Panel>
-      <Tabs.Panel value="offers" pt="md"><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">{ITEM_TYPES.map(id => <div key={id} className="help-item">
+      <Tabs.Panel value="offers" pt="md"><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">{ordinaryItemsForRevision(revision).map(id => <div key={id} className="help-item">
         <Text size="sm" fw={700}>{ITEMS[id].name} <RarityBadge rarity={ITEMS[id].rarity} compact /></Text><Text size="xs">Use during {itemUseWindow(id)}. {board ? itemDescription(id, board) : ITEMS[id].description}</Text>
       </div>)}</SimpleGrid></Tabs.Panel>
       <Tabs.Panel value="scoring" pt="md"><Stack gap="xs">

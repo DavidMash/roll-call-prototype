@@ -34,7 +34,7 @@ function openForge(state: GameState): void {
 
 describe('Curses and economy Run History audit', () => {
   it('exports the complete Hexer lifecycle without exposing probability in ordinary drawback copy', () => {
-    const state = newRun('hexer-history-audit', constant(.2)).state;
+    const state = newRun('hexer-history-audit', constant(.2), {rulesRevision:10}).state;
     const resolver = new Resolver(state, constant(0));
     const record = (event: HexerEventRecord) =>
       resolver.emitV2({ kind: 'hexer_lifecycle', event });
@@ -158,7 +158,7 @@ describe('Curses and economy Run History audit', () => {
   });
 
   it('marks persistent Hexer/economy events retained through Time Travel while gameplay events roll back', () => {
-    const state = newRun('time-travel-cursed-audit', constant(.2)).state;
+    const state = newRun('time-travel-cursed-audit', constant(.2), {rulesRevision:10}).state;
     const resolver = new Resolver(state, constant(0));
     const record = (event: HexerEventRecord) => resolver.emitV2({ kind: 'hexer_lifecycle', event });
     activateHexer(state, constant(.2), record);

@@ -53,7 +53,7 @@ export function collectorStart(fixture: CollectorFixture) {
   const probe = build('collector-probe').state;
   for (let i=0; i<20000; i++) {
     const seed = 'collector-chapter-' + i;
-    const q = offerChapterQuest({...probe,seed,quests:{...probe.quests!,opportunities:[],contracts:[]}},3,liveQuestRegistry(7));
+    const q = offerChapterQuest({...probe,seed,quests:{...probe.quests!,opportunities:[],contracts:[]}},3,liveQuestRegistry(probe.rulesRevision));
     if (q?.collection?.type !== type || q.terms.requirements[0].required !== required) continue;
     const start = build(seed), s = start.state;
     new Resolver(s).openShop();

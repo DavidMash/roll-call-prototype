@@ -115,8 +115,7 @@ describe('Phase 2 item reward generation', () => {
     expect(milestones[1].types.firewood).toBeGreaterThan(0);
     expect(milestones[1].types.infernoLure).toBe(0);
     expect(milestones[2].types.infernoLure).toBeGreaterThan(0);
-    expect(milestones[2].types.hexerLure).toBe(0);
-    expect(milestones[3].types.hexerLure).toBeGreaterThan(0);
+    expect(milestones.every(m => !Object.hasOwn(m.types, 'hexerLure'))).toBe(true);
     console.info(`ITEM_DISTRIBUTIONS ${JSON.stringify(milestones.map(({ label, samples, rarity }) => ({ label, samples, rarity })))}`);
   });
 
@@ -324,7 +323,7 @@ describe('discovery integration and Phase 1 continuity', () => {
   });
 
   it('unlocks both Manifestation and Affliction Curse discovery at the core encounter commit', () => {
-    const manifestation = newRun('manifestation-discovery', constant()).state;
+    const manifestation = newRun('manifestation-discovery', constant(), {rulesRevision:10}).state;
     manifestation.hexer.activated = true;
     manifestation.hexer.cooldownRemaining = 0;
     manifestation.hexer.accumulatedBaseChanceBps = 10_000;
@@ -336,7 +335,7 @@ describe('discovery integration and Phase 1 continuity', () => {
     expect(processHexerRound(manifestation, constant(0), false).encounter?.kind).toBe('manifestation');
     expect(manifestation.itemDiscovery.curseReceived).toBe(true);
 
-    const affliction = newRun('affliction-discovery', constant()).state;
+    const affliction = newRun('affliction-discovery', constant(), {rulesRevision:10}).state;
     affliction.hexer.activated = true;
     affliction.hexer.cooldownRemaining = 0;
     affliction.hexer.accumulatedBaseChanceBps = 10_000;

@@ -15,7 +15,7 @@ const constant = (value: number): RandomSource => ({ next: () => value });
 const throwing: RandomSource = { next: () => { throw new Error('RNG should not be consumed.'); } };
 
 function activeState(): GameState {
-  const state = newRun('hexer-phase-3', constant(.37)).state;
+  const state = newRun('hexer-phase-3', constant(.37), {rulesRevision:10}).state;
   activateHexer(state, constant(.37));
   return state;
 }
@@ -50,7 +50,7 @@ describe('Phase 3 Hexer lifecycle', () => {
   });
 
   it('activates once with a shuffled six-Curse bag and excludes the activating Round', () => {
-    const state = newRun('activation', constant(.2)).state;
+    const state = newRun('activation', constant(.2), {rulesRevision:10}).state;
     expect(activateHexer(state, constant(.2))).toBe(true);
     expect(activateHexer(state, throwing)).toBe(false);
     expect(state.hexer).toMatchObject({ activated: true, cooldownRemaining: 6,

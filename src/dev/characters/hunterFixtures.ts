@@ -38,7 +38,7 @@ export function hunterScenario(preset: HunterFixture) {
   let seed: string | undefined;
   for (let i=0; i<2000; i++) {
     const candidate = 'hunter-trail-' + i;
-    const q = offerChapterQuest({...probe, seed:candidate, quests:emptyQuestJournal()}, 2, liveQuestRegistry(10));
+    const q = offerChapterQuest({...probe, seed:candidate, quests:emptyQuestJournal()}, 2, liveQuestRegistry(probe.rulesRevision));
     if (q?.hunt) { seed = candidate; break; }
   }
   if (!seed) throw new Error('Missing Hunter fixture seed.');
@@ -101,11 +101,11 @@ export function hunterScenario(preset: HunterFixture) {
   }
   if (preset === 'huntMaximum') { increaseItemCapacity(s); increaseItemCapacity(s); }
   if (preset === 'huntFull' || preset === 'huntActive' || preset === 'huntMaximum') {
-    for (const type of (preset === 'huntActive' ? ['lifeInsurance','infernoLure','hexerLure'] : ['lifeInsurance','hotIron','playbook']) as import('../../game/types').ItemType[]) {
+    for (const type of (preset === 'huntActive' ? ['lifeInsurance','infernoLure','taxEvasion'] : ['lifeInsurance','hotIron','playbook']) as import('../../game/types').ItemType[]) {
       const item = grantItem(s,type);
       if (preset === 'huntActive') {
         item.state = 'active';
-        item.active = type === 'lifeInsurance' ? {kind:'lifeInsurance'} : type === 'infernoLure' ? {kind:'infernoLure',factor:1.65} : {kind:'hexerLure',simulatedRounds:5};
+        item.active = type === 'lifeInsurance' ? {kind:'lifeInsurance'} : type === 'infernoLure' ? {kind:'infernoLure',factor:1.65} : {kind:'taxEvasion',roundsRemaining:2};
       }
     }
     if (preset === 'huntMaximum') {grantItem(s,'pelt'); grantItem(s,'timeMachine');}

@@ -22,7 +22,7 @@ export function HexerEncounterScreen({ state, animatedDice, submit }: {
   const displaced = encounter.displacedDieId === null ? null : state.diceInventory.instances[encounter.displacedDieId];
 
   useEffect(() => {
-    if (encounter.presentationPending) submit({ type: 'START_HEXER_PRESENTATION' });
+    if (encounter.presentationPending) submit({ type: 'START_HEXER_PRESENTATION', ...(encounter.chapter && { encounterId: encounter.id }) });
     // The committed encounter ID owns this one-shot mount. The persisted false value makes refresh settle on reveal.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [encounter.id]);
@@ -85,7 +85,7 @@ export function HexerEncounterScreen({ state, animatedDice, submit }: {
           Your {displaced.effects.map(effect => SPECIAL_DICE[effect.type].name).join(' + ') || 'Normal'} Die was moved to Storage.
         </Text>}
         <Button size="md" data-testid="hexer-continue"
-          onClick={() => submit({ type: 'CONTINUE_HEXER_ENCOUNTER' })}>CONTINUE</Button>
+          onClick={() => submit({ type: 'CONTINUE_HEXER_ENCOUNTER', ...(encounter.chapter && { encounterId: encounter.id }) })}>CONTINUE</Button>
       </Stack>}
     </div>
   </section>;

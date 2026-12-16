@@ -1,5 +1,8 @@
 # Curses & Blessings Phase 3: The Hexer
 
+Gameplay revision 11 moves The Hexer into the Chapter character pool and retires Hexer Lure. This document describes the earlier phase. [Current encounter and compatibility rules](../chapter-hexer/README.md)
+
+
 ## 1. Executive summary
 
 Phase 3 replaces the retired Hexer Boss with a persistent, post-Inferno antagonist lifecycle. The first actual Inferno Deal activates the Hexer without notifying the player. Six subsequent successful Rounds are protected; later eligible clears use an accumulated hidden chance and the completed Round's existing `roundPlayCount`. A successful check commits either a Manifestation or an Affliction atomically before a black-screen dialogue and die reveal.

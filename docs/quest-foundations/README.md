@@ -1,5 +1,8 @@
 # Phase 3A.2 · Character and Quest foundations
 
+Gameplay revision 11 moves The Hexer into the Chapter character pool and retires Hexer Lure. This document describes the earlier phase. [Current encounter and compatibility rules](../chapter-hexer/README.md)
+
+
 ## Try a Quest locally
 
 Run `npm run dev -- --port 5173 --strictPort` in the checkout, then open [the Quest lab](http://127.0.0.1:5173/quest-lab). The [approved character gallery](http://127.0.0.1:5173/character-gallery) is also available in development.

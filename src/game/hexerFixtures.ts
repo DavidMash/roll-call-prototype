@@ -22,7 +22,7 @@ function fillStorage(state: GameState): void {
 
 /** Curated development/test states; production never reads this module. */
 export function hexerFixture(kind: HexerFixture, curse: HexerCurseType = 'jealous'): GameState {
-  const state = newRun(`phase-3-${kind}`, fixed(.41)).state;
+  const state = newRun(`phase-3-${kind}`, fixed(.41), { rulesRevision: 10 }).state;
   if (kind === 'inactive') return state;
   activateHexer(state, fixed(.41));
   state.hexer.curseBag = [curse, ...HEXER_CURSES.filter(item => item !== curse)];

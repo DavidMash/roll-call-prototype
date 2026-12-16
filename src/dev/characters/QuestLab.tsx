@@ -1,5 +1,7 @@
 import { Button, Group, Select, Stack, Text } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
+import { HexerEncounterScreen } from '../../components/HexerEncounterScreen';
+import { isHexerChapter } from './hexerChapterFixtures';
 import { ChapterSplash } from '../../components/ChapterSplash';
 import { InfernoRewardScreen } from '../../components/InfernoRewardScreen';
 import { ItemInventory } from '../../components/ItemInventory';
@@ -81,6 +83,7 @@ export default function QuestLab() {
         <Text size="sm">Six-Pelt settlement preview · current inventory limit is five slots.</Text>
         <HuntDetails round={12} q={{...q,stage:'settlement',hunt:{...q.hunt,delivered:6}}}/>
       </CharacterStage>
+      : state?.phase === 'hexer' && state.hexer.pendingEncounter ? <HexerEncounterScreen state={state} animatedDice submit={submit}/>
       : state?.phase === 'quest' && q ? <QuestEncounter state={state} key={q.id} quest={q} round={state.round} submit={submit} content={content} busy={busy}/>
       : state?.phase === 'infernoReward' && isItemSaleFixture(fixture) ? <InfernoRewardScreen board={state} inventory={state.diceInventory} busy={busy} submit={submit}/>
       : state?.phase === 'specialOffer' ? <ItemRewardScreen board={state} state={state} submit={submit} busy={busy}/>
@@ -95,13 +98,14 @@ export default function QuestLab() {
           return true;
         }}/>}
         {(Object.hasOwn(cargoFixtures, fixture) || ((isCaravanFixture(fixture) || isCollectorFixture(fixture)) && ['round','shop'].includes(state.phase))) && <CargoWorkbench state={state} beats={beats} busy={busy} submit={submit}/>}
-        {(isHunterFixture(fixture) || isCaravanFixture(fixture) || isCollectorFixture(fixture)) && state.phase === 'shop' && state.itemInventory.slots.some(i => i?.type === 'timeMachine') &&
+        {(isHexerChapter(fixture) || isHunterFixture(fixture) || isCaravanFixture(fixture) || isCollectorFixture(fixture)) && state.phase === 'shop' && state.itemInventory.slots.some(i => i?.type === 'timeMachine') &&
           <Button onClick={() => submit({type:'ACTIVATE_ITEM',itemId:state.itemInventory.slots.find(i => i?.type === 'timeMachine')!.id})}>Use Time Machine</Button>}
         {q?.hunt?.pendingRound !== undefined && <PeltDecision state={state} quest={q} submit={submit}/>}
         {isHunterFixture(fixture) && state.phase === 'round' && <HunterWorkbench state={state} busy={busy} submit={submit}/>}
         {isHunterFixture(fixture) && state.phase === 'shop' && state.bust && <Button onClick={() => submit({type:'RETRY_ROUND'})}>Retry hunted Round</Button>}
         {q && <QuestButton state={state} quest={q} round={state.round} content={content}/>}
         {state.quests?.contracts.at(-1)?.settlement && !q && <Text>Settlement · {state.quests.contracts.at(-1)!.settlement!.outcome}</Text>}
+        {isHexerChapter(fixture) && state.phase === 'round' && <Button disabled={busy} onClick={() => void run(() => advanceFixture(state,fixture,'shop'))}>Play to next Shop</Button>}
         <Group>{q ? <>
           {state.phase === 'round' && <Button disabled={busy} variant="default" onClick={() => void run(() => advanceFixture(state,fixture,'shop'))}>Play to next Shop</Button>}
           <Button disabled={busy} onClick={() => void run(() => advanceFixture(state,fixture,'settlement'))}>Play to settlement</Button>

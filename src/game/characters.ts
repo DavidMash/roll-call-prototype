@@ -43,6 +43,14 @@ export const ordinaryCharacters: Record<OrdinaryCharacter, CatalogEntry> = {
   collector: { rarity: 'uncommon', chapter: 2 }, gambler: { rarity: 'uncommon', chapter: 3 }, broker: { rarity: 'uncommon', chapter: 4 },
   cartel: { rarity: 'rare', chapter: 5, mandatory: true }, hitman: { rarity: 'legendary', chapter: 8 },
 };
-export const specialCharacters = ['police', 'enforcer', 'hexer', 'inferno'] as const;
+export const chapterCharacters = {
+  ...ordinaryCharacters,
+  hexer: { rarity: 'rare', chapter: 2, mandatory: true },
+} as const;
+export type ChapterCharacter = keyof typeof chapterCharacters;
+export function isQuestIssuer(id: ChapterCharacter): id is OrdinaryCharacter {
+  return Object.hasOwn(ordinaryCharacters, id);
+}
+export const specialCharacters = ['police', 'enforcer', 'inferno'] as const;
 
 

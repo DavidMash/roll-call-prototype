@@ -133,8 +133,11 @@ export function renderRunSummaryV2(state: GameState): string {
     `Unlocked bonus Hands: ${unlockedBonusHands}`,
     `Special dice: ${specialDice}`,
     `Charge: armed ${number(experienced.charge.arms)} · consumed ${number(experienced.charge.consumes)} · resets ${number(experienced.charge.resets)}`,
-    `Hexer canonical: activated ${number(canonical.hexer.activations)} · cooldown advances ${number(canonical.hexer.cooldownAdvancements)} · eligible checks ${number(canonical.hexer.eligibleChecks)} (${number(canonical.hexer.hits)} hits / ${number(canonical.hexer.misses)} misses) · deferred ${entries(canonical.hexer.deferredByReason)} · Manifestations ${number(canonical.hexer.manifestations)} · Afflictions ${number(canonical.hexer.afflictions)} · Curses ${entries(canonical.hexer.cursesInflicted)}`,
-    `Hexer final state: encounters ${number(canonical.hexer.encounterCount)} · cooldown ${number(canonical.hexer.finalCooldown)} · accumulated base chance ${number(canonical.hexer.finalAccumulatedBaseChanceBps / 100)}% · Curse bag ${canonical.hexer.finalCurseBag.map(curse => SPECIAL_DICE[curse].name).join(' → ') || 'Empty'}`,
+    ...((state.rulesRevision ?? 1) >= 11 ? [
+      `Chapter Hexer encounters: ${number(canonical.hexer.encounterCount)} · Manifestations ${number(canonical.hexer.manifestations)} · Afflictions ${number(canonical.hexer.afflictions)} · Curses ${entries(canonical.hexer.cursesInflicted)}`,
+      `Curse bag: ${canonical.hexer.finalCurseBag.map(curse => SPECIAL_DICE[curse].name).join(' → ') || 'Empty'}`,
+    ] : [`Hexer canonical: activated ${number(canonical.hexer.activations)} · cooldown advances ${number(canonical.hexer.cooldownAdvancements)} · eligible checks ${number(canonical.hexer.eligibleChecks)} (${number(canonical.hexer.hits)} hits / ${number(canonical.hexer.misses)} misses) · deferred ${entries(canonical.hexer.deferredByReason)} · Manifestations ${number(canonical.hexer.manifestations)} · Afflictions ${number(canonical.hexer.afflictions)} · Curses ${entries(canonical.hexer.cursesInflicted)}`,
+    `Hexer final state: encounters ${number(canonical.hexer.encounterCount)} · cooldown ${number(canonical.hexer.finalCooldown)} · accumulated base chance ${number(canonical.hexer.finalAccumulatedBaseChanceBps / 100)}% · Curse bag ${canonical.hexer.finalCurseBag.map(curse => SPECIAL_DICE[curse].name).join(' → ') || 'Empty'}`]),
     `Boss outcomes: ${entries(experienced.bossOutcomes)} · Special Offers: ${entries(experienced.specialOffers)}`,
     '',
     'ITEMS',
@@ -148,7 +151,7 @@ export function renderRunSummaryV2(state: GameState): string {
     `Item resources canonical: ${number(items.canonical.actualGoldEarned)}G earned · ${number(items.canonical.actualTemperEarned)}T earned · Cherry Bomb ${number(items.canonical.cherryBombScore)} Score`,
     `Avoided costs canonical: ${number(items.canonical.purchaseGoldSaved)}G purchases · ${number(items.canonical.forgeTemperSaved)}T Forge`,
     `Permanent outcomes canonical: ${number(items.canonical.growthHormoneEffectLevels)} Effect levels · ${number(items.canonical.cloneMachineDiceCreated)} cloned Dice`,
-    `Lures canonical: Inferno factor total ${number(items.canonical.infernoLureFactorTotal)} · Hexer simulated Rounds ${number(items.canonical.hexerLureSimulatedRounds)}`,
+    (state.rulesRevision ?? 1) >= 11 ? `Inferno Lure factor total: ${number(items.canonical.infernoLureFactorTotal)}` : `Lures canonical: Inferno factor total ${number(items.canonical.infernoLureFactorTotal)} · Hexer simulated Rounds ${number(items.canonical.hexerLureSimulatedRounds)}`,
     `Item provenance: ${number(items.retainedEvents)} retained events · ${number(items.rolledBackEvents)} rolled-back events`,
   ].join('\n');
 }

@@ -913,6 +913,7 @@ export interface Board {
 export type HexerCurseType = 'jealous' | 'brittle' | 'greedy' | 'hollow' | 'pandora' | 'diminished';
 export type HexerEncounterKind = 'manifestation' | 'affliction';
 export interface HexerEncounter {
+  chapter?: number;
   id: string;
   round: number;
   attempt: number;
@@ -1014,6 +1015,7 @@ export interface WardenEventRecord {
   threshold?: ExactScore; dieId?: number; activeDice: number; hand?: HandId; playId?: string;
 }
 export interface HexerEventRecord {
+  chapter?: number; character?: 'hexer'; encounterId?: string;
   round: number; attempt: number;
   kind: 'activated' | 'cooldown_advanced' | 'check' | 'deferred' | 'manifestation' | 'affliction';
   roundKey: string;
@@ -1371,8 +1373,8 @@ type RunAction =
   | { type: 'CONTINUE_ROUND_SUMMARY' }
   | { type: 'CONTINUE_INFERNO_METER' }
   | { type: 'CONTINUE_INFERNO_EVALUATION' }
-  | { type: 'START_HEXER_PRESENTATION' }
-  | { type: 'CONTINUE_HEXER_ENCOUNTER' }
+  | { type: 'START_HEXER_PRESENTATION'; encounterId?: string }
+  | { type: 'CONTINUE_HEXER_ENCOUNTER'; encounterId?: string }
   | { type: 'CONTINUE_SCENARIO_RUN' }
   | { type: 'ENGULF_NOW' }
   | { type: 'NOT_YET' }

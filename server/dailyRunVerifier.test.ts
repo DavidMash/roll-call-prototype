@@ -1,6 +1,7 @@
 import { Resolver } from '../src/game/effects';
 import { questRandom } from '../src/game/quests';
-import { ITEM_SALES_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, COLLECTOR_RULESET, CARGO_ECONOMY_RULESET, CARAVAN_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET } from '../src/game/rulesRevision';
+import { hexerChapterStart } from '../src/dev/characters/hexerChapterFixtures';
+import { HUNTER_RULESET, ITEM_SALES_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, COLLECTOR_RULESET, CARGO_ECONOMY_RULESET, CARAVAN_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET } from '../src/game/rulesRevision';
 import { standardDailySetup } from './dailyRunVerifier';
 import { grantItem } from '../src/game/items';
 import { itemRewardScope } from '../src/game/itemRewards';
@@ -273,8 +274,23 @@ describe('Daily Run authoritative replay', () => {
     }
   });
 
+  it('replays a Chapter Hexer reveal and its opening roll under the issued rules', () => {
+    const seed = hexerChapterStart('hexerChapter').state.seed;
+    const daily = challenge({seed}), setup = finalShop(6);
+    const pending = replayDailyActions(daily,[{type:'NEXT_CHAPTER'}],setup).state;
+    const encounter = pending.hexer.pendingEncounter!;
+    expect(encounter.chapter).toBe(2);
+    const actions: Action[] = [{type:'NEXT_CHAPTER'}, {type:'START_HEXER_PRESENTATION',encounterId:encounter.id},
+      {type:'CONTINUE_HEXER_ENCOUNTER',encounterId:encounter.id}];
+    const opened = replayDailyActions(daily,actions,setup).state;
+    expect(opened.diceInventory.instances[encounter.dieId].effects).toContainEqual(expect.objectContaining({type:encounter.curse}));
+    expect(opened.hexer.encounterCount).toBe(1);
+    expect(replayDailyActions(daily,actions,setup).state.dice).toEqual(opened.dice);
+    expect(replayDailyActions(challenge({seed,ruleset:HUNTER_RULESET}),actions.slice(0,1),setup).state.hexer.encounterCount).toBe(0);
+  });
+
   it('replays Hunter placement, roll movement and one capture under the issued Daily ruleset', () => {
-    const seed = 'hunter-trail-14', daily = challenge({seed}), setup = finalShop(6);
+    const seed = 'hunter-trail-14', daily = challenge({seed,ruleset:HUNTER_RULESET}), setup = finalShop(6);
     const questId = seed + '/2/hunter';
     const actions: Action[] = [{type:'NEXT_CHAPTER'}, {type:'SHOW_QUEST_OFFER',questId}, {type:'ACCEPT_QUEST',questId}];
     const start = replayDailyActions(daily,actions,setup).state;

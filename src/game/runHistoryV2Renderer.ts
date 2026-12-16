@@ -256,7 +256,9 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
         : ` · displaced ${die(item.displacedDieId)} to ${item.displacedDestination ? `${label(item.displacedDestination.area)} ${number(item.displacedDestination.index + 1)}` : 'unknown destination'}`;
       const bagRefill = item.bagRefilledAfterDraw ? ' · Curse bag reshuffled after draw'
         : item.bagRefilledBeforeDraw ? ' · Curse bag reshuffled before draw' : '';
-      return `HEXER · ${item.kind.toUpperCase()} · ${item.curse ? specialDieLabel(item.curse) : 'unknown Curse'} Lv${number(item.resultingLevel ?? 0)} · affected ${die(item.dieId ?? item.targetDieId ?? -1)}${displaced} · cooldown reset ${number(item.cooldownBefore ?? 0)}→${number(item.cooldownAfter ?? 0)} · bag ${item.bagBefore?.map(specialDieLabel).join(' → ') ?? 'empty'} → ${item.bagAfter?.map(specialDieLabel).join(' → ') ?? 'empty'}${bagRefill}`;
+      const context = item.chapter ? `CHARACTER · CHAPTER ${number(item.chapter)} · ` : '';
+      const cooldown = item.chapter ? '' : ` · cooldown reset ${number(item.cooldownBefore ?? 0)}→${number(item.cooldownAfter ?? 0)}`;
+      return `${context}HEXER · ${item.kind.toUpperCase()} · ${item.curse ? specialDieLabel(item.curse) : 'unknown Curse'} Lv${number(item.resultingLevel ?? 0)} · affected ${die(item.dieId ?? item.targetDieId ?? -1)}${displaced}${cooldown} · bag ${item.bagBefore?.map(specialDieLabel).join(' → ') ?? 'empty'} → ${item.bagAfter?.map(specialDieLabel).join(' → ') ?? 'empty'}${bagRefill}`;
     }
     case 'item_lifecycle': {
       const target = event.target ? ` · target ${event.target.kind}:${event.target.kind === 'hand' ? event.target.hand

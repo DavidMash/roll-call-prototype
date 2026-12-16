@@ -24,7 +24,7 @@ describe('The Hunter', () => {
     expect(liveQuestRegistry(9).hunter).toBeUndefined();
     expect(liveQuestRegistry(10).hunter).toBeDefined();
     expect(currentQuest(act(s,{type:'NEXT_CHAPTER'}))?.character).toBe('hunter');
-    expect(ITEM_TYPES).toHaveLength(22); expect(itemSellValue(ITEMS.pelt)).toBe(10);
+    expect(ITEM_TYPES).toHaveLength(21); expect(itemSellValue(ITEMS.pelt)).toBe(10);
     expect(eligibleItemTypes(s,true)).not.toContain('pelt'); expect(eligibleItemTypes(s)).not.toContain('pelt');
   });
   it('places once after opening and separates movement draws from Dice RNG', () => {

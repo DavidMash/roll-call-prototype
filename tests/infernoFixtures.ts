@@ -7,8 +7,8 @@ import { createDieEffect } from '../src/game/specialDice';
 import type { GameState } from '../src/game/types';
 import type { RunHistoryV2Event } from '../src/game/runHistoryV2';
 
-export function readyInfernoDeal(seed: string, factor = 25): GameState {
-  const state = newRun(seed).state;
+export function readyInfernoDeal(seed: string, factor = 25, rulesRevision?: GameState['rulesRevision']): GameState {
+  const state = newRun(seed, undefined, {rulesRevision}).state;
   const flame = placeFlameInstance(state, 'vineyard');
   for (let round = 1; round <= 3; round++) {
     const awarded = BigInt(Math.round(100 * factor));
@@ -31,8 +31,8 @@ export function readyInfernoDeal(seed: string, factor = 25): GameState {
   return state;
 }
 
-export function readyInfernoMeter(seed: string, factor = 25, withDie = false): GameState {
-  const state = readyInfernoDeal(seed, factor);
+export function readyInfernoMeter(seed: string, factor = 25, withDie = false, rulesRevision?: GameState['rulesRevision']): GameState {
+  const state = readyInfernoDeal(seed, factor, rulesRevision);
   if (withDie) state.diceInventory.instances[1].effects = [createDieEffect(1, 'doubleTime', 10)];
   state.infernoEvaluation = createInfernoEvaluation(state);
   const assets = ownedEngulfmentAssets(state);
