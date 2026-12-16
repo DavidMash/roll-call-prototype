@@ -1,3 +1,4 @@
+import { TREASURIES } from '../game/treasuries';
 import { KINGDOMS } from '../game/kingdoms';
 import { Paper, Text, Title } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
@@ -18,7 +19,7 @@ export function ChapterSplash({ event, onComplete }: { event: GameEvent; onCompl
   const boss = event.chapterBoss;
   const kingdom = event.kingdom && KINGDOMS[event.kingdom];
   const duration = kingdom ? 6000 : reducedMotion ? REDUCED_MOTION_SPLASH_DURATION_MS : CHAPTER_SPLASH_DURATION_MS;
-  const startColor = miniBoss ? SCREEN_THEMES[miniBoss].accent : SCREEN_THEMES.round.accent;
+  const startColor = event.treasury ? TREASURIES[event.treasury].primary : miniBoss ? SCREEN_THEMES[miniBoss].accent : SCREEN_THEMES.round.accent;
   const endColor = kingdom ? kingdom.primary : boss ? SCREEN_THEMES[boss].accent : SCREEN_THEMES.round.accentStrong;
 
   function advance() {

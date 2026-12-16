@@ -1,3 +1,4 @@
+import { TREASURIES, treasuryAt } from './treasuries';
 import { trialAt } from './kingdoms';
 import type { Board, BossType } from './types';
 
@@ -29,6 +30,8 @@ export const SCREEN_THEMES: Record<ScreenThemeId, ScreenTheme> = {
   shop: theme('shop', 'SHOP', '●', '#F59E0B', '#FBBF24'),
   flame: theme('flame', 'FLAME SELECTION', '🔥', '#EF4444', '#F97316'),
   specialOffer: theme('specialOffer', 'SPECIAL OFFER', '◆', '#2ED68F', '#5EEBAD'),
+  archive: theme('archive', TREASURIES.archive.name, '◇', TREASURIES.archive.primary, TREASURIES.archive.secondary),
+  foundry: theme('foundry', TREASURIES.foundry.name, '◇', TREASURIES.foundry.primary, TREASURIES.foundry.secondary),
   juggler: theme('juggler', 'THE JUGGLER', '◌', '#2ED68F', '#86EFAC'),
   capitalReturn: theme('capitalReturn', 'CAPITAL RETURN', '¢', '#D97706', '#FBBF24'),
   neglected: theme('neglected', 'THE NEGLECTED', '−', '#64748B', '#CBD5E1'),
@@ -63,5 +66,9 @@ export function screenTheme(board: Pick<Board, 'phase' | 'boss' | 'roundSummary'
   const intro = board.phase === 'shop' && board.shop?.encounterIntro;
   const round = intro && !intro.acknowledged ? intro.round : board.round;
   const kingdom = board.chapterPlans && round && trialAt({ chapterPlans: board.chapterPlans }, round);
+  const tid = board.chapterPlans && round ? treasuryAt({ chapterPlans: board.chapterPlans }, round) : undefined;
+  if (tid && TREASURIES[tid].mechanic === id) {
+    const t = TREASURIES[tid]; return theme(id, t.name, base.icon, t.primary, t.secondary);
+  }
   return kingdom && kingdom.mechanic === id ? theme(id, kingdom.trialName, base.icon, kingdom.primary, kingdom.secondary) : base;
 }

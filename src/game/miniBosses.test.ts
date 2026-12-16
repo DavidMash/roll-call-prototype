@@ -16,7 +16,7 @@ import { CONFIG } from './config';
 const constant = (value = 0): RandomSource => ({ next: () => value });
 
 function miniBossRound(type: BossType, prepare?: (state: GameState) => void, random: RandomSource = constant(.2)): GameState {
-  const state = newRun(`mini-${type}`, constant(.2)).state;
+  const state = newRun(`mini-${type}`, constant(.2), { rulesRevision: 12 }).state;
   state.phase = 'shop';
   state.shop = { stage: 'flames', offers: [], offerRerolls: 0, lifeRestores: 0 };
   state.round = 2;

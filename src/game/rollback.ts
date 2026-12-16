@@ -10,6 +10,8 @@ export function captureRollbackState(state: GameState): RollbackState {
 }
 
 export function restoreRollbackState(state: GameState, rollback: RollbackState): void {
+  delete state.treasury;
+  delete state.attemptHands;
   Object.assign(state, structuredClone(rollback.board));
   state.diceInventory = structuredClone(rollback.diceInventory);
   state.encounterDice = structuredClone(rollback.encounterDice);

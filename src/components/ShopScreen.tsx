@@ -491,7 +491,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
         <Text>{upcoming && <EncounterRule encounter={upcoming}/>}</Text>
         {upcoming?.kingdom && <Text size="sm">Goal · {formatExactScore(targetForRound(preparationRound, upcomingBoss,
           r => board.bossSchedule[r], startingTargetForScenario(board.scenario), board.rulesRevision))}</Text>}
-        <Text size="sm" fw={850} c="orange"><EncounterBonus miniBoss={!!upcoming?.mini} /></Text>
+        <Text size="sm" fw={850} c="orange"><EncounterBonus treasuryPaid={upcoming?.treasuryPaid} treasury={!!upcoming?.treasury} miniBoss={!!upcoming?.mini} /></Text>
         <Button variant="default" onClick={() => setBossDetailsOpen(false)}>CLOSE</Button>
       </Stack>}
     </Modal>

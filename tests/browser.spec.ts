@@ -166,6 +166,14 @@ async function playBest(page: Page, game: GameState): Promise<GameState> {
     return next;
   }
   if (!choice) {
+    const vault = game.treasury;
+    if (vault?.id === 'vault' && game.manualRerollsRemaining === 0 && vault.bonus >= 5) {
+      await page.getByRole('button',{name:'Buy Reroll · 5G from Treasury'}).click();
+      const bought = dispatch(game,{type:'BUY_VAULT_REROLL',attemptKey:vault.attemptKey,purchases:vault.progress});
+      expect(bought.error).toBeUndefined();
+      await matchBoard(page,bought.state);
+      return bought.state;
+    }
     const die = activeEncounterDice(game)[0];
     await page.getByRole('button', { name: new RegExp(`^${dieUiLabel(game.dice, die)},`) }).click();
     await page.getByTestId('manual-reroll').click();
@@ -1008,7 +1016,7 @@ test('mobile staged Shop keeps each section, navigation, and the compact Roster 
   const encounter = page.getByTestId('boss-encounter-screen');
   await expect(encounter).toBeVisible();
   await expect(page.locator('.top-hud')).toHaveCount(0);
-  await expect(encounter).toContainText('MINI-BOSS');
+  await expect(encounter).toContainText('TREASURY');
   await expect(encounter).toContainText('C1 R3');
   await expect(encounter).toContainText('+15 Gold +2 Temper');
   await expect(page.getByTestId('boss-encounter-continue')).toBeFocused();
@@ -1061,7 +1069,7 @@ test('mobile staged Shop keeps each section, navigation, and the compact Roster 
   await expect(page.getByTestId('shop-encounter-badge')).toHaveAccessibleName(/View .* encounter details/);
   await expect(page.getByTestId('shop-encounter-badge')).toContainText('NEXT:');
   await page.getByTestId('shop-encounter-badge').click();
-  const bossDetails = page.getByRole('dialog', { name: /MINI-BOSS/ });
+  const bossDetails = page.getByRole('dialog', { name: /TREASURY/ });
   await expect(bossDetails).toBeVisible();
   await expect(bossDetails).toContainText('+15 Gold +2 Temper');
   await bossDetails.getByRole('button', { name: 'CLOSE' }).click();

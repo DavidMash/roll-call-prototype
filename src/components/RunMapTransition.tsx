@@ -1,3 +1,4 @@
+import { TREASURIES } from '../game/treasuries';
 import { KINGDOMS, type Kingdom } from '../game/kingdoms';
 import { Button, Modal, Paper, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
@@ -74,7 +75,7 @@ const ROUTE_SEGMENTS = [
 function compactGlyph(node: RunNode) {
   if (node.type === 'normal_round') return '◎';
   if (node.type === 'shop') return '$';
-  if (node.type === 'mini_boss_round') return '◆';
+  if (node.type === 'mini_boss_round' || node.type === 'treasury_round') return '◆';
   if (node.type === 'boss_round') return '!';
   return '•';
 }
@@ -103,7 +104,7 @@ function accessibleNodeLabel(node: RunNode, chapterNumber: number, state: MapNod
 
 export function RunMapTransition({ seed, event, onContinue }: { seed: string; event: GameEvent; onContinue: () => void }) {
   const [countdown, setCountdown] = useState(MAP_AUTO_CONTINUE_SECONDS);
-  const [inspecting, setInspecting] = useState(false);
+  const [inspecting, setInspecting] = useState<'trial' | 'treasury' | null>(null);
   const [exiting, setExiting] = useState(false);
   const reducedMotion = useReducedMotion();
   const continued = useRef(false);
@@ -152,9 +153,11 @@ export function RunMapTransition({ seed, event, onContinue }: { seed: string; ev
   const fromIndex = nodes.findIndex(node => node.id === rewardAnchorId);
   const activeSegmentIndex = fromIndex >= 0 && Math.abs(fromIndex - currentIndex) === 1
     ? Math.min(fromIndex, currentIndex) : -1;
-  const miniBossColor = SCREEN_THEMES[plan?.miniBoss ?? 'round'].accent;
+  const treasury = plan?.treasury && TREASURIES[plan.treasury];
+  const miniBossColor = (treasury ? treasury.primary : undefined) ?? SCREEN_THEMES[plan?.miniBoss ?? 'round'].accent;
   const kingdom = plan?.kingdom && KINGDOMS[plan.kingdom];
-  const trialNode = nodes.find(node => node.type === 'boss_round');
+  const trialNode = nodes.find(node => node.type === (inspecting === 'treasury' ? 'treasury_round' : 'boss_round'));
+  const inspected = trialNode?.boss && encounterInfo(event.board, trialNode.round, trialNode.boss);
   const bossColor = kingdom?.primary ?? SCREEN_THEMES[plan?.boss ?? 'round'].accent;
 
   return <Paper className={`run-map-transition ${event.boss ? 'boss-reveal' : ''} ${exiting ? 'map-exiting' : ''}`}
@@ -205,41 +208,44 @@ export function RunMapTransition({ seed, event, onContinue }: { seed: string; ev
           const progress = index / Math.max(1, nodes.length - 1);
           const miniWeight = Math.round((1 - Math.min(1, progress)) * 100);
           const arcColor = `color-mix(in srgb, ${miniBossColor} ${miniWeight}%, ${bossColor})`;
-          const inspectable = !!kingdom && node.type === 'boss_round';
+          const middle = !!treasury && node.type === 'treasury_round';
+          const inspectable = middle || !!kingdom && node.type === 'boss_round';
+          const label = middle ? treasury.name : visibleNodeLabel(displayNode, kingdom);
+          const accessible = middle ? treasury.name + ' Treasury, ' + state : accessibleNodeLabel(displayNode, chapterNumber, state, kingdom);
           const NodeTag = inspectable ? 'button' : 'div';
           return <div key={node.id} className={`run-map-stop row-${point.row} align-${point.align} is-${state}`}
             role="listitem" data-testid={`chapter-map-node-${index}`} data-node-id={node.id} data-node-kind={node.type}
-            data-node-label={nodeLabel(node)} data-node-index={index} data-slot-index={point.slot} data-row={point.row} data-state={state}
+            data-node-label={middle ? 'TREASURY' : nodeLabel(node)} data-node-index={index} data-slot-index={point.slot} data-row={point.row} data-state={state}
             data-map-x={point.x} data-map-y={point.y} data-pulse={state === 'current' ? 'true' : undefined}
             style={{ left: `${point.x}%`, top: `${point.y}%`, '--node-arc-color': arcColor } as React.CSSProperties}>
             <NodeTag type={inspectable ? 'button' : undefined}
-              onClick={inspectable ? () => { if (!exitingRef.current && !continued.current) setInspecting(true); } : undefined}
+              onClick={inspectable ? () => { if (!exitingRef.current && !continued.current) setInspecting(middle ? 'treasury' : 'trial'); } : undefined}
               aria-haspopup={inspectable ? 'dialog' : undefined}
-              className={`run-map-node node-${node.type}`} aria-current={state === 'current' ? 'step' : undefined}
-              aria-label={accessibleNodeLabel(displayNode, chapterNumber, state, kingdom)} title={accessibleNodeLabel(displayNode, chapterNumber, state, kingdom)}
+              className={`run-map-node node-${node.type === 'treasury_round' ? 'mini_boss_round' : node.type}`} aria-current={state === 'current' ? 'step' : undefined}
+              aria-label={accessible} title={accessible}
               data-tutorial={state === 'current' ? 'chapter-map-current' : undefined}>
               {state !== 'current' && <span className="node-glyph" aria-hidden="true">{compactGlyph(node)}</span>}
               {state === 'current' && <span className="current-node-copy">
-                <span className="node-label">{visibleNodeLabel(displayNode, kingdom)}</span>
+                <span className="node-label">{label}</span>
                 {formattedTarget !== null && <span className="node-target" data-testid="current-round-target">
                   <span>TARGET</span><span className="node-target-value">{formattedTarget}</span>
                 </span>}
               </span>}
               {node.type === 'boss_round' && <span className="boss-reward-badge" aria-label="Flame reward" title="Flame reward">🔥</span>}
             </NodeTag>
-            {inspectable && state !== 'current' && <span className="map-trial-caption" aria-hidden="true">{kingdom.trialName}</span>}
+            {inspectable && state !== 'current' && <span className="map-trial-caption" aria-hidden="true">{label}</span>}
           </div>;
         })}
       </div>
     </div>
-    {kingdom && trialNode?.boss && <Modal opened={inspecting} onClose={() => setInspecting(false)} centered
-      title={`FINAL TRIAL · ${kingdom.trialName}`}>
+    {inspected && trialNode && <Modal opened={!!inspecting} onClose={() => setInspecting(null)} centered
+      title={`${inspected.tier} · ${inspected.name}`}>
       <Stack gap="sm">
-        <EncounterRule encounter={encounterInfo(event.board, trialNode.round, trialNode.boss)}/>
+        <EncounterRule encounter={inspected}/>
         <Text>Goal · {formatExactScore(encounterTarget(trialNode, r => event.board.bossSchedule[r],
           startingTargetForScenario(event.board.scenario), false, event.board.rulesRevision)!)}</Text>
-        <EncounterBonus miniBoss={false}/>
-        <Button variant="default" onClick={() => setInspecting(false)}>Close</Button>
+        <EncounterBonus treasuryPaid={inspected?.treasuryPaid} treasury={!!inspected?.treasury} miniBoss={inspected.mini}/>
+        <Button variant="default" onClick={() => setInspecting(null)}>Close</Button>
       </Stack>
     </Modal>}
   </Paper>;

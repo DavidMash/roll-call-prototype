@@ -23,6 +23,8 @@ import { RunActionLayout, RunActionPortal } from './RunActionRow';
 import { effectRuntime } from '../game/specialDice';
 import { DieTypeLabel } from './DieTypeLabel';
 import { LightningStrikeModal } from './LightningStrikeModal';
+import { bankReward, STEP as TREASURY_STEP } from '../game/treasuries';
+import { rightHand as isRightHand } from '../game/hands';
 import { canonicalPlayPreview } from '../game/playPreview';
 import {
   CandidateFlamePresentationPlaybackGate, deriveFlamePresentations, flameCandidatePresentationKey,
@@ -251,6 +253,8 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
       </Group>
     </Paper>}
     <BossPanel board={board} />
+    {board.treasury?.id === 'bank' && !board.treasury.bankPackage && preview && isRightHand(preview.hand) &&
+      <Text size="xs">Projected Treasury bonus · {bankReward(preview.score, board.target)} Gold</Text>}
     {guidance}
     {scorecardRefreshing && <div className="scorecard-refresh-celebration" data-testid="scorecard-refresh-celebration"
       role="status" aria-live="polite" aria-atomic="true" aria-label="Board refresh. Plus 2 Temper. All hands refreshed.">
@@ -299,6 +303,10 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
     </Paper>
     <RunActionPortal><Paper className="gameplay-actions-panel" p="xs">
         <div className="gameplay-actions">
+    {board.treasury?.id === 'vault' && <Button variant="light" size="compact-sm" disabled={roundBusy || board.treasury.bonus < TREASURY_STEP}
+      onClick={() => submit({ type: 'BUY_VAULT_REROLL', attemptKey: board.treasury!.attemptKey!, purchases: board.treasury!.progress })}>
+      Buy Reroll · {TREASURY_STEP}G from Treasury
+    </Button>}
           {event?.effectCause === 'cargo_release' ? <Text size="xs" role="status">{event.message}</Text>
             : heldCargo.length > 0 && <Text size="xs" role="status">Heavy Cargo holds its face on this reroll. {heldCargo.map(({ id, remaining }) =>
               `${activeDieLabel(board, id)} · ${remaining - 1} restraint${remaining === 2 ? '' : 's'} left afterward`).join(' / ')}</Text>}

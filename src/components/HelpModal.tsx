@@ -1,3 +1,4 @@
+import { TREASURIES, TREASURY_IDS } from '../game/treasuries';
 import { KINGDOMS, KINGDOM_IDS } from '../game/kingdoms';
 import { useRulesRevision } from './RulesRevisionContext';
 import { Modal, SimpleGrid, Stack, Tabs, Text, Title } from '@mantine/core';
@@ -72,7 +73,9 @@ export function HelpModal({ opened, onClose, board }: { opened: boolean; onClose
         </div>)}</SimpleGrid>
       </Stack></Tabs.Panel>
       <Tabs.Panel value="bosses" pt="md"><Stack gap="md">
-        <div><Title order={4}>MINI-BOSSES</Title><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" mt="xs">{MINI_BOSS_TYPES.filter(id => revision < 12 || id !== 'pendulum').map(id => <div key={id} className="help-item">
+        <div><Title order={4}>{revision >= 13 ? 'TREASURIES' : 'MINI-BOSSES'}</Title><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" mt="xs"> {revision >= 13 ? TREASURY_IDS.map(id => <div key={id} className="help-item">
+          <Text size="sm" fw={700}>{TREASURIES[id].name}</Text><Text size="xs" c="dimmed">{TREASURIES[id].rule}</Text>
+        </div>) : MINI_BOSS_TYPES.filter(id => revision < 12 || id !== 'pendulum').map(id => <div key={id} className="help-item">
           <Text size="sm" fw={700}>{BOSSES[id].name}</Text><Text size="xs" c="dimmed">{BOSSES[id].shortRule}</Text>
         </div>)}</SimpleGrid></div>
         <div><Title order={4}>{revision >= 12 ? 'FINAL TRIALS' : 'BOSSES'}</Title><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" mt="xs">{revision >= 12 ? KINGDOM_IDS.map(id => <div key={id} className="help-item">

@@ -124,9 +124,9 @@ test('a complete Chapter through the ordinary game shell', async ({page}, info) 
       await chance.click();
       await page.getByTestId('play-action').click();
       const summary = page.getByTestId('round-summary');
-      await expect(summary).toContainText(local===6?'KINGDOM CONQUERED':local===3?'MINI-BOSS DEFEATED':`ROUND ${local} CLEARED`,{timeout:15000});
+      await expect(summary).toContainText(local===6?'KINGDOM CONQUERED':local===3?'TREASURY CLEARED':`ROUND ${local} CLEARED`,{timeout:15000});
       await page.getByRole('button',{name:/^CONTINUE/}).click();
-      if(local===3) await page.getByRole('button',{name:'TAKE',exact:true}).first().click();
+      if(local===3) await expect(page.getByRole('button',{name:'TAKE',exact:true})).toHaveCount(0);
       if(local===6) await page.getByRole('button',{name:'SELECT FLAME',exact:true}).first().click();
       if (local===2 || local===5) await page.getByTestId('boss-encounter-continue').click();
       await expect(page.getByTestId('shop-stage-indicator')).toBeVisible({timeout:12000});

@@ -1,3 +1,4 @@
+import { TREASURIES } from './treasuries';
 import { KINGDOMS } from './kingdoms';
 import { ITEMS } from './items';
 import { FLAMES } from './flames';
@@ -103,10 +104,10 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
   switch (event.kind) {
     case 'run_started': return `RUN · ${event.seed} · schema ${event.schemaVersion} · ${event.ruleset} · starting wallet ${number(event.initialGold)}G / ${number(event.initialTemper ?? 0)}T`
       + (event.runMode === 'scenario' ? ` · SCENARIO ${event.scenarioName ?? event.scenarioId} (${event.scenarioId} v${event.scenarioVersion})` : '');
-    case 'chapter_started': return event.kingdom ? `CHAPTER ${number(event.chapter)} · ${KINGDOMS[event.kingdom].name} · Final Trial: ${KINGDOMS[event.kingdom].trialName}` : `CHAPTER ${number(event.chapter)} · ${event.miniBoss} / ${event.boss}`;
+    case 'chapter_started': return event.kingdom ? `CHAPTER ${number(event.chapter)} · ${KINGDOMS[event.kingdom].name}${event.treasury ? ' · Treasury: ' + TREASURIES[event.treasury].name : ''} · Final Trial: ${KINGDOMS[event.kingdom].trialName}` : `CHAPTER ${number(event.chapter)} · ${event.miniBoss} / ${event.boss}`;
     case 'round_attempt_started': {
       const target = event.target as typeof event.target & { final?: number };
-      return `ROUND ${number(event.round)} · Attempt ${number(event.attempt)} · Goal ${number(target.finalGoal ?? target.final ?? 0)}${event.kingdom ? ` · FINAL TRIAL · ${KINGDOMS[event.kingdom].trialName}` : event.boss ? ` · ${event.boss}` : ''}`;
+      return `ROUND ${number(event.round)} · Attempt ${number(event.attempt)} · Goal ${number(target.finalGoal ?? target.final ?? 0)}${event.treasury ? ` · TREASURY · ${TREASURIES[event.treasury].name}` : event.kingdom ? ` · FINAL TRIAL · ${KINGDOMS[event.kingdom].trialName}` : event.boss ? ` · ${event.boss}` : ''}`;
     }
     case 'hand_scored': return renderHandScoredV2(event);
     case 'special_die_activated': return `SPECIAL DIE · ${specialDieLabel(event.dieType)} Lv${number(event.level)} · ${die(event.dieId)} · ${event.detail}`;
@@ -129,6 +130,11 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
       + ` · ${event.offers.map(offer => `${offer.identity ?? offer.contentId} [${offer.rarity}]`).join(', ')}`;
     case 'shop_transaction': {
       const transaction = event.transaction;
+      if (transaction.type === 'round_payout' && transaction.treasury) {
+        const t = transaction.treasury;
+        return TREASURIES[t.trial.id].name + ' · Guaranteed +' + t.guaranteedGold + ' Gold, +' + t.guaranteedTemper +
+          ' Temper · Performance +' + t.bonusGold + ' Gold, +' + t.bonusTemper + ' Temper · Round payout ' + transaction.total + ' Gold';
+      }
       if (transaction.type === 'gold_earned' && transaction.itemSale) {
         const sale = transaction.itemSale;
         const incoming = sale.incoming ? ` · took ${ITEMS[sale.incoming.itemType].name} #${number(sale.incoming.itemId)}` : '';
@@ -208,7 +214,7 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
     case 'inferno_evaluated': return `INFERNO EVALUATION · ${event.evaluation.success ? 'READY' : 'NOT YET'} · effective ×${number(event.evaluation.effectiveValue)} / ×${number(event.evaluation.threshold)} · meter ${number((event.evaluation.previousReadiness ?? 0) * 100)}% → ${number(event.evaluation.readiness * 100)}% · ${event.evaluation.flames.length} Flame${event.evaluation.flames.length === 1 ? '' : 's'}`;
     case 'inferno_suspension_changed': return `INFERNO · ${event.suspended ? 'SUSPENDED' : 'REACTIVATED'} · ${event.reason}`;
     case 'boss_state_changed': {
-      const name = (legacy: string) => event.kingdom
+      const name = (legacy: string) => event.treasury ? TREASURIES[event.treasury].name : event.kingdom
         ? `FINAL TRIAL · ${KINGDOMS[event.kingdom].trialName}` : `BOSS · ${legacy}`;
       if (event.boss === 'warden' && event.change === 'warden_release') {
         const die = event.dieIds[0] === undefined ? 'unknown die' : `die ${event.dieIds[0]}`;
@@ -231,7 +237,7 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
     case 'ultimate_targets_changed': return `ULTIMATE TARGETS · ${event.targets.map(hand => HANDS[hand].name).join(', ')}`;
     case 'bench_warmer_target_changed': return `BENCH WARMER · ${HANDS[event.target].name}`;
     case 'scorecard_refreshed': return 'SCORECARD · refreshed';
-    case 'round_attempt_finished': return `${event.kingdom && event.outcome === 'cleared' ? `KINGDOM CONQUERED · ${KINGDOMS[event.kingdom].name} · ` : ''}${event.outcome === 'cleared' ? 'CLEAR' : 'BUST'} · ${number(event.score)} / ${number(event.target)}`;
+    case 'round_attempt_finished': return `${event.treasury ? TREASURIES[event.treasury].name + ' · ' : event.kingdom && event.outcome === 'cleared' ? `KINGDOM CONQUERED · ${KINGDOMS[event.kingdom].name} · ` : ''}${event.outcome === 'cleared' ? 'CLEAR' : 'BUST'} · ${number(event.score)} / ${number(event.target)}`;
     case 'quest_lifecycle': {
       const parts = ['QUEST', 'The ' + label(event.character), label(event.stage)];
       if (event.offer) parts.push(event.offer.objective, 'rewardBasis' in event.offer ? 'Rewards depend on Pelts delivered' : 'Choose ' + event.offer.allowance + ' of 3 Items');

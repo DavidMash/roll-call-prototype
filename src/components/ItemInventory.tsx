@@ -281,7 +281,7 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange }: {
             <Badge variant="light" color="gray">Capacity {board.itemInventory.capacity}</Badge></Group>
           {displayItems.length === 0 && <Paper withBorder p="xl" ta="center" className="item-inventory-empty">
             <IconBackpack size={34} aria-hidden="true" /><Text fw={850}>Your item slots are empty.</Text>
-            <Text size="sm" c="dimmed">Items from Special Offers and Inferno rewards will appear here.</Text>
+            <Text size="sm" c="dimmed">{(board.rulesRevision ?? 1) >= 13 ? 'Items from Quest and Inferno rewards will appear here.' : 'Items from Special Offers and Inferno rewards will appear here.'}</Text>
           </Paper>}
           <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
             {displayItems.map(item => {

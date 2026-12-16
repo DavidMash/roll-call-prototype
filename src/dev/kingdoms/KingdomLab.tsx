@@ -12,15 +12,16 @@ import { RulesRevisionContext } from '../../components/RulesRevisionContext';
 import { DecisionTimer } from '../../game/decisionTimer';
 import { emptySelection } from '../../game/selection';
 import { currentQuest } from '../../game/quests';
-import { dispatch } from '../../game/engine';
+import { dispatch, validateAction } from '../../game/engine';
 import { activeEncounterDice, requiredEncounterDieIds, unavailableEncounterHands } from '../../game/bosses';
 import { availableHandIds, handOptions } from '../../game/hands';
 import { handScore } from '../../game/scoring';
+import { TREASURIES, TREASURY_IDS, type TreasuryId } from '../../game/treasuries';
 import { KINGDOM_IDS, KINGDOMS, type KingdomId } from '../../game/kingdoms';
 import type { Action, GameEvent, GameState } from '../../game/types';
-import { kingdomFixture, unlockFixtureShop, type KingdomScene } from './fixtures';
+import { kingdomFixture, unlockFixtureShop, type KingdomScene, type TreasuryPreset } from './fixtures';
 
-const scenes: KingdomScene[] = ['chapter', 'map', 'preparation', 'trial', 'conquest', 'quest', 'hexer', 'quiet', 'rewind'];
+const scenes: KingdomScene[] = ['chapter', 'map', 'preparation', 'trial', 'conquest', 'quest', 'hexer', 'quiet', 'rewind', 'treasury', 'treasury-preparation', 'treasury-payout', 'treasury-hunt'];
 const params = new URLSearchParams(location.search);
 const initialKingdom = KINGDOM_IDS.find(id => id === params.get('kingdom')) ?? 'draconian';
 const initialScene = scenes.find(s => s === params.get('scene')) ?? 'chapter';
@@ -32,9 +33,12 @@ function chapterTransitions(events: GameEvent[]) {
 
 export default function KingdomLab() {
   const [id, setId] = useState<KingdomId>(initialKingdom);
+  const [treasury, setTreasury] = useState<TreasuryId | undefined>(TREASURY_IDS.find(value => value === params.get('treasury')));
+  const [preset, setPreset] = useState<TreasuryPreset>(
+    (['low','maximum','retry'] as const).find(value => value === params.get('preset')) ?? 'fresh');
   const [scene, setScene] = useState<KingdomScene>(initialScene);
   const [developed, setDeveloped] = useState(params.has('developed'));
-  const [initial] = useState(() => kingdomFixture(id, scene, developed));
+  const [initial] = useState(() => kingdomFixture(id, scene, developed, treasury, preset));
   const [state, setState] = useState(initial.state);
   const [events, setEvents] = useState(() => chapterTransitions(initial.events));
   const [selection, setSelection] = useState(emptySelection);
@@ -57,7 +61,7 @@ export default function KingdomLab() {
   function submit(action: Action) { show(dispatch(state, action)); }
   function loadPreview() {
     setPreviewKey(key => key + 1);
-    show(kingdomFixture(id, scene, developed));
+    show(kingdomFixture(id, scene, developed, treasury, preset));
   }
   function nextShop() {
     const next = structuredClone(state);
@@ -87,10 +91,18 @@ export default function KingdomLab() {
   return <RulesRevisionContext.Provider value={state.rulesRevision ?? 1}><main style={{maxWidth:960,margin:'auto',padding:12}}>
     <Group mb="md" align="end">
       <Select label="Kingdom" value={id} data={KINGDOM_IDS.map(value => ({value,label:KINGDOMS[value].name}))} onChange={v => v && setId(v as KingdomId)}/>
+      <Select label="Treasury" clearable placeholder="Seeded draw" value={treasury ?? null}
+        data={TREASURY_IDS.map(value => ({value, label:TREASURIES[value].name}))} onChange={v => setTreasury(v as TreasuryId || undefined)}/>
       <Select label="Preview" value={scene} data={scenes} onChange={v => v && setScene(v as KingdomScene)}/>
+      {scene.startsWith('treasury') && <Select label="Trial state" value={preset} data={['fresh','low','maximum','retry']}
+        onChange={v => v && setPreset(v as TreasuryPreset)}/>}
       <Switch label="Developed build" checked={developed} onChange={e => setDeveloped(e.currentTarget.checked)}/>
       <Button onClick={loadPreview}>Load preview</Button>
     </Group>
+    {state.phase === 'round' && state.treasury && !event && <Group mb="xs">
+      <Button variant="default" disabled={!!validateAction(state,{type:'RETREAT'})} onClick={() => submit({type:'RETREAT'})}>Retreat to Shop</Button>
+      {quest?.hunt?.pendingRound !== undefined && <Button onClick={() => submit({type:'RESOLVE_PELT',questId:quest.id,round:quest.hunt!.pendingRound!,decision:'sell'})}>Sell captured Pelt</Button>}
+    </Group>}
     {error && <Text role="alert" c="red">{error}</Text>}
     <Fragment key={previewKey}>{event?.type === 'CHAPTER_STARTED' ? <ChapterSplash key={event.id} event={event} onComplete={advance}/> :
       event ? <RunMapTransition key={event.id} seed={state.seed} event={event} onContinue={advance}/> :

@@ -1,3 +1,4 @@
+import { RESERVE, STEP } from '../game/treasuries';
 import { IconPaw } from '@tabler/icons-react';
 import { PreyTracker } from './PreyTracker';
 import { highestHandTieRule, lowestHandTieRule } from '../game/effectDescriptions';
@@ -79,6 +80,12 @@ function ScorecardSection({ title, hands, board, selection, availability, resolv
         const isBenchWarmer = handAnnotations.some(annotation => annotation.kind === 'benchWarmer');
         const magicianCalled = !board.bossSilenced && board.boss?.type === 'magician' && board.boss.calledHands.includes(hand);
         const magicianCompleted = magicianCalled && board.boss?.type === 'magician' && board.boss.completedHands.includes(hand);
+        const t = board.treasury;
+        let marker = '';
+        if (t && !impossible && !t.settledPreviously && !t.rewarded.includes(hand)) {
+          if (t.id === 'foundry') marker = '+1T';
+          if (t.id === 'archive' && t.eligible.includes(hand) && t.bonus < RESERVE) marker = '+' + STEP + 'G';
+        }
         const score = board.scoreByHand[hand];
         const state = hand === resolvingHand ? 'resolving' : impossible ? 'impossible' : used ? 'consumed' : selected ? 'selected' : playable ? 'playable' : 'unavailable';
         const strengthTier = strengthTiers[hand] ?? 'normal';
@@ -91,7 +98,7 @@ function ScorecardSection({ title, hands, board, selection, availability, resolv
           className={`scorecard-row ${state} ${resolvingHand ? '' : `strength-${strengthTier}`} ${targeted ? 'targeted' : ''} ${!board.bossSilenced && board.boss?.type === 'caller' && board.boss.calledHand === hand ? 'caller-called' : ''} ${!board.bossSilenced && board.boss?.type === 'fly' && board.boss.flyHand === hand ? 'fly-row' : ''}`} data-testid={`scorecard-row-${hand}`} data-state={state} data-strength-tier={strengthTier}
           disabled={busy || impossible || !playable} onClick={() => onSelect(hand)} aria-pressed={selected}
           aria-keyshortcuts={selected && canSubmit ? 'Enter' : undefined}
-          aria-label={`${definition.name}${board.prey?.hand === hand ? board.prey.captured ? ' · PREY captured' : ' · PREY' : ''} · Lv. ${formatPlayerNumber(stats.level)} · ×${formatPlayerNumber(stats.handMultiplier)} Mult${handAnnotations.map(annotation => ` · ${annotation.source} ${annotation.label}`).join('')}${magicianCalled ? ` · Magician call ${magicianCompleted ? 'completed' : 'pending'}` : ''} · ${scoreLabel}${impossible ? ' · Impossible' : ''}${used ? ' · Used' : ''}${neglected ? ' · Neglected' : ''}`}>
+          aria-label={`${definition.name}${marker ? ' · Treasury ' + marker : ''}${board.prey?.hand === hand ? board.prey.captured ? ' · PREY captured' : ' · PREY' : ''} · Lv. ${formatPlayerNumber(stats.level)} · ×${formatPlayerNumber(stats.handMultiplier)} Mult${handAnnotations.map(annotation => ` · ${annotation.source} ${annotation.label}`).join('')}${magicianCalled ? ` · Magician call ${magicianCompleted ? 'completed' : 'pending'}` : ''} · ${scoreLabel}${impossible ? ' · Impossible' : ''}${used ? ' · Used' : ''}${neglected ? ' · Neglected' : ''}`}>
           <span className="scorecard-row-copy">
             <span className="scorecard-hand-name" title={definition.name}>
               <span className="scorecard-name-line">
@@ -107,6 +114,7 @@ function ScorecardSection({ title, hands, board, selection, availability, resolv
               <span className="hand-level" data-testid={`scorecard-stats-${hand}`}>
                 <span className="hand-level-value">Lv. {formatPlayerNumber(stats.level)}</span>
                 <span className="hand-stat hand-mult-stat"><strong>×{formatPlayerNumber(stats.handMultiplier)}</strong><small>MULT</small></span>
+                {marker && <span className="treasury-hand-mark" title={'Treasury bonus ' + marker}>{marker}</span>}
               </span>
             </span>
             {(isUltimate || isDoubleOrNothingTarget || isBenchWarmer || magicianCalled) && <span className="scorecard-marker-badges">

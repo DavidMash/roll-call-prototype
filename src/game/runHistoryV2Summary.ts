@@ -342,7 +342,7 @@ const goldSpentRecord = (): Record<GoldSpendSource, number> => ({ dicePurchase: 
   handTraining: 0, flameInvestment: 0, lifeRestore: 0, furnace: 0, greaseTheEngine: 0, bribery: 0,
   greedy: 0, diceRemoval: 0 });
 const temperEarnedRecord = (): Record<TemperSource, number> => ({ overkill: 0, boardRefresh: 0,
-  miniBoss: 0, boss: 0, bonfire: 0, engulfment: 0, infernoReward: 0, hotIron: 0 });
+  treasury: 0, miniBoss: 0, boss: 0, bonfire: 0, engulfment: 0, infernoReward: 0, hotIron: 0 });
 const temperSpentRecord = (): Record<TemperSpendSource, number> => ({ fusion: 0, forge: 0 });
 const emptyEconomyBucket = (): EconomyAuditBucket => ({ goldEarnedBySource: goldEarnedRecord(),
   goldSpentBySource: goldSpentRecord(), temperEarnedBySource: temperEarnedRecord(),

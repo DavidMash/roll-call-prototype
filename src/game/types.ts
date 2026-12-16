@@ -10,14 +10,16 @@ export type MiniBossType = 'capitalReturn' | 'neglected'
   | 'tightrope' | 'crawler' | 'quickdraw' | 'pendulum';
 /** Retained only so old history/save payloads can still be inspected. New runs never schedule Mugger. */
 export type LegacyBossType = 'mugger';
-export type BossType = BigBossType | MiniBossType | LegacyBossType;
+export type BossType = BigBossType | MiniBossType | LegacyBossType | 'archive' | 'foundry';
+export type MidpointMechanic = MiniBossType | 'juggler' | 'archive' | 'foundry';
 export interface ChapterPlan {
   chapterNumber: number;
-  miniBoss: MiniBossType;
+  miniBoss: MidpointMechanic;
+  treasury?: import('./treasuries').TreasuryId;
   boss: BigBossType | 'pendulum';
   kingdom?: import('./kingdoms').KingdomId;
 }
-export type RunNodeType = 'normal_round' | 'mini_boss_round' | 'boss_round' | 'shop' | 'flame_selection' | 'special_offer';
+export type RunNodeType = 'normal_round' | 'treasury_round' | 'mini_boss_round' | 'boss_round' | 'shop' | 'flame_selection' | 'special_offer';
 export type Flame =
   | 'ultimate' | 'minigun' | 'hailMary' | 'fullOfGrace'
   | 'momentum' | 'thirdRail' | 'jumpStart' | 'powerSurge'
@@ -123,11 +125,11 @@ export interface ItemSaleReceipt {
   incoming?: { itemId: ItemInstanceId; itemType: ItemType };
 }
 
-export type GoldSource = 'golden' | 'jackpot' | 'diceSale' | 'itemSale' | 'roundBase' | 'unusedRerolls' | 'interest' | 'bossReward' | 'specialOffer' | 'infernoReward' | 'lifeInsurance' | 'quest';
-export type GoldBySource = Record<Exclude<GoldSource, 'quest' | 'itemSale'>, number> & { quest?: number; itemSale?: number };
+export type GoldSource = 'golden' | 'jackpot' | 'diceSale' | 'itemSale' | 'roundBase' | 'unusedRerolls' | 'interest' | 'bossReward' | 'specialOffer' | 'infernoReward' | 'lifeInsurance' | 'quest' | 'treasury';
+export type GoldBySource = Record<Exclude<GoldSource, 'quest' | 'itemSale' | 'treasury'>, number> & { quest?: number; itemSale?: number; treasury?: number };
 export type GoldSpendSource = 'dicePurchase' | 'diceOfferReroll' | 'handTraining' | 'flameInvestment' | 'lifeRestore'
   | 'furnace' | 'greaseTheEngine' | 'bribery' | 'greedy' | 'diceRemoval';
-export type TemperSource = 'overkill' | 'boardRefresh' | 'miniBoss' | 'boss' | 'bonfire' | 'engulfment' | 'infernoReward' | 'hotIron';
+export type TemperSource = 'overkill' | 'boardRefresh' | 'miniBoss' | 'boss' | 'bonfire' | 'engulfment' | 'infernoReward' | 'hotIron' | 'treasury';
 export type TemperSpendSource = 'fusion' | 'forge';
 export type RoundTemperState = { overkill: number; boardRefresh: number; miniBoss: number; boss: number; hotIron: number };
 /** Persisted scorecard levels. Bonus Hands are added lazily by old-save migration. */
@@ -139,6 +141,7 @@ export interface ProgressiveFlameRuntime {
 }
 
 export interface RunNode {
+  treasury?: import('./treasuries').TreasuryId;
   id: string;
   type: RunNodeType;
   round: number;
@@ -188,7 +191,7 @@ export interface MagicianBossState {
 export interface MuggerBossState { type: 'mugger'; hiddenHand: HandId; revealedHand: HandId | null; spent: boolean }
 export type BossRuntimeState = CallerBossState | WardenBossState | MarathonBossState
   | QuickdrawBossState | FlyBossState | SnakeEyesBossState | InfectedBossState
-  | JugglerBossState | CapitalReturnBossState | NeglectedBossState
+  | { type: 'archive' | 'foundry' } | JugglerBossState | CapitalReturnBossState | NeglectedBossState
   | TightropeBossState | CrawlerBossState | MagicianBossState | MuggerBossState | PendulumBossState;
 
 export interface XMultFactor {
@@ -579,6 +582,8 @@ export interface ChapterLifecycleState {
   /** The post-R3 reward for this Chapter has already been selected. */
   specialOfferConsumed: boolean;
   flameRewardConsumed?: boolean;
+  precedingHands?: Partial<Record<number, HandId[]>>;
+  treasuryPaid?: boolean;
 }
 export interface SpecialOfferEffects {
   onTheHouse: boolean;
@@ -756,6 +761,7 @@ export interface InfernoEvaluationState {
   rewardClaimCount: number;
 }
 export interface RoundPayout {
+  treasuryGold?: number;
   baseGold: number;
   unusedRerollGold: number;
   interestGold: number;
@@ -764,6 +770,7 @@ export interface RoundPayout {
   totalRoundRewardGold: number;
 }
 export interface RoundSummaryGoldSources {
+  treasuryGold?: number;
   baseRewardGold: number;
   unusedRerollGold: number;
   interestGold: number;
@@ -773,8 +780,9 @@ export interface RoundSummaryGoldSources {
   otherGold: number;
 }
 export interface RoundSummary {
+  treasury?: { trial: import('./treasuries').TreasuryState; guaranteedGold: number; bonusGold: number; guaranteedTemper: number; bonusTemper: number };
   round: number;
-  encounterType: 'normal' | 'boss';
+  encounterType: 'normal' | 'boss' | 'treasury';
   bossType: BossType | null;
   score: ExactScore;
   target: ExactScore;
@@ -808,6 +816,8 @@ export interface AddressedRandomState {
   roundOrdinals: Record<string, number>;
 }
 export interface Board {
+  treasury?: import('./treasuries').TreasuryState;
+  attemptHands?: HandId[];
   prey?: import('./hunter').Prey;
   /** Absent on saves made before the balance update. */
   rulesRevision?: import('./rulesRevision').RulesRevision;
@@ -1138,7 +1148,7 @@ export interface RunStats {
   goldSpentBySource: Record<GoldSpendSource, number>;
   temperEarned: number;
   temperSpent: number;
-  temperBySource: Record<TemperSource, number>;
+  temperBySource: Record<Exclude<TemperSource, 'treasury'>, number> & { treasury?: number };
   temperSpentBySource: Record<TemperSpendSource, number>;
   temperTransactions: TemperTransaction[];
   fusions: number;
@@ -1195,7 +1205,8 @@ export interface EventRecord {
   nodeType?: RunNodeType;
   direction?: 'forward' | 'backward';
   chapterNumber?: number;
-  chapterMiniBoss?: MiniBossType;
+  chapterMiniBoss?: MidpointMechanic;
+  treasury?: import('./treasuries').TreasuryId;
   chapterBoss?: ChapterPlan['boss'];
   kingdom?: import('./kingdoms').KingdomId;
   hand?: HandId;
@@ -1247,7 +1258,7 @@ export interface EventRecord {
     intercepted?: boolean;
   }>;
   roundSummary?: RoundSummary;
-  encounterType?: 'normal' | 'boss';
+  encounterType?: 'normal' | 'boss' | 'treasury';
   goldBefore?: number;
   goldAfter?: number;
   goldEarnedTotal?: number;
@@ -1344,6 +1355,7 @@ type RunAction =
   | import('./quests').QuestAction
   | { type: 'PLAY'; hand: HandId; dieIds: number[]; decisionMs?: number;
       qualificationClaims?: { dieId: DieId; effect: 'mirror' | 'missingLink' | 'conjoined'; effectInstanceId?: string }[] }
+  | { type: 'BUY_VAULT_REROLL'; attemptKey: string; purchases: number }
   | { type: 'MANUAL_REROLL'; dieIds: number[]; magicChoices?: MagicRerollChoice[] }
   | { type: 'INVOKE_CHAMELEON'; dieId: DieId }
   | { type: 'DEPLOY_TANK'; dieId: DieId }

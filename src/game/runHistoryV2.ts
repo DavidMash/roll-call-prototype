@@ -116,6 +116,7 @@ export interface RunStartedEvent extends RunHistoryV2Envelope {
 export interface ChapterStartedEvent extends RunHistoryV2Envelope {
   kind: 'chapter_started';
   kingdom?: import('./kingdoms').KingdomId;
+  treasury?: import('./treasuries').TreasuryId;
   finalTrial?: import('./kingdoms').Kingdom['trial'];
   chapter: number;
   miniBoss: BossType;
@@ -125,6 +126,7 @@ export interface ChapterStartedEvent extends RunHistoryV2Envelope {
 export interface RoundAttemptStartedEvent extends RunHistoryV2Envelope {
   kind: 'round_attempt_started';
   kingdom?: import('./kingdoms').KingdomId;
+  treasury?: import('./treasuries').TreasuryId;
   chapter: number;
   chapterRound: number;
   retry: boolean;
@@ -328,7 +330,7 @@ export interface ShopOffersPresentedEvent extends RunHistoryV2Envelope {
 
 export type ShopTransaction =
   | { type: 'gold_earned'; source: GoldSource; amount: number; itemSale?: import('./types').ItemSaleReceipt }
-  | { type: 'round_payout'; sources: Partial<Record<GoldSource, number>>; total: number }
+  | { type: 'round_payout'; treasury?: import('./types').RoundSummary['treasury']; sources: Partial<Record<GoldSource, number>>; total: number }
   | { type: 'gold_spent'; source: GoldSpendSource; amount: number }
   | { type: 'dice_purchased'; shopVisitId: number; offerId: number; dieId: number; dieType: SpecialDieType; level: number;
       rarity: DiceRarity; listedPrice: number; pricePaid: number; destination: DiceSlotRef }
@@ -383,6 +385,7 @@ export interface ChargeChangedEvent extends RunHistoryV2Envelope {
 export interface BossStateChangedEvent extends RunHistoryV2Envelope {
   kind: 'boss_state_changed';
   kingdom?: import('./kingdoms').KingdomId;
+  treasury?: import('./treasuries').TreasuryId;
   boss: BossType;
   change: 'started' | 'cleared' | 'state' | 'warden_target' | 'warden_unlock' | 'warden_release' | 'face'
     | 'called' | 'target' | 'requested' | 'remained' | 'caught';
@@ -573,6 +576,7 @@ export interface ScorecardRefreshedEvent extends RunHistoryV2Envelope {
 export interface RoundAttemptFinishedEvent extends RunHistoryV2Envelope {
   kind: 'round_attempt_finished';
   kingdom?: import('./kingdoms').KingdomId;
+  treasury?: import('./treasuries').TreasuryId;
   outcome: 'cleared' | 'bust';
   score: ExactScore;
   target: ExactScore;

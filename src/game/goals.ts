@@ -48,6 +48,7 @@ function standaloneContext(value: GoalDecimalInput): typeof Decimal {
 }
 
 function exactBossGoal(D: typeof Decimal, type: BossType | null | undefined, raw: InstanceType<typeof Decimal>, revision: number) {
+  if (revision >= 13 && (type === 'quickdraw' || type === 'tightrope')) return raw.times(bossGoalModifier(type, revision));
   if (type === 'marathon') return raw.times(bossGoalModifier('marathon', revision));
   if (type === 'quickdraw') return D.max(new D(CONFIG.targetRounding), raw.div(3));
   if (type === 'tightrope') return raw.times('0.5');

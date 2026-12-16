@@ -66,7 +66,7 @@ describe('revision 12 kingdoms', () => {
     expect(dispatch(next.state,{type:'CONTINUE_ROUND_SUMMARY'}).error).toBeTruthy();
   });
   it('preserves transitional midpoint income and Item acquisition', () => {
-    const state=newRun('midpoint-v12').state;state.round=3;
+    const state=newRun('midpoint-v12',undefined,{rulesRevision:12}).state;state.round=3;
     new Resolver(state).startRound();state.infernoMultiplier=10000n;state.dice[0].value=6;
     const won=dispatch(state,{type:'PLAY',hand:'sixes',dieIds:[state.dice[0].id]});
     expect(won.state.lastRoundPayout?.bossRewardGold).toBe(15);

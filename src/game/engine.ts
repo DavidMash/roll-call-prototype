@@ -36,6 +36,7 @@ import { attachLedger, chunkForResolution, cloneGameState, createRunLedger, sess
 import { getEncounterGoalBreakdown, NORMAL_STARTING_TARGET, startingTargetForScenario, targetForRound } from './goals';
 import { applyScenarioStart, scenarioById, type ScenarioDefinition } from './scenarios';
 import { initialInfernoRewardState, INFERNO_REWARD_IDS, infernoRewardEligible, infernoRewardIsRepeatable } from './infernoRewards';
+import { STEP as TREASURY_STEP } from './treasuries';
 import { canAffordManualReroll } from './manualRerolls';
 import { eligibleFetchTargets, fetchTargetIsEligible } from './fetchTarget';
 import { createInfernoEvaluation, evaluateEngulfmentOffering, infernoDieInterest, infernoEvidenceInsights, ownedEngulfmentAssets } from './engulfment';
@@ -870,6 +871,11 @@ export function validateAction(state: Board | GameState, action: Action): string
   }
   if (action.type === 'CANCEL_INFERNO_MAKE_ROOM') return state.phase === 'infernoReward'
     && !!state.infernoRewards.pending?.makeRoomOfferId ? null : 'Make Room is not active.';
+  if (action.type === 'BUY_VAULT_REROLL') {
+    const t = state.treasury;
+    return state.phase === 'round' && t?.id === 'vault' && t.bonus >= TREASURY_STEP
+      && t.attemptKey === action.attemptKey && t.progress === action.purchases ? null : 'No matching Vault reroll purchase is available.';
+  }
   if (action.type === 'MANUAL_REROLL') {
     return validateManualReroll(state, action.dieIds, action.magicChoices);
   }
@@ -1323,6 +1329,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
           return { ...claim, effectInstanceId: claim.effectInstanceId ?? requireEffect(die, claim.effect).id,
             resource: 'invocation' as const, amount: 1 };
         }) ?? []); break;
+      case 'BUY_VAULT_REROLL': resolver.buyVaultReroll(); break;
       case 'MANUAL_REROLL': resolver.manualReroll(action.dieIds, action.magicChoices); break;
       case 'ACTIVATE_BURN_IT_DOWN': resolver.burnItDown(); break;
       case 'ACTIVATE_GREASE_THE_ENGINE': resolver.greaseTheEngine(); break;

@@ -1,3 +1,4 @@
+import { kingdomFixture } from '../src/dev/kingdoms/fixtures';
 import { hexerChapterStart } from '../src/dev/characters/hexerChapterFixtures';
 import { hunterScenario, hunterPlay } from '../src/dev/characters/hunterFixtures';
 import { itemSaleStart } from '../src/dev/characters/itemSaleFixtures';
@@ -2014,6 +2015,33 @@ test('restores a single committed Chapter Hexer and continues on another device'
     await expect(page.getByTestId('hexer-reveal')).toHaveCount(0);
     await expect(page.getByTestId('manual-reroll')).toBeVisible();
   } finally {await Promise.all([first.close(),second.close()]);}
+});
+
+test('continues a partial Vault reserve on a second device', async ({browser,request}) => {
+  await reset(request);
+  const account = 'cloud-treasury';
+  const a = await browser.newContext(), b = await browser.newContext();
+  try {
+    await login(a,account); await login(b,account);
+    const {state} = kingdomFixture('clockwork','treasury',false,'vault');
+    const initial = chunkForResolution(state,null,null,0);
+    const bought = dispatch(state,{type:'BUY_VAULT_REROLL',attemptKey:state.treasury!.attemptKey,purchases:0});
+    expect(bought.error).toBeUndefined();
+    const repo = new MemoryRunRepository();
+    await repo.commit('normal',bought.session,[initial,bought.ledgerChunk]);
+    const uploaded = await put(a.request,account,saveBody((await repo.exportSnapshot('normal'))!,crypto.randomUUID()));
+    expect(uploaded.ok(),await uploaded.text()).toBe(true);
+    const page = await b.newPage();
+    await page.goto('/');
+    await page.getByRole('button',{name:/Continue Free Play, Chapter/}).click();
+    const status = page.getByTestId('boss-panel');
+    await expect(status).toContainText('20 / 25 Gold');
+    await page.getByRole('button',{name:'Buy Reroll · 5G from Treasury'}).click();
+    await expect(status).toContainText('15 / 25 Gold');
+    await expect(page.getByTestId('stat-gold')).toContainText(String(state.gold));
+    await page.reload(); await page.getByRole('button',{name:/Continue Free Play, Chapter/}).click();
+    await expect(status).toContainText('15 / 25 Gold');
+  } finally { await a.close(); await b.close(); }
 });
 
 test('restores an unclaimed Hunter Pelt on a second device and commits one incoming sale', async ({browser,request}) => {

@@ -83,6 +83,8 @@ function temperAward(state: GameState): { amount: number; source: string } | nul
   if (state.phase === 'roundSummary' && summary?.total) {
     const sources = [
       [summary.overkill, 'overkill'], [summary.boardRefresh, 'refreshing the Scorecard'],
+      [state.roundSummary?.treasury?.guaranteedTemper, 'clearing the Treasury'],
+      [state.roundSummary?.treasury?.bonusTemper, 'distinct Hands at the Foundry'],
       [summary.miniBoss, 'the mini-boss'], [summary.boss, 'the boss'], [summary.hotIron, 'Hot Iron'],
     ] as const;
     return { amount: summary.total, source: sources.filter(([amount]) => amount && amount > 0).map(([, label]) => label).join(' and ') };

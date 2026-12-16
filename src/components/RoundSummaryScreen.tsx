@@ -8,6 +8,8 @@ import { RichDescription } from './RichDescription';
 import { term } from '../game/richText';
 import { CurrencyAmount } from './CurrencyAmount';
 
+const labelIsTreasury = (label: string) => label.includes('Treasury');
+
 export function RoundSummaryScreen({ board, busy, submit, discoveredTemper = false }: { board: Board; discoveredTemper?: boolean; busy: boolean; submit: (action: Action) => void }) {
   const summary = board.roundSummary!;
   const encounter = summary.bossType && encounterInfo(board, summary.round, summary.bossType);
@@ -23,9 +25,17 @@ export function RoundSummaryScreen({ board, busy, submit, discoveredTemper = fal
     { label: 'Golden', amount: summary.sources.goldenGold },
     { label: 'Jackpot', amount: summary.sources.jackpotGold },
     { label: 'Other Gold', amount: summary.sources.otherGold },
+    ...(summary.treasury ? [
+      { label: 'Guaranteed Treasury Gold', amount: summary.treasury.guaranteedGold },
+      { label: 'Treasury bonus Gold', amount: summary.treasury.bonusGold },
+    ] : []),
     { label: miniBoss ? 'Mini-Boss Reward' : kingdom ? 'Final Trial Reward' : 'Boss Reward', amount: summary.sources.bossRewardGold },
   ];
   const temperRows = [
+    ...(summary.treasury ? [
+      { label: 'Guaranteed Treasury Temper', amount: summary.treasury.guaranteedTemper },
+      { label: 'Foundry bonus Temper', amount: summary.treasury.bonusTemper },
+    ] : []),
     { label: 'Overkill', amount: summary.temper.overkill },
     { label: 'Board Refresh', amount: summary.temper.boardRefresh },
     { label: 'Mini-Boss', amount: summary.temper.miniBoss },
@@ -37,8 +47,8 @@ export function RoundSummaryScreen({ board, busy, submit, discoveredTemper = fal
       <div className="round-summary-heading">
         <Text className="summary-chapter" fw={900}>{displayLabels.chapter}</Text>
         <Text className="summary-kicker" fw={900}>{displayLabels.round}</Text>
-        <Title order={2}>{kingdom ? 'KINGDOM CONQUERED' : summary.encounterType === 'boss' ? `${miniBoss ? 'MINI-BOSS' : 'BOSS'} DEFEATED` : `${displayLabels.round} CLEARED`}</Title>
-        {summary.encounterType === 'boss' && <Text fw={850}>{kingdom ? kingdom.name : encounter?.name}</Text>}
+        <Title order={2}>{summary.treasury ? 'TREASURY CLEARED' : kingdom ? 'KINGDOM CONQUERED' : summary.encounterType === 'boss' ? `${miniBoss ? 'MINI-BOSS' : 'BOSS'} DEFEATED` : `${displayLabels.round} CLEARED`}</Title>
+        {summary.encounterType !== 'normal' && <Text fw={850}>{kingdom ? kingdom.name : encounter?.name}</Text>}
         <Text fw={800} size="lg" data-testid="summary-score">{formatScoreProgress(summary.score, summary.target)}</Text>
       </div>
       <Paper className="summary-gold-card" p="md" data-tutorial="payout">
@@ -47,7 +57,7 @@ export function RoundSummaryScreen({ board, busy, submit, discoveredTemper = fal
           <Text data-zero={summary.totalGoldEarned === 0 || undefined} className="summary-total" fw={950} size="xl" data-testid="summary-gold-earned"><CurrencyAmount currency="gold" value={summary.totalGoldEarned} sign={summary.totalGoldEarned ? '+' : ''} /></Text>
         </Group>
         <div className="summary-gold-rows" data-testid="summary-gold-breakdown">
-          {rows.filter((row, index) => row.amount > 0 || index < 3).map(({ label, amount }) => <div className="summary-gold-row" key={label} data-zero={amount === 0 || undefined}
+          {rows.filter((row, index) => row.amount > 0 || index < 3 || !!summary.treasury && labelIsTreasury(row.label)).map(({ label, amount }) => <div className="summary-gold-row" key={label} data-zero={amount === 0 || undefined}
             data-tutorial={label === 'Unused Rerolls' ? 'payout-rerolls' : label === 'Interest' ? 'payout-interest' : undefined}>
             <Text size="sm">{label}</Text><Text size="sm" fw={850}><CurrencyAmount currency="gold" value={amount} sign={amount ? '+' : ''} /></Text>
           </div>)}

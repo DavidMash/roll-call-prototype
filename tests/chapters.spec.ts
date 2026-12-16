@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { TREASURIES } from '../src/game/treasuries';
 import { KINGDOMS } from '../src/game/kingdoms';
 import { BOSSES, bossTypeForRound } from '../src/game/bosses';
 import { newRun } from '../src/game/engine';
@@ -29,9 +30,9 @@ test('Chapter splash leads into one complete current-Chapter map without reveali
   await expect(dock.locator('.die')).toHaveCount(5);
   expect(await dock.locator('button').evaluateAll(buttons => buttons.every(button => (button as HTMLButtonElement).disabled))).toBe(true);
   await expect(splash).toHaveText(/CHAPTER 1/);
-  await expect(splash).toHaveAttribute('data-start-color', BOSSES[expected.miniBoss].primary);
+  await expect(splash).toHaveAttribute('data-start-color', TREASURIES[expected.treasury!].primary);
   await expect(splash).toHaveAttribute('data-end-color', KINGDOMS[expected.kingdom!].primary);
-  await expect(splash).not.toContainText(BOSSES[expected.miniBoss].name);
+  await expect(splash).not.toContainText(TREASURIES[expected.treasury!].name);
   await expect(splash).not.toContainText(BOSSES[expected.boss].name);
   expect(await page.evaluate(() => {
     const main = document.querySelector<HTMLElement>('main')!.getBoundingClientRect();
@@ -46,7 +47,7 @@ test('Chapter splash leads into one complete current-Chapter map without reveali
   await expect(page.locator('[data-testid="dice-dock"]')).toHaveCount(1);
   await expect(map.locator('.map-kicker')).toHaveText(`CHAPTER 1 · ${KINGDOMS[expected.kingdom!].name}`);
   expect(await map.locator('.run-map-node').evaluateAll(nodes => nodes.map(node => (node.parentElement as HTMLElement).dataset.nodeLabel))).toEqual([
-    'R1', 'SHOP', 'R2', 'SHOP', 'MINI-BOSS', 'SHOP',
+    'R1', 'SHOP', 'R2', 'SHOP', 'TREASURY', 'SHOP',
     'R4', 'SHOP', 'R5', 'SHOP', 'BOSS', 'SHOP',
   ]);
   await expect(map.locator('[aria-current="step"] .node-label')).toHaveText('R1');

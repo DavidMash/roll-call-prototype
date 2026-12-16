@@ -1,3 +1,4 @@
+import { BANK_GOAL, VAULT_GOAL, treasuryAt, treasuryForChapter, TREASURIES } from './treasuries';
 import { KINGDOMS, trialAt, kingdomForChapter, HARVEST_GOAL_MULTIPLIER } from './kingdoms';
 import { CONFIG } from './config';
 import { addressedRng, chapterBagChoice, type SeededRng } from './rng';
@@ -14,6 +15,8 @@ export interface BossDefinition {
 }
 
 export const BOSSES: Record<BossType, BossDefinition> = {
+  archive: { ...TREASURIES.archive, shortRule: TREASURIES.archive.rule },
+  foundry: { ...TREASURIES.foundry, shortRule: TREASURIES.foundry.rule },
   juggler: {
     name: 'THE JUGGLER',
     shortRule: 'After an Left hand, one extra random equipped die Rolls.',
@@ -125,11 +128,14 @@ export const isBigBossType = (type: BossType): type is BigBossType => BOSS_TYPES
 export const miniBossAt = (round: number, type: BossType, revision = 1) =>
   revision >= 12 && isBossRound(round) ? isMiniBossRound(round) : isMiniBossType(type);
 
-export function encounterInfo(board: Pick<Board, 'chapterPlans' | 'rulesRevision'>, round: number, type: BossType) {
+export function encounterInfo(board: Pick<Board, 'chapterPlans' | 'rulesRevision' | 'chapterLifecycle'>, round: number, type: BossType) {
   const kingdom = trialAt(board, round, type);
   const mini = miniBossAt(round, type, board.rulesRevision);
   const definition = BOSSES[type];
-  return { ...definition, mini, kingdom, tier: mini ? 'MINI-BOSS' : kingdom ? 'FINAL TRIAL' : 'BOSS',
+  const id = treasuryAt(board, round);
+  const treasury = id && TREASURIES[id].mechanic === type ? TREASURIES[id] : undefined;
+  const treasuryPaid = !!treasury && !!board.chapterLifecycle?.[Math.ceil(round / 6)]?.treasuryPaid;
+  return { ...definition, mini, kingdom, treasury, treasuryPaid, ...(treasury && { ...treasury, shortRule: treasury.rule }), tier: treasury ? 'TREASURY' : mini ? 'MINI-BOSS' : kingdom ? 'FINAL TRIAL' : 'BOSS',
     ...(kingdom && { name: kingdom.trialName, shortRule: kingdom.rule, primary: kingdom.primary, secondary: kingdom.secondary }) };
 }
 
@@ -152,6 +158,7 @@ export function bossTypeForRound(seed: string, round: number, revision = 1): Bos
   const chapter = Math.ceil(round / 6);
   if (revision >= 12) {
     if (isBigBossRound(round)) return KINGDOMS[kingdomForChapter(seed, chapter)].mechanic;
+    if (revision >= 13) return TREASURIES[treasuryForChapter(seed, chapter)].mechanic;
     return encounterForChapter(seed, 'mini', chapter, n => miniBossesUnlockedIn(n).filter(type => type !== 'pendulum'));
   }
   return isMiniBossRound(round)
@@ -185,6 +192,8 @@ export function flyHandForRound(seed: string, round: number, dieCount: number = 
 }
 
 export function bossGoalModifier(type: BossType, revision = 1): number {
+  if (revision >= 13 && type === 'quickdraw') return BANK_GOAL;
+  if (revision >= 13 && type === 'tightrope') return VAULT_GOAL;
   return type === 'marathon' ? (revision >= 12 ? HARVEST_GOAL_MULTIPLIER : 3)
     : type === 'quickdraw' ? 1 / 3
       : type === 'tightrope' ? 0.5
@@ -203,7 +212,7 @@ function encounterRng(seed: string, round: number, type: BossType): SeededRng {
 
 export function createBossRuntime(seed: string, round: number, type: BossType, context: BossRuntimeContext = {}): BossRuntimeState {
   switch (type) {
-    case 'juggler': return { type };
+    case 'foundry': case 'archive': case 'juggler': return { type };
     case 'capitalReturn': return { type };
     case 'neglected': {
       const eligible = context.eligibleHands ?? HAND_IDS;

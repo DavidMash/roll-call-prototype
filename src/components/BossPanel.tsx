@@ -1,3 +1,4 @@
+import { RESERVE, STEP, treasuryStatus } from '../game/treasuries';
 import { EncounterRule } from './EncounterRule';
 import { ActionIcon, Badge, Group, Modal, Paper, Stack, Text } from '@mantine/core';
 import { useState } from 'react';
@@ -17,6 +18,7 @@ export function BossPanel({ board }: { board: Board }) {
   const definition = encounterInfo(board, board.round, boss.type);
   const tier = definition.tier;
   const compactStatus = (() => {
+    if (board.treasury) return treasuryStatus(board.treasury) + (board.bossSilenced ? ' · restriction silenced' : board.treasury.id === 'bank' && board.treasury.bankPackage ? ' · Right Hands ×0.25' : '');
     if (board.bossSilenced) return 'SILENCED';
     switch (boss.type) {
       case 'caller': return `${HANDS[boss.calledHand].name} · ${formatPlayerNumber(boss.playsRemaining)} play${boss.playsRemaining === 1 ? '' : 's'} left`;
@@ -41,6 +43,7 @@ export function BossPanel({ board }: { board: Board }) {
     }
   })();
   const modalState = (() => {
+    if (board.treasury) return treasuryStatus(board.treasury);
     if (board.bossSilenced) return 'This encounter rule is currently silenced.';
     switch (boss.type) {
       case 'caller': return `Current call: ${HANDS[boss.calledHand].name}. ${formatPlayerNumber(boss.playsRemaining)} play${boss.playsRemaining === 1 ? '' : 's'} remaining.`;
@@ -76,26 +79,31 @@ export function BossPanel({ board }: { board: Board }) {
     }
   })();
   return <>
-    <Paper p="xs" className={`boss-panel boss-${boss.type}`} data-testid="boss-panel" data-tutorial="boss">
+    <Paper p="xs" className={`boss-panel boss-${boss.type}${board.treasury ? ' treasury-panel' : ''}`} data-testid="boss-panel" data-tutorial="boss">
       <div className="boss-compact-row" aria-label={`${definition.name}. ${compactStatus}`}>
         <div className="boss-bar-copy">
           <Text component="span" fw={900} className="boss-bar-name">{definition.name}</Text>
-          <Text component="span" size="xs" fw={800} className="boss-bar-status" data-testid={`boss-status-${boss.type}`}> · {compactStatus}</Text>
+          <Text component="span" size="xs" fw={800} className="boss-bar-status" data-testid={`boss-status-${boss.type}`}>{board.treasury ? '' : ' · '}{compactStatus}</Text>
         </div>
         <ActionIcon className="info-popover-trigger boss-info-button" size="sm" variant="subtle" color="gray"
-          aria-label={definition.kingdom ? 'Final Trial information' : 'Boss information'} onClick={() => setInfoOpen(true)}><InfoCircleIcon /></ActionIcon>
+          aria-label={definition.treasury ? 'Treasury information' : definition.kingdom ? 'Final Trial information' : 'Boss information'} onClick={() => setInfoOpen(true)}><InfoCircleIcon /></ActionIcon>
       </div>
     </Paper>
     <Modal opened={infoOpen} onClose={() => setInfoOpen(false)} title={`${tier} · ${definition.name}`} centered
       classNames={{ root: 'boss-info-modal' }} data-testid="boss-info-modal">
       <Stack gap="sm">
         <Text><EncounterRule encounter={definition}/></Text>
-        {definition.kingdom && <Text size="sm">Goal · {formatExactScore(board.target)}</Text>}
+        {(definition.kingdom || definition.treasury) && <Text size="sm">Goal · {formatExactScore(board.target)}</Text>}
         {definition.kingdom && boss.type === 'caller' && <Text size="sm">Manual plays until deadline · {boss.playsRemaining}.
           A missed demand halves your accumulated score. Current amount at risk · {formatExactScore(board.score / 2n)}.</Text>}
         {modalState && <Paper p="sm" className="boss-info-current"><Text size="xs" fw={900} tt="uppercase" c="dimmed">Current state</Text>
           <Text size="sm" mt={3}>{modalState}</Text></Paper>}
-        <EncounterBonus miniBoss={definition.mini} />
+        {board.treasury && !board.treasury.settledPreviously && ['mine','mint'].includes(board.treasury.id) &&
+          <Text size="sm">{RESERVE - board.treasury.bonus} more Gold available.</Text>}
+        {board.treasury?.id === 'archive' && !board.treasury.settledPreviously && <Text size="sm">
+          {Math.min(RESERVE - board.treasury.bonus, STEP * (board.treasury.eligible.length - board.treasury.rewarded.length))} more Gold available from marked Hands.
+        </Text>}
+        <EncounterBonus treasuryPaid={definition?.treasuryPaid} treasury={!!definition?.treasury} miniBoss={definition.mini} />
         {boss.type === 'magician' && !boss.returned && <Group gap={4} data-testid="magician-calls">
           {boss.calledHands.map(hand => <Badge key={hand} size="xs" variant="light"
             color={boss.completedHands.includes(hand) ? 'teal' : 'grape'}>{boss.completedHands.includes(hand) ? '✓ ' : ''}{HANDS[hand].name}</Badge>)}
