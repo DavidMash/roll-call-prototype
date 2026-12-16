@@ -80,7 +80,7 @@ function delayedSpendTarget(action: Action): DelayedSpendTarget | null {
   return target ? { ...target, selector: `[data-currency-spend-target="${target.id}"]` } : null;
 }
 
-const GOLD_SOURCES: GoldSource[] = ['golden', 'jackpot', 'diceSale', 'roundBase', 'unusedRerolls', 'interest', 'bossReward', 'specialOffer', 'infernoReward', 'lifeInsurance', 'quest'];
+const GOLD_SOURCES: GoldSource[] = ['golden', 'jackpot', 'diceSale', 'itemSale', 'roundBase', 'unusedRerolls', 'interest', 'bossReward', 'specialOffer', 'infernoReward', 'lifeInsurance', 'quest'];
 const GOLD_SPEND_SOURCES: GoldSpendSource[] = ['dicePurchase', 'diceOfferReroll', 'handTraining', 'flameInvestment', 'lifeRestore', 'furnace', 'greaseTheEngine', 'bribery', 'diceRemoval'];
 const TEMPER_SOURCES: TemperSource[] = ['overkill', 'boardRefresh', 'miniBoss', 'boss', 'bonfire', 'engulfment', 'infernoReward', 'hotIron'];
 const TEMPER_SPEND_SOURCES: TemperSpendSource[] = ['fusion', 'forge'];
@@ -133,6 +133,11 @@ function sourceAnchor(action: Action, event: GameEvent | undefined, activation: 
   currency: TransferCurrency, sourceName: string): Anchor | undefined {
   if (currency === 'temper' && sourceName === 'bonfire' && action.type === 'STOKE_FLAME')
     return { selector: `[data-testid="fire-keeping-flame-${action.flameInstanceId}"]` };
+  if (sourceName === 'itemSale' && (action.type === 'SELL_ITEM' || action.type === 'CONFIRM_ITEM_REPLACEMENT')) {
+    const id = action.type === 'SELL_ITEM' ? action.itemId : action.replacedItemId;
+    const point = visiblePointForSelector(`[data-item-sale-origin="${id}"]`) ?? activation;
+    if (point) return { point };
+  }
   const dieId = event?.dieIds?.[0];
   if (dieId !== undefined) return { selector: `[data-die-id="${dieId}"]` };
   return activation ? { point: activation } : undefined;

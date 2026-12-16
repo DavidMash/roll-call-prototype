@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dispatch, newRun, normalizeGameState } from './engine';
 import { Resolver } from './effects';
-import { grantItem } from './items';
+import { grantItem, ITEMS, itemSellValue } from './items';
 import { itemRewardScope, remainingItemSelections } from './itemRewards';
 import { loadPersistedRun, RUN_STORAGE_KEY, savePersistedRun } from './persistence';
 import { renderRunHistoryV2Event } from './runHistoryV2Renderer';
@@ -136,6 +136,7 @@ describe('shared Item reward sessions', () => {
     const offers = state.specialOffer!.offers;
     state = act(state, take(state, 0));
     const earlier = state.itemInventory.slots[2]!;
+    const goldBefore = state.gold;
     const openReplacement = take(state, 1);
     state = act(state, openReplacement);
     state = reload(state);
@@ -148,12 +149,14 @@ describe('shared Item reward sessions', () => {
     expect(state.specialOffer!.offers).toEqual(offers);
     expect(remainingItemSelections(state.specialOffer!)).toBe(2);
     expect(state.itemInventory.slots[2]).toEqual(earlier);
+    expect(state.gold).toBe(goldBefore);
     state = act(state, take(state, 1));
     rejected(state, staleConfirm);
     rejected(state, cancel);
     state = act(state, confirm());
     expect(state.specialOffer!.reward!.claimedOfferIds).toEqual([offers[0].id, offers[1].id]);
     expect(state.itemInventory.slots[2]!.id).not.toBe(earlier.id);
+    expect(state.gold).toBe(goldBefore + itemSellValue(ITEMS[earlier.type]));
     rejected(state, take(state, 0));
     const held = structuredClone(state.itemInventory);
     state = act(state, skip(state));

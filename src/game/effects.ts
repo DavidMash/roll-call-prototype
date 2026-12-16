@@ -51,9 +51,9 @@ import { generateItemRewardChoices, miniBossItemReward, remainingItemSelections,
 import { createTrainingSession } from './training';
 import { forgeRevealEligible } from './forge';
 import {
-  acquireItem, acquireItemsIntoEmptySlots, activateItemInstance, activeItems, clonePlacement,
+  acquireItem, acquireItemsIntoEmptySlots, itemSaleError, itemSellingEnabled, itemSellValue, activateItemInstance, activeItems, clonePlacement,
   whistleHands, consumeItemInCheckpoint, eligibleItemTypes, generateItemType, generateItemTypeWithDiagnostics, hexerLureRounds, increaseItemCapacity, infernoLureFactor,
-  itemAcquisitionPossible, itemById, ITEMS, PLAYBOOK_LEVELS, littleInfernoFactor, removeItem, replaceableHeldItems,
+  fullActiveInventoryReason, itemAcquisitionPossible, itemById, ITEMS, PLAYBOOK_LEVELS, littleInfernoFactor, removeItem, replaceableHeldItems,
   rewinderRestorableUses,
 } from './items';
 import {
@@ -304,6 +304,7 @@ export class Resolver {
     };
     const persistsAcrossAttemptRestore = (event: RunHistoryV2Event): boolean => event.kind === 'quest_lifecycle' || event.kind === 'item_lifecycle'
       || event.kind === 'item_inventory_changed'
+      || (event.kind === 'shop_transaction' && event.transaction.type === 'gold_earned' && event.transaction.source === 'itemSale')
       || (event.kind === 'temper_changed' && event.source === 'bonfire')
       || (event.kind === 'flame_changed' && ['stoked', 'bonfire_created'].includes(event.change.type));
     const attemptRollback = reason === 'bust' || reason === 'retreat';
@@ -387,7 +388,8 @@ export class Resolver {
       case 'GOLD_ADDED':
         if (record.goldSource && ['roundBase', 'unusedRerolls', 'interest', 'bossReward'].includes(record.goldSource)) break;
         if (record.goldSource && typeof record.amount === 'number') this.emitV2({ kind: 'shop_transaction',
-          transaction: { type: 'gold_earned', source: record.goldSource, amount: record.amount } });
+          transaction: { type: 'gold_earned', source: record.goldSource, amount: record.amount,
+            ...(record.itemSale && { itemSale: record.itemSale }) } });
         break;
       case 'ROUND_SUMMARY_SHOWN':
         if (record.roundSummary) this.emitV2({ kind: 'shop_transaction', transaction: { type: 'round_payout',
@@ -588,11 +590,11 @@ export class Resolver {
     if (fetchTargetIsEligible(this.state, this.state.fetchTarget)) return;
     this.setFetchTarget(this.state.fetchTarget, reason);
   }
-  addGold(amount: number, message: string, goldSource: GoldSource, dieId?: number): void {
+  addGold(amount: number, message: string, goldSource: GoldSource, dieId?: number, itemSale?: EventRecord['itemSale']): void {
     this.state.gold += amount;
     this.state.stats.goldEarned += amount;
     this.state.stats.goldBySource[goldSource] = (this.state.stats.goldBySource[goldSource] ?? 0) + amount;
-    this.emit({ type: 'GOLD_ADDED', amount, message, goldSource, dieIds: dieId === undefined ? undefined : [dieId] });
+    this.emit({ type: 'GOLD_ADDED', amount, message, goldSource, ...(itemSale && { itemSale }), dieIds: dieId === undefined ? undefined : [dieId] });
   }
   spendGold(amount: number, message: string, goldSpendSource: GoldSpendSource): void {
     const roomRemoval = this.state.phase === 'quest' && goldSpendSource === 'diceRemoval' && currentQuest(this.state)?.delivery?.room;
@@ -689,9 +691,28 @@ export class Resolver {
       itemDetails: details, message });
   }
 
+  sellHeldItem(itemId: number): void {
+    const error = itemSaleError(this.state, itemId);
+    if (error) throw new Error(error);
+    const item = removeItem(this.state, itemId);
+    consumeItemInCheckpoint(this.state, itemId);
+    this.creditItemSale(item);
+  }
+
+  private creditItemSale(item: ItemInstance, incoming?: ItemInstance): void {
+    const definition = ITEMS[item.type];
+    const amount = itemSellValue(definition);
+    if (this.state.roundCheckpoint) this.state.roundCheckpoint.board.gold += amount;
+    this.addGold(amount, `Sold ${definition.name} for ${amount} Gold`, 'itemSale', undefined, {
+      itemId: item.id, itemType: item.type, rarity: definition.rarity,
+      ...(incoming && { incoming: { itemId: incoming.id, itemType: incoming.type } }),
+    });
+  }
+
   private emitItemAcquisition(result: ReturnType<typeof acquireItem>,
     source: ItemRewardRequest['source'] | 'itemStockpile'): void {
-    const { item, slot, replaced } = result;
+    const { item, slot } = result;
+    const replaced = itemSellingEnabled(this.state) ? null : result.replaced;
     const details: NonNullable<EventRecord['itemDetails']> = { source, slot };
     if (replaced) {
       details.replacedItemId = replaced.id;
@@ -3896,7 +3917,7 @@ export class Resolver {
     if (offer.type === 'item') {
       const emptySlot = this.state.itemInventory.slots.findIndex(item => item === null);
       if (emptySlot < 0) {
-        if (!replaceableHeldItems(this.state).length) throw new Error('Every item slot is active; no replacement is legal.');
+        if (!replaceableHeldItems(this.state).length) throw new Error(fullActiveInventoryReason(this.state));
         selection.pendingItemOfferId = offer.id;
         if (selection.reward) selection.reward.step++;
         return;
@@ -3993,6 +4014,7 @@ export class Resolver {
     const selection = this.state.specialOffer!;
     const reward = selection.reward;
     const result = acquireItem(this.state, offer.itemType, replacedItemId);
+    if (result.replaced && itemSellingEnabled(this.state)) this.creditItemSale(result.replaced, result.item);
     selection.pendingItemOfferId = null;
     if (reward) {
       reward.claimedOfferIds.push(offer.id);
@@ -4179,12 +4201,14 @@ export class Resolver {
       const goldenGold = this.state.stats.goldBySource.golden - current.goldBySourceBefore.golden;
       const jackpotGold = this.state.stats.goldBySource.jackpot - current.goldBySourceBefore.jackpot;
       const knownGold = payout.baseGold + payout.unusedRerollGold + payout.interestGold + payout.bossRewardGold + goldenGold + jackpotGold;
+      const itemSaleGold = (this.state.stats.goldBySource.itemSale ?? 0) - (current.goldBySourceBefore.itemSale ?? 0);
       const totalGoldEarned = Object.entries(this.state.stats.goldBySource)
+        .filter(([source]) => source !== 'itemSale')
         .reduce((total, [source, amount]) => total + amount - (current.goldBySourceBefore[source as GoldSource] ?? 0), 0);
       const temperTotal = Object.values(this.state.roundTemper).reduce((sum, amount) => sum + amount, 0);
       const summary = this.state.roundSummary = {
         round: this.state.round, encounterType: bossType ? 'boss' : 'normal', bossType,
-        score: this.state.score, target: this.state.target, goldBefore: current.goldBefore, goldAfter: this.state.gold,
+        score: this.state.score, target: this.state.target, goldBefore: current.goldBefore + itemSaleGold, goldAfter: this.state.gold,
         totalGoldEarned, sources: {
           baseRewardGold: payout.baseGold, unusedRerollGold: payout.unusedRerollGold, interestGold: payout.interestGold,
           bossRewardGold: payout.bossRewardGold, goldenGold, jackpotGold, otherGold: totalGoldEarned - knownGold,

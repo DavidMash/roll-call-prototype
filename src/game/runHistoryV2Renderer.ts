@@ -1,3 +1,4 @@
+import { ITEMS } from './items';
 import { FLAMES } from './flames';
 import { HANDS } from './hands';
 import { formatExactScore, formatPlayerNumber } from './copy';
@@ -127,6 +128,11 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
       + ` · ${event.offers.map(offer => `${offer.identity ?? offer.contentId} [${offer.rarity}]`).join(', ')}`;
     case 'shop_transaction': {
       const transaction = event.transaction;
+      if (transaction.type === 'gold_earned' && transaction.itemSale) {
+        const sale = transaction.itemSale;
+        const incoming = sale.incoming ? ` · took ${ITEMS[sale.incoming.itemType].name} #${number(sale.incoming.itemId)}` : '';
+        return `ITEM SALE · ${ITEMS[sale.itemType].name} #${number(sale.itemId)} · ${label(sale.rarity)} · +${number(transaction.amount)}G${incoming}`;
+      }
       switch (transaction.type) {
         case 'dice_purchased': return `DICE PURCHASE · offer ${number(transaction.offerId)} · Die #${number(transaction.dieId)} ${specialDieLabel(transaction.dieType)} Lv${number(transaction.level)} · ${number(transaction.pricePaid)}G · ${label(transaction.destination.area)} ${number(transaction.destination.index + 1)}`;
         case 'dice_sold': {

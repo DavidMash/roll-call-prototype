@@ -251,7 +251,7 @@ export default function App() {
       } else if (action.type === 'DEPLOY_TANK') {
         setSelection(current => normalizeBoardSelection(resolution.state, current));
       } else if (!['TOGGLE_CHARGE', 'TOGGLE_ALL_IN', 'ACTIVATE_BRIBERY', 'ACTIVATE_BURN_IT_DOWN',
-        'ACTIVATE_GREASE_THE_ENGINE'].includes(action.type)) setSelection(emptySelection());
+        'ACTIVATE_GREASE_THE_ENGINE', 'SELL_ITEM'].includes(action.type)) setSelection(emptySelection());
     })) return false;
     setSelectedFlameOffer(null);
     return true;

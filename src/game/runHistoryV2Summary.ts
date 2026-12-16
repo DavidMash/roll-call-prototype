@@ -153,6 +153,7 @@ export interface EconomyAudit {
 export interface ItemHistoryAggregate {
   offers: { total: number; byItem: Counts<ItemType>; byRarity: Counts<ItemRarity> };
   acquisitions: { total: number; byItem: Counts<ItemType>; bySource: Record<string, number> };
+  sales: { count: number; gold: number; byItem: Counts<ItemType> };
   activationsByItem: Counts<ItemType>;
   resolutionsByItem: Counts<ItemType>;
   expirationsByItem: Counts<ItemType>;
@@ -523,7 +524,7 @@ function canonicalFromState(state: GameState | undefined, events: readonly RunHi
 const itemAggregate = (): ItemHistoryAggregate => ({
   offers: { total: 0, byItem: {}, byRarity: {} },
   acquisitions: { total: 0, byItem: {}, bySource: {} },
-  activationsByItem: {}, resolutionsByItem: {}, expirationsByItem: {}, replacements: [],
+  sales: { count: 0, gold: 0, byItem: {} }, activationsByItem: {}, resolutionsByItem: {}, expirationsByItem: {}, replacements: [],
   holdingDuration: { samples: 0, totalExperiencedRounds: 0, averageExperiencedRounds: 0,
     maximumExperiencedRounds: 0, byItem: {} },
   conditional: {}, actualGoldEarned: 0, actualTemperEarned: 0, purchaseGoldSaved: 0,
@@ -567,6 +568,14 @@ function summarizeItemEvents(sourceEvents: readonly RunHistoryV2Event[]): ItemHi
     }
     if (event.kind === 'item_inventory_changed') {
       if (event.change === 'capacity_upgraded') result.inventoryCapacityUpgrades++;
+      continue;
+    }
+    if (event.kind === 'shop_transaction' && event.transaction.type === 'gold_earned' && event.transaction.itemSale) {
+      const { itemId, itemType } = event.transaction.itemSale;
+      result.sales.count++;
+      result.sales.gold += event.transaction.amount;
+      add(result.sales.byItem, itemType, 1);
+      duration(itemId, itemType);
       continue;
     }
     if (event.kind !== 'item_lifecycle') continue;
@@ -622,6 +631,7 @@ function auditItems(events: readonly RunHistoryV2Event[], state: GameState | und
   coverage: RunHistoryV2Coverage): ItemHistoryAudit {
   const classification = classifyRunHistoryV2Timelines(events, coverage);
   const itemEvent = (event: RunHistoryV2Event) => event.kind === 'item_lifecycle' || event.kind === 'item_inventory_changed'
+    || (event.kind === 'shop_transaction' && event.transaction.type === 'gold_earned' && !!event.transaction.itemSale)
     || (event.kind === 'shop_offers_presented' && event.offers.some(offer => typeof offer.contentId === 'string'
       && Object.hasOwn(ITEMS, offer.contentId)))
     || (event.kind === 'inferno_reward_offered' && event.offers.some(offer => offer.id === 'itemStockpile' || offer.id === 'biggerBackpack'))

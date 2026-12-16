@@ -114,8 +114,15 @@ export interface ScenarioRunState {
   completionPending: boolean;
   completionAcknowledged: boolean;
 }
-export type GoldSource = 'golden' | 'jackpot' | 'diceSale' | 'roundBase' | 'unusedRerolls' | 'interest' | 'bossReward' | 'specialOffer' | 'infernoReward' | 'lifeInsurance' | 'quest';
-export type GoldBySource = Record<Exclude<GoldSource, 'quest'>, number> & { quest?: number };
+export interface ItemSaleReceipt {
+  itemId: ItemInstanceId;
+  itemType: ItemType;
+  rarity: ItemRarity;
+  incoming?: { itemId: ItemInstanceId; itemType: ItemType };
+}
+
+export type GoldSource = 'golden' | 'jackpot' | 'diceSale' | 'itemSale' | 'roundBase' | 'unusedRerolls' | 'interest' | 'bossReward' | 'specialOffer' | 'infernoReward' | 'lifeInsurance' | 'quest';
+export type GoldBySource = Record<Exclude<GoldSource, 'quest' | 'itemSale'>, number> & { quest?: number; itemSale?: number };
 export type GoldSpendSource = 'dicePurchase' | 'diceOfferReroll' | 'handTraining' | 'flameInvestment' | 'lifeRestore'
   | 'furnace' | 'greaseTheEngine' | 'bribery' | 'greedy' | 'diceRemoval';
 export type TemperSource = 'overkill' | 'boardRefresh' | 'miniBoss' | 'boss' | 'bonfire' | 'engulfment' | 'infernoReward' | 'hotIron';
@@ -1204,6 +1211,7 @@ export interface EventRecord {
   itemType?: ItemType;
   itemTarget?: ItemTarget;
   itemState?: 'held' | 'active' | 'resolved' | 'expired';
+  itemSale?: ItemSaleReceipt;
   itemDetails?: Record<string, string | number | boolean | null>;
   effectInstanceId?: DieEffectInstanceId;
   /** Presentation-only grouping for simultaneous Rive cues; never used by gameplay resolution. */
@@ -1353,6 +1361,7 @@ type RunAction =
       expectedSourceDieId: DieId; expectedDestinationDieId: DieId | null }
   | { type: 'SET_FORGE_INGREDIENT'; socket: 'A' | 'B'; dieId: DieId | null }
   | { type: 'CONFIRM_FORGE'; destination?: DiceSlotRef }
+  | { type: 'SELL_ITEM'; itemId: ItemInstanceId; expectedActionId: number }
   | { type: 'SELL_DIE'; questId?: string; epoch?: number; slot: DiceSlotRef; expectedDieId: DieId }
   | { type: 'TRAIN_HAND'; hand: HandId }
   | { type: 'CHOOSE_FLAME'; offerId: number; replaceSlot?: FlameSlotIndex }

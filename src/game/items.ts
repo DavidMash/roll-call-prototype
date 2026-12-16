@@ -12,6 +12,7 @@ export interface ItemDefinition {
   name: string;
   description: string;
   rarity: ItemRarity;
+  sellValue?: number;
   environments: readonly ItemEnvironment[];
   target: ItemTargetKind | null;
   discovery: 'start' | 'chapterOne' | 'inferno' | 'hexer' | 'specialOffer';
@@ -70,6 +71,25 @@ export const ITEMS: Record<ItemType, ItemDefinition> = {
   firewood: definition('firewood', 'Firewood',
     'Stoke an Ember of your choice by 30. Single use.', 'common', ['round', 'shop'], 'ember', 'chapterOne'),
 };
+
+const itemSalePrices: Record<ItemRarity, number> = { common: 5, uncommon: 10, rare: 15, legendary: 20 };
+
+export function itemSellValue({ rarity, sellValue }: Pick<ItemDefinition, 'rarity' | 'sellValue'>): number {
+  return sellValue ?? itemSalePrices[rarity];
+}
+
+export function itemSellingEnabled(state: Pick<Board, 'rulesRevision'>): boolean {
+  return (state.rulesRevision ?? 1) >= 9;
+}
+
+export function itemSaleError(state: Board, itemId: number): string | null {
+  if (!itemSellingEnabled(state)) return 'Item selling is unavailable under these run rules.';
+  if (state.phase !== 'round' && state.phase !== 'shop') return 'Sell Items during a Round or Shop.';
+  if (state.phase === 'round' && state.score >= state.target) return 'The Round is already resolved.';
+  const item = state.itemInventory.slots.find(copy => copy?.id === itemId);
+  if (!item) return 'This Item is no longer held.';
+  return item.state === 'held' ? null : 'Active Items cannot be sold.';
+}
 
 export const PLAYBOOK_LEVELS = 3;
 export const ITEM_TYPES = Object.keys(ITEMS) as ItemType[];
@@ -156,6 +176,11 @@ export function replaceableHeldItems(state: Pick<GameState, 'itemInventory'>): I
   return state.itemInventory.slots.filter((item): item is ItemInstance => item?.state === 'held');
 }
 
+export function fullActiveInventoryReason(state: Pick<Board, 'rulesRevision'>): string {
+  return itemSellingEnabled(state) ? 'Every inventory slot holds an active Item. Skip to continue.'
+    : 'Every item slot is active; no replacement is legal.';
+}
+
 export function itemAcquisitionPossible(state: Pick<GameState, 'itemInventory'>): boolean {
   return state.itemInventory.slots.some(item => item === null || item.state === 'held');
 }
@@ -169,6 +194,7 @@ export interface ItemAcquisitionResult {
 /** Authoritative natural/development acquisition with optional full-inventory replacement. */
 export function acquireItem(state: ItemInventoryState, type: ItemType,
   replacedItemId?: number): ItemAcquisitionResult {
+  if (!isItemType(type)) throw new Error('Unknown incoming Item.');
   const emptySlot = state.itemInventory.slots.findIndex(item => item === null);
   let slot = emptySlot;
   let replaced: ItemInstance | null = null;

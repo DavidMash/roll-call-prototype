@@ -5,7 +5,7 @@ import { FLAMES, flameInstances } from '../game/flames';
 import { handStats, HANDS } from '../game/hands';
 import { collectibleDieById, ownedDice } from '../game/inventory';
 import {
-  clonePlacement, itemActivationAvailability, itemActivationError, ITEMS, itemUseWindow,
+  clonePlacement, itemActivationAvailability, itemActivationError, ITEMS, itemUseWindow, itemSaleError, itemSellingEnabled, itemSellValue,
 } from '../game/items';
 import { diceRarityClassName, diceRarityLabel } from '../game/rarity';
 import { effectMaximumLevel, SPECIAL_DICE } from '../game/specialDice';
@@ -14,6 +14,7 @@ import { CollectibleDieVisual } from './CollectibleDieVisual';
 import { CurrencyAmount } from './CurrencyAmount';
 import { DieEffectsLabel } from './DieTypeLabel';
 import { ItemDescription } from './ItemDescription';
+import { ItemSaleReview } from './ItemSaleReview';
 import { ItemIcon } from './ItemIcon';
 import { RarityBadge } from './RarityBadge';
 
@@ -207,6 +208,7 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange }: {
   const [focusedItemId, setFocusedItemId] = useState<number | null>(null);
   const [targetItemId, setTargetItemId] = useState<number | null>(null);
   const [selectedTarget, setSelectedTarget] = useState<ItemTarget | null>(null);
+  const [sale, setSale] = useState<ItemInstance | null>(null);
   const [committing, setCommitting] = useState(false);
   const [activationFailure, setActivationFailure] = useState<string | null>(null);
   const focusedCard = useRef<HTMLDivElement | null>(null);
@@ -217,6 +219,7 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange }: {
     setOpened(open);
     setFocusedItemId(open ? itemId : null);
     if (!open) {
+      setSale(null);
       setTargetItemId(null);
       setSelectedTarget(null);
       setActivationFailure(null);
@@ -230,6 +233,7 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange }: {
     return () => window.cancelAnimationFrame(frame);
   }, [focusedItemId, opened]);
   useEffect(() => () => onOpenChange?.(false), [onOpenChange]);
+  useEffect(() => { setSale(null); }, [state.phase, state.round, state.roundAttemptNumber, state.shop?.visitId, state.historyV2TimelineId]);
   useEffect(() => {
     if (targetItemId !== null && !targetItem) {
       setTargetItemId(null);
@@ -238,7 +242,7 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange }: {
   }, [targetItem, targetItemId]);
 
   const occupied = displayItems.length;
-  const modalTitle = targetItem ? `USE ${ITEMS[targetItem.type].name.toUpperCase()}` : 'ITEM INVENTORY';
+  const modalTitle = sale ? 'SELL ITEM' : targetItem ? `USE ${ITEMS[targetItem.type].name.toUpperCase()}` : 'ITEM INVENTORY';
   const inventoryKey = useMemo(() => board.itemInventory.slots.map(item => `${item?.id ?? 0}:${item?.state ?? 'empty'}`).join('|'), [board.itemInventory.slots]);
 
   function activate(item: ItemInstance, target?: ItemTarget) {
@@ -258,7 +262,17 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange }: {
     <Modal opened={opened} onClose={() => setModal(false)} title={modalTitle} centered size="xl"
       transitionProps={{ duration: 0 }} returnFocus trapFocus data-testid="item-inventory-modal"
       scrollAreaComponent={ScrollArea.Autosize} closeButtonProps={{ 'aria-label': 'Close item inventory' }}>
-      {opened && (targetItem ? <TargetSelection state={state} board={board} item={targetItem} busy={busy} committing={committing}
+      {opened && (sale ? <Stack gap="md">
+        <ItemSaleReview item={sale} />
+        <Group justify="flex-end">
+          <Button variant="default" onClick={() => setSale(null)}>Cancel</Button>
+          <Button color="red" aria-label={`Sell for ${itemSellValue(ITEMS[sale.type])} Gold`} disabled={busy || committing || !!itemSaleError(state, sale.id)}
+            onClick={() => {
+              if (submit({ type: 'SELL_ITEM', itemId: sale.id, expectedActionId: state.nextActionId })) setModal(false);
+              else { setSale(null); setActivationFailure('The inventory changed. Review the Item before selling.'); }
+            }}><span className="button-currency-label">Sell for <CurrencyAmount currency="gold" value={itemSellValue(ITEMS[sale.type])} /></span></Button>
+        </Group>
+      </Stack> : targetItem ? <TargetSelection state={state} board={board} item={targetItem} busy={busy} committing={committing}
         selected={selectedTarget} setSelected={target => { setSelectedTarget(target); setActivationFailure(null); }}
         onBack={() => { setTargetItemId(null); setSelectedTarget(null); setActivationFailure(null); }}
         onConfirm={() => selectedTarget && activate(targetItem, selectedTarget)} />
@@ -291,16 +305,22 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange }: {
                   <Text size="xs" c="dimmed">Use during {itemUseWindow(item.type)}</Text>
                   <ItemDescription type={item.type} board={board} showPrerequisite={board.phase !== 'round'} />
                   <div className="item-availability" role="status">
-                    {activeStatus ? <Text size="sm" c="orange" fw={750}>{activeStatus}</Text>
+                    {activeStatus ? <Text size="sm" c="orange" fw={750}>{activeStatus}{itemSellingEnabled(state) && ' Active Items cannot be sold.'}</Text>
                       : availability?.error ? <Text size="sm" c="dimmed">Unavailable: {availability.error}</Text>
                         : <Text size="sm" c="teal" fw={750}>Available now.</Text>}
                   </div>
-                  {item.state === 'held' && <Button mt="auto" disabled={!!availability?.error || busy || committing}
+                  {item.state === 'held' && <Group mt="auto" grow>
+                    {itemSellingEnabled(state) && <Button variant="light" color="red" disabled={busy || committing || !!itemSaleError(state, item.id)}
+                      aria-label={`Sell ${definition.name} for ${itemSellValue(definition)} Gold`}
+                      onClick={() => setSale(item)}>
+                      <span className="button-currency-label">Sell · <CurrencyAmount currency="gold" value={itemSellValue(definition)} /></span>
+                    </Button>}
+                    <Button disabled={!!availability?.error || busy || committing}
                     aria-label={`Use ${definition.name}`} onClick={() => definition.target
                       ? (setTargetItemId(item.id), setFocusedItemId(null), setSelectedTarget(null), setActivationFailure(null))
                       : activate(item)}>
                     USE
-                  </Button>}
+                  </Button></Group>}
                 </Stack>
               </Paper>;
             })}

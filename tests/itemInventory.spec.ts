@@ -20,8 +20,8 @@ function openShop(state: GameState): void {
   state.shop!.exitUnlocked = true;
 }
 
-function validItemState(type: ItemType, seed = `item-interface-${type}`): { state: GameState; item: ItemInstance } {
-  const state = newRun(seed, fixed).state;
+function validItemState(type: ItemType, seed = `item-interface-${type}`, rulesRevision?: GameState['rulesRevision']): { state: GameState; item: ItemInstance } {
+  const state = newRun(seed, fixed, { rulesRevision }).state;
   state.target = 1_000_000n;
   state.stats.rounds.at(-1)!.target = state.target;
   if (['discountCard', 'growthHormone', 'cloneMachine', 'andresHammer'].includes(type)) openShop(state);
@@ -119,8 +119,8 @@ for (const type of ['littleInferno', 'growthHormone', 'cloneMachine', 'firewood'
   });
 }
 
-test('unavailable items explain environment and no-op restrictions without disposal controls', async ({ page }) => {
-  const { state } = validItemState('discountCard', 'item-unavailable-environment');
+for (const revision of [8, 9] as const) test(`unavailable Items retain activation reasons and revision ${revision} sale rules`, async ({ page }) => {
+  const { state } = validItemState('discountCard', 'item-unavailable-environment', revision);
   state.phase = 'round';
   state.shop = null;
   grantItem(state, 'batteryPack');
@@ -130,7 +130,12 @@ test('unavailable items explain environment and no-op restrictions without dispo
   await expect(modal.getByTestId('inventory-item-discountCard')).toContainText('only available during a Shop visit');
   await expect(modal.getByTestId('inventory-item-discountCard').getByRole('button', { name: 'Use Discount Card' })).toBeDisabled();
   await expect(modal.getByTestId('inventory-item-batteryPack')).toContainText('Your maximum is ×1. Raise it by stoking a Flame that builds Charge.');
-  await expect(modal.getByRole('button', { name: /sell|discard|dispose/i })).toHaveCount(0);
+  await expect(modal.getByRole('button', {name:/discard|dispose/i})).toHaveCount(0);
+  if (revision === 8) await expect(modal.getByRole('button', {name:/sell/i})).toHaveCount(0);
+  else {
+    await expect(modal.getByRole('button', {name:'Sell Discount Card for 5 Gold'})).toBeEnabled();
+    await expect(modal.getByRole('button', {name:'Sell Battery Pack for 10 Gold'})).toBeEnabled();
+  }
 });
 
 test('Clone Machine explains full Roster and Storage capacity through the player interface', async ({ page }) => {

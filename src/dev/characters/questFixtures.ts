@@ -9,13 +9,14 @@ import { currentQuest, emptyQuestJournal, encounterChance, questRandom, type Que
 import { handScore } from '../../game/scoring';
 import type { Action, GameState, HandId } from '../../game/types';
 
+import { isItemSaleFixture, itemSaleFixtures, itemSaleStart } from './itemSaleFixtures';
 import { collectorFixtures, collectorStart, isCollectorFixture } from './collectorStart';
 import { liveQuestRegistry } from '../../game/quests';
 import { caravanFixtures, caravanStart, isCaravanFixture } from './caravanStart';
 import { caravanBehavior } from '../../game/caravan';
 import { cargoFixture, cargoFixtures, type CargoFixture } from './cargoFixtures';
 export const fixtures = {
-  ...cargoFixtures, ...caravanFixtures, ...collectorFixtures,
+  ...cargoFixtures, ...caravanFixtures, ...collectorFixtures, ...itemSaleFixtures,
   standard: 'Standard delivery', highRisk: 'High Risk delivery', favored: 'Favored delivery',
   favoredRisk: 'Favored High Risk delivery', incomplete: 'Incomplete delivery', failed: 'Failed objective',
   mandatory: 'Mandatory encounter', automatic: 'Automatic settlement',
@@ -51,6 +52,7 @@ export function fixtureRegistry(fixture: Fixture): QuestRegistry {
 
 // A reproducible late-Shop starting snapshot. All operations after this setup are ordinary journaled commands.
 export function questFixture(fixture: Fixture) {
+  if (isItemSaleFixture(fixture)) return itemSaleStart(fixture);
   if (isCollectorFixture(fixture)) return collectorStart(fixture);
   if (isCaravanFixture(fixture)) return caravanStart(fixture);
   if (Object.hasOwn(cargoFixtures, fixture)) return cargoFixture(fixture as CargoFixture);

@@ -140,6 +140,7 @@ export function renderRunSummaryV2(state: GameState): string {
     'ITEMS',
     `Offers experienced: ${number(items.experienced.offers.total)} (${itemCounts(items.experienced.offers.byItem)}) · rarity ${entries(items.experienced.offers.byRarity)}`,
     `Acquired canonical: ${number(items.canonical.acquisitions.total)} (${itemCounts(items.canonical.acquisitions.byItem)}) · sources ${entries(items.canonical.acquisitions.bySource)}`,
+    ...(items.canonical.sales.count ? [`Sold: ${number(items.canonical.sales.count)} Items for ${number(items.canonical.sales.gold)}G (${itemCounts(items.canonical.sales.byItem)})`] : []),
     `Activated canonical: ${itemCounts(items.canonical.activationsByItem)} · resolved ${itemCounts(items.canonical.resolutionsByItem)} · expired ${itemCounts(items.canonical.expirationsByItem)}`,
     `Replacements canonical: ${number(items.canonical.replacements.length)} · capacity upgrades ${number(items.canonical.inventoryCapacityUpgrades)} · final capacity ${number(items.finalCapacity)}`,
     `Remaining: ${remainingItems}`,

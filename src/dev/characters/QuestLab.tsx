@@ -1,6 +1,9 @@
 import { Button, Group, Select, Stack, Text } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
 import { ChapterSplash } from '../../components/ChapterSplash';
+import { InfernoRewardScreen } from '../../components/InfernoRewardScreen';
+import { ItemInventory } from '../../components/ItemInventory';
+import { isItemSaleFixture } from './itemSaleFixtures';
 import { ItemRewardScreen } from '../../components/ItemRewardScreen';
 import { RunMapTransition } from '../../components/RunMapTransition';
 import { QuestButton, QuestEncounter } from '../../components/characters/QuestEncounter';
@@ -71,10 +74,18 @@ export default function QuestLab() {
     {event?.type === 'CHAPTER_STARTED' ? <ChapterSplash event={event} onComplete={() => setEvent(undefined)}/>
       : event?.type === 'MAP_TRANSITION' && state ? <RunMapTransition seed={state.seed} event={event} onContinue={() => setEvent(undefined)}/>
       : state?.phase === 'quest' && q ? <QuestEncounter state={state} key={q.id} quest={q} round={state.round} submit={submit} content={content} busy={busy}/>
+      : state?.phase === 'infernoReward' && isItemSaleFixture(fixture) ? <InfernoRewardScreen board={state} inventory={state.diceInventory} busy={busy} submit={submit}/>
       : state?.phase === 'specialOffer' ? <ItemRewardScreen board={state} submit={submit} busy={busy}/>
       : state && <Stack gap="sm" className="quest-lab-stage">
         <h2>Chapter {where!.chapterNumber} · {state.phase === 'shop' ? 'Shop' : 'Round ' + where!.chapterRound}</h2>
         <Text>{state.gold} Gold</Text>
+        {isItemSaleFixture(fixture) && <ItemInventory board={state} state={state} busy={busy} submit={action => {
+          if (writing.current) return false;
+          const step = dispatch(state, action);
+          if (step.error) return false;
+          void run(() => [step]);
+          return true;
+        }}/>}
         {(Object.hasOwn(cargoFixtures, fixture) || ((isCaravanFixture(fixture) || isCollectorFixture(fixture)) && ['round','shop'].includes(state.phase))) && <CargoWorkbench state={state} beats={beats} busy={busy} submit={submit}/>}
         {(isCaravanFixture(fixture) || isCollectorFixture(fixture)) && state.phase === 'shop' && state.itemInventory.slots.some(i => i?.type === 'timeMachine') &&
           <Button onClick={() => submit({type:'ACTIVATE_ITEM',itemId:state.itemInventory.slots.find(i => i?.type === 'timeMachine')!.id})}>Use Time Machine</Button>}
@@ -83,7 +94,7 @@ export default function QuestLab() {
         <Group>{q ? <>
           {state.phase === 'round' && <Button disabled={busy} variant="default" onClick={() => void run(() => advanceFixture(state,fixture,'shop'))}>Play to next Shop</Button>}
           <Button disabled={busy} onClick={() => void run(() => advanceFixture(state,fixture,'settlement'))}>Play to settlement</Button>
-        </> : <Button disabled={busy} onClick={() => void run(() => advanceFixture(state,fixture,'chapter'))}>Enter next Chapter</Button>}</Group>
+        </> : !isItemSaleFixture(fixture) && <Button disabled={busy} onClick={() => void run(() => advanceFixture(state,fixture,'chapter'))}>Enter next Chapter</Button>}</Group>
       </Stack>}
     {!state && !busy && <p>Select a fixture or reset to start at the final Shop.</p>}
   </main>;

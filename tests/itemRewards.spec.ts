@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { newRun } from '../src/game/engine';
 import { Resolver } from '../src/game/effects';
-import { grantItem } from '../src/game/items';
+import { grantItem, ITEMS, itemSellValue } from '../src/game/items';
 import { TIPS_ENABLED_STORAGE_KEY } from '../src/uiSettings';
 import { enterRun, installRunState, readRunState } from './uiHelpers';
 
@@ -56,17 +56,18 @@ for (const width of [320, 390, 1280]) {
     await page.screenshot({ path: info.outputPath('restored.png'), fullPage: true });
     const second = cards.nth(0).getByRole('button', { name: 'TAKE', exact: true });
     await second.click();
-    const dialog = page.getByRole('dialog', { name: 'Replace a held item' });
+    const dialog = page.getByRole('dialog', { name: /^Make room for / });
     await expect(dialog).toBeVisible();
-    await dialog.getByRole('button', { name: 'Select to replace' }).last().click();
+    await dialog.getByRole('button', { name: 'Select to sell' }).last().click();
     await page.screenshot({ path: info.outputPath('replacement.png'), animations: 'disabled' });
     await dialog.getByRole('button', { name: 'CANCEL', exact: true }).click();
     await expect(heading).toContainText('Choose 1 more Item');
     await second.click();
-    await dialog.getByRole('button', { name: 'Select to replace' }).last().click();
-    await dialog.getByRole('button', { name: 'Confirm Replacement' }).click();
+    await dialog.getByRole('button', { name: 'Select to sell' }).last().click();
+    await dialog.getByRole('button', { name: /Sell for .*Take/i }).click();
     await expect(page.getByTestId('dice-shop')).toBeVisible();
     const finished = (await readRunState(page))!;
+    expect(finished.gold).toBe(saved.gold + itemSellValue(ITEMS[saved.itemInventory.slots[2]!.type]));
     expect(finished.shop).toEqual(state.shop);
     expect(finished.itemInventory.slots[2]?.id).not.toBe(saved.itemInventory.slots[2]!.id);
     expect(finished.specialOfferRepetition.recentAccepted).toHaveLength(2);
@@ -110,6 +111,7 @@ test('an all-active inventory explains the restriction and can skip the whole re
   await installRunState(page, state);
   await enterRun(page);
   await expect(page.getByText('Every inventory slot holds an active Item. Skip to continue.')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('all-active.png') });
   const buttons = page.getByRole('button', { name: 'TAKE', exact: true });
   await expect(buttons).toHaveCount(3);
   for (const button of await buttons.all()) await expect(button).toBeDisabled();

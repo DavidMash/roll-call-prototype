@@ -40,7 +40,7 @@ import { createInfernoEvaluation, evaluateEngulfmentOffering, infernoDieInterest
 import { initialInfernoMeterPresentation, normalizeInfernoMeterPresentation } from './infernoMeter';
 import { initialHexerState, normalizeHexerState } from './hexer';
 import { effectiveForgePrice, discountedDicePrice, initialItemDiscovery, initialItemInventory, itemActivationError,
-  itemById, ITEMS, normalizeItemInventory } from './items';
+  itemById, itemSaleError, itemSellingEnabled, fullActiveInventoryReason, ITEMS, normalizeItemInventory } from './items';
 import type { Action, Board, DiceInventory, FlameSlotIndex, GameState, MagicRerollChoice, RandomSource, Resolution, ScenarioRunState, Shop, ShopStage } from './types';
 
 const exact = (value: unknown, fallback: ExactScore = 0n): ExactScore => value === undefined || value === null
@@ -783,6 +783,10 @@ export function validateAction(state: Board | GameState, action: Action): string
     return saleError(state, action);
   }
   if (state.phase === 'quest') return 'Finish the character encounter first.';
+  if (action.type === 'SELL_ITEM') {
+    if (!('nextActionId' in state) || action.expectedActionId !== state.nextActionId) return 'This sale has expired.';
+    return itemSaleError(state, action.itemId);
+  }
   if (action.type === 'ACTIVATE_ITEM') return 'diceInventory' in state
     ? itemActivationError(state, action.itemId, action.target)
     : 'The authoritative run state is required to activate an item.';
@@ -1009,13 +1013,15 @@ export function validateAction(state: Board | GameState, action: Action): string
       const offer = state.specialOffer.offers.find(candidate => candidate.id === action.offerId);
       if (!offer) return 'Choose an available Special Offer.';
       if (offer.type === 'item' && !state.itemInventory.slots.some(slot => slot === null || slot.state === 'held'))
-        return 'Every item slot is active; no replacement is legal.';
+        return fullActiveInventoryReason(state);
     } else if (action.type === 'CONFIRM_ITEM_REPLACEMENT') {
-      if (state.specialOffer.pendingItemOfferId !== action.offerId) return 'That item offer is not awaiting replacement.';
+      const offer = selection.offers.find(candidate => candidate.id === action.offerId);
+      if (state.specialOffer.pendingItemOfferId !== action.offerId || offer?.type !== 'item' || !Object.hasOwn(ITEMS, offer.itemType))
+        return 'That item offer is not awaiting replacement.';
       if (state.itemInventory.slots.some(slot => slot === null)) return 'An empty item slot is available.';
       const replaced = itemById(state as GameState, action.replacedItemId);
       if (!replaced) return 'The selected replacement item changed.';
-      if (replaced.state !== 'held') return 'Active items cannot be replaced.';
+      if (replaced.state !== 'held') return itemSellingEnabled(state) ? 'Active Items cannot be sold.' : 'Active items cannot be replaced.';
     } else if (action.type === 'CANCEL_ITEM_REPLACEMENT') {
       if (state.specialOffer.pendingItemOfferId == null) return 'No item replacement is pending.';
     } else if (action.type === 'CONTINUE_SPECIAL_OFFER' && !state.specialOffer.acquired)
@@ -1191,7 +1197,7 @@ function execute(state: GameState, run: (resolver: Resolver) => void, random?: R
 }
 
 const IMMEDIATE_MUTATION_ACTIONS = new Set<Action['type']>([
-  'BUY_DIE', 'MOVE_DIE', 'SET_FORGE_INGREDIENT', 'CONFIRM_FORGE', 'SELL_DIE',
+  'BUY_DIE', 'MOVE_DIE', 'SET_FORGE_INGREDIENT', 'CONFIRM_FORGE', 'SELL_DIE', 'SELL_ITEM',
   'TRAIN_HAND', 'STOKE_FLAME', 'REROLL_OFFERS', 'SET_SHOP_STAGE', 'SHOP_BACK',
   'RESTORE_LIFE', 'UNLOCK_SHOP_EXIT',
   'CHOOSE_INFERNO_REWARD', 'PLACE_INFERNO_DIE', 'CANCEL_INFERNO_MAKE_ROOM',
@@ -1277,7 +1283,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
     return { state: rejected, session: sessionForState(rejected), events: [],
       ledgerChunk: chunkForResolution(rejected, null, null, rejected.nextHistorySeq), error };
   }
-  return execute(normalized, resolver => {
+  const result = execute(normalized, resolver => {
     const next = resolver.state;
     if (action.adoptItemOffers && (next.rulesRevision ?? 1) < 3) next.adoptedItemOffers = true;
     next.actionJournal.push(structuredClone(action));
@@ -1298,6 +1304,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
       case 'ACCEPT_DOUBLE_OR_NOTHING': resolver.acceptDoubleOrNothing(); break;
       case 'DECLINE_DOUBLE_OR_NOTHING': resolver.declineDoubleOrNothing(action.reason); break;
       case 'TOGGLE_ALL_IN': resolver.toggleAllIn(); break;
+      case 'SELL_ITEM': resolver.sellHeldItem(action.itemId); break;
       case 'ACTIVATE_ITEM': resolver.activateItem(action.itemId, action.target); break;
       case 'SHOW_QUEST_OFFER': case 'ACCEPT_QUEST': case 'DECLINE_QUEST': case 'SETTLE_QUEST': case 'REFUSE_QUEST':
       case 'SELECT_SPECIMEN': case 'CANCEL_QUEST_DECISION': case 'REVIEW_HANDOVER': case 'REVIEW_REFUSAL':
@@ -1620,4 +1627,11 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
     }
     if (next.quests) resolver.refreshQuestProgress();
   }, random, options, action, true);
+  if (result.state.phase === 'error' && itemSellingEnabled(state)
+    && (action.type === 'SELL_ITEM' || action.type === 'CONFIRM_ITEM_REPLACEMENT')) {
+    return { state, session: sessionForState(state), events: [],
+      ledgerChunk: chunkForResolution(state, null, null, state.nextHistorySeq),
+      error: result.state.stats.resolutionError ?? 'The sale could not be completed.' };
+  }
+  return result;
 }

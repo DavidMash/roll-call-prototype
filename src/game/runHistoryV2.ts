@@ -324,7 +324,7 @@ export interface ShopOffersPresentedEvent extends RunHistoryV2Envelope {
 }
 
 export type ShopTransaction =
-  | { type: 'gold_earned'; source: GoldSource; amount: number }
+  | { type: 'gold_earned'; source: GoldSource; amount: number; itemSale?: import('./types').ItemSaleReceipt }
   | { type: 'round_payout'; sources: Partial<Record<GoldSource, number>>; total: number }
   | { type: 'gold_spent'; source: GoldSpendSource; amount: number }
   | { type: 'dice_purchased'; shopVisitId: number; offerId: number; dieId: number; dieType: SpecialDieType; level: number;

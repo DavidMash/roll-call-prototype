@@ -1,7 +1,8 @@
 import { Resolver } from '../src/game/effects';
 import { questRandom } from '../src/game/quests';
-import { COLLECTOR_RULESET, CARGO_ECONOMY_RULESET, CARAVAN_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET } from '../src/game/rulesRevision';
+import { COLLECTOR_CHAPTER_TWO_RULESET, COLLECTOR_RULESET, CARGO_ECONOMY_RULESET, CARAVAN_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET } from '../src/game/rulesRevision';
 import { standardDailySetup } from './dailyRunVerifier';
+import { grantItem } from '../src/game/items';
 import { itemRewardScope } from '../src/game/itemRewards';
 import { describe, expect, it } from 'vitest';
 import { activeEncounterDice, unavailableEncounterHands } from '../src/game/bosses';
@@ -263,13 +264,29 @@ describe('Daily Run authoritative replay', () => {
     ['chapter-two-1', undefined, undefined],
   ] as const)('replays the Chapter 2 encounter for each issued Daily ruleset on seed %s', (seed, previous, current) => {
     for (const [ruleset, expected, revision] of [
-      [COLLECTOR_RULESET, previous, 7], [RUN_SNAPSHOT_RULESET, current, 8],
+      [COLLECTOR_RULESET, previous, 7], [COLLECTOR_CHAPTER_TWO_RULESET, current, 8], [RUN_SNAPSHOT_RULESET, current, 9],
     ] as const) {
       const state = replayDailyActions(challenge({ seed, ruleset }), [{ type: 'NEXT_CHAPTER' }], finalShop(6)).state;
       expect(state.rulesRevision).toBe(revision);
       expect(state.quests?.contracts[0]?.character).toBe(expected);
       expect(state.phase).toBe(expected ? 'quest' : 'round');
     }
+  });
+
+  it('verifies an Item sale once on a new Daily and rejects it on an issued revision-eight Daily', () => {
+    const setup: DailySetupFactory = daily => {
+      const initial = standardDailySetup(daily);
+      grantItem(initial.state, 'timeMachine');
+      return initial;
+    };
+    const daily = challenge();
+    const before = setup(daily).state;
+    const action: Action = { type: 'SELL_ITEM', itemId: before.itemInventory.slots[0]!.id, expectedActionId: before.nextActionId };
+    const result = replayDailyActions(daily, [action], setup).state;
+    expect(result.gold).toBe(before.gold + 20);
+    expect(result.itemInventory.slots[0]).toBeNull();
+    expect(() => replayDailyActions(daily, [action, action], setup)).toThrow(/rejected/i);
+    expect(() => replayDailyActions(challenge({ruleset: COLLECTOR_CHAPTER_TWO_RULESET}), [action], setup)).toThrow(/rejected/i);
   });
 
   it.each([ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET, RUN_SNAPSHOT_RULESET])('replays a Mini-Boss reward under the issued Daily ruleset %s', ruleset => {

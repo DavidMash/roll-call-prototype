@@ -1,3 +1,4 @@
+import { itemSaleStart } from '../src/dev/characters/itemSaleFixtures';
 import { itemRewardScope } from '../src/game/itemRewards';
 import { questCommand } from '../src/game/quests';
 import { collectorScenario } from '../src/dev/characters/collectorFixtures';
@@ -1983,6 +1984,47 @@ test('confirms only the selected Collector specimens after a cross-device restor
         !!final.diceInventory.instances[keep.id],final.quests!.favor.collector,final.shop?.visitId];
     }).toEqual(['shop',s.gold+15,'unsuccessful',false,true,0,s.shop!.visitId]);
   } finally { await Promise.all([first.close(),second.close()]); }
+});
+
+test('restores a partial Quest reward and its Item sale on a second device', async ({ browser, request }) => {
+  await reset(request);
+  const account = 'cloud-item-sale';
+  const first = await browser.newContext(), second = await browser.newContext();
+  try {
+    await login(first, account);
+    await login(second, account);
+    const steps = [itemSaleStart('saleQuest')];
+    const state = () => steps.at(-1)!.state;
+    const act = (action: Action) => {
+      const step = dispatch(state(), action);
+      expect(step.error).toBeUndefined();
+      steps.push(step);
+    };
+    const offers = state().specialOffer!.offers;
+    for (const offer of offers.slice(0, 2)) {
+      act({ type: 'CHOOSE_SPECIAL_OFFER', offerId: offer.id, scope: itemRewardScope(state().specialOffer!) });
+    }
+    const sold = state().itemInventory.slots[2]!;
+    act({ type: 'CONFIRM_ITEM_REPLACEMENT', offerId: offers[1].id, replacedItemId: sold.id, scope: itemRewardScope(state().specialOffer!) });
+    const repo = new MemoryRunRepository();
+    await repo.commit('normal', steps.at(-1)!.session, steps.map(step => step.ledgerChunk));
+    const uploaded = await put(first.request, account, saveBody((await repo.exportSnapshot('normal'))!, crypto.randomUUID()));
+    expect(uploaded.ok(), await uploaded.text()).toBe(true);
+    const page = await second.newPage();
+    await page.goto('/');
+    await page.getByRole('button', {name:/Continue Free Play, Chapter/}).click();
+    await expect(page.getByRole('button', { name: 'TAKEN', exact: true })).toHaveCount(2);
+    await expect(page.getByTestId('stat-gold')).toContainText(String(state().gold));
+    await page.getByRole('button', {name:'Skip Remaining'}).click();
+    await page.getByRole('dialog', {name:'Skip remaining Items?'}).getByRole('button',{name:'Skip Remaining'}).click();
+    await expect.poll(async () => {
+      const response = await first.request.get('/api/saves/active', {headers:{'x-roll-call-account-id':account}});
+      const restored = new MemoryRunRepository();
+      await restored.importSnapshot((await response.json()).save.snapshot, {replaceExisting:false});
+      const final = (await restored.load('normal'))!.session.state;
+      return [final.phase, final.gold, final.itemInventory.slots, final.stats.goldBySource.itemSale];
+    }).toEqual(['shop', state().gold, state().itemInventory.slots, state().stats.goldBySource.itemSale]);
+  } finally { await Promise.all([first.close(), second.close()]); }
 });
 
 for (const owner of ['fixture','collector'] as const) test('restores a committed '+owner+' Quest receipt and its remaining selection through the local Worker', async ({ browser, request }) => {

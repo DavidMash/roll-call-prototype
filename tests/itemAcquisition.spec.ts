@@ -48,10 +48,11 @@ test('full item inventory persists replacement, protects active items, cancels, 
   await enterRun(page);
   await page.getByRole('heading', { name: 'Cherry Bomb', exact: true }).locator('..')
     .getByRole('button', { name: 'TAKE', exact: true }).click();
-  const modal = page.getByRole('dialog', { name: 'Replace a held item' });
+  const modal = page.getByRole('dialog', { name: /^Make room for / });
   await expect(modal).toBeVisible();
   await expect(modal.getByText('Life Insurance').locator('..').getByRole('button', { name: 'ACTIVE' })).toBeDisabled();
   await expect(modal.getByRole('button', { name: 'CANCEL', exact: true })).toBeVisible();
+  await expect(modal.getByRole('button', { name: 'Sell & Take' })).toBeDisabled();
   await page.waitForTimeout(300);
   await page.screenshot({ path: test.info().outputPath('item-replacement-desktop.png'), fullPage: true });
 
@@ -60,19 +61,21 @@ test('full item inventory persists replacement, protects active items, cancels, 
   expect(pending.specialOfferRepetition.recentAccepted).toEqual([]);
   await page.reload();
   await enterRun(page);
-  await expect(page.getByRole('dialog', { name: 'Replace a held item' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: /^Make room for / })).toBeVisible();
   await page.getByRole('button', { name: 'CANCEL', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'Replace a held item' })).toBeHidden();
+  await expect(page.getByRole('dialog', { name: /^Make room for / })).toBeHidden();
   expect((await readRunState(page))!.itemInventory).toEqual(pending.itemInventory);
+  expect((await readRunState(page))!.gold).toBe(pending.gold);
   expect((await readRunState(page))!.specialOfferRepetition).toEqual(pending.specialOfferRepetition);
 
   await page.getByRole('heading', { name: 'Cherry Bomb', exact: true }).locator('..')
     .getByRole('button', { name: 'TAKE', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Replace a held item' }).getByText('Emergency Pack').locator('..')
-    .getByRole('button', { name: 'SELECT TO REPLACE' }).click();
-  await page.getByRole('button', { name: 'CONFIRM REPLACEMENT', exact: true }).click();
+  await page.getByRole('dialog', { name: /^Make room for / }).getByText('Emergency Pack').locator('..')
+    .getByRole('button', { name: 'SELECT TO SELL' }).click();
+  await page.getByRole('button', { name: /Sell for .*Take/i }).click();
   await expect(page.getByTestId('dice-shop')).toBeVisible();
   const committed = (await readRunState(page))!;
+  expect(committed.gold).toBe(pending.gold + 5);
   expect(committed.itemInventory.slots.some(item => item?.id === first.id)).toBe(false);
   expect(committed.itemInventory.slots.some(item => item?.type === 'cherryBomb')).toBe(true);
   expect(committed.itemInventory.slots.some(item => item?.id === active.id && item.state === 'active')).toBe(true);

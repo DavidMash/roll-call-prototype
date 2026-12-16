@@ -33,7 +33,7 @@ for (const width of [320, 390, 1280]) test(`take, replace, reload, and use Fairy
   await page.screenshot({ path: info.outputPath('take-and-whistle.png'), fullPage: true });
   const take = cards.nth(0).getByRole('button', { name: 'TAKE', exact: true });
   await take.click();
-  const replace = page.getByRole('dialog', { name: 'Replace a held item' });
+  const replace = page.getByRole('dialog', { name: /^Make room for / });
   await expect(replace.getByRole('heading', { name: 'Fairy in a Bottle', exact: true })).toBeVisible();
   await expect(replace.getByRole('button', { name: 'ACTIVE', exact: true })).toBeDisabled();
   await replace.getByRole('button', { name: 'CANCEL', exact: true }).click();
@@ -41,7 +41,7 @@ for (const width of [320, 390, 1280]) test(`take, replace, reload, and use Fairy
   await take.click();
   await replace.getByText('Emergency Pack').locator('..').getByRole('button').click();
   await page.screenshot({ path: info.outputPath('replacement.png') });
-  await replace.getByRole('button', { name: 'CONFIRM REPLACEMENT' }).click();
+  await replace.getByRole('button', { name: /Sell for .*Take/i }).click();
   await expect(page.getByTestId('dice-shop')).toBeVisible();
   const taken = (await readRunState(page))!;
   expect(taken.lives).toBe(1);

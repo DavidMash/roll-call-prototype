@@ -30,8 +30,8 @@ class MemoryStorage {
   setItem(key: string, value: string): void { this.values.set(key, value); }
 }
 
-function itemOfferState(type: ItemType): GameState {
-  const state = newRun(`item-offer-${type}`, constant(.4)).state;
+function itemOfferState(type: ItemType, rulesRevision?: GameState['rulesRevision']): GameState {
+  const state = newRun(`item-offer-${type}`, constant(.4), { rulesRevision }).state;
   state.phase = 'specialOffer';
   state.round = 3;
   state.shop = null;
@@ -170,8 +170,8 @@ describe('Special Offer item acquisition and replacement', () => {
     expect(activeItems(result.state)).toHaveLength(0);
   });
 
-  it('requires a separate atomic confirmation when full and awards no compensation', () => {
-    let state = itemOfferState('cherryBomb');
+  it('preserves unpaid, confirmed replacement in revision eight', () => {
+    let state = itemOfferState('cherryBomb', 8);
     const oldIds = fillHeld(state);
     state.gold = 17;
     const pending = dispatch(state, { type: 'CHOOSE_SPECIAL_OFFER', offerId: 700 }, constant());
@@ -219,7 +219,7 @@ describe('Special Offer item acquisition and replacement', () => {
       item.type = 'lifeInsurance'; item.state = 'active'; item.active = { kind: 'lifeInsurance' };
     }
     const result = dispatch(state, { type: 'CHOOSE_SPECIAL_OFFER', offerId: 700 }, constant());
-    expect(result.error).toMatch(/no replacement is legal/i);
+    expect(result.error).toBe('Every inventory slot holds an active Item. Skip to continue.');
     expect(result.state.itemInventory).toEqual(state.itemInventory);
   });
 
