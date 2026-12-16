@@ -1,3 +1,4 @@
+import { cargoDescription } from './cargoCopy';
 import type { RulesRevision } from './rulesRevision';
 import type { Board, DieEffectInstance, Flame, SpecialDieType, SpecialOffer, SpecialOfferType } from './types';
 import type { RichText } from './richText';
@@ -24,6 +25,9 @@ export function specialDieVerboseDescription(type: SpecialDieType, level: number
       text(`, it will Score ${guaranteedAdditionalScores} additional ${guaranteedAdditionalScores === 1 ? 'time' : 'times'}`),
       ...(additionalScoreChance ? [text(`, with a ${additionalScoreChance}% chance to Score one more time`)] : []), text('.')];
   const descriptions: Record<SpecialDieType, RichText> = {
+    liveCargo: cargoDescription('Live', count),
+    heavyCargo: cargoDescription('Heavy', count),
+    fragileCargo: cargoDescription('Fragile', count),
     basic: [text(`This die's raw `), term('exposedFace'), text(` Pips are multiplied by ${count}. Other Pips bonuses are added afterward.`)],
     bonus: [text('Whenever this die '), term('score', 'Scores'), text(`, it adds +${CONFIG.bonusPips * count} `), term('pips'), text(' to its contribution.')],
     workout: [text('Each time this die '), term('score', 'Scores'), text(`, it gains +${CONFIG.workoutPipsPerScore * count} `), term('pips'), text(' for the rest of the current '), term('round'), text('.')],

@@ -1,3 +1,4 @@
+import { CURRENT_RULES_REVISION, type RulesRevision } from './rulesRevision';
 import { dieSellBreakdown } from './forge';
 import { isCollectibleCursed } from './specialDice';
 import type { CollectibleDie } from './types';
@@ -17,8 +18,8 @@ export interface DieDisposalQuote {
 }
 
 /** Player-facing projection of the authoritative signed disposal value. */
-export function quoteDieDisposal(die: CollectibleDie, spendableGold: number): DieDisposalQuote {
-  const value = dieSellBreakdown(die).total;
+export function quoteDieDisposal(die: CollectibleDie, spendableGold: number, revision: RulesRevision = CURRENT_RULES_REVISION): DieDisposalQuote {
+  const value = dieSellBreakdown(die, revision).total;
   const kind: DieDisposalKind = value > 0 ? 'sell' : value < 0 ? 'remove-paid' : 'remove-free';
   const cost = Math.max(0, -value);
   return {

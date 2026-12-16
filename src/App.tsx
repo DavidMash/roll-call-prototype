@@ -490,7 +490,7 @@ export default function App() {
         && <span className="visually-hidden">EVENT {progress.current} / {progress.total}</span>}
       {event?.type === 'CHAPTER_STARTED' ? <ChapterSplash key={event.id} event={event} onComplete={game.continuePlayback} />
         : showingMap ? <RunMapTransition key={event!.id} seed={state.seed} event={event!} onContinue={game.continuePlayback} />
-        : board.phase === 'quest' && quest ? <QuestEncounter key={quest.id} quest={quest} round={state.round} submit={submit} busy={busy}/>
+        : board.phase === 'quest' && quest ? <QuestEncounter state={state} key={quest.id} quest={quest} round={state.round} submit={submit} busy={busy}/>
         : showingBossIntro ? <BossEncounterScreen board={state} busy={busy} submit={submit} />
         : board.phase === 'roundSummary' && board.roundSummary ? <RoundSummaryScreen discoveredTemper={state.stats.temperEarned > 0 || tipProgress.seen.has('first-temper@1')} board={board} busy={busy} submit={submit} />
         : board.phase === 'infernoMeter' && board.infernoMeter.current ? <InfernoMeterScreen board={board}
@@ -506,7 +506,7 @@ export default function App() {
         : board.phase === 'flameSelection' && board.flameSelection ? <FlameSelectionScreen board={board} event={event} busy={busy}
         selectedOffer={selectedFlameOffer} setSelectedOffer={setSelectedFlameOffer} submit={submit} skip={game.skip} openFlameDetails={openFlameDetails} />
         : board.phase === 'specialOffer' && board.specialOffer ? <ItemRewardScreen board={board} busy={busy} submit={submit} />
-        : board.phase === 'shop' && board.shop ? <ShopScreen guidance={guidance} board={board} inventory={state.diceInventory} event={event} busy={busy}
+        : board.phase === 'shop' && board.shop ? <ShopScreen quest={quest} guidance={guidance} board={board} inventory={state.diceInventory} event={event} busy={busy}
         animatedDice={animatedDiceRequested}
         submit={submit} openFlameDetails={openFlameDetails} />
       : (board.phase === 'bust' || (board.phase === 'lost' && board.bust)) ? <BustScreen board={board}

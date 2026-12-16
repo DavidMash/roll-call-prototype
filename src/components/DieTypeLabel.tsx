@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import { formatEffectLevel } from '../game/effectLevel';
 import { dieVisualPresentation, effectColor } from '../game/specialDiePresentation';
-import { SPECIAL_DICE } from '../game/specialDice';
+import { isCargoType, SPECIAL_DICE } from '../game/specialDice';
 import type { CollectibleDie, DieEffectInstance, DieRoundRuntime, SpecialDieType } from '../game/types';
 
 export function diePresentationStyle(die: Pick<CollectibleDie, 'effects'>, dieRuntime?: DieRoundRuntime): CSSProperties {
@@ -16,6 +16,11 @@ export function diePresentationStyle(die: Pick<CollectibleDie, 'effects'>, dieRu
   } as CSSProperties;
 }
 
+function labelColor(effect: DieEffectInstance) {
+  const color = effectColor(effect);
+  return isCargoType(effect.type) ? `color-mix(in srgb, ${color} 65%, white)` : color;
+}
+
 export function DieTypeIcon({ type, size = 15 }: { type: SpecialDieType; size?: number }) {
   const Icon = SPECIAL_DICE[type].icon;
   return <Icon className="die-type-icon" size={size} stroke={1.9} aria-hidden="true" />;
@@ -26,7 +31,7 @@ export function DieTypeLabel({ type, level, className = '', uppercase = false }:
 }) {
   const effect = { type, level: level ?? 1 } as DieEffectInstance;
   return <span className={`die-type-label${className ? ` ${className}` : ''}`}
-    style={{ '--die-accent': effectColor(effect) } as CSSProperties}>
+    style={{ '--die-accent': labelColor(effect) } as CSSProperties}>
     <DieTypeIcon type={type} />
     <span>{uppercase ? SPECIAL_DICE[type].name.toUpperCase() : SPECIAL_DICE[type].name}
       {level === undefined || level === 1 ? '' : ` ${formatEffectLevel(level)}`}</span>
@@ -41,7 +46,7 @@ export function DieEffectsLabel({ effects, className = '', uppercase = false, co
   if (compact && effects.length > 1) return <span className={`die-effects-label compact${className ? ` ${className}` : ''}`}
     aria-label={accessible} title={accessible}>
     {effects.map(effect => <span key={effect.id} className="compact-die-effect"
-      style={{ '--die-accent': effectColor(effect) } as CSSProperties}>
+      style={{ '--die-accent': labelColor(effect) } as CSSProperties}>
       <DieTypeIcon type={effect.type} size={16} />
       {effect.level > 1 && <span className="compact-effect-level">{formatEffectLevel(effect.level)}</span>}
     </span>)}

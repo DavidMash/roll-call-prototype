@@ -1,14 +1,15 @@
+import './cargoManifest.css';
 import { Button, Group, Paper, Stack, Text } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
-import { RichDescription } from '../../components/RichDescription';
-import { cargoDescription } from './cargoCopy';
+import { RichDescription } from '../RichDescription';
+import { cargoDescription } from '../../game/cargoCopy';
 import { useSharedRiveDiceFile } from '../../RiveDice';
-import { DieDetailsDialog } from '../../components/DieDetailsDialog';
+import { DieDetailsDialog } from '../DieDetailsDialog';
 import { CargoDiePreview, type CargoKind } from './CargoDiePreview';
 
 export type CargoManifestRow = { kind: CargoKind; count: number; current?: number };
 
-export function CargoManifest({ shipment }: { shipment: CargoManifestRow[] }) {
+export function CargoManifest({ shipment, previewLevels = false }: { shipment: CargoManifestRow[]; previewLevels?: boolean }) {
   const { riveFile, status } = useSharedRiveDiceFile();
   const [inspected, setInspected] = useState<CargoManifestRow | null>(null);
   const [levels, setLevels] = useState<Record<CargoKind, number>>({ Live: 1, Heavy: 1, Fragile: 1 });
@@ -38,11 +39,11 @@ export function CargoManifest({ shipment }: { shipment: CargoManifestRow[] }) {
       </Group>
       <Paper withBorder p="sm" className="die-details-effect"><Text fw={900}>Cargo effect</Text>
         <RichDescription copy={cargoDescription(inspected.kind, levels[inspected.kind])} /></Paper>
-      <label className="cargo-level-control">Preview level
+      {import.meta.env.DEV && previewLevels && <label className="cargo-level-control">Preview level
         <select value={levels[inspected.kind]} onChange={event => setLevels({ ...levels, [inspected.kind]: Number(event.currentTarget.value) })}>
           {[1, 2, 3].map(level => <option key={level}>{level}</option>)}
         </select>
-      </label>
+      </label>}
       <Button variant="default" onClick={closeDetails}>Close</Button>
     </DieDetailsDialog>}
   </>;

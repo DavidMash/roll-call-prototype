@@ -1,6 +1,8 @@
+import { historicalCargoSalePerLevel } from './cargoEconomy';
+import { CURRENT_RULES_REVISION, type RulesRevision } from './rulesRevision';
 import { reconcileDieRankPool } from './dice';
 import type { CollectibleDie, DiceInventory, DieEffectInstance, SpecialDieType } from './types';
-import { SPECIAL_DICE, createDieEffect, effectMaximumLevel, effectOf, isCursedEffect } from './specialDice';
+import { SPECIAL_DICE, createDieEffect, effectMaximumLevel, effectOf, isCargoType, isCursedEffect } from './specialDice';
 
 export type ForgeOperationKind = 'fusion' | 'forge';
 export interface ForgePreview {
@@ -113,7 +115,18 @@ const safeNumber = (value: bigint): number => value > BigInt(Number.MAX_SAFE_INT
 const cursedValueLiabilityBigInt = (die: Pick<CollectibleDie, 'effects'>): bigint =>
   die.effects.filter(effect => isCursedEffect(effect.type)).reduce((sum, effect) => sum + 40n * BigInt(effect.level), 0n);
 
-export function dieValuationBreakdown(die: CollectibleDie): {
+function componentValue(effects: readonly DieEffectInstance[], revision: RulesRevision): bigint {
+  return effects.reduce((sum, effect) => {
+    const unitValue = revision < 6 && isCargoType(effect.type) ? historicalCargoSalePerLevel : SPECIAL_DICE[effect.type].componentSalvage;
+    return sum + BigInt(unitValue) * BigInt(effect.level);
+  }, 0n);
+}
+
+export function cargoValue(die: Pick<CollectibleDie, 'effects'>, revision: RulesRevision = CURRENT_RULES_REVISION): number {
+  return safeNumber(componentValue(die.effects.filter(effect => isCargoType(effect.type)), revision));
+}
+
+export function dieValuationBreakdown(die: CollectibleDie, revision: RulesRevision = CURRENT_RULES_REVISION): {
   componentSalvage: number;
   complexityPremium: number;
   vintageAppreciation: number;
@@ -122,8 +135,7 @@ export function dieValuationBreakdown(die: CollectibleDie): {
 } {
   if (!die.effects.length) return { componentSalvage: 1, complexityPremium: 0, vintageAppreciation: 0,
     cursedLiability: 0, total: 1 };
-  const component = die.effects.reduce((sum, effect) =>
-    sum + BigInt(SPECIAL_DICE[effect.type].componentSalvage * effect.level), 0n);
+  const component = componentValue(die.effects, revision);
   // floor(4 * sqrt(rating)) is exactly floor(sqrt(16 * rating)); computing it
   // this way avoids losing the fractional portion before multiplication.
   const premium = die.effects.length < 2 ? 0n : integerSqrt(16n * dieForgeRating(die));
@@ -140,20 +152,20 @@ export function dieValuationBreakdown(die: CollectibleDie): {
   };
 }
 
-export function dieSellBreakdown(die: CollectibleDie): {
+export function dieSellBreakdown(die: CollectibleDie, revision: RulesRevision = CURRENT_RULES_REVISION): {
   componentSalvage: number;
   complexityPremium: number;
   vintageAppreciation: number;
   total: number;
 } {
-  const { cursedLiability: _cursedLiability, ...sale } = dieValuationBreakdown(die);
+  const { cursedLiability: _cursedLiability, ...sale } = dieValuationBreakdown(die, revision);
   return sale;
 }
 
 export const cursedValueLiability = (die: Pick<CollectibleDie, 'effects'>): number =>
   safeNumber(cursedValueLiabilityBigInt(die));
 
-export function previewForge(a: CollectibleDie, b: CollectibleDie): ForgePreview {
+export function previewForge(a: CollectibleDie, b: CollectibleDie, revision: RulesRevision = CURRENT_RULES_REVISION): ForgePreview {
   const effects = mergedEffects(a, b);
   const kind = classifyForge(a, b);
   const normalCost = kind === 'fusion' ? fusionCost(effects) : trueForgeCost(a, b);
@@ -162,7 +174,7 @@ export function previewForge(a: CollectibleDie, b: CollectibleDie): ForgePreview
   const result = { ...structuredClone(a.id <= b.id ? a : b), effects };
   reconcileDieRankPool(result);
   return { kind, effects, result, rating: dieForgeRatingFromEffects(effects), normalCost, cost,
-    combinedHollowLevel: hollowLevel, sellValue: dieSellBreakdown(result).total };
+    combinedHollowLevel: hollowLevel, sellValue: dieSellBreakdown(result, revision).total };
 }
 
 export function hollowDiscountLabel(combinedHollowLevel: number): string {

@@ -1,7 +1,7 @@
 import { availableHandIds, HANDS, rankedBenchWarmerHands } from './hands';
 import { flameInstances } from './flames';
 import { collectibleDieById, ownedDice, rosterDice } from './inventory';
-import { effectMaximumLevel, invocationCapacity, isCollectibleCursed } from './specialDice';
+import { effectMaximumLevel, rewindableCapacity, isCollectibleCursed } from './specialDice';
 import type {
   Board, CollectibleDie, GameState, ItemActiveState, ItemEnvironment, ItemInstance, ItemInventory, ItemRarity,
   ItemTarget, ItemTargetKind, ItemType, RandomSource,
@@ -306,7 +306,7 @@ export function rewinderRestorableUses(state: GameState): number {
     const runtime = state.dieRoundState[die.id]?.effects[effect.id];
     if (!runtime) continue;
     if (effect.type === 'clockwork') total += Math.max(0, 3 * effect.level - runtime.clockworkRolls);
-    else total += Math.max(0, invocationCapacity(effect) - runtime.invocationsRemaining);
+    else total += Math.max(0, rewindableCapacity(effect) - runtime.invocationsRemaining);
   }
   return total;
 }

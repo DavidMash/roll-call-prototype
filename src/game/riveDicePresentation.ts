@@ -1,3 +1,4 @@
+import { heavyRestraints } from './cargo';
 import { activeEncounterDice } from './bosses';
 import { activeFace, wholeDieEffectSuppressed } from './dice';
 import { validateAction } from './engine';
@@ -133,7 +134,10 @@ export function magneticPreviewAnchorIds(board: Board, selection: Selection): nu
   if (!manualIsLegal && !playIsLegal) return [];
 
   const dice = activeEncounterDice(board);
-  const rolling = new Set(normalized.dieIds);
+  const rolling = new Set(normalized.dieIds.filter(id => {
+    const die = dice.find(candidate => candidate.id === id);
+    return playIsLegal || die?.owner !== 'player' || !heavyRestraints(board, die);
+  }));
   const remaining = new Map<number, number>();
   for (const candidate of dice) {
     if (candidate.owner !== 'player') continue;

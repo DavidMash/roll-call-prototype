@@ -1,6 +1,7 @@
 import { ActionIcon, Button, Group, Modal, Stack, Text } from '@mantine/core';
 import { IconChevronDown, IconChevronUp } from '@tabler/icons-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { heavyRestraints } from '../game/cargo';
 import { activeFace, distinctDieOutcomes, outcomeIdentityKey } from '../game/dice';
 import { validateAction } from '../game/engine';
 import { flameByType, lightningStrikeChargeGain } from '../game/flames';
@@ -72,7 +73,8 @@ export function LightningStrikeModal({ board, dieIds, display, opened, onClose, 
   const roster = board.dice.filter(die => die.owner === 'player');
   const flame = flameByType(board, 'lightningStrike');
   const perHitFactor = lightningStrikeChargeGain(flame?.investedGold ?? 0);
-  const maximumFactor = Number((perHitFactor ** dice.length).toFixed(12));
+  const rollingCount = dice.filter(die => die.owner !== 'player' || !heavyRestraints(board, die)).length;
+  const maximumFactor = Number((perHitFactor ** rollingCount).toFixed(12));
   const projectedCharge = Math.min(board.maxCharge, board.chargeXMult * maximumFactor);
 
   function cycle(dieId: number, direction: -1 | 1) {
@@ -92,12 +94,13 @@ export function LightningStrikeModal({ board, dieIds, display, opened, onClose, 
     <Stack gap="md">
       <Text size="sm">Predict each selected die's resolved outcome. Every correct prediction multiplies Charge independently.</Text>
       <Text size="xs" c="orange" fw={700} role="status" data-testid="lightning-strike-stakes">
-        EACH HIT ×{formatPlayerNumber(perHitFactor)} CHARGE · IF ALL {dice.length} HIT: ×{formatPlayerNumber(maximumFactor)} · CHARGE ×{formatPlayerNumber(board.chargeXMult)} → ×{formatPlayerNumber(projectedCharge)} MAX
+        EACH HIT ×{formatPlayerNumber(perHitFactor)} CHARGE · IF ALL {rollingCount} HIT: ×{formatPlayerNumber(maximumFactor)} · CHARGE ×{formatPlayerNumber(board.chargeXMult)} → ×{formatPlayerNumber(projectedCharge)} MAX
       </Text>
       <div className={`lightning-prediction-scroll${scrollPosition.before ? ' has-more-before' : ''}${scrollPosition.after ? ' has-more-after' : ''}`}>
         <div ref={attachPredictionRow} className="lightning-prediction-row" data-testid="lightning-prediction-row"
           onScroll={updateScrollPosition}>
           {dice.map(die => {
+          const held = die.owner === 'player' && heavyRestraints(board, die) > 0;
           const outcome = selected[die.id];
           const physicalIndex = outcome?.kind === 'rank'
             ? die.faces.findIndex(face => face.rank === outcome.rank) : -1;
@@ -107,20 +110,21 @@ export function LightningStrikeModal({ board, dieIds, display, opened, onClose, 
           const previewKey = outcome ? outcomeIdentityKey(outcome) : 'unselected';
           return <div className="lightning-prediction-die" key={die.id} data-testid={`lightning-prediction-${die.id}`}>
             <ActionIcon className="lightning-prediction-arrow" size={44} variant="subtle" color="orange" aria-label={`Next prediction for ${label}`}
-              onClick={() => cycle(die.id, 1)}><IconChevronUp size={18} /></ActionIcon>
+              disabled={held} onClick={() => cycle(die.id, 1)}><IconChevronUp size={18} /></ActionIcon>
             <Die key={`lightning-${die.id}-${previewKey}`} die={preview} rosterSlot={slot} display={display} selected={false} highlighted={false} rolling={false}
               animated={animatedDice} riveSurface="contained" presentationId={`lightning-choice-${die.id}-${previewKey}`}
               roundRuntime={board.dieRoundState[die.id]}
               disabled detailsDisabled onClick={() => undefined} onDetails={() => undefined} />
             <ActionIcon className="lightning-prediction-arrow" size={44} variant="subtle" color="orange" aria-label={`Previous prediction for ${label}`}
-              onClick={() => cycle(die.id, -1)}><IconChevronDown size={18} /></ActionIcon>
+              disabled={held} onClick={() => cycle(die.id, -1)}><IconChevronDown size={18} /></ActionIcon>
+            {held && <Text size="xs">Releases a restraint · no prediction Charge</Text>}
           </div>;
           })}
         </div>
       </div>
       <Group className="lightning-scroll-guidance" justify="space-between" gap="xs" wrap="nowrap"
         role="status" aria-live="polite" data-testid="lightning-scroll-guidance">
-        <Text size="xs" fw={800}>{dice.length} {dice.length === 1 ? 'DIE' : 'DICE'} TO PREDICT</Text>
+        <Text size="xs" fw={800}>{rollingCount} {rollingCount === 1 ? 'DIE' : 'DICE'} TO PREDICT</Text>
         {(scrollPosition.before || scrollPosition.after) && <Text size="xs" c="orange" fw={800}>
           {scrollPosition.after ? 'SWIPE FOR MORE DICE' : 'FINAL DIE REACHED'}
         </Text>}

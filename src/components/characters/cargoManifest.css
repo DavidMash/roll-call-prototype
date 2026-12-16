@@ -1,0 +1,11 @@
+.cargo-manifest { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border-block: 1px solid var(--rule, #46443c); padding: 10px 0; }
+.cargo-manifest > button { cursor: pointer; border: 0; background: transparent; color: var(--paper, #f3ede3); padding: 4px; display: grid; place-items: center; align-content: start; font-size: .81rem; }
+.cargo-manifest > button + button { border-left: 1px solid var(--rule, #46443c); }
+.cargo-manifest > button:hover { background: #23231f; }
+.cargo-manifest > button:focus-visible { outline-offset: -2px; }
+.cargo-detail .cargo-token { width: 92px; height: 92px; }
+.cargo-token { display: grid; place-items: center; width: 70px; height: 70px; }
+.cargo-token > div { width: 100%; height: 100%; }
+.cargo-manifest .cargo-token { pointer-events: none; }
+.cargo-manifest strong { margin-top: 4px; }
+.cargo-manifest span { color: var(--muted, #c9c5b9); font-size: .73rem; }

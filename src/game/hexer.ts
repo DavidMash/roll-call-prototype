@@ -223,7 +223,7 @@ function commitEncounter(state: GameState, random: RandomSource | HexerRandomSou
     displacedDieId,
     previousLevel,
     resultingLevel,
-    valuation: dieValuationBreakdown(die).total,
+    valuation: dieValuationBreakdown(die, state.rulesRevision ?? 1).total,
     firstLine: dialogue.firstLine,
     secondLine: dialogue.secondLine,
     dialogueId: dialogue.id,

@@ -3,12 +3,14 @@ import { RuntimeLoader, useRive, useViewModel, useViewModelInstance, type RiveFi
 import wasm from '@rive-app/canvas/rive.wasm?url';
 import fallbackWasm from '@rive-app/canvas/rive_fallback.wasm?url';
 import { initializeAndBindRiveDieInstance, RIVE_DIE_ARTBOARD, RIVE_DIE_STATE_MACHINE, RIVE_DIE_VIEW_MODEL } from '../../RiveDice';
-import { finishColor } from '../../game/dieFinish';
+import type { CargoKind } from '../../game/cargoCopy';
+import { resolveDieFinish } from '../../game/dieFinish';
+import { createCollectibleDie } from '../../game/dice';
 
 RuntimeLoader.setWasmUrl(wasm);
 RuntimeLoader.setWasmFallbackUrl(fallbackWasm);
 
-export type CargoKind = 'Live' | 'Heavy' | 'Fragile';
+export type { CargoKind } from '../../game/cargoCopy';
 export function CargoDiePreview({ file, kind, level }: { file: RiveFile; kind: CargoKind; level: number }) {
   const { rive, RiveComponent } = useRive({ riveFile: file, artboard: RIVE_DIE_ARTBOARD,
     stateMachine: RIVE_DIE_STATE_MACHINE, autoplay: false, autoBind: false });
@@ -17,9 +19,11 @@ export function CargoDiePreview({ file, kind, level }: { file: RiveFile; kind: C
   const [status, setStatus] = useState('loading');
   useEffect(() => {
     if (!rive || !instance) return;
+    const type = { Live: 'liveCargo', Heavy: 'heavyCargo', Fragile: 'fragileCargo' } as const;
+    const { dieColor, pipColor } = resolveDieFinish(createCollectibleDie(0, type[kind], level));
     const bindings = {
       initialFace: 4, targetFace: 4, previewMode: true, initialRoll: false, size: 144,
-      dieColor: finishColor('#f4e8d4'), pipColor: finishColor('#292421'),
+      dieColor, pipColor,
       liveCargoLevel: kind === 'Live' ? level : 0, liveCargoUsesRemaining: -1,
       heavyCargoLevel: kind === 'Heavy' ? level : 0, heavyCargoRerollsRemaining: -1,
       fragileCargoLevel: kind === 'Fragile' ? level : 0,

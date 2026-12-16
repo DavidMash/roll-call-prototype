@@ -19,7 +19,7 @@ export interface RunHistoryV2Coverage {
 
 export type FlameOrigin = 'ember' | 'bonfire' | 'charge' | 'boss' | 'special_offer' | 'external';
 export type RollReason = 'initial_round' | 'warden_opening' | 'manual' | 'post_hand' | 'winning_settle'
-  | 'jumping_bean_followup' | 'juggler' | 'magician_return' | 'dare_devil' | 'shop' | 'other';
+  | 'live_cargo' | 'jumping_bean_followup' | 'juggler' | 'magician_return' | 'dare_devil' | 'shop' | 'other';
 
 export interface RunHistoryV2Envelope {
   seq: number;
@@ -603,6 +603,8 @@ export interface QuestLifecycleEvent extends RunHistoryV2Envelope {
   questId: string;
   character: import('./characters').OrdinaryCharacter;
   stage: import('./quests').QuestStage;
+  issuedDice?: number[];
+  surrenderedDice?: number[];
   offer?: Pick<import('./quests').QuestTerms, 'objective' | 'requirements' | 'highRisk' | 'expectedGold'> & { allowance: 1 | 2 | 3 };
   progress: Record<string, number>;
   settlementId?: string;

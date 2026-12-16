@@ -1,5 +1,6 @@
 import { Button, Group, Modal, Paper, ScrollArea, Stack, Text } from '@mantine/core';
 import { distinctDieOutcomes, outcomeIdentityKey, wholeDieEffectSuppressed } from '../game/dice';
+import { heavyRestraints } from '../game/cargo';
 import { validateAction } from '../game/engine';
 import { effectOf, effectRuntime } from '../game/specialDice';
 import type { Board, CollectibleDie, DieOutcomeIdentity, MagicRerollChoice, Rank } from '../game/types';
@@ -13,7 +14,7 @@ export function eligibleMagicDice(board: Board, dieIds: readonly number[]): Coll
   return board.dice.filter((die): die is CollectibleDie => die.owner === 'player' && selected.has(die.id))
     .filter(die => {
       const effect = effectOf(die, 'magic');
-      return !!effect && !wholeDieEffectSuppressed(die)
+      return !!effect && !heavyRestraints(board, die) && !wholeDieEffectSuppressed(die)
         && (effectRuntime(board.dieRoundState[die.id], effect)?.invocationsRemaining ?? 0) > 0
         && distinctDieOutcomes(die).length > 0;
     });

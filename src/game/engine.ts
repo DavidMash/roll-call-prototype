@@ -1,9 +1,10 @@
-import { snapshotRuleset } from './rulesRevision';
+import { saleFailsDelivery, heavyRestraints } from './cargo';
+import { CURRENT_RULES_REVISION, snapshotRuleset } from './rulesRevision';
 import { CONFIG, lifeRestoreCost, offerRerollCost } from './config';
 import { createDiceInventory, distinctDieOutcomes, reconcileDieRankPool, sameOutcomeIdentity, wholeDieEffectSuppressed } from './dice';
 import { Resolver } from './effects';
 import { isRoundOpeningRoll } from './openingThrow';
-import { assertQuestJournal, isQuestAction, questActionError } from './quests';
+import { currentQuest, assertQuestJournal, isQuestAction, questActionError } from './quests';
 import type { ResolverOptions } from './effects';
 import {
   createFlameInstance, emptyFlameSlots, flameByType, flameEffectText, flameInstances, flameStokeLimits, FLAMES, hasOwnedChargeFlame,
@@ -217,7 +218,7 @@ function normalizeSpecialRuntime(state: Board): void {
   state.bossSilenced ??= false;
   state.specialOffer ??= null;
   if (state.specialOffer?.reward) {
-    if (state.rulesRevision !== 4 || state.phase !== 'specialOffer'
+    if ((state.rulesRevision ?? 1) < 4 || state.phase !== 'specialOffer'
       || (state.specialOffer.reward.continuation === 'resumeShop' && !state.shop)
       || (state.specialOffer.reward.continuation === 'postRound' && !state.roundSummary))
       throw new Error('Saved Item reward has an incompatible continuation or rules revision.');
@@ -724,6 +725,7 @@ function validateMagicRerollChoices(state: Board | GameState, dieIds: readonly n
     if (!selected.has(choice.dieId)) return 'Magic choices must belong to the pending Manual Reroll.';
     const die = activeEncounterDice(state).find(candidate => candidate.id === choice.dieId);
     if (!die || die.owner !== 'player') return 'Choose an equipped Magic die.';
+    if (heavyRestraints(state, die)) return 'Release Heavy Cargo restraints before choosing a Magic outcome.';
     const effect = effectOf(die, 'magic');
     const runtime = effectRuntime(state.dieRoundState[die.id], effect);
     if (!effect || !runtime) return 'Choose a die with an active Magic effect.';
@@ -759,8 +761,27 @@ function validateInteractiveFlame(state: Board | GameState, flame: import('./typ
   return null;
 }
 
+function saleError(state: Board | GameState, action: Extract<Action,{type:'SELL_DIE'}>): string | null {
+  if (!('diceInventory' in state)) return 'The authoritative Dice inventory is required.';
+  if (!slotExists(state.diceInventory, action.slot) || slotValue(state.diceInventory, action.slot) !== action.expectedDieId)
+    return 'The collection changed before that sale could be completed.';
+  const die = collectibleDieById(state, action.expectedDieId);
+  if (!die) return 'Choose an owned die.';
+  if (action.slot.area === 'roster' && rosterDice(state).length <= 1) return 'The final equipped die cannot be sold.';
+  const value = dieSellBreakdown(die, state.rulesRevision ?? 1).total;
+  if (value < 0 && state.gold < -value) return `Not enough Gold; ${-value} required to remove this die.`;
+  return null;
+}
+
 export function validateAction(state: Board | GameState, action: Action): string | null {
   if (isQuestAction(action)) return 'diceInventory' in state ? questActionError(state, action) : 'Quest decisions require the run state.';
+  if (action.type === 'SELL_DIE') {
+    if (state.phase === 'quest' || action.questId !== undefined) {
+      const q = 'quests' in state ? currentQuest(state) : undefined;
+      if (state.phase !== 'quest' || q?.stage !== 'offer' || !q.delivery?.room || q.id !== action.questId || q.delivery.epoch !== action.epoch) return 'The Cargo inventory decision has expired.';
+    } else if (state.phase !== 'shop' || state.shop?.stage !== 'shop') return 'Dice can only be sold during Shop.';
+    return saleError(state, action);
+  }
   if (state.phase === 'quest') return 'Finish the character encounter first.';
   if (action.type === 'ACTIVATE_ITEM') return 'diceInventory' in state
     ? itemActivationError(state, action.itemId, action.target)
@@ -1097,7 +1118,7 @@ export function validateAction(state: Board | GameState, action: Action): string
     const incompatibility = forgeCompatibilityError(dieA, dieB);
     if (incompatibility) return incompatibility;
     if (action.type === 'CONFIRM_FORGE') {
-      const preview = previewForge(dieA, dieB);
+      const preview = previewForge(dieA, dieB, state.rulesRevision ?? 1);
       const { cost: finalCost } = effectiveForgePrice(state, preview.cost);
       if (finalCost > BigInt(state.temper)) return `Not enough Temper; ${formatForgeValue(finalCost)} required.`;
       if (action.destination) {
@@ -1111,18 +1132,7 @@ export function validateAction(state: Board | GameState, action: Action): string
     }
     return null;
   }
-  if (action.type === 'SELL_DIE') {
-    if (state.shop.stage !== 'shop') return 'Dice can only be sold during Shop.';
-    if (!('diceInventory' in state)) return 'The authoritative Dice inventory is required.';
-    if (!slotExists(state.diceInventory, action.slot) || slotValue(state.diceInventory, action.slot) !== action.expectedDieId)
-      return 'The collection changed before that sale could be completed.';
-    const die = collectibleDieById(state, action.expectedDieId);
-    if (!die) return 'Choose an owned die.';
-    if (action.slot.area === 'roster' && rosterDice(state).length <= 1) return 'The final equipped die cannot be sold.';
-    const value = dieSellBreakdown(die).total;
-    if (value < 0 && state.gold < -value) return `Not enough Gold; ${-value} required to remove this die.`;
-    return null;
-  }
+
   if (action.type === 'RESTORE_LIFE') {
     if (state.lives >= state.infernoRewards.upgrades.maxLives) return 'All lives are already restored.';
     if (state.gold < lifeRestoreCost(state.shop.lifeRestores)) return 'Not enough Gold to restore a Life.';
@@ -1219,7 +1229,7 @@ export interface NewRunOptions { rulesRevision?: Board['rulesRevision']; debugTr
 export function newRun(seed: string, random?: RandomSource, options?: NewRunOptions): Resolution {
   const diceInventory = createDiceInventory();
   const state: GameState = {
-    ...(options?.rulesRevision === 1 ? {} : { rulesRevision: options?.rulesRevision ?? 4 }),
+    ...(options?.rulesRevision === 1 ? {} : { rulesRevision: options?.rulesRevision ?? CURRENT_RULES_REVISION }),
     phase: 'round', runMode: options?.runMode ?? 'normal', scenario: null,
     seed, rngState: hashSeed(seed), round: 1, target: BigInt(CONFIG.baseTarget),
     score: 0n, gold: CONFIG.startingGold, temper: 0, forgeUnlocked: false,
@@ -1290,6 +1300,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
       case 'TOGGLE_ALL_IN': resolver.toggleAllIn(); break;
       case 'ACTIVATE_ITEM': resolver.activateItem(action.itemId, action.target); break;
       case 'SHOW_QUEST_OFFER': case 'ACCEPT_QUEST': case 'DECLINE_QUEST': case 'SETTLE_QUEST': case 'REFUSE_QUEST':
+      case 'CANCEL_QUEST_DECISION': case 'REVIEW_HANDOVER': case 'REVIEW_REFUSAL':
         resolver.questDecision(action); break;
       case 'RETREAT': resolver.retreat(); break;
       case 'INVOKE_CHAMELEON': resolver.invokeChameleon(action.dieId); break;
@@ -1361,7 +1372,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         const ingredientA = collectibleDieById(next, selection.dieAId!)!;
         const ingredientB = collectibleDieById(next, selection.dieBId!)!;
         const ingredients = [ingredientA, ingredientB].sort((a, b) => a.id - b.id) as [typeof ingredientA, typeof ingredientB];
-        const preview = previewForge(ingredientA, ingredientB);
+        const preview = previewForge(ingredientA, ingredientB, next.rulesRevision ?? 1);
         const { hammerActive, cost: price } = effectiveForgePrice(next, preview.cost);
         const cost = Number(price);
         const evidenceRounds = evaluateEngulfmentOffering(next, ownedEngulfmentAssets(next)).evidenceRounds;
@@ -1415,12 +1426,16 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
       }
       case 'SELL_DIE': {
         const die = collectibleDieById(next, action.expectedDieId)!;
-        const sale = dieSellBreakdown(die);
-        const valuation = dieValuationBreakdown(die);
+        const deliveryFails = saleFailsDelivery(next.diceInventory, die.id, currentQuest(next));
+        const room = currentQuest(next)?.delivery;
+        if (room?.room) room.epoch = next.nextActionId;
+        const sale = dieSellBreakdown(die, next.rulesRevision ?? 1);
+        const valuation = dieValuationBreakdown(die, next.rulesRevision ?? 1);
         setSlotValue(next.diceInventory, action.slot, null);
         delete next.diceInventory.instances[die.id];
         delete next.dieRoundState[die.id];
         syncActiveDiceProjection(next);
+        if (deliveryFails) resolver.failCaravanDelivery('Sold required Cargo.');
         resolver.revalidateFetchTarget('die_removed');
         const label = die.effects.length ? die.effects.map(effect => `${SPECIAL_DICE[effect.type].name}${effect.level > 1 ? ` ${formatEffectLevel(effect.level)}` : ''}`).join(' + ') : 'Normal';
         if (sale.total > 0) resolver.addGold(sale.total, `Sold ${label}: +${sale.total} Gold`, 'diceSale', die.id);

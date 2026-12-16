@@ -74,6 +74,9 @@ export const DIE_FINISH_PRIORITY: readonly FinishDefinition[] = [
   { type: 'hollow', hex: '#495057', mode: DIE_FINISH_MODE.radial },
   { type: 'pandora', hex: '#EF476F', mode: DIE_FINISH_MODE.diagonal },
   { type: 'diminished', hex: '#577590', mode: DIE_FINISH_MODE.vertical },
+  { type: 'liveCargo', hex: '#C0793B', mode: DIE_FINISH_MODE.vertical },
+  { type: 'heavyCargo', hex: '#4C647C', mode: DIE_FINISH_MODE.horizontal },
+  { type: 'fragileCargo', hex: '#DEB173', mode: DIE_FINISH_MODE.diagonal },
   { type: 'basic', hex: '#F8EDD5', mode: DIE_FINISH_MODE.horizontal },
 ] as const;
 
@@ -192,7 +195,9 @@ export function resolveDieFinish(die: Pick<CollectibleDie, 'effects'>): DieFinis
       * (1 - Math.exp(-DIE_FINISH_TUNING.foilLevelRate * extraLevels));
   return {
     dieColor: first,
-    pipColor,
+    pipColor: resolved[0].type === 'liveCargo' ? finishColor('#371D15')
+      : resolved[0].type === 'heavyCargo' ? finishColor('#FFF8DE')
+      : resolved[0].type === 'fragileCargo' ? finishColor('#462618') : pipColor,
     gradientColor2: stops[1] ?? last,
     gradientColor3: stops[2] ?? last,
     gradientColor4: stops[3] ?? last,

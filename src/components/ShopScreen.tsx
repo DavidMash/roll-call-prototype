@@ -1,3 +1,6 @@
+import type { RulesRevision } from '../game/rulesRevision';
+import { saleFailsDelivery } from '../game/cargo';
+import type { Quest } from '../game/quests';
 import { useRulesRevision } from './RulesRevisionContext';
 import { effectiveForgePrice } from '../game/items';
 import { ActionIcon, Badge, Button, Card, Group, Modal, Paper, Progress, ScrollArea, Stack, Tabs, Text, UnstyledButton } from '@mantine/core';
@@ -37,17 +40,16 @@ const slotName = (slot: DiceSlotRef) => `${slot.area === 'roster' ? 'Roster' : '
 const ATTACHMENT_SAFE_PREVIEW_RIVE_SIZE = 100;
 
 function CollectionDieCard({ die, slot, selected, dragging, dropTarget, invalidDropTarget, dropAllowed, staged, arriving, rolling, busy,
-  allowDispose, spendableGold, finalRosterDie, animatedDice, onSelect, onDetails, onDispose,
+  allowDispose, spendableGold, revision, finalRosterDie, animatedDice, onSelect, onDetails, onDispose,
   placementActive, onDragStart, onDragEnd, onDragEnter, onDrop }: {
   die: CollectibleDie | null; slot: DiceSlotRef; selected: boolean; dragging: boolean; dropTarget: boolean;
   invalidDropTarget: boolean; dropAllowed: boolean; staged: boolean; arriving: boolean; rolling: boolean; busy: boolean;
-  allowDispose: boolean; spendableGold: number; finalRosterDie: boolean; animatedDice: boolean;
+  allowDispose: boolean; spendableGold: number; revision: RulesRevision; finalRosterDie: boolean; animatedDice: boolean;
   placementActive: boolean;
   onSelect: () => void; onDetails: () => void; onDispose: () => void;
   onDragStart: (event: React.DragEvent) => void; onDragEnd: () => void; onDragEnter: () => void; onDrop: (event: React.DragEvent) => void;
 }) {
-  const sale = die ? dieSellBreakdown(die) : null;
-  const disposal = die ? quoteDieDisposal(die, spendableGold) : null;
+  const disposal = die ? quoteDieDisposal(die, spendableGold, revision) : null;
   const disposalUnavailable = finalRosterDie || !!disposal?.shortage;
   const slotCode = `${slot.area === 'roster' ? 'D' : 'S'}${slot.index + 1}`;
   const identity = die?.effects.map(effect => `${SPECIAL_DICE[effect.type].name} ${effect.level}`).join(', ') || 'Normal';
@@ -67,7 +69,7 @@ function CollectionDieCard({ die, slot, selected, dragging, dropTarget, invalidD
         <CursedRosterLock die={die} compact />
         {!!die.effects.length && <Text className="collection-die-name" fw={850}><DieEffectsLabel effects={die.effects} compact /></Text>}
         <Text size="xs" className="collection-die-meta">{disposal!.actionLabel === 'SELL' ? 'Sell' : 'Remove'}{' '}
-          {disposal!.kind === 'remove-free' ? 'free' : <CurrencyAmount currency="gold" value={Math.abs(sale!.total)} />}</Text>
+          {disposal!.kind === 'remove-free' ? 'free' : <CurrencyAmount currency="gold" value={Math.abs(disposal!.value)} />}</Text>
         {disposal!.shortage > 0 && <Text size="xs" className="collection-disposal-shortage" role="status">Need <CurrencyAmount currency="gold" value={disposal!.shortage} /> more</Text>}</>
         : <><span className="empty-collection-die" aria-hidden="true">+</span>
           {slot.area === 'storage' && <Text size="xs" c="dimmed" fw={700}>{slotCode}</Text>}</>}
@@ -95,9 +97,9 @@ function EffectDetails({ die }: { die: CollectibleDie }) {
   </Paper>)}{isCollectibleCursed(die) && <Text fw={700}>{CURSED_ROSTER_RESTRICTION_SENTENCE}</Text>}</Stack>;
 }
 
-export function ShopScreen({ guidance, board: resolvedBoard, inventory: resolvedInventory, event: resolvedEvent, busy, submit, openFlameDetails,
+export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: resolvedInventory, event: resolvedEvent, busy, submit, openFlameDetails,
   animatedDice = false }: {
-  board: Board; inventory: DiceInventory; event: GameEvent | null; busy: boolean; submit: (action: Action) => void;
+  quest?: Quest; board: Board; inventory: DiceInventory; event: GameEvent | null; busy: boolean; submit: (action: Action) => void;
   guidance?: React.ReactNode; animatedDice?: boolean; openFlameDetails: (target: FlameDetailsTarget) => void;
 }) {
   const pendingSpend = usePendingSpendPresentation();
@@ -226,7 +228,7 @@ export function ShopScreen({ guidance, board: resolvedBoard, inventory: resolved
     return <CollectionDieCard key={slotKey(slot)} die={die} slot={slot} busy={actionBusy} arriving={die?.id === arrivalId}
       animatedDice={animatedDice}
       rolling={!!dieAt(slot) && event?.type === 'DICE_REROLL_STARTED' && !!event.dieIds?.includes(dieAt(slot)!.id)}
-      staged={die ? stagedIds.has(die.id) : false} allowDispose={stage === 'shop'} spendableGold={board.gold}
+      staged={die ? stagedIds.has(die.id) : false} allowDispose={stage === 'shop'} spendableGold={board.gold} revision={board.rulesRevision ?? 1}
       finalRosterDie={slot.area === 'roster' && rosterCount <= 1} placementActive={resultPlacementArmed}
       selected={selectedSlot !== null && slotKey(selectedSlot) === slotKey(slot)} onSelect={() => chooseSlot(slot)}
       dragging={draggingSlot !== null && slotKey(draggingSlot) === slotKey(slot)}
@@ -242,7 +244,7 @@ export function ShopScreen({ guidance, board: resolvedBoard, inventory: resolved
   const dieA = selection.dieAId == null ? null : inventory.instances[selection.dieAId] ?? null;
   const dieB = selection.dieBId == null ? null : inventory.instances[selection.dieBId] ?? null;
   const forgeError = dieA && dieB ? forgeCompatibilityError(dieA, dieB) : null;
-  const forgePreview = dieA && dieB && !forgeError ? previewForge(dieA, dieB) : null;
+  const forgePreview = dieA && dieB && !forgeError ? previewForge(dieA, dieB, board.rulesRevision ?? 1) : null;
   const { cost: forgeCost, hammerActive } = effectiveForgePrice(board, forgePreview?.cost ?? 0n);
   const forgeAffordable = !!forgePreview && forgeCost <= BigInt(board.temper);
   const forgeResult: CollectibleDie | null = forgePreview?.result ?? null;
@@ -499,7 +501,7 @@ export function ShopScreen({ guidance, board: resolvedBoard, inventory: resolved
         </Stack>{isCollectibleCursed(forgePreview.result) && <Stack gap={2} align="flex-end"><CursedRosterLock die={forgePreview.result} />
           <Text size="xs" fw={850} c="violet">Remains in Roster</Text></Stack>}</Group>
         <DieRankPool die={forgePreview.result} />
-        <DieValuationBreakdown die={forgePreview.result} />
+        <DieValuationBreakdown revision={board.rulesRevision ?? 1} die={forgePreview.result} />
         {forgePreview.combinedHollowLevel > 0 && <Paper withBorder p="xs" className="hollow-forge-discount" data-testid="hollow-forge-discount">
           <Group justify="space-between"><Text size="xs">Original cost</Text><Text size="xs" td="line-through"><CurrencyAmount currency="temper" value={forgePreview.normalCost} /></Text></Group>
           <Group justify="space-between"><Text size="xs" fw={850}>Hollow {forgePreview.combinedHollowLevel} · {hollowDiscountLabel(forgePreview.combinedHollowLevel)} discount</Text>
@@ -513,15 +515,19 @@ export function ShopScreen({ guidance, board: resolvedBoard, inventory: resolved
     </Modal>
 
     <Modal opened={saleSlot !== null} onClose={() => setSaleSlot(null)} scrollAreaComponent={ScrollArea.Autosize}
-      title={saleDie && quoteDieDisposal(saleDie, board.gold).actionLabel === 'SELL' ? 'SELL DIE?' : 'REMOVE DIE?'} centered>
+      title={saleDie && quoteDieDisposal(saleDie, board.gold, board.rulesRevision ?? 1).actionLabel === 'SELL' ? 'SELL DIE?' : 'REMOVE DIE?'} centered>
       {saleSlot && saleDie && (() => {
-        const quote = quoteDieDisposal(saleDie, board.gold);
+        const quote = quoteDieDisposal(saleDie, board.gold, board.rulesRevision ?? 1);
         const finalRosterDie = saleSlot.area === 'roster' && rosterCount <= 1;
         const unavailable = actionBusy || finalRosterDie || !quote.affordable;
         return <Stack>
           <Group justify="space-between"><Text fw={850}>{saleDie.effects.length ? <DieEffectsLabel effects={saleDie.effects} /> : 'Normal'}</Text>
             <CursedRosterLock die={saleDie} /></Group>
-          <DieValuationBreakdown die={saleDie} />
+          <DieValuationBreakdown revision={board.rulesRevision ?? 1} die={saleDie} />
+          {saleFailsDelivery(inventory, saleDie.id, quest) && <Text c="red" fw={700} role="alert">
+            Selling this Die will cause you to fail THE CARAVAN’s Quest. You will forfeit the Item reward.
+            Remaining Cargo can still be returned for partial payment.
+          </Text>}
           {quote.kind === 'sell' && <Text size="sm">You will receive <CurrencyAmount currency="gold" value={quote.proceeds} />.</Text>}
           {quote.kind === 'remove-free' && <Text size="sm">This die can be permanently removed for free.</Text>}
           {quote.kind === 'remove-paid' && <Paper withBorder p="sm" className="paid-removal-confirmation" data-testid="paid-removal-confirmation">
@@ -552,11 +558,11 @@ export function ShopScreen({ guidance, board: resolvedBoard, inventory: resolved
         <CollectibleDieVisual die={detailDie} animated={animatedDice} preview variant="detail"
           presentationId={`shop-detail-${detailDie.id}`} />
         <Text fw={900} size="lg">{detailDie.effects.length ? <DieEffectsLabel effects={detailDie.effects} /> : 'Normal'}</Text>
-        <Stack className="shop-die-valuation" gap={4} align="flex-end"><Text size="sm" c="dimmed">Current {dieSellBreakdown(detailDie).total > 0 ? 'sell' : 'removal'} value: <CurrencyAmount currency="gold" value={dieSellBreakdown(detailDie).total} /></Text>
+        <Stack className="shop-die-valuation" gap={4} align="flex-end"><Text size="sm" c="dimmed">Current {dieSellBreakdown(detailDie, board.rulesRevision ?? 1).total > 0 ? 'sell' : 'removal'} value: <CurrencyAmount currency="gold" value={dieSellBreakdown(detailDie, board.rulesRevision ?? 1).total} /></Text>
           <CursedRosterLock die={detailDie} />
           {!!detailDie.effects.length && <Text size="sm" c="dimmed">Rating {formatForgeValue(dieForgeRating(detailDie))}</Text>}</Stack></Group><EffectDetails die={detailDie} />
       <DieRankPool die={detailDie} fetchTarget={board.fetchTarget} />
-      <DieValuationBreakdown die={detailDie} />
+      <DieValuationBreakdown revision={board.rulesRevision ?? 1} die={detailDie} />
       {!detailDie.effects.length && <Text c="dimmed">Normal dice have no special effects.</Text>}<Button variant="default" onClick={() => setDetailDie(null)}>CLOSE</Button></Stack>}</Modal>
 
     <Modal opened={startWarning} onClose={() => setStartWarning(false)} title={`ONLY ${rosterCount} OF 5 DICE EQUIPPED`} centered><Text>Some hands may be impossible to Play with this Roster.</Text>

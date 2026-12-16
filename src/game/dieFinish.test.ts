@@ -28,6 +28,12 @@ describe('permanent die finish resolver', () => {
     });
   });
 
+  it.each([
+    ['liveCargo','#C0793B','#371D15'],['heavyCargo','#4C647C','#FFF8DE'],['fragileCargo','#DEB173','#462618'],
+  ] as const)('uses the authored %s body and pip colors', (type, body, pips) => {
+    expect(resolveDieFinish(createCollectibleDie(0,type))).toMatchObject({dieColor:{hex:body},pipColor:{hex:pips}});
+  });
+
   it('uses the exact level-one signature as a non-foil solid', () => {
     expect(resolveDieFinish(createCollectibleDie(2, 'chameleon'))).toMatchObject({
       dieColor: { hex: '#A6C85E' },

@@ -1,3 +1,5 @@
+import { caravanPayment } from './cargoEconomy';
+import { assertDelivery, availableCargoSlots, cargoSnapshot, caravanBehavior, type Delivery } from './caravan';
 import { chapterNumberForRound } from './chapters';
 import { characters, ordinaryCharacters, type OrdinaryCharacter } from './characters';
 import type { RulesRevision } from './rulesRevision';
@@ -32,7 +34,7 @@ export interface QuestTerms {
 export interface Quest {
   id: string; character: OrdinaryCharacter; chapter: number; stage: QuestStage;
   terms: QuestTerms; allowance: ItemRewardRequest['allowance']; progress: Record<string, number>;
-  data?: JsonData; failure?: string;
+  delivery?: Delivery; data?: JsonData; failure?: string;
   continuation?: ItemRewardRequest['continuation'];
   settlementGold?: number;
   settlement?: { id: string; outcome: QuestOutcome; gold: number };
@@ -44,25 +46,29 @@ export interface QuestJournal {
   excluded: OrdinaryCharacter[];
 }
 export type QuestAction =
-  | { type: 'SHOW_QUEST_OFFER' | 'ACCEPT_QUEST' | 'DECLINE_QUEST' | 'SETTLE_QUEST' | 'REFUSE_QUEST'; questId: string };
+  | { type: 'SHOW_QUEST_OFFER' | 'ACCEPT_QUEST' | 'DECLINE_QUEST' | 'SETTLE_QUEST' | 'REFUSE_QUEST' | 'REVIEW_HANDOVER' | 'REVIEW_REFUSAL' | 'CANCEL_QUEST_DECISION'; questId: string; epoch?: number };
+
+export function questCommand(q: Quest, type: QuestAction['type']): QuestAction {
+  return { type, questId: q.id, ...(q.delivery?.epoch && {epoch:q.delivery.epoch}) };
+}
 
 export interface QuestBehavior {
   eligible?(state: GameState): boolean;
   generate(state: GameState, random: { parameters: RandomSource; difficulty: RandomSource }, favor: number):
-    { terms: QuestTerms; progress?: Quest['progress']; data?: JsonData };
+    { terms: QuestTerms; progress?: Quest['progress']; data?: JsonData; delivery?: Delivery };
   /** Pure projection of objectives derived from mutable game state, including the Roster and Storage. */
   measure?(state: Readonly<GameState>, quest: Readonly<Quest>): Quest['progress'];
   observe?(state: GameState, quest: Quest, event: QuestEvent, random: RandomSource): void;
   accepted?(state: GameState, quest: Quest): void;
   settled?(state: GameState, quest: Quest): void;
+  prepareSettlement?(state: GameState, quest: Quest): void;
   compensation?(state: GameState, quest: Quest, success: boolean): number;
 }
 export type QuestRegistry = Partial<Record<OrdinaryCharacter, QuestBehavior>>;
 // Register only finished, versioned gameplay here. The development harness supplies its own registry.
 const emptyRegistry: Readonly<QuestRegistry> = Object.freeze({});
-const liveRegistries: Partial<Record<RulesRevision, Readonly<QuestRegistry>>> = {};
 export function liveQuestRegistry(revision: RulesRevision = 1): Readonly<QuestRegistry> {
-  return liveRegistries[revision] ?? emptyRegistry;
+  return revision >= 5 ? { caravan: caravanBehavior } : emptyRegistry;
 }
 export const emptyQuestJournal = (): QuestJournal => ({ opportunities: [], contracts: [], favor: {}, excluded: [] });
 const terminal = (stage: QuestStage) => ['declined', 'refused', 'unsuccessful', 'completed'].includes(stage);
@@ -101,6 +107,13 @@ export function offerChapterQuest(state: GameState, chapter: number, registry: Q
   journal.contracts.push(quest);
   return quest;
 }
+export function failQuestObjective(quest: Quest, reason: string): boolean {
+  if (quest.stage !== 'active') return false;
+  quest.failure ??= reason;
+  quest.stage = 'failed';
+  return true;
+}
+
 export function observeQuest(state: GameState, registry: QuestRegistry, event: QuestEvent) {
   const quest = currentQuest(state);
   if (!quest || (quest.stage !== 'active' && quest.stage !== 'failed')) return;
@@ -109,17 +122,37 @@ export function observeQuest(state: GameState, registry: QuestRegistry, event: Q
     questRandom(state.seed, quest.chapter, 'event', quest.character, event, state.round, state.roundAttemptNumber));
   quest.failure = priorFailure ?? quest.failure;
   if (!quest.failure && event === 'bust' && (quest.terms.failOnBust ?? quest.terms.highRisk)) quest.failure = quest.terms.highRisk ? 'Busted during a High Risk Quest.' : 'Busted during the Quest.';
-  if (quest.failure) quest.stage = 'failed';
+  if (quest.failure) failQuestObjective(quest, quest.failure);
 }
 export function isQuestAction(action: { type: string }): action is QuestAction {
-  return ['SHOW_QUEST_OFFER','ACCEPT_QUEST','DECLINE_QUEST','SETTLE_QUEST','REFUSE_QUEST'].includes(action.type);
+  return ['SHOW_QUEST_OFFER','ACCEPT_QUEST','DECLINE_QUEST','SETTLE_QUEST','REFUSE_QUEST','REVIEW_HANDOVER','REVIEW_REFUSAL','CANCEL_QUEST_DECISION'].includes(action.type);
+}
+function sameCargoSnapshot(a: ReturnType<typeof cargoSnapshot>, b: ReturnType<typeof cargoSnapshot>) {
+  return a.totalLevels === b.totalLevels && a.value === b.value && a.dice.length === b.dice.length && a.dice.every((d,i) => {
+    const other = b.dice[i];
+    return d.id === other.id && d.slot === other.slot && d.index === other.index && d.effects.length === other.effects.length
+      && d.effects.every((e,j) => e.type === other.effects[j].type && e.level === other.effects[j].level);
+  });
 }
 export function questActionError(state: GameState, action: QuestAction): string | null {
   const quest = currentQuest(state);
   if (state.phase !== 'quest' || !quest || action.questId !== quest.id) return 'This Quest decision has expired.';
+  const d = quest.delivery;
+  if (action.epoch !== d?.epoch) return 'This Quest decision has expired.';
+  if (action.type === 'CANCEL_QUEST_DECISION') return d && ((quest.stage === 'offer' && d.room) || (quest.stage === 'settlement' && d.decision)) ? null : 'No decision to cancel.';
+  if (action.type === 'REVIEW_HANDOVER' || action.type === 'REVIEW_REFUSAL') {
+    if (!d?.quote || quest.stage !== 'settlement' || d.decision || !d.quote.physicalDice) return 'No Cargo decision is available.';
+    return null;
+  }
+  if (d && quest.stage === 'settlement') {
+    if (!d.quote || !sameCargoSnapshot(d.quote, cargoSnapshot(state)) || quest.settlementGold !== caravanPayment(d.quote.totalLevels, questComplete(quest), state.rulesRevision ?? 1)) return 'Cargo ownership or compensation has changed.';
+    if (action.type === 'REFUSE_QUEST' && (!d.quote.physicalDice || d.decision !== 'keep')) return 'Confirm keeping the Cargo first.';
+    if (action.type === 'SETTLE_QUEST' && d.quote.physicalDice && d.decision !== 'handover') return 'Review the Cargo handover first.';
+  }
   if (action.type === 'SHOW_QUEST_OFFER') return quest.stage === 'encounter' ? null : 'The encounter has already advanced.';
   if (action.type === 'ACCEPT_QUEST' || action.type === 'DECLINE_QUEST') {
     if (quest.stage !== 'offer') return 'This offer is no longer pending.';
+    if (d?.room && action.type === 'ACCEPT_QUEST' && availableCargoSlots(state.diceInventory) < d.shipment.length) return 'More free Dice slots are required.';
     return action.type === 'DECLINE_QUEST' && ordinaryCharacters[quest.character].mandatory ? 'This encounter is mandatory.' : null;
   }
   return quest.stage === 'settlement' && !quest.settlement ? null : 'This settlement is no longer pending.';
@@ -149,6 +182,7 @@ function validateContract(q: Quest) {
     || new Set(t.requirements.map(r => r.id)).size !== t.requirements.length
     || !q.progress || typeof q.progress !== 'object' || Array.isArray(q.progress) || !Object.values(q.progress).every(whole))
     throw new Error('Invalid Quest terms or progress.');
+  assertDelivery(q);
   const committed = ['rewards', 'completed', 'unsuccessful', 'refused'].includes(q.stage);
   if ((q.stage === 'settlement' || committed) !== (q.continuation !== undefined)
     || (q.continuation && !['openShop', 'resumeShop', 'postRound'].includes(q.continuation))
@@ -174,7 +208,7 @@ export function assertQuestJournal(state: GameState) {
   const stages: QuestStage[] = ['encounter', 'offer', 'active', 'failed', 'settlement', 'rewards', 'completed', 'unsuccessful', 'refused', 'declined'];
   if (new Set(j.contracts.map(q => q.chapter)).size !== j.contracts.length) throw new Error('Duplicate Quest opportunity.');
   for (const q of j.contracts) {
-    if (!known(q.character) || !j.opportunities.includes(q.chapter) || q.id !== state.seed + '/' + q.chapter + '/' + q.character
+    if ((q.delivery && (state.rulesRevision ?? 1) < 5) || !known(q.character) || !j.opportunities.includes(q.chapter) || q.id !== state.seed + '/' + q.chapter + '/' + q.character
       || !stages.includes(q.stage) || ![1, 2, 3].includes(q.allowance)
       || (q !== j.contracts.at(-1) && !terminal(q.stage))) throw new Error('Invalid saved Quest identity or stage.');
     validateContract(q);

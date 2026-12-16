@@ -47,6 +47,7 @@ export type SpecialDieType =
   | 'teamPlayer' | 'loneWolf' | 'tank' | 'freePlay'
   | 'mirror' | 'missingLink' | 'doubleTime' | 'jumpingBean'
   | 'chameleon' | 'flywheel' | 'magic' | 'conjoined' | 'furnace' | 'sustainable'
+  | 'liveCargo' | 'heavyCargo' | 'fragileCargo'
   | 'jealous' | 'brittle' | 'greedy' | 'hollow' | 'pandora' | 'diminished';
 export type DieType = 'normal' | SpecialDieType;
 export type DieEffectInstanceId = string;
@@ -1352,7 +1353,7 @@ type RunAction =
       expectedSourceDieId: DieId; expectedDestinationDieId: DieId | null }
   | { type: 'SET_FORGE_INGREDIENT'; socket: 'A' | 'B'; dieId: DieId | null }
   | { type: 'CONFIRM_FORGE'; destination?: DiceSlotRef }
-  | { type: 'SELL_DIE'; slot: DiceSlotRef; expectedDieId: DieId }
+  | { type: 'SELL_DIE'; questId?: string; epoch?: number; slot: DiceSlotRef; expectedDieId: DieId }
   | { type: 'TRAIN_HAND'; hand: HandId }
   | { type: 'CHOOSE_FLAME'; offerId: number; replaceSlot?: FlameSlotIndex }
   | { type: 'STOKE_FLAME'; flameInstanceId: FlameInstanceId; amount: number }

@@ -1,5 +1,5 @@
-import { effect, term, text, type RichText } from '../../game/richText';
-import type { CargoKind } from './CargoDiePreview';
+import { effect, term, text, type RichText } from './richText';
+export type CargoKind = 'Live' | 'Heavy' | 'Fragile';
 
 export function cargoDescription(kind: CargoKind, level: number): RichText {
   switch (kind) {
@@ -12,7 +12,7 @@ export function cargoDescription(kind: CargoKind, level: number): RichText {
         text(' on this Die to unlock manual rerolling for the remainder of the '), term('round'),
         text('. Requires 1 additional Manual Reroll per level. Unlocking does not change the Die’s '), term('exposedFace', 'face'), text('.')];
     case 'Fragile':
-      return [text('Has a ' + 5 * level + '% chance to break when '), term('play', 'played'),
+      return [text('Has a ' + Math.min(100, 5 * level) + '% chance to break when '), term('play', 'played'),
         text(' in a '), term('leftHand', 'Left Hand'),
         text(level === 1 ? ', permanently converting its Fragile Cargo level into a ' : ', permanently converting its ' + level + ' Fragile Cargo levels into ' + level + ' '),
         effect({ kind: 'die', id: 'basic' }, 'Basic'), text(level === 1 ? ' level.' : ' levels.'),

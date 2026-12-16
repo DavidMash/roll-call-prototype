@@ -1,10 +1,11 @@
+import { CURRENT_RULES_REVISION, type RulesRevision } from '../game/rulesRevision';
 import { useState, type CSSProperties } from 'react';
 import { Badge, Group, Paper, Stack, Text, Tooltip } from '@mantine/core';
 import { useClickOutside } from '@mantine/hooks';
 import { IconLock } from '@tabler/icons-react';
 import { availableRankFaces, baseAvailableRanks, lowestAvailableRank, rollWeights, wholeDieEffectSuppressed } from '../game/dice';
 import { CURSED_ROSTER_LOCK_REASON, type DieDisposalQuote } from '../game/dieManagement';
-import { dieValuationBreakdown } from '../game/forge';
+import { cargoValue, dieValuationBreakdown } from '../game/forge';
 import { effectOf, isCollectibleCursed, isCursedEffect, SPECIAL_DICE } from '../game/specialDice';
 import type { Board, CollectibleDie } from '../game/types';
 import { CurrencyAmount } from './CurrencyAmount';
@@ -28,14 +29,17 @@ export function DisposalLabel({ quote }: { quote: DieDisposalQuote }) {
   </span>;
 }
 
-export function DieValuationBreakdown({ die, compact = false }: { die: CollectibleDie; compact?: boolean }) {
-  const sale = dieValuationBreakdown(die);
-  const otherPositive = sale.componentSalvage + sale.complexityPremium;
+export function DieValuationBreakdown({ die, compact = false, revision = CURRENT_RULES_REVISION }: { die: CollectibleDie; compact?: boolean; revision?: RulesRevision }) {
+  const sale = dieValuationBreakdown(die, revision);
+  const cargo = cargoValue(die, revision);
+  const otherPositive = sale.componentSalvage - cargo + sale.complexityPremium;
   const cursed = die.effects.filter(effect => isCursedEffect(effect.type));
   return <Paper withBorder p={compact ? 'xs' : 'sm'} className="die-valuation-breakdown" data-testid="die-valuation-breakdown">
     <Stack gap={4}>
-      <Group justify="space-between" wrap="nowrap"><Text size="xs">Other value contributions</Text>
-        <Text size="xs" fw={800}><CurrencyAmount currency="gold" value={otherPositive} sign="+" /></Text></Group>
+      {cargo > 0 && <Group justify="space-between" wrap="nowrap"><Text size="xs">Cargo component value</Text>
+        <Text size="xs" fw={800}><CurrencyAmount currency="gold" value={cargo} sign="+" /></Text></Group>}
+      {(otherPositive > 0 || cargo === 0) && <Group justify="space-between" wrap="nowrap"><Text size="xs">Other value contributions</Text>
+        <Text size="xs" fw={800}><CurrencyAmount currency="gold" value={otherPositive} sign="+" /></Text></Group>}
       {sale.vintageAppreciation > 0 && <Group justify="space-between" wrap="nowrap"><Text size="xs">Vintage accumulated value</Text>
         <Text size="xs" fw={800}><CurrencyAmount currency="gold" value={sale.vintageAppreciation} sign="+" /></Text></Group>}
       {cursed.map(effect => <Group key={effect.id} justify="space-between" wrap="nowrap"><Text size="xs"><DieTypeLabel type={effect.type} level={effect.level} /></Text>

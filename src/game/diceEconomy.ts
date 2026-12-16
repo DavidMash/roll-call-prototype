@@ -109,11 +109,15 @@ export function fusionEffectSummary(type: SpecialDieType, fromLevel: number, toL
       case 'greedy': return `Up to ${level} Gold/Hand`;
       case 'hollow': return level < 53 ? `Forge cost ÷${2 ** level}` : `Forge cost ÷2^${level}`;
       case 'pandora': return `Ranks 1–${6 + level}`;
+      case 'liveCargo': return `${3 * level} automatic rolls/Round`;
+      case 'heavyCargo': return `${level} restraint${level === 1 ? '' : 's'}/Round`;
+      case 'fragileCargo': return `${Math.min(100, 5 * level)}% break chance`;
       case 'diminished': return `${6 - level} available ranks`;
       default: return `${level} Use${level === 1 ? '' : 's'} per Round`;
     }
   };
   const labels: Partial<Record<SpecialDieType, string>> = {
+    liveCargo: 'Automatic rolls', heavyCargo: 'Restraints', fragileCargo: 'Left Hand break chance',
     bonus: 'Scoring bonus', workout: 'Workout growth', vintage: 'Appreciation', golden: 'Gold cap per Round',
     clockwork: 'Clockwork Rolls', jackpot: 'Winning payout', teamPlayer: 'Other-die multiplier', loneWolf: 'Solo Scores',
     tank: 'Cannon finish', freePlay: 'Curtain Call multiplier', doubleTime: 'Additional Scores', furnace: 'Furnace power',

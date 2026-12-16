@@ -70,17 +70,19 @@ import { createPlayIntent, createRollBatchIntent, createRollIntent } from './res
 import { activeDieLabel, collectibleDieById, orderDieIdsByEncounter, rosterDice, rosterSlotOf, syncActiveDiceProjection } from './inventory';
 import type { PlayIntent, QualificationPlan, RollBatchIntent, RollContext, RollIntent, RollResolution, ScoreOccurrence } from './resolution';
 import { createDieEffect, effectMaximumLevel, effectOf, effectRuntime, hasEffect, initialDieRoundRuntime,
-  invocationCapacity, isBrittleBroken, isCollectibleCursed, isCursedEffect, normalizeDieRoundRuntime,
+  rewindableCapacity, isBrittleBroken, isCollectibleCursed, isCursedEffect, normalizeDieRoundRuntime,
   requireEffect, resetDieRoundState, runtimeFor, SPECIAL_DICE } from './specialDice';
 import {
   applyStructuralInfernoReward, createCuratedRewardDie, CURATED_DIE_BUILDS, generateInfernoRewardSelection,
   INFERNO_HAND_BY_OFFER, INFERNO_REWARD_OFFERS, placeCuratedRewardDie,
 } from './infernoRewards';
+import { availableCargoSlots } from './caravan';
+import { breakFragileCargo, cargoInventory, heavyRestraints } from './cargo';
 import { hasLegalManualReroll, resolveManualRerollCost } from './manualRerolls';
 import { eligibleFetchTargets, fetchTargetIsEligible, type FetchRetargetReason } from './fetchTarget';
 import { activateHexer, processHexerRound } from './hexer';
 
-import { commitQuestSettlement, currentQuest, liveQuestRegistry, observeQuest, offerChapterQuest, questActionError, questComplete,
+import { commitQuestSettlement, currentQuest, failQuestObjective, liveQuestRegistry, observeQuest, offerChapterQuest, questActionError, questComplete,
   type Quest, type QuestAction, type QuestEvent, type QuestRegistry } from './quests';
 
 type RollTrigger = { dieId: number; face: Face; kind: 'jumpingBean'; rerollEventId: string; selectedNumber: Rank };
@@ -592,11 +594,12 @@ export class Resolver {
     this.emit({ type: 'GOLD_ADDED', amount, message, goldSource, dieIds: dieId === undefined ? undefined : [dieId] });
   }
   spendGold(amount: number, message: string, goldSpendSource: GoldSpendSource): void {
-    if (this.state.phase !== 'shop') throw new Error('Gold may only be spent in a normal Shop.');
+    const roomRemoval = this.state.phase === 'quest' && goldSpendSource === 'diceRemoval' && currentQuest(this.state)?.delivery?.room;
+    if (this.state.phase !== 'shop' && !roomRemoval) throw new Error('Gold cannot be spent here.');
     this.state.gold -= amount;
     this.state.stats.goldSpent += amount;
     this.state.stats.goldSpentBySource[goldSpendSource] += amount;
-    if (NORMAL_SHOP_SPEND.has(goldSpendSource)) {
+    if (this.state.phase === 'shop' && NORMAL_SHOP_SPEND.has(goldSpendSource)) {
       this.state.stats.lifetimeNormalShopGoldSpent += amount;
       this.state.lifetimeNormalShopGoldSpent += amount;
     }
@@ -846,7 +849,7 @@ export class Resolver {
           const runtime = this.state.dieRoundState[die.id]?.effects[effect.id];
           if (!runtime) continue;
           if (effect.type === 'clockwork') runtime.clockworkRolls = 0;
-          else if (invocationCapacity(effect) > 0) runtime.invocationsRemaining = invocationCapacity(effect);
+          else if (rewindableCapacity(effect) > 0) runtime.invocationsRemaining = rewindableCapacity(effect);
         }
         this.commitImmediateItem(item, target, `Rewinder restored ${before} limited Effect use${before === 1 ? '' : 's'}`,
           { usesRestored: before });
@@ -1545,8 +1548,21 @@ export class Resolver {
     if (!ids.length) return null;
     const batchId = `${this.state.historyV2TimelineId}:${this.state.round}:${this.state.nextActionId}:${this.state.nextHistorySeq}`;
     const batch = createRollBatchIntent(batchId, ids, reason, context, reasonId, magicChoices);
-    if (batch.manual) this.resolveCurtainCallsBeforeManualReroll(batch);
+    const restrained: number[] = [];
+    const spend = batch.manual ? this.v2ManualSpend : null;
     if (batch.manual) {
+      this.v2ManualSpend = null;
+      ids = ids.filter(id => {
+        const die = this.collectible(id);
+        const restraints = die && heavyRestraints(this.state, die);
+        if (!die || !restraints) return true;
+        restrained.push(id);
+        this.spendInvocation(die, requireEffect(die, 'heavyCargo'),
+          `Heavy Cargo released a restraint · ${restraints - 1} remaining`, 'cargo_release');
+        return false;
+      });
+      batch.dieIds = [...ids];
+      this.resolveCurtainCallsBeforeManualReroll(batch);
       const stillAvailable = new Set(activeEncounterDice(this.state).map(die => die.id));
       ids = ids.filter(id => stillAvailable.has(id));
       batch.dieIds = [...ids];
@@ -1556,8 +1572,7 @@ export class Resolver {
     if (!ids.length) {
       const skipped = this.emitV2({ kind: 'roll_batch', parentSeq, reason: reasonId,
         context: context === 'wardenSetup' ? 'warden_setup' : context === 'flameSelection' ? 'flame_selection' : context,
-        dieIds: [], heldDieIds: [], spend: this.v2ManualSpend, effects: [], results: [] });
-      this.v2ManualSpend = null;
+        dieIds: [], heldDieIds: restrained, spend, effects: [], results: [] });
       return skipped.kind === 'roll_batch' ? skipped : null;
     }
     this.v2Roll = { effects: [] };
@@ -1616,10 +1631,11 @@ export class Resolver {
     this.applyPostRollReactions(batch, results);
     const effects = this.v2Roll.effects;
     this.v2Roll = null;
+    const magneticAnchors = results.flatMap(result =>
+      result.controller === 'magneticDie' && result.controllerDieId !== undefined ? [result.controllerDieId] : []);
     const emitted = this.emitV2({ kind: 'roll_batch', parentSeq, reason: reasonId,
       context: context === 'wardenSetup' ? 'warden_setup' : context === 'flameSelection' ? 'flame_selection' : context,
-      dieIds: ids, heldDieIds: [...new Set(results.flatMap(result => result.controller === 'magneticDie' && result.controllerDieId !== undefined
-        ? [result.controllerDieId] : []))], spend: this.v2ManualSpend, effects,
+      dieIds: ids, heldDieIds: [...new Set([...restrained, ...magneticAnchors])], spend, effects,
       results: results.map(result => {
         const die = this.state.dice.find(item => item.id === result.dieId)!;
         return { dieId: result.dieId, beforePhysicalFace: result.beforePhysical, afterPhysicalFace: result.physicalFace,
@@ -1636,16 +1652,14 @@ export class Resolver {
       }) });
     if (emitted.kind !== 'roll_batch') throw new Error('Roll resolution did not emit a roll batch.');
     const event = emitted;
-    this.v2ManualSpend = null;
     this.lastV2RollSeq = event.seq;
     if (event.kind === 'roll_batch') this.trace({ kind: 'roll_batch', reason: reasonId, dieIds: [...ids],
       results: event.results.map(result => ({ dieId: result.dieId, before: result.beforeFace, after: result.afterFace })) });
     return event;
   }
   drain(): void {
-    let cursor = 0;
-    while (cursor < this.queue.length) {
-      const item = this.queue[cursor++];
+    while (this.queue.length) {
+      const item = this.queue.shift()!;
       if (item.kind === 'jumpingBean') {
         const { hand } = freePlayRankScoringDefinition(item.selectedNumber, encounterHandIds(this.state));
         this.v2ParentSeq = this.lastV2RollSeq;
@@ -1659,7 +1673,6 @@ export class Resolver {
           this.state.stats.jumpingBeanFreePlays[result.beanRecordIndex].followupRerolled = true;
       }
     }
-    this.queue = [];
   }
 
   private resolveCurtainCallsBeforeManualReroll(batch: RollBatchIntent): void {
@@ -2079,6 +2092,7 @@ export class Resolver {
       }
       return { winning, beanRecordIndex };
     }
+    this.rollLiveCargo();
     if (freePlay) {
       if (rerolls.length) {
         this.rollBatch(rerolls, reason, 'gameplay', false, reasonId);
@@ -2094,6 +2108,52 @@ export class Resolver {
     if (!this.activeScorePackage || this.activeScorePackage.initiatingSource !== 'manual') this.evaluate();
     if (this.state.phase === 'round') this.state.decisionId++;
     return { winning: this.state.score >= this.state.target, beanRecordIndex: null };
+  }
+
+  private rollLiveCargo() {
+    const ids: number[] = [];
+    for (const die of activeEncounterDice(this.state)) {
+      if (die.owner !== 'player' || wholeDieEffectSuppressed(die)) continue;
+      const live = effectOf(die, 'liveCargo');
+      if (!live || !(this.specialRuntime(die, 'liveCargo')?.invocationsRemaining ?? 0)) continue;
+      this.spendInvocation(die, live, 'Live Cargo automatic roll', 'live_cargo');
+      ids.push(die.id);
+    }
+    if (ids.length) this.rollBatch(ids, 'Live Cargo automatic roll', 'gameplay', false, 'live_cargo');
+  }
+
+  private resolveFragileCargo(hand: HandId, participants: ScoringParticipant[]) {
+    if (!leftHand(hand)) return;
+    // The scoring participation contains its original face, before Boss consequences such as infection.
+    for (const { id, face } of participants) {
+      const die = this.collectible(id);
+      if (!die || face.bossMutation?.kind === 'infected') continue;
+      const fragile = effectOf(die, 'fragileCargo');
+      if (!fragile) continue;
+      const broken = probabilityCheck(this.eventRng('die.fragileCargo.break', id), Math.min(1, fragile.level / 20));
+      if (broken) {
+        breakFragileCargo(die);
+        this.state.dieRoundState[id] = normalizeDieRoundRuntime(die, this.state.dieRoundState[id]);
+        // A permanent break survives retreat and Bust. Only patch this component on the saved build.
+        const checkpoint = this.state.roundCheckpoint;
+        const saved = checkpoint?.diceInventory.instances[id];
+        if (checkpoint && saved) {
+          breakFragileCargo(saved);
+          checkpoint.board.dieRoundState[id] = normalizeDieRoundRuntime(saved, checkpoint.board.dieRoundState[id]);
+          const projected = checkpoint.board.dice.find(d => d.id === id);
+          if (projected?.owner === 'player' && projected !== saved) breakFragileCargo(projected);
+        }
+      }
+      this.emitSpecial(die, fragile, broken ? 'Fragile Cargo broke into Basic' : 'Fragile Cargo survived', broken ? 'cargo_break' : 'cargo_survived');
+      if (broken) this.failCaravanDelivery('Fragile Cargo broke during a Left Hand.');
+    }
+  }
+
+  failCaravanDelivery(reason: string) {
+    const q = currentQuest(this.state);
+    if (q?.character !== 'caravan' || !failQuestObjective(q, reason)) return;
+    q.progress = cargoInventory(this.state.diceInventory).levels;
+    this.recordQuest(q);
   }
 
   private resolveSnakeEyes(scoringIds: number[]): void {
@@ -2577,6 +2637,7 @@ export class Resolver {
     this.decayFurnacesAfterPlay();
     this.v2Hand = null;
     this.v2ParentSeq = handEvent.seq;
+    this.resolveFragileCargo(hand, scoringParticipants);
     this.advanceNeglected();
     return this.resolvePostPlayRerolls(resolution, winning, beanRecordIndex);
   }
@@ -2700,13 +2761,16 @@ export class Resolver {
     const normalSpent = Math.min(this.state.manualRerollsRemaining, cost);
     const carePackageSpent = cost - normalSpent;
     const requested = lightningStrikeChargeGain(flame.investment);
+    // A restraint or a pre-roll Curtain Call that breaks Brittle can leave a selected Die without a roll.
+    const selectedFaces = new Map(this.state.dice.filter(die => dieIds.includes(die.id))
+      .map(die => [die.id, faceOutcomeIdentity(activeFace(die))] as const));
     const manualBatch = this.manualReroll(dieIds, magicChoices);
     const outcomes = new Map(manualBatch.results.map(result => [result.dieId, faceOutcomeIdentity({ rank: result.afterFace })]));
     const results = predictions.map(prediction => {
-      const actualOutcome = outcomes.get(prediction.dieId);
+      const actualOutcome = outcomes.get(prediction.dieId) ?? selectedFaces.get(prediction.dieId);
       if (!actualOutcome) throw new Error('A Lightning Strike die had no result in its Manual Reroll batch.');
       return { dieId: prediction.dieId, predictedOutcome: prediction.outcome, actualOutcome,
-        hit: sameOutcomeIdentity(prediction.outcome, actualOutcome) };
+        hit: outcomes.has(prediction.dieId) && sameOutcomeIdentity(prediction.outcome, actualOutcome) };
     });
     const hitDieIds = results.filter(result => result.hit).map(result => result.dieId);
     const hit = hitDieIds.length > 0;
@@ -2818,7 +2882,11 @@ export class Resolver {
     const round = this.state.stats.rounds.at(-1)!;
     round.lastAction = 'MANUAL_REROLL'; round.manualRerollChargesSpent += reroll.resourceCost; round.manualRerollActions++;
     this.state.manualRerollsUsedThisRound++;
-    this.state.stats.manualRerollActions++; this.state.stats.manualDiceRerolled += ids.length;
+    const rollingIds = ids.filter(id => {
+      const die = this.collectible(id);
+      return !die || !heavyRestraints(this.state, die);
+    });
+    this.state.stats.manualRerollActions++; this.state.stats.manualDiceRerolled += rollingIds.length;
     const record = { round: this.state.round, dieIds: ids, charges: reroll.resourceCost,
       flywheelDieIds: [...reroll.flywheelDieIds], remaining: this.state.manualRerollsRemaining,
       startedDeadBoard, rescuedDeadBoard: false };
@@ -2840,7 +2908,7 @@ export class Resolver {
       : `Manual reroll · ${this.format(normalRemaining)} Rerolls left${reserveLabel}`;
     this.emit({ type: 'MANUAL_REROLL_STARTED', dieIds: ids, amount: ids.length, message });
     const jumpStart = this.chargeFlameSource('jumpStart');
-    if (jumpStart) for (const dieId of ids)
+    if (jumpStart) for (const dieId of rollingIds)
       this.growCharge('jumpStart', jumpStartChargeGain(jumpStart.investment),
         `${this.dieLabel(dieId)} manually rerolled`, [dieId]);
     this.v2ManualSpend = { normalCharges: normalSpent, carePackageCharges: carePackageSpent,
@@ -3092,8 +3160,11 @@ export class Resolver {
 
   private get questRegistry() { return this.options.questRegistry ?? liveQuestRegistry(this.state.rulesRevision); }
 
-  private recordQuest(q: Quest) {
+  private recordQuest(q: Quest, issued = false) {
     this.emitV2({ kind: 'quest_lifecycle', character: q.character, questId: q.id, stage: q.stage, progress: { ...q.progress },
+      ...(issued && q.delivery?.issued && { issuedDice: [...q.delivery.issued] }),
+      ...(q.delivery?.quote && q.settlement && q.stage !== 'completed' && { surrenderedDice:
+        q.settlement.outcome === 'refused' ? [] : q.delivery.quote.dice.map(d => d.id) }),
       ...(q.stage === 'encounter' && { offer: { objective: q.terms.objective, requirements: structuredClone(q.terms.requirements),
         highRisk: q.terms.highRisk, expectedGold: q.terms.expectedGold, allowance: q.allowance } }),
       ...(q.failure && { failure: q.failure }), ...(q.settlement && { settlementId: q.settlement.id, ...(q.stage !== 'completed' && { gold: q.settlement.gold }) }) });
@@ -3120,8 +3191,9 @@ export class Resolver {
   refreshQuestProgress() {
     const q = currentQuest(this.state);
     if (!q || (q.stage !== 'active' && q.stage !== 'failed')) return;
-    const progress = this.questRegistry[q.character]?.measure?.(this.state, q);
-    if (progress && q.terms.requirements.some(r => (progress[r.id] ?? 0) !== (q.progress[r.id] ?? 0))) {
+    const progress: Quest['progress'] | undefined = this.questRegistry[q.character]?.measure?.(this.state, q)
+      ?? (q.character === 'caravan' ? cargoInventory(this.state.diceInventory).levels : undefined);
+    if (progress && Object.keys(progress).some(key => (progress[key] ?? 0) !== (q.progress[key] ?? 0))) {
       q.progress = { ...progress };
       this.recordQuest(q);
     }
@@ -3133,7 +3205,9 @@ export class Resolver {
     if (continuation === 'postRound' ? !this.state.roundSummary : this.state.phase !== 'shop' || !this.state.shop)
       throw new Error('Quest settlement requires its owning destination.');
     q.continuation = continuation;
-    this.refreshQuestProgress();
+    const prepare = this.questRegistry[q.character]?.prepareSettlement;
+    if (prepare) prepare(this.state, q);
+    else this.refreshQuestProgress();
     this.updateQuestObjective('settlementDue');
     const success = questComplete(q);
     if (!success) q.failure ??= 'The objective was incomplete at Chapter’s end.';
@@ -3149,17 +3223,38 @@ export class Resolver {
     const error = questActionError(this.state, action);
     if (error) throw new Error(error);
     const q = currentQuest(this.state)!;
+    if (action.type === 'CANCEL_QUEST_DECISION') {
+      q.delivery!.epoch = this.state.nextActionId;
+      delete q.delivery!.decision;
+      delete q.delivery!.room;
+      return;
+    }
+    if (action.type === 'REVIEW_HANDOVER' || action.type === 'REVIEW_REFUSAL') {
+      q.delivery!.epoch = this.state.nextActionId;
+      q.delivery!.decision = action.type === 'REVIEW_HANDOVER' ? 'handover' : 'keep';
+      return;
+    }
+    if (action.type === 'ACCEPT_QUEST' && q.delivery && availableCargoSlots(this.state.diceInventory) < q.delivery.shipment.length) {
+      q.delivery.epoch = this.state.nextActionId;
+      q.delivery.room = true;
+      return;
+    }
     if (action.type === 'SHOW_QUEST_OFFER') {
       q.stage = 'offer';
       this.recordQuest(q);
     } else if (action.type === 'ACCEPT_QUEST' || action.type === 'DECLINE_QUEST') {
       q.stage = action.type === 'ACCEPT_QUEST' ? 'active' : 'declined';
+      if (q.delivery) delete q.delivery.room;
       if (q.stage === 'active') this.questRegistry[q.character]?.accepted?.(this.state, q);
-      this.recordQuest(q);
+      this.recordQuest(q, q.stage === 'active');
       this.startRound();
     } else {
       const receipt = commitQuestSettlement(this.state, q, action.type === 'REFUSE_QUEST');
       this.questRegistry[q.character]?.settled?.(this.state, q);
+      if (q.delivery) {
+        delete q.delivery.decision;
+        if (receipt.outcome !== 'refused' && q.delivery.quote!.physicalDice > 0) this.revalidateFetchTarget('die_removed');
+      }
       if (receipt.gold) this.addGold(receipt.gold, 'Quest payment: +' + receipt.gold + ' Gold', 'quest');
       this.recordQuest(q);
       const continuation = q.continuation!;
@@ -3742,13 +3837,13 @@ export class Resolver {
       this.openShop();
       return;
     }
-    if (this.state.rulesRevision === 4) this.openItemReward(miniBossItemReward);
+    if ((this.state.rulesRevision ?? 1) >= 4) this.openItemReward(miniBossItemReward);
     else this.beginRewardScreen();
   }
 
   /** Shared by Mini-Boss rewards and committed Quest settlements. */
   openItemReward(request: ItemRewardRequest): void {
-    if (this.state.rulesRevision !== 4) throw new Error('Shared Item rewards require rules revision 4.');
+    if ((this.state.rulesRevision ?? 1) < 4) throw new Error('Shared Item rewards require rules revision 4.');
     if (this.state.specialOffer) throw new Error('Finish the open reward first.');
     validateRewardRequest(request);
     if (request.continuation === 'resumeShop' && (this.state.phase !== 'shop' || !this.state.shop))

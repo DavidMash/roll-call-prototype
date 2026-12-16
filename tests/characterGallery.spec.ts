@@ -116,7 +116,7 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [768, 1024], 
     await expect(page.getByText('1 × Fragile')).toBeVisible();
     await fits();
     await expect(page.getByText('Expected payment', { exact: true })).toBeVisible();
-    await expect(page.getByText('25 Gold', { exact: true })).toBeVisible();
+    await expect(page.getByText('80 Gold', { exact: true })).toBeVisible();
     await expect(page.getByText('Choose 1 of 3 Items')).toBeVisible();
     await capture(page, info, 'shipment-' + width);
     for (const [action, response] of [['Accept', 'Accepted'], ['Decline', 'Declined']]) {

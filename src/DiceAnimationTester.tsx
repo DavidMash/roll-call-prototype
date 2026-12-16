@@ -139,10 +139,10 @@ function RosterEditor({ loadout, setLoadout, seed, setSeed, start, fileStatus }:
   </main>;
 }
 
-export default function DiceAnimationTester() {
+export default function DiceAnimationTester({ startingDice = initialLoadout }: { startingDice?: () => DiceTesterDie[] }) {
   const file = useSharedRiveDiceFile();
-  const [loadout, setLoadout] = useState(initialLoadout);
-  const [activeLoadout, setActiveLoadout] = useState<DiceTesterDie[]>(() => cloneLoadout(initialLoadout()));
+  const [loadout, setLoadout] = useState(startingDice);
+  const [activeLoadout, setActiveLoadout] = useState<DiceTesterDie[]>(() => cloneLoadout(startingDice()));
   const [seed, setSeed] = useState('dice-animation-tester');
   const [activeSeed, setActiveSeed] = useState(seed);
   const [view, setView] = useState<'editor' | 'round'>('editor');

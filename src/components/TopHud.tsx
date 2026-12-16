@@ -182,7 +182,7 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
   <Box component="header" className="top-hud">
     <Group className="top-hud-row" justify="space-between" wrap="nowrap">
       <div className="game-title-block">
-        {quest ? <QuestButton quest={quest} round={board.round} onOpenChange={onQuestOpenChange} disabled={busy}
+        {quest ? <QuestButton state={state} quest={quest} round={board.round} onOpenChange={onQuestOpenChange} disabled={busy}
           stageIndicator={stageIndicator}/> : <><Text className="game-title">ROLL CALL</Text>{stageIndicator}</>}
       </div>
       <div className="hud-resources">

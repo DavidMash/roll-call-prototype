@@ -115,7 +115,7 @@ export function effectDetails(die: CollectibleDie, effect: DieEffectInstance,
     case 'workout': status.push({ label: 'Current bonus this Round', value: `+${runtime?.temporaryPips ?? 0} Pips` },
       { label: 'Gains per Score', value: `+${CONFIG.workoutPipsPerScore * level} Pips` }); break;
     case 'vintage': {
-      const sale = dieSellBreakdown(die);
+      const sale = dieSellBreakdown(die, revision);
       status.push({ label: 'Current die value', value: `${sale.total} Gold` },
         { label: 'Appreciation', value: `+${effect.persistent.vintageAppreciation} Gold` },
         { label: 'Greedy-funded value', value: `+${effect.persistent.greedyVintageInvestment} Gold` }); break;
@@ -156,6 +156,9 @@ export function effectDetails(die: CollectibleDie, effect: DieEffectInstance,
         { label: 'Furnace reserve', value: `+${runtime?.furnacePips ?? 0} Pips` });
       break;
     }
+    case 'liveCargo': status.push({ label: 'Automatic rolls remaining', value: String(runtime?.invocationsRemaining ?? 3 * level) }); break;
+    case 'heavyCargo': status.push({ label: 'Restraints remaining', value: String(runtime?.invocationsRemaining ?? level) }); break;
+    case 'fragileCargo': status.push({ label: 'Left Hand break chance', value: `${Math.min(100, 5 * level)}%` }); break;
     case 'jealous': status.push({ label: 'Scores per participation', value: `×${level + 1}` }); break;
     case 'brittle': status.push({ label: 'Availability', value: runtime?.brittleBroken ? 'Broken' : 'Ready' },
       { label: 'Bonus Pips multiplier', value: `×${level + 1}` }); break;

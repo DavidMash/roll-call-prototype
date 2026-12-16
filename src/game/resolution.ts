@@ -185,7 +185,7 @@ export function createRollBatchIntent(
     reroll: !initialRoundRoll,
     manual: reason === 'manual',
     postPlay: reason === 'post_hand' || reason === 'winning_settle' || reason === 'juggler',
-    effectGenerated: reason === 'jumping_bean_followup' || reason === 'magician_return' || reason === 'dare_devil',
+    effectGenerated: reason === 'live_cargo' || reason === 'jumping_bean_followup' || reason === 'magician_return' || reason === 'dare_devil',
     magicChoices: structuredClone([...magicChoices]),
   };
 }

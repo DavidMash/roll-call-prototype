@@ -61,25 +61,12 @@ body:has(.character-lab), #root:has(.character-lab) {
 .shipment { width: min(100%,420px); padding: 16px; background: #10110f; border: 1px solid #3b3b32; border-radius: 8px; }
 .shipment h2 { margin: 0; font-size: 1.12rem; }
 .shipment p { margin: 3px 0 11px; color: var(--muted); font-size: .85rem; }
-.cargo-manifest { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border-block: 1px solid var(--rule); padding: 10px 0; }
-.cargo-manifest > button { cursor: pointer; border: 0; background: transparent; color: var(--paper); padding: 4px; display: grid; place-items: center; align-content: start; font-size: .81rem; }
-.cargo-manifest > button + button { border-left: 1px solid var(--rule); }
-.cargo-manifest > button:hover { background: #23231f; }
-.cargo-manifest > button:focus-visible { outline-offset: -2px; }
-.cargo-detail .cargo-token { width: 92px; height: 92px; }
-.cargo-token { display: grid; place-items: center; width: 70px; height: 70px; }
-.cargo-token > div { width: 100%; height: 100%; }
-.cargo-manifest .cargo-token { pointer-events: none; }
-.cargo-manifest strong { margin-top: 4px; }
-.cargo-manifest span { color: var(--muted); font-size: .73rem; }
 .shipment-actions { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
 .shipment-payment { display: grid; grid-template-columns: 1fr 1.2fr; gap: 8px; margin: 13px 0; }
 .shipment-payment dt { color: var(--muted); font-size: .74rem; }
 .shipment-payment dd { margin: 2px 0 0; font-size: .88rem; font-weight: 750; color: #e8c38d; }
 .shipment-risk { padding: 8px; margin-bottom: 8px; border-left: 3px solid #ed9d67; background: #302017; color: #ffd2a8; }
 .shipment-risk strong { margin-right: .6em; }
-.cargo-level-control { display: flex; align-items: center; gap: 12px; font-size: .875rem; }
-.cargo-level-control select { background: #242522; color: #f2ece0; min-width: 60px; min-height: 44px; border: 1px solid #66685f; border-radius: 5px; padding-inline: 8px; }
 .shipment-actions button { min-height: 44px; flex: 1; }
 .shipment-actions span[role="status"] { font-size: .86rem; }
 @media (max-width: 720px) {
@@ -101,3 +88,5 @@ body:has(.character-lab), #root:has(.character-lab) {
 @media (prefers-reduced-motion: reduce) {
   .character-lab .encounter-line, .portrait-card { animation: none; transition: none; }
 }
+.cargo-level-control { display: flex; align-items: center; gap: 12px; font-size: .875rem; }
+.cargo-level-control select { background: #242522; color: #f2ece0; min-width: 60px; min-height: 44px; border: 1px solid #66685f; border-radius: 5px; padding-inline: 8px; }

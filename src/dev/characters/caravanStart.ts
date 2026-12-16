@@ -1,0 +1,61 @@
+import type { RulesRevision } from '../../game/rulesRevision';
+import { generateShipment } from '../../game/caravan';
+import { ROUNDS_PER_CHAPTER } from '../../game/chapters';
+import { createCollectibleDie } from '../../game/dice';
+import { availableShopStages, newRun } from '../../game/engine';
+import { Resolver } from '../../game/effects';
+import { ALL_HAND_IDS } from '../../game/hands';
+import { syncActiveDiceProjection } from '../../game/inventory';
+import { grantItem } from '../../game/items';
+import { chunkForResolution } from '../../game/ledger';
+import { emptyQuestJournal, encounterChance, questRandom } from '../../game/quests';
+import { createDieEffect } from '../../game/specialDice';
+
+export const caravanFixtures = {
+  caravanFirst:'Caravan · first meeting', caravanThree:'Caravan · 3 standard', caravanFour:'Caravan · 4 standard',
+  caravanFive:'Caravan · 5 High Risk', caravanSix:'Caravan · 6 High Risk', caravanFavored:'Caravan · favored',
+  caravanDistrusted:'Caravan · distrusted', caravanRoom:'Caravan · make room', caravanSuccess:'Caravan · successful handover',
+  caravanBust:'Caravan · failed after Bust', caravanBreak:'Caravan · failed after break', caravanSale:'Caravan · failed after sale',
+  caravanForged:'Caravan · Forged delivery', caravanCursed:'Caravan · Cursed delivery', caravanClone:'Caravan · cloned surplus',
+  caravanRetained:'Caravan · retained Cargo', caravanRefusal:'Caravan · refusal', caravanEmpty:'Caravan · empty delivery',
+  caravanPartial:'Caravan · partial Item rewards', caravanBeforeRewind:'Caravan · rewind before settlement', caravanAfterRewind:'Caravan · rewind after settlement',
+} as const;
+export type CaravanFixture = keyof typeof caravanFixtures;
+export function isCaravanFixture(value: string): value is CaravanFixture { return Object.hasOwn(caravanFixtures,value); }
+
+export function caravanStart(preset: CaravanFixture, rulesRevision?: RulesRevision) {
+  const favor = preset === 'caravanDistrusted' ? -2 : ['caravanFavored','caravanPartial'].includes(preset) ? 2 : 0;
+  const size = ['caravanSix','caravanRoom'].includes(preset) ? 6 : ['caravanFive','caravanBust','caravanPartial'].includes(preset) ? 5 :
+    ['caravanFour','caravanFavored'].includes(preset) ? 4 : 3;
+  let seed = '';
+  for (let i=0;i<2000;i++) {
+    seed = 'caravan-lab-' + i;
+    if (questRandom(seed,2,'opportunity').next() >= encounterChance(2)) continue;
+    const manifest = generateShipment(questRandom(seed,2,'parameters','caravan'),questRandom(seed,2,'difficulty','caravan'),favor);
+    if (manifest.length === size && manifest.includes('fragileCargo')) break;
+    if (i === 1999) throw new Error('No matching fixture seed.');
+  }
+  const start = newRun(seed, undefined, { rulesRevision });
+  const s = start.state;
+  s.round = ROUNDS_PER_CHAPTER;
+  s.quests = emptyQuestJournal(); s.quests.favor.caravan = favor;
+  s.gold = 125; s.temper = 200; s.forgeUnlocked = true;
+  for (const hand of ALL_HAND_IDS) s.handLevels[hand] = 10_000;
+  const bag = s.diceInventory;
+  if (size === 6 && preset !== 'caravanRoom') { delete bag.instances[bag.roster[4]!]; bag.roster[4] = null; }
+  if (preset === 'caravanRoom') {
+    for (let i=0;i<3;i++) { const d=createCollectibleDie(bag.nextDieId++,'basic'); bag.instances[d.id]=d; bag.storage[i]=d.id; }
+    bag.instances[0] = createCollectibleDie(0,'hollow');
+  }
+  if (['caravanCursed','caravanForged','caravanRetained','caravanBreak'].includes(preset)) {
+    bag.instances[0] = createCollectibleDie(0, preset === 'caravanBreak' ? 'fragileCargo' : 'heavyCargo',preset === 'caravanBreak' ? 20 : 2);
+    if (preset === 'caravanCursed' || preset === 'caravanForged') bag.instances[0].effects.push(createDieEffect(0,preset === 'caravanCursed' ? 'hollow' : 'golden'));
+  }
+  if (preset === 'caravanClone') grantItem(s,'cloneMachine');
+  if (preset.includes('Rewind')) grantItem(s,'timeMachine');
+  syncActiveDiceProjection(s);
+  new Resolver(s).openShop();
+  s.shop!.stage = availableShopStages(s).at(-1)!; s.shop!.exitUnlocked = true;
+  return {...start, ledgerChunk: chunkForResolution(s,null,null,0)};
+}
+

@@ -36,7 +36,7 @@ function EffectPanel({ board, die, effect }: {
   </Paper>;
 }
 
-function CollectibleDetails({ board, die, displayedFace, animatedDice, liveRuntime, onClose }: {
+export function CollectibleDetails({ board, die, displayedFace, animatedDice, liveRuntime, onClose }: {
   board: Board; die: CollectibleDie; displayedFace: Rank; animatedDice: boolean; liveRuntime: boolean; onClose: () => void;
 }) {
   const face = die.faces[displayedFace - 1] ?? activeFace(die);
@@ -45,7 +45,7 @@ function CollectibleDetails({ board, die, displayedFace, animatedDice, liveRunti
   // scoped, so retain that die-local context instead of silently losing the warning.
   const markedFace = face.bossMutation ? face : die.faces.find(candidate => candidate.bossMutation);
   const mutation = markedFace?.bossMutation;
-  const sale = dieSellBreakdown(die);
+  const sale = dieSellBreakdown(die, board.rulesRevision ?? 1);
   return <DieDetailsDialog onClose={onClose} title={die.effects.length ? <DieEffectsLabel effects={die.effects} uppercase /> : 'DIE DETAILS'}>
       <Group align="center" wrap="nowrap" className="die-details-identity">
         <CollectibleDieVisual die={die} animated={animatedDice} variant="detail" preview={!liveRuntime}
@@ -57,7 +57,7 @@ function CollectibleDetails({ board, die, displayedFace, animatedDice, liveRunti
       {die.effects.map(effect => <EffectPanel key={effect.id} board={board} die={die} effect={effect} />)}
       {isCollectibleCursed(die) && <Text fw={700}>{CURSED_ROSTER_RESTRICTION_SENTENCE}</Text>}
       <DieRankPool key={die.id} die={die} fetchTarget={board.fetchTarget} />
-      <DieValuationBreakdown die={die} />
+      <DieValuationBreakdown revision={board.rulesRevision ?? 1} die={die} />
       {!die.effects.length && <Text c="dimmed">Normal dice have no special effects.</Text>}
       {mutation?.kind === 'infected' && <Paper className="die-mutation-warning infected" p="xs" role="status"><Text size="xs" fw={900}>INFECTED FACE</Text>
         <Text size="sm">−3 Pips while exposed.{die.effects.length ? " This die's effects are suppressed." : ''}</Text></Paper>}

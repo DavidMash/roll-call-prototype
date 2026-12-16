@@ -7,3 +7,6 @@ body:has(.quest-lab), #root:has(.quest-lab) { height: auto; min-height: 100dvh; 
 .quest-lab-stage h2 { margin: 0; }
 .quest-lab .cargo-manifest button { color: #f1ede2; }
 .quest-lab .quest-contract .cargo-manifest { margin-block: 10px; }
+
+.cargo-lab-die { width: clamp(48px, 14vw, 100px); aspect-ratio: 1; overflow: visible; background: transparent; border: 0; padding: 0; cursor: pointer; }
+.cargo-lab-die .rive-die-visual { width: 100%; height: 100%; display: block; }

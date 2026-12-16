@@ -1,3 +1,5 @@
+import { heavyRestraints } from '../game/cargo';
+import { activeDieLabel } from '../game/inventory';
 import { Alert, Button, Group, Modal, Paper, Stack, Text } from '@mantine/core';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { validateAction } from '../game/engine';
@@ -123,8 +125,13 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
     const outcome = die ? distinctDieOutcomes(die)[0] : undefined;
     return outcome ? [{ dieId, outcome }] : [];
   });
+  const heldCargo = encounterDice.flatMap(die => {
+    if (die.owner !== 'player' || !effectiveSelection.dieIds.includes(die.id)) return [];
+    const remaining = heavyRestraints(board, die);
+    return remaining ? [{ id: die.id, remaining }] : [];
+  });
   const lightningAction: Action = { type: 'ACTIVATE_LIGHTNING_STRIKE', predictions: lightningPredictions };
-  const lightningEligible = !!lightning && lightningPredictions.length === effectiveSelection.dieIds.length
+  const lightningEligible = !!lightning && heldCargo.length < effectiveSelection.dieIds.length && lightningPredictions.length === effectiveSelection.dieIds.length
     && validateAction(board, lightningAction) === null;
   const selectedMagicDice = eligibleMagicDice(board, effectiveSelection.dieIds);
   const selectedRerollDice = effectiveSelection.dieIds.length;
@@ -292,6 +299,9 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
     </Paper>
     <RunActionPortal><Paper className="gameplay-actions-panel" p="xs">
         <div className="gameplay-actions">
+          {event?.effectCause === 'cargo_release' ? <Text size="xs" role="status">{event.message}</Text>
+            : heldCargo.length > 0 && <Text size="xs" role="status">Heavy Cargo holds its face on this reroll. {heldCargo.map(({ id, remaining }) =>
+              `${activeDieLabel(board, id)} · ${remaining - 1} restraint${remaining === 2 ? '' : 's'} left afterward`).join(' / ')}</Text>}
           {awaitingWardenChoice && <Text size="xs" c="dimmed" className="selection-preview">
             {selectedWardenDieId === null ? 'Choose Your Initial Active Die'
               : `D${board.dice.filter(die => die.owner === 'player').findIndex(die => die.id === selectedWardenDieId) + 1} will keep its current Face`}

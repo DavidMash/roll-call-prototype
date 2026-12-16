@@ -6,7 +6,7 @@ import {
 import diceRiveUrl from './assets/roll_call_dice.riv?url';
 import { activeFace } from './game/dice';
 import { resolveDieFinish, type DieFinishColor } from './game/dieFinish';
-import { effectOf, effectRuntime, invocationCapacity } from './game/specialDice';
+import { effectOf, effectRuntime, runtimeFor, invocationCapacity } from './game/specialDice';
 import type {
   CollectibleDie, Die, DieRoundRuntime, GameEvent, Rank, SpecialDieType,
 } from './game/types';
@@ -31,6 +31,7 @@ const RIVE_NUMBER_PROPERTIES = [
   'mirrorUsesRemaining', 'missingLinkUsesRemaining', 'jumpingBeanUsesRemaining', 'furnaceLevel',
   'furnaceFuel', 'sustainableUsesRemaining', 'doubleTimeUsesRemaining', 'magicUsesRemaining',
   'conjoinedUsesRemaining',
+  'liveCargoLevel', 'liveCargoUsesRemaining', 'heavyCargoLevel', 'heavyCargoRerollsRemaining', 'fragileCargoLevel',
   'jealousLevel', 'brittleLevel', 'greedyLevel', 'hollowLevel', 'pandoraLevel', 'diminishedLevel',
 ] as const;
 
@@ -53,6 +54,7 @@ const RIVE_TRIGGER_PROPERTIES = [
   'triggerMissingLink', 'triggerDoubleTime', 'triggerJumpingBean', 'triggerFurnace',
   'triggerSustainable', 'triggerMagic', 'triggerConjoined', 'triggerLightningStrike',
   'triggerThirdRail', 'triggerFetch',
+  'triggerLiveCargo', 'triggerHeavyCargo', 'triggerFragileCargo', 'triggerFragileCargoBreak',
   'triggerJealous', 'triggerGreedy', 'triggerHollow', 'triggerPandora', 'triggerDiminished',
 ] as const;
 
@@ -174,6 +176,7 @@ const EFFECT_TRIGGER: Partial<Record<SpecialDieType, string>> = {
   hollow: 'triggerHollow',
   pandora: 'triggerPandora',
   diminished: 'triggerDiminished',
+  liveCargo: 'triggerLiveCargo', heavyCargo: 'triggerHeavyCargo', fragileCargo: 'triggerFragileCargo',
 };
 
 const EFFECT_DELAYED_FIELDS: Partial<Record<SpecialDieType, string[]>> = {
@@ -315,6 +318,11 @@ export function riveDieBindings({ die, runtime, selected, locked, fetchActive, h
     greedyLevel: collectible ? effectLevel(collectible, 'greedy') : 0,
     hollowLevel: collectible ? effectLevel(collectible, 'hollow') : 0,
     pandoraLevel: collectible ? effectLevel(collectible, 'pandora') : 0,
+    liveCargoLevel: collectible ? effectLevel(collectible, 'liveCargo') : 0,
+    heavyCargoLevel: collectible ? effectLevel(collectible, 'heavyCargo') : 0,
+    fragileCargoLevel: collectible ? effectLevel(collectible, 'fragileCargo') : 0,
+    liveCargoUsesRemaining: collectible ? runtimeFor(collectible, runtime, 'liveCargo')?.invocationsRemaining ?? -1 : -1,
+    heavyCargoRerollsRemaining: collectible ? runtimeFor(collectible, runtime, 'heavyCargo')?.invocationsRemaining ?? -1 : -1,
     diminishedLevel: collectible ? effectLevel(collectible, 'diminished') : 0,
   };
 }
@@ -341,7 +349,8 @@ export function riveCuesForEvent(dieId: number, event: GameEvent | null | undefi
     const dieTypes = event.riveCueTypes?.length ? event.riveCueTypes : [event.dieType];
     for (const dieType of dieTypes) {
       if (['magnetic', 'magic', 'clockwork', 'weighted', 'tank', 'chameleon'].includes(dieType)) continue;
-      const trigger = EFFECT_TRIGGER[dieType];
+      const trigger = dieType === 'fragileCargo' && event.effectCause === 'cargo_break'
+        ? 'triggerFragileCargoBreak' : EFFECT_TRIGGER[dieType];
       const requiredCause = CURSED_TRIGGER_CAUSE[dieType];
       if (trigger && (requiredCause === undefined || requiredCause === event.effectCause)) cues.add(trigger);
     }
@@ -767,6 +776,9 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
         });
       }
     }
+    // Trigger the authored destruction on the bound packaging before writing the post-break finish.
+    const breaking = lastTriggeredBeat.current !== beatKey && cues.includes('triggerFragileCargoBreak');
+    if (breaking && !needsInitialBind) triggerRiveCue(instance, 'triggerFragileCargoBreak');
     const delayed = delayedFieldsForEvent(die.id, event);
     if (!needsInitialBind) {
       for (const [name, value] of Object.entries(bindings)) {
@@ -886,7 +898,10 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
       openingTargetLatch.current = null;
     }
     if (lastTriggeredBeat.current !== beatKey) {
-      for (const cue of cues) triggerRiveCue(instance, cue);
+      for (const cue of cues) {
+        if (cue === 'triggerFragileCargoBreak' || (needsInitialBind && cue.includes('Cargo'))) continue;
+        triggerRiveCue(instance, cue);
+      }
       lastTriggeredBeat.current = beatKey;
     }
     if (startedRive.current !== riveState.rive && riveState.rive) {

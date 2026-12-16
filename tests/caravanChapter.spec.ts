@@ -1,0 +1,79 @@
+import { test, expect } from '@playwright/test';
+import { caravanStart } from '../src/dev/characters/caravanStart';
+import { fixtureAction } from '../src/dev/characters/questFixtures';
+import { activeEncounterDice } from '../src/game/bosses';
+import type { GameState } from '../src/game/types';
+import { HANDS } from '../src/game/hands';
+import { enterRun, setPlaybackSpeed, goToShopStage, installRunState, readRunState } from './uiHelpers';
+
+test('plays an ordinary Caravan Chapter from Shop to Shop through the game UI', async ({page})=>{
+  test.setTimeout(150_000);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await installRunState(page,caravanStart('caravanFirst').state,'sequenced');
+  await enterRun(page);
+  const button=(name:string)=>page.getByRole('button',{name,exact:true});
+  await button('NEXT CHAPTER').click();
+  await expect(page.getByTestId('chapter-splash')).toBeVisible();
+  await button('Skip dialogue').click(); await button('Accept Quest').click();
+  await expect(page.getByTestId('run-map-transition')).toBeVisible();
+  await page.getByTestId('run-action-row').getByRole('button',{name:'Continue',exact:true}).click();
+  await expect(page.getByTestId('run-map-transition')).toHaveCount(0);
+  await setPlaybackSpeed(page,'INSTANT');
+  const played=new Set<number>();
+  const skip=async()=>{await button('SKIP REWARD').click();await page.getByRole('dialog',{name:'Skip this reward?'}).getByRole('button',{name:'SKIP REWARD'}).click();};
+  let preparedVisit: NonNullable<GameState['shop']>['visitId'];
+  let preparedOffers: NonNullable<GameState['shop']>['offers'] | undefined;
+  for(let step=0;step<120;step++) {
+    if(await page.getByTestId('run-map-transition').isVisible()) {
+      await page.getByTestId('run-action-row').getByRole('button',{name:'Continue',exact:true}).click();
+      await expect(page.getByTestId('run-map-transition')).toHaveCount(0);continue;
+    }
+    if(await button('GOT IT').isVisible()){await button('GOT IT').click();continue;}
+    if(await page.getByTestId('boss-encounter-continue').isVisible()){await page.getByTestId('boss-encounter-continue').click();await expect(page.getByTestId('boss-encounter-screen')).toHaveCount(0);continue;}
+    const state=(await readRunState(page))!;
+    const q=state.quests!.contracts[0];
+    if(state.phase==='shop' && q.stage==='completed') {
+      expect([...played]).toEqual([7,8,9,10,11,12]);
+      expect(state.shop!.visitId).toBe(preparedVisit);expect(state.shop!.offers).toEqual(preparedOffers);
+      expect(state.quests!.favor.caravan).toBe(1);
+      expect(q.settlement?.gold).toBe(q.terms.expectedGold);
+      return;
+    }
+    const primary=page.getByTestId('play-action');
+    if(state.phase==='round' && await primary.isVisible()){
+      const action=fixtureAction(state)!;
+      if(action.type==='UNLOCK_WARDEN_DIE'){
+        await page.getByRole('button',{name:/selectable to unlock$/}).first().click();await button('UNLOCK DIE').click();continue;
+      }
+      expect(action.type).toBe('PLAY');if(action.type!=='PLAY')throw new Error('Expected a scoring Hand.');
+      const row=page.getByRole('button',{name:new RegExp('^'+HANDS[action.hand].name+' ')});
+      await row.click();
+      const roster=state.dice.filter(d=>d.owner==='player');
+      for(const die of activeEncounterDice(state)){
+        const label=die.owner==='boss'?'Cursed Die':'Die '+(roster.findIndex(d=>d.id===die.id)+1);
+        const target=page.getByRole('button',{name:new RegExp('^'+label+',')});
+        if((await target.getAttribute('aria-pressed')==='true')!==action.dieIds.includes(die.id))await target.click();
+      }
+      if(await row.getAttribute('aria-pressed')!=='true')await row.click();
+      await primary.click();played.add(state.round);
+    }else if(state.phase==='roundSummary' && await page.getByTestId('round-summary').isVisible()){
+      await page.getByRole('button',{name:/CONTINUE/i}).last().click();
+    }else if(state.phase==='shop' && await page.getByTestId('shop-stage-shop').isVisible()){
+      await goToShopStage(page,'flames');
+      if(await button('NEXT ROUND').isEnabled())await button('NEXT ROUND').click();
+    }else if(state.phase==='specialOffer' && await button('TAKE').first().isVisible()){
+      if(state.specialOffer!.reward?.source==='quest')await button('TAKE').first().click();else await skip();
+    }else if(state.phase==='flameSelection' && await button('SKIP REWARD').isVisible())await skip();
+    else if(state.phase==='hexer' || state.phase==='infernoMeter' || state.phase==='inferno'){
+      const next=page.getByRole('button',{name:/^(Continue|NOT YET)/i}).last();
+      if(await next.isVisible())await next.click();
+    }else if(state.phase==='quest' && q.stage==='settlement'){
+      preparedVisit=state.shop!.visitId;preparedOffers=state.shop!.offers;
+      if(await button('Skip dialogue').isVisible())await button('Skip dialogue').click();
+      if(await button('Hand over all Cargo').isVisible())await button('Hand over all Cargo').click();
+      if(await button('Confirm handover').isVisible())await button('Confirm handover').click();
+    }
+    await page.waitForTimeout(180);
+  }
+  throw new Error('Chapter did not reach its settled Shop: '+(await readRunState(page))?.phase);
+});

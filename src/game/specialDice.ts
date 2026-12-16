@@ -1,9 +1,10 @@
+import { cargoGoldPerLevel } from './cargoEconomy';
 import type { RulesRevision } from './rulesRevision';
 import {
   IconBarbell, IconCirclesRelation, IconClockBolt, IconClockCog, IconClover, IconCoin, IconCopy,
   IconFlame, IconHexagon, IconHourglassHigh, IconJumpRope, IconLink, IconMagnet, IconPalette, IconPlayerPlay,
   IconPlus, IconRecycle, IconRefresh, IconRoute, IconScale, IconShield, IconUser, IconUsersGroup, IconWand,
-  IconEye, IconHeartBroken, IconCoins, IconGhost, IconBox, IconArrowsMinimize,
+  IconEgg, IconWeight, IconGlass, IconEye, IconHeartBroken, IconCoins, IconGhost, IconBox, IconArrowsMinimize,
   type Icon,
 } from '@tabler/icons-react';
 import type {
@@ -71,6 +72,9 @@ export const SPECIAL_DICE: Record<SpecialDieType, SpecialDieDefinition> = {
   doubleTime: definition('doubleTime', 'Double Time', 'legendary', IconClockBolt, '#91a7ff', economy(40, 20, 8)),
   magic: definition('magic', 'Magic', 'legendary', IconWand, '#da77f2', economy(40, 20, 8), 'level', 'onCommand'),
   conjoined: definition('conjoined', 'Conjoined', 'legendary', IconCirclesRelation, '#f783ac', economy(40, 20, 8), 'level', 'qualification'),
+  liveCargo: definition('liveCargo', 'Live Cargo', 'rare', IconEgg, '#C0793B', economy(30, cargoGoldPerLevel.sale, 5), 'level'),
+  heavyCargo: definition('heavyCargo', 'Heavy Cargo', 'rare', IconWeight, '#4C647C', economy(30, cargoGoldPerLevel.sale, 5), 'level'),
+  fragileCargo: definition('fragileCargo', 'Fragile Cargo', 'rare', IconGlass, '#DEB173', economy(30, cargoGoldPerLevel.sale, 5)),
   jealous: definition('jealous', 'Jealous', 'rare', IconEye, '#9b5de5', economy(0, 0, 3), 'none', 'automatic', true),
   brittle: definition('brittle', 'Brittle', 'rare', IconHeartBroken, '#8d99ae', economy(0, 0, 3), 'none', 'automatic', true),
   greedy: definition('greedy', 'Greedy', 'rare', IconCoins, '#6a994e', economy(0, 0, 3), 'none', 'automatic', true),
@@ -79,14 +83,19 @@ export const SPECIAL_DICE: Record<SpecialDieType, SpecialDieDefinition> = {
   diminished: definition('diminished', 'Diminished', 'rare', IconArrowsMinimize, '#577590', economy(0, 0, 4), 'none', 'automatic', true, 5),
 };
 
+export const cargoTypes = ['liveCargo', 'heavyCargo', 'fragileCargo'] as const;
+export type CargoType = typeof cargoTypes[number];
+export function isCargoType(type: SpecialDieType): type is CargoType {
+  return cargoTypes.some(cargo => cargo === type);
+}
 export const SPECIAL_DIE_TYPES = Object.keys(SPECIAL_DICE) as SpecialDieType[];
 export const CURSED_EFFECT_TYPES = SPECIAL_DIE_TYPES.filter(type => SPECIAL_DICE[type].cursed);
 export const isCursedEffect = (type: SpecialDieType): boolean => SPECIAL_DICE[type].cursed;
 export const isCollectibleCursed = (die: Pick<CollectibleDie, 'effects'>): boolean =>
   die.effects.some(effect => isCursedEffect(effect.type));
 export const effectMaximumLevel = (type: SpecialDieType): number | null => SPECIAL_DICE[type].maxLevel;
-/** Forge-only components are registered for rendering and persistence but never generated as Shop offers. */
-export const SHOP_SPECIAL_DIE_TYPES = SPECIAL_DIE_TYPES.filter(type => type !== 'basic' && !isCursedEffect(type));
+/** The ordinary Shop pool excludes Basic, Curses, and delivery Cargo. */
+export const SHOP_SPECIAL_DIE_TYPES = SPECIAL_DIE_TYPES.filter(type => type !== 'basic' && !isCursedEffect(type) && !isCargoType(type));
 export const isSpecialDieType = (value: unknown): value is SpecialDieType =>
   typeof value === 'string' && Object.hasOwn(SPECIAL_DICE, value);
 export const isDieType = (value: unknown): value is SpecialDieType | 'normal' => value === 'normal' || isSpecialDieType(value);
@@ -143,8 +152,13 @@ export const isBrittleBroken = (die: CollectibleDie, runtime?: DieRoundRuntime):
   return !!brittle && effectRuntime(runtime, brittle)?.brittleBroken === true;
 };
 export function invocationCapacity(effect: DieEffectInstance): number {
-  if (effect.type === 'jumpingBean') return effect.level * 3;
+  if (effect.type === 'jumpingBean' || effect.type === 'liveCargo') return effect.level * 3;
   return SPECIAL_DICE[effect.type].invocationScale === 'level' ? effect.level : 0;
+}
+
+// Cargo counters represent scheduled Hands or paid restraints, not refillable activations.
+export function rewindableCapacity(effect: DieEffectInstance): number {
+  return isCargoType(effect.type) ? 0 : invocationCapacity(effect);
 }
 
 export function assertCollectibleDie(die: CollectibleDie): void {

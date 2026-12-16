@@ -9,8 +9,11 @@ import { dispatch } from '../../game/engine';
 import { currentQuest } from '../../game/quests';
 import { IndexedDbRunRepository } from '../../game/runRepository';
 import type { Action, GameEvent, GameState, Resolution } from '../../game/types';
-import { CargoManifest, type CargoManifestRow } from './CargoManifest';
+import { CargoManifest, type CargoManifestRow } from '../../components/characters/CargoManifest';
 import { advanceFixture, fixtures, fixtureRegistry, questFixture, type Fixture } from './questFixtures';
+import { CargoWorkbench } from './CargoWorkbench';
+import { caravanScenario, isCaravanFixture } from './caravanFixtures';
+import { cargoFixtures } from './cargoFixtures';
 import './gallery.css';
 import './questLab.css';
 
@@ -22,6 +25,7 @@ export default function QuestLab() {
   const [error, setError] = useState('');
   const [event, setEvent] = useState<GameEvent>();
   const writing = useRef(false);
+  const [beats, setBeats] = useState<GameEvent[]>([]);
   useEffect(() => {
     let mounted = true;
     storage.load('normal').then(saved => {
@@ -40,33 +44,39 @@ export default function QuestLab() {
       const last = steps.at(-1)!;
       if (last.error || last.state.phase === 'error') throw new Error(last.error ?? last.state.stats.resolutionError ?? 'Resolution failed');
       await storage.commit('normal', last.session, steps.map(s => s.ledgerChunk), preset);
+      setBeats((Object.hasOwn(cargoFixtures, preset) || isCaravanFixture(preset)) && steps.length === 1 ? last.events.filter(e =>
+        e.type === 'SPECIAL_DIE_EFFECT' || e.type === 'DICE_REROLL_STARTED') : []);
       setState(last.state); setFixture(preset);
       setEvent(last.events.find(e => e.type === 'CHAPTER_STARTED' || (last.state.phase === 'round' && e.type === 'MAP_TRANSITION')));
     } catch (e) { setError(String(e)); }
     finally { writing.current = false; setBusy(false); }
   }
+  const reset = (preset: Fixture) => run(() => isCaravanFixture(preset) ? caravanScenario(preset) : [questFixture(preset)],preset);
   const submit = (action: Action) => { if (state) void run(() => [dispatch(state, action, undefined, { questRegistry: fixtureRegistry(fixture) })]); };
   const q = state && currentQuest(state);
-  const content = q?.character === 'caravan' ? <CargoManifest shipment={q.terms.requirements.map(r => ({
+  const content = q?.character === 'caravan' ? <CargoManifest previewLevels shipment={q.terms.requirements.map(r => ({
     kind: ({live:'Live',heavy:'Heavy',fragile:'Fragile'} as const)[r.id as 'live'|'heavy'|'fragile'],
     count: r.required, current: q.stage === 'offer' ? undefined : q.progress[r.id] ?? 0,
   } satisfies CargoManifestRow))}/> : undefined;
   const where = state && chapterPosition(state.round);
   return <main className="quest-lab">
-    <header><a href="/character-gallery">Character gallery</a><h1>Quest development</h1>
+    <header><a href="/character-gallery">Character gallery</a> · <a href="/cargo-dice">Cargo Dice editor</a><h1>Quest development</h1>
       <Group align="end"><Select label="Fixture" allowDeselect={false} value={fixture} data={Object.entries(fixtures).map(([value,label]) => ({value,label}))}
-        onChange={v => { if (v && Object.hasOwn(fixtures,v)) void run(() => [questFixture(v as Fixture)], v as Fixture); }} disabled={busy}/>
-        <Button variant="default" disabled={busy} onClick={() => void run(() => [questFixture(fixture)])}>Reset fixture</Button></Group>
+        onChange={v => { if (v && Object.hasOwn(fixtures,v)) void reset(v as Fixture); }} disabled={busy}/>
+        <Button variant="default" disabled={busy} onClick={() => void reset(fixture)}>Reset fixture</Button></Group>
     </header>
     {error && <Text role="alert" c="red">{error}</Text>}
     {event?.type === 'CHAPTER_STARTED' ? <ChapterSplash event={event} onComplete={() => setEvent(undefined)}/>
       : event?.type === 'MAP_TRANSITION' && state ? <RunMapTransition seed={state.seed} event={event} onContinue={() => setEvent(undefined)}/>
-      : state?.phase === 'quest' && q ? <QuestEncounter key={q.id} quest={q} round={state.round} submit={submit} content={content} busy={busy}/>
+      : state?.phase === 'quest' && q ? <QuestEncounter state={state} key={q.id} quest={q} round={state.round} submit={submit} content={content} busy={busy}/>
       : state?.phase === 'specialOffer' ? <ItemRewardScreen board={state} submit={submit} busy={busy}/>
       : state && <Stack gap="sm" className="quest-lab-stage">
         <h2>Chapter {where!.chapterNumber} · {state.phase === 'shop' ? 'Shop' : 'Round ' + where!.chapterRound}</h2>
         <Text>{state.gold} Gold</Text>
-        {q && <QuestButton quest={q} round={state.round} content={content}/>}
+        {(Object.hasOwn(cargoFixtures, fixture) || (isCaravanFixture(fixture) && ['round','shop'].includes(state.phase))) && <CargoWorkbench state={state} beats={beats} busy={busy} submit={submit}/>}
+        {isCaravanFixture(fixture) && state.phase === 'shop' && state.itemInventory.slots.some(i => i?.type === 'timeMachine') &&
+          <Button onClick={() => submit({type:'ACTIVATE_ITEM',itemId:state.itemInventory.slots.find(i => i?.type === 'timeMachine')!.id})}>Use Time Machine</Button>}
+        {q && <QuestButton state={state} quest={q} round={state.round} content={content}/>}
         {state.quests?.contracts.at(-1)?.settlement && !q && <Text>Settlement · {state.quests.contracts.at(-1)!.settlement!.outcome}</Text>}
         <Group>{q ? <>
           {state.phase === 'round' && <Button disabled={busy} variant="default" onClick={() => void run(() => advanceFixture(state,fixture,'shop'))}>Play to next Shop</Button>}

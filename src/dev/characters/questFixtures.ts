@@ -9,15 +9,23 @@ import { currentQuest, emptyQuestJournal, encounterChance, questRandom, type Que
 import { handScore } from '../../game/scoring';
 import type { Action, GameState, HandId } from '../../game/types';
 
+import { caravanFixtures, caravanStart, isCaravanFixture } from './caravanStart';
+import { caravanBehavior } from '../../game/caravan';
+import { cargoFixture, cargoFixtures, type CargoFixture } from './cargoFixtures';
 export const fixtures = {
+  ...cargoFixtures, ...caravanFixtures,
   standard: 'Standard delivery', highRisk: 'High Risk delivery', favored: 'Favored delivery',
   favoredRisk: 'Favored High Risk delivery', incomplete: 'Incomplete delivery', failed: 'Failed objective',
   mandatory: 'Mandatory encounter', automatic: 'Automatic settlement',
 } as const;
 export type Fixture = keyof typeof fixtures;
 export function fixtureRegistry(fixture: Fixture): QuestRegistry {
+  if (isCaravanFixture(fixture)) return {caravan:caravanBehavior};
   const mandatory = fixture === 'mandatory';
+  const inventoryBacked = Object.hasOwn(cargoFixtures, fixture);
   const behavior: QuestBehavior = {
+    // Older lab contracts deliberately simulate their objectives without physical Cargo.
+    measure: inventoryBacked ? undefined : (_state, q) => q.progress,
     generate: (_state, rng) => {
       const count = 1 + Math.floor(rng.parameters.next() * 2);
       return { terms: { objective: mandatory ? 'Complete a contract inspection.' : 'Deliver the requested Cargo by Chapter’s end.',
@@ -29,7 +37,7 @@ export function fixtureRegistry(fixture: Fixture): QuestRegistry {
         settlementDialogue: mandatory ? ['The inspection is over.'] : ['We meet again, traveler.', 'Shall we settle our delivery?'], }, progress: mandatory ? { inspection: 0 } as Record<string, number> : { live: count, heavy: 1, fragile: 1 } };
     },
     observe: (_state, q, event) => {
-      if (event !== 'roundCleared') return;
+      if (inventoryBacked || event !== 'roundCleared') return;
       if (fixture === 'failed') q.failure = 'The sample inspection failed.';
       else if (fixture !== 'incomplete') for (const r of q.terms.requirements) q.progress[r.id] = r.required;
     },
@@ -40,11 +48,13 @@ export function fixtureRegistry(fixture: Fixture): QuestRegistry {
 
 // A reproducible late-Shop starting snapshot. All operations after this setup are ordinary journaled commands.
 export function questFixture(fixture: Fixture) {
+  if (isCaravanFixture(fixture)) return caravanStart(fixture);
+  if (Object.hasOwn(cargoFixtures, fixture)) return cargoFixture(fixture as CargoFixture);
   const chapter = fixture === 'mandatory' ? 5 : 2;
   let n = 0;
   const hits = (seed: string, ch: number) => questRandom(seed, ch, 'opportunity').next() < encounterChance(ch);
   while (![chapter, chapter + 1, chapter + 2].every(ch => hits('quest-study-' + n, ch))) n++;
-  const initial = newRun('quest-study-' + n);
+  const initial = newRun('quest-study-' + n, undefined, { rulesRevision: 4 });
   const s = initial.state;
   s.round = (chapter - 1) * ROUNDS_PER_CHAPTER;
   for (const hand of Object.keys(s.handLevels) as HandId[]) s.handLevels[hand] = 10000;

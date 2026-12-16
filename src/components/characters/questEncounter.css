@@ -15,3 +15,11 @@
 .quest-trigger-copy > span:first-child { display: flex; align-items: center; gap: 4px; }
 .quest-shortcut .quest-stage-trigger { padding-inline: 5px; }
 .quest-encounter button { min-height: 42px; }
+
+.caravan-dice { list-style: none; padding: 0; margin: 8px 0; }
+.caravan-dice li { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid #424038; padding: 4px 0; }
+.caravan-dice li > button { display: grid; gap: 2px; background: transparent; text-align: left; border: 0; color: #f1e8d8; cursor: pointer; font: inherit; }
+.caravan-dice small { display: block; text-transform: capitalize; font-size: .72rem; color: #c4bbad; }
+.caravan-dice li > div { max-width: 50%; text-align: right; }
+.caravan-decision { margin-block: 4px 16px; }
+.caravan-dice .die-type-label { color: color-mix(in srgb, var(--die-accent) 63%, #fff); }

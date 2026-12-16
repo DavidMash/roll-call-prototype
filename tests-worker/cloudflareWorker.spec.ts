@@ -1,4 +1,7 @@
 import { itemRewardScope } from '../src/game/itemRewards';
+import { questCommand } from '../src/game/quests';
+import { caravanScenario } from '../src/dev/characters/caravanFixtures';
+import { cargoFixture } from '../src/dev/characters/cargoFixtures';
 import { partialQuestRewardFixture } from '../src/dev/characters/questFixtures';
 import { rulesRevision, LEGACY_RULESET, CURRENT_RULESET, type SnapshotRuleset } from '../src/game/rulesRevision';
 import { expect, test, type APIRequestContext, type BrowserContext } from '@playwright/test';
@@ -1893,6 +1896,65 @@ test('restores a partially claimed Item reward to a fresh device through D1 and 
     await destination.close();
   }
 });
+
+test('restores Cargo counters, transformed components and a failed delivery across two local Worker sessions', async ({browser, request}) => {
+  await reset(request);
+  const account = 'cargo-delivery-player';
+  const source = await browser.newContext(), destination = await browser.newContext();
+  try {
+    await login(source, account); await login(destination, account);
+    const root = cargoFixture('cargoBreak');
+    const held = dispatch(root.state,{type:'MANUAL_REROLL',dieIds:[1]});
+    const broken = dispatch(held.state,{type:'PLAY',hand:'twos',dieIds:[2]});
+    expect(broken.state.quests?.contracts[0].stage).toBe('failed');
+    const sender = new MemoryRunRepository(), receiver = new MemoryRunRepository();
+    await sender.commit('normal',broken.session,[root.ledgerChunk,held.ledgerChunk,broken.ledgerChunk]);
+    const response = await put(source.request,account,saveBody((await sender.exportSnapshot('normal'))!,crypto.randomUUID()));
+    expect(response.ok(), await response.text()).toBe(true);
+    const restored = await destination.request.get('/api/saves/active',{headers:{'x-roll-call-account-id':account}});
+    expect(restored.ok()).toBe(true);
+    await receiver.importSnapshot((await restored.json()).save.snapshot,{replaceExisting:false});
+    const state = (await receiver.load('normal'))!.session.state;
+    expect(state.diceInventory).toEqual(broken.state.diceInventory);
+    expect(state.dieRoundState).toEqual(broken.state.dieRoundState);
+    expect(state.quests).toEqual(broken.state.quests);
+  } finally {
+    await Promise.all([source.close(),destination.close()]);
+  }
+});
+
+for (const [revision, payment] of [[5, 150], [6, 100]] as const) {
+  test('hands over a cloud-restored revision ' + revision + ' Caravan shipment exactly once', async ({browser,request}) => {
+    await reset(request);
+    const account = 'caravan-handover';
+    const first = await browser.newContext(), second = await browser.newContext();
+    try {
+      await login(first,account); await login(second,account);
+      const steps=caravanScenario('caravanCursed', revision);
+      const pending=steps.at(-1)!.state, quest=pending.quests!.contracts.at(-1)!;
+      expect(quest.settlementGold).toBe(payment);
+      const review=dispatch(pending,questCommand(quest,'REVIEW_HANDOVER'));
+      const repo=new MemoryRunRepository();
+      await repo.commit('normal',review.session,[...steps.map(step=>step.ledgerChunk),review.ledgerChunk]);
+      const published=await put(first.request,account,saveBody((await repo.exportSnapshot('normal'))!,crypto.randomUUID()));
+      expect(published.ok(),await published.text()).toBe(true);
+      const page=await second.newPage();
+      await page.goto('/');
+      await page.getByRole('button',{name:/Continue Free Play, Chapter/}).click();
+      await page.getByRole('button',{name:'Confirm handover',exact:true}).click();
+      await page.getByRole('button',{name:'SKIP REWARD',exact:true}).click();
+      await page.getByRole('dialog',{name:'Skip this reward?'}).getByRole('button',{name:'SKIP REWARD',exact:true}).click();
+      await expect.poll(async()=>{
+        const response=await first.request.get('/api/saves/active',{headers:{'x-roll-call-account-id':account}});
+        const other=new MemoryRunRepository();
+        await other.importSnapshot((await response.json()).save.snapshot,{replaceExisting:false});
+        const s=(await other.load('normal'))!.session.state;
+        return [s.phase,s.gold,s.quests!.favor.caravan,s.quests!.contracts.at(-1)!.settlement?.id,
+          quest.delivery!.quote!.dice.filter(d=>s.diceInventory.instances[d.id]).length,s.shop?.visitId];
+      }).toEqual(['shop',pending.gold+payment,1,quest.id+'/settled',0,pending.shop!.visitId]);
+    } finally { await Promise.all([first.close(),second.close()]); }
+  });
+}
 
 test('restores a committed Quest receipt and its remaining selection through the local Worker', async ({ browser, request }) => {
   await reset(request);

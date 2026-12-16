@@ -28,6 +28,14 @@ const route = window.location.pathname.replace(/\/+$/, '');
 if (import.meta.env.DEV && route === '/character-gallery') {
   const CharacterGallery = React.lazy(() => import('./dev/characters/CharacterGallery'));
   root.render(provider(<React.Suspense fallback={null}><CharacterGallery /></React.Suspense>));
+} else if (import.meta.env.DEV && route === '/cargo-dice') {
+  const Tester = React.lazy(() => import('./DiceAnimationTester'));
+  root.render(provider(<React.Suspense fallback={null}><Tester startingDice={() => [
+    { editorId: 1, effects: [{ type: 'liveCargo', level: 1 }] },
+    { editorId: 2, effects: [{ type: 'heavyCargo', level: 2 }] },
+    { editorId: 3, effects: [{ type: 'fragileCargo', level: 20 }, { type: 'clockwork', level: 1 }] },
+    { editorId: 4, effects: [{ type: 'liveCargo', level: 1 }, { type: 'heavyCargo', level: 1 }, { type: 'fragileCargo', level: 1 }] },
+  ]}/></React.Suspense>));
 } else if (import.meta.env.DEV && route === '/quest-lab') {
   const QuestLab = React.lazy(() => import('./dev/characters/QuestLab'));
   root.render(provider(<React.Suspense fallback={null}><QuestLab /></React.Suspense>));

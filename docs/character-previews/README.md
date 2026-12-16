@@ -22,7 +22,7 @@ Additional pose captures show the [pleased Caravan](media/caravan-pleased.png), 
 
 ## Delivery composition
 
-[Open the Caravan delivery offer](http://127.0.0.1:5173/character-gallery#shipment). The fixed shipment asks for at least two Live Cargo Dice, one Heavy Cargo Die and one Fragile Cargo Die by Chapter’s end. The expected payment for that shipment is 25 Gold. The standard reward reads **Choose 1 of 3 Items**. The [High Risk fixture](http://127.0.0.1:5173/character-gallery#shipment-high-risk) uses the existing two-selection High Risk configuration and warns that Busting fails the Quest. Accept and Decline change the preview response and the Caravan’s expression. Reset offer lets a reviewer try the other response.
+[Open the Caravan delivery offer](http://127.0.0.1:5173/character-gallery#shipment). The fixed shipment asks for at least two Live Cargo Dice, one Heavy Cargo Die and one Fragile Cargo Die by Chapter’s end. The expected payment for those four Cargo levels is 80 Gold under revision 6. The standard reward reads **Choose 1 of 3 Items**. The [High Risk fixture](http://127.0.0.1:5173/character-gallery#shipment-high-risk) uses the existing two-selection High Risk configuration and warns that Busting fails the Quest. Accept and Decline change the preview response and the Caravan’s expression. Reset offer lets a reviewer try the other response.
 
 The three illustrations are settled renders of the supplied Die artboard. Select any die to open Die Details. The preview starts at level 1. Changing the preview level updates the die art, effect values and terminology in the modal. Live Cargo gains three automatic rolls per level. Heavy Cargo requires one unlocking Manual Reroll per level. The −1 remaining-count inputs display a fully stocked die. The asset and WASM runtime load locally. The page can scroll to the controls on short phones.
 
@@ -45,7 +45,7 @@ The new renderer composes pairs on a shared 480 × 174 SVG stage. Each eye uses 
 - `src/main.tsx` gates the lazy-loaded development route.
 - `src/components/characters/portraits.ts`, `CharacterEyes.tsx` and `characterEyes.css` contain the roster, authored silhouettes, accessories and motion.
 - `src/dev/characters/CharacterGallery.tsx` and `gallery.css` contain the comparison and encounter layouts, navigation and controls.
-- `src/dev/characters/CaravanShipment.tsx`, `cargoCopy.ts` and `CargoDiePreview.tsx` contain the delivery fixtures, level-aware descriptions and Rive bindings.
+- `src/dev/characters/CaravanShipment.tsx`, `src/game/cargoCopy.ts` and `src/components/characters/CargoDiePreview.tsx` contain the delivery fixtures, level-aware descriptions and Rive bindings.
 - `src/components/DieDetailsDialog.tsx` shares the game’s Die Details layout with the preview.
 - `tests/characterGallery.spec.ts` exercises the gallery, responsive layouts, motion, controls and rendered Cargo canvases. Playwright writes fresh captures to its per-test output directory.
 - `docs/character-previews/media/` holds the reviewed images and recording.

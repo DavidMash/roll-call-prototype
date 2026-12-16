@@ -2,7 +2,9 @@ import { Button } from '@mantine/core';
 import { useState } from 'react';
 import { RichDescription } from '../../components/RichDescription';
 import { term, text } from '../../game/richText';
-import { CargoManifest, type CargoManifestRow } from './CargoManifest';
+import { caravanPayment } from '../../game/cargoEconomy';
+import { CURRENT_RULES_REVISION } from '../../game/rulesRevision';
+import { CargoManifest, type CargoManifestRow } from '../../components/characters/CargoManifest';
 
 const shipment: CargoManifestRow[] = [
   { kind: 'Live', count: 2 },
@@ -17,9 +19,9 @@ export function CaravanShipment({ highRisk, onResponse }: { highRisk: boolean; o
     <h2>Delivery by Chapter’s end</h2>
     <p>Deliver at least the Cargo shown. Select a die for details.</p>
     {highRisk && <aside className="shipment-risk"><strong>High Risk</strong><RichDescription copy={[term('bust', 'Busting'), text(' will fail this Quest.')]} /></aside>}
-    <CargoManifest shipment={shipment}/>
+    <CargoManifest previewLevels shipment={shipment}/>
     <dl className="shipment-payment">
-      <div><dt>Expected payment</dt><dd>25 Gold</dd></div>
+      <div><dt>Expected payment</dt><dd>{caravanPayment(shipment.reduce((n, row) => n + row.count, 0), true, CURRENT_RULES_REVISION)} Gold</dd></div>
       <div><dt>Item reward</dt><dd>Choose {highRisk ? 2 : 1} of 3 Items</dd></div>
     </dl>
     {answer === null ? <div className="shipment-actions">

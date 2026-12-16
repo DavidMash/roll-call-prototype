@@ -64,6 +64,12 @@ describe('structured beginner-facing effect copy', () => {
 
   it('pluralizes level-scaled Uses and includes the required clarity language', () => {
     for (const type of SPECIAL_DIE_TYPES.filter(type => SPECIAL_DICE[type].invocationScale === 'level')) {
+      if (type === 'liveCargo' || type === 'heavyCargo') {
+        const expected = type === 'liveCargo' ? ['first 3 Hands', 'first 6 Hands'] : ['1 Manual Reroll on', '2 Manual Rerolls on'];
+        for (const [index, copy] of expected.entries())
+          expect(plainDescription(specialDieVerboseDescription(type, index + 1))).toContain(copy);
+        continue;
+      }
       const first = type === 'jumpingBean' ? 3 : 1;
       const second = type === 'jumpingBean' ? 6 : 2;
       expect(plainDescription(specialDieVerboseDescription(type, 1)), type).toContain(`${first} ${first === 1 ? 'time' : 'times'} per Round`);

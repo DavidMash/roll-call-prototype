@@ -33,6 +33,21 @@ describe('Rive die bindings', () => {
     });
   });
 
+  it('binds permanent Cargo levels, preview sentinels and explicit zero independently on reused Dice', () => {
+    const die = createCollectibleDie(7, 'liveCargo', 2);
+    die.effects.push(createDieEffect(7,'heavyCargo',3),createDieEffect(7,'fragileCargo'),createDieEffect(7,'golden'));
+    const runtime = initialDieRoundRuntime(die);
+    runtime.effects['7:liveCargo'].invocationsRemaining = 0;
+    runtime.effects['7:heavyCargo'].invocationsRemaining = 0;
+    expect(riveDieBindings({...presentation,die,runtime})).toMatchObject({liveCargoLevel:2,heavyCargoLevel:3,
+      fragileCargoLevel:1,liveCargoUsesRemaining:0,heavyCargoRerollsRemaining:0});
+    expect(riveDieBindings({...presentation,die,preview:true})).toMatchObject({liveCargoUsesRemaining:-1,heavyCargoRerollsRemaining:-1});
+    expect(riveDieBindings({...presentation,die:createCollectibleDie(8)})).toMatchObject({liveCargoLevel:0,
+      heavyCargoLevel:0,fragileCargoLevel:0});
+    for (const key of ['triggerLiveCargo','triggerHeavyCargo','triggerFragileCargo','triggerFragileCargoBreak'])
+      expect(RIVE_DIE_EXPECTED_CONTRACT[key]).toBe('trigger');
+  });
+
   it('requires the authored opening-roll toggle', () => {
     expect(RIVE_DIE_EXPECTED_CONTRACT.initialRoll).toBe('boolean');
     expect(RIVE_DIE_EXPECTED_CONTRACT.previewMode).toBe('boolean');

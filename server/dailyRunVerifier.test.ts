@@ -1,10 +1,11 @@
 import { Resolver } from '../src/game/effects';
-import { ITEM_OFFERS_RULESET } from '../src/game/rulesRevision';
+import { questRandom } from '../src/game/quests';
+import { CARAVAN_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET } from '../src/game/rulesRevision';
 import { standardDailySetup } from './dailyRunVerifier';
 import { itemRewardScope } from '../src/game/itemRewards';
 import { describe, expect, it } from 'vitest';
 import { activeEncounterDice, unavailableEncounterHands } from '../src/game/bosses';
-import { dispatch, newRun } from '../src/game/engine';
+import { availableShopStages, dispatch, newRun } from '../src/game/engine';
 import { handOptions } from '../src/game/hands';
 import { handScore } from '../src/game/scoring';
 import { placeFlameInstance } from '../src/game/flames';
@@ -210,7 +211,32 @@ describe('Daily Run authoritative replay', () => {
     console.info('DAILY_REPLAY_MEASUREMENTS', JSON.stringify({ early, long }));
   });
 
-  it.each([ITEM_OFFERS_RULESET, RUN_SNAPSHOT_RULESET])('replays a Mini-Boss reward under the issued Daily ruleset %s', ruleset => {
+  it('replays issued Daily Chapter openings with the original Caravan availability and prices', () => {
+    const seed = Array.from({length:100},(_,i) => 'daily-caravan-' + i).find(s => questRandom(s,2,'opportunity').next() < .4)!;
+    const setup: DailySetupFactory = daily => {
+      const initial = standardDailySetup(daily);
+      const state = initial.state;
+      state.round = 6;
+      new Resolver(state).openShop();
+      state.shop!.stage = availableShopStages(state).at(-1)!;
+      state.shop!.exitUnlocked = true;
+      return initial;
+    };
+    const next: Action = {type:'NEXT_CHAPTER'};
+    const old = replayDailyActions(challenge({seed,ruleset:REWARD_SESSIONS_RULESET}),[next],setup).state;
+    expect(old.phase).toBe('round'); expect(old.rulesRevision).toBe(4); expect(old.quests).toBeUndefined();
+    const live = replayDailyActions(challenge({seed}),[next],setup).state;
+    expect(live.phase).toBe('quest'); expect(live.rulesRevision).toBe(6);
+    const current = live.quests!.contracts[0];
+    const previous = replayDailyActions(challenge({seed, ruleset: CARAVAN_RULESET}), [next], setup).state.quests!.contracts[0];
+    const shipment = current.delivery!.shipment;
+    expect(previous.delivery!.shipment).toEqual(shipment);
+    expect(previous.allowance).toBe(current.allowance);
+    expect(previous.terms.expectedGold).toBe(shipment.length * 30);
+    expect(current.terms.expectedGold).toBe(shipment.length * 20);
+  });
+
+  it.each([ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET, RUN_SNAPSHOT_RULESET])('replays a Mini-Boss reward under the issued Daily ruleset %s', ruleset => {
     const daily = challenge({ ruleset });
     const setup: DailySetupFactory = definition => {
       const initial = standardDailySetup(definition);
@@ -222,7 +248,7 @@ describe('Daily Run authoritative replay', () => {
     const screen = pending.specialOffer!;
     const command: Action = { type: 'CHOOSE_SPECIAL_OFFER', offerId: screen.offers[1].id,
       ...(screen.reward && { scope: itemRewardScope(screen) }) };
-    expect(!!screen.reward).toBe(ruleset === RUN_SNAPSHOT_RULESET);
+    expect(!!screen.reward).toBe(ruleset !== ITEM_OFFERS_RULESET);
     const result = replayDailyActions(daily, [command], setup);
     expect(result.state.itemInventory).toEqual(dispatch(pending, command).state.itemInventory);
     expect(result.state.phase).toBe('shop');

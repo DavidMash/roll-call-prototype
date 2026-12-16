@@ -1,10 +1,13 @@
+import type { GameState, Action } from '../../game/types';
+import { availableCargoSlots, caravanLine } from '../../game/caravan';
+import { CargoDecision, ShipmentManifest } from './CaravanDelivery';
 import { Button, FocusTrap, Group, Modal, ScrollArea, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { IconClipboardList } from '@tabler/icons-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { chapterRoundForRound, ROUNDS_PER_CHAPTER } from '../../game/chapters';
 import { characters, ordinaryCharacters } from '../../game/characters';
-import { questName, type Quest, type QuestAction } from '../../game/quests';
+import { questCommand, questName, type Quest, type QuestAction } from '../../game/quests';
 import { CharacterEyes } from './CharacterEyes';
 import type { Pose } from './portraits';
 import { CharacterStage } from './CharacterStage';
@@ -32,25 +35,26 @@ function ContractDetails({ q, round, content }: { q: Quest; round: number; conte
   </div>;
 }
 
-export function QuestButton({ quest, round, content, onOpenChange, disabled, stageIndicator }: {
-  quest: Quest; round: number; content?: ReactNode; onOpenChange?: (open: boolean) => void; disabled?: boolean; stageIndicator?: ReactNode;
+export function QuestButton({ quest, round, state, content, onOpenChange, disabled, stageIndicator }: {
+  quest: Quest; round: number; state?: GameState; content?: ReactNode; onOpenChange?: (open: boolean) => void; disabled?: boolean; stageIndicator?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const toggle = (value: boolean) => { setOpen(value); onOpenChange?.(value); };
   return <div className="quest-shortcut"><Button size="compact-sm" variant="light" color="yellow" disabled={disabled}
     className={stageIndicator ? 'quest-stage-trigger' : undefined} aria-label="Quest" onClick={() => toggle(true)}>
-      <span className="quest-trigger-copy"><span><IconClipboardList size={15}/> Quest</span>{stageIndicator}</span></Button>
+      <span className="quest-trigger-copy"><span><IconClipboardList size={15}/> {quest.failure ? 'Quest failed' : 'Quest'}</span>{stageIndicator}</span></Button>
     <Modal opened={open} onClose={() => { if (!document.querySelector('[data-testid="die-details-modal"], .definition-popup')) toggle(false); }} centered title={questName(quest)} size="md" scrollAreaComponent={ScrollArea.Autosize}>
       <Stack gap="xs"><CharacterEyes character={quest.character}/>
         <Text fw={700}>{quest.stage === 'failed' ? 'Awaiting Chapter-end settlement' : 'Active Quest'}</Text>
-        <ContractDetails q={quest} round={round} content={content}/>
+        <ContractDetails q={quest} round={round} content={quest.delivery && state ? <ShipmentManifest q={quest} state={state}/> : content}/>
         <Button variant="default" onClick={() => toggle(false)}>Close</Button></Stack>
     </Modal></div>;
 }
 
-export function QuestEncounter({ quest: q, round, submit, content, busy = false }: {
-  quest: Quest; round: number; submit: (action: QuestAction) => void; content?: ReactNode; busy?: boolean;
+export function QuestEncounter({ quest: q, round, state, submit, content, busy = false }: {
+  quest: Quest; round: number; state: GameState; submit: (action: Action) => void; content?: ReactNode; busy?: boolean;
 }) {
+  const [reaction, setReaction] = useState<string>();
   const [line, setLine] = useState(0);
   const [pose, setPose] = useState<Pose>(q.stage === 'offer' ? 'idle' : 'entrance');
   const encounter = useRef<HTMLElement>(null);
@@ -74,22 +78,29 @@ export function QuestEncounter({ quest: q, round, submit, content, busy = false 
 
   function act(type: QuestAction['type']) {
     if (busy || pending.current) return;
-    const action = { type, questId: q.id };
+    const action = questCommand(q,type);
+    if (type === 'REVIEW_HANDOVER' || type === 'REVIEW_REFUSAL' || type === 'CANCEL_QUEST_DECISION' ||
+      (type === 'ACCEPT_QUEST' && q.delivery && availableCargoSlots(state.diceInventory) < q.delivery.shipment.length)) {
+      submit(action); return;
+    }
     if (type === 'SHOW_QUEST_OFFER') { setPose('idle'); submit(action); return; }
+    if (q.delivery && (type === 'ACCEPT_QUEST' || type === 'DECLINE_QUEST')) setReaction(caravanLine(type === 'ACCEPT_QUEST' ? 'accept' : 'decline',q.delivery.dialogueIndex));
     pending.current = true;
     setPose(type === 'DECLINE_QUEST' || type === 'REFUSE_QUEST' || (type === 'SETTLE_QUEST' && q.failure) ? 'displeased' : 'pleased');
     timers.current.push(window.setTimeout(() => setPose('exit'), reduced ? 0 : 350));
     timers.current.push(window.setTimeout(() => { pending.current = false; setPose('idle'); submit(action); }, reduced ? 0 : 1250));
   }
   const more = line + 1 < dialogue.length;
-  const narrative = q.stage === 'encounter' || (q.stage === 'settlement' && more);
+  const narrative = q.stage === 'encounter' || (q.stage === 'settlement' && more && !q.delivery?.decision);
   return <FocusTrap active><section ref={encounter} tabIndex={-1} className="quest-encounter" role="dialog" aria-modal="true" aria-label={name + ' Quest'}>
-    <CharacterStage id={q.character} pose={pose} line={q.stage === 'offer' ? dialogue[dialogue.length - 1] : dialogue[Math.min(line, dialogue.length - 1)]}>
+    <CharacterStage id={q.character} pose={pose} line={reaction ?? (q.delivery?.decision === 'keep' ? caravanLine('keep', q.delivery.dialogueIndex) : q.stage === 'offer' ? dialogue[dialogue.length - 1] : dialogue[Math.min(line, dialogue.length - 1)])}>
       {narrative ? <Group justify="center">
         <Button disabled={busy} onClick={() => { if (more) { setLine(line + 1); setPose('speaking'); } else act('SHOW_QUEST_OFFER'); }}>
           {more ? 'Next line' : 'View offer'}</Button>
         {more && <Button disabled={busy} variant="default" onClick={() => q.stage === 'settlement' ? setLine(dialogue.length - 1) : act('SHOW_QUEST_OFFER')}>Skip dialogue</Button>}
-      </Group> : <><ContractDetails q={q} round={round} content={content}/>
+      </Group> : q.delivery && (q.delivery.room || q.stage === 'settlement') ?
+        <CargoDecision state={state} q={q} submit={submit} busy={busy || pending.current} act={act}/> :
+        <><ContractDetails q={q} round={round} content={q.delivery ? <ShipmentManifest state={state} q={q}/> : content}/>
         <Group justify="center" mt="sm">
           {(q.stage === 'settlement' || !ordinaryCharacters[q.character].mandatory) && <Button variant="default" disabled={busy || pending.current}
             onClick={() => act(q.stage === 'settlement' ? 'REFUSE_QUEST' : 'DECLINE_QUEST')}>{q.stage === 'settlement' ? 'Refuse settlement' : 'Decline'}</Button>}
