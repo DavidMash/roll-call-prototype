@@ -1,6 +1,7 @@
 import { createCollectibleDie } from './dice';
 import { caravanPayment } from './cargoEconomy';
 import { cargoInventory } from './cargo';
+import { surrenderOwnedDice } from './questInventory';
 import { ownedDice, syncActiveDiceProjection } from './inventory';
 import { cargoTypes, isCargoType, isCollectibleCursed, SPECIAL_DICE, type CargoType } from './specialDice';
 import { randomIndex } from './rng';
@@ -80,24 +81,7 @@ function grantShipment(state: GameState, q: Quest) {
 
 function surrender(state: GameState, q: Quest) {
   if (q.settlement?.outcome === 'refused') return;
-  const inventory = state.diceInventory;
-  for (const {id,slot,index} of q.delivery!.quote!.dice) {
-    inventory[slot][index] = null;
-    delete inventory.instances[id];
-    delete state.dieRoundState[id];
-  }
-  if (!inventory.roster.some(id => id !== null)) {
-    const spare = inventory.storage.findIndex(id => id !== null);
-    if (spare >= 0) {
-      inventory.roster[0] = inventory.storage[spare];
-      inventory.storage[spare] = null;
-    } else {
-      const die = createCollectibleDie(inventory.nextDieId++, 'basic', 1);
-      inventory.instances[die.id] = die;
-      inventory.roster[0] = die.id;
-    }
-  }
-  syncActiveDiceProjection(state);
+  surrenderOwnedDice(state, q.delivery!.quote!.dice);
 }
 export function assertDelivery(q: Quest) {
   const d = q.delivery;

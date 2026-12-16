@@ -35,7 +35,7 @@ export function CargoWorkbench({ state, beats, busy, submit }: {
     disabled={disabled || !!validateAction(state, action)} onClick={() => submit(action)}>{label}</Button>;
   return <RiveDiceProvider riveFile={file.riveFile} status={file.status} showNumbers={numbers}>
     <Stack gap="xs">
-      <Text>{qty.physicalDice} Cargo Dice · {qty.totalLevels} Cargo levels · {qty.value} Gold in Cargo components</Text>
+      {currentQuest(state)?.character !== 'collector' && <Text>{qty.physicalDice} Cargo Dice · {qty.totalLevels} Cargo levels · {qty.value} Gold in Cargo components</Text>}
       <Group><Button size="xs" variant="default" onClick={() => setNumbers(!numbers)}>{numbers ? 'Show pips' : 'Show numbers'}</Button>
         <Select label="Die" value={String(selected)} data={Object.values(state.diceInventory.instances).map(d => ({ value: String(d.id),
           label: 'Die ' + d.id + ' · ' + (d.effects.map(e => SPECIAL_DICE[e.type].name).join(' + ') || 'Normal') }))} onChange={id => id !== null && select(Number(id))}/>

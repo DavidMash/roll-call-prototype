@@ -28,6 +28,8 @@ If handover empties the Roster, the first remaining Storage Die is equipped. If 
 
 ## Gold and balance
 
+Revision 7 retains the per-level rates below and applies shared final-total rounding to delivery payments. For example, 53 returned levels on a failed delivery now pay 550 Gold. See [Quest payment and balance](../collector/README.md#payment-and-balance).
+
 Revision 6 prices each permanent Live, Heavy, or Fragile Cargo level independently for sale, failed delivery, and successful delivery. The three rates are configured in `src/game/cargoEconomy.ts`. A new offer shows the successful payment for its requested shipment. Quest progress estimates use the Cargo currently in the Roster and Storage. Settlement pays for every surrendered Cargo level, including surplus, cloned, retained and Forged Cargo.
 
 | Original level-I shipment | Direct sale | Failed delivery, all returned | Successful delivery |
@@ -51,11 +53,11 @@ Forge weight still starts at 5. Two different level-I Cargo types cost 25 Temper
 
 ### Historical runs
 
-Revision 5 saves and issued Dailies retain 15 Gold sale value per level, 200% successful compensation and 125% failed compensation rounded up once for the combined shipment. Restoring a pending handover preserves the original quote. New runs and newly issued Dailies use revision 6. The portable save and ledger formats are unchanged.
+Revision 5 saves and issued Dailies retain 15 Gold sale value per level, 200% successful compensation and 125% failed compensation rounded up once for the combined shipment. Restoring a pending handover preserves the original quote. Revision 6 retains its exact 10G and 20G per-level delivery totals. New runs and newly issued Dailies use revision 7 with final-total rounding. The portable save and ledger formats are unchanged.
 
 ## Play locally
 
-For a new revision-6 Free Play run, seed **caravan-lab-4** produces a Chapter-2 offer of one Heavy, one Live, and one Fragile Cargo Die for 60 Gold. Seed **caravan-lab-18** produces a five-Die High Risk delivery for 100 Gold. These offers also occur when playing the preceding Chapter normally. For a quick playtest, the lab begins at its final Shop.
+In revision 6 or 7 Free Play, seed **caravan-lab-4** produces a Chapter-2 offer of one Heavy, one Live, and one Fragile Cargo Die for 60 Gold. Seed **caravan-lab-18** produces a five-Die High Risk delivery for 100 Gold. These offers also occur when playing the preceding Chapter normally. For a quick playtest, the lab begins at its final Shop.
 
 Run `npm run dev` and open the [Quest lab](http://127.0.0.1:5173/quest-lab). Choose a fixture prefixed **Caravan ·**. The lab uses a separate local IndexedDB. Its fast-forward dispatches the actual game commands with trained Hands.
 

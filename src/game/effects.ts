@@ -82,6 +82,7 @@ import { hasLegalManualReroll, resolveManualRerollCost } from './manualRerolls';
 import { eligibleFetchTargets, fetchTargetIsEligible, type FetchRetargetReason } from './fetchTarget';
 import { activateHexer, processHexerRound } from './hexer';
 
+import { assistCollectorShop, collectedLevels, collectionQuote } from './collector';
 import { commitQuestSettlement, currentQuest, failQuestObjective, liveQuestRegistry, observeQuest, offerChapterQuest, questActionError, questComplete,
   type Quest, type QuestAction, type QuestEvent, type QuestRegistry } from './quests';
 
@@ -3161,7 +3162,13 @@ export class Resolver {
   private get questRegistry() { return this.options.questRegistry ?? liveQuestRegistry(this.state.rulesRevision); }
 
   private recordQuest(q: Quest, issued = false) {
-    this.emitV2({ kind: 'quest_lifecycle', character: q.character, questId: q.id, stage: q.stage, progress: { ...q.progress },
+    this.emitV2({ kind: 'quest_lifecycle', character: q.character, questId: q.id, stage: q.stage,
+      progress: q.collection && !q.settlement ? { [q.collection.type]: collectedLevels(this.state,q.collection.type) } : { ...q.progress },
+      ...(q.collection?.review && q.settlement && q.stage !== 'completed' && { surrenderedDice:
+        q.settlement.outcome === 'refused' ? [] : [...q.collection.review.selected],
+        collection: { required: q.terms.requirements[0].required,
+          owned: q.collection.review.dice.reduce((sum, die) => Math.min(Number.MAX_SAFE_INTEGER, sum + die.level), 0),
+          delivered: q.settlement.outcome === 'refused' ? 0 : collectionQuote(q).levels } }),
       ...(issued && q.delivery?.issued && { issuedDice: [...q.delivery.issued] }),
       ...(q.delivery?.quote && q.settlement && q.stage !== 'completed' && { surrenderedDice:
         q.settlement.outcome === 'refused' ? [] : q.delivery.quote.dice.map(d => d.id) }),
@@ -3210,7 +3217,7 @@ export class Resolver {
     else this.refreshQuestProgress();
     this.updateQuestObjective('settlementDue');
     const success = questComplete(q);
-    if (!success) q.failure ??= 'The objective was incomplete at Chapter’s end.';
+    if (!success && !q.collection) q.failure ??= 'The objective was incomplete at Chapter’s end.';
     q.settlementGold = this.questRegistry[q.character]?.compensation?.(this.state, q, success) ?? (success ? q.terms.expectedGold : 0);
     if (!Number.isSafeInteger(q.settlementGold) || q.settlementGold < 0) throw new Error('Invalid Quest settlement quote.');
     q.stage = 'settlement';
@@ -3223,6 +3230,16 @@ export class Resolver {
     const error = questActionError(this.state, action);
     if (error) throw new Error(error);
     const q = currentQuest(this.state)!;
+    const review = q.collection?.review;
+    if (review && ['SELECT_SPECIMEN','CANCEL_QUEST_DECISION','REVIEW_HANDOVER','REVIEW_REFUSAL'].includes(action.type)) {
+      review.epoch = this.state.nextActionId;
+      if (action.type === 'SELECT_SPECIMEN') {
+        const id = action.dieId!;
+        review.selected = review.selected.includes(id) ? review.selected.filter(selected => selected !== id) : [...review.selected, id];
+      } else if (action.type === 'CANCEL_QUEST_DECISION') delete review.decision;
+      else review.decision = action.type === 'REVIEW_HANDOVER' ? 'handover' : 'keep';
+      return;
+    }
     if (action.type === 'CANCEL_QUEST_DECISION') {
       q.delivery!.epoch = this.state.nextActionId;
       delete q.delivery!.decision;
@@ -3251,6 +3268,10 @@ export class Resolver {
     } else {
       const receipt = commitQuestSettlement(this.state, q, action.type === 'REFUSE_QUEST');
       this.questRegistry[q.character]?.settled?.(this.state, q);
+      if (review) {
+        delete review.decision;
+        if (receipt.outcome !== 'refused' && review.selected.length) this.revalidateFetchTarget('die_removed');
+      }
       if (q.delivery) {
         delete q.delivery.decision;
         if (receipt.outcome !== 'refused' && q.delivery.quote!.physicalDice > 0) this.revalidateFetchTarget('die_removed');
@@ -3413,6 +3434,8 @@ export class Resolver {
     const refreshOrdinal = (this.state.shop!.offerRerolls ?? 0) + (this.state.shop!.freeOfferRerollsUsed ?? 0);
     const rng = this.fixedRng('offer.diceShop', this.state.round, refreshOrdinal);
     this.state.shop!.offers = createDiceOffers(rng, () => this.state.nextOfferId++);
+    if (reason === 'reroll' && (this.state.rulesRevision ?? 1) >= 7)
+      assistCollectorShop(this.state, currentQuest(this.state), refreshOrdinal);
     const offerSet = this.state.shop!.offers.map(offer => ({ name: SPECIAL_DICE[offer.dieType!].name, rarity: offer.rarity! }));
     this.log({ type: 'OFFERS_REFRESHED', offerSet,
       message: `Dice offers: ${offerSet.map(item => `${item.name} [${item.rarity}]`).join(', ')}` });

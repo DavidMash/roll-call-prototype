@@ -12,6 +12,8 @@ import type { Action, GameEvent, GameState, Resolution } from '../../game/types'
 import { CargoManifest, type CargoManifestRow } from '../../components/characters/CargoManifest';
 import { advanceFixture, fixtures, fixtureRegistry, questFixture, type Fixture } from './questFixtures';
 import { CargoWorkbench } from './CargoWorkbench';
+import { collectorScenario } from './collectorFixtures';
+import { isCollectorFixture } from './collectorStart';
 import { caravanScenario, isCaravanFixture } from './caravanFixtures';
 import { cargoFixtures } from './cargoFixtures';
 import './gallery.css';
@@ -51,7 +53,7 @@ export default function QuestLab() {
     } catch (e) { setError(String(e)); }
     finally { writing.current = false; setBusy(false); }
   }
-  const reset = (preset: Fixture) => run(() => isCaravanFixture(preset) ? caravanScenario(preset) : [questFixture(preset)],preset);
+  const reset = (preset: Fixture) => run(() => isCollectorFixture(preset) ? collectorScenario(preset) : isCaravanFixture(preset) ? caravanScenario(preset) : [questFixture(preset)],preset);
   const submit = (action: Action) => { if (state) void run(() => [dispatch(state, action, undefined, { questRegistry: fixtureRegistry(fixture) })]); };
   const q = state && currentQuest(state);
   const content = q?.character === 'caravan' ? <CargoManifest previewLevels shipment={q.terms.requirements.map(r => ({
@@ -73,8 +75,8 @@ export default function QuestLab() {
       : state && <Stack gap="sm" className="quest-lab-stage">
         <h2>Chapter {where!.chapterNumber} · {state.phase === 'shop' ? 'Shop' : 'Round ' + where!.chapterRound}</h2>
         <Text>{state.gold} Gold</Text>
-        {(Object.hasOwn(cargoFixtures, fixture) || (isCaravanFixture(fixture) && ['round','shop'].includes(state.phase))) && <CargoWorkbench state={state} beats={beats} busy={busy} submit={submit}/>}
-        {isCaravanFixture(fixture) && state.phase === 'shop' && state.itemInventory.slots.some(i => i?.type === 'timeMachine') &&
+        {(Object.hasOwn(cargoFixtures, fixture) || ((isCaravanFixture(fixture) || isCollectorFixture(fixture)) && ['round','shop'].includes(state.phase))) && <CargoWorkbench state={state} beats={beats} busy={busy} submit={submit}/>}
+        {(isCaravanFixture(fixture) || isCollectorFixture(fixture)) && state.phase === 'shop' && state.itemInventory.slots.some(i => i?.type === 'timeMachine') &&
           <Button onClick={() => submit({type:'ACTIVATE_ITEM',itemId:state.itemInventory.slots.find(i => i?.type === 'timeMachine')!.id})}>Use Time Machine</Button>}
         {q && <QuestButton state={state} quest={q} round={state.round} content={content}/>}
         {state.quests?.contracts.at(-1)?.settlement && !q && <Text>Settlement · {state.quests.contracts.at(-1)!.settlement!.outcome}</Text>}

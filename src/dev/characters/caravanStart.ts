@@ -1,5 +1,4 @@
 import type { RulesRevision } from '../../game/rulesRevision';
-import { generateShipment } from '../../game/caravan';
 import { ROUNDS_PER_CHAPTER } from '../../game/chapters';
 import { createCollectibleDie } from '../../game/dice';
 import { availableShopStages, newRun } from '../../game/engine';
@@ -8,7 +7,7 @@ import { ALL_HAND_IDS } from '../../game/hands';
 import { syncActiveDiceProjection } from '../../game/inventory';
 import { grantItem } from '../../game/items';
 import { chunkForResolution } from '../../game/ledger';
-import { emptyQuestJournal, encounterChance, questRandom } from '../../game/quests';
+import { emptyQuestJournal, liveQuestRegistry, offerChapterQuest } from '../../game/quests';
 import { createDieEffect } from '../../game/specialDice';
 
 export const caravanFixtures = {
@@ -27,14 +26,21 @@ export function caravanStart(preset: CaravanFixture, rulesRevision?: RulesRevisi
   const favor = preset === 'caravanDistrusted' ? -2 : ['caravanFavored','caravanPartial'].includes(preset) ? 2 : 0;
   const size = ['caravanSix','caravanRoom'].includes(preset) ? 6 : ['caravanFive','caravanBust','caravanPartial'].includes(preset) ? 5 :
     ['caravanFour','caravanFavored'].includes(preset) ? 4 : 3;
-  let seed = '';
-  for (let i=0;i<2000;i++) {
-    seed = 'caravan-lab-' + i;
-    if (questRandom(seed,2,'opportunity').next() >= encounterChance(2)) continue;
-    const manifest = generateShipment(questRandom(seed,2,'parameters','caravan'),questRandom(seed,2,'difficulty','caravan'),favor);
-    if (manifest.length === size && manifest.includes('fragileCargo')) break;
-    if (i === 1999) throw new Error('No matching fixture seed.');
+  const probe = newRun('caravan-probe', undefined, { rulesRevision }).state;
+  const registry = liveQuestRegistry(probe.rulesRevision);
+  let seed: string | undefined;
+  for (let i = 0; i < 2000; i++) {
+    const candidate = 'caravan-lab-' + i;
+    const quests = emptyQuestJournal();
+    quests.favor.caravan = favor;
+    const offer = offerChapterQuest({ ...probe, seed: candidate, quests }, 2, registry);
+    const shipment = offer?.delivery?.shipment;
+    if (shipment?.length === size && shipment.includes('fragileCargo')) {
+      seed = candidate;
+      break;
+    }
   }
+  if (seed === undefined) throw new Error('No matching Caravan fixture seed.');
   const start = newRun(seed, undefined, { rulesRevision });
   const s = start.state;
   s.round = ROUNDS_PER_CHAPTER;

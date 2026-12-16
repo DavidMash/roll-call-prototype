@@ -605,6 +605,7 @@ export interface QuestLifecycleEvent extends RunHistoryV2Envelope {
   stage: import('./quests').QuestStage;
   issuedDice?: number[];
   surrenderedDice?: number[];
+  collection?: {required:number; owned:number; delivered:number};
   offer?: Pick<import('./quests').QuestTerms, 'objective' | 'requirements' | 'highRisk' | 'expectedGold'> & { allowance: 1 | 2 | 3 };
   progress: Record<string, number>;
   settlementId?: string;

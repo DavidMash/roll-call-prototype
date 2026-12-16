@@ -36,13 +36,14 @@ function chooseRarity(rng: RandomSource): DiceRarity {
   return 'legendary';
 }
 
+export const shopDiceByRarity = Object.fromEntries(DICE_RARITY_ORDER.map(rarity => [rarity,
+    SHOP_SPECIAL_DIE_TYPES.filter(type => SPECIAL_DICE[type].rarity === rarity)])) as Record<DiceRarity, SpecialDieType[]>;
+
 /** Rarity-first, with replacement. Duplicate die types are deliberately possible. */
 export function generateDiceOfferTypes(rng: RandomSource, count = DICE_OFFER_COUNT): SpecialDieType[] {
-  const pools = Object.fromEntries(DICE_RARITY_ORDER.map(rarity => [rarity,
-    SHOP_SPECIAL_DIE_TYPES.filter(type => SPECIAL_DICE[type].rarity === rarity)])) as Record<DiceRarity, SpecialDieType[]>;
   return Array.from({ length: count }, () => {
     const rarity = chooseRarity(rng);
-    return pools[rarity][randomIndex(rng, pools[rarity].length)];
+    return shopDiceByRarity[rarity][randomIndex(rng, shopDiceByRarity[rarity].length)];
   });
 }
 

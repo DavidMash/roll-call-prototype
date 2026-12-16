@@ -1300,7 +1300,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
       case 'TOGGLE_ALL_IN': resolver.toggleAllIn(); break;
       case 'ACTIVATE_ITEM': resolver.activateItem(action.itemId, action.target); break;
       case 'SHOW_QUEST_OFFER': case 'ACCEPT_QUEST': case 'DECLINE_QUEST': case 'SETTLE_QUEST': case 'REFUSE_QUEST':
-      case 'CANCEL_QUEST_DECISION': case 'REVIEW_HANDOVER': case 'REVIEW_REFUSAL':
+      case 'SELECT_SPECIMEN': case 'CANCEL_QUEST_DECISION': case 'REVIEW_HANDOVER': case 'REVIEW_REFUSAL':
         resolver.questDecision(action); break;
       case 'RETREAT': resolver.retreat(); break;
       case 'INVOKE_CHAMELEON': resolver.invokeChameleon(action.dieId); break;

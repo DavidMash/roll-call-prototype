@@ -40,7 +40,7 @@ export type OrdinaryCharacter = Exclude<NewCharacter, 'police' | 'enforcer'>;
 type CatalogEntry = { rarity: 'common' | 'uncommon' | 'rare' | 'legendary'; chapter: number; mandatory?: true };
 export const ordinaryCharacters: Record<OrdinaryCharacter, CatalogEntry> = {
   caravan: { rarity: 'common', chapter: 2 }, pilgrim: { rarity: 'common', chapter: 2 }, hunter: { rarity: 'common', chapter: 2 },
-  collector: { rarity: 'uncommon', chapter: 3 }, gambler: { rarity: 'uncommon', chapter: 3 }, broker: { rarity: 'uncommon', chapter: 4 },
+  collector: { rarity: 'uncommon', chapter: 2 }, gambler: { rarity: 'uncommon', chapter: 3 }, broker: { rarity: 'uncommon', chapter: 4 },
   cartel: { rarity: 'rare', chapter: 5, mandatory: true }, hitman: { rarity: 'legendary', chapter: 8 },
 };
 export const specialCharacters = ['police', 'enforcer', 'hexer', 'inferno'] as const;

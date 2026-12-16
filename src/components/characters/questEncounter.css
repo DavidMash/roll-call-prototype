@@ -23,3 +23,18 @@
 .caravan-dice li > div { max-width: 50%; text-align: right; }
 .caravan-decision { margin-block: 4px 16px; }
 .caravan-dice .die-type-label { color: color-mix(in srgb, var(--die-accent) 63%, #fff); }
+
+.collector-sample { display: flex; align-items: center; gap: 12px; width: 100%; margin: 8px 0; padding: 6px 12px; background: #24231e; border: 1px solid #645b3a; border-radius: 8px; color: #f1e6c5; font: inherit; text-align: left; cursor: pointer; }
+.collector-sample .collectible-die-visual { width: 66px; height: 66px; flex: none; }
+.collector-selection { width: min(100%, 660px); }
+.collector-selection h3 { font-size: .85rem; margin: 8px 0 3px; }
+.collector-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(72px, 100%), 1fr)); gap: 4px; }
+.collector-slots .collection-slot { min-width: 0; padding: 2px; display: grid; align-content: start; border: 1px solid #565346; border-radius: 6px; }
+.collector-slots .collection-slot-main { width: 100%; display: grid; justify-items: center; overflow-wrap: anywhere; font-size: .73rem; }
+.collector-slots .collection-slot[data-qualifies=false] .collection-slot-main { opacity: .45; }
+.collector-slots .collectible-die-visual { width: 48px; height: 48px; }
+.collector-info { cursor: pointer; color: #e6d8a7; border: 0; background: transparent; text-decoration: underline; }
+
+.specimen-levels { text-align: center; color: #f3d3a4; font-size: .75rem; }
+.specimen-review { margin: 6px 0; padding: 0; list-style-type: none; }
+.specimen-review button { border: 0; background: transparent; color: #f1e8d8; font: inherit; font-size: .85rem; cursor: pointer; }

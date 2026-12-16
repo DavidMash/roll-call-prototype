@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { collectorStart } from '../src/dev/characters/collectorStart';
 import { caravanStart } from '../src/dev/characters/caravanStart';
 import { fixtureAction } from '../src/dev/characters/questFixtures';
 import { activeEncounterDice } from '../src/game/bosses';
@@ -6,10 +7,12 @@ import type { GameState } from '../src/game/types';
 import { HANDS } from '../src/game/hands';
 import { enterRun, setPlaybackSpeed, goToShopStage, installRunState, readRunState } from './uiHelpers';
 
-test('plays an ordinary Caravan Chapter from Shop to Shop through the game UI', async ({page})=>{
+for (const character of ['Caravan','Collector'] as const) test('plays an ordinary '+character+' Chapter from Shop to Shop through the game UI', async ({page})=>{
   test.setTimeout(150_000);
   await page.emulateMedia({reducedMotion:'reduce'});
-  await installRunState(page,caravanStart('caravanFirst').state,'sequenced');
+  const collector = character === 'Collector';
+  const start = collector ? collectorStart('collectorChapter') : caravanStart('caravanFirst');
+  await installRunState(page,start.state,'sequenced');
   await enterRun(page);
   const button=(name:string)=>page.getByRole('button',{name,exact:true});
   await button('NEXT CHAPTER').click();
@@ -20,6 +23,7 @@ test('plays an ordinary Caravan Chapter from Shop to Shop through the game UI', 
   await expect(page.getByTestId('run-map-transition')).toHaveCount(0);
   await setPlaybackSpeed(page,'INSTANT');
   const played=new Set<number>();
+  let purchased = false;
   const skip=async()=>{await button('SKIP REWARD').click();await page.getByRole('dialog',{name:'Skip this reward?'}).getByRole('button',{name:'SKIP REWARD'}).click();};
   let preparedVisit: NonNullable<GameState['shop']>['visitId'];
   let preparedOffers: NonNullable<GameState['shop']>['offers'] | undefined;
@@ -33,9 +37,10 @@ test('plays an ordinary Caravan Chapter from Shop to Shop through the game UI', 
     const state=(await readRunState(page))!;
     const q=state.quests!.contracts[0];
     if(state.phase==='shop' && q.stage==='completed') {
-      expect([...played]).toEqual([7,8,9,10,11,12]);
+      expect([...played]).toEqual(collector ? [13,14,15,16,17,18] : [7,8,9,10,11,12]);
+      if (collector) expect(purchased).toBe(true);
       expect(state.shop!.visitId).toBe(preparedVisit);expect(state.shop!.offers).toEqual(preparedOffers);
-      expect(state.quests!.favor.caravan).toBe(1);
+      expect(state.quests!.favor[q.character]).toBe(1);
       expect(q.settlement?.gold).toBe(q.terms.expectedGold);
       return;
     }
@@ -59,6 +64,19 @@ test('plays an ordinary Caravan Chapter from Shop to Shop through the game UI', 
     }else if(state.phase==='roundSummary' && await page.getByTestId('round-summary').isVisible()){
       await page.getByRole('button',{name:/CONTINUE/i}).last().click();
     }else if(state.phase==='shop' && await page.getByTestId('shop-stage-shop').isVisible()){
+      if (collector && !purchased) {
+        await goToShopStage(page,'shop');
+        const offer=state.shop!.offers.find(o=>o.dieType===q.collection!.type && !o.purchased);
+        if (offer) {
+          await page.getByTestId('buy-die-'+offer.id).click();
+          await expect.poll(async()=>(await readRunState(page))?.shop?.offers.find(o=>o.id===offer.id)?.purchased).toBe(true);
+          purchased=true;
+        } else {
+          await page.getByRole('button',{name:/^Reroll offers/i}).click();
+          await expect.poll(async()=>(await readRunState(page))?.shop?.offers[0].id).not.toBe(state.shop!.offers[0].id);
+        }
+        continue;
+      }
       await goToShopStage(page,'flames');
       if(await button('NEXT ROUND').isEnabled())await button('NEXT ROUND').click();
     }else if(state.phase==='specialOffer' && await button('TAKE').first().isVisible()){
@@ -70,6 +88,13 @@ test('plays an ordinary Caravan Chapter from Shop to Shop through the game UI', 
     }else if(state.phase==='quest' && q.stage==='settlement'){
       preparedVisit=state.shop!.visitId;preparedOffers=state.shop!.offers;
       if(await button('Skip dialogue').isVisible())await button('Skip dialogue').click();
+      if(collector && await button('Hand Over Selected').isVisible()) {
+        const choices=page.getByRole('button',{name:/^Select (roster|storage) /});
+        for(const choice of await choices.all()) if(await choice.isEnabled() && await choice.getAttribute('aria-pressed')==='false') {
+          await choice.click(); await expect(choice).toHaveAttribute('aria-pressed','true');
+        }
+        await button('Hand Over Selected').click();
+      }
       if(await button('Hand over all Cargo').isVisible())await button('Hand over all Cargo').click();
       if(await button('Confirm handover').isVisible())await button('Confirm handover').click();
     }

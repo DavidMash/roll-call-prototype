@@ -1,5 +1,6 @@
 import { itemRewardScope } from '../src/game/itemRewards';
 import { questCommand } from '../src/game/quests';
+import { collectorScenario } from '../src/dev/characters/collectorFixtures';
 import { caravanScenario } from '../src/dev/characters/caravanFixtures';
 import { cargoFixture } from '../src/dev/characters/cargoFixtures';
 import { partialQuestRewardFixture } from '../src/dev/characters/questFixtures';
@@ -1956,14 +1957,42 @@ for (const [revision, payment] of [[5, 150], [6, 100]] as const) {
   });
 }
 
-test('restores a committed Quest receipt and its remaining selection through the local Worker', async ({ browser, request }) => {
+test('confirms only the selected Collector specimens after a cross-device restore',async({browser,request})=>{
   await reset(request);
-  const account = 'quest-settlement-player';
+  const account='collector-selected', first=await browser.newContext(), second=await browser.newContext();
+  try {
+    await login(first,account);await login(second,account);
+    const steps=collectorScenario('collectorForged'), s=steps.at(-1)!.state, q=s.quests!.contracts[0];
+    const [give,keep]=q.collection!.review!.dice;
+    const selected=dispatch(s,{...questCommand(q,'SELECT_SPECIMEN'),dieId:give.id});
+    const review=dispatch(selected.state,questCommand(selected.state.quests!.contracts[0],'REVIEW_HANDOVER'));
+    const repo=new MemoryRunRepository();
+    await repo.commit('normal',review.session,[...steps,selected,review].map(step=>step.ledgerChunk));
+    const uploaded=await put(first.request,account,saveBody((await repo.exportSnapshot('normal'))!,crypto.randomUUID()));
+    expect(uploaded.ok(),await uploaded.text()).toBe(true);
+    const page=await second.newPage();await page.goto('/');
+    await page.getByRole('button',{name:/Continue Free Play, Chapter/}).click();
+    await expect(page.getByRole('dialog',{name:/collector quest/i})).toContainText('15 Gold');
+    await page.getByRole('button',{name:'Confirm handover',exact:true}).click();
+    await expect.poll(async()=>{
+      const result=await first.request.get('/api/saves/active',{headers:{'x-roll-call-account-id':account}});
+      const copy=new MemoryRunRepository();
+      await copy.importSnapshot((await result.json()).save.snapshot,{replaceExisting:false});
+      const final=(await copy.load('normal'))!.session.state;
+      return [final.phase,final.gold,final.quests!.contracts[0].stage,!!final.diceInventory.instances[give.id],
+        !!final.diceInventory.instances[keep.id],final.quests!.favor.collector,final.shop?.visitId];
+    }).toEqual(['shop',s.gold+15,'unsuccessful',false,true,0,s.shop!.visitId]);
+  } finally { await Promise.all([first.close(),second.close()]); }
+});
+
+for (const owner of ['fixture','collector'] as const) test('restores a committed '+owner+' Quest receipt and its remaining selection through the local Worker', async ({ browser, request }) => {
+  await reset(request);
+  const account = 'quest-settlement-'+owner;
   const source = await browser.newContext(), destination = await browser.newContext();
   try {
     await login(source, account);
     await login(destination, account);
-    const steps = partialQuestRewardFixture();
+    const steps = owner === 'collector' ? collectorScenario('collectorRewards') : partialQuestRewardFixture();
     const partial = steps.at(-1)!;
     const repo = new MemoryRunRepository();
     await repo.commit('normal', partial.session, steps.map(step => step.ledgerChunk));
@@ -1974,7 +2003,10 @@ test('restores a committed Quest receipt and its remaining selection through the
     await page.goto('/');
     await page.getByRole('button', {name:/Continue Free Play, Chapter/}).click();
     await expect(page.getByRole('button',{name:'TAKEN',exact:true})).toBeDisabled();
-    await page.getByRole('button',{name:'TAKE',exact:true}).first().click();
+    if (owner === 'collector') {
+      await page.getByRole('button',{name:'Skip Remaining'}).click();
+      await page.getByRole('dialog',{name:'Skip remaining Items?'}).getByRole('button',{name:'Skip Remaining'}).click();
+    } else await page.getByRole('button',{name:'TAKE',exact:true}).first().click();
     await expect.poll(async () => {
       const res = await source.request.get('/api/saves/active', {headers:{'x-roll-call-account-id':account}});
       const stored = new MemoryRunRepository();

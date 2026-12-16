@@ -1,5 +1,7 @@
 import type { GameState, Action } from '../../game/types';
 import { availableCargoSlots, caravanLine } from '../../game/caravan';
+import { collectionReaction, collectionQuote, collectorReply } from '../../game/collector';
+import { CollectionManifest, CollectionSelection } from './CollectorCollection';
 import { CargoDecision, ShipmentManifest } from './CaravanDelivery';
 import { Button, FocusTrap, Group, Modal, ScrollArea, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
@@ -46,7 +48,7 @@ export function QuestButton({ quest, round, state, content, onOpenChange, disabl
     <Modal opened={open} onClose={() => { if (!document.querySelector('[data-testid="die-details-modal"], .definition-popup')) toggle(false); }} centered title={questName(quest)} size="md" scrollAreaComponent={ScrollArea.Autosize}>
       <Stack gap="xs"><CharacterEyes character={quest.character}/>
         <Text fw={700}>{quest.stage === 'failed' ? 'Awaiting Chapter-end settlement' : 'Active Quest'}</Text>
-        <ContractDetails q={quest} round={round} content={quest.delivery && state ? <ShipmentManifest q={quest} state={state}/> : content}/>
+        <ContractDetails q={quest} round={round} content={quest.collection && state ? <CollectionManifest state={state} q={quest}/> : quest.delivery && state ? <ShipmentManifest q={quest} state={state}/> : content}/>
         <Button variant="default" onClick={() => toggle(false)}>Close</Button></Stack>
     </Modal></div>;
 }
@@ -81,26 +83,35 @@ export function QuestEncounter({ quest: q, round, state, submit, content, busy =
     const action = questCommand(q,type);
     if (type === 'REVIEW_HANDOVER' || type === 'REVIEW_REFUSAL' || type === 'CANCEL_QUEST_DECISION' ||
       (type === 'ACCEPT_QUEST' && q.delivery && availableCargoSlots(state.diceInventory) < q.delivery.shipment.length)) {
+      if (q.stage === 'settlement') setLine(dialogue.length - 1);
       submit(action); return;
     }
     if (type === 'SHOW_QUEST_OFFER') { setPose('idle'); submit(action); return; }
     if (q.delivery && (type === 'ACCEPT_QUEST' || type === 'DECLINE_QUEST')) setReaction(caravanLine(type === 'ACCEPT_QUEST' ? 'accept' : 'decline',q.delivery.dialogueIndex));
+    if (q.collection && (type === 'ACCEPT_QUEST' || type === 'DECLINE_QUEST')) {
+      setReaction(collectorReply(q,type === 'ACCEPT_QUEST' ? 'accept' : 'decline'));
+    }
+    if (q.collection && type === 'SETTLE_QUEST') {
+      const quote = collectionQuote(q);
+      setReaction(collectorReply(q,quote.complete ? 'complete' : quote.levels ? 'partial' : 'empty'));
+    }
     pending.current = true;
     setPose(type === 'DECLINE_QUEST' || type === 'REFUSE_QUEST' || (type === 'SETTLE_QUEST' && q.failure) ? 'displeased' : 'pleased');
     timers.current.push(window.setTimeout(() => setPose('exit'), reduced ? 0 : 350));
     timers.current.push(window.setTimeout(() => { pending.current = false; setPose('idle'); submit(action); }, reduced ? 0 : 1250));
   }
   const more = line + 1 < dialogue.length;
-  const narrative = q.stage === 'encounter' || (q.stage === 'settlement' && more && !q.delivery?.decision);
+  const narrative = q.stage === 'encounter' || (q.stage === 'settlement' && more && !q.delivery?.decision && !q.collection?.review?.decision);
   return <FocusTrap active><section ref={encounter} tabIndex={-1} className="quest-encounter" role="dialog" aria-modal="true" aria-label={name + ' Quest'}>
-    <CharacterStage id={q.character} pose={pose} line={reaction ?? (q.delivery?.decision === 'keep' ? caravanLine('keep', q.delivery.dialogueIndex) : q.stage === 'offer' ? dialogue[dialogue.length - 1] : dialogue[Math.min(line, dialogue.length - 1)])}>
+    <CharacterStage id={q.character} pose={pose} line={reaction ?? (q.collection?.review?.decision ? collectionReaction(q) : q.delivery?.decision === 'keep' ? caravanLine('keep', q.delivery.dialogueIndex) : q.stage === 'offer' ? dialogue[dialogue.length - 1] : dialogue[Math.min(line, dialogue.length - 1)])}>
       {narrative ? <Group justify="center">
         <Button disabled={busy} onClick={() => { if (more) { setLine(line + 1); setPose('speaking'); } else act('SHOW_QUEST_OFFER'); }}>
           {more ? 'Next line' : 'View offer'}</Button>
         {more && <Button disabled={busy} variant="default" onClick={() => q.stage === 'settlement' ? setLine(dialogue.length - 1) : act('SHOW_QUEST_OFFER')}>Skip dialogue</Button>}
-      </Group> : q.delivery && (q.delivery.room || q.stage === 'settlement') ?
+      </Group> : q.collection && q.stage === 'settlement' ?
+        <CollectionSelection state={state} q={q} submit={submit} busy={busy || pending.current} act={act}/> : q.delivery && (q.delivery.room || q.stage === 'settlement') ?
         <CargoDecision state={state} q={q} submit={submit} busy={busy || pending.current} act={act}/> :
-        <><ContractDetails q={q} round={round} content={q.delivery ? <ShipmentManifest state={state} q={q}/> : content}/>
+        <><ContractDetails q={q} round={round} content={q.collection ? <CollectionManifest state={state} q={q}/> : q.delivery ? <ShipmentManifest state={state} q={q}/> : content}/>
         <Group justify="center" mt="sm">
           {(q.stage === 'settlement' || !ordinaryCharacters[q.character].mandatory) && <Button variant="default" disabled={busy || pending.current}
             onClick={() => act(q.stage === 'settlement' ? 'REFUSE_QUEST' : 'DECLINE_QUEST')}>{q.stage === 'settlement' ? 'Refuse settlement' : 'Decline'}</Button>}

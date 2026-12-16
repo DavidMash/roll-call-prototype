@@ -226,6 +226,11 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
       if (event.stage === 'active') {
         for (const [id, count] of Object.entries(event.progress)) parts.push(label(id) + ' ' + number(count));
       }
+      if (event.collection) {
+        const {required, owned, delivered} = event.collection;
+        parts.push(event.stage === 'refused' ? `Kept ${number(owned)} levels` : owned === 0 ? 'No specimens found'
+          : `${delivered >= required ? 'Complete' : 'Partial'} handover · ${number(delivered)}/${number(required)} levels`);
+      }
       if (event.issuedDice) parts.push('Issued Dice ' + event.issuedDice.map(die).join(', '));
       if (event.surrenderedDice?.length) parts.push('Handed over ' + event.surrenderedDice.map(die).join(', '));
       if (event.failure) parts.push(event.failure);

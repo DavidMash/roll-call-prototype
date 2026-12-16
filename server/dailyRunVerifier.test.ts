@@ -1,6 +1,6 @@
 import { Resolver } from '../src/game/effects';
 import { questRandom } from '../src/game/quests';
-import { CARAVAN_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET } from '../src/game/rulesRevision';
+import { COLLECTOR_RULESET, CARGO_ECONOMY_RULESET, CARAVAN_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET } from '../src/game/rulesRevision';
 import { standardDailySetup } from './dailyRunVerifier';
 import { itemRewardScope } from '../src/game/itemRewards';
 import { describe, expect, it } from 'vitest';
@@ -16,6 +16,18 @@ import {
   DAILY_RUN_FORMAT_VERSION, DailyRunPrototype, dailyChallengeAt, dailyResetForLocalDate,
   measureDailyReplay, rankDailyResults, replayDailyActions, type DailyChallenge, type DailySetupFactory,
 } from './dailyRunVerifier';
+
+function finalShop(round: number): DailySetupFactory {
+  return daily => {
+    const initial = standardDailySetup(daily);
+    const state = initial.state;
+    state.round = round;
+    new Resolver(state).openShop();
+    state.shop!.stage = availableShopStages(state).at(-1)!;
+    state.shop!.exitUnlocked = true;
+    return initial;
+  };
+}
 
 function challenge(overrides: Partial<DailyChallenge> = {}): DailyChallenge {
   return {
@@ -213,19 +225,11 @@ describe('Daily Run authoritative replay', () => {
 
   it('replays issued Daily Chapter openings with the original Caravan availability and prices', () => {
     const seed = Array.from({length:100},(_,i) => 'daily-caravan-' + i).find(s => questRandom(s,2,'opportunity').next() < .4)!;
-    const setup: DailySetupFactory = daily => {
-      const initial = standardDailySetup(daily);
-      const state = initial.state;
-      state.round = 6;
-      new Resolver(state).openShop();
-      state.shop!.stage = availableShopStages(state).at(-1)!;
-      state.shop!.exitUnlocked = true;
-      return initial;
-    };
+    const setup = finalShop(6);
     const next: Action = {type:'NEXT_CHAPTER'};
     const old = replayDailyActions(challenge({seed,ruleset:REWARD_SESSIONS_RULESET}),[next],setup).state;
     expect(old.phase).toBe('round'); expect(old.rulesRevision).toBe(4); expect(old.quests).toBeUndefined();
-    const live = replayDailyActions(challenge({seed}),[next],setup).state;
+    const live = replayDailyActions(challenge({seed, ruleset:CARGO_ECONOMY_RULESET}),[next],setup).state;
     expect(live.phase).toBe('quest'); expect(live.rulesRevision).toBe(6);
     const current = live.quests!.contracts[0];
     const previous = replayDailyActions(challenge({seed, ruleset: CARAVAN_RULESET}), [next], setup).state.quests!.contracts[0];
@@ -234,6 +238,38 @@ describe('Daily Run authoritative replay', () => {
     expect(previous.allowance).toBe(current.allowance);
     expect(previous.terms.expectedGold).toBe(shipment.length * 30);
     expect(current.terms.expectedGold).toBe(shipment.length * 20);
+  });
+
+  it('keeps an issued revision-six Daily Caravan while revision seven can select the Collector', () => {
+    const seed = Array.from({length:500}, (_,i) => 'collector-daily-'+i).find(seed =>
+      questRandom(seed,3,'opportunity').next() < .4 && questRandom(seed,3,'character').next() >= 50/82)!;
+    const setup = finalShop(12);
+    const actions:Action[]=[{type:'NEXT_CHAPTER'}];
+    const old=replayDailyActions(challenge({seed,ruleset:CARGO_ECONOMY_RULESET}),actions,setup).state;
+    expect(old.quests!.contracts[0].character).toBe('caravan');
+    const daily=challenge({seed,ruleset:COLLECTOR_RULESET});
+    const current=replayDailyActions(daily,actions,setup).state;
+    const q=current.quests!.contracts[0];
+    expect(current.rulesRevision).toBe(7); expect(q.character).toBe('collector');
+    actions.push({type:'SHOW_QUEST_OFFER',questId:q.id},{type:'ACCEPT_QUEST',questId:q.id});
+    const accepted=replayDailyActions(daily,actions,setup).state;
+    expect(accepted.quests!.contracts[0].collection).toEqual(q.collection);
+    expect(accepted.quests!.contracts[0].stage).toBe('active');
+  });
+
+  it.each([
+    ['chapter-two-0', 'caravan', 'caravan'],
+    ['chapter-two-3', 'caravan', 'collector'],
+    ['chapter-two-1', undefined, undefined],
+  ] as const)('replays the Chapter 2 encounter for each issued Daily ruleset on seed %s', (seed, previous, current) => {
+    for (const [ruleset, expected, revision] of [
+      [COLLECTOR_RULESET, previous, 7], [RUN_SNAPSHOT_RULESET, current, 8],
+    ] as const) {
+      const state = replayDailyActions(challenge({ seed, ruleset }), [{ type: 'NEXT_CHAPTER' }], finalShop(6)).state;
+      expect(state.rulesRevision).toBe(revision);
+      expect(state.quests?.contracts[0]?.character).toBe(expected);
+      expect(state.phase).toBe(expected ? 'quest' : 'round');
+    }
   });
 
   it.each([ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET, RUN_SNAPSHOT_RULESET])('replays a Mini-Boss reward under the issued Daily ruleset %s', ruleset => {

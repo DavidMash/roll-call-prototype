@@ -37,12 +37,13 @@ The settlement owner supplies the continuation to `Resolver.beginQuestSettlement
 | Ordinary character | Rarity | First Chapter | Offer |
 | --- | --- | ---: | --- |
 | Caravan, Pilgrim, Hunter | Common | 2 | Optional |
-| Collector, Gambler | Uncommon | 3 | Optional |
+| Collector | Uncommon | 2 (3 in revision 7) | Optional |
+| Gambler | Uncommon | 3 | Optional |
 | Broker | Uncommon | 4 | Optional |
 | Cartel | Rare | 5 | Mandatory |
 | Hitman | Legendary | 8 | Optional |
 
-Police, Enforcer, Hexer and Inferno have special encounter identities. Eight ordinary IDs can participate in the ordinary lottery. Their production behavior registries are empty for every issued rules revision.
+Police, Enforcer, Hexer and Inferno have special encounter identities. Eight ordinary IDs can participate in the ordinary lottery. The Caravan is registered from revision 5 and the Collector from revision 7.
 
 | Chapter | 1 | 2–4 | 5–9 | 10–14 | 15–20 | 21+ |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
