@@ -1,0 +1,308 @@
+[
+  {
+    "threshold": 12,
+    "regime": "historical decline",
+    "meanDeals": 13.436,
+    "firstChapter": 3.552,
+    "qualified": 1,
+    "tierPercent": [
+      31.081,
+      18.86,
+      18.175,
+      15.689,
+      11.194,
+      5.001
+    ],
+    "midOnlyChapterPercent": 3.855,
+    "meanLog10Multiplier": 0
+  },
+  {
+    "threshold": 12,
+    "regime": "historical decline + one Lure",
+    "meanDeals": 14.118,
+    "firstChapter": 2.568,
+    "qualified": 1,
+    "tierPercent": [
+      34.084,
+      18.317,
+      17.17,
+      14.945,
+      10.696,
+      4.788
+    ],
+    "midOnlyChapterPercent": 3.855,
+    "meanLog10Multiplier": 0
+  },
+  {
+    "threshold": 12,
+    "regime": "chapter decline",
+    "meanDeals": 8.946,
+    "firstChapter": 3.738,
+    "qualified": 1,
+    "tierPercent": [
+      26.336,
+      18.891,
+      18.578,
+      16.499,
+      12.609,
+      7.087
+    ],
+    "midOnlyChapterPercent": 3.855,
+    "meanLog10Multiplier": 0
+  },
+  {
+    "threshold": 12,
+    "regime": "historical accept",
+    "meanDeals": 6.828,
+    "firstChapter": 3.73,
+    "qualified": 1,
+    "tierPercent": [
+      96.573,
+      3.427,
+      0,
+      0,
+      0,
+      0
+    ],
+    "midOnlyChapterPercent": 46.709,
+    "meanLog10Multiplier": 8.06
+  },
+  {
+    "threshold": 12,
+    "regime": "chapter accept",
+    "meanDeals": 6.726,
+    "firstChapter": 3.926,
+    "qualified": 1,
+    "tierPercent": [
+      47.725,
+      30.538,
+      15.908,
+      5.323,
+      0.446,
+      0.059
+    ],
+    "midOnlyChapterPercent": 2.036,
+    "meanLog10Multiplier": 8.537
+  },
+  {
+    "threshold": 12,
+    "regime": "chapter accept + investment",
+    "meanDeals": 7.5,
+    "firstChapter": 3.322,
+    "qualified": 1,
+    "tierPercent": [
+      43.147,
+      29.04,
+      19.227,
+      7.093,
+      1.44,
+      0.053
+    ],
+    "midOnlyChapterPercent": 1.309,
+    "meanLog10Multiplier": 9.636
+  },
+  {
+    "threshold": 15,
+    "regime": "historical decline",
+    "meanDeals": 12.55,
+    "firstChapter": 4.07,
+    "qualified": 1,
+    "tierPercent": [
+      26.757,
+      19.633,
+      19.841,
+      16.43,
+      12.207,
+      5.131
+    ],
+    "midOnlyChapterPercent": 5.364,
+    "meanLog10Multiplier": 0
+  },
+  {
+    "threshold": 15,
+    "regime": "historical decline + one Lure",
+    "meanDeals": 13.288,
+    "firstChapter": 2.92,
+    "qualified": 1,
+    "tierPercent": [
+      30.433,
+      18.784,
+      18.799,
+      15.623,
+      11.288,
+      5.072
+    ],
+    "midOnlyChapterPercent": 5.364,
+    "meanLog10Multiplier": 0
+  },
+  {
+    "threshold": 15,
+    "regime": "chapter decline",
+    "meanDeals": 8.224,
+    "firstChapter": 4.384,
+    "qualified": 1,
+    "tierPercent": [
+      19.869,
+      20.55,
+      20.209,
+      17.947,
+      13.716,
+      7.709
+    ],
+    "midOnlyChapterPercent": 5.364,
+    "meanLog10Multiplier": 0
+  },
+  {
+    "threshold": 15,
+    "regime": "historical accept",
+    "meanDeals": 6.238,
+    "firstChapter": 4.16,
+    "qualified": 1,
+    "tierPercent": [
+      85.476,
+      14.524,
+      0,
+      0,
+      0,
+      0
+    ],
+    "midOnlyChapterPercent": 40.582,
+    "meanLog10Multiplier": 7.45
+  },
+  {
+    "threshold": 15,
+    "regime": "chapter accept",
+    "meanDeals": 6.106,
+    "firstChapter": 4.468,
+    "qualified": 1,
+    "tierPercent": [
+      37.668,
+      34.13,
+      19.489,
+      7.37,
+      1.081,
+      0.262
+    ],
+    "midOnlyChapterPercent": 2.582,
+    "meanLog10Multiplier": 7.89
+  },
+  {
+    "threshold": 15,
+    "regime": "chapter accept + investment",
+    "meanDeals": 6.822,
+    "firstChapter": 3.84,
+    "qualified": 1,
+    "tierPercent": [
+      31.545,
+      33.128,
+      23.776,
+      9.323,
+      2.052,
+      0.176
+    ],
+    "midOnlyChapterPercent": 1.818,
+    "meanLog10Multiplier": 8.941
+  },
+  {
+    "threshold": 18,
+    "regime": "historical decline",
+    "meanDeals": 11.684,
+    "firstChapter": 4.552,
+    "qualified": 1,
+    "tierPercent": [
+      21.739,
+      20.096,
+      21.893,
+      17.717,
+      12.821,
+      5.734
+    ],
+    "midOnlyChapterPercent": 5.818,
+    "meanLog10Multiplier": 0
+  },
+  {
+    "threshold": 18,
+    "regime": "historical decline + one Lure",
+    "meanDeals": 12.46,
+    "firstChapter": 3.302,
+    "qualified": 1,
+    "tierPercent": [
+      25.827,
+      19.759,
+      20.578,
+      16.421,
+      11.99,
+      5.425
+    ],
+    "midOnlyChapterPercent": 5.818,
+    "meanLog10Multiplier": 0
+  },
+  {
+    "threshold": 18,
+    "regime": "chapter decline",
+    "meanDeals": 7.628,
+    "firstChapter": 4.95,
+    "qualified": 1,
+    "tierPercent": [
+      13.608,
+      22.155,
+      21.788,
+      19.35,
+      14.788,
+      8.311
+    ],
+    "midOnlyChapterPercent": 5.818,
+    "meanLog10Multiplier": 0
+  },
+  {
+    "threshold": 18,
+    "regime": "historical accept",
+    "meanDeals": 5.686,
+    "firstChapter": 4.608,
+    "qualified": 1,
+    "tierPercent": [
+      68.801,
+      30.215,
+      0.985,
+      0,
+      0,
+      0
+    ],
+    "midOnlyChapterPercent": 36.564,
+    "meanLog10Multiplier": 6.914
+  },
+  {
+    "threshold": 18,
+    "regime": "chapter accept",
+    "meanDeals": 5.514,
+    "firstChapter": 5.016,
+    "qualified": 1,
+    "tierPercent": [
+      26.986,
+      36.598,
+      22.996,
+      11.063,
+      2.031,
+      0.326
+    ],
+    "midOnlyChapterPercent": 3.109,
+    "meanLog10Multiplier": 7.276
+  },
+  {
+    "threshold": 18,
+    "regime": "chapter accept + investment",
+    "meanDeals": 6.31,
+    "firstChapter": 4.284,
+    "qualified": 1,
+    "tierPercent": [
+      22.884,
+      35.372,
+      26.593,
+      11.632,
+      3.043,
+      0.475
+    ],
+    "midOnlyChapterPercent": 2.709,
+    "meanLog10Multiplier": 8.411
+  }
+]

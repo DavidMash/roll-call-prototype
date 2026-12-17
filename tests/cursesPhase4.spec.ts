@@ -6,7 +6,7 @@ import { hexerFixture } from '../src/game/hexerFixtures';
 import { processHexerRound } from '../src/game/hexer';
 import { enterRun, installRunState, readRunState, setDiceDisplay } from './uiHelpers';
 
-const SCREENSHOT_DIR = path.resolve('docs/curses-and-blessings/screenshots/phase-4');
+const SCREENSHOT_DIR = path.resolve('artifacts/curses-and-blessings/screenshots/phase-4');
 const fixed = { next: () => 0 };
 
 interface TraceEntry {

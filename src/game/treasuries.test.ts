@@ -136,12 +136,24 @@ describe('revision 13 Treasuries',()=>{
     expect(current.treasury?.bonus).toBe(0);
     expect(validateAction(current,{type:'BUY_VAULT_REROLL',attemptKey:t.attemptKey!,purchases:5})).toBeTruthy();
   });
+  it('pays the current Mint table per additional roll and clips the final award to the reserve',()=>{
+    for (const [index, award] of [1,1,1,3,5,10,15,15,15].entries()) {
+      const t = beginTreasury('mint', [], false, 'current');
+      recordMintRoll(t, 44, index+1, 16);
+      expect(t.bonus).toBe(award);
+      t.bonus = 24;
+      recordMintRoll(t, 44, index+1, 16);
+      expect(t.mintRoll?.earned).toBe(1);
+      recordMintRoll(t, 44, index+1, 16);
+      expect([t.bonus,t.mintRoll?.earned]).toEqual([25,0]);
+    }
+  });
   it('uses the selected Mint die’s reported face, excludes other rolls and caps the reserve',()=>{
     for(const [face,value] of [0,0,0,0,2,5,10,15,15,15].entries()){
       if(!face)continue;
       const t=beginTreasury('mint',[],false,'test');
-      recordMintRoll(t,44,face); expect(t.bonus).toBe(value);
-      for(let i=0;i<20;i++)recordMintRoll(t,44,9);
+      recordMintRoll(t,44,face,15); expect(t.bonus).toBe(value);
+      for(let i=0;i<20;i++)recordMintRoll(t,44,9,15);
       expect(t.bonus).toBe(25);
     }
     const s=start('mint');

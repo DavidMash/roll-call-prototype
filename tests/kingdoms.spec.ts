@@ -34,6 +34,16 @@ for (const [i, id] of KINGDOM_IDS.entries()) {
   });
 }
 
+test('Endless Harvest displays the scheduled Goal and returning Hand rule', async ({page},info)=>{
+  const {state} = kingdomFixture('feudal','trial',false);
+  await installRunState(page,state);
+  await enterRun(page);
+  await expect(page.getByTestId('round-score-progress')).toContainText(state.target.toLocaleString('en-US'));
+  const panel = page.getByTestId('boss-panel');
+  await expect(panel).toContainText('THE ENDLESS HARVEST');
+  await page.screenshot({path:info.outputPath('endless-harvest.png')});
+});
+
 test('Clockwork preparation, active rule and conquest', async ({page}, info) => {
   await page.goto('/kingdom-lab?kingdom=clockwork&scene=preparation');
   await expect(page.getByRole('heading', {name:'THE PENDULUM'})).toBeVisible();

@@ -25,7 +25,7 @@ test('stacked Hot Iron appears once in the real Round Summary and remains settle
   await expect(summary).toBeVisible();
   await expect(summary.getByText('Hot Iron ×2', { exact: true })).toBeVisible();
   await expect(summary.getByTestId('summary-temper-earned')).toContainText('50');
-  await page.screenshot({ path: 'docs/consumables/screenshots/phase-4/hot-iron-round-summary-desktop.png', fullPage: true });
+  await page.screenshot({ path: 'artifacts/consumables/screenshots/phase-4/hot-iron-round-summary-desktop.png', fullPage: true });
   await page.reload();
   await enterRun(page);
   await expect(page.getByTestId('round-summary').getByText('Hot Iron ×2', { exact: true })).toBeVisible();
@@ -47,11 +47,11 @@ test('Life Insurance appears in restored Bust presentation at desktop and 320px'
   await expect(payout).toContainText('Life Insurance');
   await expect(payout).toContainText('90');
   await expect(payout).toContainText('9 committed Hands');
-  await page.screenshot({ path: 'docs/consumables/screenshots/phase-4/life-insurance-bust-desktop.png', fullPage: true });
+  await page.screenshot({ path: 'artifacts/consumables/screenshots/phase-4/life-insurance-bust-desktop.png', fullPage: true });
   await page.setViewportSize({ width: 320, height: 720 });
   await expect(payout).toBeVisible();
   await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 320);
-  await page.screenshot({ path: 'docs/consumables/screenshots/phase-4/life-insurance-bust-mobile-320.png', fullPage: true });
+  await page.screenshot({ path: 'artifacts/consumables/screenshots/phase-4/life-insurance-bust-mobile-320.png', fullPage: true });
 });
 
 test('Cherry Bomb uses direct Score feedback without a synthetic Hand presentation', async ({ page }) => {

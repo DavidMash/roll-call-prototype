@@ -1,0 +1,463 @@
+{
+  "results": [
+    {
+      "ms": 252.00560000000007,
+      "saveError": "Error: Invalid Quest continuation.",
+      "restorePhase": null,
+      "round": 7,
+      "quest": "quest",
+      "records": 282,
+      "actions": 101
+    },
+    {
+      "ms": 186.9767999999999,
+      "saveError": "Error: Invalid Quest continuation.",
+      "restorePhase": null,
+      "round": 7,
+      "quest": "quest",
+      "records": 282,
+      "actions": 101
+    },
+    {
+      "ms": 167.49020000000007,
+      "saveError": "Error: Invalid Quest continuation.",
+      "restorePhase": null,
+      "round": 7,
+      "quest": "quest",
+      "records": 282,
+      "actions": 101
+    },
+    {
+      "ms": 169.4008,
+      "saveError": "Error: Invalid Quest continuation.",
+      "restorePhase": null,
+      "round": 7,
+      "quest": "quest",
+      "records": 282,
+      "actions": 101
+    },
+    {
+      "ms": 169.63689999999997,
+      "saveError": "Error: Invalid Quest continuation.",
+      "restorePhase": null,
+      "round": 7,
+      "quest": "quest",
+      "records": 282,
+      "actions": 101
+    }
+  ],
+  "bands": {
+    "1": {
+      "none": 2000
+    },
+    "2-4": {
+      "none": 3646,
+      "hunter": 795,
+      "caravan": 786,
+      "collector": 529,
+      "hexer": 244
+    },
+    "5-9": {
+      "hunter": 1845,
+      "collector": 1178,
+      "hexer": 572,
+      "none": 4529,
+      "caravan": 1876
+    },
+    "10-14": {
+      "hunter": 2419,
+      "none": 3053,
+      "caravan": 2295,
+      "hexer": 743,
+      "collector": 1490
+    },
+    "15-20": {
+      "collector": 2037,
+      "hunter": 3286,
+      "caravan": 3281,
+      "none": 2356,
+      "hexer": 1040
+    },
+    "21-30": {
+      "caravan": 6097,
+      "none": 2011,
+      "collector": 3910,
+      "hexer": 1804,
+      "hunter": 6178
+    }
+  },
+  "first": {
+    "hunter": {
+      "n": 2000,
+      "median": 6,
+      "mean": 6.839,
+      "max": 25
+    },
+    "collector": {
+      "n": 1989,
+      "median": 8,
+      "mean": 9.227752639517345,
+      "max": 30
+    },
+    "hexer": {
+      "n": 1797,
+      "median": 12,
+      "mean": 12.934335002782415,
+      "max": 30
+    },
+    "caravan": {
+      "n": 2000,
+      "median": 6,
+      "mean": 6.8935,
+      "max": 30
+    }
+  },
+  "gaps": {
+    "hunter": {
+      "n": 12523,
+      "median": 2,
+      "mean": 3.347360856024914,
+      "max": 26
+    },
+    "collector": {
+      "n": 7155,
+      "median": 4,
+      "mean": 4.611180992313068,
+      "max": 27
+    },
+    "caravan": {
+      "n": 12335,
+      "median": 2,
+      "mean": 3.377705715443859,
+      "max": 23
+    },
+    "hexer": {
+      "n": 2606,
+      "median": 5,
+      "mean": 6.697620874904067,
+      "max": 27
+    }
+  },
+  "consecutiveNone": 5391,
+  "repeated": 9126,
+  "consecutiveCharacter": 31642,
+  "items": [
+    {
+      "type": "playbook",
+      "name": "Playbook",
+      "description": "Arm to permanently raise the next Hand you manually play by 3 levels before it scores. Single use.",
+      "rarity": "rare",
+      "environments": [
+        "round"
+      ],
+      "target": null,
+      "discovery": "specialOffer",
+      "window": "a Round",
+      "sell": 15,
+      "regular": 45,
+      "special": 30
+    },
+    {
+      "type": "whistle",
+      "name": "Whistle",
+      "description": "Permanently raise your six lowest-level Hands by 1 level each. Single use.",
+      "rarity": "uncommon",
+      "environments": [
+        "round",
+        "shop"
+      ],
+      "target": null,
+      "discovery": "specialOffer",
+      "window": "a Round or at Camp",
+      "sell": 10,
+      "regular": 30,
+      "special": 20
+    },
+    {
+      "type": "fairyInABottle",
+      "name": "Fairy in a Bottle",
+      "description": "Restore all missing Lives. Single use.",
+      "rarity": "uncommon",
+      "environments": [
+        "round",
+        "shop"
+      ],
+      "target": null,
+      "discovery": "specialOffer",
+      "window": "a Round or at Camp",
+      "sell": 10,
+      "regular": 30,
+      "special": 20
+    },
+    {
+      "type": "taxEvasion",
+      "name": "Tax Evasion",
+      "description": "Double Interest for the next two Round payouts. Single use.",
+      "rarity": "uncommon",
+      "environments": [
+        "shop"
+      ],
+      "target": null,
+      "discovery": "specialOffer",
+      "window": "at Camp",
+      "sell": 10,
+      "regular": 30,
+      "special": 20
+    },
+    {
+      "type": "silencer",
+      "name": "Silencer",
+      "description": "Suppress the current detrimental Treasury or Final Trial rule. Keep earned bonuses. Single use.",
+      "rarity": "rare",
+      "environments": [
+        "round"
+      ],
+      "target": null,
+      "discovery": "specialOffer",
+      "window": "Treasury or Final Trial",
+      "sell": 15,
+      "regular": 45,
+      "special": 30
+    },
+    {
+      "type": "timeMachine",
+      "name": "Time Machine",
+      "description": "Return to Round 1 of this Chapter with your current build and resources. Single use.",
+      "rarity": "legendary",
+      "environments": [
+        "shop"
+      ],
+      "target": null,
+      "discovery": "specialOffer",
+      "window": "at Camp",
+      "sell": 20,
+      "regular": 60,
+      "special": 40
+    },
+    {
+      "type": "littleInferno",
+      "name": "Little Inferno",
+      "description": "Choose a Hand. That Hand gains ×5 XMULT for the remainder of the Round. Single use.",
+      "rarity": "rare",
+      "environments": [
+        "round"
+      ],
+      "target": "hand",
+      "discovery": "start",
+      "window": "a Round",
+      "sell": 15,
+      "regular": 45,
+      "special": 30
+    },
+    {
+      "type": "batteryPack",
+      "name": "Battery Pack",
+      "description": "Use during a Round to triple stored Charge, up to Max Charge. Single use.",
+      "rarity": "uncommon",
+      "environments": [
+        "round"
+      ],
+      "target": null,
+      "discovery": "start",
+      "window": "a Round",
+      "sell": 10,
+      "regular": 30,
+      "special": 20
+    },
+    {
+      "type": "emergencyPack",
+      "name": "Emergency Pack",
+      "description": "Gain 5 additional Manual Rerolls for the current Round. Single use.",
+      "rarity": "common",
+      "environments": [
+        "round"
+      ],
+      "target": null,
+      "discovery": "start",
+      "window": "a Round",
+      "sell": 5,
+      "regular": 15,
+      "special": 10
+    },
+    {
+      "type": "refreshment",
+      "name": "Refreshment",
+      "description": "Refresh the entire Scorecard, restoring all consumed Hand uses. Single use.",
+      "rarity": "uncommon",
+      "environments": [
+        "round"
+      ],
+      "target": null,
+      "discovery": "start",
+      "window": "a Round",
+      "sell": 10,
+      "regular": 30,
+      "special": 20
+    },
+    {
+      "type": "rewinder",
+      "name": "Rewinder",
+      "description": "Restore all limited-use Dice Effects to their maximum Round uses. Single use.",
+      "rarity": "common",
+      "environments": [
+        "round"
+      ],
+      "target": null,
+      "discovery": "start",
+      "window": "a Round",
+      "sell": 5,
+      "regular": 15,
+      "special": 10
+    },
+    {
+      "type": "escapeRope",
+      "name": "Escape Rope",
+      "description": "Retreat from the current Round without losing a Heart. Single use.",
+      "rarity": "common",
+      "environments": [
+        "round"
+      ],
+      "target": null,
+      "discovery": "start",
+      "window": "a Round",
+      "sell": 5,
+      "regular": 15,
+      "special": 10
+    },
+    {
+      "type": "cherryBomb",
+      "name": "Cherry Bomb",
+      "description": "Instantly gain Score equal to 40% of the current Round Goal. Single use.",
+      "rarity": "rare",
+      "environments": [
+        "round"
+      ],
+      "target": null,
+      "discovery": "start",
+      "window": "a Round",
+      "sell": 15,
+      "regular": 45,
+      "special": 30
+    },
+    {
+      "type": "lifeInsurance",
+      "name": "Life Insurance",
+      "description": "If you Bust this Round, gain 10 Gold for every Hand played during this Round, up to 100 Gold. Single use.",
+      "rarity": "uncommon",
+      "environments": [
+        "round"
+      ],
+      "target": null,
+      "discovery": "start",
+      "window": "a Round",
+      "sell": 10,
+      "regular": 30,
+      "special": 20
+    },
+    {
+      "type": "hotIron",
+      "name": "Hot Iron",
+      "description": "Earn 25 Temper if your next played Hand wins the Round. Single use.",
+      "rarity": "rare",
+      "environments": [
+        "round"
+      ],
+      "target": null,
+      "discovery": "start",
+      "window": "a Round",
+      "sell": 15,
+      "regular": 45,
+      "special": 30
+    },
+    {
+      "type": "discountCard",
+      "name": "Discount Card",
+      "description": "All Dice purchases cost 50% less during the current Camp visit. Single use.",
+      "rarity": "common",
+      "environments": [
+        "shop"
+      ],
+      "target": null,
+      "discovery": "start",
+      "window": "at Camp",
+      "sell": 5,
+      "regular": 15,
+      "special": 10
+    },
+    {
+      "type": "growthHormone",
+      "name": "Growth Hormone",
+      "description": "Choose a Die and increase all of its existing Effects by one level. Single use.",
+      "rarity": "legendary",
+      "environments": [
+        "shop"
+      ],
+      "target": "die",
+      "discovery": "start",
+      "window": "at Camp",
+      "sell": 20,
+      "regular": 60,
+      "special": 40
+    },
+    {
+      "type": "cloneMachine",
+      "name": "Clone Machine",
+      "description": "Duplicate a Die of your choice. Single use.",
+      "rarity": "legendary",
+      "environments": [
+        "shop"
+      ],
+      "target": "die",
+      "discovery": "start",
+      "window": "at Camp",
+      "sell": 20,
+      "regular": 60,
+      "special": 40
+    },
+    {
+      "type": "andresHammer",
+      "name": "Andre's Hammer",
+      "description": "Perform your next Forge operation for no Temper cost. Single use.",
+      "rarity": "rare",
+      "environments": [
+        "shop"
+      ],
+      "target": null,
+      "discovery": "start",
+      "window": "at Camp",
+      "sell": 15,
+      "regular": 45,
+      "special": 30
+    },
+    {
+      "type": "firewood",
+      "name": "Firewood",
+      "description": "Stoke an Ember of your choice by 30. Single use.",
+      "rarity": "common",
+      "environments": [
+        "round",
+        "shop"
+      ],
+      "target": "ember",
+      "discovery": "chapterOne",
+      "window": "a Round or at Camp",
+      "sell": 5,
+      "regular": 15,
+      "special": 10
+    },
+    {
+      "type": "pelt",
+      "name": "Pelt",
+      "description": "Collected by capturing PREY. The Hunter buys your Pelts at Chapter’s end. Each Pelt occupies one Item slot. Selling early reduces your final reward.",
+      "rarity": "common",
+      "sellValue": 10,
+      "environments": [],
+      "target": null,
+      "discovery": "quest",
+      "window": "Quest Item",
+      "sell": 10,
+      "regular": 15,
+      "special": 10
+    }
+  ]
+}

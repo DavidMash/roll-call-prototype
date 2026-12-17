@@ -7,7 +7,8 @@ export const RESERVE = 25;
 export const STEP = 5;
 export const MINING_DICE_PER_STEP = 2;
 const BANK_THRESHOLDS = [[100,25], [50,15], [25,10], [10,5]] as const;
-const MINT_FACE_GOLD = [0,0,0,0,2,5,10,15,15,15] as const;
+const LEGACY_MINT_FACE_GOLD = [0,0,0,0,2,5,10,15,15,15] as const;
+const MINT_FACE_GOLD = [0,1,1,1,3,5,10,15,15,15] as const;
 export const VAULT_GOAL = 0.75;
 export const BANK_GOAL = 0.75;
 interface TreasuryDefinition {
@@ -19,6 +20,9 @@ interface TreasuryDefinition {
   chapter: number;
   currency: 'Gold' | 'Temper';
   rule: string;
+}
+function mintRule(rewards: readonly number[]) {
+  return `After a manual Left Hand, roll one extra equipped Die if available. Faces 1–3 earn ${rewards[1]} Gold, 4 earns ${rewards[4]}, 5 earns ${rewards[5]}, 6 earns ${rewards[6]} and 7–9 earn ${rewards[7]}. Maximum ${RESERVE} Gold.`;
 }
 export const TREASURIES = {
   bank: { name: 'THE ROYAL BANK', flavor: 'You get one shot to grab what you can. Make it count.',
@@ -35,7 +39,7 @@ export const TREASURIES = {
     rule: 'Start with zero ordinary Manual Rerolls. Buy a reroll for 5 Gold from the 25 Gold Treasury reserve. Keep the remaining reserve on clear.' },
   mint: { name: 'THE ROYAL MINT', flavor: "Let's make some money.",
     primary: '#64CEA7', secondary: '#C2F2D8', mechanic: 'juggler', chapter: 1, currency: 'Gold',
-    rule: 'After a manual Left Hand, roll one extra equipped Die if available. Faces 1–3 earn 0 Gold, 4 earns 2, 5 earns 5, 6 earns 10 and 7–9 earn 15. Maximum 25 Gold.' },
+    rule: mintRule(MINT_FACE_GOLD) },
   archive: { name: 'THE ARCHIVE', flavor: 'Fortune favors the forgotten.',
     primary: '#D1BE95', secondary: '#F5EBCB', mechanic: 'archive', chapter: 1, currency: 'Gold',
     rule: 'Play a marked Hand unused in the preceding Rounds this Chapter to earn 5 Gold, once per Hand, up to 25 Gold. Free Plays count.' },
@@ -44,6 +48,10 @@ export const TREASURIES = {
     rule: 'Earn 1 bonus Temper for each distinct Hand you play manually. The clearing Hand counts.' },
 } as const satisfies Record<string, TreasuryDefinition>;
 export type TreasuryId = keyof typeof TREASURIES;
+export function treasuryRule(id: TreasuryId, revision: number) {
+  if (id === 'mint' && revision < 16) return mintRule(LEGACY_MINT_FACE_GOLD);
+  return TREASURIES[id].rule;
+}
 export const TREASURY_IDS = Object.keys(TREASURIES) as TreasuryId[];
 export const treasuryForChapter = (seed: string, chapter: number) => chapterBagChoice(chapter,
   n => TREASURY_IDS.filter(id => TREASURIES[id].chapter <= n), n => addressedRng(seed, 'treasury.selection', n));
@@ -93,8 +101,9 @@ export function recordTreasuryHand(t: TreasuryState, hand: HandId, source: HandP
     }
   }
 }
-export function recordMintRoll(t: TreasuryState, dieId: number, face: number) {
-  const earned = Math.min(RESERVE - t.bonus, MINT_FACE_GOLD[face] ?? 0);
+export function recordMintRoll(t: TreasuryState, dieId: number, face: number, revision: number) {
+  const rewards = revision >= 16 ? MINT_FACE_GOLD : LEGACY_MINT_FACE_GOLD;
+  const earned = Math.min(RESERVE - t.bonus, rewards[face] ?? 0);
   t.bonus += earned;
   t.progress++;
   t.mintRoll = { dieId, face, earned };

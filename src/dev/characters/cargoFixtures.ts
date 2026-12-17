@@ -51,6 +51,8 @@ export function cargoFixture(preset: CargoFixture) {
   if (preset === 'cargoShop') {
     resolver.openShop();
     s.shop!.stage = 'shop';
+    // This workbench starts at an open Camp. A delayed unlock can race its IndexedDB writes.
+    s.shop!.exitUnlocked = true;
   }
   return { ...result, events: [], ledgerChunk: chunkForResolution(s, null, null, 0) };
 }

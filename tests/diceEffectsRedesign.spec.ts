@@ -9,7 +9,7 @@ import { enterRun, installRunState, readRunState } from './uiHelpers';
 
 const screenshotDir = process.env.ROLL_CALL_VISUAL_ARTIFACT_DIR
   ? path.resolve(process.env.ROLL_CALL_VISUAL_ARTIFACT_DIR, 'dice-effects-redesign')
-  : path.resolve('docs/dice-effects-redesign/screenshots');
+  : path.resolve('artifacts/dice-effects-redesign/screenshots');
 
 function fiveForgedDice() {
   const state = newRun('five-forged-direct-actions').state;

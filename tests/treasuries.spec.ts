@@ -24,6 +24,7 @@ for (const [i, id] of TREASURY_IDS.entries()) {
     expect(await panel.locator('.boss-bar-copy').evaluate(el=>el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await panel.getByRole('button',{name:'Treasury information'}).tap();
     await expect(page.getByRole('dialog')).toContainText(location.rule);
+    if (id === 'mint') await page.getByRole('dialog').screenshot({ path: info.outputPath('mint-table.png') });
     await page.keyboard.press('Escape');
     if (id === 'vault') {
       const buy = page.getByRole('button',{ name:'Buy Reroll · 5G from Treasury' });
@@ -42,6 +43,11 @@ for (const [i, id] of TREASURY_IDS.entries()) {
     await expect(summary).toContainText('Guaranteed Treasury Gold');
     const saved = await readRunState(page);
     expect(saved?.roundSummary?.treasury?.trial.id).toBe(id);
+    if (id === 'mint') {
+      expect(saved!.roundSummary!.treasury!.guaranteedGold).toBe(15);
+      expect(saved!.roundSummary!.treasury!.guaranteedTemper).toBe(2);
+      await summary.screenshot({ path: info.outputPath('mint-payout.png') });
+    }
     if (id === 'mine') {
       await expect(page.getByTestId('currency-particle')).toHaveCount(0);
       await expect(page.getByTestId('stat-gold')).toHaveText('Gold' + saved!.gold + 'G');

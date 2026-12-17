@@ -4,7 +4,7 @@ import { hunterBehavior, hunterReward, heldPelts, type Hunt } from './hunter';
 import { collectorBehavior, collectionDecisionError, collectionQuote, validateCollection, type CollectionRequest } from './collector';
 import { caravanPayment } from './cargoEconomy';
 import { assertDelivery, availableCargoSlots, cargoSnapshot, caravanBehavior, type Delivery } from './caravan';
-import { chapterNumberForRound } from './chapters';
+import { chapterNumberForRound, firstRoundOfChapter } from './chapters';
 import type { Resolver } from './effects';
 import { canInflictCurse } from './hexer';
 import { characters, ordinaryCharacters, chapterCharacters, isQuestIssuer, type ChapterCharacter, type OrdinaryCharacter } from './characters';
@@ -295,7 +295,11 @@ export function assertQuestJournal(state: GameState) {
   if (q?.hunt?.pendingRound !== undefined && (q.hunt.pendingRound !== state.round || !q.hunt.captures[state.round]))
     throw new Error('Invalid pending Pelt.');
   const reward = state.specialOffer?.reward;
-  if ((state.phase === 'quest' && ((q?.continuation === 'postRound' ? !state.roundSummary : !state.shop) || q?.chapter !== chapterNumberForRound(state.round)))
+  // Opening dialogue leads directly to the first Round. Only settlement resumes a payout or Camp.
+  const hasQuestDestination = q?.stage === 'settlement'
+    ? (q.continuation === 'postRound' ? !!state.roundSummary : !!state.shop)
+    : q && state.round === firstRoundOfChapter(q.chapter);
+  if ((state.phase === 'quest' && (!hasQuestDestination || q?.chapter !== chapterNumberForRound(state.round)))
     || (state.phase === 'quest') !== (!!q && ['offer','encounter','settlement'].includes(q.stage))
     || (q?.stage === 'rewards' || state.specialOffer?.reward?.settlementId !== undefined)
       && (!q?.settlement || q.stage !== 'rewards' || reward?.settlementId !== q.settlement.id

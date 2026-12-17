@@ -11,7 +11,7 @@ export function ItemDescription({ type, board, showPrerequisite = true }: {
   const condition = board && type === 'batteryPack' && showPrerequisite ? batteryPackRestriction(board) : null;
   return <div className="item-canonical-description">
     <RichDescription copy={linkTerms([text(board ? itemDescription(type, board) : ITEMS[type].description)], ['hand', 'round', 'xMult', 'charge', 'capacity',
-      'scorecard', 'manualReroll', 'diceEffect', 'life', 'roundTarget', 'gold', 'temper', 'bust',
+      'scorecard', 'manualReroll', 'diceEffect', 'life', 'roundTarget', 'interest', 'gold', 'temper', 'bust',
       'shop', 'forge', 'inferno', 'stoke', 'ember', 'treasury'])} />
     {condition && <Text size="sm" mt={4} fw={650}><RichDescription copy={linkTerms([text(condition)], ['stoke', 'flame'])} /></Text>}
   </div>;

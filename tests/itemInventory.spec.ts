@@ -60,6 +60,21 @@ async function waitForItemState(page: Page, itemId: number, expected: 'active' |
   }).toBe(expected);
 }
 
+test('Tax Evasion describes four settlements at Camp and restores the active counter', async ({page}, info) => {
+  const {state,item} = validItemState('taxEvasion');
+  openShop(state);
+  await installRunState(page,state);
+  await enterRun(page);
+  const modal = await openFirstItem(page);
+  await expect(modal).toContainText('Double your Interest and Interest cap for the next 4 Rounds.');
+  await modal.getByRole('button',{name:'Use Tax Evasion'}).click();
+  await waitForItemState(page,item.id,'active');
+  await page.reload(); await enterRun(page);
+  const restored = await openFirstItem(page);
+  await expect(restored).toContainText('4 Round payouts remaining.');
+  await page.screenshot({path:info.outputPath('tax-evasion.png')});
+});
+
 for (const type of [
   'batteryPack', 'emergencyPack', 'refreshment', 'rewinder', 'escapeRope', 'cherryBomb', 'lifeInsurance',
   'hotIron', 'discountCard', 'andresHammer', 'infernoLure', 'hexerLure',
@@ -99,7 +114,7 @@ for (const type of ['littleInferno', 'growthHormone', 'cloneMachine', 'firewood'
     if (type === 'growthHormone') {
       await expect(selection.getByTestId('item-target-preview')).toContainText('Bonus: Level 1 → 2');
       await expect(selection.getByTestId(`item-target-die-${state.diceInventory.roster[1]}`)).toBeDisabled();
-      await page.screenshot({ path: 'docs/consumables/screenshots/phase-3/growth-hormone-target-preview-desktop.png', fullPage: true });
+      await page.screenshot({ path: 'artifacts/consumables/screenshots/phase-3/growth-hormone-target-preview-desktop.png', fullPage: true });
     }
     if (type === 'cloneMachine') await expect(selection.getByTestId('item-target-preview')).toContainText('Storage slot 1');
     if (type === 'firewood') await expect(selection.getByTestId('item-target-preview')).toContainText('Stoke 80 → 100');
@@ -245,11 +260,11 @@ test('captures and validates empty, partial, full, active, and 3/4/5-slot deskto
     await expect(page.locator('.header-item-slot')).toHaveCount(fixture.capacity);
     await expect(page.getByTestId('item-inventory-compact')).toHaveCount(0);
     await expect(page.getByTestId('item-inventory-mobile')).toBeHidden();
-    await page.screenshot({ path: `docs/consumables/screenshots/phase-3/${fixture.file}`, fullPage: true });
+    await page.screenshot({ path: `artifacts/consumables/screenshots/phase-3/${fixture.file}`, fullPage: true });
     if (fixture.occupancy !== 'empty') {
       await page.getByTestId('item-slot-2').click();
       await expect(page.getByTestId('inventory-item-lifeInsurance')).toContainText('ACTIVE');
-      if (fixture.capacity === 4) await page.screenshot({ path: 'docs/consumables/screenshots/phase-3/inventory-active-modal-desktop.png', fullPage: true });
+      if (fixture.capacity === 4) await page.screenshot({ path: 'artifacts/consumables/screenshots/phase-3/inventory-active-modal-desktop.png', fullPage: true });
       await page.keyboard.press('Escape');
     }
   }
@@ -291,7 +306,7 @@ test('stressed header and modal remain usable at 320/375/430/768/1440 widths', a
     }
     await expect(page.getByRole('dialog', { name: 'ITEM INVENTORY' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    if (width === 320) await page.screenshot({ path: 'docs/consumables/screenshots/phase-3/inventory-full-5-mobile-320.png', fullPage: true });
+    if (width === 320) await page.screenshot({ path: 'artifacts/consumables/screenshots/phase-3/inventory-full-5-mobile-320.png', fullPage: true });
     await page.keyboard.press('Escape');
   }
 });

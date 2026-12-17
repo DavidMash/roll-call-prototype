@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createCollectibleDie } from '../src/game/dice';
+import { grantItem } from '../src/game/items';
 import { newRun } from '../src/game/engine';
 import { rosterDice, syncActiveDiceProjection } from '../src/game/inventory';
 import { createDieEffect, effectOf, effectRuntime, resetDieRoundState } from '../src/game/specialDice';
@@ -202,7 +203,7 @@ test('main round defaults to direct animated dice and preserves the Classic fall
 test('main playback targets scoring, Magnetic, Chameleon, and Tank cues on independent instances', async ({ page }) => {
   const state = animatedState();
   effectRuntime(state.dieRoundState[3], effectOf(state.diceInventory.instances[3], 'tank'))!.tankDeployed = false;
-  await installRunState(page, state, 'instant');
+  await installRunState(page, state, 'sequenced');
   await enterRun(page);
   await expect(page.locator('[data-rive-instance="ready"]')).toHaveCount(5);
 
@@ -329,4 +330,41 @@ test('a failed Rive load reports the fallback and leaves the Classic dock usable
   await page.keyboard.press('Escape');
   await page.locator('.die-selection-target').first().click();
   await expect(page.locator('.die-selection-target').first()).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('Rewinder restores the exhausted Clockwork on its original physical Die', async ({page},info) => {
+  const state = newRun('rewinder-display').state;
+  const die = state.diceInventory.instances[0];
+  const effect = createDieEffect(die.id,'clockwork',1);
+  die.effects = [effect];
+  state.dieRoundState = resetDieRoundState(rosterDice(state));
+  effectRuntime(state.dieRoundState[die.id],effect)!.clockworkRolls = 3;
+  syncActiveDiceProjection(state);
+  grantItem(state,'rewinder');
+  await installRunState(page,state);
+  await enterRun(page);
+  const visual = page.getByTestId('rive-die-0');
+  const applied = async () => JSON.parse(await visual.getAttribute('data-rive-applied-values') ?? '{}');
+  await expect(visual.locator('canvas')).toBeVisible();
+  await expect.poll(async () => (await applied()).clockworkUsesRemaining).toBe(0);
+  const before = await applied();
+  async function inspectClockwork(remaining: number, file: string) {
+    await page.getByTestId('flame-die-0').getByRole('button',{name:/View details/}).click();
+    const details = page.getByTestId('die-details-modal');
+    await expect(details).toContainText('Controlled Rolls remaining');
+    await expect(details).toContainText(remaining + ' / 3');
+    await page.screenshot({path:info.outputPath(file)});
+    await page.keyboard.press('Escape');
+    await expect(details).toHaveCount(0);
+  }
+  await inspectClockwork(0,'clockwork-exhausted.png');
+  await page.getByTestId('item-slot-1').click();
+  await page.getByRole('button',{name:'Use Rewinder',exact:true}).click();
+  await expect.poll(async () => (await applied()).clockworkUsesRemaining).toBe(3);
+  expect(await applied()).toMatchObject({targetFace:before.targetFace,rollId:before.rollId});
+  await page.keyboard.press('Escape');
+  await inspectClockwork(3,'clockwork-restored.png');
+  await page.reload(); await enterRun(page);
+  await expect.poll(async () => (await applied()).clockworkUsesRemaining).toBe(3);
+  expect((await readRunState(page))!.itemInventory.slots.every(slot => !slot)).toBe(true);
 });

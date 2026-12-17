@@ -57,6 +57,11 @@ test.describe('Deal recording',()=>{
   await page.getByRole('button',{name:'SELECT FLAME',exact:true}).first().click();
   await page.getByRole('button',{name:/Stoke Flame ·/}).click();
   await page.getByRole('button',{name:'Next Chapter'}).click();
-  await expect(page.getByRole('dialog',{name:'The Caravan Quest'})).toBeVisible();
+  const caravan = page.getByRole('dialog',{name:'The Caravan Quest'});
+  await expect(caravan).toBeVisible();
+  await caravan.getByRole('button',{name:'Skip dialogue'}).click();
+  await caravan.getByRole('button',{name:'Accept Quest'}).click();
+  await expect(page.getByRole('heading',{name:'Chapter 3 · Round 13'})).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
  });
 });

@@ -1,4 +1,4 @@
-import { BANK_GOAL, VAULT_GOAL, treasuryAt, treasuryForChapter, TREASURIES } from './treasuries';
+import { treasuryRule, BANK_GOAL, VAULT_GOAL, treasuryAt, treasuryForChapter, TREASURIES } from './treasuries';
 import { KINGDOMS, trialAt, kingdomForChapter, HARVEST_GOAL_MULTIPLIER } from './kingdoms';
 import { CONFIG } from './config';
 import { addressedRng, chapterBagChoice, type SeededRng } from './rng';
@@ -135,8 +135,9 @@ export function encounterInfo(board: Pick<Board, 'chapterPlans' | 'rulesRevision
   const id = treasuryAt(board, round);
   const treasury = id && TREASURIES[id].mechanic === type ? TREASURIES[id] : undefined;
   const treasuryPaid = !!treasury && !!board.chapterLifecycle?.[Math.ceil(round / 6)]?.treasuryPaid;
-  return { ...definition, mini, kingdom, treasury, treasuryPaid, ...(treasury && { ...treasury, shortRule: treasury.rule }), tier: treasury ? 'TREASURY' : mini ? 'MINI-BOSS' : kingdom ? 'FINAL TRIAL' : 'BOSS',
-    ...(kingdom && { name: kingdom.trialName, shortRule: kingdom.rule, primary: kingdom.primary, secondary: kingdom.secondary }) };
+  return { ...definition, mini, kingdom, treasury, treasuryPaid, ...(treasury && { ...treasury, shortRule: treasuryRule(id!,board.rulesRevision ?? 1) }), tier: treasury ? 'TREASURY' : mini ? 'MINI-BOSS' : kingdom ? 'FINAL TRIAL' : 'BOSS',
+    ...(kingdom && { name: kingdom.trialName, shortRule: kingdom.trial === 'endlessHarvest' && (board.rulesRevision ?? 1) >= 16
+      ? `Goal ×${HARVEST_GOAL_MULTIPLIER}. Each manual Hand returns after six other manual Hands.` : kingdom.rule, primary: kingdom.primary, secondary: kingdom.secondary }) };
 }
 
 const miniBossesUnlockedIn = (chapter: number): readonly MiniBossType[] => chapter < 2
@@ -194,7 +195,7 @@ export function flyHandForRound(seed: string, round: number, dieCount: number = 
 export function bossGoalModifier(type: BossType, revision = 1): number {
   if (revision >= 13 && type === 'quickdraw') return BANK_GOAL;
   if (revision >= 13 && type === 'tightrope') return VAULT_GOAL;
-  return type === 'marathon' ? (revision >= 12 ? HARVEST_GOAL_MULTIPLIER : 3)
+  return type === 'marathon' ? (revision >= 16 ? HARVEST_GOAL_MULTIPLIER : revision >= 12 ? 1.5 : 3)
     : type === 'quickdraw' ? 1 / 3
       : type === 'tightrope' ? 0.5
         : 1;

@@ -1,6 +1,7 @@
 import { currentlyPlayableManualHands } from '../game/bosses';
 import { validateAction } from '../game/engine';
 import { flameInstances, FLAMES, isChargeFlame } from '../game/flames';
+import { activeItems } from '../game/items';
 import { availableHandIds } from '../game/hands';
 import { SPECIAL_DICE } from '../game/specialDice';
 import type { CollectibleDie, GameState } from '../game/types';
@@ -13,7 +14,7 @@ import { effect, text, type GlossaryTermId, type RichText } from '../game/richTe
 const tipTerms: Record<TipTopicId, GlossaryTermId[]> = {
   'item-offers': [], welcome: ['hand'], 'round-goal': ['roundTarget', 'round'], 'play-hand': ['hand', 'scorecard', 'play'],
   'read-score': ['pips', 'mult', 'scorecard', 'manualReroll'], 'used-hands': ['scorecard', 'hand', 'round', 'manualReroll'],
-  'reroll-dice': ['manualReroll'], 'round-payout': ['gold', 'shop', 'training'],
+  'reroll-dice': ['manualReroll'], 'round-payout': ['gold', 'shop', 'training', 'interest'],
   'first-temper': ['temper', 'overkill', 'forge', 'scorecard'], 'first-shop': ['roster', 'gold', 'training', 'diceEffect', 'shop', 'hand'],
   'boss-rounds': ['bossEffect', 'shop', 'gold', 'temper'], flames: ['flame', 'charge', 'stoke', 'gold'],
   'stoke-flame': ['ember', 'stoke', 'gold', 'flame'], charge: ['charge', 'flame', 'stoke', 'capacity', 'hand'],
@@ -140,7 +141,9 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     id: 'round-payout', revision: 1, title: 'ROUND PAYOUT', priority: 820, lifetime: 'screen',
     eligibility: facts => facts.state.phase === 'roundSummary' && !!facts.state.roundSummary,
     anchor: '[data-testid="round-summary"]',
-    variants: [{ id: 'default', message: 'Spend Gold at Camp on dice or training, or save it for later.' }],
+    variants: [{ id: 'default', message: ({ state }) => activeItems(state, 'taxEvasion').length
+      ? 'Tax Evasion doubles Interest and its cap. Even a payout with zero Interest counts toward its duration.'
+      : 'Spend Gold at Camp on dice or training, or save it for later.' }],
   },
   {
     id: 'first-temper', revision: 1, title: 'TEMPER', priority: 835, lifetime: 'screen',

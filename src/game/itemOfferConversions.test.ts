@@ -1,5 +1,6 @@
+import { sessionForState, chunkForResolution } from './ledger';
 import { describe, expect, it } from 'vitest';
-import { dispatch, newRun } from './engine';
+import { availableShopStages, dispatch, newRun } from './engine';
 import { Resolver } from './effects';
 import { activeEncounterDice, unavailableEncounterHands } from './bosses';
 import { availableHandIds, HANDS, rankedBenchWarmerHands } from './hands';
@@ -189,6 +190,65 @@ describe('Items-only Special Offers', () => {
       expect(itemById(state, spare.id)?.state).toBe('held');
       new Resolver(state, fixed).openShop();
     }
+  });
+
+  it.each([10,15,20,25])('doubles the rounded Interest rate and the %iG cap across four settlements', cap => {
+    let state = game(16);
+    state.round = 4;
+    state.infernoRewards.upgrades.interestCap = cap;
+    const first = grantItem(state,'taxEvasion'), spare = grantItem(state,'taxEvasion');
+    new Resolver(state,fixed).openShop();
+    state = act(state,use(first.id));
+    for (const [index,wallet] of [0,9,5*cap,5*cap+20,5*cap+20].entries()) {
+      state.round++;
+      new Resolver(state,fixed).startRound();
+      state.gold = wallet;
+      state.score = state.target;
+      const resolver = new Resolver(state,fixed);
+      resolver.evaluate();
+      const expected = Math.min(cap,Math.floor(wallet/5)) * (index<4 ? 2 : 1);
+      expect(state.lastRoundPayout?.interestGold).toBe(expected);
+      const paid = state.gold;
+      state = reload(state);
+      new Resolver(state,fixed).evaluate();
+      expect(state.gold).toBe(paid);
+      expect(itemById(state,first.id)?.active).toEqual(index<3 ? {kind:'taxEvasion',roundsRemaining:3-index} : undefined);
+      new Resolver(state,fixed).openShop();
+      if (index<3) expect(dispatch(state,use(spare.id)).error).toMatch(/already active/i);
+    }
+  });
+  it('retains committed Interest and the spent use across portable restore, Time Machine and retreat', async () => {
+    let state = game(16);
+    state.round = 4;
+    const policy = grantItem(state,'taxEvasion'), rewind = grantItem(state,'timeMachine');
+    new Resolver(state,fixed).openShop();
+    state.gold = 100;
+    state.infernoMultiplier = 10000n;
+    state.shop!.stage = availableShopStages(state).at(-1)!;
+    state.shop!.exitUnlocked = true;
+    const repo = new MemoryRunRepository();
+    await repo.commit('normal',sessionForState(state),[chunkForResolution(state,null,null,0)]);
+    async function commit(action: Action) {
+      const result = dispatch(state,action,fixed);
+      expect(result.error).toBeUndefined();
+      state = result.state;
+      await repo.commit('normal',result.session,[result.ledgerChunk]);
+    }
+    await commit(use(policy.id));
+    await commit({type:'NEXT_ROUND'});
+    await commit({type:'PLAY',hand:'chance',dieIds:state.dice.map(die=>die.id)});
+    expect(state.phase).toBe('roundSummary');
+    const paid = state.gold;
+    const device = new MemoryRunRepository();
+    await device.importSnapshot((await repo.exportSnapshot('normal'))!,{replaceExisting:false});
+    state = (await device.load('normal'))!.session.state;
+    new Resolver(state,fixed).openShop();
+    state = act(state,use(rewind.id));
+    expect([state.round,state.gold]).toEqual([1,paid]);
+    expect(itemById(state,policy.id)?.active).toEqual({kind:'taxEvasion',roundsRemaining:3});
+    state = act(state,use(grantItem(state,'escapeRope').id));
+    expect(state.gold).toBe(paid);
+    expect(itemById(state,policy.id)?.active).toEqual({kind:'taxEvasion',roundsRemaining:3});
   });
 
   it('releases current Boss restrictions and preserves the goal, identity and next Boss', () => {

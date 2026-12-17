@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { CURRENT_RULES_REVISION } from '../src/game/rulesRevision';
 import { newRun } from '../src/game/engine';
 import { Resolver } from '../src/game/effects';
 import { grantItem } from '../src/game/items';
@@ -14,6 +15,7 @@ test('Camp navigation, linked Tip and Dice offer refresh retain the same run', a
   grantItem(state, 'timeMachine');
   await installRunState(page, state);
   await enterRun(page);
+  await expect.poll(async () => (await readRunState(page))?.shop?.exitUnlocked).toBe(true);
   const camp = page.getByRole('tab', { name: 'CAMP', exact: true });
   await expect(camp).toHaveAttribute('aria-selected', 'true');
   const tip = page.getByTestId('tip-card');
@@ -35,5 +37,5 @@ test('Camp navigation, linked Tip and Dice offer refresh retain the same run', a
   await expect(page.getByTestId('inventory-item-timeMachine')).toContainText('Use at Camp');
   const saved = await readRunState(page);
   expect(saved?.phase).toBe('shop');
-  expect(saved?.rulesRevision).toBe(15);
+  expect(saved?.rulesRevision).toBe(CURRENT_RULES_REVISION);
 });

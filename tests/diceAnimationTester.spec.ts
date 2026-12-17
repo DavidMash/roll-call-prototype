@@ -1,3 +1,5 @@
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
@@ -160,8 +162,16 @@ async function creamFaceBounds(die: Locator) {
   });
 }
 
-async function visiblePipPattern(die: Locator) {
-  return die.evaluate(element => {
+async function visiblePipPattern(die: Locator, cue?: string) {
+  return die.evaluate(async (element, cue) => {
+    if (cue && element.getAttribute('data-rive-cues') !== cue) {
+      await new Promise<void>(resolve => {
+        const observer = new MutationObserver(() => {
+          if (element.getAttribute('data-rive-cues') === cue) { observer.disconnect(); resolve(); }
+        });
+        observer.observe(element, { attributes: true, attributeFilter: ['data-rive-cues'] });
+      });
+    }
     const canvas = element.querySelector('canvas') as HTMLCanvasElement;
     const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
     let minX = canvas.width;
@@ -204,7 +214,7 @@ async function visiblePipPattern(die: Locator) {
       }
       return false;
     }).map(([name]) => name);
-  });
+  }, cue);
 }
 
 async function chameleonBorderColorDiversity(die: Locator) {
@@ -336,9 +346,10 @@ test('edits one-to-seven dice and preserves a forged multi-effect loadout', asyn
       .map(byte => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
     return { url, size: bytes.byteLength, digest };
   });
+  const authored = readFileSync('src/assets/roll_call_dice.riv');
   expect(asset).toMatchObject({
-    size: 244513,
-    digest: 'B63CC32A17C421FD20F1423FF79A9B9D1C8C534361DAC74574CC2FA38AFA0A2E',
+    size: authored.length,
+    digest: createHash('sha256').update(authored).digest('hex').toUpperCase(),
   });
   expect(JSON.parse(await page.getByTestId('rive-die-0').getAttribute('data-rive-applied-values') ?? '{}')
     .attachmentPresenceMask).toBe(0);
@@ -499,7 +510,7 @@ test('renders a level-one Chameleon evenly around the idle face', async ({ page 
 test('lets the authored Chameleon sweep replace a forged face in place', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/dice-animation-tester');
-  await page.getByTestId('tester-seed').fill('forged-chameleon-six-to-three-49');
+  await page.getByTestId('tester-seed').fill('chameleon-sweep-405');
   await page.getByTestId('effect-level-2-chameleon').fill('1');
   await page.getByTestId('start-test-round').click();
   await expect(page.locator('[data-rive-initialized="true"]')).toHaveCount(5);
@@ -521,6 +532,7 @@ test('lets the authored Chameleon sweep replace a forged face in place', async (
 
   await page.getByLabel('Tester playback speed').getByText('SEQUENCED').click();
   await beginPlaybackTrace(page, 'rive-die-2');
+  const faceAtCue = visiblePipPattern(die, 'triggerChameleon');
   await page.getByTestId('chameleon-action-2').click();
   await page.waitForFunction(() => document.querySelector('[data-testid="rive-die-2"]')
     ?.getAttribute('data-rive-cues') === 'triggerChameleon');
@@ -529,8 +541,7 @@ test('lets the authored Chameleon sweep replace a forged face in place', async (
     chameleonUsesRemaining: 1, rollId: initialRollId });
   await expect(die).toHaveAttribute('data-rive-beat', /DIE_FLIPPED/);
 
-  await page.waitForTimeout(50);
-  expect(await visiblePipPattern(die)).toEqual(['lt', 'rt', 'lm', 'rm', 'lb', 'rb']);
+  expect(await faceAtCue).toEqual(['lt', 'rt', 'lm', 'rm', 'lb', 'rb']);
   await page.waitForTimeout(170);
   await page.screenshot({ path: testInfo.outputPath('chameleon-coverage-224ms.png'), fullPage: true });
   await page.waitForTimeout(210);
@@ -575,7 +586,7 @@ test('lets the authored Chameleon sweep replace a forged face in place', async (
 
   for (const speed of ['SEQUENCED', 'INSTANT'] as const) {
     await page.goto('/dice-animation-tester');
-    await page.getByTestId('tester-seed').fill('forged-chameleon-six-to-three-49');
+    await page.getByTestId('tester-seed').fill('chameleon-sweep-405');
     await page.getByTestId('effect-level-2-chameleon').fill('1');
     await page.getByTestId('start-test-round').click();
     await expect(page.locator('[data-rive-initialized="true"]')).toHaveCount(5);

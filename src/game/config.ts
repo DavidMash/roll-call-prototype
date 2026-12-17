@@ -47,8 +47,8 @@ export const bossRewardForEncounter = (miniBoss: boolean) =>
 export const bossTemperForEncounter = (miniBoss: boolean) => miniBoss ? 2 : 3;
 export const interestForGold = (heldGold: number) => Math.min(CONFIG.interestCap,
   Math.floor(Math.max(0, heldGold) / CONFIG.interestInterval));
-export const interestForGoldAtCap = (heldGold: number, cap: number) => Math.min(cap,
-  Math.floor(Math.max(0, heldGold) / CONFIG.interestInterval));
+export const interestForGoldAtCap = (heldGold: number, cap: number, multiplier = 1) => Math.min(cap * multiplier,
+  Math.floor(Math.max(0, heldGold) / CONFIG.interestInterval) * multiplier);
 export const offerRerollCost = (count: number) => CONFIG.offerRerollBase * CONFIG.rerollCostGrowth ** count;
 export function lifeRestoreCost(purchases: number): number {
   if (!Number.isInteger(purchases) || purchases < 0) throw new Error('Life restore count must be a non-negative integer.');

@@ -120,3 +120,7 @@ git diff --check
 ```
 
 Unit/component tests use Vitest. Browser flows use Playwright. Seeded tests should assert exact state/events and semantic addresses; incidental RNG in one domain must not affect another.
+
+## Development save compatibility
+
+Unreleased rules revisions may change during playtesting. Keep revision identifiers for replay, Daily verification and debugging, and preserve working compatibility where practical. Broken development saves do not require a dedicated migration. If a save must be invalidated, tell the tester why. New runs must restore consistently across local storage, checkpoints and cloud synchronization.

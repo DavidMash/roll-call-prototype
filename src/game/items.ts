@@ -37,7 +37,7 @@ export const ITEMS: Record<ItemType, ItemDefinition> = {
   fairyInABottle: definition('fairyInABottle', 'Fairy in a Bottle',
     'Restore all missing Lives. Single use.', 'uncommon', ['round', 'shop'], null, 'specialOffer'),
   taxEvasion: definition('taxEvasion', 'Tax Evasion',
-    'Double Interest for the next two Round payouts. Single use.', 'uncommon', ['shop'], null, 'specialOffer'),
+    'Double your Interest and Interest cap for the next 4 Rounds. Single use.', 'uncommon', ['shop'], null, 'specialOffer'),
   silencer: definition('silencer', 'Silencer',
     'Disable the current Boss Effect for the rest of this Round. Single use.', 'rare', ['round'], null, 'specialOffer'),
   timeMachine: definition('timeMachine', 'Time Machine',
@@ -341,7 +341,7 @@ export function rewinderRestorableUses(state: GameState): number {
   for (const die of rosterDice(state)) for (const effect of die.effects) {
     const runtime = state.dieRoundState[die.id]?.effects[effect.id];
     if (!runtime) continue;
-    if (effect.type === 'clockwork') total += Math.max(0, 3 * effect.level - runtime.clockworkRolls);
+    if (effect.type === 'clockwork') total += Math.min(3 * effect.level, runtime.clockworkRolls);
     else total += Math.max(0, rewindableCapacity(effect) - runtime.invocationsRemaining);
   }
   return total;
@@ -354,6 +354,7 @@ export function whistleHands(state: Pick<Board, 'infernoRewards' | 'handLevels' 
 export function itemDescription(type: ItemType, board: Board): string {
   if (type === 'silencer' && (board.rulesRevision ?? 1) >= 13) return 'Suppress the current detrimental Treasury or Final Trial rule. Keep earned bonuses. Single use.';
   if (type === 'silencer' && (board.rulesRevision ?? 1) >= 12) return 'Disable the current Mini-Boss or Final Trial rule for the rest of this Round. Single use.';
+  if (type === 'taxEvasion' && (board.rulesRevision ?? 1) < 16) return 'Double Interest for the next two Round payouts. Single use.';
   if (type !== 'whistle') return ITEMS[type].description;
   return `Permanently raise ${whistleHands(board).map(hand => HANDS[hand].name).join(', ')} by 1 level each. Targets are your six lowest-level Hands. Single use.`;
 }

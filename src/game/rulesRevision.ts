@@ -1,8 +1,8 @@
 import { RUN_HISTORY_V2_RULESET } from './runHistoryV2';
 import { RUN_RANDOM_RULESET } from './rng';
 
-export type RulesRevision = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15;
-export const CURRENT_RULES_REVISION = 15;
+export type RulesRevision = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16;
+export const CURRENT_RULES_REVISION = 16;
 export const LEGACY_RULESET = `${RUN_HISTORY_V2_RULESET}:${RUN_RANDOM_RULESET}` as const;
 export const BALANCE_RULESET = `${LEGACY_RULESET}:balance-v2` as const;
 export const ITEM_OFFERS_RULESET = `${BALANCE_RULESET}:item-offers-v3` as const;
@@ -17,9 +17,10 @@ export const HEXER_RULESET = `${HUNTER_RULESET}:chapter-hexer-v11` as const;
 export const KINGDOM_RULESET = `${HEXER_RULESET}:kingdoms-v12` as const;
 export const TREASURY_RULESET = `${KINGDOM_RULESET}:treasuries-v13` as const;
 export const MERCHANT_RULESET = `${TREASURY_RULESET}:merchant-v14` as const;
-export const CURRENT_RULESET = `${MERCHANT_RULESET}:chapter-inferno-v15` as const;
+export const CHAPTER_INFERNO_RULESET = `${MERCHANT_RULESET}:chapter-inferno-v15` as const;
+export const CURRENT_RULESET = `${CHAPTER_INFERNO_RULESET}:balance-v16` as const;
 const revisionRulesets = [LEGACY_RULESET, BALANCE_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET,
-  CARAVAN_RULESET, CARGO_ECONOMY_RULESET, COLLECTOR_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, ITEM_SALES_RULESET, HUNTER_RULESET, HEXER_RULESET, KINGDOM_RULESET, TREASURY_RULESET, MERCHANT_RULESET, CURRENT_RULESET] as const;
+  CARAVAN_RULESET, CARGO_ECONOMY_RULESET, COLLECTOR_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, ITEM_SALES_RULESET, HUNTER_RULESET, HEXER_RULESET, KINGDOM_RULESET, TREASURY_RULESET, MERCHANT_RULESET, CHAPTER_INFERNO_RULESET, CURRENT_RULESET] as const;
 export type SnapshotRuleset = typeof revisionRulesets[number];
 
 export function snapshotRuleset(revision: unknown): SnapshotRuleset {

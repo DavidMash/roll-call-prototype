@@ -6,7 +6,7 @@ import { flameInstances, FLAMES, FLAME_SLOT_COUNT } from '../game/flames';
 import type { PlaybackSpeed } from '../useGame';
 import { PLAYBACK_SPEED_OPTIONS, type DiceDisplay, type DiceRenderer } from '../uiSettings';
 import { formatExactScore, formatPlayerNumber } from '../game/copy';
-import { activeItems, ITEMS, PLAYBOOK_LEVELS } from '../game/items';
+import { activeItems, itemDescription, ITEMS, PLAYBOOK_LEVELS } from '../game/items';
 import { activeSpecialOfferStatusItems } from '../game/specialOffers';
 import { chapterPosition } from '../game/chapters';
 import type { FlameDetailsTarget } from './FlameDetailsModal';
@@ -143,7 +143,7 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
   const tax = activeItems(board, 'taxEvasion')[0]?.active;
   if (tax?.kind === 'taxEvasion') specialOfferStatuses.push({
     type: 'taxEvasion', label: `Tax Evasion · ${tax.roundsRemaining} Round${tax.roundsRemaining === 1 ? '' : 's'}`,
-    description: ITEMS.taxEvasion.description,
+    description: itemDescription('taxEvasion', board),
   });
   const books = activeItems(board, 'playbook').length;
   if (books) specialOfferStatuses.push({ type: 'playbook', label: `Playbook · +${PLAYBOOK_LEVELS * books} levels`,

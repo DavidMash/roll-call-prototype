@@ -857,9 +857,12 @@ export class Resolver {
         this.commitImmediateItem(item, undefined, 'Fairy in a Bottle restored all missing Lives', { before, after: this.state.lives });
         break;
       }
-      case 'taxEvasion':
-        this.commitActiveItem(item, { kind: 'taxEvasion', roundsRemaining: 2 }, undefined, 'Tax Evasion armed for two Round payouts');
+      case 'taxEvasion': {
+        const roundsRemaining = (this.state.rulesRevision ?? 1) >= 16 ? 4 : 2;
+        this.commitActiveItem(item, { kind: 'taxEvasion', roundsRemaining }, undefined,
+          roundsRemaining === 2 ? 'Tax Evasion armed for two Round payouts' : 'Tax Evasion armed for four Round payouts');
         break;
+      }
       case 'silencer': {
         const boss = this.state.boss!;
         if (boss.type === 'neglected') {
@@ -2169,7 +2172,7 @@ export class Resolver {
       const batch = this.rollBatch(rerolls, reason, context, false, reasonId);
       const result = batch?.results.find(result => result.dieId === jugglerExtra);
       if (this.state.treasury?.id === 'mint' && result && !result.intercepted) {
-        recordMintRoll(this.state.treasury, result.dieId, result.afterFace);
+        recordMintRoll(this.state.treasury, result.dieId, result.afterFace, this.state.rulesRevision ?? 1);
         this.emit({ type: 'BOSS_HAND_CHANGED', boss: 'juggler', dieIds: [result.dieId], amount: this.state.treasury.bonus,
           message: treasuryStatus(this.state.treasury) });
       }
@@ -4506,8 +4509,8 @@ export class Resolver {
       const taxPolicy = activeItems(this.state, 'taxEvasion')[0];
       const heldGoldSnapshot = this.state.gold;
       const payout = { ...(treasury && { treasuryGold }), baseGold: roundReward(), unusedRerollGold: this.state.manualRerollsRemaining,
-        interestGold: interestForGoldAtCap(heldGoldSnapshot, this.state.infernoRewards.upgrades.interestCap)
-          * (this.state.specialOfferEffects.taxEvasionRounds > 0 || taxPolicy ? 2 : 1),
+        interestGold: interestForGoldAtCap(heldGoldSnapshot, this.state.infernoRewards.upgrades.interestCap,
+          this.state.specialOfferEffects.taxEvasionRounds > 0 || taxPolicy ? 2 : 1),
         bossRewardGold: bossType && !treasury ? bossRewardForEncounter(mini) : 0,
         heldGoldSnapshot, totalRoundRewardGold: 0 };
       payout.totalRoundRewardGold = payout.baseGold + payout.unusedRerollGold + payout.interestGold + payout.bossRewardGold + treasuryGold;
@@ -4552,7 +4555,7 @@ export class Resolver {
         if (taxPolicy.active.roundsRemaining === 0) {
           removeItem(this.state, taxPolicy.id);
           consumeItemInCheckpoint(this.state, taxPolicy.id);
-          this.emitItem(taxPolicy, 'ITEM_RESOLVED', 'Tax Evasion completed two Round payouts');
+          this.emitItem(taxPolicy, 'ITEM_RESOLVED', (this.state.rulesRevision ?? 1) >= 16 ? 'Tax Evasion completed four Round payouts' : 'Tax Evasion completed two Round payouts');
         }
       }
       if (this.state.silencerUsed) {

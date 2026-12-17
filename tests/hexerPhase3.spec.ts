@@ -6,7 +6,7 @@ import { dispatch } from '../src/game/engine';
 import { readyDormantInfernoMeter, readyInfernoMeter } from './infernoFixtures';
 import { enterRun, installRunState, readRunState } from './uiHelpers';
 
-const SCREENSHOT_DIR = path.resolve('docs/curses-and-blessings/screenshots/phase-3');
+const SCREENSHOT_DIR = path.resolve('artifacts/curses-and-blessings/screenshots/phase-3');
 const fixed = { next: () => 0 };
 
 function committedFixture(kind: 'manifest-open-roster' | 'affliction', curse: 'jealous' | 'brittle') {

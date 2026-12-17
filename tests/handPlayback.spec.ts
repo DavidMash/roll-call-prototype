@@ -77,13 +77,13 @@ test('Instant opens on the settled breakdown and sends the post-hand faces durin
   await expect(page.getByTestId('round-score-progress')).toHaveText(`${result.state.score.toLocaleString('en-US')} / 1,000,000`);
 });
 
-for (const [seed, ms] of [['straight-audit-0', 6000], ['straight-audit-1', 6400]] as const) {
-  test(`Large Straight resolves in ${ms} ms and accepts input during its score flight`, async ({ page }) => {
+for (const [seed, ms] of [['straight-audit-0', 6400], ['straight-audit-1', 6400]] as const) {
+  test(`Large Straight (${seed}) resolves in ${ms} ms and accepts input during its score flight`, async ({ page }) => {
     const state = straight(seed);
     const result = dispatch(state, { type: 'PLAY', hand: 'largeStraight', dieIds: state.dice.map(d => d.id) });
     const events = projectHandPlayback(result, true).events;
     expect(events.reduce((sum, e) => sum + rivePlaybackDelay(e, 'sequenced', false), 0)).toBe(ms);
-    await page.setViewportSize(ms === 6000 ? { width: 390, height: 844 } : { width: 1280, height: 850 });
+    await page.setViewportSize(seed === 'straight-audit-0' ? { width: 390, height: 844 } : { width: 1280, height: 850 });
     await installRunState(page, state, 'sequenced');
     await enterRun(page);
     await expect(page.locator('[data-rive-instance="ready"]')).toHaveCount(5);
@@ -261,6 +261,8 @@ for (const lives of [1, 2]) {
     state.lives = lives;
     state.manualRerollsRemaining = 0;
     state.consumed = HAND_IDS.filter(hand => hand !== 'largeStraight' && hand !== 'fiveKind');
+    const committed = dispatch(state, {type:'PLAY', hand:'largeStraight', dieIds:state.dice.map(die=>die.id)});
+    expect(committed.state.bust?.livesAfter).toBe(lives-1);
     await installRunState(page, state, 'sequenced');
     await enterRun(page);
     await page.getByTestId('scorecard-row-largeStraight').click();
@@ -270,7 +272,7 @@ for (const lives of [1, 2]) {
     const pulse = page.locator('[data-outcome="bust"]');
     for (let i = 0; i < 100 && !await pulse.count(); i++) await page.clock.runFor(150);
     await expect(pulse).toBeAttached();
-    await expect(page.getByTestId('round-score-progress')).toHaveText('1,496 / 1,000,000');
+    await expect(page.getByTestId('round-score-progress')).toHaveText(`${committed.state.bust!.score.toLocaleString('en-US')} / 1,000,000`);
     await expect(page.getByTestId('play-action')).toBeDisabled();
     await page.clock.runFor(360);
     await expect(page.locator('.bust-state')).toBeVisible();

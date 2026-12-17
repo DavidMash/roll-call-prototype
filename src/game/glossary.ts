@@ -50,7 +50,7 @@ export const GLOSSARY: Record<GlossaryTermId, GlossaryDefinition> = {
   bust: { label: 'Bust', definition: [text('You Bust when a '), term('round'), text(' ends unsuccessfully before you clear its '), term('roundTarget'), text('.')] },
   training: { label: 'Training', definition: [text('Training permanently increases the level of a '), term('hand'), text(' for the rest of the run.')] },
   life: { label: 'Heart', definition: [text('An ordinary Bust costs one Heart. With Hearts remaining, retry the round from Camp. Losing your final Heart normally ends the run.')] },
-  interest: { label: 'Interest', definition: [text('Interest is bonus Gold earned for holding Gold between '), term('round', 'Rounds'), text('.')] },
+  interest: { label: 'Interest', definition: [text('Earn 1 Gold per 5 Gold held when you clear a '), term('round', 'Round'), text(', up to your Interest cap. The cap starts at 10 Gold. Active Tax Evasion doubles both the payout rate and the cap.')] },
   ember: { label: 'Ember', definition: [text('An Ember is a Flame that has not yet reached full strength, including a newly acquired Flame with 0 Gold invested.')] },
   bonfire: { label: 'Bonfire', definition: [text('A Flame becomes a Bonfire when it reaches 100 Gold invested. A Bonfire has reached that Flame\'s full strength.')] },
   stoke: { label: 'Stoke', definition: [text('To Stoke a Flame means to invest Gold into it, making its effect stronger.')] },

@@ -1,4 +1,4 @@
-import { TREASURIES, TREASURY_IDS } from '../game/treasuries';
+import { treasuryRule, TREASURIES, TREASURY_IDS } from '../game/treasuries';
 import { KINGDOMS, KINGDOM_IDS } from '../game/kingdoms';
 import { useRulesRevision } from './RulesRevisionContext';
 import { Modal, SimpleGrid, Stack, Tabs, Text, Title } from '@mantine/core';
@@ -74,7 +74,7 @@ export function HelpModal({ opened, onClose, board }: { opened: boolean; onClose
       </Stack></Tabs.Panel>
       <Tabs.Panel value="bosses" pt="md"><Stack gap="md">
         <div><Title order={4}>{revision >= 13 ? 'TREASURIES' : 'MINI-BOSSES'}</Title><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" mt="xs"> {revision >= 13 ? TREASURY_IDS.map(id => <div key={id} className="help-item">
-          <Text size="sm" fw={700}>{TREASURIES[id].name}</Text><Text size="xs" c="dimmed">{TREASURIES[id].rule}</Text>
+          <Text size="sm" fw={700}>{TREASURIES[id].name}</Text><Text size="xs" c="dimmed">{treasuryRule(id,revision)}</Text>
         </div>) : MINI_BOSS_TYPES.filter(id => revision < 12 || id !== 'pendulum').map(id => <div key={id} className="help-item">
           <Text size="sm" fw={700}>{BOSSES[id].name}</Text><Text size="xs" c="dimmed">{BOSSES[id].shortRule}</Text>
         </div>)}</SimpleGrid></div>

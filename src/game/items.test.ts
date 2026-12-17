@@ -8,7 +8,7 @@ import { availableHandIds } from './hands';
 import { activateHexer } from './hexer';
 import {
   activeItems, clonePlacement, discountedDicePrice, eligibleItemTypes, generateItemType, grantItem,
-  increaseItemCapacity, infernoLureFactor, INITIAL_ITEM_CAPACITY, itemActivationAvailability, ITEMS, ITEM_RARITY_WEIGHTS,
+  rewinderRestorableUses, increaseItemCapacity, infernoLureFactor, INITIAL_ITEM_CAPACITY, itemActivationAvailability, ITEMS, ITEM_RARITY_WEIGHTS,
   ITEM_TYPES, littleInfernoFactor, MAX_ITEM_CAPACITY,
 } from './items';
 import { rosterDice, syncActiveDiceProjection } from './inventory';
@@ -503,5 +503,58 @@ describe('Inferno, Hexer, Firewood, restoration, and persistence', () => {
     expect(loaded.itemInventory).toEqual(state.itemInventory);
     expect(loaded.itemDiscovery).toEqual(state.itemDiscovery);
     expect(activeItems(loaded, 'littleInferno')[0].active).toEqual({ kind: 'littleInferno', hand: 'ones', factor: 5 });
+  });
+});
+
+describe('Rewinder and Clockwork spent rolls', () => {
+  it.each([0, 1, 2, 3])('restores exactly %i spent Level I rolls', spent => {
+    const state = game('clockwork-rewind');
+    const die = equip(state, 0, [['clockwork', 1]]);
+    const clock = effectOf(die, 'clockwork')!;
+    effectRuntime(state.dieRoundState[die.id], clock)!.clockworkRolls = spent;
+    const item = grantItem(state, 'rewinder');
+    const action = { type: 'ACTIVATE_ITEM' as const, itemId: item.id };
+    expect(rewinderRestorableUses(state)).toBe(spent);
+    expect(itemActivationAvailability(state, item.id).error).toBe(spent ? null : 'No limited-use Dice Effects can be restored.');
+    const result = dispatch(state, action);
+    expect(!!result.error).toBe(spent === 0);
+    expect(result.state.itemInventory.slots.some(slot => slot?.id === item.id)).toBe(spent === 0);
+    expect(effectRuntime(result.state.dieRoundState[die.id], clock)!.clockworkRolls).toBe(0);
+    expect(effectOf(result.state.diceInventory.instances[die.id], 'clockwork')!.level).toBe(1);
+    expect(dispatch(result.state, action).error).toBeTruthy();
+  });
+  it.each([
+    'hitchhiker', 'magnetic', 'chameleon', 'flywheel', 'mirror', 'missingLink',
+    'jumpingBean', 'sustainable', 'magic', 'conjoined',
+  ] as const)('restores spent %s invocations alongside a fully stocked Clockwork', type => {
+    const state = game('rewind-' + type);
+    const die = equip(state, 0, [[type, 2], ['clockwork', 1]]);
+    const runtime = effectRuntime(state.dieRoundState[die.id], effectOf(die, type))!;
+    const maximum = type === 'jumpingBean' ? 6 : 2;
+    expect(runtime.invocationsRemaining).toBe(maximum);
+    expect(rewinderRestorableUses(state)).toBe(0);
+    runtime.invocationsRemaining--;
+    expect(rewinderRestorableUses(state)).toBe(1);
+    const result = use(state, 'rewinder');
+    expect(result.error).toBeUndefined();
+    expect(effectRuntime(result.state.dieRoundState[die.id], effectOf(die, type))!.invocationsRemaining).toBe(maximum);
+    expect(rewinderRestorableUses(result.state)).toBe(0);
+  });
+
+  it('round-trips multiple Clockworks and counts depleted effects on a Forged Die independently', () => {
+    const state = game('forged-rewind');
+    const first = equip(state, 0, [['clockwork', 2], ['magic', 1]]);
+    const second = equip(state, 1, [['clockwork', 1]]);
+    effectRuntime(state.dieRoundState[0], effectOf(first, 'clockwork'))!.clockworkRolls = 6;
+    effectRuntime(state.dieRoundState[1], effectOf(second, 'clockwork'))!.clockworkRolls = 1;
+    const storage = new MemoryStorage();
+    const item = grantItem(state, 'rewinder');
+    expect(savePersistedRun(storage, state)).toBe(true);
+    const restored = loadPersistedRun(storage, state.seed)!;
+    expect(rewinderRestorableUses(restored)).toBe(7);
+    const result = dispatch(restored, {type:'ACTIVATE_ITEM', itemId:item.id});
+    expect(result.error).toBeUndefined();
+    expect(savePersistedRun(storage, result.state)).toBe(true);
+    expect(rewinderRestorableUses(loadPersistedRun(storage, state.seed)!)).toBe(0);
   });
 });

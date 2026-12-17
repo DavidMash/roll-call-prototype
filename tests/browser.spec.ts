@@ -150,8 +150,8 @@ async function playBest(page: Page, game: GameState): Promise<GameState> {
   if (game.boss?.type === 'warden' && game.boss.startingDieId === null) {
     const activeDieIds = game.boss.activeDieIds;
     const die = game.dice.find(item => item.owner === 'player' && !activeDieIds.includes(item.id))!;
-    await page.getByRole('button', { name: new RegExp(`^${dieUiLabel(game.dice, die)},.*selectable to unlock$`) }).click();
-    await page.getByRole('button', { name: 'UNLOCK DIE', exact: true }).click();
+    await page.getByRole('button', { name: new RegExp(`^${dieUiLabel(game.dice, die)},.*selectable as the initial active die$`) }).click();
+    await page.getByRole('button', { name: 'CHOOSE ACTIVE DIE', exact: true }).click();
     const next = dispatch(game, { type: 'UNLOCK_WARDEN_DIE', dieId: die.id }).state;
     await matchBoard(page, next);
     return next;

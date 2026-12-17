@@ -101,6 +101,14 @@ describe('revision 12 kingdoms', () => {
     expect(back.state.target).toBe(state.target);
     expect(resolver.events.some(event => event.type === 'CHAPTER_STARTED')).toBe(false);
   });
+  it('uses the revision 16 Harvest Goal for both planning and the opened Trial',()=>{
+    const state = kingdomFixture('feudal','trial',false).state;
+    const preview = getRoundGoalBreakdown(state.round,'marathon',r=>state.bossSchedule[r],undefined,state.rulesRevision);
+    expect(preview.bossModifier).toBe(1.25);
+    expect(state.target).toBe(preview.finalGoal);
+    expect(getRoundGoalBreakdown(state.round,'marathon',undefined,undefined,15).bossModifier).toBe(1.5);
+  });
+
   it.each([11,12] as const)('round-trips a frozen plan in a portable revision %i snapshot', async rulesRevision=>{
     const result=newRun('portable-kingdom',undefined,{rulesRevision});
     const repo=new MemoryRunRepository();

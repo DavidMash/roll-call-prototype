@@ -50,7 +50,7 @@ export const KINGDOMS = {
 export type KingdomId = keyof typeof KINGDOMS;
 export type Kingdom = typeof KINGDOMS[KingdomId];
 export const KINGDOM_IDS = Object.keys(KINGDOMS) as KingdomId[];
-export const HARVEST_GOAL_MULTIPLIER = 1.5;
+export const HARVEST_GOAL_MULTIPLIER = 1.25;
 
 export function kingdomForChapter(seed: string, chapter: number): KingdomId {
   return chapterBagChoice(chapter, n => KINGDOM_IDS.filter(id => KINGDOMS[id].chapter <= n),

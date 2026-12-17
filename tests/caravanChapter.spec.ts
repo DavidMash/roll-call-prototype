@@ -92,7 +92,7 @@ for (const character of ['Caravan','Collector','Hunter'] as const) test('plays a
     if(state.phase==='round' && await primary.isVisible()){
       const action=fixtureAction(state)!;
       if(action.type==='UNLOCK_WARDEN_DIE'){
-        await page.getByRole('button',{name:/selectable to unlock$/}).first().click();await button('UNLOCK DIE').click();continue;
+        await page.getByRole('button',{name:/selectable as the initial active die$/}).first().click();await button('CHOOSE ACTIVE DIE').click();continue;
       }
       expect(action.type).toBe('PLAY');if(action.type!=='PLAY')throw new Error('Expected a scoring Hand.');
       const row=page.getByRole('button',{name:new RegExp('^'+HANDS[action.hand].name+' ')});
