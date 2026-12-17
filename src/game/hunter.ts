@@ -60,20 +60,29 @@ export function trackPrey(state: GameState, roll: boolean) {
   const down = !roll || addressedRng(state.seed, 'hunter.movement', state.round, ++p.step).next() < .5;
   p.hand = adjacentPrey(encounterHandIds(state), available, p.hand, down);
 }
+export const huntIntroductions = {
+  first: ['Quiet…', 'There’s something moving out there.', 'I’ve been tracking it for days.', 'Think you could help me bring back a few Pelts?'],
+  returning: ['Back on the trail?', 'There are fresh tracks.'],
+  favored: ['Good. You know the tracks.', 'Another hunt?'],
+};
+
+export function huntSettlementDialogue(n: number) {
+  return n === 0 ? ['Empty-handed?', 'The wilderness isn’t very forgiving.']
+      : n === 1 ? ['One good hide.', 'Here’s your share.'] : n < 4 ? ['Not bad.', 'You’ve got a hunter’s instinct.']
+      : n < 6 ? ['A fine haul.', 'These will fetch a good price.'] : ['All these… in a single Chapter?', 'Perhaps I should be taking lessons from you.'];
+}
+
 export const hunterBehavior: QuestBehavior = {
   generate(state, _rng, favor) {
-    const dialogue = favor >= 2 ? ['Good. You know the tracks.', 'Another hunt?']
-      : state.quests?.contracts.some(q => q.hunt) ? ['Back on the trail?', 'There are fresh tracks.']
-      : ['Quiet…', 'There’s something moving out there.', 'I’ve been tracking it for days.', 'Think you could help me bring back a few Pelts?'];
+    const dialogue = favor >= 2 ? huntIntroductions.favored
+      : state.quests?.contracts.some(q => q.hunt) ? huntIntroductions.returning : huntIntroductions.first;
     return { terms: { objective: 'Hunt for Pelts', requirements: [], highRisk: false, expectedGold: 0,
       failureConditions: [], settlementMode: 'confirm', dialogue }, hunt: { favored: favor >= 2, captures: {} } };
   },
   accepted(state, q) { q.hunt!.favored = (state.quests?.favor.hunter ?? 0) >= 2; },
   prepareSettlement(state, q) {
     const n = heldPelts(state);
-    q.terms.settlementDialogue = n === 0 ? ['Empty-handed?', 'The wilderness isn’t very forgiving.']
-      : n === 1 ? ['One good hide.', 'Here’s your share.'] : n < 4 ? ['Not bad.', 'You’ve got a hunter’s instinct.']
-      : n < 6 ? ['A fine haul.', 'These will fetch a good price.'] : ['All these… in a single Chapter?', 'Perhaps I should be taking lessons from you.'];
+    q.terms.settlementDialogue = huntSettlementDialogue(n);
   },
   compensation: (state, q) => hunterReward(heldPelts(state), q.hunt!.favored).gold,
   settled(state) {

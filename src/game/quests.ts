@@ -1,3 +1,4 @@
+import { questGreeting } from './encounterDialogue';
 import { ALL_HAND_IDS } from './hands';
 import { hunterBehavior, hunterReward, heldPelts, type Hunt } from './hunter';
 import { collectorBehavior, collectionDecisionError, collectionQuote, validateCollection, type CollectionRequest } from './collector';
@@ -134,6 +135,10 @@ export function createChapterQuest(state: GameState, chapter: number, character:
     difficulty: questRandom(state.seed, chapter, 'difficulty', character) }, favor);
   const quest: Quest = { ...structuredClone(draft), progress: structuredClone(draft.progress ?? {}),
     chapter, character, id: state.seed + '/' + chapter + '/' + character, stage: 'encounter', allowance: draft.allowance ?? questAllowance(draft.terms.highRisk, favor) };
+  if ((state.rulesRevision ?? 1) >= 15 && quest.terms.dialogue?.length && (quest.delivery || quest.collection || quest.hunt)) {
+    const greeting = questGreeting(state, quest, favor);
+    if (greeting) quest.terms.dialogue[0] = greeting;
+  }
   validateContract(quest);
   journal.contracts.push(quest);
   return quest;

@@ -11,7 +11,7 @@ From the checkout, run `npm run dev -- --port 5173 --strictPort`. [Open the loca
 | [The Collector](media/collector.png) | Unequal golden eyes lean closer to inspect the player. A single ring and handle frame the larger pupil. |
 | [The Gambler](media/gambler.png) | Swept emerald lids frame diamond pupils. A quick shift of gaze and a one-sided wink give the expression its rhythm. |
 | [The Broker](media/broker.png) | Fine cyan spectacles bridge two level, narrow eyes. The gaze moves slowly beneath a single cyan frame. |
-| [The Pilgrim](media/pilgrim.png) | Soft ivory lids droop above a slightly enlarged companion. The lead pair looks down and holds a long, prayer-like blink. |
+| [The Wanderer](media/pilgrim.png) | Soft ivory lids droop above a smaller pair of eyes. The lead pair looks down and holds a long, prayer-like blink. |
 | [The Hunter](media/hunter.png) | Angular ochre lids, slit pupils and a broken scar line frame a gaze that tracks, stops and snaps to a new point. |
 | [The Hitman](media/hitman.png) | Two thin, pale slivers sit almost motionless. One stays in shadow. The slight change in aperture carries the expression. |
 | [The Police](media/police.png) | A cap brim identifies the speaking officer. Red-lit and blue-lit flankers scan inward under a slow change in illumination. |
@@ -55,3 +55,5 @@ The new renderer composes pairs on a shared 480 × 174 SVG stage. Each eye uses 
 Typecheck, production build and all 1,277 unit and integration tests passed. All 11 focused browser tests passed, including the gallery, original Hexer, live Die Details and nested glossary interactions. Playwright checked all portraits at 320, 390, 430, 768 and 1280 px. At each width it opened all three Cargo dice, changed the level, checked scaled copy and returned keyboard focus to the die. The stationary Hexer produced byte-identical portrait captures before and after the refinement. The production client excludes the gallery.
 
 For design review, check the small companion and the Hitman at phone size, then compare the Caravan and Cartel arrivals in motion. Their timing is as important to recognition as their silhouettes.
+
+The [dialogue review](http://localhost:4000/character-gallery#dialogue) includes the Wanderer's current name and spoken lines. The original portrait capture predates the rename.

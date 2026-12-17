@@ -1,3 +1,4 @@
+import { DialogueReview } from './DialogueReview';
 import { MerchantEyes, concepts, type Concept } from '../merchant/MerchantEyes';
 import { CharacterStage } from '../../components/characters/CharacterStage';
 import { Button } from '@mantine/core';
@@ -17,7 +18,7 @@ function getPage() { return window.location.hash.slice(1); }
 function GalleryIndex({ compare }: { compare: boolean }) {
   return <main className="character-index">
     <header className="catalog-nav"><div><b>Roll Call</b><span aria-hidden="true">/</span>Development</div>
-      <a href={compare ? '#gallery' : '#compare'}>{compare ? 'Gallery' : 'Compare at same scale'} <span aria-hidden="true">↗</span></a>
+      <a href="#dialogue">Review dialogue</a><a href={compare ? '#gallery' : '#compare'}>{compare ? 'Gallery' : 'Compare at same scale'} <span aria-hidden="true">↗</span></a>
     </header>
     <div className="catalog-title"><h1>{compare ? 'Scale comparison' : 'Encounter gallery'}</h1>
       <p>{compare ? 'Every portrait uses the same frame, including the original Hexer.' : 'Ten character studies and the original Hexer. Open a portrait to try its expressions and dialogue.'}</p>
@@ -98,7 +99,7 @@ export default function CharacterGallery() {
     }
   }, [page, shipment]);
   const id = roster.find(key => key === page);
-  return <div className="character-lab">{shipment || id
+  return <div className="character-lab">{page === 'dialogue' ? <DialogueReview/> : shipment || id
     ? <Encounter key={page} id={id ?? 'caravan'} shipment={shipment}/>
     : <GalleryIndex compare={page === 'compare'}/>}</div>;
 }

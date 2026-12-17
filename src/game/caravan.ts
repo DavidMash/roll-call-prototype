@@ -29,7 +29,7 @@ export function generateShipment(parameters: RandomSource, difficulty: RandomSou
 }
 export const availableCargoSlots = (inventory: DiceInventory) =>
   [...inventory.storage, ...inventory.roster].filter(id => id === null).length;
-const lines = {
+export const caravanLines = {
   first: ["Greetings, traveler!", "Hello there! There's room at our fire."],
   returning: ["There's a familiar face!", "Our paths cross again, traveler!"],
   favored: ["We saved this shipment for you!", "Just the traveler we hoped to see!"],
@@ -51,7 +51,7 @@ export interface Delivery {
   quote?: ReturnType<typeof cargoSnapshot>;
   issued?: number[];
 }
-export function caravanLine(kind: keyof typeof lines, index: number) { return lines[kind][index % lines[kind].length]; }
+export function caravanLine(kind: keyof typeof caravanLines, index: number) { return caravanLines[kind][index % caravanLines[kind].length]; }
 
 export function cargoSnapshot(state: Pick<GameState,'diceInventory' | 'rulesRevision'>) {
   const inventory = state.diceInventory;

@@ -1,3 +1,5 @@
+import { merchantGreetings as greetings } from '../../game/encounterDialogue';
+export { greetings };
 import { merchantRegularPrices as regular, merchantSpecialPrices as special } from '../../game/merchant';
 import { INITIAL_ITEM_CAPACITY, ITEMS, itemSellValue } from '../../game/items';
 import type { ItemType } from '../../game/types';
@@ -22,17 +24,6 @@ const shipments: readonly (readonly ItemType[])[] = [
   ['andresHammer', 'whistle', 'taxEvasion'],
   ['growthHormone', 'refreshment', 'cloneMachine'],
 ];
-export const greetings = {
-  first: [
-    'Ah! A new customer!',
-    'A traveler such as yourself should never venture forth unprepared.',
-    'Fortunately, I have everything you’ll need!',
-  ],
-  returning: ['Fancy seeing you here!', 'I’ve just received a fresh shipment.'],
-  familiar: ['Ah, there you are!', 'Have a look at what I’ve brought you this time.'],
-  favored: ['For one of my favorite customers?', 'I suppose I could make an exception.'],
-  specialty: ['I had a feeling you’d appreciate this one.', 'I put it aside especially for you.'],
-};
 export interface Copy {
   id: number;
   type: ItemType;

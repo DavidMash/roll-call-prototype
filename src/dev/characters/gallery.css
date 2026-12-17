@@ -97,3 +97,7 @@ body:has(.character-lab), #root:has(.character-lab) {
 .merchant-gallery>div { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr)); gap:10px; }
 .merchant-gallery>div>a { display:block; background:#080907; border:1px solid var(--rule); border-radius:6px; }
 .merchant-gallery strong { display:block; padding:10px; }
+
+.dialogue-review .preview-nav { flex-wrap: wrap; justify-content: flex-start; }
+.dialogue-review .encounter-copy { min-width: 0; }
+.dialogue-review .merchant-eyes { max-width: min(400px, 85vw); }

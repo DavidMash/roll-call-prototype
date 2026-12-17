@@ -14,8 +14,8 @@ export const characters = {
   broker: ['The Broker', 'Investment dealer', '#8ad9e9', [
     'Your Gold could be working much harder for you.', 'I have an investment opportunity.', 'One I think you’ll find quite profitable.',
   ]],
-  pilgrim: ['The Pilgrim', 'Wayfarer and companion', '#e9dab5', [
-    'Forgive the interruption, traveler.', 'My companion and I have come a long way.', 'Would you help us finish our journey?',
+  pilgrim: ['The Wanderer', 'Traveler seeking a home', '#e9dab5', [
+    'Going my way?', 'I’ve heard the roads ahead aren’t particularly welcoming.', 'Perhaps we could travel together?',
   ]],
   hunter: ['The Hunter', 'Patient tracker', '#ebbb63', [
     'Quiet.', 'There’s something moving out there.', 'Help me track it down.',

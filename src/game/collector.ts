@@ -113,18 +113,24 @@ export function collectionDecisionError(s: GameState, q: Quest, action: QuestAct
     default: return 'The collection is awaiting settlement.';
   }
 }
+export const collectorIntroductions = {
+  first: ['Oh! A fellow enthusiast!', 'Come closer! Let me see those Dice!'],
+  returning: ['You again! How delightful!', 'Back from the road? Do tell!'],
+  favored: ['My dear fellow enthusiast!', 'I saved a page for your next find!'],
+};
+
+export const collectorReplies = {
+  accept: ["Oh, splendid! I'll bring my specimen case!", "I'll keep a space on the shelf!"],
+  decline: ["Of course! Keep an eye out for me, won't you?", "Another time, then. Happy collecting!"],
+  complete: ["YOU FOUND THEM?! They're even more beautiful than I imagined!", "My collection at last! Here, take these. Please, I insist!"],
+  partial: ["That's more than I had yesterday! Thank you, truly.", "Every specimen counts. May I take these off your hands?"],
+  empty: ["Perhaps next time!", "Don't worry! The search is half the fun."],
+  keep: ["Oh… you're keeping them? Well, yes. I suppose I would too.", "Back into your case, then. I quite understand."],
+  forged: ["Oh! A combination! I do prefer pure specimens, but these will do nicely!", "Two curiosities in one! A little unusual for my shelves, but most welcome."],
+  cursed: ["My goodness! Is that a Curse?! What an extraordinary specimen!", "Is it meant to whisper like that? Remarkable!"],
+};
 export function collectorReply(q: Quest, occasion: 'accept' | 'decline' | 'complete' | 'partial' | 'empty' | 'keep' | 'forged' | 'cursed') {
-  const lines = {
-    accept: ["Oh, splendid! I'll bring my specimen case!", "I'll keep a space on the shelf!"],
-    decline: ["Of course! Keep an eye out for me, won't you?", "Another time, then. Happy collecting!"],
-    complete: ["YOU FOUND THEM?! They're even more beautiful than I imagined!", "My collection at last! Here, take these. Please, I insist!"],
-    partial: ["That's more than I had yesterday! Thank you, truly.", "Every specimen counts. May I take these off your hands?"],
-    empty: ["Perhaps next time!", "Don't worry! The search is half the fun."],
-    keep: ["Oh… you're keeping them? Well, yes. I suppose I would too.", "Back into your case, then. I quite understand."],
-    forged: ["Oh! A combination! I do prefer pure specimens, but these will do nicely!", "Two curiosities in one! A little unusual for my shelves, but most welcome."],
-    cursed: ["My goodness! Is that a Curse?! What an extraordinary specimen!", "Is it meant to whisper like that? Remarkable!"],
-  };
-  return lines[occasion][hashSeed(q.id) % 2];
+  return collectorReplies[occasion][hashSeed(q.id) % 2];
 }
 export function collectionReaction(q: Quest) {
   const review = q.collection!.review!;
@@ -143,9 +149,8 @@ export const collectorBehavior: QuestBehavior = {
     const {name,rarity} = SPECIAL_DICE[type];
     const rare = rarity === 'rare' || rarity === 'legendary';
     const noun = name + (required === 1 ? ' Die' : ' Dice');
-    const greeting = favor >= 2 ? ['My dear fellow enthusiast!', 'I saved a page for your next find!']
-      : state.quests?.contracts.some(q => q.collection) ? ['You again! How delightful!', 'Back from the road? Do tell!']
-      : ['Oh! A fellow enthusiast!', 'Come closer! Let me see those Dice!'];
+    const greeting = favor >= 2 ? collectorIntroductions.favored
+      : state.quests?.contracts.some(q => q.collection) ? collectorIntroductions.returning : collectorIntroductions.first;
     const article = /^[aeiou]/i.test(name) ? 'an' : 'a';
     return {collection:{type}, allowance:(1 + Number(rare) + Number(favor >= 2)) as 1|2|3,
       terms:{objective:`Collect ${required} ${noun} by Chapter’s end.`, requirements:[{id:type,label:name,required}],

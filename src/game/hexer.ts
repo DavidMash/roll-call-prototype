@@ -1,3 +1,4 @@
+import { chapterHexerRemark } from './encounterDialogue';
 import { HEXER_CONFIG } from './config';
 import { availableRanks, createCollectibleDie, reconcileDieRankPool } from './dice';
 import { dieValuationBreakdown } from './forge';
@@ -225,6 +226,11 @@ function commitEncounter(state: GameState, { bag: bagRng, target: targetRng }: P
   const encounterCount = state.hexer.encounterCount + 1;
   const baseChanceBeforeReset = state.hexer.accumulatedBaseChanceBps;
   const dialogue = hexerDialogue(encounterCount, kind);
+  const remark = chapter && (state.rulesRevision ?? 1) >= 15 && chapterHexerRemark(state, chapter, encounterCount);
+  if (remark) {
+    dialogue.firstLine = remark[0];
+    if (kind === 'manifestation') dialogue.secondLine = remark[1];
+  }
   const ordinal = state.hexer.nextEncounterId++;
   const encounter: HexerEncounter = {
     id: chapter ? `${state.seed}/${chapter}/hexer` : `hexer:${ordinal}`,

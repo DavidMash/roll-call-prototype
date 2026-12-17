@@ -1,3 +1,4 @@
+import { merchantGreeting, merchantReactions } from '../../game/encounterDialogue';
 import { Badge, Button, Group, Modal, Stack, Text } from '@mantine/core';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ItemDescription } from '../../components/ItemDescription';
@@ -75,21 +76,7 @@ export function MerchantScreen({
     } as CSSProperties;
     setFlight({ id: ++flightId.current, style });
   }
-  const intro =
-    visit.benefits >= 2
-      ? ['I had a feeling you’d appreciate this one.', 'I put it aside especially for you.']
-      : visit.benefits >= 1
-        ? ['Fancy seeing you here!', 'Go on! Your first refresh is on the house!']
-        : visit.chapter === 1
-          ? [
-              'Ah! A new customer!',
-              'A traveler such as yourself should never venture forth unprepared.',
-              'Fortunately, I have everything you’ll need!',
-            ]
-          : [
-              visit.chapter >= 5 ? 'You’re becoming quite a regular!' : 'Fancy seeing you here!',
-              'I’ve just received a fresh shipment.',
-            ];
+  const intro = merchantGreeting(state);
   useEffect(() => {
     const resting =
       pose === 'purchase' || pose === 'high-value'
@@ -146,17 +133,17 @@ export function MerchantScreen({
       const expensive = regularPrice(visit.offers.find((o) => o.id === action.offerId)!) >= 60;
       setReaction(
         expensive
-          ? 'Worth every last coin!'
+          ? merchantReactions.expensive
           : visit.purchases
-            ? 'Now that’s a customer!'
-            : 'Excellent taste!',
+            ? merchantReactions.additional
+            : merchantReactions.purchase,
       );
       perform(expensive ? 'high-value' : 'purchase');
     } else if (action.type === 'refresh') {
-      setReaction('I’ve just received a fresh shipment.');
+      setReaction(merchantReactions.refresh);
       perform('refresh');
     } else if (action.type === 'leave') {
-      setReaction(visit.purchases ? 'Until we meet again!' : 'Just browsing, were we?');
+      setReaction(visit.purchases ? merchantReactions.farewell : merchantReactions.browsing);
       perform(visit.purchases ? 'exit' : 'departure');
     }
     setDialog(action.type === 'sell' ? { kind: 'inventory' } : null);
