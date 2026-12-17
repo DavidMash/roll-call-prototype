@@ -105,7 +105,7 @@ export type LeftHandId = 'ones' | 'twos' | 'threes' | 'fours' | 'fives' | 'sixes
   | 'odds' | 'evens' | 'chance';
 export type RightHandId = Exclude<HandId, LeftHandId>;
 export type HandSection = 'left' | 'right';
-export type Phase = 'merchant' | 'quest' | 'round' | 'roundSummary' | 'infernoMeter' | 'inferno' | 'infernoReward' | 'hexer' | 'scenarioComplete' | 'bust' | 'flameSelection' | 'specialOffer' | 'shop' | 'lost' | 'error';
+export type Phase = 'infernoVisit' | 'merchant' | 'quest' | 'round' | 'roundSummary' | 'infernoMeter' | 'inferno' | 'infernoReward' | 'hexer' | 'scenarioComplete' | 'bust' | 'flameSelection' | 'specialOffer' | 'shop' | 'lost' | 'error';
 export type ScoreSource = 'hand' | 'curtainCall' | 'jumpingBean' | 'hitchhiker' | 'boss' | 'cherryBomb';
 export type HandPlaySource = 'manual' | 'jumpingBean' | 'freePlay';
 export type RunMode = 'normal' | 'tutorial' | 'scenario';
@@ -584,6 +584,10 @@ export interface ChapterLifecycleState {
   /** The post-R3 reward for this Chapter has already been selected. */
   specialOfferConsumed: boolean;
   flameRewardConsumed?: boolean;
+  infernoEvidenceThrough?: number;
+  infernoCompleted?: boolean;
+  /** Carry the Camp purchase through the Inferno and any Chapter-opening character until the first opening roll. */
+  pendingDiePurchaseForNextRound?: boolean;
   precedingHands?: Partial<Record<number, HandId[]>>;
   treasuryPaid?: boolean;
 }
@@ -885,7 +889,14 @@ export interface Board {
   infernoProgress: InfernoProgressState;
   infernoEvaluation: InfernoEvaluationState | null;
   infernoEvaluationSuspendedUntilNewFlame: boolean;
-  /** Number of future completed Rounds for which a deal remains blocked after rejection. */
+  infernoVisit?: {
+    chapter: number;
+    greeting: keyof typeof import('./infernoDialogue').INFERNO_GREETINGS;
+    stage: 'intro' | 'performance' | 'gift' | 'invest' | 'closing';
+    flameInstanceId?: number;
+    declined?: boolean;
+  };
+  /** Historical per-Round Deal cooldown through revision 14. */
   infernoDealCooldownRounds: number;
   /** Durable presentation-only state; never participates in scoring or offer selection. */
   infernoMeter: InfernoMeterPresentationState;
@@ -1352,7 +1363,7 @@ export interface EngulfmentAssetRef {
   instanceId: FlameInstanceId;
   slot: FlameSlotIndex;
 }
-export type Action = RunAction & { adoptItemOffers?: true };
+export type Action = RunAction & { adoptItemOffers?: true; infernoActionId?: number };
 
 type RunAction =
   | import('./quests').QuestAction
@@ -1415,6 +1426,7 @@ type RunAction =
   | { type: 'SHOP_BACK' }
   | { type: 'CONTINUE_BOSS_INTRO' }
   | { type: 'UNLOCK_SHOP_EXIT' }
+  | { type: 'ADVANCE_INFERNO_VISIT'; chapter: number; stage: 'intro' | 'invest' | 'closing' }
   | { type: 'NEXT_CHAPTER' }
   | { type: 'NEXT_ROUND' };
 export interface RunLedgerRuntime {

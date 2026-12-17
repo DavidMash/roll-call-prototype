@@ -1,4 +1,4 @@
-import { TREASURY_RULESET } from './rulesRevision';
+import { TREASURY_RULESET, MERCHANT_RULESET } from './rulesRevision';
 import { KINGDOM_RULESET, HEXER_RULESET, HUNTER_RULESET, ITEM_SALES_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, BALANCE_RULESET, COLLECTOR_RULESET, CARGO_ECONOMY_RULESET, CARAVAN_RULESET, REWARD_SESSIONS_RULESET, CURRENT_RULESET, ITEM_OFFERS_RULESET, LEGACY_RULESET } from './rulesRevision';
 import { describe, expect, it } from 'vitest';
 import { dispatch, newRun } from './engine';
@@ -11,13 +11,13 @@ import type { RunHistoryV2Event } from './runHistoryV2';
 import type { RunLedgerChunk } from './types';
 
 describe('run ledger repository', () => {
-  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] as const)('round-trips revision %i and rejects relabeling an existing run', async revision => {
+  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] as const)('round-trips revision %i and rejects relabeling an existing run', async revision => {
     const repository = new MemoryRunRepository();
     const initial = newRun('rules-compatibility', undefined, { rulesRevision: revision });
     await repository.commit('normal', initial.session, [initial.ledgerChunk]);
     const snapshot = (await repository.exportSnapshot('normal'))!;
     expect(snapshot.ruleset).toBe([LEGACY_RULESET, BALANCE_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET,
-      CARAVAN_RULESET, CARGO_ECONOMY_RULESET, COLLECTOR_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, ITEM_SALES_RULESET, HUNTER_RULESET, HEXER_RULESET, KINGDOM_RULESET, TREASURY_RULESET, CURRENT_RULESET][revision - 1]);
+      CARAVAN_RULESET, CARGO_ECONOMY_RULESET, COLLECTOR_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, ITEM_SALES_RULESET, HUNTER_RULESET, HEXER_RULESET, KINGDOM_RULESET, TREASURY_RULESET, MERCHANT_RULESET, CURRENT_RULESET][revision - 1]);
     const restored = new MemoryRunRepository();
     await restored.importSnapshot(snapshot, { replaceExisting: false });
     const state = (await restored.load('normal'))!.session.state;

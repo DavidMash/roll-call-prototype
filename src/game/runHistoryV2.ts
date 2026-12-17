@@ -682,7 +682,12 @@ export interface MerchantEvent extends RunHistoryV2Envelope {
   offers: { type:ItemType; price:number; sold:boolean; specialty:boolean }[];
   balance:number; paidRefreshes:number; favor:number; itemId?:number; outgoingId?:number; offerId?:number; price?:number;
 }
-export type RunHistoryV2Event = MerchantEvent | RunStartedEvent | ChapterStartedEvent | RoundAttemptStartedEvent | RollBatchEvent
+export interface InfernoVisitEvent extends RunHistoryV2Envelope {
+  kind: 'chapter_inferno'; chapter: number;
+  step: 'arrived' | 'evaluated' | 'declined' | 'gift' | 'completed';
+  power?: number; tier?: number; flameInstanceId?: number;
+}
+export type RunHistoryV2Event = InfernoVisitEvent | MerchantEvent | RunStartedEvent | ChapterStartedEvent | RoundAttemptStartedEvent | RollBatchEvent
   | HandScoredEvent | SpecialDieActivatedEvent | FetchTargetChangedEvent | ShopVisitStartedEvent | ShopStageChangedEvent | TrainingSessionStartedEvent | TeamTrainingAppliedEvent | ShopVisitCompletedEvent
   | ShopOffersPresentedEvent | ShopTransactionEvent | TemperChangedEvent | FlameChangedEvent | ChargeChangedEvent | FlameChargeGeneratedEvent
   | EngulfmentAttemptedEvent | InfernoEvaluatedEvent | InfernoSuspensionChangedEvent

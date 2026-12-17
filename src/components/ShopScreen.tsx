@@ -7,7 +7,7 @@ import { effectiveForgePrice } from '../game/items';
 import { ActionIcon, Badge, Button, Card, Group, Modal, Paper, Progress, ScrollArea, Stack, Tabs, Text, UnstyledButton } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
 import { encounterInfo } from '../game/bosses';
-import { chapterLabel, chapterRoundForRound } from '../game/chapters';
+import { awaitsChapterInferno, chapterLabel, chapterRoundForRound } from '../game/chapters';
 import { offerRerollCost } from '../game/config';
 import { formatExactScore, formatPlayerNumber } from '../game/copy';
 import { startingTargetForScenario, targetForRound } from '../game/goals';
@@ -114,6 +114,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
   const stage = shop.stage ?? 'shop';
   const returnedFromBust = board.bust;
   const nextChapter = !returnedFromBust && shop.kind === 'post_boss';
+  const departure = awaitsChapterInferno(board) ? 'MEET THE INFERNO' : 'NEXT CHAPTER';
   const preparationRound = returnedFromBust ? board.round : board.round + 1;
   const upcomingBoss = board.bossSchedule[preparationRound];
   const upcoming = upcomingBoss && encounterInfo(board, preparationRound, upcomingBoss);
@@ -472,16 +473,19 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
       })}</div>
     </Paper>}
 
+    {nextChapter && departure === 'MEET THE INFERNO' && stage === availableShopStages(board).at(-1) &&
+      <Text ta="center" size="xs" c="dimmed">Finish preparing here. Your next kingdom begins after the Inferno.</Text>}
     <RunActionPortal><RunActionLayout className="shop-action-dock"
       left={navigationHistory.length > 1 ? <Button size="sm" variant="default" disabled={busy} data-testid="shop-back"
         onClick={() => submit({ type: 'SHOP_BACK' })}>BACK</Button> : undefined}
       right={forwardStage && forwardLabel
       ? <Button size="sm" disabled={busy} data-testid="shop-stage-continue" onClick={() => submit({ type: 'SET_SHOP_STAGE', stage: forwardStage })}>{forwardLabel}</Button>
       : <Button size="sm" disabled={busy || shop.exitUnlocked === false || rosterCount === 0}
-        aria-label={returnedFromBust ? `RETRY ROUND ${formatPlayerNumber(retryRound)}` : nextChapter ? 'NEXT CHAPTER' : 'NEXT ROUND'}
+        aria-label={returnedFromBust ? `RETRY ROUND ${formatPlayerNumber(retryRound)}` : nextChapter ? departure : 'NEXT ROUND'}
+        title={nextChapter && departure === 'MEET THE INFERNO' ? 'Finish preparing here. The next kingdom begins immediately after your meeting.' : undefined}
         data-testid="shop-progression-action"
         color={returnedFromBust ? 'red' : undefined} onClick={requestProgression}>
-        {returnedFromBust ? `RETRY ROUND ${formatPlayerNumber(retryRound)}` : nextChapter ? 'NEXT CHAPTER' : 'NEXT ROUND'} →</Button>} /></RunActionPortal>
+        {returnedFromBust ? `RETRY ROUND ${formatPlayerNumber(retryRound)}` : nextChapter ? departure : 'NEXT ROUND'} →</Button>} /></RunActionPortal>
 
     <Modal opened={bossDetailsOpen && !!upcomingBoss} onClose={() => setBossDetailsOpen(false)} centered
       title={upcoming ? `${upcoming.tier} · ${upcoming.name}` : 'ENCOUNTER DETAILS'}

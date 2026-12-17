@@ -1,5 +1,6 @@
 import { Button, Group, Select, Stack, Switch, Text } from '@mantine/core';
 import { Fragment, useState } from 'react';
+import { ChapterInferno } from '../../components/ChapterInferno';
 import { ChapterSplash } from '../../components/ChapterSplash';
 import { RunMapTransition } from '../../components/RunMapTransition';
 import { BossEncounterScreen } from '../../components/BossEncounterScreen';
@@ -58,7 +59,7 @@ export default function KingdomLab() {
     setSelection(emptySelection());
   }
 
-  function submit(action: Action) { show(dispatch(state, action)); }
+  function submit(action: Action) { show(dispatch(state, state.infernoVisit ? { ...action, infernoActionId: state.nextActionId } : action)); }
   function loadPreview() {
     setPreviewKey(key => key + 1);
     show(kingdomFixture(id, scene, developed, treasury, preset));
@@ -114,6 +115,7 @@ export default function KingdomLab() {
         <BossEncounterScreen board={state} busy={false} submit={submit}/> :
       state.phase === 'shop' ? <Group><Text>Camp · Round {state.round}</Text><Button onClick={nextShop}>Leave Camp</Button>
         {machine && <Button onClick={() => submit({type:'ACTIVATE_ITEM',itemId:machine.id})}>Use Time Machine</Button>}</Group> :
+      state.phase === 'infernoVisit' ? <ChapterInferno key={state.infernoVisit!.stage} board={state} busy={false} submit={submit}/> :
       state.phase === 'infernoMeter' ? <Button onClick={() => submit({type:'CONTINUE_INFERNO_METER'})}>Continue Inferno meter</Button> :
       state.phase === 'inferno' ? <Button onClick={() => submit({type:state.infernoEvaluation?.success?'NOT_YET':'CONTINUE_INFERNO_EVALUATION'})}>Continue Inferno</Button> :
       state.phase === 'flameSelection' ? <Group data-testid="lab-flames">{state.flameSelection?.offers.map(o => <Button key={o.id} onClick={() => submit({type:'CHOOSE_FLAME',offerId:o.id})}>{o.flame}</Button>)}</Group> :

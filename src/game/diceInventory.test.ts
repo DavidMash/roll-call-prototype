@@ -281,7 +281,7 @@ describe('fixed Storage, persistence, and rollback', () => {
     resolver.evaluate();
     expect(state.diceInventory.storage).toHaveLength(5);
     resolver.continueRoundSummary();
-    expect(state.phase).toBe('flameSelection');
+    expect(state.phase).toBe('shop');
     expect(state.diceInventory.storage).toHaveLength(5);
   });
 

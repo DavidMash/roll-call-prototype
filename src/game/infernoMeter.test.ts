@@ -45,7 +45,7 @@ function appendClear(state: GameState, round: number): void {
 }
 
 function readyState(power = 20): { state: GameState; instanceId: number } {
-  const state = newRun('inferno-meter-cooldown', constant).state;
+  const state = newRun('inferno-meter-cooldown', constant, {rulesRevision:14}).state;
   const flame = placeFlameInstance(state, 'ultimate', 100);
   for (let round = 1; round <= 3; round++) { appendFlameHand(state, round, flame.instanceId, power); appendClear(state, round); }
   state.round = 3;

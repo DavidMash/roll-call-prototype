@@ -2,9 +2,15 @@ import { addressedRng, randomIndex } from './rng';
 import { TREASURIES, treasuryForChapter } from './treasuries';
 import { KINGDOMS, kingdomForChapter } from './kingdoms';
 import { bossTypeForRound, isBigBossType, isMiniBossType } from './bosses';
-import type { BigBossType, BossType, ChapterPlan, MiniBossType } from './types';
+import type { Board, BigBossType, BossType, ChapterPlan, MiniBossType } from './types';
 
 export const ROUNDS_PER_CHAPTER = 6;
+
+export function awaitsChapterInferno(board: Pick<Board, 'rulesRevision' | 'round' | 'chapterLifecycle'>) {
+  const lifecycle = board.chapterLifecycle[chapterNumberForRound(board.round)];
+  return (board.rulesRevision ?? 1) >= 15 && chapterRoundForRound(board.round) === ROUNDS_PER_CHAPTER
+    && lifecycle?.infernoEvidenceThrough !== undefined && !lifecycle.infernoCompleted;
+}
 
 export interface ChapterPosition {
   chapterNumber: number;

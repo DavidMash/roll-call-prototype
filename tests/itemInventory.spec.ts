@@ -21,7 +21,7 @@ function openShop(state: GameState): void {
 }
 
 function validItemState(type: ItemType, seed = `item-interface-${type}`, rulesRevision?: GameState['rulesRevision']): { state: GameState; item: ItemInstance } {
-  const state = newRun(seed, fixed, { rulesRevision: type === 'hexerLure' ? 10 : rulesRevision }).state;
+  const state = newRun(seed, fixed, { rulesRevision: type === 'hexerLure' ? 10 : type === 'infernoLure' ? 14 : rulesRevision }).state;
   state.target = 1_000_000n;
   state.stats.rounds.at(-1)!.target = state.target;
   if (['discountCard', 'growthHormone', 'cloneMachine', 'andresHammer'].includes(type)) openShop(state);
@@ -308,10 +308,10 @@ test('playback blocks a second item while the first authoritative result is anim
   await expect(modal.getByRole('button', { name: 'Use Emergency Pack' })).toBeDisabled();
 });
 
-test('ordinary catalog contains four targeted and seventeen non-targeted Items, with Pelt exclusive to Quests', () => {
+test('ordinary catalog contains four targeted and sixteen non-targeted Items, with both Lures retired and Pelt exclusive to Quests', () => {
   expect(targetedTypes.size).toBe(4);
   expect(Object.values(ITEMS).filter(item => item.target).map(item => item.type).sort()).toEqual([...targetedTypes].sort());
-  expect(ITEM_TYPES.filter(type => !ITEMS[type].target)).toHaveLength(17);
-  expect(Object.values(ITEMS).filter(item => !ITEM_TYPES.includes(item.type)).map(item => item.type).sort()).toEqual(['hexerLure', 'pelt']);
+  expect(ITEM_TYPES.filter(type => !ITEMS[type].target)).toHaveLength(16);
+  expect(Object.values(ITEMS).filter(item => !ITEM_TYPES.includes(item.type)).map(item => item.type).sort()).toEqual(['hexerLure', 'infernoLure', 'pelt']);
   expect(ITEMS.pelt).toMatchObject({ discovery: 'quest', target: null, environments: [] });
 });

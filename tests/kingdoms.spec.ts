@@ -127,7 +127,6 @@ test('a complete Chapter through the ordinary game shell', async ({page}, info) 
       await expect(summary).toContainText(local===6?'KINGDOM CONQUERED':local===3?'TREASURY CLEARED':`ROUND ${local} CLEARED`,{timeout:15000});
       await page.getByRole('button',{name:/^CONTINUE/}).click();
       if(local===3) await expect(page.getByRole('button',{name:'TAKE',exact:true})).toHaveCount(0);
-      if(local===6) await page.getByRole('button',{name:'SELECT FLAME',exact:true}).first().click();
       const visitRound=(await readRunState(page))!.chapterPlans[2]!.merchantRound;
       if (global===visitRound) {
         await expect(page.getByRole('heading',{name:'THE MERCHANT',exact:true})).toBeVisible();
@@ -136,9 +135,13 @@ test('a complete Chapter through the ordinary game shell', async ({page}, info) 
       if (local===2 || local===5) await page.getByTestId('boss-encounter-continue').click();
       await expect(page.getByTestId('shop-stage-indicator')).toBeVisible({timeout:12000});
       await goToShopStage(page,'flames');
-      await page.getByRole('button',{name:local===6?'NEXT CHAPTER':'NEXT ROUND',exact:true}).click();
+      await page.getByRole('button',{name:local===6?'MEET THE INFERNO':'NEXT ROUND',exact:true}).click();
     });
   }
+  await page.getByRole('button',{name:'Skip dialogue'}).click();
+  await page.getByRole('button',{name:'SELECT FLAME',exact:true}).first().click();
+  await page.getByRole('button',{name:/Stoke Flame ·/}).click();
+  await page.getByRole('button',{name:'Next Chapter',exact:true}).click();
   await expect(splash).toHaveAttribute('data-chapter','3');
   await expect(splash).not.toContainText('THE CLOCKWORK KINGDOM');
   const saved = (await readRunState(page))!;

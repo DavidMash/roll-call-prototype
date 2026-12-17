@@ -130,7 +130,9 @@ describe('Collector',()=>{
     expect(end.gold-s.gold).toBe(gold);expect(end.quests!.favor.collector).toBe(favor);
     expect(end.quests!.contracts.at(-1)!.settlement).toMatchObject({outcome,gold});
     expect(end.specialOffer?.reward?.allowance).toBe(outcome==='completed'?q(s).allowance:undefined);
-    expect(end.shop).toEqual(s.shop);
+    expect(s.shop).toBeNull();
+    if (outcome === 'completed') expect(end.shop).toBeNull();
+    else expect(end.shop?.visitId).toBe(s.nextShopVisitId);
     ids.forEach(id=>expect(end.diceInventory.instances[id]).toBeUndefined());
     if(mode==='keep') expect(end.diceInventory).toEqual(original);
     if(preset==='collectorEmpty') expect(Object.values(end.diceInventory.instances).map(d=>d.effects[0].type)).toEqual(['basic']);

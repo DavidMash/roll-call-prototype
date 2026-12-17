@@ -155,7 +155,7 @@ export function renderRunSummaryV2(state: GameState): string {
     `Item resources canonical: ${number(items.canonical.actualGoldEarned)}G earned · ${number(items.canonical.actualTemperEarned)}T earned · Cherry Bomb ${number(items.canonical.cherryBombScore)} Score`,
     `Avoided costs canonical: ${number(items.canonical.purchaseGoldSaved)}G purchases · ${number(items.canonical.forgeTemperSaved)}T Forge`,
     `Permanent outcomes canonical: ${number(items.canonical.growthHormoneEffectLevels)} Effect levels · ${number(items.canonical.cloneMachineDiceCreated)} cloned Dice`,
-    (state.rulesRevision ?? 1) >= 11 ? `Inferno Lure factor total: ${number(items.canonical.infernoLureFactorTotal)}` : `Lures canonical: Inferno factor total ${number(items.canonical.infernoLureFactorTotal)} · Hexer simulated Rounds ${number(items.canonical.hexerLureSimulatedRounds)}`,
+    ...((state.rulesRevision ?? 1) >= 15 ? [] : [(state.rulesRevision ?? 1) >= 11 ? `Inferno Lure factor total: ${number(items.canonical.infernoLureFactorTotal)}` : `Lures canonical: Inferno factor total ${number(items.canonical.infernoLureFactorTotal)} · Hexer simulated Rounds ${number(items.canonical.hexerLureSimulatedRounds)}`]),
     `Item provenance: ${number(items.retainedEvents)} retained events · ${number(items.rolledBackEvents)} rolled-back events`,
   ].join('\n');
 }

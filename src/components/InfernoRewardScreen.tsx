@@ -6,6 +6,8 @@ import { CollectibleDieVisual } from './CollectibleDieVisual';
 import { DieEffectsLabel } from './DieTypeLabel';
 import { RarityBadge } from './RarityBadge';
 
+import { InfernoEyes } from './EncounterEyes';
+
 export function InfernoRewardScreen({ board, inventory, busy, animatedDice = false, submit }: {
   board: Board;
   inventory: DiceInventory;
@@ -48,6 +50,7 @@ export function InfernoRewardScreen({ board, inventory, busy, animatedDice = fal
     </Stack>;
   }
   return <Stack gap="md" className="inferno-reward-screen" data-testid="inferno-reward-screen">
+    {board.infernoVisit && <div className="inferno-gift-eyes"><InfernoEyes pose="watching"/></div>}
     <Paper p="lg" className="inferno-reward-heading">
       <Group justify="space-between" align="flex-start">
         <div><Text size="xs" fw={850} tt="uppercase" lts=".14em" c="orange">Engulfment Reward</Text>

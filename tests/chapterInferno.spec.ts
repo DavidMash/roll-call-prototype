@@ -1,0 +1,62 @@
+import { expect, test } from '@playwright/test';
+import { atInferno } from '../src/dev/inferno/fixture';
+import { enterRun, installRunState, readRunState } from './uiHelpers';
+import { TIP_CATALOG, seenKeysForTopic } from '../src/tips/catalog';
+
+test.use({hasTouch:true, video:'on'});
+
+for (const width of [320, 390, 430, 768, 1280]) {
+  test('Chapter-end Flame Gift and investment at ' + width, async ({page}, info) => {
+    await page.setViewportSize({width, height: width < 768 ? 740 : 900});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.addInitScript(keys => localStorage.setItem('roll-call:tips-progress',JSON.stringify({version:2,seen:keys})), TIP_CATALOG.flatMap(t=>seenKeysForTopic(t.id)));
+    await installRunState(page,atInferno('first'));
+    await enterRun(page);
+    const visit = page.getByTestId('chapter-inferno');
+    await expect(visit).toContainText("Well, well");
+    await page.screenshot({path:info.outputPath('intro.png')});
+    await visit.getByRole('button',{name:'Skip dialogue'}).press('Enter');
+    const gift = page.getByRole('button',{name:'SELECT FLAME',exact:true}).first();
+    await expect(gift).toBeVisible();
+    await page.screenshot({path:info.outputPath('gift.png')});
+    if(width === 390) await gift.tap(); else await gift.click();
+    const slider = visit.getByRole('slider');
+    await expect(slider).toBeVisible();
+    await page.reload();
+    await enterRun(page);
+    await slider.focus();
+    await page.keyboard.press('End');
+    await expect(visit).toContainText('Bonfire');
+    await page.screenshot({path:info.outputPath('investment.png')});
+    await visit.getByRole('button',{name:/Stoke Flame · 100G/}).click();
+    await expect(visit.getByRole('button',{name:'Next Chapter'})).toBeVisible();
+    await expect.poll(async()=>(await readRunState(page))?.gold).toBe(50);
+    await visit.getByRole('button',{name:'Next Chapter'}).click();
+    await expect(page.getByTestId('chapter-splash')).toHaveAttribute('data-chapter','2');
+  });
+}
+test.describe('Deal recording',()=>{
+ test('Inspect and accept a Deal with a requested Die', async ({page},info)=>{
+  await page.setViewportSize({width:1280,height:960});
+  await page.goto('/inferno-lab?scene=die');
+  await page.getByRole('button',{name:'Skip dialogue'}).click();
+  await page.getByRole('button',{name:'Continue',exact:true}).click();
+  await expect(page.getByTestId('inferno-deal')).toBeVisible();
+  await expect(page.locator('[data-testid^="requested-die-"]')).toBeVisible();
+  const deal = page.getByTestId('inferno-deal');
+  await expect(deal.locator('.inferno-fire-right')).toHaveCSS('opacity','1');
+  await deal.locator('.inferno-fire-right').evaluate(img => (img as HTMLImageElement).decode());
+  await page.screenshot({path:info.outputPath('deal.png')});
+  await page.getByRole('button',{name:'TAKE THE DEAL'}).click();
+  await page.getByTestId('engulfment-success').getByRole('button',{name:'CONTINUE',exact:true}).click();
+  await expect(page.getByTestId('inferno-reward-screen')).toBeVisible();
+  await page.screenshot({path:info.outputPath('rewards.png')});
+  while(await page.getByRole('button',{name:'CLAIM',exact:true}).count()){
+    await page.getByRole('button',{name:'CLAIM',exact:true}).first().click();
+  }
+  await page.getByRole('button',{name:'SELECT FLAME',exact:true}).first().click();
+  await page.getByRole('button',{name:/Stoke Flame ·/}).click();
+  await page.getByRole('button',{name:'Next Chapter'}).click();
+  await expect(page.getByRole('dialog',{name:'The Caravan Quest'})).toBeVisible();
+ });
+});

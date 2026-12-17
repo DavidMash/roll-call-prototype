@@ -1,3 +1,4 @@
+import { INFERNO_GREETINGS } from './infernoDialogue';
 import { assertMerchant, merchantError } from './merchant';
 import { trialAt } from './kingdoms';
 import { saleFailsDelivery, heavyRestraints } from './cargo';
@@ -19,7 +20,7 @@ import { ALL_HAND_IDS, availableHandIds, HANDS, initialHandLevels, initialHandPl
 import { addressedRng, hashSeed, RUN_RANDOM_RULESET, SeededRng } from './rng';
 import { boardSnapshot, createStats } from './telemetry';
 import { activeEncounterDice, bossSchedule, currentlyPlayableManualHands, isBigBossRound, requiredEncounterDieIds, unavailableEncounterHands } from './bosses';
-import { chapterNumberForRound, ensureChapterPlan } from './chapters';
+import { awaitsChapterInferno, chapterNumberForRound, ensureChapterPlan } from './chapters';
 import { formatPlayerNumber } from './copy';
 import { appendCriticalDiagnostic, appendDebugTrace, createDebugTrace, normalizeDebugTrace, type DebugTraceMode } from './debugTrace';
 import { isRollbackState } from './rollback';
@@ -450,6 +451,17 @@ export function normalizeGameState(state: GameState): GameState {
   next.randomState = next.randomState?.ruleset === RUN_RANDOM_RULESET
     ? { ruleset: RUN_RANDOM_RULESET, roundOrdinals: { ...(next.randomState.roundOrdinals ?? {}) } }
     : { ruleset: RUN_RANDOM_RULESET, roundOrdinals: {} };
+  const visit = next.infernoVisit;
+  if (next.phase === 'infernoVisit' && !visit) throw new Error('Missing Chapter-ending Inferno visit.');
+  if (visit) {
+    const chapter = chapterNumberForRound(next.round);
+    const validPhase = visit.stage === 'gift' ? next.phase === 'flameSelection'
+      : visit.stage === 'performance' ? ['infernoMeter', 'inferno', 'infernoReward', 'specialOffer'].includes(next.phase)
+      : ['intro', 'invest', 'closing'].includes(visit.stage) && next.phase === 'infernoVisit';
+    if (visit.chapter !== chapter || !awaitsChapterInferno(next) || !Object.hasOwn(INFERNO_GREETINGS, visit.greeting) || !validPhase
+      || (visit.stage === 'invest' && !next.flameSlots.some(flame => flame && flame.instanceId === visit.flameInstanceId)))
+      throw new Error('Invalid Chapter-ending Inferno visit.');
+  }
   next.runMode ??= 'normal';
   next.itemInventory = normalizeItemInventory(next.itemInventory);
   next.itemDiscovery = { ...initialItemDiscovery(), ...(next.itemDiscovery ?? {}) };
@@ -792,6 +804,14 @@ export function validateAction(state: Board | GameState, action: Action): string
   if (state.phase === 'hexer' && state.hexer.pendingEncounter?.chapter !== undefined
     && action.type !== 'START_HEXER_PRESENTATION' && action.type !== 'CONTINUE_HEXER_ENCOUNTER')
     return 'Finish the Hexer encounter first.';
+  if (state.infernoVisit && 'nextActionId' in state && state.nextActionId !== action.infernoActionId)
+    return 'This Inferno decision has expired.';
+  if (action.infernoActionId !== undefined && !state.infernoVisit) return 'This Inferno visit has ended.';
+  if (action.type === 'ADVANCE_INFERNO_VISIT') {
+    return state.phase === 'infernoVisit' && state.infernoVisit?.chapter === action.chapter && state.infernoVisit.stage === action.stage
+      && ['intro','invest','closing'].includes(action.stage) ? null : 'This Inferno decision has expired.';
+  }
+  if (state.phase === 'infernoVisit' && action.type !== 'STOKE_FLAME') return 'Finish the Inferno encounter first.';
   if (action.type === 'MERCHANT') {
     if (!('nextActionId' in state) || action.expectedActionId !== state.nextActionId || state.merchant?.chapter !== action.chapter || state.merchant?.generation !== action.generation) return 'This transaction has expired.';
     return merchantError(state,action.decision);
@@ -1006,8 +1026,9 @@ export function validateAction(state: Board | GameState, action: Action): string
     return null;
   }
   if (action.type === 'STOKE_FLAME') {
-    if (state.phase !== 'shop' || !state.shop) return 'Flames can only be Stoked at Camp.';
-    if (state.shop.stage !== 'flames') return 'Flames can only be Stoked during Flames.';
+    if (state.phase === 'infernoVisit') {
+      if (state.infernoVisit?.stage !== 'invest' || state.infernoVisit.flameInstanceId !== action.flameInstanceId) return 'Choose the newly acquired Flame.';
+    } else if (state.phase !== 'shop' || state.shop?.stage !== 'flames') return 'Flames can only be Stoked during Flames.';
     const flame = flameInstances(state).find(item => item.instanceId === action.flameInstanceId);
     if (!flame) return 'Choose an active Flame to invest in.';
     if (flame.stage !== 'ember') return 'That Flame is already a Bonfire.';
@@ -1530,16 +1551,16 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
             : `Flame slot ${slot + 1} acquired ${FLAMES[offer.flame].name} as a 0-Gold Ember` });
         resolver.recordUltimateTargets('acquired', offer.flame === 'ultimate');
         resolver.recordBenchWarmerTarget('acquired', offer.flame === 'benchWarmer');
-        resolver.openShop();
+        resolver.finishFlameGift(instanceId);
         break;
       }
       case 'STOKE_FLAME': {
         const flame = flameInstances(next).find(item => item.instanceId === action.flameInstanceId)!;
         const id = flame.type;
         const slot = next.flameSlots.findIndex(item => item?.instanceId === flame.instanceId) as FlameSlotIndex;
-        const source = 'shop' as const;
+        const source = next.infernoVisit ? 'flame_selection' as const : 'shop' as const;
         const from = flame.investedGold;
-        resolver.spendGold(action.amount, `Stoked ${FLAMES[id].name}: −${formatPlayerNumber(action.amount)} Gold (Camp)`, 'flameInvestment');
+        resolver.spendGold(action.amount, `Stoked ${FLAMES[id].name}: −${formatPlayerNumber(action.amount)} Gold (${next.infernoVisit ? 'Inferno Gift' : 'Camp'})`, 'flameInvestment');
         flame.investedGold += action.amount;
         next.infernoProgress.recentAction = 'flame_invested';
         recalculateMaxCharge(next);
@@ -1556,8 +1577,10 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
             message: `${FLAMES[id].name} became a Bonfire in Flame slot ${slot + 1} · +10 Temper` });
           resolver.addTemper(10, 'bonfire', 'BONFIRE CREATED');
         }
+        if (next.infernoVisit) next.infernoVisit.stage = 'closing';
         break;
       }
+      case 'ADVANCE_INFERNO_VISIT': resolver.advanceChapterInferno(); break;
       case 'CONTINUE_ROUND_SUMMARY': resolver.continueRoundSummary(); break;
       case 'CONTINUE_INFERNO_METER': resolver.continueInfernoMeter(); break;
       case 'CONTINUE_INFERNO_EVALUATION': resolver.continueInfernoEvaluation(); break;
@@ -1569,10 +1592,10 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
       case 'CHOOSE_INFERNO_REWARD': resolver.chooseInfernoReward(action.offerId); break;
       case 'PLACE_INFERNO_DIE': resolver.placeInfernoRewardDie(action.destination, action.expectedDieId); break;
       case 'CANCEL_INFERNO_MAKE_ROOM': resolver.cancelInfernoMakeRoom(); break;
-      case 'CONTINUE_FLAME_SELECTION': resolver.openShop(); break;
+      case 'CONTINUE_FLAME_SELECTION': resolver.finishFlameGift(); break;
       case 'SKIP_FLAME_SELECTION':
         resolver.emit({ type: 'FLAME_SKIPPED', message: `Skipped Flame acquisition for round ${formatPlayerNumber(next.round)}` });
-        resolver.openShop();
+        resolver.finishFlameGift();
         break;
       case 'CHOOSE_SPECIAL_OFFER':
         resolver.chooseSpecialOffer(action.offerId);
@@ -1665,7 +1688,10 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
       case 'NEXT_CHAPTER':
         resolver.emitV2({ kind: 'shop_visit_completed', shopVisitId: next.shop!.visitId!,
           stage: next.shop!.stage as Exclude<NonNullable<Shop['stage']>, 'shop'>, progression: 'next_chapter' });
-        next.round++; next.roundAttemptNumber = 1; resolver.startChapterRound(); break;
+        if (awaitsChapterInferno(next))
+          resolver.startChapterInferno();
+        else { next.round++; next.roundAttemptNumber = 1; resolver.startChapterRound(); }
+        break;
       case 'NEXT_ROUND':
         resolver.emitV2({ kind: 'shop_visit_completed', shopVisitId: next.shop!.visitId!,
           stage: next.shop!.stage as Exclude<NonNullable<Shop['stage']>, 'shop'>, progression: 'next_round' });
@@ -1678,7 +1704,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
   const failedHuntTransaction = result.state.phase === 'error' && !!currentQuest(state)?.hunt
     && (action.type === 'SETTLE_QUEST' || result.state.prey?.captured && !state.prey?.captured);
   if (result.state.phase === 'error' && itemSellingEnabled(state)
-    && (failedHuntTransaction || action.type === 'MERCHANT' || action.type === 'SELL_ITEM' || action.type === 'RESOLVE_PELT' || action.type === 'CONFIRM_ITEM_REPLACEMENT')) {
+    && (state.infernoVisit || failedHuntTransaction || action.type === 'MERCHANT' || action.type === 'SELL_ITEM' || action.type === 'RESOLVE_PELT' || action.type === 'CONFIRM_ITEM_REPLACEMENT')) {
     return { state, session: sessionForState(state), events: [],
       ledgerChunk: chunkForResolution(state, null, null, state.nextHistorySeq),
       error: result.state.stats.resolutionError ?? 'The transaction could not be completed.' };

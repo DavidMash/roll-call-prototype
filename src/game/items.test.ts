@@ -59,9 +59,9 @@ function forceBust(state: GameState): void {
 }
 
 describe('item registry, inventory, eligibility, and validation', () => {
-  it('defines all 21 unique canonical items and exact centralized rarity weights', () => {
-    expect(ITEM_TYPES).toHaveLength(21);
-    expect(new Set(ITEM_TYPES.map(type => ITEMS[type].name)).size).toBe(21);
+  it('defines all 20 unique canonical items and exact centralized rarity weights', () => {
+    expect(ITEM_TYPES).toHaveLength(20);
+    expect(new Set(ITEM_TYPES.map(type => ITEMS[type].name)).size).toBe(20);
     expect(ITEM_TYPES.every(type => ITEMS[type].description.endsWith('Single use.'))).toBe(true);
     expect(ITEM_RARITY_WEIGHTS).toEqual({ common: 50, uncommon: 32, rare: 15, legendary: 3 });
   });
@@ -85,7 +85,9 @@ describe('item registry, inventory, eligibility, and validation', () => {
     state.itemDiscovery.chapterOneCompleted = true;
     state.itemDiscovery.infernoEncountered = true;
     state.itemDiscovery.curseReceived = true;
-    expect(eligibleItemTypes(state)).toEqual(expect.arrayContaining(['firewood', 'infernoLure']));
+    expect(eligibleItemTypes(state)).toContain('firewood');
+    expect(eligibleItemTypes(state)).not.toContain('infernoLure');
+    expect(eligibleItemTypes({...state,rulesRevision:14})).toContain('infernoLure');
     expect(eligibleItemTypes(state)).not.toContain('hexerLure');
     expect(eligibleItemTypes({...state, rulesRevision: 10})).toContain('hexerLure');
     expect(generateItemType(state, { next: (() => { const values = [.01, .5]; return () => values.shift()!; })() })).toBeTruthy();
@@ -433,7 +435,7 @@ describe('Shop and permanent item mechanics', () => {
 
 describe('Inferno, Hexer, Firewood, restoration, and persistence', () => {
   it('stacks Inferno Lures multiplicatively and expires them when cooldown blocks evaluation', () => {
-    let state = game('inferno-lure');
+    let state = newRun('inferno-lure',constant(),{rulesRevision:14}).state;
     placeFlameInstance(state, 'ultimate', 50);
     state.itemDiscovery.infernoEncountered = true;
     state = use(state, 'infernoLure').state;

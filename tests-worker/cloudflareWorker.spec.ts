@@ -10,7 +10,7 @@ import { cargoFixture } from '../src/dev/characters/cargoFixtures';
 import { partialQuestRewardFixture } from '../src/dev/characters/questFixtures';
 import { rulesRevision, LEGACY_RULESET, CURRENT_RULESET, type SnapshotRuleset } from '../src/game/rulesRevision';
 import { expect, test, type APIRequestContext, type BrowserContext } from '@playwright/test';
-import { dispatch, newRun } from '../src/game/engine';
+import { availableShopStages, dispatch, newRun } from '../src/game/engine';
 import { Resolver } from '../src/game/effects';
 import { activeEncounterDice, unavailableEncounterHands } from '../src/game/bosses';
 import { handOptions } from '../src/game/hands';
@@ -1985,7 +1985,7 @@ test('confirms only the selected Collector specimens after a cross-device restor
       const final=(await copy.load('normal'))!.session.state;
       return [final.phase,final.gold,final.quests!.contracts[0].stage,!!final.diceInventory.instances[give.id],
         !!final.diceInventory.instances[keep.id],final.quests!.favor.collector,final.shop?.visitId];
-    }).toEqual(['shop',s.gold+15,'unsuccessful',false,true,0,s.shop!.visitId]);
+    }).toEqual(['shop',s.gold+15,'unsuccessful',false,true,0,s.nextShopVisitId]);
   } finally { await Promise.all([first.close(),second.close()]); }
 });
 
@@ -2108,6 +2108,43 @@ test('restores a partial Quest reward and its Item sale on a second device', asy
       return [final.phase, final.gold, final.itemInventory.slots, final.stats.goldBySource.itemSale];
     }).toEqual(['shop', state().gold, state().itemInventory.slots, state().stats.goldBySource.itemSale]);
   } finally { await Promise.all([first.close(), second.close()]); }
+});
+
+test('restores a Chapter-end Flame investment on another device', async ({browser,request})=>{
+  await reset(request);
+  const account='inferno-investment';
+  const source=await browser.newContext(), destination=await browser.newContext();
+  try {
+    await login(source,account);await login(destination,account);
+    let state=newRun('cloud-inferno-invest').state;
+    state.round=6;
+    const resolver=new Resolver(state);
+    resolver.startRound();state.score=state.target;resolver.evaluate();resolver.continueRoundSummary();
+    state.gold=150;state.shop!.stage=availableShopStages(state).at(-1)!;state.shop!.exitUnlocked=true;
+    const initial=chunkForResolution(state,null,null,0);
+    const chunks=[initial];
+    function act(action:Action){
+      const result=dispatch(state,state.infernoVisit?{...action,infernoActionId:state.nextActionId}:action);
+      expect(result.error).toBeUndefined();chunks.push(result.ledgerChunk);state=result.state;
+    }
+    act({type:'NEXT_CHAPTER'});act({type:'ADVANCE_INFERNO_VISIT',chapter:1,stage:'intro'});
+    act({type:'CHOOSE_FLAME',offerId:state.flameSelection!.offers[0].id});
+    const repo=new MemoryRunRepository();
+    await repo.commit('normal',sessionForState(state),chunks);
+    const upload=await put(source.request,account,saveBody((await repo.exportSnapshot('normal'))!,crypto.randomUUID()));
+    expect(upload.ok(),await upload.text()).toBe(true);
+    const page=await destination.newPage();await page.goto('/');
+    await page.getByRole('button',{name:/Continue Free Play, Chapter/}).click();
+    await page.getByRole('slider',{name:'Gold to invest'}).press('End');
+    await page.getByRole('button',{name:/Stoke Flame · 100G/}).click();
+    await expect(page.getByTestId('chapter-inferno')).toContainText('50G remaining');
+    await expect.poll(async()=>{
+      const res=await source.request.get('/api/saves/active',{headers:{'x-roll-call-account-id':account}});
+      const remote=new MemoryRunRepository();await remote.importSnapshot((await res.json()).save.snapshot,{replaceExisting:false});
+      const latest=(await remote.load('normal'))!.session.state;
+      return [latest.infernoVisit?.stage,latest.gold,latest.flameSlots[0]?.stage,latest.temper];
+    }).toEqual(['closing',50,'bonfire',state.temper+10]);
+  } finally {await Promise.all([source.close(),destination.close()]);}
 });
 
 for (const owner of ['fixture','collector'] as const) test('restores a committed '+owner+' Quest receipt and its remaining selection through the local Worker', async ({ browser, request }) => {

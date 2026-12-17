@@ -5,6 +5,8 @@ import { FLAMES } from '../game/flames';
 import { SPECIAL_DICE } from '../game/specialDice';
 import type { Action, Board, DiceInventory } from '../game/types';
 
+import { InfernoEyes } from './EncounterEyes';
+
 const claimLabel = (count: number): string => count >= 3 ? 'CLAIM ALL 3' : `CHOOSE ${count}`;
 
 export function InfernoEvaluationScreen({ board, inventory, submit }: {
@@ -30,10 +32,11 @@ export function InfernoEvaluationScreen({ board, inventory, submit }: {
 
   return <Stack gap="lg" align="center" justify="center"
     className="inferno-evaluation-screen inferno-ready" data-testid="inferno-deal">
+    {board.infernoVisit && <InfernoEyes pose="offer" tier={deal.tier}/>}
     <div>
       <Text fw={950} tt="uppercase" lts=".18em" c="orange">THE INFERNO HAS AN OFFER</Text>
       <Title order={1}>TAKE THE DEAL?</Title>
-      <Text c="dimmed" ta="center">This offer is frozen. Keep playing and the next one may be different.</Text>
+      <Text c="dimmed" ta="center">{board.infernoVisit ? "I knew you'd find a use for that. Shall we make a Deal?" : 'This offer is frozen. Keep playing and the next one may be different.'}</Text>
     </div>
     <Paper className="inferno-ready-consequences" p="md" withBorder w="100%" maw={720}>
       <Text size="xs" fw={900} tt="uppercase" c="red">The Inferno wants</Text>

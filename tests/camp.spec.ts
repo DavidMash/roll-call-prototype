@@ -35,5 +35,5 @@ test('Camp navigation, linked Tip and Dice offer refresh retain the same run', a
   await expect(page.getByTestId('inventory-item-timeMachine')).toContainText('Use at Camp');
   const saved = await readRunState(page);
   expect(saved?.phase).toBe('shop');
-  expect(saved?.rulesRevision).toBe(14);
+  expect(saved?.rulesRevision).toBe(15);
 });

@@ -2379,3 +2379,14 @@ button.run-map-node:focus-visible { outline: 2px solid white; outline-offset: 3p
 .map-merchant { position:absolute; bottom:20px; left:0; transform:translateX(-50%); white-space:nowrap; pointer-events:none; z-index:2; border:1px solid #866c37;
   border-radius:5px; background:#19160f; color:#ffde83; padding:1px 4px; font-size:9px; line-height:1.35; }
 .run-map-stop.is-current .map-merchant { bottom:26px; }
+
+.chapter-inferno { padding:clamp(16px,4vw,44px); text-align:center; color:#ffdfc3; background:#090504; border-radius:10px; }
+.chapter-inferno { justify-content: safe center; min-height: min(65svh, 560px); }
+.chapter-inferno .inferno-eyes { width: min(250px, 60vw); aspect-ratio: 2.2; }
+.chapter-inferno[data-stage="invest"] .inferno-eyes { width: min(130px, 32vw); }
+.chapter-inferno input { display:block; width:min(240px, 64vw); min-height:32px; accent-color:#ff8833; }
+
+.inferno-gift-eyes { display: flex; justify-content: center; overflow: hidden; }
+.inferno-gift-eyes .inferno-eyes { width: clamp(72px, 13svh, 116px); aspect-ratio: 2; }
+
+.inferno-ready > .inferno-eyes { width: clamp(78px, 13svh, 128px); }

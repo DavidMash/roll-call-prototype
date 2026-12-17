@@ -1,4 +1,5 @@
 import { Badge, Button, Card, Group, Modal, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
+import { InfernoEyes } from './EncounterEyes';
 import { useState } from 'react';
 import { FLAMES, isChargeFlame } from '../game/flames';
 import type { Action, Board, FlameSlotIndex, GameEvent } from '../game/types';
@@ -34,13 +35,15 @@ export function FlameSelectionScreen({ board, event, busy, selectedOffer, setSel
   }
   return <Stack gap="xs" className="flame-selection-screen">
     <Group justify="space-between" className="shop-summary flame-selection-header phase-sticky-header">
-      <Text fw={800}>FLAME SELECTION</Text>
+      <Text fw={800}>{board.infernoVisit ? 'A GIFT FROM THE INFERNO' : 'FLAME SELECTION'}</Text>
+      {board.infernoVisit && <Text>{board.infernoVisit.declined ? 'Still attached to those, are we? Very well. Perhaps next time.' : board.infernoVisit.chapter===1 ? 'A gift. Go on. Take one.' : 'Here. Try this.'}</Text>}
     </Group>
+    {board.infernoVisit && <div className="inferno-gift-eyes"><InfernoEyes pose="watching"/></div>}
     {busy && <ScoreResolution event={event} busy={busy} onSkip={skip} />}
     <Paper p="xs" className="shop-section flame-offers-section" data-tip-anchor="flame-offers">
       <Group justify="space-between" className="section-heading"><Text fw={700} size="sm" tt="uppercase">Flame Offers</Text></Group>
       {reward.offers.length === 0 && <Text ta="center" fw={900} py="md" data-testid="all-flames-collected">ALL FLAMES COLLECTED</Text>}
-      {reward.offers.length > 0 && <div className="flame-choice-intro"><RichDescription copy={[text('Choose an '), term('ember'), text('. '), term('stoke', 'Stoke'), text(' it with '), term('gold'), text(' at Camp to grow its power.')]} /></div>}
+      {reward.offers.length > 0 && <div className="flame-choice-intro"><RichDescription copy={[text('Choose an '), term('ember'), text('. '), term('stoke', 'Stoke'), text(' it with '), term('gold'), text(board.infernoVisit ? ' now or at Camp to grow its power.' : ' at Camp to grow its power.')]} /></div>}
       <div className="shop-grid flame-offers">{reward.offers.map(item => <Card key={item.id} p="sm"
         className={`flame-offer ${rarityClassName(FLAMES[item.flame].rarity)} ${selectedOffer === item.id ? 'selected' : ''}`}
         aria-label={`${FLAMES[item.flame].name}, ${rarityLabel(FLAMES[item.flame].rarity)} Flame`} data-testid={`flame-offer-${item.flame}`}>

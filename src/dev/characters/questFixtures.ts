@@ -83,6 +83,11 @@ export function fixtureAction(s: GameState): Action | undefined {
   const hunt = currentQuest(s);
   if (hunt?.hunt?.pendingRound !== undefined) return;
   switch (s.phase) {
+    case 'infernoVisit': {
+      const visit=s.infernoVisit!;
+      if (visit.stage==='intro'||visit.stage==='invest'||visit.stage==='closing') return {type:'ADVANCE_INFERNO_VISIT',chapter:visit.chapter,stage:visit.stage,infernoActionId:s.nextActionId};
+      return;
+    }
     case 'merchant': return { type:'MERCHANT', chapter:s.merchant!.chapter, generation:s.merchant!.generation,
       expectedActionId:s.nextActionId, decision:{kind:'leave'} };
     case 'round': {
@@ -121,12 +126,12 @@ export function advanceFixture(initial: GameState, fixture: Fixture, destination
   for (let i = 0; i < 240; i++) {
     const action = fixtureAction(s);
     if (!action) throw new Error('No fixture action available from ' + s.phase);
-    const step = dispatch(s, action, undefined, { questRegistry: fixtureRegistry(fixture) });
+    const step = dispatch(s, s.infernoVisit ? {...action, infernoActionId:s.nextActionId} : action, undefined, { questRegistry: fixtureRegistry(fixture) });
     if (step.error || step.state.phase === 'error') throw new Error(step.error ?? step.state.stats.resolutionError ?? 'Fixture failed');
     steps.push(step);
     s = step.state;
     if (currentQuest(s)?.hunt?.pendingRound !== undefined || s.phase === 'quest' || (destination === 'shop' && s.phase === 'shop')
-      || (destination === 'chapter' && action.type === 'NEXT_CHAPTER')
+      || (destination === 'chapter' && Math.ceil(s.round / ROUNDS_PER_CHAPTER) > Math.ceil(initial.round / ROUNDS_PER_CHAPTER))
       || (destination === 'settlement' && currentQuest(s)?.stage === 'rewards')) return steps;
   }
   throw new Error('Fixture exceeded the Chapter action budget.');

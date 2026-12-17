@@ -9,9 +9,9 @@ import { activeItemStatus, ItemInventory } from './ItemInventory';
 
 describe('player-facing item inventory', () => {
   it('has one centralized hardcoded vector icon for every item and no emoji fallback', () => {
-    expect(Object.keys(ITEM_ICON_COMPONENTS).sort()).toEqual([...ITEM_TYPES, 'pelt', 'hexerLure'].sort());
+    expect(Object.keys(ITEM_ICON_COMPONENTS).sort()).toEqual([...ITEM_TYPES, 'pelt', 'hexerLure', 'infernoLure'].sort());
     const html = renderToStaticMarkup(<>{ITEM_TYPES.map(type => <ItemIcon key={type} type={type} />)}</>);
-    expect(html.match(/<svg/g)).toHaveLength(21);
+    expect(html.match(/<svg/g)).toHaveLength(20);
     expect(renderToStaticMarkup(<ItemIcon type="pelt"/>)).toContain('data-item-icon="pelt"');
     expect(html).not.toMatch(/[🔥💣💀🪵🔋]/u);
   });

@@ -130,8 +130,8 @@ describe('Chapter Hexer', () => {
   it('retires only Hexer Lure from new draws and preserves held copies and historical prices', () => {
     const s = hexerChapterStart('hexerChapter').state;
     s.itemDiscovery={chapterOneCompleted:true,infernoEncountered:true,curseReceived:true};
-    const all=eligibleItemTypes(s,true);
-    expect(all).toEqual(ITEM_TYPES);
+    const all=eligibleItemTypes({...s,rulesRevision:14},true);
+    expect(all.filter(t=>t!=='infernoLure')).toEqual(ITEM_TYPES);
     expect(all).toHaveLength(21);
     expect(all).toContain('infernoLure');
     expect(all).not.toContain('pelt');

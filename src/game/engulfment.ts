@@ -161,13 +161,26 @@ function flameWindowMetrics(
   return { asset, clears: clearEvents.length, utilized, power: Number(power.toFixed(12)) };
 }
 
-type InfernoHistory = Pick<GameState, 'historyV2' | 'historyV2Coverage'> & { rulesRevision?: RulesRevision };
+type InfernoHistory = Pick<GameState, 'historyV2' | 'historyV2Coverage'> & { rulesRevision?: RulesRevision } & Partial<Pick<GameState, 'round' | 'chapterLifecycle'>>;
 
 function infernoHistoryEvents(state: InfernoHistory) {
   // The explorer still shows the actual rewind. Only Inferno scoring keeps
   // credit for clears on the previous Time Travel branch.
-  return classifyRunHistoryV2Timelines(state.historyV2, state.historyV2Coverage,
+  const chapter = state.round && chapterNumberForRound(state.round);
+  const cutoff = chapter && state.chapterLifecycle?.[chapter]?.infernoEvidenceThrough;
+  const history = cutoff == null ? state.historyV2 : state.historyV2.filter(event => event.seq <= cutoff);
+  return classifyRunHistoryV2Timelines(history, state.historyV2Coverage,
     event => event.reason !== 'time_travel' || ((state.rulesRevision ?? 1) < 2 && event.itemSource !== 'timeMachine')).canonicalEvents();
+}
+
+function chapterEvidenceClears(state: InfernoHistory, clears: RoundAttemptFinishedEvent[]) {
+  if ((state.rulesRevision ?? 1) >= 15 && state.round && state.chapterLifecycle?.[chapterNumberForRound(state.round)]?.infernoEvidenceThrough !== undefined) {
+    const chapter = chapterNumberForRound(state.round);
+    const chosen = new Map<number, RoundAttemptFinishedEvent>();
+    for (const clear of clears) if (chapterNumberForRound(clear.round) === chapter && !chosen.has(clear.round)) chosen.set(clear.round, clear);
+    return [...chosen.values()];
+  }
+  return clears.slice(-ENGULFMENT_EVIDENCE_ROUNDS);
 }
 
 /** Deterministic, factual observations about the Flames that remain relevant to the player. */
@@ -179,7 +192,7 @@ export function infernoEvidenceInsights(
   const canonical = infernoHistoryEvents(state);
   const clears = canonical.filter((event): event is RoundAttemptFinishedEvent =>
     event.kind === 'round_attempt_finished' && event.outcome === 'cleared');
-  const latestClears = clears.slice(-ENGULFMENT_EVIDENCE_ROUNDS);
+  const latestClears = chapterEvidenceClears(state, clears);
   const previousClears = clears.length >= ENGULFMENT_EVIDENCE_ROUNDS * 2
     ? clears.slice(-ENGULFMENT_EVIDENCE_ROUNDS * 2, -ENGULFMENT_EVIDENCE_ROUNDS) : [];
   const handsByAttempt = new Map<string, HandScoredEvent[]>();
@@ -253,8 +266,7 @@ export function evaluateEngulfmentOffering(
   assets: readonly EngulfmentAssetRef[],
 ): EngulfmentOfferingEvaluation {
   const canonical = infernoHistoryEvents(state);
-  const clears = canonical.filter(event => event.kind === 'round_attempt_finished' && event.outcome === 'cleared')
-    .slice(-ENGULFMENT_EVIDENCE_ROUNDS);
+  const clears = chapterEvidenceClears(state, canonical.filter((event): event is RoundAttemptFinishedEvent => event.kind === 'round_attempt_finished' && event.outcome === 'cleared'));
   const selectedInstanceIds = new Set(assets.map(asset => asset.instanceId));
   const handsByAttempt = new Map<string, HandScoredEvent[]>();
   const removedPackagesByAttempt = new Map<string, Set<string>>();

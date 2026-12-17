@@ -101,11 +101,11 @@ export function hunterScenario(preset: HunterFixture) {
   }
   if (preset === 'huntMaximum') { increaseItemCapacity(s); increaseItemCapacity(s); }
   if (preset === 'huntFull' || preset === 'huntActive' || preset === 'huntMaximum') {
-    for (const type of (preset === 'huntActive' ? ['lifeInsurance','infernoLure','taxEvasion'] : ['lifeInsurance','hotIron','playbook']) as import('../../game/types').ItemType[]) {
+    for (const type of (preset === 'huntActive' ? ['lifeInsurance','andresHammer','taxEvasion'] : ['lifeInsurance','hotIron','playbook']) as import('../../game/types').ItemType[]) {
       const item = grantItem(s,type);
       if (preset === 'huntActive') {
         item.state = 'active';
-        item.active = type === 'lifeInsurance' ? {kind:'lifeInsurance'} : type === 'infernoLure' ? {kind:'infernoLure',factor:1.65} : {kind:'taxEvasion',roundsRemaining:2};
+        item.active = type === 'lifeInsurance' ? {kind:'lifeInsurance'} : type === 'andresHammer' ? {kind:'andresHammer'} : {kind:'taxEvasion',roundsRemaining:2};
       }
     }
     if (preset === 'huntMaximum') {grantItem(s,'pelt'); grantItem(s,'timeMachine');}

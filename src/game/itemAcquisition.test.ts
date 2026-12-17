@@ -113,9 +113,7 @@ describe('Phase 2 item reward generation', () => {
     }
     expect(milestones[0].types.firewood).toBe(0);
     expect(milestones[1].types.firewood).toBeGreaterThan(0);
-    expect(milestones[1].types.infernoLure).toBe(0);
-    expect(milestones[2].types.infernoLure).toBeGreaterThan(0);
-    expect(milestones.every(m => !Object.hasOwn(m.types, 'hexerLure'))).toBe(true);
+    for (const retired of ['hexerLure','infernoLure','pelt']) expect(milestones.every(m => !Object.hasOwn(m.types, retired))).toBe(true);
     console.info(`ITEM_DISTRIBUTIONS ${JSON.stringify(milestones.map(({ label, samples, rarity }) => ({ label, samples, rarity })))}`);
   });
 
@@ -223,7 +221,7 @@ describe('Special Offer item acquisition and replacement', () => {
   });
 
   it('persists frozen offers and pending replacement without rerolling on refresh', () => {
-    let state = itemOfferState('infernoLure');
+    let state = itemOfferState('infernoLure',14);
     fillHeld(state);
     state = dispatch(state, { type: 'CHOOSE_SPECIAL_OFFER', offerId: 700 }, constant()).state;
     const storage = new MemoryStorage();

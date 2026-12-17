@@ -97,11 +97,12 @@ export function itemSaleError(state: Board, itemId: number): string | null {
 
 export const PLAYBOOK_LEVELS = 3;
 export function isOrdinaryItemType(value: unknown, revision = CURRENT_RULES_REVISION): value is ItemType {
-  return isItemType(value) && ITEMS[value].discovery !== 'quest' && (revision < 11 || value !== 'hexerLure');
+  return isItemType(value) && ITEMS[value].discovery !== 'quest' && (revision < 11 || value !== 'hexerLure') && (revision < 15 || value !== 'infernoLure');
 }
 const historicalItemTypes = Object.keys(ITEMS).filter((value): value is ItemType => isOrdinaryItemType(value, 10));
 export const ITEM_TYPES = historicalItemTypes.filter(type => isOrdinaryItemType(type));
-export const ordinaryItemsForRevision = (revision: number) => revision < 11 ? historicalItemTypes : ITEM_TYPES;
+const merchantRevisionItems = historicalItemTypes.filter(type => isOrdinaryItemType(type, 14));
+export const ordinaryItemsForRevision = (revision: number) => revision < 11 ? historicalItemTypes : revision < 15 ? merchantRevisionItems : ITEM_TYPES;
 export const ITEM_RARITY_ORDER: readonly ItemRarity[] = ['common', 'uncommon', 'rare', 'legendary'];
 export const ITEM_RARITY_WEIGHTS: Readonly<Record<ItemRarity, number>> = {
   common: 50, uncommon: 32, rare: 15, legendary: 3,
@@ -440,7 +441,7 @@ export function itemActivationError(state: GameState, itemId: number, target?: I
         ? 'A Cursed clone requires an empty Roster slot.' : 'Your Roster and Storage are full.';
     }
     case 'andresHammer': return activeItems(state, 'andresHammer').length ? "Andre's Hammer is already active." : null;
-    case 'infernoLure': return flameInstances(state).length ? null : 'An owned Flame is required.';
+    case 'infernoLure': return (state.rulesRevision ?? 1) >= 15 ? 'This Item is retired.' : flameInstances(state).length ? null : 'An owned Flame is required.';
     case 'hexerLure': return (state.rulesRevision ?? 1) >= 11 ? 'This Item is retired.' : state.hexer.activated ? null : 'The Hexer has not entered this run.';
     case 'firewood': {
       const flame = target?.kind === 'ember'

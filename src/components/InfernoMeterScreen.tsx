@@ -144,7 +144,7 @@ export function InfernoMeterScreen({ board, submit, autoContinue = true }: {
       <InfernoEyes pose={dormant ? 'dormant' : reducedMotion ? (tier ? 'offer' : 'closed') : eyePose} tier={tier} />
       <div className="inferno-meter-heading">
         <Title order={1} id="inferno-meter-title">THE INFERNO</Title>
-        <Text>Utilize your Flames to impress The Inferno.</Text>
+        <Text>{board.infernoVisit ? 'Flame power across this kingdom' : 'Utilize your Flames to impress The Inferno.'}</Text>
       </div>
       <div className="inferno-meter-stage-copy" aria-live="polite">
         {message ? <Text fw={800}>{message}</Text> : <>

@@ -1,3 +1,4 @@
+import { chapterGreeting } from './infernoDialogue';
 import { emptyQuestJournal } from './quests';
 import { stockMerchant, rememberShelf, merchantPrice, merchantRefreshPrice, type MerchantDecision } from './merchant';
 import { beginTreasury, recordMintRoll, recordTreasuryHand, STEP, TREASURY_GOLD, TREASURY_TEMPER, treasuryAt, TREASURIES, treasuryStatus } from './treasuries';
@@ -617,7 +618,7 @@ export class Resolver {
   spendGold(amount: number, message: string, goldSpendSource: GoldSpendSource): void {
     const roomRemoval = this.state.phase === 'quest' && goldSpendSource === 'diceRemoval' && currentQuest(this.state)?.delivery?.room;
     const merchantSpend = this.state.phase === 'merchant' && (goldSpendSource === 'merchantPurchase' || goldSpendSource === 'merchantRefresh');
-    if (this.state.phase !== 'shop' && !roomRemoval && !merchantSpend) throw new Error('Gold cannot be spent here.');
+    if (this.state.phase !== 'shop' && !roomRemoval && !merchantSpend && !(this.state.infernoVisit?.stage === 'invest' && goldSpendSource === 'flameInvestment')) throw new Error('Gold cannot be spent here.');
     this.state.gold -= amount;
     this.state.stats.goldSpent += amount;
     this.state.stats.goldSpentBySource[goldSpendSource] += amount;
@@ -3317,6 +3318,12 @@ export class Resolver {
   private continuePostRoundDestination(): void {
     const localRound = chapterRoundForRound(this.state.round);
     const bossReward = this.state.roundSummary?.encounterType === 'boss';
+    if ((this.state.rulesRevision ?? 1) >= 15 && localRound === 6) {
+      const quest = currentQuest(this.state);
+      if (quest?.chapter === chapterNumberForRound(this.state.round) && (quest.stage === 'active' || quest.stage === 'failed')) this.beginQuestSettlement('postRound');
+      else this.openShop();
+      return;
+    }
     if (this.openScheduledMerchant()) return;
     if (!bossReward) this.openShop();
     else if (localRound === 3) {
@@ -3529,12 +3536,11 @@ export class Resolver {
     delete this.state.attemptHands;
     delete this.state.prey;
     this.state.randomState = { ruleset: RUN_RANDOM_RULESET, roundOrdinals: {} };
-    const precedingShopDiePurchase = this.state.shop?.diePurchased === true;
-    for (const item of activeItems(this.state, 'discountCard')) {
-      removeItem(this.state, item.id);
-      this.emitItem(item, 'ITEM_EXPIRED', 'Discount Card expired when its Camp visit ended', undefined,
-        { shopVisitId: item.active?.kind === 'discountCard' ? item.active.shopVisitId : null });
-    }
+    const previousChapter = this.state.chapterLifecycle[chapterNumberForRound(this.state.round) - 1];
+    const pendingPurchase = chapterRoundForRound(this.state.round) === 1 && previousChapter?.pendingDiePurchaseForNextRound;
+    const precedingShopDiePurchase = this.state.shop?.diePurchased === true || pendingPurchase === true;
+    if (pendingPurchase) delete previousChapter!.pendingDiePurchaseForNextRound;
+    this.expireCampDiscount();
     const roundStartLives = this.state.lives;
     const roundStartRosterSize = rosterDice(this.state).length;
     this.enterChapterIfNeeded(this.state.round);
@@ -3790,10 +3796,68 @@ export class Resolver {
     this.emit({ type: 'TARGET_PRACTICE_SELECTED', flame: 'targetPractice', hand: this.state.targetPracticeHand,
       message: `Target Practice: ${HANDS[this.state.targetPracticeHand].name}` });
   }
+  private expireCampDiscount(): void {
+    for (const item of activeItems(this.state, 'discountCard')) {
+      removeItem(this.state, item.id);
+      this.emitItem(item, 'ITEM_EXPIRED', 'Discount Card expired when its Camp visit ended', undefined,
+        { shopVisitId: item.active?.kind === 'discountCard' ? item.active.shopVisitId : null });
+    }
+  }
+
+  startChapterInferno(): void {
+    const chapter = chapterNumberForRound(this.state.round);
+    if (this.state.shop?.diePurchased) this.state.chapterLifecycle[chapter]!.pendingDiePurchaseForNextRound = true;
+    this.expireCampDiscount();
+    this.state.shop = null;
+    this.state.infernoVisit = { chapter, stage: 'intro', greeting: chapterGreeting(this.state, chapter) };
+    this.emitV2({kind:'chapter_inferno',chapter,step:'arrived'});
+    this.state.phase = 'infernoVisit';
+    this.state.itemDiscovery.infernoEncountered = true;
+    this.emit({ type: 'SPECIAL_EFFECT_TRIGGERED', message: 'The Inferno awaits after Camp.' });
+  }
+
+  advanceChapterInferno(): void {
+    const visit = this.state.infernoVisit!;
+    if (visit.stage === 'intro') {
+      visit.stage = 'performance';
+      this.performInfernoEvaluation();
+      this.emitV2({kind:'chapter_inferno',chapter:visit.chapter,step:'evaluated',power:this.state.infernoMeter.current?.actualFlamePower,tier:this.state.infernoEvaluation?.tier});
+      if (this.state.infernoMeter.current) this.state.phase = 'infernoMeter';
+      else this.openChapterGift();
+    } else if (visit.stage === 'invest') {
+      visit.stage = 'closing';
+    } else if (visit.stage === 'closing') {
+      this.state.chapterLifecycle[visit.chapter]!.infernoCompleted = true;
+      this.emitV2({kind:'chapter_inferno',chapter:visit.chapter,step:'completed'});
+      delete this.state.infernoVisit;
+      this.state.infernoMeter.current = null;
+      this.state.round++;
+      this.state.roundAttemptNumber = 1;
+      this.startChapterRound();
+    }
+  }
+
+  private openChapterGift(): void {
+    this.state.infernoVisit!.stage = 'gift';
+    this.state.infernoMeter.current = null;
+    this.openFlameSelection();
+  }
+
+  finishFlameGift(instanceId?: number): void {
+    const visit = this.state.infernoVisit;
+    if (!visit) { this.openShop(); return; }
+    this.state.flameSelection = null;
+    visit.flameInstanceId = instanceId;
+    this.emitV2({kind:'chapter_inferno',chapter:visit.chapter,step:'gift',flameInstanceId:instanceId});
+    visit.stage = instanceId !== undefined && this.state.gold > 0 ? 'invest' : 'closing';
+    this.state.phase = 'infernoVisit';
+    this.state.chapterLifecycle[visit.chapter]!.flameRewardConsumed = true;
+  }
+
   private performInfernoEvaluation(): void {
-    const blockedCooldownRound = this.state.infernoDealCooldownRounds;
+    const blockedCooldownRound = this.state.infernoVisit ? 0 : this.state.infernoDealCooldownRounds;
     const assets = ownedEngulfmentAssets(this.state);
-    const lureFactor = infernoLureFactor(this.state);
+    const lureFactor = this.state.infernoVisit ? 1 : infernoLureFactor(this.state);
     if (!assets.length) {
       this.state.infernoEvaluation = null;
       this.state.infernoMeter.current = null;
@@ -4034,6 +4098,7 @@ export class Resolver {
   private finishInfernoReward(): void {
     this.state.infernoEvaluation = null;
     if (this.state.runMode === 'scenario' && this.state.scenario?.completionPending) this.state.phase = 'scenarioComplete';
+    else if (this.state.infernoVisit) this.openChapterGift();
     else this.continuePostRoundFlow(true);
   }
   deferEngulfment(): void {
@@ -4041,6 +4106,13 @@ export class Resolver {
     if (!evaluation?.success || evaluation.engulfed) throw new Error('A pending ready Inferno evaluation is required.');
     this.state.itemDiscovery.infernoEncountered = true;
     this.emit({ type: 'INFERNO_EVALUATED', message: 'Engulfment postponed; the current build was preserved' });
+    if (this.state.infernoVisit) {
+      this.state.infernoVisit.declined = true;
+      this.emitV2({kind:'chapter_inferno',chapter:this.state.infernoVisit.chapter,step:'declined'});
+      this.state.infernoEvaluation = null;
+      this.openChapterGift();
+      return;
+    }
     const latest = evaluation.evidenceRounds.at(-1);
     this.state.infernoProgress.declinedAtEvidenceRoundId = latest ? infernoEvidenceRoundId(latest) : null;
     this.state.infernoDealCooldownRounds = 3;
@@ -4104,7 +4176,7 @@ export class Resolver {
     this.state.boss = null; this.state.bossSilenced = false;
     this.state.phase = 'flameSelection'; this.state.shop = null; this.state.specialOffer = null; this.state.roundSummary = null;
     this.state.flameSelection = { offers: [], acquired: false };
-    this.mapTransition(flameNodeAfter(this.state.round));
+    if (!this.state.infernoVisit) this.mapTransition(flameNodeAfter(this.state.round));
     this.freshFlameOffers();
     this.emit({ type: 'FLAME_SELECTION_OPENED', message: 'Flame Selection — choose and assign one new Flame, or skip' });
   }
@@ -4335,6 +4407,7 @@ export class Resolver {
         event => { this.emitV2({ kind: 'hexer_lifecycle', event }); });
       this.state.phase = 'inferno';
     }
+    else if (this.state.infernoVisit) this.openChapterGift();
     else this.continuePostRoundFlow();
   }
   continueInfernoEvaluation(): void {
@@ -4492,7 +4565,12 @@ export class Resolver {
         goldEarnedTotal: totalGoldEarned, baseRewardGold: payout.baseGold, unusedRerollGold: payout.unusedRerollGold,
         interestGold: payout.interestGold, bossRewardGold: payout.bossRewardGold, goldenGold, jackpotGold,
         message: `${treasury ? 'Treasury cleared' : trial ? `Kingdom conquered · ${trial.name}` : bossType ? `${mini ? 'Mini-Boss' : 'Boss'} defeated` : `Round ${this.format(this.state.round)} cleared`} · Gold ${this.format(summary.goldBefore)} → ${this.format(summary.goldAfter)} (+${this.format(totalGoldEarned)})` });
-      this.performInfernoEvaluation();
+      if ((this.state.rulesRevision ?? 1) < 15) this.performInfernoEvaluation();
+      else if (isBigBossRound(this.state.round)) {
+        const chapter = chapterNumberForRound(this.state.round);
+        const lifecycle = this.state.chapterLifecycle[chapter] ??= { specialOfferConsumed: true };
+        lifecycle.infernoEvidenceThrough ??= this.state.nextHistorySeq - 1;
+      }
     } else if (this.state.bossSilenced || this.state.boss?.type !== 'warden' || this.state.boss.startingDieId !== null) {
       if (hasPlayableHand(activeEncounterDice(this.state), unavailableEncounterHands(this.state),
         requiredEncounterDieIds(this.state), this.state.dieRoundState)) return;

@@ -9,8 +9,8 @@ import { rosterDice, syncActiveDiceProjection } from './inventory';
 
 const constant = (value = .99): RandomSource => ({ next: () => value });
 
-function clearState(gold: number): GameState {
-  const state = newRun('summary', constant()).state;
+function clearState(gold: number, rulesRevision?: 14): GameState {
+  const state = newRun('summary', constant(), {rulesRevision}).state;
   state.target = 1n;
   state.stats.rounds[0].target = 1n;
   state.gold = gold;
@@ -40,7 +40,7 @@ describe('authoritative Round Summary', () => {
   });
 
   it('adds the fixed Big Boss Reward after interest and routes to Flame Selection', () => {
-    const state = clearState(50);
+    const state = clearState(50, 14); // Historical pre-Camp Flame Selection.
     state.round = 6;
     state.stats.rounds[0].round = 6;
     state.manualRerollsRemaining = 2;

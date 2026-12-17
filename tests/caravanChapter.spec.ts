@@ -5,7 +5,6 @@ import { collectorStart } from '../src/dev/characters/collectorStart';
 import { caravanStart } from '../src/dev/characters/caravanStart';
 import { fixtureAction } from '../src/dev/characters/questFixtures';
 import { activeEncounterDice } from '../src/game/bosses';
-import type { GameState } from '../src/game/types';
 import { HANDS } from '../src/game/hands';
 import { enterRun, setPlaybackSpeed, goToShopStage, installRunState, readRunState } from './uiHelpers';
 
@@ -37,8 +36,7 @@ for (const character of ['Caravan','Collector','Hunter'] as const) test('plays a
   let purchased = false;
   let merchantVisits=0;
   const skip=async()=>{await button('SKIP REWARD').click();await page.getByRole('dialog',{name:'Skip this reward?'}).getByRole('button',{name:'SKIP REWARD'}).click();};
-  let preparedVisit: NonNullable<GameState['shop']>['visitId'];
-  let preparedOffers: NonNullable<GameState['shop']>['offers'] | undefined;
+  let nextCampId: number | undefined;
   for(let step=0;step<120;step++) {
     if(await page.getByTestId('run-map-transition').isVisible()) {
       await page.getByTestId('run-action-row').getByRole('button',{name:'Continue',exact:true}).click();
@@ -72,7 +70,7 @@ for (const character of ['Caravan','Collector','Hunter'] as const) test('plays a
       expect(merchantVisits).toBe(1);
       expect([...played]).toEqual(collector ? [13,14,15,16,17,18] : [7,8,9,10,11,12]);
       if (collector) expect(purchased).toBe(true);
-      expect(state.shop!.visitId).toBe(preparedVisit);expect(state.shop!.offers).toEqual(preparedOffers);
+      expect(state.shop!.visitId).toBe(nextCampId);expect(state.nextShopVisitId).toBe(nextCampId!+1);
       if (hunter) {
         const delivered=q.hunt!.delivered!;
         expect(delivered).toBeGreaterThanOrEqual(2);
@@ -137,7 +135,7 @@ for (const character of ['Caravan','Collector','Hunter'] as const) test('plays a
       const next=page.getByRole('button',{name:/^(Continue|NOT YET)/i}).last();
       if(await next.isVisible())await next.click();
     }else if(state.phase==='quest' && q.stage==='settlement'){
-      preparedVisit=state.shop!.visitId;preparedOffers=state.shop!.offers;
+      expect(state.shop).toBeNull();nextCampId=state.nextShopVisitId;
       if(await button('Skip dialogue').isVisible())await button('Skip dialogue').click();
       if(hunter && await button('Settle Quest').isVisible()) await button('Settle Quest').click();
       if(collector && await button('Hand Over Selected').isVisible()) {

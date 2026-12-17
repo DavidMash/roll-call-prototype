@@ -1,4 +1,5 @@
 import { MerchantEyes } from './components/merchant/MerchantEyes';
+import { ChapterInferno } from './components/ChapterInferno';
 import { MerchantScreen } from './components/merchant/MerchantScreen';
 import { RulesRevisionContext } from './components/RulesRevisionContext';
 import { Alert, Button, Container, Group, Paper, Stack, Text, Title } from '@mantine/core';
@@ -251,6 +252,7 @@ export default function App() {
   function submit(action: Action): boolean {
     if (busy) return false;
     const before = state;
+    if (state.infernoVisit) action = { ...action, infernoActionId: state.nextActionId };
     const activation = currencyTransfers.consumeActivation();
     if (!game.submit(action, resolution => {
       tips.advance(action);
@@ -460,7 +462,7 @@ export default function App() {
   return <RulesRevisionContext.Provider value={board.rulesRevision ?? 1}><PlayerProfileModal controller={playerProfiles} account={modeAccount} />
     <AchievementNotification controller={playerProfiles} /><RiveDiceProvider riveFile={riveEnabled ? riveFile.riveFile : null}
     status={riveUnavailable ? 'failed' : riveFile.status} activePoses={activeRivePoses}
-    expandedTray={board.phase === 'round' || board.phase === 'flameSelection'}
+    expandedTray={board.phase === 'round' || (board.phase === 'flameSelection' && !board.infernoVisit)}
     showNumbers={diceDisplay === 'numerals'}>
     <CurrencyTransferProvider controller={currencyTransfers}><RunActionRowContext.Provider value={actionRowTarget}><Container size={1180} px={{ base: 6, sm: 'sm' }} py={8}
     className={`app-container screen-theme ${board.phase === 'round' ? 'active-gameplay' : ''}${riveEnabled ? ' rive-dice-game' : ''}`}
@@ -504,6 +506,7 @@ export default function App() {
         : board.phase === 'quest' && quest ? <QuestEncounter state={state} key={quest.id} quest={quest} round={state.round} submit={submit} busy={busy}/>
         : showingBossIntro ? <BossEncounterScreen board={state} busy={busy} submit={submit} />
         : board.phase === 'roundSummary' && board.roundSummary ? <RoundSummaryScreen discoveredTemper={state.stats.temperEarned > 0 || tipProgress.seen.has('first-temper@1')} board={board} busy={busy} submit={submit} />
+        : board.phase === 'infernoVisit' && board.infernoVisit ? <ChapterInferno key={board.infernoVisit.chapter+'-'+board.infernoVisit.stage} board={board} busy={busy} submit={submit}/>
         : board.phase === 'infernoMeter' && board.infernoMeter.current ? <InfernoMeterScreen board={board}
           submit={submit} autoContinue={!anyDialogOpen && tips.applicableTopic !== 'inferno'} />
         : board.phase === 'inferno' && board.infernoEvaluation ? <InfernoEvaluationScreen board={board} inventory={state.diceInventory} submit={submit} />
@@ -560,7 +563,7 @@ export default function App() {
           animatedDice={animatedDiceRequested}
           onFlamePresentationChange={updateFlamePresentation} />}
     </main>
-    {(board.phase === 'round' || board.phase === 'flameSelection') && <DiceDock board={diceBoard} event={event?.scoreAward?.roll ?? event} busy={busy} actionsEnabled={dockActionsEnabled} cinematic={showingChapterSplash}
+    {(board.phase === 'round' || (board.phase === 'flameSelection' && !board.infernoVisit)) && <DiceDock board={diceBoard} event={event?.scoreAward?.roll ?? event} busy={busy} actionsEnabled={dockActionsEnabled} cinematic={showingChapterSplash}
       animated={riveEnabled} animateCharge={game.playbackSpeed === 'sequenced' && !game.reducedMotion && !game.skipping}
       openingThrow={game.openingThrow} beginOpeningThrow={game.beginOpeningThrow}
       completeOpeningThrow={game.completeOpeningThrow} cancelOpeningThrow={game.cancelOpeningThrow}

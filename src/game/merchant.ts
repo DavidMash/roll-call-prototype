@@ -1,7 +1,7 @@
 import {
   eligibleItemTypes,
   generateItemTypeWithDiagnostics,
-  ITEM_TYPES,
+  ordinaryItemsForRevision,
   ITEMS,
   itemSellValue,
 } from './items';
@@ -111,7 +111,7 @@ export function assertMerchant(state: GameState): void {
     !v.offers.every(
       (o, i) =>
         o.id === v.generation * 3 + i &&
-        ITEM_TYPES.includes(o.type) &&
+        ordinaryItemsForRevision(state.rulesRevision ?? 1).includes(o.type) &&
         typeof o.sold === 'boolean' &&
         typeof o.discount === 'boolean',
     ) ||

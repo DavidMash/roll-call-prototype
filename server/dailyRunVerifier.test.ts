@@ -1,7 +1,7 @@
 import { Resolver } from '../src/game/effects';
 import { questRandom } from '../src/game/quests';
 import { hexerChapterStart } from '../src/dev/characters/hexerChapterFixtures';
-import { KINGDOM_RULESET, HEXER_RULESET, CURRENT_RULESET, HUNTER_RULESET, ITEM_SALES_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, COLLECTOR_RULESET, CARGO_ECONOMY_RULESET, CARAVAN_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET } from '../src/game/rulesRevision';
+import { rulesRevision, MERCHANT_RULESET, KINGDOM_RULESET, HEXER_RULESET, CURRENT_RULESET, HUNTER_RULESET, ITEM_SALES_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, COLLECTOR_RULESET, CARGO_ECONOMY_RULESET, CARAVAN_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET } from '../src/game/rulesRevision';
 import { standardDailySetup } from './dailyRunVerifier';
 import { grantItem } from '../src/game/items';
 import { itemRewardScope } from '../src/game/itemRewards';
@@ -19,8 +19,28 @@ import {
   measureDailyReplay, rankDailyResults, replayDailyActions, type DailyChallenge, type DailySetupFactory,
 } from './dailyRunVerifier';
 
+it('verifies the Chapter-end gift, stoke and transition under the issued Inferno ruleset',()=>{
+  const daily=challenge({ruleset:CURRENT_RULESET});
+  const setup=fixedSetup(s=>{
+    s.round=6;s.gold=100;
+    const r=new Resolver(s);r.startRound();s.score=s.target;r.evaluate();r.continueRoundSummary();
+    s.shop!.stage=availableShopStages(s).at(-1)!;s.shop!.exitUnlocked=true;
+  });
+  let s=setup(daily).state;const actions:Action[]=[];
+  function act(a:Action){
+    const command=s.infernoVisit?{...a,infernoActionId:s.nextActionId}:a;
+    const next=dispatch(s,command);expect(next.error).toBeUndefined();actions.push(command);s=next.state;
+  }
+  act({type:'NEXT_CHAPTER'});act({type:'ADVANCE_INFERNO_VISIT',chapter:1,stage:'intro'});
+  act({type:'CHOOSE_FLAME',offerId:s.flameSelection!.offers[0].id});
+  act({type:'STOKE_FLAME',amount:100,flameInstanceId:s.infernoVisit!.flameInstanceId!});
+  act({type:'ADVANCE_INFERNO_VISIT',chapter:1,stage:'closing'});
+  const replay=replayDailyActions(daily,actions,setup).state;
+  expect(replay.flameSlots).toEqual(s.flameSlots);expect(replay.round).toBe(7);expect(replay.temper).toBe(s.temper);
+});
+
 it('replays paid Merchant transactions and departure under revision 14', () => {
-  const definition=challenge({ruleset:CURRENT_RULESET});
+  const definition=challenge({ruleset:MERCHANT_RULESET});
   const setup=fixedSetup(s=>{
     s.round=s.chapterPlans[1]!.merchantRound!;
     s.gold=200;
@@ -64,7 +84,7 @@ function challenge(overrides: Partial<DailyChallenge> = {}): DailyChallenge {
 
 function fixedSetup(mutate: (state: GameState) => void): DailySetupFactory {
   return definition => {
-    const initial = newRun(definition.seed);
+    const initial = newRun(definition.seed, undefined, {rulesRevision:rulesRevision(definition.ruleset)});
     mutate(initial.state);
     return { ...initial, session: sessionForState(initial.state) };
   };
