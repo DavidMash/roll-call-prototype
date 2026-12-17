@@ -3,7 +3,7 @@ import { ownedDice } from './inventory';
 import { surrenderOwnedDice } from './questInventory';
 import { roundQuestPayment } from './questPayment';
 import { addressedRng, hashSeed, randomIndex } from './rng';
-import { effectOf, SHOP_SPECIAL_DIE_TYPES, SPECIAL_DICE } from './specialDice';
+import { permanentEffectOf, SHOP_SPECIAL_DIE_TYPES, SPECIAL_DICE } from './specialDice';
 import type { Quest, QuestAction, QuestBehavior } from './quests';
 import type { DiceOffer, DiceRarity, GameState, SpecialDieType, RandomSource } from './types';
 
@@ -26,13 +26,13 @@ export interface CollectionRequest {
 }
 type Ownership = Pick<GameState, 'diceInventory'>;
 export function collectedLevels(state: Ownership, type: SpecialDieType) {
-  return ownedDice(state).reduce((n, d) => Math.min(Number.MAX_SAFE_INTEGER, n + (effectOf(d, type)?.level ?? 0)), 0);
+  return ownedDice(state).reduce((n, d) => Math.min(Number.MAX_SAFE_INTEGER, n + (permanentEffectOf(d, type)?.level ?? 0)), 0);
 }
 export function specimens(state: Ownership, type: SpecialDieType) {
   return (['roster','storage'] as const).flatMap(slot => state.diceInventory[slot].flatMap((id,index) => {
     if (id === null) return [];
     const die = state.diceInventory.instances[id];
-    const level = effectOf(die, type)?.level;
+    const level = permanentEffectOf(die, type)?.level;
     return level ? [{ id, slot, index, level, effects: die.effects.map(e => [
       e.id, e.type, e.level, e.persistent.vintageAppreciation, e.persistent.greedyVintageInvestment,
       e.persistent.weightedFace, e.persistent.jumpingBeanNumber,

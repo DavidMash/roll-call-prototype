@@ -1,3 +1,4 @@
+import { effectiveEffects } from './game/specialDice';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Alignment, Fit, Layout, useRive, useRiveFile, useViewModel, useViewModelInstance,
@@ -32,6 +33,7 @@ const RIVE_NUMBER_PROPERTIES = [
   'furnaceFuel', 'sustainableUsesRemaining', 'doubleTimeUsesRemaining', 'magicUsesRemaining',
   'conjoinedUsesRemaining',
   'liveCargoLevel', 'liveCargoUsesRemaining', 'heavyCargoLevel', 'heavyCargoRerollsRemaining', 'fragileCargoLevel',
+  'blackMarketLevel', 'bootlegLevel', 'kingpinLevel',
   'jealousLevel', 'brittleLevel', 'greedyLevel', 'hollowLevel', 'pandoraLevel', 'diminishedLevel',
 ] as const;
 
@@ -42,7 +44,7 @@ const RIVE_COLOR_PROPERTIES = [
 const RIVE_BOOLEAN_PROPERTIES = [
   'initialRoll', 'previewMode', 'showNumbers', 'selected', 'infectedActive', 'snakeEyesActive', 'lockedActive', 'fetchActive',
   'hotPotatoActive', 'mirrorActive', 'missingLinkActive', 'conjoinedActive', 'magneticActive',
-  'tankDeployed', 'brittleBroken',
+  'showBootlegArrows', 'tankDeployed', 'brittleBroken',
 ] as const;
 
 const RIVE_TRIGGER_PROPERTIES = [
@@ -54,6 +56,7 @@ const RIVE_TRIGGER_PROPERTIES = [
   'triggerMissingLink', 'triggerDoubleTime', 'triggerJumpingBean', 'triggerFurnace',
   'triggerSustainable', 'triggerMagic', 'triggerConjoined', 'triggerLightningStrike',
   'triggerThirdRail', 'triggerFetch',
+  'triggerBlackMarket', 'triggerBootleg', 'triggerKingpin',
   'triggerLiveCargo', 'triggerHeavyCargo', 'triggerFragileCargo', 'triggerFragileCargoBreak',
   'triggerJealous', 'triggerGreedy', 'triggerHollow', 'triggerPandora', 'triggerDiminished',
 ] as const;
@@ -176,6 +179,7 @@ const EFFECT_TRIGGER: Partial<Record<SpecialDieType, string>> = {
   hollow: 'triggerHollow',
   pandora: 'triggerPandora',
   diminished: 'triggerDiminished',
+  blackMarket: 'triggerBlackMarket', bootleg: 'triggerBootleg', kingpin: 'triggerKingpin',
   liveCargo: 'triggerLiveCargo', heavyCargo: 'triggerHeavyCargo', fragileCargo: 'triggerFragileCargo',
 };
 
@@ -229,10 +233,10 @@ const CURSED_TRIGGER_CAUSE: Partial<Record<SpecialDieType, string>> = {
   diminished: 'post_roll',
 };
 
-/** Permanent forged identity; round Uses intentionally do not affect attachment placement. */
+/** Effective attachment types, including the opening copy. Spent Uses do not change placement. */
 export function riveAttachmentPresenceMask(die: Die): number {
   if (die.owner !== 'player') return 0;
-  return die.effects.reduce((mask, effect) => mask | (RIVE_ATTACHMENT_PRESENCE_FLAGS[effect.type] ?? 0), 0);
+  return effectiveEffects(die).reduce((mask, effect) => mask | (RIVE_ATTACHMENT_PRESENCE_FLAGS[effect.type] ?? 0), 0);
 }
 
 export function riveDieBindings({ die, runtime, selected, locked, fetchActive, hotPotatoActive, poses, preview,
@@ -318,6 +322,10 @@ export function riveDieBindings({ die, runtime, selected, locked, fetchActive, h
     greedyLevel: collectible ? effectLevel(collectible, 'greedy') : 0,
     hollowLevel: collectible ? effectLevel(collectible, 'hollow') : 0,
     pandoraLevel: collectible ? effectLevel(collectible, 'pandora') : 0,
+    blackMarketLevel: collectible ? effectLevel(collectible, 'blackMarket') : 0,
+    bootlegLevel: collectible ? effectLevel(collectible, 'bootleg') : 0,
+    kingpinLevel: collectible ? effectLevel(collectible, 'kingpin') : 0,
+    showBootlegArrows: preview && !collectible?.bootlegCopy,
     liveCargoLevel: collectible ? effectLevel(collectible, 'liveCargo') : 0,
     heavyCargoLevel: collectible ? effectLevel(collectible, 'heavyCargo') : 0,
     fragileCargoLevel: collectible ? effectLevel(collectible, 'fragileCargo') : 0,
@@ -352,7 +360,7 @@ export function riveCuesForEvent(dieId: number, event: GameEvent | null | undefi
       const trigger = dieType === 'fragileCargo' && event.effectCause === 'cargo_break'
         ? 'triggerFragileCargoBreak' : EFFECT_TRIGGER[dieType];
       const requiredCause = CURSED_TRIGGER_CAUSE[dieType];
-      if (trigger && (requiredCause === undefined || requiredCause === event.effectCause)) cues.add(trigger);
+      if (dieType !== 'kingpin' && trigger && (requiredCause === undefined || requiredCause === event.effectCause)) cues.add(trigger);
     }
   }
   if (event.type === 'DIE_FLIPPED' && event.dieIds?.includes(dieId)) cues.add('triggerChameleon');

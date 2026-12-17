@@ -1,3 +1,4 @@
+import { decimalPips } from './scoring';
 import { TREASURIES } from './treasuries';
 import { KINGDOMS } from './kingdoms';
 import { ITEMS } from './items';
@@ -18,9 +19,12 @@ const die = (id: number) => `Die #${id}`;
 const scoredDie = (item: HandScoredEvent['scoringDice'][number]) => item.face === item.pips
   ? `${die(item.dieId)}=${number(item.pips)}`
   : `${die(item.dieId)} face ${number(item.face)} · ${number(item.pips)} Pips`;
-const resolvedDie = (item: HandScoredEvent['resolvedDicePips'][number]) => item.face.rank === item.totalPips
-  ? `${die(item.dieId)}=${number(item.totalPips)}`
-  : `${die(item.dieId)} face ${number(item.face.rank)} · ${number(item.totalPips)} Pips`;
+const resolvedDie = (item: HandScoredEvent['resolvedDicePips'][number]) => {
+  const amount = item.exactHalfPipsAfter !== undefined && item.exactHalfPipsBefore !== undefined
+    ? decimalPips((BigInt(item.exactHalfPipsAfter) - BigInt(item.exactHalfPipsBefore)).toString()) : number(item.totalPips);
+  return item.face.rank === item.totalPips ? `${die(item.dieId)}=${amount}`
+    : `${die(item.dieId)} face ${number(item.face.rank)} · ${amount} Pips`;
+};
 const label = (value: string) => campHistoryText(value.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2'))
   .replace(/\b\w/g, character => character.toUpperCase());
 const specialDieLabel = (type: keyof typeof SPECIAL_DICE) => SPECIAL_DICE[type].name;
@@ -42,7 +46,7 @@ function xMultLabel(contribution: XMultContribution): string {
 
 function scoreEquation(event: HandScoredEvent): string {
   const effectiveXMult = event.score.finalXMult * event.score.bossFactor;
-  const factors = [`${number(event.score.finalPips)} Pips`, `${number(event.score.finalMult)} Mult`];
+  const factors = [`${event.score.exactHalfPips ? decimalPips(event.score.exactHalfPips) : number(event.score.finalPips)} Pips`, `${number(event.score.finalMult)} Mult`];
   if (effectiveXMult !== 1) factors.push(`${number(effectiveXMult)} XMult`);
   if ((event.score.infernoMultiplier ?? 1n) > 1n) factors.push(`${number(event.score.infernoMultiplier ?? 1n)} Inferno`);
   return `${factors.join(' × ')} = ${number(event.score.awarded)}`;
@@ -84,7 +88,7 @@ export function renderHandScoredV2(event: HandScoredEvent): string {
 
   const dice = resolvedDice.length ? resolvedDice.join(', ') : event.scoringDice.map(scoredDie).join(', ');
   const pipsEffects = event.pipsContributions.filter(item => item.source !== 'die_base')
-    .map(item => `${item.dieId === undefined ? '' : `${die(item.dieId)} `}${label(item.source)} +${number(item.amount)}`);
+    .map(item => `${item.dieId === undefined ? '' : `${die(item.dieId)} `}${item.effectType === 'kingpin' ? 'Kingpin' : label(item.source)} +${item.exactHalfPips ? decimalPips(item.exactHalfPips) : number(item.amount)}`);
   const multEffects = event.multContributions.filter(item => item.source !== 'hand')
     .map(item => `${label(item.source)} ×${number(item.factor)}`);
   const xMultEffects = event.xMultContributions.map(xMultLabel);
@@ -92,7 +96,7 @@ export function renderHandScoredV2(event: HandScoredEvent): string {
   return [
     title,
     `Dice: ${dice}`,
-    `Pips: ${number(event.score.finalPips)} from dice${pipsEffects.length ? ` [${pipsEffects.join(', ')}]` : ''}`,
+    `Pips: ${event.score.exactHalfPips ? decimalPips(event.score.exactHalfPips) : number(event.score.finalPips)} from dice${pipsEffects.length ? ` [${pipsEffects.join(', ')}]` : ''}`,
     `Hand Mult: ${number(event.score.handMult)}${event.score.finalMult !== event.score.handMult ? ` → ${number(event.score.finalMult)}` : ''}${multEffects.length ? ` [${multEffects.join(', ')}]` : ''}`,
     `XMult: 1 → ${number(event.score.finalXMult * event.score.bossFactor)}${xMultEffects.length ? ` [${xMultEffects.join(', ')}]` : ''}`,
     `Score: ${scoreEquation(event)}`,
@@ -159,7 +163,7 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
           const disposition = transaction.proceeds > 0 ? `received ${number(transaction.proceeds)}G`
             : transaction.proceeds < 0 ? `paid ${number(-transaction.proceeds)}G` : 'no Gold exchanged';
           const reconciliation = `${signed(transaction.componentSalvage)} components ${signed(transaction.complexityPremium)} complexity `
-            + `${signed(transaction.vintageAppreciation)} Vintage ${signed(-liability)} Cursed liability = ${signed(transaction.proceeds)}G`;
+            + `${signed(transaction.vintageAppreciation)} Vintage ${transaction.blackMarketAppreciation ? signed(transaction.blackMarketAppreciation) + ' Black Market ' : ''}${signed(-liability)} Cursed liability = ${signed(transaction.proceeds)}G`;
           return `DICE ${transaction.proceeds < 0 ? 'REMOVAL' : 'SALE'} · Die #${number(transaction.dieId)} ${transaction.effects.map(effect => `${specialDieLabel(effect.type)} Lv${number(effect.level)}`).join(' + ') || 'Normal'} · ${disposition} (${reconciliation}) · ${label(transaction.source.area)} ${number(transaction.source.index + 1)}`;
         }
         case 'dice_moved': return `DICE MOVE · ${label(transaction.source.area)} ${number(transaction.source.index + 1)} → ${label(transaction.destination.area)} ${number(transaction.destination.index + 1)} · source #${number(transaction.sourceDieId)}${transaction.destinationDieId === null ? '' : ` · destination #${number(transaction.destinationDieId)}`}`;

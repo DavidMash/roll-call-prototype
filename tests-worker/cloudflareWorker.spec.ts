@@ -2276,3 +2276,36 @@ test('replays Daily Run actions in the Worker, resumes RNG state, and seals prog
     await context.close();
   }
 });
+
+test('a second device restores a Bootleg snapshot, earned appreciation and spent copied restraints', async ({browser, request}) => {
+  await reset(request);
+  const source = await browser.newContext(), destination = await browser.newContext();
+  try {
+    await login(source, 'alice');
+    await login(destination, 'alice');
+    const state = newRun('contraband-cloud-transfer').state;
+    const [holder, neighbor] = rosterDice(state);
+    holder.effects = [createDieEffect(holder.id, 'bootleg', 2)];
+    neighbor.effects = [createDieEffect(neighbor.id, 'blackMarket'), createDieEffect(neighbor.id, 'heavyCargo')];
+    new Resolver(state).startRound();
+    state.target = 1000000n;
+    for (const die of state.dice) die.value = die.id === holder.id ? 2 : 3;
+    const acquired = dispatch(state, {type:'PLAY', hand:'twos', dieIds:[holder.id]});
+    const released = dispatch(acquired.state, {type:'MANUAL_REROLL', dieIds:[holder.id]});
+    expect(released.error).toBeUndefined();
+    const repo = new MemoryRunRepository();
+    await repo.commit('normal', released.session, [chunkForResolution(state,null,null,0), acquired.ledgerChunk, released.ledgerChunk]);
+    const snapshot = (await repo.exportSnapshot('normal'))!;
+    const response = await put(source.request, 'alice', saveBody(snapshot, crypto.randomUUID()));
+    expect(response.ok(), await response.text()).toBe(true);
+    const remote = await destination.request.get('/api/saves/active', {headers:{'x-roll-call-account-id':'alice'}});
+    const second = new MemoryRunRepository();
+    await second.importSnapshot((await remote.json()).save.snapshot, {replaceExisting:false});
+    const resumed = (await second.load('normal'))!.session.state;
+    expect(resumed.diceInventory.instances[holder.id]).toMatchObject({blackMarketAppreciation:20, bootlegCopy:{sourceId:neighbor.id}});
+    expect(resumed.dieRoundState[holder.id].effects[holder.id + ':heavyCargo'].invocationsRemaining).toBe(1);
+    const reroll: Action = {type:'MANUAL_REROLL', dieIds:[holder.id]};
+    expect(dispatch(resumed, reroll).ledgerChunk)
+      .toEqual(dispatch(released.state, reroll).ledgerChunk);
+  } finally { await source.close(); await destination.close(); }
+});

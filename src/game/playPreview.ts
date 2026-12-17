@@ -3,8 +3,8 @@ import { activeFace, wholeDieEffectSuppressed } from './dice';
 import { BRIBERY_ROUND_GOLD_CAP, captureHandStart, composeXMult, countScoringDiceEnhancementComponents,
   flameByType, greaseTheEngineFeedProjection, handXMultContributions } from './flames';
 import { handStats, planQualification } from './hands';
-import { finalizeScore, resolvedDiePipsContributions, type ScoringParticipant } from './scoring';
-import { effectOf, effectRuntime, isCursedEffect } from './specialDice';
+import { numericPips, decimalPips, finalizeScore, resolvedDiePipsContributions, type ScoringParticipant } from './scoring';
+import { effectiveEffects, effectOf, effectRuntime, isCursedEffect } from './specialDice';
 import { doubleTimeScores, CONFIG } from './config';
 import { activeItems, littleInfernoFactor, PLAYBOOK_LEVELS } from './items';
 import type { Board, CollectibleDie, HandId, XMultFactor } from './types';
@@ -12,6 +12,7 @@ import type { Board, CollectibleDie, HandId, XMultFactor } from './types';
 export interface CanonicalPlayPreview {
   hand: HandId;
   pips: number;
+  exactPips?: string;
   multiplier: number;
   xMult: number;
   bossFactor: number;
@@ -73,12 +74,14 @@ export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds:
       briberyRoom -= shared;
     }
   }
+  let priorPips = 0;
+  let exactHalfPips: string | undefined;
   for (const participant of participants) {
     const die = dice.find(item => item.id === participant.id);
     const rawCollectible = die?.owner === 'player' ? die : undefined;
     const collectible = rawCollectible && !wholeDieEffectSuppressed(rawCollectible) ? rawCollectible
-      : rawCollectible?.effects.some(effect => isCursedEffect(effect.type))
-        ? { ...rawCollectible, effects: rawCollectible.effects.filter(effect => isCursedEffect(effect.type)) } : undefined;
+      : rawCollectible && effectiveEffects(rawCollectible).some(effect => isCursedEffect(effect.type))
+        ? { ...rawCollectible, bootlegCopy: undefined, effects: effectiveEffects(rawCollectible).filter(effect => isCursedEffect(effect.type)) } : undefined;
     const contributionContext = {
       die: collectible, runtime: collectible ? previewRuntime.get(collectible.id) : undefined,
       selectedDice, playSource: 'manual',
@@ -99,8 +102,15 @@ export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds:
       // occurrences to preserve the resolver's stateful retrigger semantics.
       const contributions = resolvedDiePipsContributions(participant, participants.length,
         { ...contributionContext, runtime: collectible ? previewRuntime.get(collectible.id) : undefined,
-          includeTankBonus: occurrence === 0 });
-      amount += contributions.reduce((sum, contribution) => sum + contribution.amount, 0);
+          priorPips, priorHalfPips: exactHalfPips, includeTankBonus: occurrence === 0 });
+      for (const part of contributions) {
+        if (part.exactHalfPips !== undefined || exactHalfPips !== undefined) {
+          const after = BigInt(exactHalfPips ?? priorPips * 2) + BigInt(part.exactHalfPips ?? part.amount * 2);
+          exactHalfPips = after.toString();
+          priorPips = numericPips(after);
+        } else priorPips += part.amount;
+        amount = Math.min(Number.MAX_VALUE, amount + part.amount);
+      }
       if (collectible) {
         const workout = effectOf(collectible, 'workout');
         const workoutRuntime = workout ? effectRuntime(previewRuntime.get(collectible.id), workout) : undefined;
@@ -113,7 +123,7 @@ export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds:
   const handLevel = board.handLevels[hand] + books * PLAYBOOK_LEVELS;
   const scoringBoard = books ? { ...board, handLevels: { ...board.handLevels, [hand]: handLevel } } : board;
   const stats = handStats(hand, handLevel);
-  const pips = [...pipsByDie.values()].reduce((sum, item) => sum + item.pips, 0);
+  const pips = priorPips;
   const snapshot = captureHandStart(scoringBoard, hand, selectedDieIds, decisionMs, 'manual', {
     allIn: board.scoreWagers.allInArmed,
     doubleOrNothingRedemption: board.scoreWagers.doubleOrNothing?.hand === hand,
@@ -121,7 +131,7 @@ export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds:
   if (snapshot.chargeArmed) snapshot.chargeXMult = previewCharge;
   snapshot.briberyPendingGold += greedyBriberyGold;
   snapshot.playedDiceScoringPips = [...pipsByDie.entries()].filter(([id]) => selectedSet.has(id))
-    .reduce((sum, [, item]) => sum + item.pips, 0);
+    .reduce((sum, [, item]) => Math.min(Number.MAX_VALUE, sum + item.pips), 0);
   snapshot.scoringDiceEnhancementCount = countScoringDiceEnhancementComponents(snapshot, participants.map(item => item.id));
   const xMultFactors = handXMultContributions(snapshot, hand, handLevel, participants.map(item => item.id));
   const itemFactor = littleInfernoFactor(board, hand);
@@ -130,8 +140,8 @@ export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds:
       && item.active.hand === hand).length} active Little Inferno item(s)` });
   const xMult = composeXMult(xMultFactors);
   const effectiveXMult = Number((xMult * snapshot.bossFactor).toFixed(12));
-  const score = finalizeScore(pips, stats.handMultiplier, effectiveXMult, snapshot.infernoMultiplier).finalScore;
-  return { hand, pips, multiplier: stats.handMultiplier, xMult, bossFactor: snapshot.bossFactor, effectiveXMult,
+  const score = finalizeScore(exactHalfPips ? decimalPips(exactHalfPips) : pips, stats.handMultiplier, effectiveXMult, snapshot.infernoMultiplier).finalScore;
+  return { hand, pips, ...(exactHalfPips && {exactPips: decimalPips(exactHalfPips)}), multiplier: stats.handMultiplier, xMult, bossFactor: snapshot.bossFactor, effectiveXMult,
     infernoMultiplier: snapshot.infernoMultiplier, score,
     diePips: [...pipsByDie.entries()].map(([dieId, item]) => ({ dieId, ...item })), xMultFactors };
 }

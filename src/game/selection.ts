@@ -1,3 +1,4 @@
+import { exceedsContrabandScoreBudget } from './contraband';
 import { activeEncounterDice, requiredEncounterDieIds, unavailableEncounterHands } from './bosses';
 import { encounterHandIds, HANDS, handIsStructurallyImpossible, handOptions, hasCombinationForHand, isValidSelection, sameDice } from './hands';
 import { canonicalPlayPreview } from './playPreview';
@@ -46,7 +47,7 @@ export function legalHandCombinations(
   if (!encounterHandIds(board).includes(hand) || handIsStructurallyImpossible(hand, dice.length)) return [];
   const combinations = handOptions(dice, [], required, board.dieRoundState, encounterHandIds(board))
     .find(option => option.id === hand)?.combinations.map(ids => orderedIds(dice, ids)) ?? [];
-  return combinations.sort((a, b) => {
+  return combinations.filter(ids => !exceedsContrabandScoreBudget(dice, board.dieRoundState, hand, ids, true)).sort((a, b) => {
     const aPreferred = preferred.size > 0 && [...preferred].every(id => a.includes(id));
     const bPreferred = preferred.size > 0 && [...preferred].every(id => b.includes(id));
     if (aPreferred !== bPreferred) return aPreferred ? -1 : 1;

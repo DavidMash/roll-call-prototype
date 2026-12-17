@@ -40,6 +40,9 @@ if (import.meta.env.DEV && route === '/inferno-lab') {
 } else if (import.meta.env.DEV && route === '/character-gallery') {
   const CharacterGallery = React.lazy(() => import('./dev/characters/CharacterGallery'));
   root.render(provider(<React.Suspense fallback={null}><CharacterGallery /></React.Suspense>));
+} else if (import.meta.env.DEV && route === '/contraband-dice') {
+  const Lab = React.lazy(() => import('./dev/ContrabandLab'));
+  root.render(provider(<React.Suspense fallback={null}><Lab /></React.Suspense>));
 } else if (import.meta.env.DEV && route === '/cargo-dice') {
   const Tester = React.lazy(() => import('./DiceAnimationTester'));
   root.render(provider(<React.Suspense fallback={null}><Tester startingDice={() => [

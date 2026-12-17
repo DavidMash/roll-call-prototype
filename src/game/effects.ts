@@ -1,3 +1,5 @@
+import { appreciateBlackMarket, exceedsContrabandScoreBudget, beginBootlegCopies, clearBootlegCopy, clearBootlegCopies } from './contraband';
+import { effectiveEffects, permanentEffectOf } from './specialDice';
 import { chapterGreeting } from './infernoDialogue';
 import { emptyQuestJournal } from './quests';
 import { stockMerchant, rememberShelf, merchantPrice, merchantRefreshPrice, type MerchantDecision } from './merchant';
@@ -24,7 +26,7 @@ import { addressedRng, probabilityCheck, randomIndex, RUN_RANDOM_RULESET, serial
   type RandomAddressPart } from './rng';
 import { diceRarityLabel, OFFER_RARITY_WEIGHTS, rarityFirstSelection, rarityLabel } from './rarity';
 import { createDiceOffers, firstPurchaseSlot, setSlotValue } from './diceEconomy';
-import { applyHandContribution, applyXMult, createHandAccumulator, finalizeHandScore, resolvedDiePipsContributions, type HandScoreContribution, type ScoringParticipant } from './scoring';
+import { numericPips, decimalPips, applyHandContribution, applyXMult, createHandAccumulator, finalizeHandScore, resolvedDiePipsContributions, type HandScoreContribution, type ScoringParticipant } from './scoring';
 import { boardSnapshot } from './telemetry';
 import { activeEncounterDice, miniBossAt, bossTypeForRound, CALLER_HAND_POOL, cleanupTemporaryBossFaces, createBossRuntime, currentlyPlayableManualHands, handIsPhysicallyAttainable,
   isBigBossRound, requiredEncounterDieIds, scorecardCycleRelevantHands, unavailableEncounterHands,
@@ -239,6 +241,9 @@ export class Resolver {
     const face = faceSnapshot ?? activeFace(die);
     return { dieId, owner: die.owner, rosterSlot: die.owner === 'player' ? rosterSlotOf(this.state, dieId) : null,
       ...(die.owner === 'player' ? { effects: structuredClone(die.effects) } : { encounterId: die.encounterId }),
+      ...(die.owner === 'player' && die.bootlegCopy && { copiedFrom: die.bootlegCopy.sourceId,
+        copiedEffects: die.bootlegCopy.effects.map(({type, level}) => ({type, level})) }),
+      ...(die.owner === 'player' && die.blackMarketAppreciation && {blackMarketAppreciation: die.blackMarketAppreciation}),
       physicalFace: die.value, face: face.rank, pips: scoringPips(face),
       bossMutation: face.bossMutation ? structuredClone(face.bossMutation) : null,
       ...(die.owner === 'player' && die.effects.length && this.state.dieRoundState[die.id]
@@ -930,7 +935,7 @@ export class Resolver {
       }
       case 'rewinder': {
         const before = rewinderRestorableUses(this.state);
-        for (const die of rosterDice(this.state)) for (const effect of die.effects) {
+        for (const die of rosterDice(this.state)) for (const effect of effectiveEffects(die)) {
           const runtime = this.state.dieRoundState[die.id]?.effects[effect.id];
           if (!runtime) continue;
           if (effect.type === 'clockwork') runtime.clockworkRolls = 0;
@@ -989,6 +994,8 @@ export class Resolver {
         const original = collectibleDieById(this.state, (target as Extract<ItemTarget, { kind: 'die' }>).dieId)!;
         const destination = clonePlacement(this.state, original)!;
         const clone = structuredClone(original);
+        clearBootlegCopy(clone);
+        delete clone.blackMarketAppreciation;
         clone.id = this.state.diceInventory.nextDieId++;
         clone.effects = original.effects.map(effect => ({ ...structuredClone(effect), id: `${clone.id}:${effect.type}` }));
         clone.lineage = [...(original.lineage?.length ? original.lineage : [original.id]), clone.id];
@@ -1072,6 +1079,7 @@ export class Resolver {
     if (kind === 'special' && contribution.effectType === 'bonus') this.handAccumulator!.bonusPips += amount;
     this.v2Hand?.pipsContributions.push({
       source: kind === 'base' ? 'die_base' : kind === 'special' ? 'special_die' : 'team_player',
+      ...(contribution.exactHalfPips && {exactHalfPips: contribution.exactHalfPips}),
       amount, occurrenceId, dieId, face: face.rank, role, ...(contribution.effectType ? { effectType: contribution.effectType } : {}),
       ...(sourceDieIds?.length ? { sourceDieIds: [...sourceDieIds] } : {}),
     });
@@ -1082,8 +1090,8 @@ export class Resolver {
     const die = this.collectible(participant.id);
     // Infected continues suppressing ordinary whole-die effects, but permanent
     // Cursed mechanics cannot be bypassed by exposing an infected face.
-    const activeDie = die && !wholeDieEffectSuppressed(die) ? die : die?.effects.some(effect => isCursedEffect(effect.type))
-      ? { ...die, effects: die.effects.filter(effect => isCursedEffect(effect.type)) } : undefined;
+    const activeDie = die && !wholeDieEffectSuppressed(die) ? die : die && effectiveEffects(die).some(effect => isCursedEffect(effect.type))
+      ? { ...die, bootlegCopy: undefined, effects: effectiveEffects(die).filter(effect => isCursedEffect(effect.type)) } : undefined;
     const curtainCall = intent?.source === 'freePlay' && this.curtainCallContext?.dieId === participant.id
       ? this.curtainCallContext : null;
     const selectedDice = intent?.playerSelectedDieIds.map(id => this.collectible(id))
@@ -1094,7 +1102,7 @@ export class Resolver {
       selectedDice,
       playSource: intent?.source,
       curtainCallMultiplier: curtainCall?.multiplier,
-      includeTankBonus,
+      includeTankBonus, priorPips: this.handAccumulator?.currentPips, priorHalfPips: this.handAccumulator?.exactHalfPips,
     });
   }
 
@@ -1128,9 +1136,14 @@ export class Resolver {
       }
       const vintage = effectOf(collectible, 'vintage');
       if (vintage) {
-        const before = vintage.persistent.vintageAppreciation;
-        vintage.persistent.vintageAppreciation = Math.min(90 * vintage.level, before + vintage.level);
-        this.emitSpecial(collectible, vintage, `Vintage appreciation ${before} → ${vintage.persistent.vintageAppreciation}`, 'score');
+        const permanent = permanentEffectOf(collectible, 'vintage');
+        const owned = permanent?.persistent.vintageAppreciation ?? 0;
+        const before = owned + (collectible.copiedVintageAppreciation ?? 0);
+        const gain = Math.max(0, Math.min(vintage.level, 90 * vintage.level - before));
+        const permanentGain = permanent ? Math.min(gain, permanent.level, 90 * permanent.level - owned) : 0;
+        if (permanent) permanent.persistent.vintageAppreciation += permanentGain;
+        if (gain > permanentGain) collectible.copiedVintageAppreciation = (collectible.copiedVintageAppreciation ?? 0) + gain - permanentGain;
+        this.emitSpecial(collectible, vintage, `Vintage appreciation ${before} → ${before + gain}`, 'score');
       }
       const tank = effectOf(collectible, 'tank');
       const tankRuntime = this.specialRuntime(collectible, 'tank');
@@ -1176,10 +1189,12 @@ export class Resolver {
         }
         const vintage = effectOf(die, 'vintage');
         if (vintage) {
-          const before = vintage.persistent.greedyVintageInvestment;
-          vintage.persistent.greedyVintageInvestment += amount;
+          const owned = permanentEffectOf(die, 'vintage');
+          const before = (owned?.persistent.greedyVintageInvestment ?? 0) + (die.copiedVintageInvestment ?? 0);
+          if (owned) owned.persistent.greedyVintageInvestment += amount;
+          else die.copiedVintageInvestment = (die.copiedVintageInvestment ?? 0) + amount;
           this.emitSpecial(die, vintage,
-            `Greedy-funded Vintage value ${before} → ${vintage.persistent.greedyVintageInvestment} Gold`,
+            `Greedy-funded Vintage value ${before} → ${before + amount} Gold`,
             'greedy_shared_spend', undefined, undefined, { amount });
         }
       }
@@ -1208,6 +1223,7 @@ export class Resolver {
     const { intent, scoringParticipants } = resolution;
     const scoringDice = scoringParticipants.length;
     for (const participant of scoringParticipants) {
+      const priorHalfPips = this.handAccumulator!.exactHalfPips;
       const runningPipsBefore = this.handAccumulator!.currentPips;
       const rootId = `${intent.id}:score:${participant.id}`;
       const root: ScoreOccurrence = {
@@ -1258,7 +1274,9 @@ export class Resolver {
         const scoreParticipant: ScoringParticipant = { id: occurrence.dieId, face: occurrence.face, role: occurrence.role };
         for (const contribution of this.scoringContributions(scoreParticipant, scoringDice, intent, occurrenceIndex === 0)) {
           this.applyScoringContribution(contribution, occurrence.id);
-          components.push({ occurrenceId: occurrence.id, kind: contribution.kind, amount: contribution.amount,
+          if (contribution.effectType === 'kingpin' && collectible)
+            this.emitSpecial(collectible, effectOf(collectible, 'kingpin')!, `Kingpin added ${decimalPips(contribution.exactHalfPips!)} PIPS`, 'score');
+          components.push({ ...(contribution.exactHalfPips && { exactHalfPips: contribution.exactHalfPips }), occurrenceId: occurrence.id, kind: contribution.kind, amount: contribution.amount,
             ...(contribution.effectType ? { effectType: contribution.effectType } : {}),
             ...(contribution.sourceDieIds?.length ? { sourceDieIds: [...contribution.sourceDieIds] } : {}) });
         }
@@ -1271,7 +1289,13 @@ export class Resolver {
         face: structuredClone(participant.face),
         occurrenceIds: branches.map(item => item.id),
         components,
-        totalPips: this.handAccumulator!.currentPips - runningPipsBefore,
+        ...(this.handAccumulator!.exactHalfPips && {
+          exactHalfPipsBefore: priorHalfPips ?? BigInt(runningPipsBefore * 2).toString(),
+          exactHalfPipsAfter: this.handAccumulator!.exactHalfPips,
+        }),
+        totalPips: this.handAccumulator!.exactHalfPips
+          ? numericPips(BigInt(this.handAccumulator!.exactHalfPips) - BigInt(priorHalfPips ?? runningPipsBefore * 2))
+          : this.handAccumulator!.currentPips - runningPipsBefore,
         runningPipsBefore,
         runningPipsAfter: this.handAccumulator!.currentPips,
       };
@@ -2227,13 +2251,14 @@ export class Resolver {
       const fragile = effectOf(die, 'fragileCargo');
       if (!fragile) continue;
       const broken = probabilityCheck(this.eventRng('die.fragileCargo.break', id), Math.min(1, fragile.level / 20));
+      const permanentLoss = !!permanentEffectOf(die, 'fragileCargo');
       if (broken) {
         breakFragileCargo(die);
         this.state.dieRoundState[id] = normalizeDieRoundRuntime(die, this.state.dieRoundState[id]);
         // A permanent break survives retreat and Bust. Only patch this component on the saved build.
         const checkpoint = this.state.roundCheckpoint;
         const saved = checkpoint?.diceInventory.instances[id];
-        if (checkpoint && saved) {
+        if (checkpoint && saved && permanentLoss) {
           breakFragileCargo(saved);
           checkpoint.board.dieRoundState[id] = normalizeDieRoundRuntime(saved, checkpoint.board.dieRoundState[id]);
           const projected = checkpoint.board.dice.find(d => d.id === id);
@@ -2241,7 +2266,7 @@ export class Resolver {
         }
       }
       this.emitSpecial(die, fragile, broken ? 'Fragile Cargo broke into Basic' : 'Fragile Cargo survived', broken ? 'cargo_break' : 'cargo_survived');
-      if (broken) this.failCaravanDelivery('Fragile Cargo broke during a Left Hand.');
+      if (broken && permanentLoss) this.failCaravanDelivery('Fragile Cargo broke during a Left Hand.');
     }
   }
 
@@ -2443,7 +2468,7 @@ export class Resolver {
       const combination = virtualRankHand
         ? virtualQualification?.legal && !virtualQualification.ambiguousClaims ? [...dieIds] : undefined
         : option?.combinations.find(ids => required.every(id => ids.includes(id)));
-      if (!combination) {
+      if (!combination || exceedsContrabandScoreBudget(dice, this.state.dieRoundState, hand, combination, false)) {
         this.log({ type: 'ABILITY_EVALUATED', hand, dieIds, playSource,
           message: `${playSource === 'jumpingBean' ? 'Jumping Bean' : 'Curtain Call'} Free Play blocked by encounter Hand legality` });
         return { winning: this.state.score >= this.state.target, beanRecordIndex: null };
@@ -2543,6 +2568,13 @@ export class Resolver {
     }
     const scoringParticipants = [...shapeParticipants, ...hitchhikers];
     const scoringIds = scoringParticipants.map(item => item.id);
+    for (const { id } of scoringParticipants) {
+      const die = this.collectible(id);
+      const market = die && effectOf(die, 'blackMarket');
+      if (!die || !market || wholeDieEffectSuppressed(die)) continue;
+      const gain = appreciateBlackMarket(die, market.level);
+      if (gain) this.emitSpecial(die, market, `Black Market gained ${gain} Gold in sale value (${die.blackMarketAppreciation} total)`, 'play');
+    }
     this.resolveGreedyBeforeScoring(scoringParticipants, playSource);
     if (handStart.chargeArmed) handStart.chargeXMult = this.state.chargeXMult;
     handStart.briberyPendingGold = this.state.interactiveFlames.briberyPendingGold;
@@ -2599,8 +2631,9 @@ export class Resolver {
     handStart.playedDiceScoringPips = this.v2Hand.pipsContributions
       .filter(contribution => contribution.role === 'selected' && contribution.dieId !== undefined
         && ids.includes(contribution.dieId))
-      .reduce((sum, contribution) => sum + contribution.amount, 0);
+      .reduce((sum, contribution) => Math.min(Number.MAX_VALUE, sum + contribution.amount), 0);
     handStart.scoringDiceEnhancementCount = countScoringDiceEnhancementComponents(handStart, scoringIds);
+    const exactHalfPips = this.handAccumulator.exactHalfPips;
     const { pips, multiplier, xMult, rawScore, score, bossFactor } =
       this.resolveHandScore(resolution, handStart, handLevel, chargeEventsAtHandStart);
     if (currentInfernoMultiplier > 1n) this.emit({ type: 'HAND_INFERNO_APPLIED', hand, dieIds: scoringIds,
@@ -2612,12 +2645,12 @@ export class Resolver {
       bonusPips: this.handAccumulator.bonusPips, hitchhikerPips: this.handAccumulator.hitchhikerPips,
       playSource, consumedHand: resolution.consumesHand });
     this.state.stats.handBonusPips += this.handAccumulator.bonusPips;
-    this.state.stats.hitchhikerPipsContributed += this.handAccumulator.hitchhikerPips;
+    this.state.stats.hitchhikerPipsContributed = Math.min(Number.MAX_VALUE, this.state.stats.hitchhikerPipsContributed + this.handAccumulator.hitchhikerPips);
     const scoreSource = playSource === 'jumpingBean' ? 'jumpingBean' as const
       : playSource === 'freePlay' ? 'curtainCall' as const : 'hand' as const;
     const effectiveXMult = Number((xMult * bossFactor).toFixed(12));
     this.log({ type: 'SCORE_ROUNDING_AUDIT', hand, dieIds: scoringIds, pips, multiplier, xMult, rawScore, amount: score, source: scoreSource, playSource,
-      message: `Final: ${this.format(pips)} Pips × ${this.format(multiplier)} Mult${effectiveXMult !== 1 ? ` × ${this.format(effectiveXMult)} XMult` : ''}${currentInfernoMultiplier > 1n ? ` × ${this.format(currentInfernoMultiplier)} Inferno` : ''} = ${this.format(rawScore)}; rounded ${this.format(score)}` });
+      message: `Final: ${this.format(exactHalfPips ? decimalPips(exactHalfPips) : pips)} Pips × ${this.format(multiplier)} Mult${effectiveXMult !== 1 ? ` × ${this.format(effectiveXMult)} XMult` : ''}${currentInfernoMultiplier > 1n ? ` × ${this.format(currentInfernoMultiplier)} Inferno` : ''} = ${this.format(rawScore)}; rounded ${this.format(score)}` });
     this.emitWithPreviousBoard({ type: 'HAND_SCORE_FINALIZED', hand, dieIds: scoringIds, pips, multiplier, xMult, rawScore, amount: score,
       resolvedDicePips: structuredClone(resolution.resolvedDicePips),
       source: scoreSource, playSource, handConsumed: resolution.consumesHand, message: `Final awarded hand score: ${this.format(score)}` });
@@ -2736,7 +2769,7 @@ export class Resolver {
         playerSelected: occurrence.playerSelected, additional: occurrence.additional,
         suppressedEffects: [...occurrence.suppressedEffects] })),
       consumed: resolution.consumesHand,
-      score: { infernoMultiplier: currentInfernoMultiplier, finalPips: pips,
+      score: { ...(exactHalfPips && {exactHalfPips}), infernoMultiplier: currentInfernoMultiplier, finalPips: pips,
         handMult: this.state.stats.handScores.at(-1)!.handMultiplier,
         finalMult: multiplier, finalXMult: xMult, bossFactor, raw: rawScore, awarded: score,
         rounding: { mode: 'nearest_integer', delta: new Decimal(score.toString()).minus(rawScore).toFixed() } },
@@ -3150,6 +3183,7 @@ export class Resolver {
     const failedRoundBoard = reason === 'bust' ? boardSnapshot(this.state) : undefined;
     delete this.state.silencerUsed;
     restoreRollbackState(this.state, checkpoint);
+    clearBootlegCopies(this.state.diceInventory);
     this.state.specialOfferEffects = restoreSpecialOfferEffectsAfterBust(
       this.state.specialOfferEffects,
       persistentSpecialOfferState,
@@ -3579,6 +3613,7 @@ export class Resolver {
       ? Math.max(this.state.stats.roundReached, this.state.round) : this.state.round;
     this.state.encounterDice = [];
     syncActiveDiceProjection(this.state);
+    const bootlegs = beginBootlegCopies(this.state.diceInventory);
     this.state.dieRoundState = resetDieRoundState(rosterDice(this.state));
     const bossType = this.state.bossSchedule[this.state.round]
       ?? (this.state.round > 60 ? bossTypeForRound(this.state.seed, this.state.round, this.state.rulesRevision) : null);
@@ -3647,6 +3682,10 @@ export class Resolver {
       boss: this.state.boss?.type ?? null, lives: this.state.lives,
       dice: activeEncounterDice(this.state).map(die => this.historyDie(die.id)),
       flames: structuredClone(flameInstances(this.state)) });
+    for (const [id, copy] of bootlegs) {
+      const die = this.state.diceInventory.instances[id];
+      this.emitSpecial(die, permanentEffectOf(die, 'bootleg')!, `Copied effects from ${this.dieLabel(copy.sourceId)}`, 'round_opening');
+    }
     this.recordUltimateTargets(retry ? 'retry' : 'round_start', retry);
     this.recordBenchWarmerTarget(retry ? 'retry' : 'round_start', retry);
     if (this.state.boss) {
@@ -4130,6 +4169,7 @@ export class Resolver {
   }
   private clearEncounterDice(): void {
     cleanupTemporaryBossFaces(this.state.dice);
+    clearBootlegCopies(this.state.diceInventory);
     this.state.encounterDice = [];
     syncActiveDiceProjection(this.state);
   }
@@ -4547,6 +4587,7 @@ export class Resolver {
       };
       if (Object.values(summary.sources).reduce((sum, amount) => sum + amount, 0) !== totalGoldEarned)
         throw new Error('Round Summary Gold sources do not reconcile.');
+      clearBootlegCopies(this.state.diceInventory);
       this.state.phase = 'roundSummary';
       if (taxPolicy?.active?.kind === 'taxEvasion') {
         taxPolicy.active.roundsRemaining--;

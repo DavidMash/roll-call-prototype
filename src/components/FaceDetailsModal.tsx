@@ -4,7 +4,7 @@ import { activeFace, scoringPips } from '../game/dice';
 import { chameleonTieDetail, CURSED_ROSTER_RESTRICTION_SENTENCE } from '../game/effectDescriptions';
 import { dieSellBreakdown } from '../game/forge';
 import { effectDetails } from '../game/specialDiePresentation';
-import { isCollectibleCursed, SPECIAL_DICE } from '../game/specialDice';
+import { effectOf, effectiveEffects, isCollectibleCursed, SPECIAL_DICE } from '../game/specialDice';
 import type { Action, Board, CollectibleDie, DieEffectInstance, Rank } from '../game/types';
 import type { DiceDisplay } from '../uiSettings';
 import { CollectibleDieVisual } from './CollectibleDieVisual';
@@ -45,6 +45,8 @@ export function CollectibleDetails({ board, die, displayedFace, animatedDice, li
   // scoped, so retain that die-local context instead of silently losing the warning.
   const markedFace = face.bossMutation ? face : die.faces.find(candidate => candidate.bossMutation);
   const mutation = markedFace?.bossMutation;
+  const bootleg = die.effects.some(effect => effect.type === 'bootleg');
+  const copy = die.bootlegCopy;
   const sale = dieSellBreakdown(die, board.rulesRevision ?? 1);
   return <DieDetailsDialog onClose={onClose} title={die.effects.length ? <DieEffectsLabel effects={die.effects} uppercase /> : 'DIE DETAILS'}>
       <Group align="center" wrap="nowrap" className="die-details-identity">
@@ -54,7 +56,11 @@ export function CollectibleDetails({ board, die, displayedFace, animatedDice, li
           <Text size="sm" c="dimmed">Current {sale.total > 0 ? 'sell' : 'removal'} value: <CurrencyAmount currency="gold" value={sale.total} /></Text>
           <CursedRosterLock die={die} /></Stack>
       </Group>
-      {die.effects.map(effect => <EffectPanel key={effect.id} board={board} die={die} effect={effect} />)}
+      {bootleg && <Paper withBorder p="sm"><Text fw={800}>Copied this Round</Text>
+        {copy ? <><Text size="sm">From Die #{copy.sourceId}</Text>{copy.effects.map(effect => <Text key={effect.type} size="sm">
+          {SPECIAL_DICE[effect.type].name} +{effect.level} · effective level {effectOf(die, effect.type)!.level}
+        </Text>)}</> : <Text size="sm">No eligible effects to the right.</Text>}</Paper>}
+      {effectiveEffects(die).map(effect => <EffectPanel key={effect.id} board={board} die={die} effect={effect} />)}
       {isCollectibleCursed(die) && <Text fw={700}>{CURSED_ROSTER_RESTRICTION_SENTENCE}</Text>}
       <DieRankPool key={die.id} die={die} fetchTarget={board.fetchTarget} />
       <DieValuationBreakdown revision={board.rulesRevision ?? 1} die={die} />

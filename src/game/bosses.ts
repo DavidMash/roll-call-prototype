@@ -1,3 +1,4 @@
+import { exceedsContrabandScoreBudget } from './contraband';
 import { treasuryRule, BANK_GOAL, VAULT_GOAL, treasuryAt, treasuryForChapter, TREASURIES } from './treasuries';
 import { KINGDOMS, trialAt, kingdomForChapter, HARVEST_GOAL_MULTIPLIER } from './kingdoms';
 import { CONFIG } from './config';
@@ -325,7 +326,8 @@ export function currentlyPlayableManualHands(state: Pick<Board, 'boss' | 'consum
   const required = requiredEncounterDieIds(state);
   const unavailable = unavailableEncounterHands(state);
   return handOptions(dice, unavailable, required, state.dieRoundState, encounterHandIds(state))
-    .filter(option => !option.consumed && !handIsStructurallyImpossible(option.id, dice.length))
+    .filter(option => !option.consumed && !handIsStructurallyImpossible(option.id, dice.length)
+      && option.combinations.some(ids => !exceedsContrabandScoreBudget(dice, state.dieRoundState, option.id, ids, true)))
     .map(option => option.id);
 }
 

@@ -76,6 +76,9 @@ export const DIE_FINISH_PRIORITY: readonly FinishDefinition[] = [
   { type: 'diminished', hex: '#577590', mode: DIE_FINISH_MODE.vertical },
   { type: 'liveCargo', hex: '#C0793B', mode: DIE_FINISH_MODE.vertical },
   { type: 'heavyCargo', hex: '#4C647C', mode: DIE_FINISH_MODE.horizontal },
+  { type: 'blackMarket', hex: '#45454D', mode: DIE_FINISH_MODE.diagonal },
+  { type: 'bootleg', hex: '#E8E5DC', mode: DIE_FINISH_MODE.diagonal },
+  { type: 'kingpin', hex: '#292533', mode: DIE_FINISH_MODE.diagonal },
   { type: 'fragileCargo', hex: '#DEB173', mode: DIE_FINISH_MODE.diagonal },
   { type: 'basic', hex: '#F8EDD5', mode: DIE_FINISH_MODE.horizontal },
 ] as const;
@@ -197,6 +200,9 @@ export function resolveDieFinish(die: Pick<CollectibleDie, 'effects'>): DieFinis
     dieColor: first,
     pipColor: resolved[0].type === 'liveCargo' ? finishColor('#371D15')
       : resolved[0].type === 'heavyCargo' ? finishColor('#FFF8DE')
+      : resolved[0].type === 'blackMarket' ? finishColor('#F4F1E8')
+      : resolved[0].type === 'bootleg' ? finishColor('#343239')
+      : resolved[0].type === 'kingpin' ? finishColor('#F2CF77')
       : resolved[0].type === 'fragileCargo' ? finishColor('#462618') : pipColor,
     gradientColor2: stops[1] ?? last,
     gradientColor3: stops[2] ?? last,

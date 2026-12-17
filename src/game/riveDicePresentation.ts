@@ -1,3 +1,4 @@
+import { numericPips } from './scoring';
 import { heavyRestraints } from './cargo';
 import { activeEncounterDice } from './bosses';
 import { activeFace, wholeDieEffectSuppressed } from './dice';
@@ -56,6 +57,7 @@ export function projectRiveDicePlayback(resolution: Resolution): Resolution {
       continue;
     }
     let running = event.resolvedDiePips.runningPipsBefore;
+    let exact = event.resolvedDiePips.exactHalfPipsBefore;
     const components = event.resolvedDiePips.components;
     const groups = components.length <= MAX_RIVE_REPEATED_BEATS
       ? components.map(component => [component])
@@ -63,12 +65,23 @@ export function projectRiveDicePlayback(resolution: Resolution): Resolution {
         components.slice(MAX_RIVE_REPEATED_BEATS - 1)];
     groups.forEach((group, index) => {
       const before = running;
-      const amount = group.reduce((sum, component) => sum + component.amount, 0);
-      running += amount;
+      const exactBefore = exact;
+      let amount: number;
+      if (exact !== undefined) {
+        const delta = group.reduce((sum, part) => sum + BigInt(part.exactHalfPips ?? part.amount * 2), 0n);
+        const after = BigInt(exact) + delta;
+        exact = after.toString();
+        amount = numericPips(delta);
+        running = numericPips(after);
+      } else {
+        amount = group.reduce((sum, component) => sum + component.amount, 0);
+        running += amount;
+      }
       const resolvedDiePips = {
         ...structuredClone(event.resolvedDiePips!),
         occurrenceIds: [...new Set(group.map(component => component.occurrenceId))],
         components: structuredClone(group),
+        ...(exact && {exactHalfPipsBefore: exactBefore, exactHalfPipsAfter: exact}),
         totalPips: amount,
         runningPipsBefore: before,
         runningPipsAfter: running,
@@ -79,7 +92,7 @@ export function projectRiveDicePlayback(resolution: Resolution): Resolution {
         amount,
         pips: running,
         resolvedDiePips,
-        ...(event.handScore ? { handScore: { ...event.handScore, currentPips: running } } : {}),
+        ...(event.handScore ? { handScore: { ...event.handScore, ...(exact && { exactHalfPips: exact }), currentPips: running } } : {}),
         message: group.length === 1
           ? `${event.message} · ${group[0].kind}${group[0].effectType ? ` ${group[0].effectType}` : ''} +${amount}`
           : `${event.message} · ${group.length} repeated components +${amount}`,

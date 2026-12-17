@@ -13,6 +13,7 @@ export type ScenarioId = 'scared-straight' | 'short-circuit' | 'popcorn' | 'mone
 export interface ScenarioDieEffectDefinition { key: SpecialDieType; level: number }
 export interface ScenarioDieDefinition {
   rosterSlot: number;
+  blackMarketAppreciation?: number;
   effects: readonly ScenarioDieEffectDefinition[];
 }
 export interface ScenarioFlameDefinition { key: Flame; investedGold: number }
@@ -125,6 +126,7 @@ export function inventoryForScenario(definition: ScenarioDefinition): DiceInvent
   const roster = Array.from({ length: scenarioRosterCapacity(definition) }, () => null) as Array<number | null>;
   for (const item of definition.roster) {
     const die = createCollectibleDie(item.rosterSlot);
+    if (item.blackMarketAppreciation) die.blackMarketAppreciation = item.blackMarketAppreciation;
     die.effects = item.effects.map(effect => createDieEffect(die.id, effect.key, effect.level));
     reconcileDieRankPool(die);
     instances[die.id] = die;
@@ -182,6 +184,9 @@ export function validateScenarioDefinition(definition: ScenarioDefinition): stri
   if (new Set(definition.roster.map(die => die.rosterSlot)).size !== definition.roster.length) errors.push('Roster slots must be unique.');
   if (definition.roster.some(die => !Number.isSafeInteger(die.rosterSlot) || die.rosterSlot < 0 || die.rosterSlot >= rosterCapacity))
     errors.push('Roster slots must fit the starting Roster capacity.');
+  if (definition.roster.some(die => die.blackMarketAppreciation !== undefined
+    && (!Number.isSafeInteger(die.blackMarketAppreciation) || die.blackMarketAppreciation < 0)))
+    errors.push('Starting appreciation must be a nonnegative integer.');
   const startingRewards = definition.startingInfernoRewards ?? [];
   if (new Set(startingRewards).size !== startingRewards.length) errors.push('Starting Inferno Rewards must be unique.');
   for (const id of startingRewards) {

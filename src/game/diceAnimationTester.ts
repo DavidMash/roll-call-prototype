@@ -15,11 +15,13 @@ export interface DiceTesterEffect {
 
 export interface DiceTesterDie {
   editorId: number;
+  blackMarketAppreciation?: number;
   effects: DiceTesterEffect[];
 }
 
 export function createTesterCollectibleDie(definition: DiceTesterDie, dieId: number): CollectibleDie {
   const die = createCollectibleDie(dieId);
+  if (definition.blackMarketAppreciation) die.blackMarketAppreciation = definition.blackMarketAppreciation;
   die.effects = definition.effects.map(effect => createDieEffect(dieId, effect.type, effect.level));
   reconcileDieRankPool(die);
   return die;
@@ -39,6 +41,7 @@ function testerScenario(loadout: readonly DiceTesterDie[]): ScenarioDefinition {
     startingTemper: 0,
     startingLives: 3,
     roster: loadout.map((die, rosterSlot) => ({ rosterSlot,
+      ...(die.blackMarketAppreciation && { blackMarketAppreciation: die.blackMarketAppreciation }),
       effects: die.effects.map(effect => ({ key: effect.type, level: effect.level })) })),
     flames: [],
     ...(startingInfernoRewards ? { startingInfernoRewards } : {}),

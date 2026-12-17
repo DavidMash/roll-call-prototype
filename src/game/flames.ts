@@ -1,3 +1,4 @@
+import { effectiveEffects } from './specialDice';
 import {
   isChargeFlame, chargePairBonus, HAND_FAMILY_FLAMES, type HandFamilyFlame, HAND_FAMILY_FLAME_IDS,
   HOT_STREAK_SEQUENCE, PROGRESSIVE_FLAME_SEQUENCES, FLAME_SCALING,
@@ -419,8 +420,8 @@ export function captureHandStart(state: Pick<GameState, 'rulesRevision' | 'score
       rosterSlot: die.owner === 'player' ? state.dice.filter(item => item.owner === 'player').findIndex(item => item.id === die.id) : null,
       faceValue: activeFace(die).rank, physicalFace: die.value,
       activeEffects: die.owner === 'player' && !wholeDieEffectSuppressed(die)
-        ? [...new Set(die.effects.map(effect => effect.type))] : [],
-      enhancementCount: die.owner === 'player' ? die.effects.length : 0 })),
+        ? [...new Set(effectiveEffects(die).map(effect => effect.type))] : [],
+      enhancementCount: die.owner === 'player' ? effectiveEffects(die).length : 0 })),
   };
 }
 

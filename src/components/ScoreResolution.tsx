@@ -52,7 +52,7 @@ export function ScoreResolution({ event, busy, onSkip, idleText, scoreText }: {
     {score ? <div className="score-resolution-stage" data-testid="hand-accumulator"
       style={{ '--award-color': scoreTint(score.xMult) } as CSSProperties}>
       <div ref={formula} className={`score-formula${merging ? ' is-merging' : ''}${score.showXMult ? ' has-xmult' : ''}${score.showInferno && score.inferno > 1n ? ' has-inferno' : ''}`} aria-hidden="true">
-        <ScoreBox label="PIPS" value={score.pips} color="pips" active={score.activeMetric} tutorial="score-pips" />
+        <ScoreBox label="PIPS" value={score.exactPips ?? score.pips} color="pips" active={score.activeMetric} tutorial="score-pips" />
         <span className="score-operator">×</span>
         <ScoreBox label="MULT" value={score.showHandMult ? score.mult : '—'} color="mult" active={score.activeMetric} tutorial="score-mult" />
         {score.showXMult && <>

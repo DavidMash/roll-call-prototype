@@ -27,6 +27,9 @@ export function specialDieVerboseDescription(type: SpecialDieType, level: number
   const descriptions: Record<SpecialDieType, RichText> = {
     liveCargo: cargoDescription('Live', count),
     heavyCargo: cargoDescription('Heavy', count),
+    blackMarket: [text(`Gain ${10 * count}G in `), term('sellValue'), text(' whenever this Die is '), term('play', 'played'), text(`, up to ${100 * count}G in appreciation.`)],
+    bootleg: [text(`At Round start, copy the effects of the Die immediately to the right at ×${count} their levels for this Round.`)],
+    kingpin: [text('When this Die '), term('score', 'Scores'), text(`, add ${count} × the current `), term('pips'), text(', including this Die’s own Pips. Later Dice benefit from earlier Scores.')],
     fragileCargo: cargoDescription('Fragile', count),
     basic: [text(`This die's raw `), term('exposedFace'), text(` Pips are multiplied by ${count}. Other Pips bonuses are added afterward.`)],
     bonus: [text('Whenever this die '), term('score', 'Scores'), text(`, it adds +${CONFIG.bonusPips * count} `), term('pips'), text(' to its contribution.')],

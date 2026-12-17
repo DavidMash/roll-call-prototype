@@ -1,3 +1,4 @@
+import { effectiveEffects } from './specialDice';
 import { availableHandIds, HANDS, rankedBenchWarmerHands } from './hands';
 import { flameInstances } from './flames';
 import { collectibleDieById, ownedDice, rosterDice } from './inventory';
@@ -338,7 +339,7 @@ export function hexerLureRounds(state: Pick<GameState, 'itemInventory'>): number
 
 export function rewinderRestorableUses(state: GameState): number {
   let total = 0;
-  for (const die of rosterDice(state)) for (const effect of die.effects) {
+  for (const die of rosterDice(state)) for (const effect of effectiveEffects(die)) {
     const runtime = state.dieRoundState[die.id]?.effects[effect.id];
     if (!runtime) continue;
     if (effect.type === 'clockwork') total += Math.min(3 * effect.level, runtime.clockworkRolls);

@@ -27,6 +27,7 @@ const MOBILE_HAND_NAMES: Partial<Record<HandId, string>> = {
 };
 
 export interface HandSubmitPreview {
+  exactPips?: string;
   pips: number;
   multiplier: number;
   hasXMult: boolean;
@@ -147,7 +148,7 @@ function ScorecardSection({ title, hands, board, selection, availability, resolv
         {showQuickPlay && submitPreview && <Button className="scorecard-quick-play" size="compact-xs"
           aria-label={`Play ${definition.name} for ${formatExactScore(submitPreview.score)} points`} onClick={onSubmit}>
           <span className="quick-score-expression">
-            {formatScoreEquation(submitPreview.pips, submitPreview.multiplier, submitPreview.effectiveXMult,
+            {formatScoreEquation(submitPreview.exactPips ?? submitPreview.pips, submitPreview.multiplier, submitPreview.effectiveXMult,
               submitPreview.score, submitPreview.infernoMultiplier)}
           </span>
           <SendIcon />

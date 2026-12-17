@@ -41,6 +41,8 @@ export function DieValuationBreakdown({ die, compact = false, revision = CURRENT
         <Text size="xs" fw={800}><CurrencyAmount currency="gold" value={cargo} sign="+" /></Text></Group>}
       {(otherPositive > 0 || cargo === 0) && <Group justify="space-between" wrap="nowrap"><Text size="xs">Other value contributions</Text>
         <Text size="xs" fw={800}><CurrencyAmount currency="gold" value={otherPositive} sign="+" /></Text></Group>}
+      {!!sale.blackMarketAppreciation && <Group justify="space-between"><Text size="xs">Black Market appreciation</Text>
+        <CurrencyAmount currency="gold" value={sale.blackMarketAppreciation} sign="+" /></Group>}
       {sale.vintageAppreciation > 0 && <Group justify="space-between" wrap="nowrap"><Text size="xs">Vintage accumulated value</Text>
         <Text size="xs" fw={800}><CurrencyAmount currency="gold" value={sale.vintageAppreciation} sign="+" /></Text></Group>}
       {cursed.map(effect => <Group key={effect.id} justify="space-between" wrap="nowrap"><Text size="xs"><DieTypeLabel type={effect.type} level={effect.level} /></Text>

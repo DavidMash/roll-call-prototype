@@ -12,6 +12,9 @@ for (const width of [320, 390, 430, 768, 1280]) {
     await page.addInitScript(key => localStorage.setItem(key, 'false'), TIPS_ENABLED_STORAGE_KEY);
     await installRunState(page, initial);
     await enterRun(page);
+    // Camp unlocks its exit with a separate engine transaction after arrival.
+    // Exercise an ordinary inventory sale once that transition has committed.
+    if (shop) await expect.poll(async () => (await readRunState(page))?.shop?.exitUnlocked).toBe(true);
     const mobile = page.getByTestId('item-inventory-mobile');
     await (await mobile.isVisible() ? mobile : page.getByTestId('item-slot-1')).click();
     const dialog = page.getByRole('dialog', { name: 'ITEM INVENTORY' });

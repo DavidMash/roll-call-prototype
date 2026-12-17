@@ -32,6 +32,9 @@ export interface RunHistoryV2Envelope {
 }
 
 export interface HistoryDieState {
+  copiedFrom?: number;
+  copiedEffects?: { type: SpecialDieType; level: number }[];
+  blackMarketAppreciation?: number;
   dieId: number;
   owner: 'player' | 'boss';
   rosterSlot: number | null;
@@ -45,6 +48,7 @@ export interface HistoryDieState {
 }
 
 export interface PipsContribution {
+  exactHalfPips?: string;
   source: 'die_base' | 'special_die' | 'team_player';
   amount: number;
   occurrenceId?: string;
@@ -196,6 +200,7 @@ export interface HandScoredEvent extends RunHistoryV2Envelope {
   consumed: boolean;
   score: {
     infernoMultiplier?: ExactScore;
+    exactHalfPips?: string;
     finalPips: number;
     handMult: number;
     finalMult: number;
@@ -336,7 +341,7 @@ export type ShopTransaction =
   | { type: 'dice_purchased'; shopVisitId: number; offerId: number; dieId: number; dieType: SpecialDieType; level: number;
       rarity: DiceRarity; listedPrice: number; pricePaid: number; destination: DiceSlotRef }
   | { type: 'dice_sold'; dieId: number; effects: import('./types').DieEffectInstance[]; source: DiceSlotRef;
-      componentSalvage: number; complexityPremium: number; vintageAppreciation: number; cursedLiability?: number;
+      componentSalvage: number; complexityPremium: number; vintageAppreciation: number; blackMarketAppreciation?: number; cursedLiability?: number;
       proceeds: number }
   | { type: 'dice_moved'; source: DiceSlotRef; destination: DiceSlotRef; sourceDieId: number; destinationDieId: number | null }
   | { type: 'dice_fused'; ingredientIds: [number, number]; resultId: number; destination: DiceSlotRef;

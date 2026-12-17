@@ -6,7 +6,7 @@ import { validateAction } from '../game/engine';
 import { allInMultiplier, BRIBERY_ROUND_GOLD_CAP, briberyFactor, burnItDownChargeGain, dareDevilMultiplier,
   flameByType, hasOwnedFlame, PROGRESSIVE_FLAME_SEQUENCES } from '../game/flames';
 import { availableHandIds, encounterHandIds, HANDS, planQualification, ultimateHands } from '../game/hands';
-import { finalizeScore } from '../game/scoring';
+import { decimalPips, finalizeScore } from '../game/scoring';
 import { canPlay, hasLegalCombination, normalizeBoardSelection, selectBoardHand } from '../game/selection';
 import type { Selection } from '../game/selection';
 import type { Action, Board, GameEvent, MagicRerollChoice } from '../game/types';
@@ -109,7 +109,7 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
   const playTitle = preview && effectiveSelection.hand
     ? `${playActionLabel(preview.danger, preview.guaranteedWin)} ${HANDS[effectiveSelection.hand].name}`
     : ambiguousSelection ? 'Choose a hand on the scorecard' : 'PLAY';
-  const equation = preview && formatScoreEquation(preview.pips, preview.multiplier, preview.effectiveXMult,
+  const equation = preview && formatScoreEquation(preview.exactPips ?? preview.pips, preview.multiplier, preview.effectiveXMult,
     preview.score, preview.infernoMultiplier);
   const flameCandidateKey = roundBusy ? null : flameCandidatePresentationKey(board);
   const candidateFlamePresentation = useMemo(() => flameCandidateGate.current.resolve(roundBusy,
@@ -174,9 +174,10 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
   const speedEquation = event?.flame === 'speedDemon' && event.handScore && event.type !== 'SPEED_DEMON_REVEALED'
     ? (() => {
       const effectiveXMult = event.handScore.currentXMult * event.handScore.bossFactor;
-      const score = finalizeScore(event.handScore.currentPips, event.handScore.currentMultiplier, effectiveXMult,
+      const pips = event.handScore.exactHalfPips ? decimalPips(event.handScore.exactHalfPips) : event.handScore.currentPips;
+      const score = finalizeScore(pips, event.handScore.currentMultiplier, effectiveXMult,
         event.handScore.infernoMultiplier).finalScore;
-      return formatScoreEquation(event.handScore.currentPips, event.handScore.currentMultiplier, effectiveXMult, score,
+      return formatScoreEquation(pips, event.handScore.currentMultiplier, effectiveXMult, score,
         event.handScore.infernoMultiplier);
     })() : null;
   function commitPlay(claims?: { dieId: number; effect: 'mirror' | 'missingLink' | 'conjoined' }[]) {

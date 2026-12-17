@@ -1,3 +1,4 @@
+import { openingCopies } from '../game/contraband';
 import { EncounterRule } from './EncounterRule';
 import type { RulesRevision } from '../game/rulesRevision';
 import { saleFailsDelivery } from '../game/cargo';
@@ -87,15 +88,19 @@ function CollectionDieCard({ die, slot, selected, dragging, dropTarget, invalidD
   </Card>;
 }
 
-function EffectDetails({ die }: { die: CollectibleDie }) {
+function EffectDetails({ die, inventory }: { die: CollectibleDie; inventory: DiceInventory }) {
   const revision = useRulesRevision();
-  return <Stack gap="sm">{die.effects.map(effect => <Paper key={effect.id} withBorder p="sm" className="forge-effect-summary">
+  const bootleg = die.effects.some(effect => effect.type === 'bootleg');
+  const copy = bootleg ? openingCopies(inventory).get(die.id) : undefined;
+  return <Stack gap="sm">{bootleg && <Text size="sm">{copy
+    ? `Next Round · Die #${copy.sourceId}: ${copy.effects.map(effect => SPECIAL_DICE[effect.type].name + ' +' + effect.level).join(', ')}`
+    : 'No eligible effects to the right.'}</Text>}{die.effects.map(effect => <Paper key={effect.id} withBorder p="sm" className="forge-effect-summary">
     <Group justify="space-between"><Text fw={900}><DieTypeLabel type={effect.type} level={effect.level} /></Text>
       <RarityBadge rarity={SPECIAL_DICE[effect.type].rarity} compact /></Group>
     <RichDescription copy={SPECIAL_DICE[effect.type].verboseDescription(effect.level, revision)} />
     {effect.type === 'chameleon' && <RichDescription copy={chameleonTieDetail} size="xs" />}
-    {effect.type === 'vintage' && <><Text size="xs">Appreciation: <CurrencyAmount currency="gold" value={effect.persistent.vintageAppreciation} sign="+" /></Text>
-      {effect.persistent.greedyVintageInvestment > 0 && <Text size="xs">Greedy-funded value: <CurrencyAmount currency="gold" value={effect.persistent.greedyVintageInvestment} sign="+" /></Text>}</>}
+    {effect.type === 'vintage' && <><Text size="xs">Appreciation: <CurrencyAmount currency="gold" value={effect.persistent.vintageAppreciation + (die.copiedVintageAppreciation ?? 0)} sign="+" /></Text>
+      {(effect.persistent.greedyVintageInvestment + (die.copiedVintageInvestment ?? 0)) > 0 && <Text size="xs">Greedy-funded value: <CurrencyAmount currency="gold" value={effect.persistent.greedyVintageInvestment + (die.copiedVintageInvestment ?? 0)} sign="+" /></Text>}</>}
   </Paper>)}{isCollectibleCursed(die) && <Text fw={700}>{CURSED_ROSTER_RESTRICTION_SENTENCE}</Text>}</Stack>;
 }
 
@@ -569,7 +574,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
         <Text fw={900} size="lg">{detailDie.effects.length ? <DieEffectsLabel effects={detailDie.effects} /> : 'Normal'}</Text>
         <Stack className="shop-die-valuation" gap={4} align="flex-end"><Text size="sm" c="dimmed">Current {dieSellBreakdown(detailDie, board.rulesRevision ?? 1).total > 0 ? 'sell' : 'removal'} value: <CurrencyAmount currency="gold" value={dieSellBreakdown(detailDie, board.rulesRevision ?? 1).total} /></Text>
           <CursedRosterLock die={detailDie} />
-          {!!detailDie.effects.length && <Text size="sm" c="dimmed">Rating {formatForgeValue(dieForgeRating(detailDie))}</Text>}</Stack></Group><EffectDetails die={detailDie} />
+          {!!detailDie.effects.length && <Text size="sm" c="dimmed">Rating {formatForgeValue(dieForgeRating(detailDie))}</Text>}</Stack></Group><EffectDetails die={detailDie} inventory={inventory} />
       <DieRankPool die={detailDie} fetchTarget={board.fetchTarget} />
       <DieValuationBreakdown revision={board.rulesRevision ?? 1} die={detailDie} />
       {!detailDie.effects.length && <Text c="dimmed">Normal dice have no special effects.</Text>}<Button variant="default" onClick={() => setDetailDie(null)}>CLOSE</Button></Stack>}</Modal>

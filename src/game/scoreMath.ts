@@ -87,12 +87,12 @@ export function exactInferno(level: number): ExactScore {
 /** Preserves the existing logical multiplication order and one final positive round. */
 export function finalizeExactScore(
   inferno: ExactScore,
-  pips: number,
+  pips: number | string,
   multiplier: number,
   xMult: number,
 ): { rawScore: ExactDecimal; finalScore: ExactScore } {
   if (inferno < 0n) throw new Error('Inferno cannot be negative.');
-  const parts = [scoreToString(inferno), canonicalPips(pips), canonicalFactor(multiplier), canonicalFactor(xMult)];
+  const parts = [scoreToString(inferno), typeof pips === 'string' ? pips : canonicalPips(pips), canonicalFactor(multiplier), canonicalFactor(xMult)];
   const D = decimalContext(parts);
   const raw = new D(parts[0]).times(parts[1]).times(parts[2]).times(parts[3]);
   return { rawScore: raw.toFixed(), finalScore: BigInt(raw.toDecimalPlaces(0, D.ROUND_HALF_UP).toFixed(0)) };

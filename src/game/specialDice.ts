@@ -1,7 +1,7 @@
 import { cargoGoldPerLevel } from './cargoEconomy';
 import type { RulesRevision } from './rulesRevision';
 import {
-  IconBarbell, IconCirclesRelation, IconClockBolt, IconClockCog, IconClover, IconCoin, IconCopy,
+  IconBriefcase, IconArrowsRight, IconCrown, IconBarbell, IconCirclesRelation, IconClockBolt, IconClockCog, IconClover, IconCoin, IconCopy,
   IconFlame, IconHexagon, IconHourglassHigh, IconJumpRope, IconLink, IconMagnet, IconPalette, IconPlayerPlay,
   IconPlus, IconRecycle, IconRefresh, IconRoute, IconScale, IconShield, IconUser, IconUsersGroup, IconWand,
   IconEgg, IconWeight, IconGlass, IconEye, IconHeartBroken, IconCoins, IconGhost, IconBox, IconArrowsMinimize,
@@ -45,6 +45,9 @@ const definition = (type: SpecialDieType, name: string, rarity: DiceRarity, icon
 const economy = (purchasePrice: number, componentSalvage: number, forgeBaseWeight: number) =>
   ({ purchasePrice, componentSalvage, forgeBaseWeight });
 
+/** Provisional component salvage per permanent Contraband level. */
+export const contrabandSalePerLevel = 5;
+
 /** Authoritative metadata for all collectible special effects. */
 export const SPECIAL_DICE: Record<SpecialDieType, SpecialDieDefinition> = {
   basic: definition('basic', 'Basic', 'common', IconHexagon, '#adb5bd', economy(2, 1, 1)),
@@ -72,6 +75,9 @@ export const SPECIAL_DICE: Record<SpecialDieType, SpecialDieDefinition> = {
   doubleTime: definition('doubleTime', 'Double Time', 'legendary', IconClockBolt, '#91a7ff', economy(40, 20, 8)),
   magic: definition('magic', 'Magic', 'legendary', IconWand, '#da77f2', economy(40, 20, 8), 'level', 'onCommand'),
   conjoined: definition('conjoined', 'Conjoined', 'legendary', IconCirclesRelation, '#f783ac', economy(40, 20, 8), 'level', 'qualification'),
+  blackMarket: definition('blackMarket', 'Black Market', 'rare', IconBriefcase, '#45454D', economy(0, contrabandSalePerLevel, 5)),
+  bootleg: definition('bootleg', 'Bootleg', 'rare', IconArrowsRight, '#E8E5DC', economy(0, contrabandSalePerLevel, 7)),
+  kingpin: definition('kingpin', 'Kingpin', 'legendary', IconCrown, '#292533', economy(0, contrabandSalePerLevel, 7)),
   liveCargo: definition('liveCargo', 'Live Cargo', 'rare', IconEgg, '#C0793B', economy(30, cargoGoldPerLevel.sale, 5), 'level'),
   heavyCargo: definition('heavyCargo', 'Heavy Cargo', 'rare', IconWeight, '#4C647C', economy(30, cargoGoldPerLevel.sale, 5), 'level'),
   fragileCargo: definition('fragileCargo', 'Fragile Cargo', 'rare', IconGlass, '#DEB173', economy(30, cargoGoldPerLevel.sale, 5)),
@@ -83,6 +89,8 @@ export const SPECIAL_DICE: Record<SpecialDieType, SpecialDieDefinition> = {
   diminished: definition('diminished', 'Diminished', 'rare', IconArrowsMinimize, '#577590', economy(0, 0, 4), 'none', 'automatic', true, 5),
 };
 
+export const contrabandTypes = ['blackMarket', 'bootleg', 'kingpin'] as const;
+export const isContrabandType = (type: SpecialDieType) => contrabandTypes.some(id => id === type);
 export const cargoTypes = ['liveCargo', 'heavyCargo', 'fragileCargo'] as const;
 export type CargoType = typeof cargoTypes[number];
 export function isCargoType(type: SpecialDieType): type is CargoType {
@@ -94,8 +102,8 @@ export const isCursedEffect = (type: SpecialDieType): boolean => SPECIAL_DICE[ty
 export const isCollectibleCursed = (die: Pick<CollectibleDie, 'effects'>): boolean =>
   die.effects.some(effect => isCursedEffect(effect.type));
 export const effectMaximumLevel = (type: SpecialDieType): number | null => SPECIAL_DICE[type].maxLevel;
-/** The ordinary Shop pool excludes Basic, Curses, and delivery Cargo. */
-export const SHOP_SPECIAL_DIE_TYPES = SPECIAL_DIE_TYPES.filter(type => type !== 'basic' && !isCursedEffect(type) && !isCargoType(type));
+/** The ordinary Shop pool excludes Basic, Curses, Cargo and Contraband. */
+export const SHOP_SPECIAL_DIE_TYPES = SPECIAL_DIE_TYPES.filter(type => type !== 'basic' && !isCursedEffect(type) && !isCargoType(type) && !isContrabandType(type));
 export const isSpecialDieType = (value: unknown): value is SpecialDieType =>
   typeof value === 'string' && Object.hasOwn(SPECIAL_DICE, value);
 export const isDieType = (value: unknown): value is SpecialDieType | 'normal' => value === 'normal' || isSpecialDieType(value);
@@ -108,8 +116,19 @@ export function createDieEffect(dieId: number, type: SpecialDieType, level = 1):
   return { id: effectInstanceId(dieId, type), type, level,
     persistent: { vintageAppreciation: 0, greedyVintageInvestment: 0, weightedFace: 6, jumpingBeanNumber: 1 } };
 }
-export const effectOf = (die: CollectibleDie, type: SpecialDieType): DieEffectInstance | undefined =>
+export const permanentEffectOf = (die: CollectibleDie, type: SpecialDieType): DieEffectInstance | undefined =>
   die.effects.find(effect => effect.type === type);
+export function effectOf(die: CollectibleDie, type: SpecialDieType): DieEffectInstance | undefined {
+  const permanent = permanentEffectOf(die, type);
+  const copied = die.bootlegCopy?.effects.find(effect => effect.type === type);
+  if (!copied || !permanent) return copied ?? permanent;
+  return { ...permanent, level: Math.min(permanent.level + copied.level, effectMaximumLevel(type) ?? Infinity) };
+}
+export function effectiveEffects(die: CollectibleDie): DieEffectInstance[] {
+  if (!die.bootlegCopy?.effects.length) return die.effects;
+  return [...new Set([...die.effects, ...die.bootlegCopy.effects].map(effect => effect.type))]
+    .map(type => effectOf(die, type)!);
+}
 export const hasEffect = (die: CollectibleDie, type: SpecialDieType): boolean => !!effectOf(die, type);
 export function requireEffect(die: CollectibleDie, type: SpecialDieType): DieEffectInstance {
   const effect = effectOf(die, type);
@@ -135,7 +154,7 @@ export function initialEffectRoundRuntime(effect: DieEffectInstance): DieEffectR
   };
 }
 export function initialDieRoundRuntime(die: CollectibleDie): DieRoundRuntime {
-  return { dieId: die.id, effects: Object.fromEntries(die.effects.map(effect => [effect.id, initialEffectRoundRuntime(effect)])) };
+  return { dieId: die.id, effects: Object.fromEntries(effectiveEffects(die).map(effect => [effect.id, initialEffectRoundRuntime(effect)])) };
 }
 export function resetDieRoundState(dice: readonly CollectibleDie[]): DieRoundState {
   return Object.fromEntries(dice.map(die => [die.id, initialDieRoundRuntime(die)]));
@@ -162,6 +181,16 @@ export function rewindableCapacity(effect: DieEffectInstance): number {
 }
 
 export function assertCollectibleDie(die: CollectibleDie): void {
+  for (const value of [die.blackMarketAppreciation, die.copiedVintageAppreciation, die.copiedVintageInvestment]) {
+    if (value !== undefined && (!Number.isSafeInteger(value) || value < 0)) throw new Error('Invalid Die appreciation.');
+  }
+  if (die.bootlegCopy) {
+    const copy = die.bootlegCopy;
+    if (!permanentEffectOf(die, 'bootleg') || !Number.isSafeInteger(copy.sourceId) || copy.sourceId === die.id
+      || copy.effects.some(effect => effect.type === 'bootleg' || effect.id !== die.id + ':' + effect.type))
+      throw new Error('Invalid Bootleg snapshot.');
+    assertCollectibleDie({ ...die, effects: copy.effects, bootlegCopy: undefined });
+  }
   const seen = new Set<SpecialDieType>();
   for (const effect of die.effects) {
     if (!isSpecialDieType(effect.type)) throw new Error(`Collectible die ${die.id} has unknown effect ${String(effect.type)}.`);
@@ -192,7 +221,7 @@ export function assertCollectibleDie(die: CollectibleDie): void {
 export function normalizeDieRoundRuntime(die: CollectibleDie, runtime: DieRoundRuntime | undefined): DieRoundRuntime {
   const normalized = initialDieRoundRuntime(die);
   if (!runtime || runtime.dieId !== die.id) return normalized;
-  for (const effect of die.effects) {
+  for (const effect of effectiveEffects(die)) {
     const existing = runtime.effects?.[effect.id];
     if (!existing || existing.type !== effect.type) continue;
     const target = structuredClone(existing);

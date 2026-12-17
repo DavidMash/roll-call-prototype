@@ -1327,24 +1327,35 @@ test('native drag-and-drop moves collection dice and Dice-offer rerolls stay aut
   })).toBe(true);
   const source = page.getByTestId('collection-slot-roster-0');
   const target = page.getByTestId('collection-slot-storage-0');
-  await source.scrollIntoViewIfNeeded();
+  // Wait for a stable, unobscured drag origin under the real pointer.
+  await source.hover({ position: { x: 10, y: 10 } });
   const from = (await source.boundingBox())!;
-  await page.mouse.move(from.x + 10, from.y + 10);
   await page.mouse.down();
   // Start the real drag before scrolling the below-the-fold destination into view.
   await page.mouse.move(from.x + 30, from.y + 30, { steps: 5 });
   await expect(source).toHaveAttribute('data-dragging', 'true');
   await target.scrollIntoViewIfNeeded();
-  const to = (await target.boundingBox())!;
-  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 });
-  await page.mouse.move(to.x + to.width / 2 + 1, to.y + to.height / 2 + 1);
+  // Chrome can continue native drag scrolling after scrollIntoViewIfNeeded.
+  // dragenter leaves the card highlighted even if it scrolls past the pointer.
+  await expect.poll(async () => {
+    const bounds = (await target.boundingBox())!;
+    const x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
+    await page.mouse.move(x, y, { steps: 5 });
+    await page.mouse.move(x + 1, y + 1);
+    return target.evaluate(async (card, point) => {
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      return card.contains(document.elementFromPoint(point.x, point.y));
+    }, { x: x + 1, y: y + 1 });
+  }).toBe(true);
   await expect(target).toHaveAttribute('data-drop-target', 'true');
-  await page.screenshot({ path: test.info().outputPath('collection-drag-target.png'), fullPage: true });
+  // Release while the native drag still has the verified target. A full-page
+  // capture can resize or scroll Chrome's viewport before the physical mouseup.
   await page.mouse.up();
   game = dispatch(game, { type: 'MOVE_DIE', source: { area: 'roster', index: 0 }, destination: { area: 'storage', index: 0 },
     expectedSourceDieId: 0, expectedDestinationDieId: null }).state;
   await expect(page.getByTestId('collection-slot-roster-0').getByRole('button', { name: /Roster 1, empty/ })).toBeVisible();
   await expect(page.getByTestId('collection-slot-storage-0')).toHaveAttribute('data-die-id', '0');
+  await page.screenshot({ path: test.info().outputPath('collection-drag-result.png'), fullPage: true });
   const oldOfferIds = game.shop!.offers.map(offer => offer.id);
   await page.getByRole('button', { name: 'Refresh Dice offers for 3 Gold', exact: true }).click();
   game = dispatch(game, { type: 'REROLL_OFFERS' }).state;

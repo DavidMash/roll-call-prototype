@@ -23,6 +23,9 @@ export function diceTesterPlaybackDelay(event: GameEvent | null | undefined,
  * their authoritative false-to-true transition on the following effect beat.
  */
 export function firstDiceTesterPlaybackIndex(events: GameEvent[]): number {
+  const copyIndex = events.findIndex(event => event.type === 'SPECIAL_DIE_EFFECT'
+    && event.dieType === 'bootleg' && event.effectCause === 'round_opening');
+  if (copyIndex !== -1) return copyIndex;
   const openingIndex = events.findIndex(isRoundOpeningRoll);
   return openingIndex === -1 ? firstPresentedEventIndex(events) : openingIndex;
 }

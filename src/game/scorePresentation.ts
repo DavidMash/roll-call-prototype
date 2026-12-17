@@ -1,4 +1,5 @@
-import { formatExactScore, formatPlayerNumber } from './copy';
+import { decimalPips } from './scoring';
+import { formatExactDecimal, formatExactScore, formatPlayerNumber } from './copy';
 import { encounterInfo } from './bosses';
 import type { GameEvent } from './types';
 import type { ExactScore } from './scoreMath';
@@ -16,6 +17,7 @@ export interface ScorePresentation {
   inferno: ExactScore;
   showInferno: boolean;
   pips: number;
+  exactPips?: string;
   mult: number;
   showHandMult: boolean;
   xMult: number;
@@ -41,6 +43,7 @@ export function scorePresentation(event: GameEvent | null): ScorePresentation | 
       showInferno: event.type === 'HAND_INFERNO_APPLIED' || event.type === 'HAND_SCORE_BREAKDOWN'
         || event.type === 'HAND_SCORE_FINALIZED' || event.type === 'SCORE_ADDED',
       pips: accumulator.currentPips,
+      ...(accumulator.exactHalfPips && {exactPips: formatExactDecimal(decimalPips(accumulator.exactHalfPips))}),
       mult: accumulator.currentMultiplier,
       showHandMult: accumulator.handMultRevealed,
       xMult: accumulator.currentXMult,
@@ -69,7 +72,7 @@ export function scorePresentation(event: GameEvent | null): ScorePresentation | 
 }
 
 export function scoreAnnouncement(score: ScorePresentation): string {
-  const parts = [`Pips ${formatPlayerNumber(score.pips)}`];
+  const parts = [`Pips ${score.exactPips ?? formatPlayerNumber(score.pips)}`];
   if (score.showHandMult) parts.push(`Mult ${formatPlayerNumber(score.mult)}`);
   if (score.showXMult) parts.push(`XMult ${formatPlayerNumber(score.xMult)}`);
   if (score.showInferno && score.inferno > 1n) parts.push(`Inferno ${formatExactScore(score.inferno)}`);

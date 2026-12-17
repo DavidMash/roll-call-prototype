@@ -51,7 +51,7 @@ export type SpecialDieType =
   | 'teamPlayer' | 'loneWolf' | 'tank' | 'freePlay'
   | 'mirror' | 'missingLink' | 'doubleTime' | 'jumpingBean'
   | 'chameleon' | 'flywheel' | 'magic' | 'conjoined' | 'furnace' | 'sustainable'
-  | 'liveCargo' | 'heavyCargo' | 'fragileCargo'
+  | 'liveCargo' | 'heavyCargo' | 'fragileCargo' | 'blackMarket' | 'bootleg' | 'kingpin'
   | 'jealous' | 'brittle' | 'greedy' | 'hollow' | 'pandora' | 'diminished';
 export type DieType = 'normal' | SpecialDieType;
 export type DieEffectInstanceId = string;
@@ -337,6 +337,7 @@ export interface HandScoreAccumulator {
   handMultiplier: number;
   handMultRevealed: boolean;
   currentPips: number;
+  exactHalfPips?: string;
   currentMultiplier: number;
   xMultFactors: XMultFactor[];
   currentXMult: number;
@@ -367,6 +368,7 @@ export interface HandScoreRecord {
 }
 
 export interface ResolvedPipsComponent {
+  exactHalfPips?: string;
   occurrenceId: string;
   kind: 'base' | 'special' | 'teamPlayer';
   amount: number;
@@ -383,6 +385,8 @@ export interface ResolvedDiePips {
   occurrenceIds: string[];
   components: ResolvedPipsComponent[];
   totalPips: number;
+  exactHalfPipsBefore?: string;
+  exactHalfPipsAfter?: string;
   runningPipsBefore: number;
   runningPipsAfter: number;
 }
@@ -422,6 +426,11 @@ export interface StandaloneScoreRecord {
   score: ExactScore;
 }
 export interface CollectibleDie {
+  blackMarketAppreciation?: number;
+  copiedVintageAppreciation?: number;
+  copiedVintageInvestment?: number;
+  /** Round-opening snapshot, separate from permanent components and sale value. */
+  bootlegCopy?: { sourceId: DieId; effects: DieEffectInstance[]; originalFaces?: PhysicalFace[] };
   id: DieId;
   /** Stable die IDs in this die's single inherited Forge lineage, oldest first. */
   lineage: DieId[];

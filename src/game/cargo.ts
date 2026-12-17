@@ -2,7 +2,7 @@ import { CURRENT_RULES_REVISION, type RulesRevision } from './rulesRevision';
 import { wholeDieEffectSuppressed } from './dice';
 import { cargoValue } from './forge';
 import { ownedDice } from './inventory';
-import { createDieEffect, effectOf, isCargoType, runtimeFor } from './specialDice';
+import { createDieEffect, permanentEffectOf, isCargoType, runtimeFor } from './specialDice';
 import type { Board, CollectibleDie, DiceInventory } from './types';
 import type { Quest } from './quests';
 
@@ -19,9 +19,9 @@ export function cargoInventory(inventory: DiceInventory, omitDieId?: number, rev
     if (die.id === omitDieId || !die.effects.some(e => isCargoType(e.type))) continue;
     physicalDice++;
     value = Math.min(Number.MAX_SAFE_INTEGER, value + cargoValue(die, revision));
-    levels.live += effectOf(die, 'liveCargo')?.level ?? 0;
-    levels.heavy += effectOf(die, 'heavyCargo')?.level ?? 0;
-    levels.fragile += effectOf(die, 'fragileCargo')?.level ?? 0;
+    levels.live += permanentEffectOf(die, 'liveCargo')?.level ?? 0;
+    levels.heavy += permanentEffectOf(die, 'heavyCargo')?.level ?? 0;
+    levels.fragile += permanentEffectOf(die, 'fragileCargo')?.level ?? 0;
   }
   return { levels, totalLevels: levels.live + levels.heavy + levels.fragile, physicalDice, value };
 }
@@ -38,9 +38,16 @@ export function saleFailsDelivery(inventory: DiceInventory, dieId: number, quest
 
 /** Converts a physical die in place, preserving its other component identities and their ordering. */
 export function breakFragileCargo(die: CollectibleDie) {
-  const fragile = effectOf(die, 'fragileCargo');
+  const copy = die.bootlegCopy?.effects.find(effect => effect.type === 'fragileCargo');
+  if (copy && die.bootlegCopy) {
+    const basic = die.bootlegCopy.effects.find(effect => effect.type === 'basic');
+    die.bootlegCopy.effects = die.bootlegCopy.effects.filter(effect => effect !== copy);
+    if (basic) basic.level += copy.level;
+    else die.bootlegCopy.effects.push(createDieEffect(die.id, 'basic', copy.level));
+  }
+  const fragile = permanentEffectOf(die, 'fragileCargo');
   if (!fragile) return;
-  const basic = effectOf(die, 'basic');
+  const basic = permanentEffectOf(die, 'basic');
   if (basic) {
     basic.level += fragile.level;
     die.effects.splice(die.effects.indexOf(fragile), 1);

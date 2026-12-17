@@ -1,3 +1,4 @@
+import { exceedsContrabandScoreBudget } from './contraband';
 import { INFERNO_GREETINGS } from './infernoDialogue';
 import { assertMerchant, merchantError } from './merchant';
 import { trialAt } from './kingdoms';
@@ -1009,6 +1010,8 @@ export function validateAction(state: Board | GameState, action: Action): string
       { roundState: state.dieRoundState, claims: action.qualificationClaims });
     if (!qualification.legal) return 'Select a complete valid set of participating dice.';
     if (qualification.ambiguousClaims) return 'Choose which qualification die should spend its Use.';
+    if (exceedsContrabandScoreBudget(activeEncounterDice(state), state.dieRoundState, action.hand, action.dieIds, true, qualification))
+      return 'This combination exceeds the supported number of scoring events for one action.';
     return null;
   }
   if (action.type === 'UNLOCK_WARDEN_DIE') {
@@ -1520,6 +1523,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         resolver.emitV2({ kind: 'shop_transaction', transaction: { type: 'dice_sold', dieId: die.id,
           effects: structuredClone(die.effects), source: action.slot, componentSalvage: sale.componentSalvage,
           complexityPremium: sale.complexityPremium,
+          ...(sale.blackMarketAppreciation && {blackMarketAppreciation: sale.blackMarketAppreciation}),
           vintageAppreciation: sale.vintageAppreciation, cursedLiability: valuation.cursedLiability,
           proceeds: sale.total } });
         break;

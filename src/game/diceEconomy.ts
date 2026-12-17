@@ -90,6 +90,9 @@ export function fusionEffectSummary(type: SpecialDieType, fromLevel: number, toL
       case 'basic': return `×${level} raw face Pips`;
       case 'bonus': return `+${CONFIG.bonusPips * level} Pips`;
       case 'workout': return `+${CONFIG.workoutPipsPerScore * level} Pips per Score`;
+      case 'blackMarket': return `+${10 * level} Gold per Hand, max +${100 * level}`;
+      case 'bootleg': return `×${level} copied levels`;
+      case 'kingpin': return `+${level} × current Pips`;
       case 'vintage': return `+${level} Gold per Score, max +${90 * level}`;
       case 'golden': return `${3 * level} Gold/Round`;
       case 'clockwork': return `${3 * level} controlled Rerolls`;
@@ -118,6 +121,7 @@ export function fusionEffectSummary(type: SpecialDieType, fromLevel: number, toL
     }
   };
   const labels: Partial<Record<SpecialDieType, string>> = {
+    blackMarket: 'Appreciation', bootleg: 'Copied levels', kingpin: 'Running Pips bonus',
     liveCargo: 'Automatic rolls', heavyCargo: 'Restraints', fragileCargo: 'Left Hand break chance',
     bonus: 'Scoring bonus', workout: 'Workout growth', vintage: 'Appreciation', golden: 'Gold cap per Round',
     clockwork: 'Clockwork Rolls', jackpot: 'Winning payout', teamPlayer: 'Other-die multiplier', loneWolf: 'Solo Scores',

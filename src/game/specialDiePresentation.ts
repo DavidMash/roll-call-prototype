@@ -114,11 +114,13 @@ export function effectDetails(die: CollectibleDie, effect: DieEffectInstance,
     case 'bonus': status.push({ label: 'Current bonus', value: `+${CONFIG.bonusPips * level} Pips` }); break;
     case 'workout': status.push({ label: 'Current bonus this Round', value: `+${runtime?.temporaryPips ?? 0} Pips` },
       { label: 'Gains per Score', value: `+${CONFIG.workoutPipsPerScore * level} Pips` }); break;
+    case 'blackMarket': status.push({ label: 'Appreciation', value: `${die.blackMarketAppreciation ?? 0} Gold · current cap ${100 * level} Gold` },
+      { label: 'Current die value', value: `${dieSellBreakdown(die, revision).total} Gold` }); break;
     case 'vintage': {
       const sale = dieSellBreakdown(die, revision);
       status.push({ label: 'Current die value', value: `${sale.total} Gold` },
-        { label: 'Appreciation', value: `+${effect.persistent.vintageAppreciation} Gold` },
-        { label: 'Greedy-funded value', value: `+${effect.persistent.greedyVintageInvestment} Gold` }); break;
+        { label: 'Appreciation', value: `+${effect.persistent.vintageAppreciation + (die.copiedVintageAppreciation ?? 0)} Gold` },
+        { label: 'Greedy-funded value', value: `+${effect.persistent.greedyVintageInvestment + (die.copiedVintageInvestment ?? 0)} Gold` }); break;
     }
     case 'golden': status.push({ label: 'Gold earned this Round', value: `${runtime?.goldenGoldEarned ?? 0} / ${3 * level}` }); break;
     case 'hitchhiker': case 'mirror': case 'missingLink': case 'chameleon':

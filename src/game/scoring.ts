@@ -14,6 +14,7 @@ export interface HandScoreContribution {
   dieId: number;
   face: Face;
   amount: number;
+  exactHalfPips?: string;
   effectType?: SpecialDieType;
   /** Effect owners when another die's Score receives this contribution. */
   sourceDieIds?: number[];
@@ -39,6 +40,8 @@ export interface DiePipsContext {
   curtainCallMultiplier?: number;
   /** Tank contributes its level-scaled deployment bonus once per die in a scored hand. */
   includeTankBonus?: boolean;
+  priorHalfPips?: string;
+  priorPips?: number;
 }
 
 /**
@@ -86,6 +89,14 @@ export function resolvedDiePipsContributions(participant: ScoringParticipant, sc
   if (brittle) for (const contribution of contributions) {
     if (contribution.kind !== 'base') contribution.amount *= brittle.level + 1;
   }
+  const kingpin = die && effectOf(die, 'kingpin');
+  if (kingpin) {
+    let halves = context.priorHalfPips !== undefined ? BigInt(context.priorHalfPips) : BigInt((context.priorPips ?? 0) * 2);
+    for (const part of contributions) halves += BigInt(part.amount * 2);
+    const bonus = halves * BigInt(kingpin.level) * BigInt(1 + (brittle?.level ?? 0));
+    contributions.push({kind: 'special', role: participant.role, dieId: participant.id, face: participant.face,
+      amount: numericPips(bonus), exactHalfPips: bonus.toString(), effectType: 'kingpin'});
+  }
   return contributions;
 }
 
@@ -101,7 +112,14 @@ export function createHandAccumulator(hand: HandId, dieIds: number[], level = 1,
   };
 }
 
-export function finalizeScore(pips: number, multiplier: number, xMult = 1, inferno: ExactScore = 1n) {
+export function numericPips(halves: bigint) {
+  return Math.min(Number.MAX_VALUE, Number(halves / 2n) + Number(halves % 2n) / 2);
+}
+export function decimalPips(halves: string): string {
+  const value = BigInt(halves);
+  return (value / 2n).toString() + (value % 2n ? '.5' : '');
+}
+export function finalizeScore(pips: number | string, multiplier: number, xMult = 1, inferno: ExactScore = 1n) {
   return finalizeExactScore(inferno, pips, multiplier, xMult);
 }
 
@@ -123,8 +141,13 @@ export function handContributions(dice: Die[], selectedIds: number[], hitchhiker
 
 export function applyHandContribution(accumulator: HandScoreAccumulator, contribution: HandScoreContribution): void {
   if (accumulator.finalScore !== null) throw new Error('Cannot change a finalized hand score.');
-  accumulator.currentPips += contribution.amount;
-  if (contribution.role === 'hitchhiker') accumulator.hitchhikerPips += contribution.amount;
+  if (contribution.exactHalfPips !== undefined || accumulator.exactHalfPips !== undefined) {
+    const prior = accumulator.exactHalfPips ?? BigInt(accumulator.currentPips * 2).toString();
+    const after = BigInt(prior) + BigInt(contribution.exactHalfPips ?? contribution.amount * 2);
+    accumulator.exactHalfPips = after.toString();
+    accumulator.currentPips = numericPips(after);
+  } else accumulator.currentPips += contribution.amount;
+  if (contribution.role === 'hitchhiker') accumulator.hitchhikerPips = Math.min(Number.MAX_VALUE, accumulator.hitchhikerPips + contribution.amount);
 }
 
 export function applyXMult(accumulator: HandScoreAccumulator, factor: import('./types').XMultFactor): void {
@@ -142,7 +165,7 @@ export function applyHandMultiplier(accumulator: HandScoreAccumulator, factor: n
 export function finalizeHandScore(accumulator: HandScoreAccumulator, bossFactor = 1) {
   if (accumulator.finalScore !== null) throw new Error('Hand score already finalized.');
   accumulator.bossFactor = bossFactor;
-  const { rawScore, finalScore } = finalizeScore(accumulator.currentPips, accumulator.currentMultiplier,
+  const { rawScore, finalScore } = finalizeScore(accumulator.exactHalfPips ? decimalPips(accumulator.exactHalfPips) : accumulator.currentPips, accumulator.currentMultiplier,
     accumulator.currentXMult * bossFactor, accumulator.infernoMultiplier);
   accumulator.rawScore = rawScore;
   accumulator.finalScore = finalScore;
