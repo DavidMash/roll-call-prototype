@@ -1,3 +1,4 @@
+import { reachedRoundGoal } from './participantScope';
 import { exceedsContrabandScoreBudget } from './contraband';
 import { INFERNO_GREETINGS } from './infernoDialogue';
 import { assertMerchant, merchantError } from './merchant';
@@ -447,6 +448,7 @@ function repairFetchTargetOnLoad(state: GameState): void {
 }
 
 export function normalizeGameState(state: GameState): GameState {
+  if (state.participant) throw Error('An isolated participant board cannot be restored as an ordinary run.');
   snapshotRuleset(state.rulesRevision);
   const next = cloneGameState(state);
   next.randomState = next.randomState?.ruleset === RUN_RANDOM_RULESET
@@ -912,7 +914,7 @@ export function validateAction(state: Board | GameState, action: Action): string
   if (action.type === 'ACTIVATE_BURN_IT_DOWN') {
     const invalid = validateInteractiveFlame(state, 'burnItDown');
     if (invalid) return invalid;
-    if (state.target > 0n && state.score >= state.target) return 'The Round is already resolved.';
+    if (state.target > 0n && reachedRoundGoal(state)) return 'The Round is already resolved.';
     if (state.score <= 0n) return 'Build Round Score before sacrificing it.';
     if (state.chargeXMult >= state.maxCharge - 1e-9) return 'Charge is already full.';
     return null;
@@ -1001,6 +1003,7 @@ export function validateAction(state: Board | GameState, action: Action): string
     if (!state.bossSilenced && state.boss?.type === 'warden' && state.boss.startingDieId === null)
       return trialAt(state, state.round, 'warden') ? 'Choose the initial active Die for The Dungeon before committing a Hand.' : "Choose The Warden's initial active die before committing a Hand.";
     if (action.decisionMs !== undefined && (!Number.isFinite(action.decisionMs) || action.decisionMs < 0)) return 'Decision time must be a nonnegative number.';
+    if (state.participant && !state.participant.availableHands.includes(action.hand)) return 'Hand unavailable to this participant.';
     if (unavailableEncounterHands(state).includes(action.hand)) return state.boss?.type === 'marathon'
       ? 'That hand is still cooling down.' : 'That hand has already been consumed or is unavailable.';
     const requiredDice = requiredEncounterDieIds(state);
@@ -1298,7 +1301,7 @@ function rejectedActionHasLegacyMigration(state: GameState, normalized: GameStat
 
 export interface NewRunOptions { rulesRevision?: Board['rulesRevision']; debugTraceMode?: DebugTraceMode; scenario?: ScenarioDefinition; runMode?: 'normal' | 'tutorial' }
 
-export function newRun(seed: string, random?: RandomSource, options?: NewRunOptions): Resolution {
+export function createInitialState(seed: string, options?: NewRunOptions): GameState {
   const diceInventory = createDiceInventory();
   const revision = options?.rulesRevision ?? options?.scenario?.rulesRevision ?? CURRENT_RULES_REVISION;
   const state: GameState = {
@@ -1338,8 +1341,71 @@ export function newRun(seed: string, random?: RandomSource, options?: NewRunOpti
     roundCheckpoint: null, badDreamCheckpoint: null,
   };
   if (options?.scenario) applyScenarioStart(state, options.scenario);
+  return state;
+}
+
+export function newRun(seed: string, random?: RandomSource, options?: NewRunOptions): Resolution {
+  const state = createInitialState(seed, options);
   attachLedger(state, createRunLedger(seed));
   return execute(state, resolver => { resolver.emitRunStarted(); resolver.startRound(); }, random);
+}
+
+/** Subset shared by the ordinary run adapter and explicit encounter participants. */
+export function applyBoardCommand(resolver: Resolver, action: Action): boolean {
+  const next = resolver.state;
+  switch (action.type) {
+    case 'PLAY': resolver.play(action.hand, action.dieIds, 'manual', action.decisionMs ?? null,
+      action.qualificationClaims?.map(claim => {
+        const die = collectibleDieById(next, claim.dieId)!;
+        return { ...claim, effectInstanceId: claim.effectInstanceId ?? requireEffect(die, claim.effect).id,
+          resource: 'invocation' as const, amount: 1 };
+      }) ?? []); break;
+    case 'MANUAL_REROLL': resolver.manualReroll(action.dieIds, action.magicChoices); break;
+    case 'ACTIVATE_GREASE_THE_ENGINE': resolver.greaseTheEngine(); break;
+    case 'ACTIVATE_BRIBERY': resolver.investBriberyGold(); break;
+    case 'ACTIVATE_LIGHTNING_STRIKE': resolver.lightningStrike(action.predictions, action.magicChoices); break;
+    case 'ACTIVATE_DARE_DEVIL': resolver.dareDevil(); break;
+    case 'ACTIVATE_ITEM': resolver.activateItem(action.itemId, action.target); break;
+    case 'INVOKE_CHAMELEON': resolver.invokeChameleon(action.dieId); break;
+    case 'DEPLOY_TANK': resolver.deployTank(action.dieId); break;
+    case 'ARM_MAGIC': resolver.armMagic(action.dieId, action.face); break;
+    case 'DISARM_MAGIC': {
+      const die = collectibleDieById(next, action.dieId)!;
+      effectRuntime(next.dieRoundState[action.dieId], requireEffect(die, 'magic'))!.magicArmedFace = null;
+      break;
+    }
+    case 'FEED_FURNACE': resolver.feedFurnace(action.dieId, action.amount); break;
+    case 'SET_DIE_EFFECT_NUMBER': {
+      const die = collectibleDieById(next, action.dieId)!;
+      const effect = requireEffect(die, action.effect);
+      if (action.effect === 'weighted') effect.persistent.weightedFace = action.number;
+      else effect.persistent.jumpingBeanNumber = action.number;
+      const runtime = effectRuntime(next.dieRoundState[action.dieId], effect);
+      if (runtime) {
+        if (action.effect === 'weighted') runtime.weightedFace = action.number;
+        else runtime.jumpingBeanNumber = action.number;
+      }
+      resolver.emit({ type: 'SPECIAL_DIE_EFFECT', dieIds: [die.id], dieType: effect.type,
+        effectInstanceId: effect.id, dieLevel: effect.level, face: action.number, effectCause: 'configuration',
+        message: `${rosterDieLabel(next, die.id)} ${SPECIAL_DICE[action.effect].name} Number set to ${action.number}` });
+      break;
+    }
+    case 'TOGGLE_CHARGE':
+      next.chargeArmed = !next.chargeArmed;
+      if (next.chargeArmed) next.stats.chargeArmed++;
+      resolver.emit({ type: 'CHARGE_ARMED', xMult: next.chargeXMult,
+        message: `Charge ${next.chargeArmed ? `armed at ×${resolver.format(next.chargeXMult)}` : 'disarmed'}` });
+      break;
+    default: return false;
+  }
+  return true;
+}
+
+export function finishPlayerAction(resolver: Resolver): void {
+  const next = resolver.state;
+  if (next.prey || next.quests?.contracts.at(-1)?.hunt) resolver.collectPeltIfSpaceOpened();
+  if (next.prey) trackPrey(next, false);
+  if (next.quests) resolver.refreshQuestProgress();
 }
 
 export function dispatch(state: GameState, action: Action, random?: RandomSource, options?: ResolverOptions): Resolution {
@@ -1355,62 +1421,20 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
     if (action.adoptItemOffers && (next.rulesRevision ?? 1) < 3) next.adoptedItemOffers = true;
     next.actionJournal.push(structuredClone(action));
     next.nextActionId++;
-    switch (action.type) {
-      case 'PLAY': resolver.play(action.hand, action.dieIds, 'manual', action.decisionMs ?? null,
-        action.qualificationClaims?.map(claim => {
-          const die = collectibleDieById(next, claim.dieId)!;
-          return { ...claim, effectInstanceId: claim.effectInstanceId ?? requireEffect(die, claim.effect).id,
-            resource: 'invocation' as const, amount: 1 };
-        }) ?? []); break;
+    if (!applyBoardCommand(resolver, action)) switch (action.type) {
       case 'MERCHANT': resolver.resolveMerchant(action.decision); break;
       case 'BUY_VAULT_REROLL': resolver.buyVaultReroll(); break;
-      case 'MANUAL_REROLL': resolver.manualReroll(action.dieIds, action.magicChoices); break;
       case 'ACTIVATE_BURN_IT_DOWN': resolver.burnItDown(); break;
-      case 'ACTIVATE_GREASE_THE_ENGINE': resolver.greaseTheEngine(); break;
-      case 'ACTIVATE_BRIBERY': resolver.investBriberyGold(); break;
-      case 'ACTIVATE_LIGHTNING_STRIKE': resolver.lightningStrike(action.predictions, action.magicChoices); break;
-      case 'ACTIVATE_DARE_DEVIL': resolver.dareDevil(); break;
       case 'ACCEPT_DOUBLE_OR_NOTHING': resolver.acceptDoubleOrNothing(); break;
       case 'DECLINE_DOUBLE_OR_NOTHING': resolver.declineDoubleOrNothing(action.reason); break;
       case 'TOGGLE_ALL_IN': resolver.toggleAllIn(); break;
       case 'RESOLVE_PELT': resolver.resolvePelt(action); break;
       case 'SELL_ITEM': resolver.sellHeldItem(action.itemId); break;
-      case 'ACTIVATE_ITEM': resolver.activateItem(action.itemId, action.target); break;
       case 'SHOW_QUEST_OFFER': case 'ACCEPT_QUEST': case 'DECLINE_QUEST': case 'SETTLE_QUEST': case 'REFUSE_QUEST':
       case 'SELECT_SPECIMEN': case 'CANCEL_QUEST_DECISION': case 'REVIEW_HANDOVER': case 'REVIEW_REFUSAL':
         resolver.questDecision(action); break;
       case 'RETREAT': resolver.retreat(); break;
-      case 'INVOKE_CHAMELEON': resolver.invokeChameleon(action.dieId); break;
-      case 'DEPLOY_TANK': resolver.deployTank(action.dieId); break;
-      case 'ARM_MAGIC': resolver.armMagic(action.dieId, action.face); break;
-      case 'DISARM_MAGIC': {
-        const die = collectibleDieById(next, action.dieId)!;
-        effectRuntime(next.dieRoundState[action.dieId], requireEffect(die, 'magic'))!.magicArmedFace = null;
-        break;
-      }
-      case 'FEED_FURNACE': resolver.feedFurnace(action.dieId, action.amount); break;
-      case 'SET_DIE_EFFECT_NUMBER': {
-        const die = collectibleDieById(next, action.dieId)!;
-        const effect = requireEffect(die, action.effect);
-        if (action.effect === 'weighted') effect.persistent.weightedFace = action.number;
-        else effect.persistent.jumpingBeanNumber = action.number;
-        const runtime = effectRuntime(next.dieRoundState[action.dieId], effect);
-        if (runtime) {
-          if (action.effect === 'weighted') runtime.weightedFace = action.number;
-          else runtime.jumpingBeanNumber = action.number;
-        }
-        resolver.emit({ type: 'SPECIAL_DIE_EFFECT', dieIds: [die.id], dieType: effect.type,
-          effectInstanceId: effect.id, dieLevel: effect.level, face: action.number, effectCause: 'configuration',
-          message: `${rosterDieLabel(next, die.id)} ${SPECIAL_DICE[action.effect].name} Number set to ${action.number}` });
-        break;
-      }
       case 'UNLOCK_WARDEN_DIE': resolver.unlockWardenDie(action.dieId); break;
-      case 'TOGGLE_CHARGE':
-        next.chargeArmed = !next.chargeArmed;
-        if (next.chargeArmed) next.stats.chargeArmed++;
-        resolver.emit({ type: 'CHARGE_ARMED', xMult: next.chargeXMult,
-          message: `Charge ${next.chargeArmed ? `armed at ×${resolver.format(next.chargeXMult)}` : 'disarmed'}` });
-        break;
       case 'BUY_DIE': {
         const offer = next.shop!.offers.find(item => item.id === action.offerId)!;
         const freePurchase = dicePurchaseIsFree(next.shop!);
@@ -1701,9 +1725,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
           stage: next.shop!.stage as Exclude<NonNullable<Shop['stage']>, 'shop'>, progression: 'next_round' });
         next.round++; next.roundAttemptNumber = 1; resolver.startRound(); break;
     }
-    if (next.prey || next.quests?.contracts.at(-1)?.hunt) resolver.collectPeltIfSpaceOpened();
-    if (next.prey) trackPrey(next, false);
-    if (next.quests) resolver.refreshQuestProgress();
+    finishPlayerAction(resolver);
   }, random, options, action, true);
   const failedHuntTransaction = result.state.phase === 'error' && !!currentQuest(state)?.hunt
     && (action.type === 'SETTLE_QUEST' || result.state.prey?.captured && !state.prey?.captured);

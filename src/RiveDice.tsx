@@ -1,3 +1,4 @@
+import { eventForDieSurface, sameParticipant, type ParticipantScope } from './game/participantScope';
 import { effectiveEffects } from './game/specialDice';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
@@ -121,6 +122,7 @@ export function inspectRiveDiceContract(riveFile: RiveFile) {
 }
 
 interface RiveDiceContextValue {
+  participant?: ParticipantScope;
   riveFile: RiveFile | null;
   status: 'idle' | 'loading' | 'failed' | 'success';
   activePoses: Record<number, RiveActivePose[]>;
@@ -134,16 +136,17 @@ export function useSharedRiveDiceFile() {
   return useRiveFile({ src: diceRiveUrl });
 }
 
-export function RiveDiceProvider({ riveFile, status, activePoses = {}, expandedTray = false, showNumbers = false, children }: {
+export function RiveDiceProvider({ participant, riveFile, status, activePoses = {}, expandedTray = false, showNumbers = false, children }: {
   riveFile: RiveFile | null;
   status: RiveDiceContextValue['status'];
+  participant?: ParticipantScope;
   activePoses?: Record<number, RiveActivePose[]>;
   expandedTray?: boolean;
   showNumbers?: boolean;
   children: ReactNode;
 }) {
-  const value = useMemo(() => ({ riveFile, status, activePoses, expandedTray, showNumbers }),
-    [riveFile, status, activePoses, expandedTray, showNumbers]);
+  const value = useMemo(() => ({ participant, riveFile, status, activePoses, expandedTray, showNumbers }),
+    [participant, riveFile, status, activePoses, expandedTray, showNumbers]);
   return <RiveDiceContext.Provider value={value}>{children}</RiveDiceContext.Provider>;
 }
 
@@ -504,6 +507,7 @@ export function triggerRiveCue(instance: Pick<ViewModelInstance, 'trigger'>, cue
 export type RiveDieSurface = 'tray' | 'contained';
 
 interface RiveDieVisualProps {
+  participant?: ParticipantScope;
   die: Die;
   runtime?: DieRoundRuntime;
   event?: GameEvent | null;
@@ -530,7 +534,9 @@ export function RiveDieVisual(props: RiveDieVisualProps) {
     data-testid={`rive-die-${props.presentationId ?? props.die.id}`} data-rive-file-status={shared?.status ?? 'idle'} data-rive-instance="loading" />;
   const expandedTray = props.surface === 'tray'
     || (props.surface === undefined && shared.expandedTray && !props.preview);
-  return <LoadedRiveDieVisual {...props} showNumbers={props.showNumbers ?? shared.showNumbers}
+  return <LoadedRiveDieVisual {...props} event={eventForDieSurface(props.event, props.participant)}
+    openingThrow={sameParticipant(props.openingThrow?.participant, props.participant) ? props.openingThrow : undefined}
+    showNumbers={props.showNumbers ?? shared.showNumbers}
     riveFile={shared.riveFile} status={shared.status}
     expandedTray={expandedTray} />;
 }

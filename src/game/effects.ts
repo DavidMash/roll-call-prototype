@@ -1,3 +1,4 @@
+import { reachedRoundGoal } from './participantScope';
 import { appreciateBlackMarket, exceedsContrabandScoreBudget, beginBootlegCopies, clearBootlegCopy, clearBootlegCopies } from './contraband';
 import { effectiveEffects, permanentEffectOf } from './specialDice';
 import { chapterGreeting } from './infernoDialogue';
@@ -191,7 +192,10 @@ export class Resolver {
   }
 
   private fixedRng(domain: string, ...address: RandomAddressPart[]): RandomSource {
-    return this.rng ?? addressedRng(this.state.seed, domain, ...address);
+    if (this.rng) return this.rng;
+    const actor = this.state.participant;
+    return actor ? addressedRng(this.state.seed, 'participant.' + domain, actor.encounterId, actor.participantId, ...address)
+      : addressedRng(this.state.seed, domain, ...address);
   }
 
   private eventRng(domain: string, entity: RandomAddressPart = 'run'): RandomSource {
@@ -256,7 +260,7 @@ export class Resolver {
       && input.boss && trialAt(this.state, this.state.round, input.boss);
     const treasury = (input.kind === 'round_attempt_started' || input.kind === 'round_attempt_finished' || input.kind === 'boss_state_changed')
       && treasuryAt(this.state, this.state.round);
-    const event = { ...payload, ...(treasury && { treasury }), ...(trial && { kingdom: this.state.chapterPlans[chapterNumberForRound(this.state.round)]!.kingdom }),
+    const event = { ...payload, ...(this.state.participant && {participant: this.state.participant}), ...(treasury && { treasury }), ...(trial && { kingdom: this.state.chapterPlans[chapterNumberForRound(this.state.round)]!.kingdom }),
       seq: this.state.nextHistorySeq++, round: this.state.round,
       attempt: this.state.roundAttemptNumber, actionId: this.state.nextActionId,
       timelineId: this.state.historyV2TimelineId, ...(parentSeq === undefined ? {} : { parentSeq }) } as RunHistoryV2Event;
@@ -528,7 +532,7 @@ export class Resolver {
   }
   private emitRecord(event: Omit<EventRecord, 'id' | 'round'>, reusePreviousBoard: boolean): void {
     if (++this.resolutionEventCount > CONFIG.resolutionEventCap) throw new Error(`Resolution exceeded ${CONFIG.resolutionEventCap} events. Check for an infinite ability chain.`);
-    const record = { ...event, ...(this.handAccumulator ? { handScore: structuredClone(this.handAccumulator) } : {}),
+    const record = { ...event, ...(this.state.participant && {participant: this.state.participant}), ...(this.handAccumulator ? { handScore: structuredClone(this.handAccumulator) } : {}),
       id: this.state.nextPlaybackEventId++, round: this.state.round };
     this.recordV2FromPlaybackEvent(record);
     const structuralPresentation = record.type === 'MAP_TRANSITION' || record.type === 'CHAPTER_STARTED';
@@ -700,7 +704,7 @@ export class Resolver {
       this.state.stats.rounds.at(-1)!.effectScore = this.state.effectScore;
     }
     const round = this.state.stats.rounds.at(-1)!;
-    if (round.firstCrossedScore === null && this.state.score >= this.state.target) round.firstCrossedScore = this.state.score;
+    if (round.firstCrossedScore === null && reachedRoundGoal(this.state)) round.firstCrossedScore = this.state.score;
     round.finalScore = this.state.score;
     this.emit({ type: 'SCORE_ADDED', amount, source, hand, dieIds, message });
   }
@@ -1877,7 +1881,7 @@ export class Resolver {
       message: `${HANDS[hand].name} did not answer ${HANDS[boss.calledHand].name} · ${this.format(Math.max(0, boss.playsRemaining))} plays remain` });
     if (!expired) return;
     boss.callsMissed = (boss.callsMissed ?? 0) + 1;
-    if (this.state.score >= this.state.target) {
+    if (reachedRoundGoal(this.state)) {
       this.emit({ type: 'CALLER_CHANGED', boss: 'caller', amount: 0,
         message: `${this.challengeName('The Caller')} missed call, but the scored hand cleared the encounter before the penalty.` });
       return;
@@ -2224,10 +2228,10 @@ export class Resolver {
     rollAndCredit(reason, 'gameplay', reasonId);
     this.drain();
     this.moveFly();
-    if (this.state.score < this.state.target) this.refreshScorecardIfFilled();
+    if (!reachedRoundGoal(this.state)) this.refreshScorecardIfFilled();
     if (!this.activeScorePackage || this.activeScorePackage.initiatingSource !== 'manual') this.evaluate();
     if (this.state.phase === 'round') this.state.decisionId++;
-    return { winning: this.state.score >= this.state.target, beanRecordIndex: null };
+    return { winning: reachedRoundGoal(this.state), beanRecordIndex: null };
   }
 
   private rollLiveCargo() {
@@ -2396,10 +2400,10 @@ export class Resolver {
 
   private canOfferDoubleOrNothing(scorePackage: ScorePackage): boolean {
     const flame = flameByType(this.state, 'doubleOrNothing');
-    return scorePackage.initiatingSource === 'manual' && !scorePackage.allIn && !scorePackage.doubleOrNothingRedemption
+    return !this.state.participant && scorePackage.initiatingSource === 'manual' && !scorePackage.allIn && !scorePackage.doubleOrNothingRedemption
       && scorePackage.doubleOrNothingEligibleAtStart
       && scorePackage.score > 0n
-      && this.state.phase === 'round' && this.state.score < this.state.target
+      && this.state.phase === 'round' && !reachedRoundGoal(this.state)
       && !!flame && flame.investedGold > 0
       && this.state.scoreWagers.doubleOrNothing === null
       && this.state.scoreWagers.pendingDoubleOrNothing === null
@@ -2419,7 +2423,7 @@ export class Resolver {
         this.state.scoreWagers.doubleOrNothing = null;
         this.emitV2({ kind: 'double_or_nothing', phase: 'redeemed', packageId: scorePackage.id,
           hand: wager.hand, packageScore: scorePackage.score, factor: wager.factor, roundScore: this.state.score,
-          target: this.state.target, clearedRound: this.state.score >= this.state.target,
+          target: this.state.target, clearedRound: reachedRoundGoal(this.state),
           playsToRedemption: Math.max(0, this.state.roundPlayCount - wager.acceptedAtPlayCount) });
       }
     }
@@ -2471,7 +2475,7 @@ export class Resolver {
       if (!combination || exceedsContrabandScoreBudget(dice, this.state.dieRoundState, hand, combination, false)) {
         this.log({ type: 'ABILITY_EVALUATED', hand, dieIds, playSource,
           message: `${playSource === 'jumpingBean' ? 'Jumping Bean' : 'Curtain Call'} Free Play blocked by encounter Hand legality` });
-        return { winning: this.state.score >= this.state.target, beanRecordIndex: null };
+        return { winning: reachedRoundGoal(this.state), beanRecordIndex: null };
       }
       legalDieIds = combination;
     }
@@ -2495,7 +2499,7 @@ export class Resolver {
     if (root) {
       this.activeScorePackage = null;
       this.finalizeScorePackage(scorePackage);
-      result.winning = this.state.score >= this.state.target;
+      result.winning = reachedRoundGoal(this.state);
     }
     return result;
   }
@@ -2727,12 +2731,12 @@ export class Resolver {
     this.resolveInfected(scoringIds);
     const magicianReturned = this.resolveMiniBossHand(hand);
     this.resolveHotPotatoPlay(hotPotatoBefore, ids);
-    let winning = this.state.score >= this.state.target;
+    let winning = reachedRoundGoal(this.state);
     if (magicianReturned && winning) {
       this.drain();
-      winning = this.state.score >= this.state.target;
+      winning = reachedRoundGoal(this.state);
     }
-    const hotIrons = activeItems(this.state, 'hotIron');
+    const hotIrons = this.state.participant ? [] : activeItems(this.state, 'hotIron');
     if (hotIrons.length) {
       for (const item of hotIrons) {
         removeItem(this.state, item.id);
@@ -3021,7 +3025,7 @@ export class Resolver {
     const reroll = resolveManualRerollCost(this.state, ids);
     const requiredDieIds = requiredEncounterDieIds(this.state);
     const startedDeadBoard = !hasPlayableHand(activeEncounterDice(this.state), unavailableEncounterHands(this.state), requiredDieIds,
-      this.state.dieRoundState);
+      this.state.dieRoundState, this.state.participant?.availableHands);
     const normalSpent = Math.min(this.state.manualRerollsRemaining, reroll.resourceCost);
     const carePackageSpent = reroll.resourceCost - normalSpent;
     this.state.manualRerollsRemaining -= normalSpent;
@@ -3063,8 +3067,8 @@ export class Resolver {
     const manualBatch = this.rollBatch(ids, 'Manual gameplay reroll', 'gameplay', true, 'manual', false, magicChoices);
     if (!manualBatch) throw new Error('A Manual Reroll must resolve at least one die.');
     this.drain();
-    if (startedDeadBoard && (this.state.score >= this.state.target || hasPlayableHand(activeEncounterDice(this.state),
-      unavailableEncounterHands(this.state), requiredDieIds, this.state.dieRoundState))) {
+    if (startedDeadBoard && (reachedRoundGoal(this.state) || hasPlayableHand(activeEncounterDice(this.state),
+      unavailableEncounterHands(this.state), requiredDieIds, this.state.dieRoundState, this.state.participant?.availableHands))) {
       record.rescuedDeadBoard = true; round.deadBoardRescues++; this.state.stats.deadBoardRescues++;
       this.emit({ type: 'DEAD_BOARD_RESCUED', dieIds: ids, message: 'Dead board rescued' });
     }
@@ -3564,6 +3568,61 @@ export class Resolver {
       else this.continueItemReward(continuation);
     }
   }
+  private initializeBoardFlames(): void {
+    const sixPackInvestment = flameByType(this.state, 'sixPack')?.investedGold ?? 0;
+    this.state.sixPackXMult = sixPackStartingMultiplier(sixPackInvestment);
+    this.state.sixPackLeftHandsPlayed = 0;
+    this.state.hotStreakGoal = ownedFlameIds(this.state).has('hotStreak') ? 'pair' : null;
+    this.state.handFamilyFlameStages = initialHandFamilyFlameStages(this.state);
+    this.state.progressiveFlames = { topDown: 0, countDown: 0 };
+  }
+
+  private initializeBoardDice() {
+    syncActiveDiceProjection(this.state);
+    const bootlegs = beginBootlegCopies(this.state.diceInventory);
+    this.state.dieRoundState = resetDieRoundState(rosterDice(this.state));
+    return bootlegs;
+  }
+
+  private emitOpeningCopies(bootlegs: ReturnType<typeof beginBootlegCopies>): void {
+    for (const [id, copy] of bootlegs) {
+      const die = this.state.diceInventory.instances[id];
+      this.emitSpecial(die, permanentEffectOf(die, 'bootleg')!, `Copied effects from ${this.dieLabel(copy.sourceId)}`, 'round_opening');
+    }
+  }
+
+  private beginBoardStatistics(): void {
+    this.state.stats.rounds.push({ round: this.state.round, attempt: this.state.roundAttemptNumber, target: this.state.target, firstCrossedScore: null,
+      finalScore: 0n, clearMargin: null, cleared: false, lastHand: null, lastAction: null,
+      manualRerollsGranted: this.state.manualRerollsRemaining, manualRerollChargesSpent: 0,
+      manualRerollsRemainingAtClear: null, manualRerollActions: 0, deadBoardRescues: 0, scoreByHand: {}, effectScore: 0n,
+      goldBefore: this.state.gold, goldBySourceBefore: structuredClone(this.state.stats.goldBySource), payout: null });
+  }
+
+  private rollOpeningRoster(): void {
+    this.rollBatch(activeEncounterDice(this.state).map(die => die.id), 'Initial round roll', 'gameplay', false, 'initial_round');
+  }
+
+  /** Open a fresh actor board without opening a Chapter, paying a Round or capturing a run checkpoint. */
+  openParticipantBoard(): void {
+    if (!this.state.participant || this.state.stats.rounds.length) throw Error('Expected an unopened participant board.');
+    const copies = this.initializeBoardDice();
+    this.initializeBoardFlames();
+    this.state.roundStartRosterSize = this.state.dice.length;
+    this.beginBoardStatistics();
+    this.emitOpeningCopies(copies);
+    this.recordUltimateTargets('round_start');
+    this.recordBenchWarmerTarget('round_start');
+    this.selectTargetPractice();
+    this.revalidateFetchTarget('round_start_repair');
+    this.ensureHotPotatoTarget();
+    this.rollOpeningRoster();
+    this.drain();
+    if (this.state.prey) trackPrey(this.state, false);
+    else if (activeHunt(this.state)) placePrey(this.state);
+    this.state.decisionId++;
+  }
+
   startRound(retry = false, direction: 'forward' | 'backward' = 'forward'): void {
     if (retry) {
       const priorBust = this.state.stats.busts.at(-1);
@@ -3612,9 +3671,7 @@ export class Resolver {
     this.state.stats.roundReached = (this.state.rulesRevision ?? 1) >= 3 || this.state.adoptedItemOffers
       ? Math.max(this.state.stats.roundReached, this.state.round) : this.state.round;
     this.state.encounterDice = [];
-    syncActiveDiceProjection(this.state);
-    const bootlegs = beginBootlegCopies(this.state.diceInventory);
-    this.state.dieRoundState = resetDieRoundState(rosterDice(this.state));
+    const bootlegs = this.initializeBoardDice();
     const bossType = this.state.bossSchedule[this.state.round]
       ?? (this.state.round > 60 ? bossTypeForRound(this.state.seed, this.state.round, this.state.rulesRevision) : null);
     if (bossType) this.state.bossSchedule[this.state.round] = bossType;
@@ -3662,30 +3719,18 @@ export class Resolver {
         if (!missingDie) throw new Error('The Magician requires an equipped player die to disappear.');
       }
     }
-    const sixPackInvestment = flameByType(this.state, 'sixPack')?.investedGold ?? 0;
-    this.state.sixPackXMult = sixPackStartingMultiplier(sixPackInvestment);
-    this.state.sixPackLeftHandsPlayed = 0;
-    this.state.hotStreakGoal = ownedFlameIds(this.state).has('hotStreak') ? 'pair' : null;
-    this.state.handFamilyFlameStages = initialHandFamilyFlameStages(this.state);
-    this.state.progressiveFlames = { topDown: 0, countDown: 0 };
+    this.initializeBoardFlames();
     if (direction === 'backward') this.state.shop = null;
     this.captureRoundCheckpoint();
     this.state.shop = null;
     this.mapTransition(encounterNode(this.state.round, bossType, this.state.treasury?.id), direction);
-    this.state.stats.rounds.push({ round: this.state.round, attempt: this.state.roundAttemptNumber, target: this.state.target, firstCrossedScore: null,
-      finalScore: 0n, clearMargin: null, cleared: false, lastHand: null, lastAction: null,
-      manualRerollsGranted: this.state.manualRerollsRemaining, manualRerollChargesSpent: 0,
-      manualRerollsRemainingAtClear: null, manualRerollActions: 0, deadBoardRescues: 0, scoreByHand: {}, effectScore: 0n,
-      goldBefore: this.state.gold, goldBySourceBefore: structuredClone(this.state.stats.goldBySource), payout: null });
+    this.beginBoardStatistics();
     const v2RoundStarted = this.emitV2({ kind: 'round_attempt_started', chapter: scenarioChapter,
       chapterRound: scenarioChapterRound, retry, target: computedHistoryTargetBreakdown,
       boss: this.state.boss?.type ?? null, lives: this.state.lives,
       dice: activeEncounterDice(this.state).map(die => this.historyDie(die.id)),
       flames: structuredClone(flameInstances(this.state)) });
-    for (const [id, copy] of bootlegs) {
-      const die = this.state.diceInventory.instances[id];
-      this.emitSpecial(die, permanentEffectOf(die, 'bootleg')!, `Copied effects from ${this.dieLabel(copy.sourceId)}`, 'round_opening');
-    }
+    this.emitOpeningCopies(bootlegs);
     this.recordUltimateTargets(retry ? 'retry' : 'round_start', retry);
     this.recordBenchWarmerTarget(retry ? 'retry' : 'round_start', retry);
     if (this.state.boss) {
@@ -3720,7 +3765,7 @@ export class Resolver {
       const playerDice = rosterDice(this.state);
       if (!playerDice.length) throw new Error('The Warden requires at least one player die.');
       this.rollBatch(playerDice.map(die => die.id), 'Warden opening roll', 'wardenSetup', false, 'warden_opening');
-    } else this.rollBatch(activeEncounterDice(this.state).map(die => die.id), 'Initial round roll', 'gameplay', false, 'initial_round');
+    } else this.rollOpeningRoster();
     this.drain();
     this.ensureNeglectedOpeningPlay();
     if (this.state.prey) trackPrey(this.state, false);
@@ -3828,6 +3873,7 @@ export class Resolver {
       flameByType(this.state, 'targetPractice')?.instanceId ?? 'missing');
     const candidates: HandId[] = [];
     const rightHands = availableRightHandIds(this.state);
+    if (!rightHands.length) return;
     const counts = [...new Set(rightHands.map(hand => this.state.handPlayCounts[hand]))].sort((a, b) => a - b);
     for (const count of counts) {
       const tied = rightHands.filter(hand => this.state.handPlayCounts[hand] === count);
@@ -4491,12 +4537,12 @@ export class Resolver {
     if (effects.badDreamRounds === 0) this.state.badDreamCheckpoint = null;
   }
   evaluate(): void {
-    if (this.state.phase !== 'round') return;
+    if (this.state.participant || this.state.phase !== 'round') return;
     const current = this.state.stats.rounds.at(-1)!;
     current.finalScore = this.state.score;
     const mandatoryBossSatisfied = this.state.bossSilenced || this.state.boss?.type !== 'warden'
       || this.state.boss.startingDieId !== null;
-    if (this.state.score >= this.state.target && mandatoryBossSatisfied) {
+    if (reachedRoundGoal(this.state) && mandatoryBossSatisfied) {
       this.updateQuestObjective('roundCleared');
       current.cleared = true; current.clearMargin = this.state.score - this.state.target;
       current.manualRerollsRemainingAtClear = this.state.manualRerollsRemaining;

@@ -22,6 +22,7 @@ export type RollReason = 'initial_round' | 'warden_opening' | 'manual' | 'post_h
   | 'live_cargo' | 'jumping_bean_followup' | 'juggler' | 'magician_return' | 'dare_devil' | 'shop' | 'other';
 
 export interface RunHistoryV2Envelope {
+  participant?: import('./participantScope').ParticipantScope;
   seq: number;
   kind: RunHistoryV2Event['kind'];
   round: number;

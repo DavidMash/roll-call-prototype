@@ -1,3 +1,4 @@
+import { eventForDieSurface, sameParticipant, type ParticipantScope } from '../game/participantScope';
 import { Die } from './Die';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Die as PhysicalDie, DieRoundState, GameEvent, Rank } from '../game/types';
@@ -16,6 +17,7 @@ interface OpeningSequence {
 }
 
 interface Props {
+  participant?: ParticipantScope;
   dice: PhysicalDie[];
   animated?: boolean;
   rosterSlotById?: Record<number, number>;
@@ -48,12 +50,14 @@ interface Props {
   completeOpeningThrow?: (key: string) => void;
   cancelOpeningThrow?: (key: string) => void;
 }
-export function DiceRow({ dice, animated = false, rosterSlotById = {}, display, selected = [], event, disabled, eligibleIds, restrictToEligible = false,
+export function DiceRow({ dice, animated = false, rosterSlotById = {}, display, selected = [], participant, event: offeredEvent, disabled, eligibleIds, restrictToEligible = false,
   ineligibleReasons = {}, unavailableReasons = {}, actionableIneligibleIds = [], lockedIds = [], lockedReasons = {}, detailsDisabled = false,
   wardenLockedIds = [], wardenSelectableIds = [], wardenChoiceMode = false,
   onClick, onDetails, onDropOffer, fetchTarget, hotPotatoDieId, directActionRows = 0, renderDirectActions, roundState,
-  openingThrow = null, openingThrowPending = false, beginOpeningThrow = () => false, completeOpeningThrow = () => undefined,
+  openingThrow: offeredThrow = null, openingThrowPending = false, beginOpeningThrow = () => false, completeOpeningThrow = () => undefined,
   cancelOpeningThrow = () => undefined }: Props) {
+  const event = eventForDieSurface(offeredEvent, participant) ?? null;
+  const openingThrow = sameParticipant(offeredThrow?.participant, participant) ? offeredThrow : null;
   const rowRef = useRef<HTMLDivElement>(null);
   const sequenceRef = useRef<OpeningSequence | null>(null);
   const readyByKey = useRef(new Map<string, Set<number>>());
@@ -168,7 +172,7 @@ export function DiceRow({ dice, animated = false, rosterSlotById = {}, display, 
     const openingPhase = openingThrow?.dieIds.includes(die.id) && openingResult
       ? flightPhases[die.id] ?? 'queued' : undefined;
     const hiddenUntilOpening = openingThrowPending && (!openingPhase || openingPhase === 'queued');
-    return <Die key={die.id} die={die} animated={animated} rosterSlot={rosterSlotById[die.id]} display={display}
+    return <Die key={die.id} participant={participant} die={die} animated={animated} rosterSlot={rosterSlotById[die.id]} display={display}
       event={event}
       roundRuntime={roundState?.[die.id]}
       fetchTarget={fetchTarget}
@@ -186,7 +190,7 @@ export function DiceRow({ dice, animated = false, rosterSlotById = {}, display, 
         ?? (restrictToEligible && !eligibleIds?.includes(die.id) ? ineligibleReasons[die.id] ?? 'This face is not eligible.' : undefined)}
       allowIneligibleClick={actionableIneligibleIds.includes(die.id)} onClick={() => onClick(die.id)}
       directActions={renderDirectActions?.(die)}
-      openingThrow={openingPhase && openingResult ? { key: openingThrow!.key,
+      openingThrow={openingPhase && openingResult ? { participant, key: openingThrow!.key,
         targetFace: openingResult.resultFace, phase: openingPhase } : undefined}
       hiddenUntilOpening={hiddenUntilOpening}
       onOpeningThrowReady={reportRiveReady}

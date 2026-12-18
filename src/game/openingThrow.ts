@@ -1,3 +1,4 @@
+import { sameParticipant, type ParticipantScope } from './participantScope';
 import { playbackBoard } from './playback';
 import type { Board, GameEvent, GameState, Rank } from './types';
 
@@ -6,6 +7,7 @@ export const OPENING_THROW_STAGGER_MS = 60;
 export const OPENING_THROW_READY_TIMEOUT_MS = 1_500;
 
 export interface OpeningThrowPresentation {
+  participant?: ParticipantScope;
   key: string;
   eventId: number;
   dieIds: number[];
@@ -17,6 +19,7 @@ export interface OpeningThrowPresentation {
 export type OpeningThrowPhase = 'queued' | 'launch' | 'flying';
 
 export interface DieOpeningThrowPresentation {
+  participant?: ParticipantScope;
   key: string;
   targetFace: Rank;
   phase: OpeningThrowPhase;
@@ -63,12 +66,15 @@ export function isRoundOpeningRoll(event: GameEvent | null | undefined): event i
 
 export function openingThrowIdentity(runId: string, state: Pick<GameState,
   'historyV2TimelineId' | 'round' | 'roundAttemptNumber'>, event: GameEvent): string {
-  return `${runId}:${state.historyV2TimelineId}:${state.round}:${state.roundAttemptNumber}:${event.id}`;
+  const owner = event.participant;
+  const prefix = owner ? JSON.stringify([runId, owner.encounterId, owner.participantId]) : runId;
+  return `${prefix}:${state.historyV2TimelineId}:${state.round}:${state.roundAttemptNumber}:${event.id}`;
 }
 
 export function createOpeningThrowPresentation(runId: string, state: Pick<GameState,
   'historyV2TimelineId' | 'round' | 'roundAttemptNumber'>, event: GameEvent): OpeningThrowPresentation {
   return {
+    ...(event.participant && {participant:event.participant}),
     key: openingThrowIdentity(runId, state, event),
     eventId: event.id,
     dieIds: [...(event.dieIds ?? [])],
@@ -86,6 +92,7 @@ export function settledOpeningRollBoard(events: GameEvent[], index: number, fall
   const settledValues = new Map<number, Rank>();
   for (let cursor = index + 1; cursor < events.length && pending.size; cursor++) {
     const candidate = events[cursor];
+    if (!sameParticipant(candidate.participant, current.participant)) continue;
     if (candidate.type === 'DICE_REROLL_STARTED') break;
     if (candidate.type !== 'DIE_ROLLED') continue;
     for (const dieId of candidate.dieIds ?? []) {

@@ -831,6 +831,7 @@ export interface AddressedRandomState {
   roundOrdinals: Record<string, number>;
 }
 export interface Board {
+  participant?: import('./participantScope').ParticipantBoardScope;
   merchant?: import('./merchant').MerchantVisit;
   treasury?: import('./treasuries').TreasuryState;
   attemptHands?: HandId[];
@@ -1214,6 +1215,7 @@ export type EventType =
   | 'ITEM_ACQUIRED' | 'ITEM_REPLACED' | 'ITEM_CAPACITY_INCREASED'
   | 'ITEM_ACTIVATED' | 'ITEM_RESOLVED' | 'ITEM_EXPIRED' | 'ITEM_SCORE_AWARDED' | 'ROUND_RETREATED';
 export interface EventRecord {
+  participant?: import('./participantScope').ParticipantScope;
   id: number;
   round: number;
   type: EventType;

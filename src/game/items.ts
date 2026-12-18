@@ -1,3 +1,4 @@
+import { reachedRoundGoal } from './participantScope';
 import { effectiveEffects } from './specialDice';
 import { availableHandIds, HANDS, rankedBenchWarmerHands } from './hands';
 import { flameInstances } from './flames';
@@ -90,7 +91,7 @@ export function itemSellingEnabled(state: Pick<Board, 'rulesRevision'>): boolean
 export function itemSaleError(state: Board, itemId: number): string | null {
   if (!itemSellingEnabled(state)) return 'Item selling is unavailable under these run rules.';
   if (state.phase !== 'merchant' && state.phase !== 'round' && state.phase !== 'shop') return 'Sell Items during a Round or at Camp.';
-  if (state.phase === 'round' && state.score >= state.target) return 'The Round is already resolved.';
+  if (state.phase === 'round' && reachedRoundGoal(state)) return 'The Round is already resolved.';
   const item = state.itemInventory.slots.find(copy => copy?.id === itemId);
   if (!item) return 'This Item is no longer held.';
   return item.state === 'held' ? null : 'Active Items cannot be sold.';
@@ -395,13 +396,15 @@ function itemActivationBaseError(state: GameState, itemId: number, target?: Item
   if (item.type === 'pelt') return 'Deliver to The Hunter at Chapter’s end or sell for Gold.';
   if (item.state !== 'held') return 'That item is already active.';
   const definition = ITEMS[item.type];
+  if (state.participant && ['escapeRope', 'cherryBomb', 'hotIron', 'lifeInsurance', 'silencer', 'infernoLure', 'hexerLure'].includes(item.type))
+    return 'This Item needs an ordinary Round or an encounter outcome.';
   const environment: ItemEnvironment | null = state.phase === 'round' ? 'round' : state.phase === 'shop' ? 'shop' : null;
   if (!environment || !definition.environments.includes(environment))
     return definition.environments.length === 2 ? 'Use this Item during a Round or at Camp.'
       : definition.environments[0] === 'round' ? 'This item is only available during a Round.' : 'This Item is only available at Camp.';
   if (target && definition.target !== target.kind) return `Choose a valid ${definition.target === 'ember' ? 'Ember' : definition.target ?? 'target'}.`;
   if (!definition.target && target) return 'This item does not accept a target.';
-  if (state.phase === 'round' && state.score >= state.target) return 'The Round is already resolved.';
+  if (state.phase === 'round' && reachedRoundGoal(state)) return 'The Round is already resolved.';
   return null;
 }
 

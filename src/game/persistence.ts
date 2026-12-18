@@ -105,7 +105,7 @@ export function isResumableRun(state: GameState | null): state is GameState {
 }
 
 export function savePersistedRun(storage: RunStorage | null, state: GameState): boolean {
-  if (!storage) return false;
+  if (!storage || state.participant) return false;
   const compact = compactGameStateForPersistence(state);
   const serializable = { ...compact, history: [], historyV2: [...compact.historyV2],
     actionJournal: [...compact.actionJournal] } as GameState;

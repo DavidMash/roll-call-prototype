@@ -103,6 +103,15 @@ async function playbackTrace(page: Page): Promise<PlaybackTraceEntry[]> {
   }).__diceTesterPlaybackTrace ?? []);
 }
 
+// The authored Tank beat can start and finish between Playwright's polling intervals.
+// The per-Die observer is armed before Play, so a completed beat remains observable.
+async function waitForTankPayout(page: Page) {
+  await page.waitForFunction(() => (window as typeof window & {
+    __diceTesterPlaybackTrace?: PlaybackTraceEntry[];
+  }).__diceTesterPlaybackTrace?.some(entry => entry.cues.split(',').includes('triggerTank')),
+  undefined, {polling:'raf', timeout:20_000});
+}
+
 async function chooseEffect(page: Page, slot: number, label: string) {
   await page.getByTestId(`effect-select-${slot}`).click();
   await page.getByRole('option', { name: label, exact: true }).click();
@@ -794,8 +803,7 @@ test('scales tester dice independently and presents commanded Tank deployment, b
   await page.getByTestId('scorecard-row-chance').click();
   await expect(page.locator('.die-selection-target[aria-pressed="true"]')).toHaveCount(7);
   await page.getByTestId('play-action').click();
-  await expect.poll(async () => (await forged.getAttribute('data-rive-cues'))?.split(',').includes('triggerTank'),
-    { timeout: 20_000 }).toBe(true);
+  await waitForTankPayout(page);
   await page.waitForTimeout(80);
   await page.screenshot({ path: testInfo.outputPath('tank-payout-blast-desktop.png'), fullPage: true });
   let tankTop = idleBounds.minY;
@@ -869,8 +877,7 @@ test('scales tester dice independently and presents commanded Tank deployment, b
   await beginPlaybackTrace(page, 'rive-die-2');
   await page.getByTestId('scorecard-row-chance').click();
   await page.getByTestId('play-action').click();
-  await expect.poll(async () => (await forged.getAttribute('data-rive-cues'))?.split(',').includes('triggerTank'),
-    { timeout: 20_000 }).toBe(true);
+  await waitForTankPayout(page);
   await page.waitForTimeout(80);
   await page.screenshot({ path: testInfo.outputPath('tank-payout-narrow-mobile.png'), fullPage: true });
   const mobileTankTrace = await playbackTrace(page);

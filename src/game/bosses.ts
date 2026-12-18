@@ -361,10 +361,11 @@ export function wouldCompleteScorecardCycle(
 }
 
 export function lastPlayDanger(
-  state: Pick<Board, 'boss' | 'consumed' | 'dice' | 'dieRoundState'> & { bossSilenced?: boolean },
+  state: Pick<Board, 'participant' | 'boss' | 'consumed' | 'dice' | 'dieRoundState'> & { bossSilenced?: boolean },
   hand: HandId,
   selectedDieIds: readonly number[] = [],
 ): LastPlayDanger {
+  if (state.participant) return 'none';
   const dice = activeEncounterDice(state);
   const unavailable = unavailableEncounterHands(state);
   const options = handOptions(dice, unavailable, requiredEncounterDieIds(state), state.dieRoundState, encounterHandIds(state))

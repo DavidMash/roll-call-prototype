@@ -1,3 +1,4 @@
+import type { ParticipantBoardScope } from './participantScope';
 import type { RulesRevision } from './rulesRevision';
 import { activeFace, HAND_RANKS, wholeDieEffectSuppressed } from './dice';
 import type { QualificationEffect, QualificationPlan } from './resolution';
@@ -58,7 +59,8 @@ export const FINAL_RIGHT_HAND_ORDER: HandId[] = ['pair', 'twoPair', 'miniStraigh
   'evenStraight', 'smallStraight', 'threePair', 'fullHouse', 'fourKind', 'wideStraight', 'doubleTriple',
   'largeStraight', 'fullerHouse', 'fiveKind', 'xlStraight', 'sixKind'];
 const scorecardOrder = [...FINAL_LEFT_HAND_ORDER, ...FINAL_RIGHT_HAND_ORDER];
-export const availableHandIds = (state: { unlockedHands?: readonly HandId[]; infernoRewards?: { unlockedHands: readonly HandId[] } }): HandId[] => {
+export const availableHandIds = (state: { participant?: ParticipantBoardScope; unlockedHands?: readonly HandId[]; infernoRewards?: { unlockedHands: readonly HandId[] } }): HandId[] => {
+  if (state.participant) return [...state.participant.availableHands];
   const unlocked = new Set(state.unlockedHands ?? state.infernoRewards?.unlockedHands ?? []);
   return scorecardOrder.filter(hand => HAND_IDS.includes(hand) || unlocked.has(hand));
 };
@@ -211,7 +213,7 @@ export const rightBaselineLevel = (levels: HandLevels, unlockedHands: readonly H
   return Math.max(1, Math.round(hands.reduce((sum, hand) => sum + levels[hand], 0) / hands.length));
 };
 
-export const encounterHandIds = (state: { boss?: { type: string } | null; bossSilenced?: boolean;
+export const encounterHandIds = (state: { participant?: ParticipantBoardScope; boss?: { type: string } | null; bossSilenced?: boolean;
   infernoRewards?: { unlockedHands: readonly HandId[] } }): HandId[] => {
   return availableHandIds(state);
 };
@@ -366,8 +368,9 @@ export function handOptions(dice: Die[], consumed: HandId[], selected: number[] 
     combinations: combinationsForHand(dice, id, roundState).filter(set => selected.every(die => set.includes(die))),
   })).filter(option => option.combinations.length > 0);
 }
-export const hasPlayableHand = (dice: Die[], consumed: HandId[], requiredDieIds: number[] = [], roundState?: DieRoundState) =>
-  handOptions(dice, consumed, requiredDieIds, roundState).some(option => !option.consumed);
+export const hasPlayableHand = (dice: Die[], consumed: HandId[], requiredDieIds: number[] = [], roundState?: DieRoundState,
+  handIds?: readonly HandId[]) =>
+  handOptions(dice, consumed, requiredDieIds, roundState, handIds).some(option => !option.consumed);
 export function defaultCombination(dice: Die[], hand: HandId, selected: number[] = [], roundState?: DieRoundState): number[] | null {
   const combinations = combinationsForHand(dice, hand, roundState);
   // A dice-first left selection is already complete; do not expand it.

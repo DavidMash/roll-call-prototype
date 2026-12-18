@@ -1,3 +1,4 @@
+import { sameParticipant, type ParticipantScope } from '../game/participantScope';
 import { useRulesRevision } from './RulesRevisionContext';
 import { Paper, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
@@ -14,6 +15,7 @@ import type { DieOpeningThrowPresentation } from '../game/openingThrow';
 import { recordRiveOpeningLanding } from '../riveFaceDiagnostics';
 
 interface Props {
+  participant?: ParticipantScope;
   die: PhysicalDie;
   animated?: boolean;
   rosterSlot?: number;
@@ -49,7 +51,7 @@ interface Props {
   onOpeningThrowEnded?: (key: string, dieId: number) => void;
 }
 
-export function Die({ die, animated = false, rosterSlot, display, selected, highlighted, rolling, resolving = false, ability, flameAbility, disabled,
+export function Die({ participant, die, animated = false, rosterSlot, display, selected, highlighted, rolling, resolving = false, ability, flameAbility, disabled,
   detailsDisabled = false, eligible, wardenLocked = false, wardenSelectable = false, ineligibleReason,
   lockedReason, allowIneligibleClick = false, onClick, onDetails, onDropOffer, fetchTarget, hotPotato = false, pipsPop,
   directActions, roundRuntime, event = null, riveSurface, presentationId, openingThrow, hiddenUntilOpening = false,
@@ -119,9 +121,9 @@ export function Die({ die, animated = false, rosterSlot, display, selected, high
       {isFetchTarget && <span className="fetch-face-badge" aria-hidden="true" title="Fetch target">FETCH</span>}
       {hotPotato && <span className="hot-potato-badge" aria-hidden="true" title="Hot Potato">HOT</span>}
       {animatedReady
-        ? <RiveDieVisual die={die} runtime={roundRuntime} event={event} selected={selected}
+        ? <RiveDieVisual participant={participant} die={die} runtime={roundRuntime} event={event} selected={selected}
           locked={wardenLocked || !!lockedReason} fetchActive={isFetchTarget} hotPotatoActive={hotPotato}
-          poses={riveDice!.activePoses[die.id] ?? []} surface={riveSurface} presentationId={presentationId}
+          poses={sameParticipant(riveDice!.participant, participant) ? riveDice!.activePoses[die.id] : undefined} surface={riveSurface} presentationId={presentationId}
           previewMode={riveSurface === 'contained'}
           openingThrow={openingThrow}
           initialRoll={!hiddenUntilOpening && openingThrow?.phase !== 'queued'}
