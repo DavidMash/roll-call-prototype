@@ -1,0 +1,348 @@
+body:has(.battle-lab),
+#root:has(.battle-lab) {
+  height: auto;
+  min-height: 100dvh;
+  overflow: auto;
+  background: #151817;
+  color: #eeeae1;
+}
+.battle-lab {
+  max-width: 1050px;
+  margin: auto;
+  padding: clamp(12px, 3vw, 36px);
+  font-family: inherit;
+  color: #eeeae1;
+}
+.battle-lab header,
+.battle-stage,
+.battle-scores {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.battle-lab h1,
+.battle-lab h2,
+.battle-lab h3,
+.battle-lab p {
+  margin: 0;
+}
+.battle-lab h1 {
+  font-size: clamp(28px, 5vw, 48px);
+}
+.battle-lab h2 {
+  font-size: 18px;
+}
+.battle-lab small,
+.battle-lab footer,
+.battle-lab label {
+  font-size: 13px;
+  color: #c0c4b9;
+}
+.battle-lab label {
+  display: block;
+}
+.battle-lab select,
+.battle-lab button,
+.battle-lab textarea {
+  font: inherit;
+  background: #292e2a;
+  color: #f8f7ed;
+  border: 1px solid #626960;
+  border-radius: 6px;
+  padding: 8px;
+  min-height: 40px;
+  max-width: 100%;
+}
+.battle-lab select,
+.battle-lab textarea {
+  display: block;
+}
+.battle-lab button:disabled {
+  opacity: 0.45;
+}
+.battle-lab button:not(:disabled),
+.battle-lab summary {
+  cursor: pointer;
+}
+.battle-score {
+  padding: 22px 0;
+}
+.battle-scores > div {
+  min-width: 0;
+  max-width: 48%;
+}
+.battle-scores > div:last-child {
+  text-align: right;
+}
+.battle-scores strong {
+  display: block;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  max-height: 5em;
+  overflow: auto;
+}
+.battle-track {
+  height: 8px;
+  position: relative;
+  background: linear-gradient(to right, #80b6dc, #e5c182);
+  margin: 12px 6px;
+}
+.battle-track i {
+  position: absolute;
+  top: -5px;
+  height: 18px;
+  width: 5px;
+  background: white;
+  transform: translateX(-50%);
+  transition: left 0.16s;
+}
+.battle-stage strong {
+  color: #f5d193;
+  font-size: 20px;
+}
+.battle-boards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.battle-board,
+.battle-actions,
+.battle-lab aside,
+.battle-outcome {
+  background: #202421;
+  padding: 12px;
+  border: 1px solid #444c45;
+  border-radius: 8px;
+  min-width: 0;
+}
+.battle-board.active {
+  border-color: #ceae71;
+}
+.battle-board.opponent.active {
+  border-color: #80b6dc;
+}
+.battle-board .dice-row {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.battle-board p,
+.battle-actions p {
+  font-size: 14px;
+  margin: 8px 0;
+  color: #ced0c5;
+}
+.battle-lab summary {
+  padding: 9px 0;
+}
+.battle-lab .action-grid {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.battle-actions button.hand {
+  color: #282317;
+  background: #e6c787;
+  border-color: #e6c787;
+}
+.battle-lab footer {
+  margin: 18px 0;
+  border-top: 1px solid #52594f;
+}
+.battle-lab textarea {
+  width: 100%;
+  height: 220px;
+  font-family: monospace;
+}
+.battle-lab pre {
+  max-height: 320px;
+  overflow: auto;
+}
+.battle-lab button:focus-visible,
+.battle-lab summary:focus-visible {
+  outline: 2px solid white;
+}
+@media (max-width: 650px) {
+  .battle-boards {
+    grid-template-columns: 1fr;
+  }
+  .battle-lab header {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .battle-lab .battle-score {
+    padding: 14px 0;
+  }
+  .battle-board {
+    padding: 9px;
+  }
+  .battle-board .die-slot {
+    min-width: 0;
+  }
+  .battle-board .dice-row {
+    justify-content: center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .battle-track i {
+    transition: none;
+  }
+}
+
+.battle-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.battle-fields input,
+.battle-hand-setting input[type='number'] {
+  display: block;
+  width: 9em;
+  background: #242b26;
+  color: inherit;
+  border: 1px solid #657264;
+  border-radius: 4px;
+  padding: 7px;
+}
+.battle-hand-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 320px;
+  padding: 3px;
+}
+.battle-lab fieldset {
+  border: 1px solid #505b50;
+  margin: 12px 0;
+}
+.battle-hand-setting input[type='number'] {
+  width: 5em;
+}
+
+.npc-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+  margin-block: 0.65rem;
+}
+.npc-controls label {
+  display: grid;
+  gap: 0.2rem;
+}
+.npc-controls details {
+  min-width: 0;
+  max-width: 100%;
+}
+.npc-controls > details {
+  flex-basis: 100%;
+}
+.npc-controls pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 22rem;
+  overflow: auto;
+}
+
+.combat-editor {
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.combat-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #030504;
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+}
+.combat-identity .character-art {
+  width: min(44%, 220px);
+  flex: none;
+}
+.combat-editor summary {
+  cursor: pointer;
+  color: #f5d193;
+  padding: 6px 0;
+}
+.combat-editor .battle-fields > * {
+  min-width: 0;
+}
+.combat-editor input {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.upgrade-panel {
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.upgrade-panel summary {
+  cursor: pointer;
+  color: #f5d193;
+  padding: 7px 0;
+}
+.upgrade-panel label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.upgrade-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+  gap: 10px;
+}
+.upgrade-cards article {
+  background: #231818;
+  border: 1px solid #844737;
+  border-radius: 12px;
+  padding: 14px;
+  color: #ffdbb1;
+}
+.upgrade-cards strong {
+  color: #ff9267;
+}
+.upgrade-live,
+.upgrade-score {
+  display: block;
+  color: #ffdb94;
+  margin: 5px 0;
+  overflow-wrap: anywhere;
+}
+.battle-lab .hand:has(.upgrade-score) {
+  height: auto;
+  white-space: normal;
+}
+
+.battle-lab .upgrade-panel .rich-description {
+  display: block;
+  line-height: 1.65;
+  margin: 8px 0;
+}
+.battle-lab .upgrade-panel .glossary-term {
+  min-height: 0;
+  border: 0;
+  color: #ffda96;
+  padding: 0;
+  background: none;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.upgrade-panel .action-grid {
+  margin: 8px 0;
+}
+.upgrade-panel .action-grid label {
+  min-height: 40px;
+}
+.battle-lab .upgrade-panel input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  accent-color: #ffbc6a;
+}
+
+.battle-lab button.hand small {
+  color: inherit;
+}

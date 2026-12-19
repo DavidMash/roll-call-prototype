@@ -1361,6 +1361,7 @@ export function applyBoardCommand(resolver: Resolver, action: Action): boolean {
           resource: 'invocation' as const, amount: 1 };
       }) ?? []); break;
     case 'MANUAL_REROLL': resolver.manualReroll(action.dieIds, action.magicChoices); break;
+    case 'ACTIVATE_BURN_IT_DOWN': resolver.burnItDown(); break;
     case 'ACTIVATE_GREASE_THE_ENGINE': resolver.greaseTheEngine(); break;
     case 'ACTIVATE_BRIBERY': resolver.investBriberyGold(); break;
     case 'ACTIVATE_LIGHTNING_STRIKE': resolver.lightningStrike(action.predictions, action.magicChoices); break;
@@ -1424,7 +1425,6 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
     if (!applyBoardCommand(resolver, action)) switch (action.type) {
       case 'MERCHANT': resolver.resolveMerchant(action.decision); break;
       case 'BUY_VAULT_REROLL': resolver.buyVaultReroll(); break;
-      case 'ACTIVATE_BURN_IT_DOWN': resolver.burnItDown(); break;
       case 'ACCEPT_DOUBLE_OR_NOTHING': resolver.acceptDoubleOrNothing(); break;
       case 'DECLINE_DOUBLE_OR_NOTHING': resolver.declineDoubleOrNothing(action.reason); break;
       case 'TOGGLE_ALL_IN': resolver.toggleAllIn(); break;

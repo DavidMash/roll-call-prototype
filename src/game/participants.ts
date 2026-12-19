@@ -1,9 +1,11 @@
+import { recalculateMaxCharge } from './flames';
+import { livesAfterLoss } from './config';
 import { clearBootlegCopies } from './contraband';
 import { Resolver } from './effects';
 import { applyBoardCommand, createInitialState, finishPlayerAction, validateAction } from './engine';
 import { ALL_HAND_IDS, HANDS } from './hands';
 import { assertDiceInventory, collectibleDieById } from './inventory';
-import { normalizeItemInventory } from './items';
+import { normalizeItemInventory, removeItem } from './items';
 import { canonicalPlayPreview } from './playPreview';
 import { emptySelection, normalizeBoardSelection, type Selection } from './selection';
 import { boardSnapshot } from './telemetry';
@@ -19,8 +21,12 @@ export interface ParticipantLoadout {
   temper: number;
   rerolls: number;
   items?: ItemInventory;
+  initialScore?: bigint;
+  usedHands?: HandId[];
 }
 export interface HumanLoadout extends ParticipantLoadout {
+  upgrades?: import('./battleUpgrades').BattleUpgrades;
+  lives?: number;
   flames?: FlameSlots;
   quests?: GameState['quests'];
   prey?: GameState['prey'];
@@ -29,7 +35,7 @@ export interface HumanLoadout extends ParticipantLoadout {
 const participantCommands = [
   'PLAY', 'MANUAL_REROLL', 'DEPLOY_TANK', 'FEED_FURNACE',
   'INVOKE_CHAMELEON', 'ACTIVATE_ITEM', 'TOGGLE_CHARGE',
-  'ACTIVATE_BRIBERY', 'ACTIVATE_GREASE_THE_ENGINE', 'ACTIVATE_LIGHTNING_STRIKE', 'ACTIVATE_DARE_DEVIL', 'RESOLVE_PELT',
+  'ACTIVATE_BURN_IT_DOWN', 'ACTIVATE_BRIBERY', 'ACTIVATE_GREASE_THE_ENGINE', 'ACTIVATE_LIGHTNING_STRIKE', 'ACTIVATE_DARE_DEVIL', 'RESOLVE_PELT',
 ] as const satisfies readonly Action['type'][];
 export type ParticipantAction = Extract<Action, {type: typeof participantCommands[number]}>;
 
@@ -68,7 +74,23 @@ function openBoard(seed: string, round: number, sequence: number, scope: Partici
   if (loadout.items) state.itemInventory = normalizeItemInventory(loadout.items);
   if (human?.quests) state.quests = structuredClone(human.quests);
   if (human?.prey) state.prey = structuredClone(human.prey);
-  if (human?.flames) state.flameSlots = structuredClone(human.flames);
+  if (human?.flames) {
+    state.flameSlots = structuredClone(human.flames);
+    if(scope.referenceGoal) recalculateMaxCharge(state);
+  }
+  if (loadout.initialScore !== undefined) {
+    if (typeof loadout.initialScore !== 'bigint' || loadout.initialScore < 0n) throw Error('Invalid starting score.');
+    state.score = loadout.initialScore;
+  }
+  if (loadout.usedHands) {
+    if (loadout.usedHands.some(h => !loadout.hands.includes(h))) throw Error('Invalid used Hand.');
+    state.consumed = [...new Set(loadout.usedHands)];
+    state.scorecardCycleConsumed = [...state.consumed];
+  }
+  if (human?.lives !== undefined) {
+    if (!Number.isSafeInteger(human.lives) || human.lives < 1) throw Error('Invalid starting Lives.');
+    state.lives = state.roundStartLives = human.lives;
+  }
   const resolver = new Resolver(state);
   resolver.openParticipantBoard();
   return {state, events:resolver.events};
@@ -82,11 +104,13 @@ export class ParticipantEncounter {
   private sequence = 0;
   private closed = false;
 
-  constructor(readonly id: string, seed: string, human: HumanLoadout, opponent: ParticipantLoadout, round = 1) {
+  constructor(readonly id: string, seed: string, human: HumanLoadout, opponent: ParticipantLoadout, round = 1, referenceGoal?: bigint) {
     if (!Number.isSafeInteger(round) || round < 1) throw Error('Invalid encounter Round.');
     if (!id) throw Error('An encounter needs an identity.');
     const open = (participantId: ParticipantId, loadout: ParticipantLoadout) => {
-      const scope = {encounterId: id, participantId, availableHands: [...loadout.hands]};
+      const scope = {encounterId: id, participantId,
+        ...(referenceGoal && participantId === 'human' && human.upgrades?.quicken && {quicken: human.upgrades.quicken}),
+        ...(referenceGoal !== undefined && {referenceGoal}), availableHands: [...loadout.hands]};
       const {state, events} = openBoard(seed, round, this.sequence, scope, loadout, participantId === 'human' ? human : undefined);
       this.receipts.push({encounterId: id, participantId, sequence: this.sequence++, action: null, events, history: state.historyV2.splice(0)});
       return state;
@@ -97,10 +121,34 @@ export class ParticipantEncounter {
   get nextSequence() { return this.sequence; }
   get journal(): readonly ParticipantReceipt[] { return structuredClone(this.receipts); }
 
+  get eventSummary() {
+    return this.receipts.map(receipt => ({
+      sequence: receipt.sequence, owner: receipt.participantId, action: receipt.action?.type ?? 'OPEN',
+      events: receipt.events.map(event => ({type:event.type, dice:event.dieIds?.slice()})),
+    }));
+  }
+  score(scope:ParticipantScope):bigint {
+    const board=this.lookup(scope);
+    if(!board) throw Error('Unknown participant.');
+    return board.score;
+  }
+
   /** End temporary board ownership without running any ordinary Round settlement. */
-  close(): void {
+  close(lifeCost:0|1 = 0): void {
     if (this.closed) return;
-    for (const board of Object.values(this.boards)) clearBootlegCopies(board.diceInventory);
+    for (const board of Object.values(this.boards)) {
+      if (board.participant?.referenceGoal) {
+        // Keep the final visible tray even if removing a borrowed face shrinks a permanent Die.
+        board.dice = structuredClone(board.dice);
+        for (const item of board.itemInventory.slots) {
+          if (item?.state === 'active' && (item.type === 'hotIron' || item.type === 'littleInferno')) removeItem(board,item.id);
+        }
+      }
+      clearBootlegCopies(board.diceInventory);
+    }
+    this.boards.human.lives = livesAfterLoss(this.boards.human.lives,lifeCost);
+    this.selections.human=emptySelection();
+    this.selections.opponent=emptySelection();
     this.closed = true;
   }
 
@@ -128,14 +176,25 @@ export class ParticipantEncounter {
     this.selections[scope.participantId] = normalizeBoardSelection(board, structuredClone(selection));
   }
 
-  preview(scope: ParticipantScope, hand: HandId, dice: readonly ParticipantDieRef[]) {
+  preview(scope: ParticipantScope, hand: HandId, dice: readonly ParticipantDieRef[],
+    qualificationClaims?:Extract<ParticipantAction,{type:'PLAY'}>['qualificationClaims']) {
     const board = this.lookup(scope);
     if (this.closed) throw Error('Encounter is closed.');
     if (!board || dice.some(ref => !sameParticipant(scope, ref))) throw Error('Invalid participant reference.');
     const dieIds = dice.map(ref => ref.dieId);
-    const error = validateAction(board, {type: 'PLAY', hand, dieIds});
+    const error = validateAction(board, {type: 'PLAY', hand, dieIds,qualificationClaims});
     if (error) throw Error(error);
-    return canonicalPlayPreview(board, hand, dieIds);
+    return canonicalPlayPreview(board, hand, dieIds, 0, qualificationClaims);
+  }
+
+  /** Only deterministic recovery Items are projected. This copy never enters the journal. */
+  projectRecovery(scope: ParticipantScope, itemId: number) {
+    const state=this.lookup(scope);
+    if (!state || !state.itemInventory.slots.some(i=>i?.id===itemId && ['rewinder','refreshment','emergencyPack'].includes(i.type))
+      || validateAction(state,{type:'ACTIVATE_ITEM',itemId})) return null;
+    const copy=structuredClone(state);
+    new Resolver(copy).activateItem(itemId);
+    return boardSnapshot(copy);
   }
 
   /** The submitting surface and its captured command must refer to the same actor and revision. */
@@ -146,6 +205,8 @@ export class ParticipantEncounter {
     if (command.expectedSequence !== this.sequence) return 'Stale participant command.';
     const action = command.action;
     if (!action || !participantCommands.includes(action.type)) return 'Unavailable participant action.';
+    if (action.type === 'ACTIVATE_BURN_IT_DOWN' && !current.participant?.referenceGoal) return 'Requires a battle Reference Goal.';
+    if (action.type === 'ACTIVATE_ITEM' && current.participant?.referenceGoal && scope.participantId === 'opponent') return 'Opponent Items are unavailable.';
     try {
       return validateAction(current, action);
     } catch {
@@ -163,6 +224,7 @@ export class ParticipantEncounter {
       const next = structuredClone(this.boards[actor]);
       next.nextActionId = this.sequence;
       const resolver = new Resolver(next);
+      if (next.participant?.referenceGoal) resolver.opposingScore = this.boards[actor === 'human' ? 'opponent' : 'human'].score;
       if (action.type === 'RESOLVE_PELT' && actor === 'human') resolver.resolvePelt(action);
       else if (!applyBoardCommand(resolver, action)) return {error: 'Unavailable participant action.', events: []};
       if (actor === 'human') finishPlayerAction(resolver);

@@ -30,7 +30,8 @@ const initialLoadout = (): DiceTesterDie[] => [
 
 const cloneLoadout = (loadout: readonly DiceTesterDie[]) => structuredClone(loadout) as DiceTesterDie[];
 
-function RosterEditor({ loadout, setLoadout, seed, setSeed, start, fileStatus }: {
+export function RosterEditor({ loadout, setLoadout, seed, setSeed, start, fileStatus, embedded=false }: {
+  embedded?: boolean;
   loadout: DiceTesterDie[];
   setLoadout: (next: DiceTesterDie[]) => void;
   seed: string;
@@ -60,9 +61,10 @@ function RosterEditor({ loadout, setLoadout, seed, setSeed, start, fileStatus }:
     setEffectChoice(current => ({ ...current, [die.editorId]: available.find(type => type !== chosen) ?? chosen }));
   }
 
-  return <main className="dice-tester-page" data-testid="dice-animation-tester-editor">
+  const Wrapper = embedded ? 'section' : 'main';
+  return <Wrapper className="dice-tester-page" data-testid="dice-animation-tester-editor">
     <Container size={1280} py="xl">
-      <Group justify="space-between" align="flex-end" className="dice-tester-heading">
+      {!embedded && <Group justify="space-between" align="flex-end" className="dice-tester-heading">
         <div>
           <Text className="dice-tester-kicker">ROLL CALL · RIVE PLAYBACK LAB</Text>
           <Title order={1}>Dice Animation Tester</Title>
@@ -72,7 +74,7 @@ function RosterEditor({ loadout, setLoadout, seed, setSeed, start, fileStatus }:
           <Button variant="subtle" color="gray" onClick={() => window.location.assign('/')}>BACK TO TITLE</Button>
           <Button data-testid="start-test-round" onClick={start} disabled={fileStatus === 'failed'}>START TEST ROUND</Button>
         </Group>
-      </Group>
+      </Group>}
 
       {fileStatus === 'failed' && <Alert color="red" variant="light" mt="md" role="alert">The Rive dice export could not be loaded.</Alert>}
 
@@ -136,7 +138,7 @@ function RosterEditor({ loadout, setLoadout, seed, setSeed, start, fileStatus }:
         })}
       </section>
     </Container>
-  </main>;
+  </Wrapper>;
 }
 
 export default function DiceAnimationTester({ startingDice = initialLoadout }: { startingDice?: () => DiceTesterDie[] }) {

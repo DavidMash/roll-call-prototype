@@ -2,7 +2,7 @@ import type { Flame, SpecialDieType, SpecialOfferType } from './types';
 
 export type GlossaryTermId =
   | 'roll' | 'manualReroll' | 'exposedFace' | 'play' | 'hand' | 'handQualification'
-  | 'score' | 'pips' | 'mult' | 'xMult' | 'round' | 'roundTarget' | 'leftHand'
+  | 'score' | 'pips' | 'mult' | 'xMult' | 'round' | 'roundTarget' | 'leftHand' | 'rightHand' | 'battleAP' | 'endZone' | 'lastStand' | 'adrenaline'
   | 'rightSectionHand' | 'lastPlay' | 'freePlay' | 'onCommand' | 'wild' | 'charge'
   | 'bust' | 'training' | 'life' | 'interest' | 'ember' | 'bonfire' | 'stoke'
   | 'build' | 'targetHand' | 'weightedFace' | 'sellValue' | 'bossEffect' | 'treasury' | 'possibleHand'

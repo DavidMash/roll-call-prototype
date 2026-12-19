@@ -1,3 +1,4 @@
+import { battleHandScore } from './battleUpgrades';
 import { activeEncounterDice } from './bosses';
 import { activeFace, wholeDieEffectSuppressed } from './dice';
 import { BRIBERY_ROUND_GOLD_CAP, captureHandStart, composeXMult, countScoringDiceEnhancementComponents,
@@ -19,12 +20,13 @@ export interface CanonicalPlayPreview {
   effectiveXMult: number;
   infernoMultiplier: bigint;
   score: bigint;
+  ordinaryScore?: bigint;
   diePips: { dieId: number; pips: number; role: 'selected' | 'hitchhiker' }[];
   xMultFactors: XMultFactor[];
 }
 
 /** Read-only projection of the same contribution primitives used by resolution. */
-export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds: number[], decisionMs = 0): CanonicalPlayPreview {
+export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds: number[], decisionMs = 0, claims?: NonNullable<Parameters<typeof planQualification>[3]>['claims']): CanonicalPlayPreview {
   const dice = activeEncounterDice(board);
   const selectedSet = new Set(selectedDieIds);
   const selectedDice = dice.filter((die): die is CollectibleDie => selectedSet.has(die.id) && die.owner === 'player'
@@ -40,7 +42,7 @@ export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds:
     }
   }
   const pipsByDie = new Map<number, { pips: number; role: 'selected' | 'hitchhiker' }>();
-  const qualification = planQualification(dice, hand, selectedDieIds, { roundState: board.dieRoundState });
+  const qualification = planQualification(dice, hand, selectedDieIds, { roundState: board.dieRoundState, claims });
   const previewRuntime = new Map(dice.filter((die): die is CollectibleDie => die.owner === 'player')
     .map(die => [die.id, structuredClone(board.dieRoundState[die.id])]));
   let spendableGold = board.gold;
@@ -142,6 +144,7 @@ export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds:
   const effectiveXMult = Number((xMult * snapshot.bossFactor).toFixed(12));
   const score = finalizeScore(exactHalfPips ? decimalPips(exactHalfPips) : pips, stats.handMultiplier, effectiveXMult, snapshot.infernoMultiplier).finalScore;
   return { hand, pips, ...(exactHalfPips && {exactPips: decimalPips(exactHalfPips)}), multiplier: stats.handMultiplier, xMult, bossFactor: snapshot.bossFactor, effectiveXMult,
-    infernoMultiplier: snapshot.infernoMultiplier, score,
+    infernoMultiplier: snapshot.infernoMultiplier, score: battleHandScore(board.participant, hand, score),
+    ...(board.participant?.quicken && {ordinaryScore: score}),
     diePips: [...pipsByDie.entries()].map(([dieId, item]) => ({ dieId, ...item })), xMultFactors };
 }

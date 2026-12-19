@@ -390,14 +390,20 @@ function silencerAvailable(state: Board): boolean {
   }
 }
 
+export const cherryBombScore = (goal: bigint) => (goal * 2n + 4n) / 5n;
+
 function itemActivationBaseError(state: GameState, itemId: number, target?: ItemTarget): string | null {
   const item = itemById(state, itemId);
   if (!item) return 'Choose a held item.';
   if (item.type === 'pelt') return 'Deliver to The Hunter at Chapter’s end or sell for Gold.';
   if (item.state !== 'held') return 'That item is already active.';
   const definition = ITEMS[item.type];
-  if (state.participant && ['escapeRope', 'cherryBomb', 'hotIron', 'lifeInsurance', 'silencer', 'infernoLure', 'hexerLure'].includes(item.type))
-    return 'This Item needs an ordinary Round or an encounter outcome.';
+  if (state.participant) {
+    const ordinaryOnly = ['lifeInsurance', 'silencer', 'infernoLure', 'hexerLure'].includes(item.type);
+    const requiresOutcome = ['escapeRope', 'cherryBomb', 'hotIron'].includes(item.type);
+    if (ordinaryOnly || (requiresOutcome && !state.participant.referenceGoal))
+      return 'This Item needs an ordinary Round or an encounter outcome.';
+  }
   const environment: ItemEnvironment | null = state.phase === 'round' ? 'round' : state.phase === 'shop' ? 'shop' : null;
   if (!environment || !definition.environments.includes(environment))
     return definition.environments.length === 2 ? 'Use this Item during a Round or at Camp.'
@@ -429,7 +435,7 @@ export function itemActivationError(state: GameState, itemId: number, target?: I
     case 'batteryPack': return batteryPackRestriction(state);
     case 'refreshment': return state.consumed.some(hand => availableHandIds(state).includes(hand)) ? null : 'No Hand uses can be restored.';
     case 'rewinder': return rewinderRestorableUses(state) > 0 ? null : 'No limited-use Dice Effects can be restored.';
-    case 'escapeRope': return state.roundCheckpoint ? null : 'No Round checkpoint is available.';
+    case 'escapeRope': return state.participant?.referenceGoal || state.roundCheckpoint ? null : 'No Round checkpoint is available.';
     case 'lifeInsurance': return activeItems(state, 'lifeInsurance').length ? 'Life Insurance is already active.' : null;
     case 'discountCard': return activeItems(state, 'discountCard').some(active => active.active?.kind === 'discountCard'
       && active.active.shopVisitId === state.shop?.visitId) ? 'A Discount Card is already active for this Camp visit.' : null;

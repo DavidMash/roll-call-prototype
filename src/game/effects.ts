@@ -1,3 +1,5 @@
+import { battleHandScore } from './battleUpgrades';
+import { livesAfterLoss } from './config';
 import { reachedRoundGoal } from './participantScope';
 import { appreciateBlackMarket, exceedsContrabandScoreBudget, beginBootlegCopies, clearBootlegCopy, clearBootlegCopies } from './contraband';
 import { effectiveEffects, permanentEffectOf } from './specialDice';
@@ -59,7 +61,7 @@ import { generateItemRewardChoices, miniBossItemReward, remainingItemSelections,
 import { createTrainingSession } from './training';
 import { forgeRevealEligible } from './forge';
 import {
-  acquireItem, acquireItemsIntoEmptySlots, itemSaleError, itemSellingEnabled, itemSellValue, activateItemInstance, activeItems, clonePlacement,
+  acquireItem, acquireItemsIntoEmptySlots, itemSaleError, itemSellingEnabled, itemSellValue, activateItemInstance, activeItems, cherryBombScore, clonePlacement,
   whistleHands, consumeItemInCheckpoint, eligibleItemTypes, generateItemType, generateItemTypeWithDiagnostics, hexerLureRounds, increaseItemCapacity, infernoLureFactor,
   fullActiveInventoryReason, itemAcquisitionPossible, itemById, ITEMS, PLAYBOOK_LEVELS, littleInfernoFactor, removeItem, replaceableHeldItems,
   rewinderRestorableUses,
@@ -165,6 +167,8 @@ export function selectFlameRewardTypes(pool: readonly Flame[], rng: RandomSource
 
 // Rules resolve synchronously into immutable snapshots. Playback speed only changes how React reads them.
 export class Resolver {
+  /** Opposing score stays fixed throughout one committed competitive command. */
+  opposingScore?: bigint;
   readonly events: GameEvent[] = [];
   readonly snapshotCounts = { constructed: 0, reused: 0 };
   rngStateAfterResolution: number | null = null;
@@ -950,18 +954,20 @@ export class Resolver {
         break;
       }
       case 'escapeRope':
-        this.commitImmediateItem(item, target, 'Escape Rope committed a no-Heart retreat', { retreat: true });
-        this.resolveBust('retreat');
+        this.commitImmediateItem(item, target, this.state.participant?.referenceGoal ? 'Escaped the battle to Camp' : 'Escape Rope committed a no-Heart retreat',
+          this.state.participant?.referenceGoal ? { escape:true } : { retreat:true });
+        if (!this.state.participant?.referenceGoal) this.resolveBust('retreat');
         break;
       case 'cherryBomb': {
         const before = this.state.score;
-        const award = (this.state.target * 2n + 4n) / 5n;
+        const goal = this.state.participant?.referenceGoal ?? this.state.target;
+        const award = cherryBombScore(goal);
         this.commitImmediateItem(item, target, `Cherry Bomb awarded ${this.format(award)} direct Score`,
-          { awardedScore: award.toString(), goal: this.state.target.toString() });
+          { awardedScore: award.toString(), goal: goal.toString() });
         this.addScore(award, 'cherryBomb', `Cherry Bomb: round score +${this.format(award)}`, []);
         this.emit({ type: 'ITEM_SCORE_AWARDED', itemId: item.id, itemType: item.type, amount: award,
           itemState: 'resolved', itemDetails: { before: before.toString(), after: this.state.score.toString(),
-            awardedScore: award.toString(), goal: this.state.target.toString() },
+            awardedScore: award.toString(), goal: goal.toString() },
           message: `Cherry Bomb direct Score ${this.format(before)} → ${this.format(this.state.score)}` });
         this.evaluate();
         break;
@@ -2505,6 +2511,7 @@ export class Resolver {
   }
 
   private resolvePlay(intent: PlayIntent): { winning: boolean; beanRecordIndex: number | null } {
+    const scoreAtHandStart = this.state.score;
     const { hand, source: playSource, selectedDieIds: ids } = intent;
     const playableDice = activeEncounterDice(this.state);
     const required = requiredEncounterDieIds(this.state).filter(id => !intent.automaticSingleDie
@@ -2638,8 +2645,10 @@ export class Resolver {
       .reduce((sum, contribution) => Math.min(Number.MAX_VALUE, sum + contribution.amount), 0);
     handStart.scoringDiceEnhancementCount = countScoringDiceEnhancementComponents(handStart, scoringIds);
     const exactHalfPips = this.handAccumulator.exactHalfPips;
-    const { pips, multiplier, xMult, rawScore, score, bossFactor } =
+    const { pips, multiplier, xMult, rawScore, score: ordinaryScore, bossFactor } =
       this.resolveHandScore(resolution, handStart, handLevel, chargeEventsAtHandStart);
+    const score = battleHandScore(this.state.participant, hand, ordinaryScore);
+    this.handAccumulator.finalScore = score;
     if (currentInfernoMultiplier > 1n) this.emit({ type: 'HAND_INFERNO_APPLIED', hand, dieIds: scoringIds,
       amount: currentInfernoMultiplier, message: `Inferno applies ×${this.format(currentInfernoMultiplier)}` });
     this.state.stats.handScores.push({ round: this.state.round, hand, handLevel, dieIds: scoringIds,
@@ -2654,7 +2663,7 @@ export class Resolver {
       : playSource === 'freePlay' ? 'curtainCall' as const : 'hand' as const;
     const effectiveXMult = Number((xMult * bossFactor).toFixed(12));
     this.log({ type: 'SCORE_ROUNDING_AUDIT', hand, dieIds: scoringIds, pips, multiplier, xMult, rawScore, amount: score, source: scoreSource, playSource,
-      message: `Final: ${this.format(exactHalfPips ? decimalPips(exactHalfPips) : pips)} Pips × ${this.format(multiplier)} Mult${effectiveXMult !== 1 ? ` × ${this.format(effectiveXMult)} XMult` : ''}${currentInfernoMultiplier > 1n ? ` × ${this.format(currentInfernoMultiplier)} Inferno` : ''} = ${this.format(rawScore)}; rounded ${this.format(score)}` });
+      message: `Final: ${this.format(exactHalfPips ? decimalPips(exactHalfPips) : pips)} Pips × ${this.format(multiplier)} Mult${effectiveXMult !== 1 ? ` × ${this.format(effectiveXMult)} XMult` : ''}${currentInfernoMultiplier > 1n ? ` × ${this.format(currentInfernoMultiplier)} Inferno` : ''} = ${this.format(rawScore)}; rounded ${this.format(ordinaryScore)}${ordinaryScore !== score ? ` → Quicken ${this.format(score)}` : ''}` });
     this.emitWithPreviousBoard({ type: 'HAND_SCORE_FINALIZED', hand, dieIds: scoringIds, pips, multiplier, xMult, rawScore, amount: score,
       resolvedDicePips: structuredClone(resolution.resolvedDicePips),
       source: scoreSource, playSource, handConsumed: resolution.consumesHand, message: `Final awarded hand score: ${this.format(score)}` });
@@ -2736,22 +2745,25 @@ export class Resolver {
       this.drain();
       winning = reachedRoundGoal(this.state);
     }
-    const hotIrons = this.state.participant ? [] : activeItems(this.state, 'hotIron');
+    const tookLead = this.opposingScore !== undefined && scoreAtHandStart <= this.opposingScore && this.state.score > this.opposingScore;
+    const qualifiesForReward = winning || tookLead;
+    const hotIrons = this.state.participant && this.opposingScore === undefined ? [] : activeItems(this.state, 'hotIron');
     if (hotIrons.length) {
       for (const item of hotIrons) {
         removeItem(this.state, item.id);
-        this.emitItem(item, winning ? 'ITEM_RESOLVED' : 'ITEM_EXPIRED',
-          winning ? 'Hot Iron succeeded on the winning Hand' : 'Hot Iron expired after the next Hand failed to clear',
-          undefined, { success: winning, temperAwarded: winning ? 25 : 0 });
+        this.emitItem(item, qualifiesForReward ? 'ITEM_RESOLVED' : 'ITEM_EXPIRED',
+          this.opposingScore !== undefined ? (tookLead ? 'Hot Iron paid for taking the lead' : 'Hot Iron expired without taking the lead')
+            : winning ? 'Hot Iron succeeded on the winning Hand' : 'Hot Iron expired after the next Hand failed to clear',
+          undefined, { success: qualifiesForReward, temperAwarded: qualifiesForReward ? 25 : 0 });
       }
-      if (winning) {
+      if (qualifiesForReward) {
         this.state.roundTemper.hotIron += hotIrons.length * 25;
         this.addTemper(hotIrons.length * 25, 'hotIron',
           `Hot Iron${hotIrons.length > 1 ? ` ×${hotIrons.length}` : ''}`);
       }
     }
     let jackpotPayout = 0;
-    if (winning) jackpotPayout = this.resolveJackpot(scoringIds);
+    if (qualifiesForReward) jackpotPayout = this.resolveJackpot(scoringIds);
     const beanRecordIndex = freeBean ? this.state.stats.jumpingBeanFreePlays.push({
       round: this.state.round, dieId: ids[0], face: shapeParticipants[0].face.rank, hand, handLevel,
       handMultiplier: this.state.stats.handScores.at(-1)!.handMultiplier,
@@ -2858,7 +2870,8 @@ export class Resolver {
     if (!flame) throw new Error('Burn It Down requires its active Flame.');
     if (this.state.scoreWagers.pendingDoubleOrNothing) this.dismissDoubleOrNothing('ignored');
     const sacrificed = this.state.score;
-    const fraction = this.state.target > 0n ? Math.max(0, Math.min(1, exactRatioNumber(sacrificed, this.state.target))) : 0;
+    const reference = this.state.participant?.referenceGoal ?? this.state.target;
+    const fraction = reference > 0n ? sacrificed >= reference ? 1 : Math.max(0, exactRatioNumber(sacrificed, reference)) : 0;
     const requested = burnItDownChargeGain(flame.investment, fraction);
     const chargeBefore = this.state.chargeXMult;
     if (this.state.treasury?.id === 'bank' && this.state.treasury.bankPackage) {
@@ -3125,7 +3138,7 @@ export class Resolver {
     const failure = {
       round: this.state.round, attempt: this.state.roundAttemptNumber, score: this.state.score, target: this.state.target,
       shortfall: this.state.target > this.state.score ? this.state.target - this.state.score : 0n, livesBefore: this.state.lives,
-      livesAfter: reason === 'retreat' ? this.state.lives : Math.max(0, this.state.lives - 1),
+      livesAfter: livesAfterLoss(this.state.lives,reason === 'retreat' ? 0 : 1),
       lifeInsuranceGold: 0, lifeInsuranceHandPlays: 0, lifeInsuranceTriggered: false,
       reason, manualRerollsRemaining: this.state.manualRerollsRemaining,
       playableHandsRemaining: currentlyPlayableManualHands(this.state).length,
