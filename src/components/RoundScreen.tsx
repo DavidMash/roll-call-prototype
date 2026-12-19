@@ -12,7 +12,8 @@ import type { Selection } from '../game/selection';
 import type { Action, Board, GameEvent, MagicRerollChoice } from '../game/types';
 import { HandScorecard } from './HandList';
 import { ScoreResolution } from './ScoreResolution';
-import { RoundScoreFraction } from './RoundScoreTransfer';
+import { fitScoreText } from '../game/scoreProjection';
+import { RoundScoreFraction, useGoalProjection } from './RoundScoreTransfer';
 import { CurrencyAmount } from './CurrencyAmount';
 import { activeEncounterDice, currentlyPlayableManualHands, lastPlayDanger, requiredEncounterDieIds, unavailableEncounterHands } from '../game/bosses';
 import { BossPanel } from './BossPanel';
@@ -104,6 +105,7 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
     return { ...canonical, hasXMult: canonical.effectiveXMult !== 1,
       danger: lastPlayDanger(board, hand, effectiveSelection.dieIds), guaranteedWin: board.score + canonical.score >= board.target };
   })() : null;
+  const holdProjection = useGoalProjection(board.score, preview?.score, roundBusy);
   const ambiguousSelection = !roundBusy && !effectiveSelection.hand && effectiveSelection.dieIds.length > 0
     && encounterHandIds(board).filter(hand => hasLegalCombination(board, hand, effectiveSelection.dieIds)).length > 1;
   const playTitle = preview && effectiveSelection.hand
@@ -184,6 +186,7 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
     const action: Action = { type: 'PLAY', hand: effectiveSelection.hand!, dieIds: effectiveSelection.dieIds,
       ...(claims ? { qualificationClaims: claims } : {}) };
     if (speedDemonOwned) action.decisionMs = decisionTimer.freeze(performance.now());
+    holdProjection();
     submit(action);
     setQualificationChoiceOpen(false);
   }
@@ -356,7 +359,7 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
                   title={playUnavailableReason ?? undefined} disabled={roundBusy || !valid}
                   data-testid="play-action" data-tutorial="play-action" onClick={submitPlay}>
                   <span className="play-action-title">{playTitle}</span>
-                  {(speedEquation || equation) && <span className="play-equation">{speedEquation ?? equation}</span>}
+                  {(speedEquation || equation) && <span className="play-equation" title={speedEquation ?? equation ?? undefined}>{fitScoreText((speedEquation ?? equation)!)}</span>}
                 </Button>
                 {playUnavailableReason && <DisabledActionReason action="Play" reason={playUnavailableReason} testId="play-unavailable-reason" />}
               </div>} />

@@ -30,9 +30,9 @@ export function firstDiceTesterPlaybackIndex(events: GameEvent[]): number {
   return openingIndex === -1 ? firstPresentedEventIndex(events) : openingIndex;
 }
 
-export function useDiceTesterGame(preferredSpeed: PlaybackSpeed, active: boolean) {
+export function useDiceTesterGame(preferredSpeed: PlaybackSpeed, active: boolean, initial?: Resolution) {
   const reducedMotion = useReducedMotion();
-  const [result, setResult] = useState<Resolution | null>(null);
+  const [result, setResult] = useState<Resolution | null>(initial ?? null);
   const speed = usesSequencedPlayback(result?.ledgerChunk.action) ? 'sequenced' : preferredSpeed;
   const [index, setIndex] = useState(0);
   const [skipping, setSkipping] = useState(false);

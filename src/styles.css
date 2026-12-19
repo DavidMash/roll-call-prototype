@@ -2390,3 +2390,29 @@ button.run-map-node:focus-visible { outline: 2px solid white; outline-offset: 3p
 .inferno-gift-eyes .inferno-eyes { width: clamp(72px, 13svh, 116px); aspect-ratio: 2; }
 
 .inferno-ready > .inferno-eyes { width: clamp(78px, 13svh, 128px); }
+
+.goal-projection {
+  position: absolute;
+  inset-block: 0;
+  background: repeating-linear-gradient(115deg, #ffdc89cb 0 3px, #efb54866 3px 6px);
+  pointer-events: none;
+  transition: right 110ms ease-out;
+}
+.goal-projection::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: #fff1c1;
+}
+.goal-projection[data-reaches=true]::after {
+  width: 4px;
+  background: #9affa8;
+  box-shadow: 0 0 7px #86ffa7;
+}
+@media (prefers-reduced-motion: reduce) {
+  .goal-projection { transition: none; }
+}
+[data-playback-speed="instant"] .goal-projection { transition: none; }

@@ -39,7 +39,7 @@ export interface BattleResult {
   id: string;
   encounter: BattleConfig['encounter'];
   turn: number;
-  reason: 'knockout' | 'claim' | 'escape' | 'exhaustion' | 'comparison';
+  reason: 'knockout' | 'escape' | 'exhaustion' | 'comparison';
   outcome: 'victory' | 'defeat' | 'escape';
   continuation: 'encounter' | 'camp' | 'gameOver';
   outstanding: boolean;
@@ -48,7 +48,7 @@ export interface BattleResult {
   livesBefore: number;
   livesAfter: number;
 }
-export type BattleAction = ParticipantAction | { type: 'CLAIM_VICTORY' } | { type: 'DECLINE_RECOVERY' };
+export type BattleAction = ParticipantAction | { type: 'DECLINE_RECOVERY' };
 export interface BattleCommand extends ParticipantScope {
   turn: number;
   sequence: number;
@@ -80,6 +80,11 @@ export class CompetitiveBattle {
   private ordinal = 1;
   readonly endZone: bigint;
   private points = startAP(1);
+  // Presentation only. Replaying committed commands reconstructs this split.
+  private unspentBonus = 0;
+  get bonusAPRemaining() {
+    return this.unspentBonus;
+  }
   get ap() {
     return { ...this.points };
   }
@@ -104,6 +109,7 @@ export class CompetitiveBattle {
   private begin(id: ParticipantId, threat = false) {
     this.actor = id;
     this.triggered = false;
+    this.unspentBonus = 0;
     this.points = startAP(
       this.config.baseAP?.[id] ?? 1,
       threat,
@@ -182,16 +188,6 @@ export class CompetitiveBattle {
   }
   status(id: ParticipantId) {
     return structuredClone(this.availability[id]);
-  }
-  get claimable() {
-    if (
-      this.settled ||
-      this.actor !== 'human' ||
-      this.availability.opponent.stage !== 'finished' ||
-      this.availability.human.stage === 'decision'
-    )
-      return false;
-    return this.score('human') >= this.score('opponent');
   }
   command(action: BattleAction): BattleCommand {
     return { ...this.scope(this.actor), turn: this.ordinal, sequence: this.sequence, action };
@@ -298,6 +294,12 @@ export class CompetitiveBattle {
       this.settle('defeat', 'exhaustion');
       return;
     }
+    // Once the rival is finished, even a tie secures the human win.
+    // Mandatory decisions, failed recovery and double exhaustion take priority.
+    if (this.availability.opponent.stage === 'finished' && this.difference >= 0n) {
+      this.settle('victory', 'exhaustion');
+      return;
+    }
     if (!ending) return;
     const lead = this.actor === 'human' ? this.difference : -this.difference;
     if (committed) this.ordinal++;
@@ -312,7 +314,6 @@ export class CompetitiveBattle {
       return 'This battle command is stale.';
     const action = command.action,
       status = this.availability[this.actor];
-    if (action.type === 'CLAIM_VICTORY') return this.claimable ? null : 'Victory cannot be claimed.';
     if (action.type === 'DECLINE_RECOVERY')
       return status.stage === 'recovery' ? null : 'There is no optional recovery.';
     if (status.stage === 'decision' && action.type !== 'RESOLVE_PELT') return status.reason;
@@ -339,8 +340,7 @@ export class CompetitiveBattle {
       action = command.action;
     let events: readonly GameEvent[] = [];
     let flurry = false;
-    if (action.type === 'CLAIM_VICTORY') this.settle('victory', 'claim');
-    else if (action.type === 'DECLINE_RECOVERY') {
+    if (action.type === 'DECLINE_RECOVERY') {
       this.availability[actor] = { stage: 'finished', reason: 'Optional recovery declined.', recoveries: [] };
     } else {
       const rope =
@@ -364,7 +364,10 @@ export class CompetitiveBattle {
         }
       }
       const earned = (this.config.grants?.[command.sequence] ?? 0) + Number(flurry);
-      this.points.spent += actionCost(action);
+      const cost = actionCost(action);
+      // Spend existing bonuses first. A grant belongs to the following action.
+      this.unspentBonus = Math.max(0, this.unspentBonus - cost) + earned;
+      this.points.spent += cost;
       this.points.earned += earned;
       this.points.remaining = this.points.starting + this.points.earned - this.points.spent;
       if (rope) this.settle('escape', 'escape');

@@ -11,7 +11,7 @@ import {
 } from './game/diceAnimationTester';
 import { emptySelection, type Selection } from './game/selection';
 import { effectMaximumLevel, initialDieRoundRuntime, SPECIAL_DICE, SPECIAL_DIE_TYPES } from './game/specialDice';
-import type { Action, SpecialDieType } from './game/types';
+import type { Action, Resolution, SpecialDieType } from './game/types';
 import {
   inspectRiveDiceContract, RIVE_DIE_VIEW_MODEL, RiveDiceProvider, RiveDieVisual, useSharedRiveDiceFile,
 } from './RiveDice';
@@ -141,19 +141,19 @@ export function RosterEditor({ loadout, setLoadout, seed, setSeed, start, fileSt
   </Wrapper>;
 }
 
-export default function DiceAnimationTester({ startingDice = initialLoadout }: { startingDice?: () => DiceTesterDie[] }) {
+export default function DiceAnimationTester({ startingDice = initialLoadout, fixture }: { startingDice?: () => DiceTesterDie[]; fixture?: {round: Resolution; selection: Selection; seed: string} }) {
   const file = useSharedRiveDiceFile();
   const [loadout, setLoadout] = useState(startingDice);
   const [activeLoadout, setActiveLoadout] = useState<DiceTesterDie[]>(() => cloneLoadout(startingDice()));
-  const [seed, setSeed] = useState('dice-animation-tester');
+  const [seed, setSeed] = useState(fixture?.seed ?? 'dice-animation-tester');
   const [activeSeed, setActiveSeed] = useState(seed);
-  const [view, setView] = useState<'editor' | 'round'>('editor');
+  const [view, setView] = useState<'editor' | 'round'>(fixture ? 'round' : 'editor');
   const [speed, setSpeed] = useState<PlaybackSpeed>('sequenced');
-  const [selection, setSelection] = useState<Selection>(emptySelection);
+  const [selection, setSelection] = useState<Selection>(fixture?.selection ?? emptySelection);
   const [actionTarget, setActionTarget] = useState<HTMLDivElement | null>(null);
   const [faceDetails, setFaceDetails] = useState<FaceDetailsTarget | null>(null);
   const decisionTimer = useRef(new DecisionTimer()).current;
-  const game = useDiceTesterGame(speed, view === 'round');
+  const game = useDiceTesterGame(speed, view === 'round', fixture?.round);
   const board = game.board;
   const riveContract = useMemo(() => {
     if (file.status !== 'success' || !file.riveFile) return null;
@@ -195,7 +195,10 @@ export default function DiceAnimationTester({ startingDice = initialLoadout }: {
             data-playback-speed={game.playbackSpeed}>
             <RoundScoreTransfer board={board} event={game.event} speed={game.playbackSpeed} animatedDice reducedMotion={game.reducedMotion}
               skipping={game.skipping} finishOutcome={game.finishOutcome}>
-            <header className="dice-tester-round-header">
+            {fixture ? <Group justify="space-between">
+              <Text size="xs" fw={800}>HAND PREVIEW</Text>
+              <Button size="compact-sm" variant="subtle" onClick={() => location.reload()}>Restart</Button>
+            </Group> : <header className="dice-tester-round-header">
               <div><Text className="dice-tester-kicker">DICE ANIMATION TESTER</Text>
                 <Text size="sm" c="dimmed">Seed: {activeSeed} · isolated session</Text></div>
               <Group gap="xs">
@@ -208,7 +211,7 @@ export default function DiceAnimationTester({ startingDice = initialLoadout }: {
                   onClick={() => { setFaceDetails(null); setView('editor'); }}>EDIT LOADOUT</Button>
                 <Button size="compact-sm" variant="subtle" color="gray" onClick={() => window.location.assign('/')}>EXIT TESTER</Button>
               </Group>
-            </header>
+            </header>}
             {board.phase === 'round' && <RoundGoalBar score={board.score} target={board.target} />}
             <main className="main-content">
               {board.phase === 'round' ? <RoundScreen board={board} event={game.event} busy={game.busy} inputBlocked={game.busy}

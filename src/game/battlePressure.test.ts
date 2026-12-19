@@ -32,10 +32,13 @@ describe('competitive AP and pressure', () => {
     play(b);
     expect(b.required).toBe(0n);
     expect(b.ap).toMatchObject({ remaining: base * 2, earned: 1, spent: 1 });
+    expect(b.bonusAPRemaining).toBe(1);
     const restored = CompetitiveBattle.restore(b.serialize());
+    expect(restored.bonusAPRemaining).toBe(1);
     expect(restored.ap).toEqual(b.ap);
     play(restored, 'sixes');
     expect(restored.active).toBe('human');
+    expect(restored.bonusAPRemaining).toBe(0);
     expect(restored.ap.remaining).toBe(2);
   });
   it('waits through a threshold crossing and a mid-action grant', () => {
@@ -110,7 +113,7 @@ describe('competitive AP and pressure', () => {
     commit(b, npc(b));
     expect(b.required).toBe(name === 'Two Hands' ? 3n : 4n);
     commit(b, npc(b));
-    if (name === 'Two Hands') expect(b.claimable).toBe(true);
+    if (name === 'Two Hands') expect(b.result).toMatchObject({ outcome: 'victory', reason: 'exhaustion' });
     else expect(b.result).toMatchObject({ outcome: 'victory', reason: 'knockout', livesAfter: 3 });
   });
   it('alternates threats without repeated Adrenaline or a turn cap', () => {

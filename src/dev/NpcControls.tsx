@@ -27,7 +27,7 @@ interface Props {
   change: (m: Mode, t: Tier) => void;
   setSpeed: (s: Speed) => void;
   submit: (cmd: BattleCommand) => string | null;
-  highlight: (ids: number[]) => void;
+  highlight: (ids: number[], play?: Extract<BattleCommand['action'], { type: 'PLAY' }>) => void;
 }
 export function NpcControls({
   battle,
@@ -41,7 +41,8 @@ export function NpcControls({
   submit,
   highlight,
 }: Props) {
-  const key = 'roll-call.dev.npc.' + location.search;
+  const key =
+    'roll-call.dev.npc.' + (location.pathname.includes('battle-preview') ? 'preview:' : '') + location.search;
   const [paused, pause] = useState(() => sessionStorage.getItem(key + '.paused') === 'yes');
   const [step, setStep] = useState(false),
     [fault, setFault] = useState('');
@@ -140,7 +141,10 @@ export function NpcControls({
       }
       const d = e.data.decision;
       const ids = 'dieIds' in d.action ? d.action.dieIds : 'dieId' in d.action ? [d.action.dieId] : [];
-      endpoint.current.highlight(ids ?? []);
+      endpoint.current.highlight(
+        ids ?? [],
+        d.action.type === 'PLAY' && speed !== 'Instant' ? d.action : undefined,
+      );
       showIntention(
         d.action.type === 'PLAY'
           ? 'Playing ' + HANDS[d.action.hand].name
@@ -217,7 +221,7 @@ export function NpcControls({
             setFault('');
           }}
         >
-          {['Manual', ...npcNames].map((n) => (
+          {(location.pathname.includes('battle-preview') ? npcNames : ['Manual', ...npcNames]).map((n) => (
             <option key={n}>{n}</option>
           ))}
         </select>

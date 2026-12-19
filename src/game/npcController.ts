@@ -309,7 +309,6 @@ export function planNpc(o: NpcObservation, c: ControllerConfig) {
         .map((d) => d.id),
     };
   };
-  if (o.claimable) return result({ type: 'CLAIM_VICTORY' }, 'Claim the secured victory.');
   if (o.status.stage === 'decision' && o.pelt)
     return result({ type: 'RESOLVE_PELT', ...o.pelt, decision: 'sell' }, 'Resolve the required Pelt decision.');
   if (o.status.stage === 'recovery') {

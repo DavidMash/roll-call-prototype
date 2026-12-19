@@ -410,9 +410,9 @@ export function captureHandStart(state: Pick<GameState, 'rulesRevision' | 'score
     scoringDiceEnhancementCount: 0,
     bossFactor: state.bossSilenced ? 1
       : state.boss?.type === 'fly' && !state.boss.caught && hand !== state.boss.flyHand ? .5
-        : state.boss?.type === 'quickdraw' && !HANDS[hand].rank && state.boss.rightShotUsed ? .25
+        : state.boss?.type === 'quickdraw' && isRightHand(hand) && state.boss.rightShotUsed ? .25
           : state.boss?.type === 'pendulum'
-            && (HANDS[hand].rank ? 'left' : 'right') !== state.boss.requestedSection ? .5 : 1,
+            && (leftHand(hand) ? 'left' : 'right') !== state.boss.requestedSection ? .5 : 1,
     lifetimeNormalShopGoldSpent: state.lifetimeNormalShopGoldSpent,
     fetchTarget: state.fetchTarget ? { ...state.fetchTarget } : null,
     flames: structuredClone(flameInstances(state)),

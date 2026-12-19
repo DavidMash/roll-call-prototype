@@ -1,3 +1,4 @@
+import { fitScoreText, goalPercent as percent, goalProjection } from '../game/scoreProjection';
 import { Progress } from '@mantine/core';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { formatExactScore, formatScoreProgress } from '../game/copy';
@@ -8,11 +9,27 @@ import { ScoreContributionFlight } from './ScoreContributionFlight';
 
 interface OutcomePulse { outcome: 'win' | 'bust'; duration: number; intensity: number; sparks: boolean }
 const DisplayScore = createContext<{ value: bigint; pulse?: OutcomePulse } | null>(null);
-const percent = (score: bigint, target: bigint) => target <= 0n ? 0
-  : Number((score >= target ? target : score) * 10000n / target) / 100;
+const Projection = createContext<((value: bigint | null) => void) | null>(null);
+const Endpoint = createContext<bigint | null>(null);
+
+// RoundScreen owns the validated equation. Publish its endpoint to the sibling HUD,
+// holding it only for a PLAY submitted from this selection.
+export function useGoalProjection(score: bigint, amount: bigint | undefined, busy: boolean) {
+  const publish = useContext(Projection);
+  const playing = useRef(false);
+  const endpoint = amount && amount > 0n ? score + amount : null;
+  useLayoutEffect(() => {
+    if (!busy) playing.current = false;
+    if (!playing.current) publish?.(busy ? null : endpoint);
+  }, [busy, endpoint, publish]);
+  useLayoutEffect(() => () => publish?.(null), [publish]);
+  return () => { playing.current = true; };
+}
 
 export function RoundScoreFraction({ score, target }: { score: bigint; target: bigint }) {
-  return <>{formatScoreProgress(useContext(DisplayScore)?.value ?? score, target)}</>;
+  const full = formatScoreProgress(useContext(DisplayScore)?.value ?? score, target);
+  const short = fitScoreText(full);
+  return short === full ? <>{full}</> : <span title={full} aria-label={full}>{short}</span>;
 }
 
 export function RoundGoalBar({ score, target }: { score: bigint; target: bigint }) {
@@ -20,10 +37,15 @@ export function RoundGoalBar({ score, target }: { score: bigint; target: bigint 
   const displayed = presentation?.value ?? score;
   const pulse = presentation?.pulse;
   const filled = percent(displayed, target);
+  const projected = goalProjection(displayed, target, useContext(Endpoint));
   return <Progress.Root data-testid="round-goal-progress" size={4} radius={0} transitionDuration={0}
     role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={filled}
+    title={projected ? 'Projected total · ' + formatExactScore(projected.endpoint) + ' points from the current selection. Extra plays excluded.' : undefined}
+    aria-description={projected ? 'Selected Hand projects ' + formatExactScore(projected.endpoint) + ' total points before any extra plays.' : undefined}
     aria-label="Round Goal progress" aria-valuetext={`${formatExactScore(displayed)} of ${formatExactScore(target)} points toward the Goal`}>
     <Progress.Section data-score-bar-fill withAria={false} value={filled} />
+    {projected && <span aria-hidden="true" className="goal-projection" data-reaches={projected.reaches}
+      data-endpoint={String(projected.endpoint)} style={{ left: projected.from + '%', right: (100 - projected.to) + '%' }} />}
     {pulse && <div aria-hidden="true" className="round-outcome-pulse" data-outcome={pulse.outcome}
       style={{ '--pulse-ms': `${pulse.duration}ms`, '--glow-size': `${6 + pulse.intensity * 18}px` } as CSSProperties}>
       {pulse.sparks && Array.from({ length: 4 + Math.round(12 * pulse.intensity) }, (_, i) =>
@@ -44,6 +66,8 @@ export function RoundScoreTransfer({ board, event, speed, animatedDice, reducedM
   board: Board; event: GameEvent | null; speed: PlaybackSpeed; reducedMotion: boolean; skipping: boolean;
   animatedDice: boolean; finishOutcome: (id: number) => void; children: ReactNode;
 }) {
+  const [endpoint, publish] = useState<bigint | null>(null);
+  const inFlight = useRef<bigint | null>(null);
   const direct = reducedMotion || skipping || speed === 'instant';
   const duration = 600;
   const scoreAward = event?.scoreAward;
@@ -99,6 +123,9 @@ export function RoundScoreTransfer({ board, event, speed, animatedDice, reducedM
   }, [event, goal, direct, reducedMotion, skipping, speed, scene, duration, board.target]);
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
+  useLayoutEffect(() => {
+    if (endpoint !== null || !burst) inFlight.current = endpoint;
+  }, [endpoint, burst]);
   const outcome = event?.outcomeCue && displayed === board.score && !burst ? event.outcomeCue : undefined;
   const id = event?.id;
   const pulseMs = reducedMotion ? 140 : 350;
@@ -109,7 +136,8 @@ export function RoundScoreTransfer({ board, event, speed, animatedDice, reducedM
   }, [outcome, id, speed, pulseMs, finishOutcome]);
   const intensity = outcome === 'win' ? percent(board.score - board.target, board.target) / 100 : 0;
   const pulse = outcome ? { outcome, duration: pulseMs, intensity, sparks: outcome === 'win' && !direct } : undefined;
-  return <DisplayScore.Provider value={{ value: displayed, pulse }}>{children}
+  return <DisplayScore.Provider value={{ value: displayed, pulse }}>
+    <Projection.Provider value={publish}><Endpoint.Provider value={endpoint ?? (burst ? inFlight.current : null)}>{children}</Endpoint.Provider></Projection.Provider>
     {!direct && event && <ScoreContributionFlight event={event} animatedDice={animatedDice} />}
     {burst && <div key={burst.id} className="score-flight" aria-hidden="true" style={{
       left: burst.from.x, top: burst.from.y, color: burst.color, '--flight-ms': `${burst.duration}ms`,

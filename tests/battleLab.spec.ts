@@ -28,18 +28,18 @@ test('alternates ordinary manual Hands and restores the same board after reload'
   await expect(page.getByRole('heading', { name: 'Opponent · Die 0' })).toBeVisible();
 });
 for (const width of [320, 390, 430, 768, 1280])
-  test('solo lead, claim and reset at ' + width, async ({ page }) => {
+  test('solo lead, automatic victory and reset at ' + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 750 });
     await open(page, 'Early victory');
     await expect(page.getByText('FINISHED', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Claim Victory' })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Play Sixes' }).click();
-    await expect(page.getByRole('button', { name: 'Claim Victory' })).toBeEnabled();
+    await page.getByRole('button', { name: 'Play Sixes' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('VICTORY', { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await mkdir(artifacts + '/screenshots', { recursive: true });
     await page.screenshot({ path: artifacts + '/screenshots/lead-' + width + '.png', fullPage: true });
-    await page.getByRole('button', { name: 'Claim Victory' }).focus();
-    await page.keyboard.press('Enter');
+    await page.reload();
     await expect(page.getByText('VICTORY', { exact: true })).toBeVisible();
     await page.getByText('Development controls', { exact: true }).click();
     await page.getByLabel('Dice display').selectOption('numerals');
@@ -74,7 +74,6 @@ test('records a complete lead change through the real interface', async ({ brows
     await open(page, 'Player comeback');
     await expect(page.getByRole('meter')).toHaveAttribute('aria-valuenow', '30');
     await page.getByRole('button', { name: 'Play Chance', exact: true }).click();
-    await page.getByRole('button', { name: 'Claim Victory' }).click();
     await expect(page.getByText('VICTORY', { exact: true })).toBeVisible();
   } finally {
     await context.close();

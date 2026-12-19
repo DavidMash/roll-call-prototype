@@ -35,7 +35,9 @@ import { CombatEditor } from './CombatEditor';
 import { combatProfiles, strategies, type Profile } from '../game/combatProfiles';
 import './battleLab.css';
 
-const key = 'roll-call.dev.battle-lab.v1';
+import { BattlePreview, previewStart } from './BattlePreview';
+const reviewing = location.pathname.replace(/\/$/, '') === '/battle-preview';
+const key = reviewing ? 'roll-call.dev.battle-preview.v1' : 'roll-call.dev.battle-lab.v1';
 function load() {
   const params = new URLSearchParams(location.search);
   const name =
@@ -60,7 +62,8 @@ function load() {
   } catch {
     // A damaged local lab replay does not affect ordinary saves.
   }
-  const character = params.get('character') as Profile;
+  const character = (params.get('character') ||
+    (reviewing && !params.has('preset') && !params.has('build') ? 'Hunter' : '')) as Profile;
   const level = Number(params.get('level') || 10);
   const fallback =
     Object.hasOwn(combatProfiles, character) && Number.isSafeInteger(level) && level > 0
@@ -71,6 +74,7 @@ function load() {
   const strategy = strategies.find((s) => s === params.get('strategy'));
   if (fallback.combat && strategy) fallback.combat.strategy = strategy;
   if (params.has('seed')) fallback.seed = params.get('seed')!;
+  if (reviewing && params.has('rivalScore')) fallback.opponent.score = params.get('rivalScore')!;
   if (params.has('lead')) fallback.human.score = params.get('lead')!;
   if (params.get('first') === 'opponent') fallback.first = 'opponent';
   for (const id of battleActors) if (params.has(id + 'AP')) fallback.baseAP[id] = Number(params.get(id + 'AP'));
@@ -82,6 +86,7 @@ function load() {
   try {
     const settings: FixtureSettings = params.has('config') ? JSON.parse(params.get('config')!) : fallback;
     const battle = new CompetitiveBattle(configuredBattle(settings));
+    if (reviewing && previewStart(battle, params)) return { settings, battle, opening: [] as GameEvent[] };
     return { settings, battle, opening: battle.events.flatMap((r) => r.events) };
   } catch {
     const clean = fixtureSettings(name);
@@ -97,14 +102,20 @@ export default function BattleLab() {
   const { battle, settings } = session;
   const [version, render] = useState(0),
     [draft, setDraft] = useState(() => JSON.stringify(settings, null, 2));
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(reviewing && session.battle.flurryTriggered ? 'Flurry · +1 AP' : '');
   const [detail, inspect] = useState<{ actor: ParticipantId; id: number } | null>(null);
-  const [numbers, setNumbers] = useState<DiceDisplay>('pips');
-  const [instant, setInstant] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [numbers, setNumbers] = useState<DiceDisplay>(
+    reviewing && new URLSearchParams(location.search).has('numbers') ? 'numerals' : 'pips',
+  );
+  const [instant, setInstant] = useState(
+    () =>
+      matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      (reviewing && new URLSearchParams(location.search).get('speed') === 'Instant'),
+  );
   const [mode, setMode] = useState<Mode>(() =>
-      new URLSearchParams(location.search).has('npc')
+      new URLSearchParams(location.search).has('npc') && (!reviewing || initialMode() !== 'Manual')
         ? initialMode()
-        : (settings.combat?.character ?? initialMode()),
+        : (settings.combat?.character ?? (reviewing ? 'Hunter' : initialMode())),
     ),
     [tier, setTier] = useState(() =>
       new URLSearchParams(location.search).has('tier')
@@ -112,10 +123,18 @@ export default function BattleLab() {
         : (settings.combat?.tier ?? initialTier(initialMode())),
     );
   const [speed, setSpeed] = useState<Speed>(() =>
-    matchMedia('(prefers-reduced-motion: reduce)').matches ? 'Instant' : 'Standard',
+    matchMedia('(prefers-reduced-motion: reduce)').matches ||
+    (reviewing && new URLSearchParams(location.search).get('speed') === 'Instant')
+      ? 'Instant'
+      : reviewing && new URLSearchParams(location.search).get('speed') === 'Accelerated'
+        ? 'Accelerated'
+        : 'Standard',
   );
   const [npcDice, highlight] = useState<number[]>([]),
+    [npcPlay, showPlay] = useState<Extract<BattleAction, { type: 'PLAY' }>>(),
+    [playingHand, setPlayingHand] = useState(false),
     [epoch, restart] = useState(0);
+  const [viewLock, setViewLock] = useState(reviewing && new URLSearchParams(location.search).has('pause'));
   const [queue, play] = useState<readonly GameEvent[]>(session.opening);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [editing, setEditing] = useState<ParticipantId | null>(null);
@@ -140,7 +159,7 @@ export default function BattleLab() {
     result = battle.result;
   const selected = boards[actor].selection.dieIds;
   const options = useMemo(
-    () => (actor === 'opponent' && mode !== 'Manual' ? [] : battlePlays(board, selected)),
+    () => (reviewing || (actor === 'opponent' && mode !== 'Manual') ? [] : battlePlays(board, selected)),
     [board, selected, actor, mode],
   );
   const token = { ...battle.scope(actor), turn: battle.turn, sequence: battle.sequence };
@@ -149,6 +168,7 @@ export default function BattleLab() {
   if (frame?.board && frame.participant) scores[frame.participant.participantId] = frame.board.score;
   const delta = scores.human - scores.opponent;
   const displayedPlays = useMemo(() => {
+    if (reviewing) return [];
     if ((actor === 'opponent' && mode !== 'Manual') || result || status.stage === 'decision') return [];
     return board.participant!.availableHands.flatMap((hand) => {
       const matches = options.filter((action) => action.hand === hand);
@@ -181,6 +201,7 @@ export default function BattleLab() {
     setNotice(reply.error ?? (reply.flurry ? 'Flurry · +1 AP' : ''));
     if (reply.error) return reply.error;
     setOutcomeIndex(0);
+    setPlayingHand(command.action.type === 'PLAY');
     play(instant ? [] : reply.events);
     render((v) => v + 1);
     sessionStorage.setItem(key, JSON.stringify({ settings, url: location.search, snapshot: battle.serialize() }));
@@ -206,7 +227,11 @@ export default function BattleLab() {
     try {
       const b = new CompetitiveBattle(configuredBattle(next));
       const url = new URL(location.href);
+      const layout = url.searchParams.get('layout');
+      const surface = url.searchParams.get('surface');
       url.search = '';
+      if (reviewing && layout) url.searchParams.set('layout', layout);
+      if (reviewing && surface) url.searchParams.set('surface', surface);
       url.searchParams.set('preset', next.name);
       if (JSON.stringify(next) !== JSON.stringify(fixtureSettings(next.name)))
         url.searchParams.set('config', JSON.stringify(next));
@@ -217,7 +242,7 @@ export default function BattleLab() {
         url.searchParams.set('tier', String(intelligence));
       }
       history.replaceState(null, '', url);
-      sessionStorage.removeItem('roll-call.dev.npc.' + location.search);
+      sessionStorage.removeItem('roll-call.dev.npc.' + (reviewing ? 'preview:' : '') + location.search);
       restart((v) => v + 1);
       sessionStorage.removeItem(key);
       setSession({ settings: next, battle: b, opening: [] });
@@ -411,9 +436,13 @@ export default function BattleLab() {
   const single = board.dice.find((d) => selected.length === 1 && d.id === selected[0]);
   const outcomes = single ? distinctDieOutcomes(single) : [];
   const prediction = outcomes[outcomeIndex] ?? outcomes[0];
-  const journal = useMemo(() => battle.eventSummary, [battle, token.sequence]);
-  return (
-    <main className="battle-lab">
+  const journal = useMemo(
+    () => (reviewing && !toolsOpen ? [] : battle.eventSummary),
+    [battle, token.sequence, toolsOpen],
+  );
+  const tools = (
+    <>
+      {' '}
       <header>
         <div>
           <small>ROLL CALL / DEVELOPMENT</small>
@@ -452,15 +481,276 @@ export default function BattleLab() {
         mode={mode}
         tier={tier}
         speed={speed}
-        locked={locked}
+        locked={locked || (reviewing && viewLock)}
         change={changeController}
         setSpeed={(s) => {
           setSpeed(s);
           setInstant(s === 'Instant');
         }}
         submit={commit}
-        highlight={highlight}
+        highlight={(ids, play) => {
+          highlight(ids);
+          if (reviewing) showPlay(play);
+        }}
       />
+    </>
+  );
+  const footer = (
+    <>
+      {' '}
+      <footer>
+        <details onToggle={(e) => setToolsOpen(e.currentTarget.open)}>
+          <summary>Development controls</summary>
+          <label>
+            Dice display
+            <select value={numbers} onChange={(e) => setNumbers(e.target.value as DiceDisplay)}>
+              <option value="pips">Pips</option>
+              <option value="numerals">Numbers</option>
+            </select>
+          </label>
+          <label>
+            <input type="checkbox" checked={instant} onChange={(e) => setInstant(e.target.checked)} /> Instant
+            playback
+          </label>
+          <p>
+            Edit Dice as lists of effect and level pairs. An empty list creates a Basic Die. Applying the
+            configuration updates the shareable URL.
+          </p>
+          {toolsOpen && setupControls()}
+          <div>
+            {battleActors.map((id) => (
+              <button key={id} onClick={() => setEditing(editing === id ? null : id)}>
+                Edit {who(id).toLowerCase()} Dice
+              </button>
+            ))}
+          </div>
+          {editing && editRoster(editing)}
+          <details>
+            <summary>Advanced configuration JSON</summary>
+            <label>
+              Encounter configuration
+              <textarea value={draft} onChange={(e) => setDraft(e.target.value)} />
+            </label>
+          </details>
+          <button
+            onClick={() => {
+              try {
+                launch(JSON.parse(draft));
+              } catch {
+                setNotice('Invalid configuration JSON.');
+              }
+            }}
+          >
+            Apply configuration
+          </button>
+          <button onClick={() => launch(settings)}>Reset battle</button>
+        </details>
+        <details>
+          <summary>Resolution diagnostics</summary>
+          <pre>
+            {stringifyExactJson(
+              {
+                turn: battle.turn,
+                actor,
+                sequence: battle.sequence,
+                status: Object.fromEntries(battleActors.map((id) => [id, battle.status(id)])),
+                scores,
+                result,
+                journal,
+              },
+              2,
+            )}
+          </pre>
+        </details>
+      </footer>
+    </>
+  );
+  const abilities = (
+    <>
+      {' '}
+      {single && (
+        <>
+          {control({ type: 'INVOKE_CHAMELEON', dieId: single.id }, 'Invoke Chameleon')}
+          {control({ type: 'DEPLOY_TANK', dieId: single.id }, 'Deploy Tank')}
+          {control({ type: 'FEED_FURNACE', dieId: single.id, amount: 1 }, 'Feed Furnace · 1G')}
+          {prediction && (
+            <>
+              <label>
+                Roll prediction
+                <select value={outcomeIndex} onChange={(e) => setOutcomeIndex(Number(e.target.value))}>
+                  {outcomes.map((o, i) => (
+                    <option key={i} value={i}>
+                      {o.rank}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {control(
+                {
+                  type: 'MANUAL_REROLL',
+                  dieIds: selected,
+                  magicChoices: [{ dieId: single.id, outcome: prediction }],
+                },
+                'Magic reroll',
+              )}
+              {control(
+                {
+                  type: 'ACTIVATE_LIGHTNING_STRIKE',
+                  predictions: [{ dieId: single.id, outcome: prediction }],
+                },
+                'Lightning Strike',
+              )}
+            </>
+          )}
+        </>
+      )}
+      {(
+        [
+          'TOGGLE_CHARGE',
+          'ACTIVATE_BRIBERY',
+          'ACTIVATE_GREASE_THE_ENGINE',
+          'ACTIVATE_DARE_DEVIL',
+          'ACTIVATE_BURN_IT_DOWN',
+        ] as const
+      ).map((type, i) =>
+        control(
+          { type },
+          [
+            'Toggle Charge',
+            'Bribery',
+            'Grease the Engine',
+            'Dare Devil',
+            'Burn It Down · ×' +
+              burnItDownChargeGain(
+                board.flameSlots.find((f) => f?.type === 'burnItDown')?.investedGold ?? 0,
+                Math.min(1, exactRatioNumber(board.score, BigInt(settings.referenceGoal))),
+              ),
+          ][i],
+        ),
+      )}
+      {board.itemInventory.slots
+        .filter((i) => i?.state === 'held')
+        .map((i) => {
+          if (!i) return null;
+          const definition = ITEMS[i.type];
+          const label =
+            i.type === 'cherryBomb'
+              ? 'Cherry Bomb · +' + formatExactScore(cherryBombScore(BigInt(settings.referenceGoal)))
+              : i.type === 'hotIron'
+                ? 'Hot Iron · 25 Temper if your next Hand takes the lead'
+                : definition.name;
+          if (definition.target === 'hand')
+            return board.participant!.availableHands.map((hand) =>
+              control(
+                { type: 'ACTIVATE_ITEM', itemId: i.id, target: { kind: 'hand', hand } },
+                label + ' · ' + HANDS[hand].name,
+              ),
+            );
+          if (definition.target === 'ember')
+            return board.flameSlots.flatMap((f) =>
+              f
+                ? [
+                    control(
+                      {
+                        type: 'ACTIVATE_ITEM',
+                        itemId: i.id,
+                        target: { kind: 'ember', flameInstanceId: f.instanceId },
+                      },
+                      label + ' · ' + f.type,
+                    ),
+                  ]
+                : [],
+            );
+          return control({ type: 'ACTIVATE_ITEM', itemId: i.id }, label, true);
+        })}
+      {quest?.hunt?.pendingRound !== undefined &&
+        (['sell', 'leave'] as const).map((decision) =>
+          control(
+            { type: 'RESOLVE_PELT', decision, questId: quest.id, round: quest.hunt!.pendingRound! },
+            decision === 'sell' ? 'Sell Pelt' : 'Leave Pelt',
+          ),
+        )}
+      {board.flameSlots.some((f) => f?.type === 'allIn') && (
+        <span>All In is unavailable until a competitive wager success rule is selected.</span>
+      )}
+      {board.flameSlots.some((f) => f?.type === 'doubleOrNothing') && (
+        <span>Double or Nothing requires an ordinary Round wager.</span>
+      )}
+      {board.flameSlots.some((f) => f?.type === 'fullOfGrace') && (
+        <span>Full of Grace requires ordinary Round danger.</span>
+      )}
+      {quest?.hunt?.pendingRound !== undefined &&
+        board.itemInventory.slots
+          .filter((i) => i?.state === 'held')
+          .map(
+            (i) =>
+              i &&
+              control(
+                {
+                  type: 'RESOLVE_PELT',
+                  decision: 'replace',
+                  replacedItemId: i.id,
+                  questId: quest.id,
+                  round: quest.hunt!.pendingRound!,
+                },
+                'Sell ' + ITEMS[i.type].name + ' for Pelt',
+              ),
+          )}
+      {control({ type: 'DECLINE_RECOVERY' }, 'Decline recovery')}
+    </>
+  );
+  if (reviewing)
+    return (
+      <BattlePreview
+        key={epoch}
+        {...{
+          settings,
+          battle,
+          boards,
+          frame,
+          locked,
+          instant,
+          mode,
+          notice,
+          numbers,
+          file,
+          npcDice,
+          npcPlay,
+          playingHand,
+          send,
+          finishOpening,
+          tools,
+          footer,
+          abilities,
+          setViewLock,
+        }}
+        restart={() => {
+          sessionStorage.removeItem(key);
+          location.reload();
+        }}
+        skip={() => play([])}
+        select={(ids) => {
+          const scope = battle.scope('human');
+          const error = battle.select(
+            scope,
+            token.turn,
+            token.sequence,
+            ids.map((dieId) => ({ ...scope, dieId })),
+          );
+          if (!error) {
+            setOutcomeIndex(0);
+            render((v) => v + 1);
+            sessionStorage.setItem(
+              key,
+              JSON.stringify({ settings, url: location.search, snapshot: battle.serialize() }),
+            );
+          }
+        }}
+      />
+    );
+  return (
+    <main className="battle-lab">
+      {tools}
       <section className="battle-score" aria-label="Competitive score" aria-busy={locked}>
         <div className="battle-scores">
           {(['opponent', 'human'] as const).map((id) => (
@@ -673,205 +963,12 @@ export default function BattleLab() {
           </div>
           <div className="action-grid">
             {control({ type: 'MANUAL_REROLL', dieIds: selected }, 'Reroll selected', true)}
-            {single && (
-              <>
-                {control({ type: 'INVOKE_CHAMELEON', dieId: single.id }, 'Invoke Chameleon')}
-                {control({ type: 'DEPLOY_TANK', dieId: single.id }, 'Deploy Tank')}
-                {control({ type: 'FEED_FURNACE', dieId: single.id, amount: 1 }, 'Feed Furnace · 1G')}
-                {prediction && (
-                  <>
-                    <label>
-                      Roll prediction
-                      <select value={outcomeIndex} onChange={(e) => setOutcomeIndex(Number(e.target.value))}>
-                        {outcomes.map((o, i) => (
-                          <option key={i} value={i}>
-                            {o.rank}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {control(
-                      {
-                        type: 'MANUAL_REROLL',
-                        dieIds: selected,
-                        magicChoices: [{ dieId: single.id, outcome: prediction }],
-                      },
-                      'Magic reroll',
-                    )}
-                    {control(
-                      {
-                        type: 'ACTIVATE_LIGHTNING_STRIKE',
-                        predictions: [{ dieId: single.id, outcome: prediction }],
-                      },
-                      'Lightning Strike',
-                    )}
-                  </>
-                )}
-              </>
-            )}
-            {(
-              [
-                'TOGGLE_CHARGE',
-                'ACTIVATE_BRIBERY',
-                'ACTIVATE_GREASE_THE_ENGINE',
-                'ACTIVATE_DARE_DEVIL',
-                'ACTIVATE_BURN_IT_DOWN',
-              ] as const
-            ).map((type, i) =>
-              control(
-                { type },
-                [
-                  'Toggle Charge',
-                  'Bribery',
-                  'Grease the Engine',
-                  'Dare Devil',
-                  'Burn It Down · ×' +
-                    burnItDownChargeGain(
-                      board.flameSlots.find((f) => f?.type === 'burnItDown')?.investedGold ?? 0,
-                      Math.min(1, exactRatioNumber(board.score, BigInt(settings.referenceGoal))),
-                    ),
-                ][i],
-              ),
-            )}
-            {board.itemInventory.slots
-              .filter((i) => i?.state === 'held')
-              .map((i) => {
-                if (!i) return null;
-                const definition = ITEMS[i.type];
-                const label =
-                  i.type === 'cherryBomb'
-                    ? 'Cherry Bomb · +' + formatExactScore(cherryBombScore(BigInt(settings.referenceGoal)))
-                    : i.type === 'hotIron'
-                      ? 'Hot Iron · 25 Temper if your next Hand takes the lead'
-                      : definition.name;
-                if (definition.target === 'hand')
-                  return board.participant!.availableHands.map((hand) =>
-                    control(
-                      { type: 'ACTIVATE_ITEM', itemId: i.id, target: { kind: 'hand', hand } },
-                      label + ' · ' + HANDS[hand].name,
-                    ),
-                  );
-                if (definition.target === 'ember')
-                  return board.flameSlots.flatMap((f) =>
-                    f
-                      ? [
-                          control(
-                            {
-                              type: 'ACTIVATE_ITEM',
-                              itemId: i.id,
-                              target: { kind: 'ember', flameInstanceId: f.instanceId },
-                            },
-                            label + ' · ' + f.type,
-                          ),
-                        ]
-                      : [],
-                  );
-                return control({ type: 'ACTIVATE_ITEM', itemId: i.id }, label, true);
-              })}
-            {quest?.hunt?.pendingRound !== undefined &&
-              (['sell', 'leave'] as const).map((decision) =>
-                control(
-                  { type: 'RESOLVE_PELT', decision, questId: quest.id, round: quest.hunt!.pendingRound! },
-                  decision === 'sell' ? 'Sell Pelt' : 'Leave Pelt',
-                ),
-              )}
-            {board.flameSlots.some((f) => f?.type === 'allIn') && (
-              <span>All In is unavailable until a competitive wager success rule is selected.</span>
-            )}
-            {board.flameSlots.some((f) => f?.type === 'doubleOrNothing') && (
-              <span>Double or Nothing requires an ordinary Round wager.</span>
-            )}
-            {board.flameSlots.some((f) => f?.type === 'fullOfGrace') && (
-              <span>Full of Grace requires ordinary Round danger.</span>
-            )}
-            {quest?.hunt?.pendingRound !== undefined &&
-              board.itemInventory.slots
-                .filter((i) => i?.state === 'held')
-                .map(
-                  (i) =>
-                    i &&
-                    control(
-                      {
-                        type: 'RESOLVE_PELT',
-                        decision: 'replace',
-                        replacedItemId: i.id,
-                        questId: quest.id,
-                        round: quest.hunt!.pendingRound!,
-                      },
-                      'Sell ' + ITEMS[i.type].name + ' for Pelt',
-                    ),
-                )}
-            {control({ type: 'DECLINE_RECOVERY' }, 'Decline recovery')}
-            {control({ type: 'CLAIM_VICTORY' }, 'Claim Victory')}
+            {abilities}
           </div>
         </section>
       )}
       {notice && <p role={notice.startsWith('Flurry') ? 'status' : 'alert'}>{notice}</p>}
-      <footer>
-        <details onToggle={(e) => setToolsOpen(e.currentTarget.open)}>
-          <summary>Development controls</summary>
-          <label>
-            Dice display
-            <select value={numbers} onChange={(e) => setNumbers(e.target.value as DiceDisplay)}>
-              <option value="pips">Pips</option>
-              <option value="numerals">Numbers</option>
-            </select>
-          </label>
-          <label>
-            <input type="checkbox" checked={instant} onChange={(e) => setInstant(e.target.checked)} /> Instant
-            playback
-          </label>
-          <p>
-            Edit Dice as lists of effect and level pairs. An empty list creates a Basic Die. Applying the
-            configuration updates the shareable URL.
-          </p>
-          {toolsOpen && setupControls()}
-          <div>
-            {battleActors.map((id) => (
-              <button key={id} onClick={() => setEditing(editing === id ? null : id)}>
-                Edit {who(id).toLowerCase()} Dice
-              </button>
-            ))}
-          </div>
-          {editing && editRoster(editing)}
-          <details>
-            <summary>Advanced configuration JSON</summary>
-            <label>
-              Encounter configuration
-              <textarea value={draft} onChange={(e) => setDraft(e.target.value)} />
-            </label>
-          </details>
-          <button
-            onClick={() => {
-              try {
-                launch(JSON.parse(draft));
-              } catch {
-                setNotice('Invalid configuration JSON.');
-              }
-            }}
-          >
-            Apply configuration
-          </button>
-          <button onClick={() => launch(settings)}>Reset battle</button>
-        </details>
-        <details>
-          <summary>Resolution diagnostics</summary>
-          <pre>
-            {stringifyExactJson(
-              {
-                turn: battle.turn,
-                actor,
-                sequence: battle.sequence,
-                status: Object.fromEntries(battleActors.map((id) => [id, battle.status(id)])),
-                scores,
-                result,
-                journal,
-              },
-              2,
-            )}
-          </pre>
-        </details>
-      </footer>
+      {footer}
     </main>
   );
 }

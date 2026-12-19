@@ -242,7 +242,7 @@ export function fixtureSettings(name: Preset) {
     lives: 3,
   };
 }
-export type FixtureSettings = ReturnType<typeof fixtureSettings>;
+export type FixtureSettings = ReturnType<typeof fixtureSettings> & { activeItems?: ItemType[] };
 export function configuredBattle(s: FixtureSettings): BattleConfig {
   const load = (spec: LoadoutEditor) => {
     if (
@@ -275,6 +275,17 @@ export function configuredBattle(s: FixtureSettings): BattleConfig {
     };
   }
   for (const type of s.items) grantItem(stash, type);
+  if (s.activeItems)
+    for (const item of stash.itemInventory.slots) {
+      if (
+        item &&
+        s.activeItems.includes(item.type) &&
+        (item.type === 'lifeInsurance' || item.type === 'hotIron')
+      ) {
+        item.state = 'active';
+        item.active = { kind: item.type };
+      }
+    }
   return {
     id: 'battle-lab/' + s.name + '/' + s.seed,
     seed: s.seed,
@@ -311,6 +322,48 @@ export function equipHuman(s: FixtureSettings, build: string) {
     h.training = Object.fromEntries(hands.map((id) => [id, n]));
   };
   switch (build) {
+    case 'density':
+      s.activeItems = ['lifeInsurance', 'hotIron'];
+      h.dice = [
+        [
+          ['magic', 2],
+          ['weighted', 3],
+        ],
+        [['bootleg', 2]],
+        [['kingpin', 2]],
+        [
+          ['liveCargo', 2],
+          ['golden', 1],
+        ],
+        [['heavyCargo', 2]],
+        [['blackMarket', 2]],
+        [
+          ['clockwork', 3],
+          ['fragileCargo', 1],
+        ],
+      ];
+      h.hands = [
+        ...HAND_IDS,
+        'twoPair',
+        'threePair',
+        'smallStraight',
+        'sixKind',
+        'evenStraight',
+        'oddStraight',
+        'odds',
+        'evens',
+      ].filter((v, i, a) => a.indexOf(v) === i) as HandId[];
+      train(h.hands, 20);
+      h.gold = 123456;
+      h.temper = 12345;
+      h.rerolls = 12;
+      s.items = ['lifeInsurance', 'hotIron', 'cherryBomb'];
+      s.flames = [
+        { type: 'burnItDown', investment: 50 },
+        { type: 'minigun', investment: 50 },
+        { type: 'bribery', investment: 50 },
+      ];
+      break;
     case 'balanced':
       h.dice = [[['weighted', 2]], [['clockwork', 1]], [['basic', 2]], [], []];
       train(h.hands, 3);

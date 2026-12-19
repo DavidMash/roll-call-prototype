@@ -90,6 +90,42 @@ describe('competitive encounter coordinator', () => {
     expect(saved.active).toBe('opponent');
     expect(saved.turn).toBe(2);
   });
+  it('waits for a winning capture and keeps the Pelt proceeds before automatic settlement', () => {
+    const base = hunterScenario('huntFull').at(-1)!.state;
+    const c = config('Early victory');
+    c.round = 7;
+    c.opponent.initialScore = 1n;
+    c.human = {
+      ...participantLoadout(),
+      hands: ['chance'],
+      quests: base.quests,
+      prey: base.prey,
+      items: base.itemInventory,
+    };
+    const b = new CompetitiveBattle(c);
+    hand(b, 'chance');
+    expect(b.result).toBeNull();
+    const saved = replay(b);
+    const before = saved.inspect('human').board.gold;
+    act(saved, {
+      type: 'RESOLVE_PELT',
+      questId: currentQuest(saved.inspect('human'))!.id,
+      round: 7,
+      decision: 'sell',
+    });
+    expect(saved.result?.outcome).toBe('victory');
+    expect(saved.inspect('human').board.gold).toBeGreaterThan(before);
+    expect(state(replay(saved))).toEqual(state(saved));
+  });
+  it('closes an initially tied renewable card before the first play', () => {
+    const c = config('Early victory');
+    c.opponent.initialScore = 0n;
+    c.human.hands = ['chance'];
+    const b = new CompetitiveBattle(c);
+    expect(b.result).toMatchObject({ outcome: 'victory', reason: 'exhaustion' });
+    expect(b.sequence).toBe(0);
+    expect(state(replay(b))).toEqual(state(b));
+  });
   it('keeps preparation Free Plays and automatic rolls inside their initiating turn', () => {
     const b = lab('Free Play chain'),
       peer = b.inspect('opponent');
@@ -117,17 +153,14 @@ describe('competitive encounter coordinator', () => {
     }
     expect(b.result).toBeNull();
   });
-  it('allows a claim after overtaking, permits another play and compares exact ties', () => {
+  it('settles on overtaking with no post-victory move and compares exact ties', () => {
     const b = lab('Early victory');
-    expect(b.claimable).toBe(false);
+    expect(b.result).toBeNull();
     hand(b, 'sixes');
-    expect(b.claimable).toBe(true);
-    const copy = replay(b);
-    act(copy, { type: 'CLAIM_VICTORY' });
-    expect(copy.result?.outcome).toBe('victory');
-    hand(b, 'chance');
-    expect(b.result?.outcome).toBe('victory');
-    expect(b.result!.humanScore).toBeGreaterThan(copy.result!.humanScore);
+    expect(b.result).toMatchObject({ outcome: 'victory', reason: 'exhaustion' });
+    const before = state(b);
+    expect(b.submit(b.command({ type: 'PLAY', hand: 'chance', dieIds: [0] })).error).toBeTruthy();
+    expect(state(replay(b))).toEqual(before);
     expect(lab('Exact tie').result?.outcome).toBe('victory');
   });
   it('lets a tied opponent play after human exhaustion and settles immediately after it leads', () => {
@@ -141,7 +174,7 @@ describe('competitive encounter coordinator', () => {
     hand(b, 'sixes');
     expect(b.result).toMatchObject({ outcome: 'defeat', livesBefore: 1, livesAfter: 0, continuation: 'gameOver' });
     const before = state(b);
-    expect(b.submit(b.command({ type: 'CLAIM_VICTORY' })).error).toBeTruthy();
+    expect(b.submit(b.command({ type: 'DECLINE_RECOVERY' })).error).toBeTruthy();
     expect(state(replay(b))).toEqual(before);
   });
   it('honors encounter-specific defeat cost and outstanding Trial', () => {
@@ -186,6 +219,7 @@ describe('competitive encounter coordinator', () => {
   });
   it('distinguishes a useful Emergency Pack from spending rerolls on unattainable faces', () => {
     const c = config('Exact tie');
+    c.opponent.initialScore = 10n; // Recovery is meaningful only while behind.
     c.human.items = stash('emergencyPack');
     expect(new CompetitiveBattle(c).status('human').stage).toBe('finished');
     c.human = { ...participantLoadout(), hands: ['ones'], rerolls: 0, items: stash('emergencyPack') };
@@ -374,10 +408,9 @@ describe('competitive encounter coordinator', () => {
   });
   it('rejects malformed terminal commands without charging or closing either board', () => {
     const b = lab('Early victory');
-    hand(b, 'sixes');
-    const invalid = { ...b.command({ type: 'CLAIM_VICTORY' }), bad: () => false };
+    const invalid = { ...b.command({ type: 'DECLINE_RECOVERY' }), bad: () => false };
     expect(b.submit(invalid).error).toBeTruthy();
-    expect(b.claimable).toBe(true);
+    expect(b.turn).toBe(1);
     expect(b.result).toBeNull();
   });
   it.each([

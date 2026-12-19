@@ -73,7 +73,6 @@ export function observeBattle(battle: CompetitiveBattle) {
     visible,
     peerScore: battle.inspect(peer).board.score,
     peerFinished: battle.status(peer).stage === 'finished',
-    claimable: battle.claimable,
     status: battle.status(actor),
     pelt:
       pending?.hunt?.pendingRound === undefined ? null : { questId: pending.id, round: pending.hunt.pendingRound },

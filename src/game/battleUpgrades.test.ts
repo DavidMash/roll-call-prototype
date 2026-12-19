@@ -85,21 +85,24 @@ it.each([false, true])('allows exactly seven or thirteen plays across card refre
   expect(b.ap.earned).toBe(0);
   expect(human(b).temper).toBe(1 + 2 * (budget + 1));
 });
-it('resets on consecutive solo turns, preserves the option to claim and settles once', () => {
+it('resets Flurry on solo turns and closes the renewable Temper farm on the winning Hand', () => {
   const f = setup('cycle');
   f.opponent = fixtureSettings('Early victory').opponent;
-  f.opponent.score = '0';
+  f.opponent.score = '30';
   let b = start(f);
-  expect(b.claimable).toBe(true);
-  for (let i = 1; i <= 3; i++) {
+  for (let i = 0; i < 2; i++) {
     expect(play(b, 'chance').flurry).toBe(true);
     b = restore(b);
     expect(play(b, 'chance').flurry).toBeUndefined();
-    expect(b.turn).toBe(i + 1);
     expect(b.flurryAvailable).toBe(true);
   }
-  act(b, { type: 'CLAIM_VICTORY' });
-  expect(b.result).toMatchObject({ humanScore: 36n, reason: 'claim' });
+  expect(play(b, 'chance').flurry).toBe(true);
+  expect(b.result).toMatchObject({ humanScore: 30n, reason: 'exhaustion', outcome: 'victory' });
+  expect(human(b).temper).toBe(11);
+  b = restore(b);
+  for (let i = 0; i < 100; i++)
+    expect(b.submit(b.command({ type: 'PLAY', hand: 'chance', dieIds: [0] })).error).toContain('settled');
+  expect(human(b).temper).toBe(11);
   expect(restore(b).result).toEqual(b.result);
 });
 it.each(['rescue', 'counter'])('grants the final recovery action before settlement for %s', (key) => {

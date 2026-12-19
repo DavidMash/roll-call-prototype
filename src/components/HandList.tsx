@@ -43,13 +43,14 @@ function SendIcon() {
 }
 
 function ScorecardSection({ title, hands, board, selection, availability, resolvingHand, activeDiceCount, currentlyUnavailable,
-  busy, canSubmit, submitPreview, onSelect, onSubmit, onAcceptDoubleOrNothing }: {
-  title: string; hands: HandId[]; board: Board; selection: Selection; busy: boolean; canSubmit: boolean; submitPreview: HandSubmitPreview | null;
+  inspectOnly, busy, canSubmit, submitPreview, onSelect, onSubmit, onAcceptDoubleOrNothing }: {
+  inspectOnly?: boolean; title: string; hands: HandId[]; board: Board; selection: Selection; busy: boolean; canSubmit: boolean; submitPreview: HandSubmitPreview | null;
   availability: ScorecardAvailability;
   resolvingHand?: HandId;
   activeDiceCount: number; currentlyUnavailable: ReadonlySet<HandId>;
   onSelect: (hand: HandId) => void; onSubmit: () => void; onAcceptDoubleOrNothing: () => void;
 }) {
+  const sectionId = board.participant ? 'scorecard-' + board.participant.participantId + '-' + title.toLowerCase() : 'scorecard-' + title.toLowerCase();
   const annotations = scorecardHandAnnotations(board);
   const doubleOrNothing = flameByType(board, 'doubleOrNothing');
   const doubleOrNothingTargets = new Set(doubleOrNothing && doubleOrNothing.investedGold > 0
@@ -58,8 +59,8 @@ function ScorecardSection({ title, hands, board, selection, availability, resolv
   const pendulumRequested = !board.bossSilenced && board.boss?.type === 'pendulum'
     && board.boss.requestedSection === title.toLowerCase();
   return <section className={`scorecard-section${pendulumRequested ? ' pendulum-requested' : ''}`}
-    data-pendulum-requested={pendulumRequested || undefined} aria-labelledby={`scorecard-${title.toLowerCase()}`}>
-    <Text id={`scorecard-${title.toLowerCase()}`} className="scorecard-section-title" size="xs" fw={700} tt="uppercase">{title}</Text>
+    data-pendulum-requested={pendulumRequested || undefined} aria-labelledby={sectionId}>
+    <Text id={sectionId} className="scorecard-section-title" size="xs" fw={700} tt="uppercase">{title}</Text>
     <div className="scorecard-rows">
       {hands.map(hand => {
         const definition = HANDS[hand];
@@ -97,7 +98,7 @@ function ScorecardSection({ title, hands, board, selection, availability, resolv
         return <div key={hand} className={`scorecard-row-shell ${showQuickPlay ? 'has-quick-play' : ''}${wagerOffer ? ' has-double-wager' : ''}`} data-tutorial={`hand-${hand}`} data-prey={board.prey?.hand === hand ? board.prey.captured ? 'captured' : 'available' : undefined}>
         <Button variant={selected ? 'light' : 'subtle'} color={selected ? 'teal' : 'gray'}
           className={`scorecard-row ${state} ${resolvingHand ? '' : `strength-${strengthTier}`} ${targeted ? 'targeted' : ''} ${!board.bossSilenced && board.boss?.type === 'caller' && board.boss.calledHand === hand ? 'caller-called' : ''} ${!board.bossSilenced && board.boss?.type === 'fly' && board.boss.flyHand === hand ? 'fly-row' : ''}`} data-testid={`scorecard-row-${hand}`} data-state={state} data-strength-tier={strengthTier}
-          disabled={busy || impossible || !playable} onClick={() => onSelect(hand)} aria-pressed={selected}
+          disabled={busy || (!inspectOnly && (impossible || !playable))} onClick={() => onSelect(hand)} aria-pressed={selected}
           aria-keyshortcuts={selected && canSubmit ? 'Enter' : undefined}
           aria-label={`${definition.name}${marker ? ' · Treasury ' + marker : ''}${board.prey?.hand === hand ? board.prey.captured ? ' · PREY captured' : ' · PREY' : ''} · Lv. ${formatPlayerNumber(stats.level)} · ×${formatPlayerNumber(stats.handMultiplier)} Mult${handAnnotations.map(annotation => ` · ${annotation.source} ${annotation.label}`).join('')}${magicianCalled ? ` · Magician call ${magicianCompleted ? 'completed' : 'pending'}` : ''} · ${scoreLabel}${impossible ? ' · Impossible' : ''}${used ? ' · Used' : ''}${neglected ? ' · Neglected' : ''}`}>
           <span className="scorecard-row-copy">
@@ -169,6 +170,7 @@ function ScorecardSection({ title, hands, board, selection, availability, resolv
 }
 
 export interface HandScorecardProps {
+  inspectOnly?: boolean;
   board: Board; selection: Selection; busy: boolean; canSubmit: boolean; submitPreview: HandSubmitPreview | null;
   onSelect: (hand: HandId) => void; onSubmit: () => void; onAcceptDoubleOrNothing: () => void;
   freezeAvailability?: boolean;
@@ -176,7 +178,7 @@ export interface HandScorecardProps {
   resolvingHand?: HandId;
 }
 
-export function HandScorecardView({ board, selection, busy, canSubmit, submitPreview, onSelect, onSubmit,
+export function HandScorecardView({ inspectOnly, board, selection, busy, canSubmit, submitPreview, onSelect, onSubmit,
   onAcceptDoubleOrNothing, availability, resolvingHand }: Omit<HandScorecardProps, 'freezeAvailability'> & {
     availability: ScorecardAvailability;
   }) {
@@ -189,8 +191,8 @@ export function HandScorecardView({ board, selection, busy, canSubmit, submitPre
   return <div ref={card} className="scorecard" data-resolving-hand={resolvingHand} data-tutorial="scorecard" data-tip-anchor="scorecard">
     {board.prey && <PreyTracker prey={board.prey} card={card}/>}
     <div className="scorecard-grid">
-      <ScorecardSection title="Left" hands={leftHands} {...{ board, selection, availability, resolvingHand, activeDiceCount, currentlyUnavailable, busy, canSubmit, submitPreview, onSelect, onSubmit, onAcceptDoubleOrNothing }} />
-      <ScorecardSection title="Right" hands={rightHands} {...{ board, selection, availability, resolvingHand, activeDiceCount, currentlyUnavailable, busy, canSubmit, submitPreview, onSelect, onSubmit, onAcceptDoubleOrNothing }} />
+      <ScorecardSection title="Left" hands={leftHands} {...{ inspectOnly, board, selection, availability, resolvingHand, activeDiceCount, currentlyUnavailable, busy, canSubmit, submitPreview, onSelect, onSubmit, onAcceptDoubleOrNothing }} />
+      <ScorecardSection title="Right" hands={rightHands} {...{ inspectOnly, board, selection, availability, resolvingHand, activeDiceCount, currentlyUnavailable, busy, canSubmit, submitPreview, onSelect, onSubmit, onAcceptDoubleOrNothing }} />
     </div>
     {!resolvingHand && selection.intent === 'manual' && selection.dieIds.length > 0 && !availability.hasExactHand && <Text size="xs" c="orange" className="scorecard-hint">
       Selected dice do not form one complete available hand.
