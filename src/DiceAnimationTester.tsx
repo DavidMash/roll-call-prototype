@@ -1,4 +1,7 @@
 import { Alert, Badge, Button, Container, Group, NumberInput, Paper, SegmentedControl, Select, Stack, Text, TextInput, Title } from '@mantine/core';
+import { GameplayHeader } from './components/TopHud';
+import { ItemInventory } from './components/ItemInventory';
+import { FlameDetailsModal, type FlameDetailsTarget } from './components/FlameDetailsModal';
 import { useMemo, useRef, useState } from 'react';
 import { DiceDock } from './components/DiceDock';
 import { FaceDetailsModal, type FaceDetailsTarget } from './components/FaceDetailsModal';
@@ -141,7 +144,7 @@ export function RosterEditor({ loadout, setLoadout, seed, setSeed, start, fileSt
   </Wrapper>;
 }
 
-export default function DiceAnimationTester({ startingDice = initialLoadout, fixture }: { startingDice?: () => DiceTesterDie[]; fixture?: {round: Resolution; selection: Selection; seed: string} }) {
+export default function DiceAnimationTester({ startingDice = initialLoadout, fixture }: { startingDice?: () => DiceTesterDie[]; fixture?: {comparison?: boolean; round: Resolution; selection: Selection; seed: string} }) {
   const file = useSharedRiveDiceFile();
   const [loadout, setLoadout] = useState(startingDice);
   const [activeLoadout, setActiveLoadout] = useState<DiceTesterDie[]>(() => cloneLoadout(startingDice()));
@@ -155,6 +158,8 @@ export default function DiceAnimationTester({ startingDice = initialLoadout, fix
   const decisionTimer = useRef(new DecisionTimer()).current;
   const game = useDiceTesterGame(speed, view === 'round', fixture?.round);
   const board = game.board;
+  const [flame, showFlame] = useState<FlameDetailsTarget|null>(null);
+  const [menu, showMenu] = useState(false);
   const riveContract = useMemo(() => {
     if (file.status !== 'success' || !file.riveFile) return null;
     return inspectRiveDiceContract(file.riveFile);
@@ -191,11 +196,17 @@ export default function DiceAnimationTester({ startingDice = initialLoadout, fix
       : board ? <RunActionRowContext.Provider value={actionTarget}>
         <div className="dice-tester-round-shell" data-testid="dice-animation-test-round">
           <Container size={1180} px={{ base: 6, sm: 'sm' }} py={8}
-            className={`app-container screen-theme dice-tester-game${board.phase === 'round' ? ' active-gameplay' : ''}`}
+            className={`app-container screen-theme ${fixture?.comparison ? 'rive-dice-game' : 'dice-tester-game'}${board.phase === 'round' ? ' active-gameplay' : ''}`}
             data-playback-speed={game.playbackSpeed}>
             <RoundScoreTransfer board={board} event={game.event} speed={game.playbackSpeed} animatedDice reducedMotion={game.reducedMotion}
               skipping={game.skipping} finishOutcome={game.finishOutcome}>
-            {fixture ? <Group justify="space-between">
+            {fixture?.comparison && game.state ? <>
+              <GameplayHeader board={board} seed={fixture.seed} openMenu={()=>showMenu(!menu)} openFlameDetails={showFlame}
+                inventory={<ItemInventory board={board} state={game.state} busy={game.busy} submit={game.submit}/>}
+                progress={board.phase==='round' && <RoundGoalBar score={board.score} target={board.target}/>}/>
+              {menu && <Button onClick={()=>location.reload()}>Restart comparison</Button>}
+              <FlameDetailsModal target={flame} board={board} actionsEnabled={false} busy={game.busy} onClose={()=>showFlame(null)} submit={game.submit}/>
+            </> : fixture ? <Group justify="space-between">
               <Text size="xs" fw={800}>HAND PREVIEW</Text>
               <Button size="compact-sm" variant="subtle" onClick={() => location.reload()}>Restart</Button>
             </Group> : <header className="dice-tester-round-header">
@@ -212,7 +223,7 @@ export default function DiceAnimationTester({ startingDice = initialLoadout, fix
                 <Button size="compact-sm" variant="subtle" color="gray" onClick={() => window.location.assign('/')}>EXIT TESTER</Button>
               </Group>
             </header>}
-            {board.phase === 'round' && <RoundGoalBar score={board.score} target={board.target} />}
+            {!fixture?.comparison && board.phase === 'round' && <RoundGoalBar score={board.score} target={board.target} />}
             <main className="main-content">
               {board.phase === 'round' ? <RoundScreen board={board} event={game.event} busy={game.busy} inputBlocked={game.busy}
                 animatedDice

@@ -1,3 +1,6 @@
+import { authoredBattle, configuredBattle, equipHuman } from './battleFixtures';
+import { CompetitiveBattle } from '../game/battle';
+import { newRun } from '../game/engine';
 import { useState } from 'react';
 import DiceAnimationTester from '../DiceAnimationTester';
 import { createDiceTesterRound, type DiceTesterDie } from '../game/diceAnimationTester';
@@ -7,6 +10,33 @@ import { emptySelection, selectBoardHand } from '../game/selection';
 function makeFixture(scene: string) {
   const seed = 'projection-5b5b1';
   const loadout: DiceTesterDie[] = Array.from({ length: 5 }, (_, editorId) => ({ editorId, effects: [] }));
+  if (scene === 'standard' || scene === 'developed') {
+    // Copy the opening loadout into an isolated ordinary run, leaving battle
+    // scope, RNG, turn ownership and progression out of the Round.
+    const config = authoredBattle('Hunter', 10, 'standard');
+    equipHuman(config, scene === 'developed' ? 'density' : 'basic');
+    const { board, inventory } = new CompetitiveBattle(configuredBattle(config)).inspect('human');
+    const round = newRun(config.seed);
+    round.events = [];
+    const state = round.state;
+    state.diceInventory = inventory;
+    state.infernoRewards.unlockedHands = [...config.human.hands];
+    for (const key of [
+      'dice',
+      'dieRoundState',
+      'handLevels',
+      'manualRerollsRemaining',
+      'flameSlots',
+      'itemInventory',
+      'gold',
+      'temper',
+      'lives',
+      'maxCharge',
+    ] as const)
+      Object.assign(state, { [key]: board[key] });
+    state.target = state.stats.rounds[0].target = scene === 'developed' ? 80000n : 100n;
+    return { round, selection: emptySelection(), seed: config.seed, loadout, comparison: true };
+  }
   if (scene === 'forged') {
     loadout[0].effects = [
       { type: 'doubleTime', level: 2 },

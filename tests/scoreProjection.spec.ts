@@ -1,7 +1,8 @@
+import { expectPaintedTray } from './helpers/paintedTray';
 import { test, expect, type Page } from '@playwright/test';
 import { newRun } from '../src/game/engine';
 import { enterRun, installRunState } from './uiHelpers';
-const root = 'artifacts/phase-5b5b1/';
+const root = 'artifacts/phase-5b5b2/';
 const sizes = [
   [320, 568],
   [360, 800],
@@ -12,16 +13,16 @@ const sizes = [
   [1440, 900],
 ];
 const photo = async (p: Page, name: string) => {
-  await expect
-    .poll(() => p.locator('[data-rive-initialized=true][data-rive-surface-ready=true]').count())
-    .toBeGreaterThan(0);
-  await p.screenshot({ path: root + 'screenshots/' + name + '.png', fullPage: true });
+  await expectPaintedTray(p);
+  await p.screenshot({ path: root + 'screenshots/projection-' + name + '.png', fullPage: true });
 };
 const battle = async (p: Page, params: string) => {
   await p.goto('/battle-preview?' + params);
   await expect(p.locator('.duel')).toHaveAttribute('aria-busy', 'false');
 };
-test('production Round uses the playable equation and keeps its endpoint through scoring', async ({ page }) => {
+test('production Round uses the playable equation and keeps its endpoint through scoring', async ({
+  page,
+}) => {
   const state = newRun('projection-production', { next: () => 0.99 }).state;
   await installRunState(page, state);
   await enterRun(page);
@@ -59,7 +60,8 @@ test('Goal, overshoot, tiny and huge endpoints, touch and clear', async ({ brows
       await p.goto('/score-preview?' + scene);
       const segment = p.locator('.goal-projection');
       await expect(segment).toHaveAttribute('data-reaches', String(scene === 'exact' || scene === 'over'));
-      if (scene === 'huge') expect((await segment.getAttribute('data-endpoint'))!.length).toBeGreaterThan(400);
+      if (scene === 'huge')
+        expect((await segment.getAttribute('data-endpoint'))!.length).toBeGreaterThan(400);
       await photo(p, 'ordinary-' + scene);
       if (scene === 'partial') {
         for (const [width, height] of sizes) {
@@ -77,7 +79,7 @@ test('Goal, overshoot, tiny and huge endpoints, touch and clear', async ({ brows
     await p.close();
   }
 });
-test('full scorecards retain the same position across views, widths and concepts', async ({ page }) => {
+test('full scorecards retain the same position across views, widths and orientation', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await battle(page, 'character=Hunter&rivalScore=5&select=chance');
   const segment = page.locator('.pressure-projection');
@@ -93,11 +95,12 @@ test('full scorecards retain the same position across views, widths and concepts
   await battle(page, 'character=Police&build=density&q=5&flurry=1&zone=80000&select=chance');
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
-    for (const layout of ['A', 'B', 'C']) {
-      await page
-        .locator('.duel nav button')
-        .nth(layout.charCodeAt(0) - 65)
-        .click();
+    for (const layout of ['selected', 'restored']) {
+      if (layout === 'restored') {
+        await page.getByLabel('View Police board').click();
+        await expect(segment).toHaveCount(0);
+        await page.getByLabel('View your board').click();
+      }
       await expect(segment).toHaveAttribute('data-side', 'human');
       await expect(page.locator('.human.duel-board .die')).toHaveCount(7);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
@@ -123,7 +126,7 @@ test('exact survival, residual deficit, counterattack, threat and Quicken with F
   await expect(page.locator('.human .duel-caption')).toContainText('Flurry');
   await page.locator('.human .go').click();
   await expect(page.locator('.pressure-projection')).toHaveCount(0);
-  await expect(page.locator('.duel-names .human strong')).toHaveText('6');
+  await expect(page.locator('.battle-difference')).toHaveText('+6');
 });
 test('NPC reveals only the chosen attack and clears its projection after playback', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -145,11 +148,11 @@ test('standard, accelerated and instant converge without reviving a played selec
     await expect(segment).toHaveAttribute('data-difference', '6');
     await page.locator('.human .go').click();
     await expect(page.locator('.duel')).toHaveAttribute('aria-busy', 'false');
-    await expect(page.locator('.duel-names .human strong')).toHaveText('6');
+    await expect(page.locator('.battle-difference')).toHaveText('+6');
     await expect(page.getByRole('meter')).toHaveAttribute('aria-valuenow', '53');
     await expect(segment).toHaveCount(0);
     await page.reload();
-    await expect(page.locator('.duel-names .human strong')).toHaveText('6');
+    await expect(page.locator('.battle-difference')).toHaveText('+6');
     await expect(segment).toHaveCount(0);
   }
 });

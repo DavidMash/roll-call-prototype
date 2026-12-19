@@ -123,44 +123,6 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
   const pendingSpend = usePendingSpendPresentation();
   const board = pendingSpend?.actionType === 'RESTORE_LIFE' ? pendingSpend.before : resolvedBoard;
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const maxLives = board.infernoRewards.upgrades.maxLives;
-  const hearts = Array.from({ length: maxLives }, (_, index) => index < board.lives ? '♥' : '♡').join(' ');
-  const lastHeart = board.lives === 1;
-  const previousLives = useRef({ seed: state.seed, lives: board.lives });
-  const [pulse, setPulse] = useState(false);
-  useEffect(() => {
-    const previous = previousLives.current;
-    previousLives.current = { seed: state.seed, lives: board.lives };
-    const enteredDanger = previous.seed === state.seed && previous.lives > 1 && board.lives === 1;
-    setPulse(enteredDanger);
-    if (enteredDanger) {
-      const end = window.setTimeout(() => setPulse(false), 1000);
-      return () => window.clearTimeout(end);
-    }
-  }, [board.lives, state.seed]);
-  const lifeLabel = `${lastHeart ? 'Last Heart. ' : ''}${board.lives} of ${maxLives} lives`;
-  const specialOfferStatuses: { type: string; label: string; description: string }[] = activeSpecialOfferStatusItems(board.specialOfferEffects);
-  const tax = activeItems(board, 'taxEvasion')[0]?.active;
-  if (tax?.kind === 'taxEvasion') specialOfferStatuses.push({
-    type: 'taxEvasion', label: `Tax Evasion · ${tax.roundsRemaining} Round${tax.roundsRemaining === 1 ? '' : 's'}`,
-    description: itemDescription('taxEvasion', board),
-  });
-  const books = activeItems(board, 'playbook').length;
-  if (books) specialOfferStatuses.push({ type: 'playbook', label: `Playbook · +${PLAYBOOK_LEVELS * books} levels`,
-    description: ITEMS.playbook.description });
-  const chapter = chapterPosition(board.round);
-  const stageLabel = board.runMode === 'scenario' ? `Scenario Round ${formatPlayerNumber(board.round)}`
-    : `Chapter ${formatPlayerNumber(chapter.chapterNumber)}, Round ${formatPlayerNumber(chapter.chapterRound)}`;
-  const presentationByInstance = new Map(flamePresentation.map(item => [item.instanceId, item]));
-  function resolvedContribution(instanceId: number, flameType: import('../game/types').Flame): { text: string; eventId: number } | null {
-    if (!event) return null;
-    const xFactor = event.type === 'HAND_XMULT_CHANGED' && event.xMultFactor?.flameInstanceId === instanceId
-      ? event.xMultFactor : undefined;
-    if (xFactor && xFactor.value > 1) return { text: `×${formatPlayerNumber(xFactor.value)} XMULT`, eventId: event.id };
-    const factor = event.type === 'CHARGE_CHANGED' && event.flame === flameType
-      ? event.flameDiagnostics?.chargeFactorApplied ?? 1 : 1;
-    return factor > 1 ? { text: `×${formatPlayerNumber(factor)} CHARGE`, eventId: event.id } : null;
-  }
   function launch(action: () => void) {
     setDrawerOpen(false);
     onMenuOpenChange?.(false);
@@ -170,95 +132,13 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
     setDrawerOpen(opened);
     onMenuOpenChange?.(opened);
   }
-  const stageIndicator = <span className="title-stage" data-testid="stat-round" aria-label={stageLabel}>
-    <strong className="hud-stage-value">
-      {board.runMode === 'scenario' ? <><span className="hud-stage-segment"><span className="hud-stage-letter">S</span></span>{' '}
-        <span className="hud-stage-segment"><span className="hud-stage-letter">R</span>{formatPlayerNumber(board.round)}</span></>
-        : <><span className="hud-stage-segment"><span className="hud-stage-letter">C</span>{formatPlayerNumber(chapter.chapterNumber)}</span>{' '}
-          <span className="hud-stage-segment"><span className="hud-stage-letter">R</span>{formatPlayerNumber(chapter.chapterRound)}</span></>}
-    </strong>
-  </span>;
   return <>
-  <Box component="header" className="top-hud">
-    <Group className="top-hud-row" justify="space-between" wrap="nowrap">
-      <div className="game-title-block">
-        {quest ? <QuestButton state={state} quest={quest} round={board.round} onOpenChange={onQuestOpenChange} disabled={busy}
-          stageIndicator={stageIndicator}/> : <><Text className="game-title">ROLL CALL</Text>{stageIndicator}</>}
-      </div>
-      <div className="hud-resources">
-        <Group className="hud-stats" gap="xs" wrap="nowrap">
-          <CurrencyHudStat currency="gold" label="Gold" committed={board.gold} />
-          <CurrencyHudStat currency="temper" label="Temper" committed={board.temper} />
-          <span className="sr-only" role="status">{lastHeart ? 'Last Heart remaining' : ''}</span>
-          <div className="hud-heart-indicator" data-pulse={pulse || undefined}>
-            {board.phase === 'shop'
-              ? <Tooltip label="Restore lost lives" withArrow><UnstyledButton className="hud-lives interactive" data-testid="stat-lives"
-                data-tutorial="lives" data-last-heart={lastHeart || undefined} data-expanded={maxLives > 3 || undefined}
-                aria-label={`${lifeLabel}; restore lives`} onClick={openRestoreLives}>
-                  <span className="hud-lives-full" aria-hidden="true">{hearts}</span>
-                  <span className="hud-lives-overflow" aria-hidden="true">{board.lives}/{maxLives}</span>
-                </UnstyledButton></Tooltip>
-              : <div className="hud-lives" data-testid="stat-lives" data-tutorial="lives" data-last-heart={lastHeart || undefined} data-expanded={maxLives > 3 || undefined}
-                  aria-label={lifeLabel}>
-                  <span className="hud-lives-full" aria-hidden="true">{hearts}</span>
-                  <span className="hud-lives-overflow" aria-hidden="true">{board.lives}/{maxLives}</span>
-                </div>}
-          </div>
-        </Group>
-      </div>
-      <div className="hud-items">
-        <ItemInventory board={board} state={state} busy={busy} submit={submit} onOpenChange={onItemInventoryOpenChange} />
-      </div>
-      <div className="hud-controls">
-        {accountControl}
-        <ActionIcon className="menu-trigger" variant="subtle" color="gray" size="lg" aria-label="Open menu" onClick={() => setMenu(true)}>
-          <span aria-hidden="true" className="hamburger-icon"><i /><i /><i /></span>
-        </ActionIcon>
-      </div>
-    </Group>
-    {board.phase === 'round' && <RoundGoalBar score={board.score} target={board.target} />}
-    {(board.flameSlots.some(Boolean) || board.phase === 'flameSelection') && <Group gap={4} px="xs" py={3} className="bonfire-strip" data-tutorial="flames"
-      data-testid="flames-strip" aria-label={`${flameInstances(board).length} of ${FLAME_SLOT_COUNT} Flames owned`}>
-      <Text size="xs" fw={700} c="orange">FLAMES · {flameInstances(board).length}/{FLAME_SLOT_COUNT}</Text>{board.flameSlots.flatMap(flame => {
-        if (!flame) return [];
-        const presentation = presentationByInstance.get(flame.instanceId);
-        const state = presentation?.state ?? 'normal';
-        const resolved = resolvedContribution(flame.instanceId, flame.type);
-        if (flame.type === 'speedDemon' && board.phase === 'round' && decisionTimer) return [<SpeedDemonFlameBadge
-          key={flame.instanceId} flame={flame} presentation={presentation} resolved={resolved}
-          openFlameDetails={openFlameDetails} decisionTimer={decisionTimer} decisionId={board.decisionId} />];
-        return [<span className="flame-badge-wrap" key={flame.instanceId}
-          style={{ '--flame-progress': presentation?.progress ?? 0 } as CSSProperties}>
-          <Badge component="button" type="button" data-testid={`active-flame-${flame.instanceId}`}
-            data-flame-state={state} data-flame-progress={presentation?.progress} size="xs"
-            color={flame.stage === 'bonfire' ? 'red' : 'orange'} variant="light"
-            className={`flame-detail-trigger flame-state-${state}`}
-            aria-label={`View ${FLAMES[flame.type].name} ${flame.stage} details. ${presentation?.accessibleLabel ?? 'Normal'}`}
-            onClick={() => openFlameDetails({ flameInstanceId: flame.instanceId, kind: flame.stage })}>
-            <span>🔥 {FLAMES[flame.type].shortName}</span>
-            {presentation?.statusText && !CONTEXTUAL_FLAME_TYPES.has(flame.type)
-              && <span className="flame-badge-status">{presentation.statusText}</span>}
-          </Badge>
-          {resolved && <span key={`${resolved.eventId}:${flame.instanceId}`} className="resolution-pop flame-resolution-pop"
-            role="status" aria-live="polite">{resolved.text}</span>}
-        </span>];
-      })}
-    </Group>}
-    {board.engulfmentLevel > 0 && <Group gap="xs" px="xs" py={3}
-      className="inferno-strip" aria-label="Inferno status">
-      <Text size="xs" fw={900} c="orange" data-testid="inferno-badge">INFERNO {infernoRoman(board.engulfmentLevel)} · ×{formatExactScore(board.infernoMultiplier)}</Text>
-    </Group>}
-    {specialOfferStatuses.length > 0 && <Group gap={4} px="xs" py={3} wrap="nowrap" className="special-effects-strip" data-tutorial="special-offer-status"
-      aria-label="Active Special Offers" data-testid="special-effects-status">
-      <Text className="special-effects-heading" size="xs" fw={700}>SPECIAL EFFECTS</Text>
-      <div className="special-effects-badges">{specialOfferStatuses.map(status => <Tooltip key={status.type}
-        label={status.description} multiline maw={320} withArrow events={{ hover: true, focus: true, touch: true }}>
-        <Badge component="button" type="button" tabIndex={0} size="xs" color="teal" variant="light"
-          className="special-effect-badge" data-testid={`special-effect-${status.type}`}
-          aria-label={`${status.label}. ${status.description}`}>{status.label}</Badge>
-      </Tooltip>)}</div>
-    </Group>}
-  </Box>
+  <GameplayHeader {...{board, event, flamePresentation, decisionTimer, accountControl, openRestoreLives, openFlameDetails}}
+    seed={state.seed} openMenu={() => setMenu(true)}
+    questTitle={quest ? stageIndicator => <QuestButton state={state} quest={quest} round={board.round} onOpenChange={onQuestOpenChange}
+      disabled={busy} stageIndicator={stageIndicator}/> : undefined}
+    inventory={<ItemInventory board={board} state={state} busy={busy} submit={submit} onOpenChange={onItemInventoryOpenChange} />}
+    progress={board.phase === 'round' && <RoundGoalBar score={board.score} target={board.target} />} />
   <Drawer opened={drawerOpen} onClose={() => setMenu(false)} position="right" size={320} title="Menu"
     transitionProps={{ duration: 0 }} classNames={{ content: 'game-menu-drawer', header: 'game-menu-header', body: 'game-menu-body' }}>
     <Stack gap="md" flex={1}>
@@ -303,4 +183,139 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
     </Stack>
   </Drawer>
   </>;
+}
+
+/** The wallet, inventory and Flames always belong to the player. */
+export function GameplayHeader({ board, seed, event, flamePresentation = [], decisionTimer, accountControl,
+  openRestoreLives, openFlameDetails, questTitle, inventory, progress, openMenu }: {
+  board: Board; seed: string; event?: GameEvent | null; flamePresentation?: FlamePresentation[];
+  decisionTimer?: DecisionTimer; accountControl?: ReactNode; openRestoreLives?: () => void;
+  openFlameDetails: (target: FlameDetailsTarget) => void; questTitle?: (stage: ReactNode) => ReactNode;
+  inventory: ReactNode; progress: ReactNode; openMenu: () => void;
+}) {
+  const maxLives = board.infernoRewards.upgrades.maxLives;
+  const hearts = Array.from({ length: maxLives }, (_, index) => index < board.lives ? '♥' : '♡').join(' ');
+  const lastHeart = board.lives === 1;
+  const previousLives = useRef({ seed: seed, lives: board.lives });
+  const [pulse, setPulse] = useState(false);
+  useEffect(() => {
+    const previous = previousLives.current;
+    previousLives.current = { seed: seed, lives: board.lives };
+    const enteredDanger = previous.seed === seed && previous.lives > 1 && board.lives === 1;
+    setPulse(enteredDanger);
+    if (enteredDanger) {
+      const end = window.setTimeout(() => setPulse(false), 1000);
+      return () => window.clearTimeout(end);
+    }
+  }, [board.lives, seed]);
+  const lifeLabel = `${lastHeart ? 'Last Heart. ' : ''}${board.lives} of ${maxLives} lives`;
+  const specialOfferStatuses: { type: string; label: string; description: string }[] = activeSpecialOfferStatusItems(board.specialOfferEffects);
+  const tax = activeItems(board, 'taxEvasion')[0]?.active;
+  if (tax?.kind === 'taxEvasion') specialOfferStatuses.push({
+    type: 'taxEvasion', label: `Tax Evasion · ${tax.roundsRemaining} Round${tax.roundsRemaining === 1 ? '' : 's'}`,
+    description: itemDescription('taxEvasion', board),
+  });
+  const books = activeItems(board, 'playbook').length;
+  if (books) specialOfferStatuses.push({ type: 'playbook', label: `Playbook · +${PLAYBOOK_LEVELS * books} levels`,
+    description: ITEMS.playbook.description });
+  const chapter = chapterPosition(board.round);
+  const stageLabel = board.runMode === 'scenario' ? `Scenario Round ${formatPlayerNumber(board.round)}`
+    : `Chapter ${formatPlayerNumber(chapter.chapterNumber)}, Round ${formatPlayerNumber(chapter.chapterRound)}`;
+  const presentationByInstance = new Map(flamePresentation.map(item => [item.instanceId, item]));
+  function resolvedContribution(instanceId: number, flameType: import('../game/types').Flame): { text: string; eventId: number } | null {
+    if (!event) return null;
+    const xFactor = event.type === 'HAND_XMULT_CHANGED' && event.xMultFactor?.flameInstanceId === instanceId
+      ? event.xMultFactor : undefined;
+    if (xFactor && xFactor.value > 1) return { text: `×${formatPlayerNumber(xFactor.value)} XMULT`, eventId: event.id };
+    const factor = event.type === 'CHARGE_CHANGED' && event.flame === flameType
+      ? event.flameDiagnostics?.chargeFactorApplied ?? 1 : 1;
+    return factor > 1 ? { text: `×${formatPlayerNumber(factor)} CHARGE`, eventId: event.id } : null;
+  }
+  const stageIndicator = <span className="title-stage" data-testid="stat-round" aria-label={stageLabel}>
+    <strong className="hud-stage-value">
+      {board.runMode === 'scenario' ? <><span className="hud-stage-segment"><span className="hud-stage-letter">S</span></span>{' '}
+        <span className="hud-stage-segment"><span className="hud-stage-letter">R</span>{formatPlayerNumber(board.round)}</span></>
+        : <><span className="hud-stage-segment"><span className="hud-stage-letter">C</span>{formatPlayerNumber(chapter.chapterNumber)}</span>{' '}
+          <span className="hud-stage-segment"><span className="hud-stage-letter">R</span>{formatPlayerNumber(chapter.chapterRound)}</span></>}
+    </strong>
+  </span>;
+  return <Box component="header" className="top-hud">
+    <Group className="top-hud-row" justify="space-between" wrap="nowrap">
+      <div className="game-title-block">
+        {questTitle?.(stageIndicator) ?? <><Text className="game-title">ROLL CALL</Text>{stageIndicator}</>}
+      </div>
+      <div className="hud-resources">
+        <Group className="hud-stats" gap="xs" wrap="nowrap">
+          <CurrencyHudStat currency="gold" label="Gold" committed={board.gold} />
+          <CurrencyHudStat currency="temper" label="Temper" committed={board.temper} />
+          <span className="sr-only" role="status">{lastHeart ? 'Last Heart remaining' : ''}</span>
+          <div className="hud-heart-indicator" data-pulse={pulse || undefined}>
+            {board.phase === 'shop'
+              ? <Tooltip label="Restore lost lives" withArrow><UnstyledButton className="hud-lives interactive" data-testid="stat-lives"
+                data-tutorial="lives" data-last-heart={lastHeart || undefined} data-expanded={maxLives > 3 || undefined}
+                aria-label={`${lifeLabel}; restore lives`} onClick={openRestoreLives}>
+                  <span className="hud-lives-full" aria-hidden="true">{hearts}</span>
+                  <span className="hud-lives-overflow" aria-hidden="true">{board.lives}/{maxLives}</span>
+                </UnstyledButton></Tooltip>
+              : <div className="hud-lives" data-testid="stat-lives" data-tutorial="lives" data-last-heart={lastHeart || undefined} data-expanded={maxLives > 3 || undefined}
+                  aria-label={lifeLabel}>
+                  <span className="hud-lives-full" aria-hidden="true">{hearts}</span>
+                  <span className="hud-lives-overflow" aria-hidden="true">{board.lives}/{maxLives}</span>
+                </div>}
+          </div>
+        </Group>
+      </div>
+      <div className="hud-items">
+        {inventory}
+      </div>
+      <div className="hud-controls">
+        {accountControl}
+        <ActionIcon className="menu-trigger" variant="subtle" color="gray" size="lg" aria-label="Open menu" onClick={() => openMenu()}>
+          <span aria-hidden="true" className="hamburger-icon"><i /><i /><i /></span>
+        </ActionIcon>
+      </div>
+    </Group>
+    {progress}
+    {(board.flameSlots.some(Boolean) || board.phase === 'flameSelection') && <Group gap={4} px="xs" py={3} className="bonfire-strip" data-tutorial="flames"
+      data-testid="flames-strip" aria-label={`${flameInstances(board).length} of ${FLAME_SLOT_COUNT} Flames owned`}>
+      <Text size="xs" fw={700} c="orange">FLAMES · {flameInstances(board).length}/{FLAME_SLOT_COUNT}</Text>{board.flameSlots.flatMap(flame => {
+        if (!flame) return [];
+        const presentation = presentationByInstance.get(flame.instanceId);
+        const state = presentation?.state ?? 'normal';
+        const resolved = resolvedContribution(flame.instanceId, flame.type);
+        if (flame.type === 'speedDemon' && board.phase === 'round' && decisionTimer) return [<SpeedDemonFlameBadge
+          key={flame.instanceId} flame={flame} presentation={presentation} resolved={resolved}
+          openFlameDetails={openFlameDetails} decisionTimer={decisionTimer} decisionId={board.decisionId} />];
+        return [<span className="flame-badge-wrap" key={flame.instanceId}
+          style={{ '--flame-progress': presentation?.progress ?? 0 } as CSSProperties}>
+          <Badge component="button" type="button" data-testid={`active-flame-${flame.instanceId}`}
+            data-flame-state={state} data-flame-progress={presentation?.progress} size="xs"
+            color={flame.stage === 'bonfire' ? 'red' : 'orange'} variant="light"
+            className={`flame-detail-trigger flame-state-${state}`}
+            aria-label={`View ${FLAMES[flame.type].name} ${flame.stage} details. ${presentation?.accessibleLabel ?? 'Normal'}`}
+            onClick={() => openFlameDetails({ flameInstanceId: flame.instanceId, kind: flame.stage })}>
+            <span>🔥 {FLAMES[flame.type].shortName}</span>
+            {presentation?.statusText && !CONTEXTUAL_FLAME_TYPES.has(flame.type)
+              && <span className="flame-badge-status">{presentation.statusText}</span>}
+          </Badge>
+          {resolved && <span key={`${resolved.eventId}:${flame.instanceId}`} className="resolution-pop flame-resolution-pop"
+            role="status" aria-live="polite">{resolved.text}</span>}
+        </span>];
+      })}
+    </Group>}
+    {board.engulfmentLevel > 0 && <Group gap="xs" px="xs" py={3}
+      className="inferno-strip" aria-label="Inferno status">
+      <Text size="xs" fw={900} c="orange" data-testid="inferno-badge">INFERNO {infernoRoman(board.engulfmentLevel)} · ×{formatExactScore(board.infernoMultiplier)}</Text>
+    </Group>}
+    {specialOfferStatuses.length > 0 && <Group gap={4} px="xs" py={3} wrap="nowrap" className="special-effects-strip" data-tutorial="special-offer-status"
+      aria-label="Active Special Offers" data-testid="special-effects-status">
+      <Text className="special-effects-heading" size="xs" fw={700}>SPECIAL EFFECTS</Text>
+      <div className="special-effects-badges">{specialOfferStatuses.map(status => <Tooltip key={status.type}
+        label={status.description} multiline maw={320} withArrow events={{ hover: true, focus: true, touch: true }}>
+        <Badge component="button" type="button" tabIndex={0} size="xs" color="teal" variant="light"
+          className="special-effect-badge" data-testid={`special-effect-${status.type}`}
+          aria-label={`${status.label}. ${status.description}`}>{status.label}</Badge>
+      </Tooltip>)}</div>
+    </Group>}
+  </Box>;
 }

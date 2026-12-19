@@ -227,11 +227,7 @@ export default function BattleLab() {
     try {
       const b = new CompetitiveBattle(configuredBattle(next));
       const url = new URL(location.href);
-      const layout = url.searchParams.get('layout');
-      const surface = url.searchParams.get('surface');
       url.search = '';
-      if (reviewing && layout) url.searchParams.set('layout', layout);
-      if (reviewing && surface) url.searchParams.set('surface', surface);
       url.searchParams.set('preset', next.name);
       if (JSON.stringify(next) !== JSON.stringify(fixtureSettings(next.name)))
         url.searchParams.set('config', JSON.stringify(next));
@@ -703,6 +699,7 @@ export default function BattleLab() {
     return (
       <BattlePreview
         key={epoch}
+        setNumbers={setNumbers}
         {...{
           settings,
           battle,

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectPaintedTray } from './helpers/paintedTray';
 import { newRun } from '../src/game/engine';
 import { installRunState, enterRun } from './uiHelpers';
 const sizes = [
@@ -11,7 +12,7 @@ const sizes = [
   [1280, 800],
   [1440, 900],
 ];
-const root = 'artifacts/phase-5b5a/';
+const root = 'artifacts/phase-5b5b2/';
 test('ordinary geometry reference', async ({ page }) => {
   await installRunState(page, newRun('compare-battle').state);
   await enterRun(page);
@@ -64,6 +65,7 @@ async function snap(p: Page, name: string) {
       ),
     )
     .toBe(true);
+  await expectPaintedTray(p);
   await p.screenshot({ path: root + 'screenshots/' + name + '.png', fullPage: true });
 }
 const human = '.duel-board.human ';
@@ -78,10 +80,11 @@ for (const dense of [false, true])
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
       await page.locator('.human.duel-board .dice-dock').scrollIntoViewIfNeeded();
-      for (const l of ['A', 'B', 'C']) {
-        await page.locator('nav button').nth('ABC'.indexOf(l)).click();
-        await expect(page.locator('.duel')).toHaveClass(new RegExp('layout-' + l));
-        await expect(page.locator('.duel-board:not(.away)')).toHaveCount(width >= 960 && l !== 'C' ? 2 : 1);
+      for (const l of ['human', 'opponent']) {
+        await page.locator('.duel-names .' + l).click();
+        await expect(page.locator('.duel-board:not(.away)')).toHaveCount(1);
+        await expect(page.locator('.duel-board.' + l)).toBeVisible();
+        await expect(page.locator('.duel-board.away')).toBeHidden();
         const measure = await page.evaluate(async () => {
           await document.fonts.ready;
           await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -99,12 +102,15 @@ for (const dense of [false, true])
         console.log('measure', dense, width, l, measure.join(','));
         expect(measure[0]).toBe(width);
         await expect(page.locator(human + '.die')).toHaveCount(dense ? 7 : 5);
-        await page.locator('.human.duel-board .dice-dock').scrollIntoViewIfNeeded();
+        await page.locator('.duel-board.' + l + ' .dice-dock').scrollIntoViewIfNeeded();
         await snap(page, (dense ? 'dense-' : '') + width + '-' + l);
       }
     }
   });
-test('inspect without mutating selection, playback, physical surfaces or turn', async ({ browser, baseURL }) => {
+test('inspect without mutating selection, playback, physical surfaces or turn', async ({
+  browser,
+  baseURL,
+}) => {
   const p = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
   await open(p, 'character=Hunter');
   await p.locator(human + '[data-testid=scorecard-row-chance]').tap();
@@ -171,7 +177,7 @@ test('counterattack, Knockout, automatic victory and huge score inspection', asy
   for (const hand of ['ones', 'twos', 'chance']) await play(page, hand);
   await expect(page.locator('.duel')).toHaveAttribute('data-turn', 'opponent');
   await expect(page.locator('.duel-status')).toContainText('LAST STAND');
-  await snap(page, 'counter');
+  await snap(page, 'counter-settled');
   await open(page, 'build=rescue&steps=chance,ones,twos');
   await expect(page.locator('.duel-status')).toContainText('KNOCKOUT');
   await snap(page, 'knockout');
@@ -216,10 +222,21 @@ test('both Rive surfaces retain their separate faces and modes', async ({ page }
     [human, 6],
     [rival, 1],
   ] as const) {
+    await page.locator('.duel-names ' + (owner === human ? '.human' : '.opponent')).click();
     await expect.poll(() => visiblePipCount(page.locator(owner + '[data-die-id="0"]'))).toBe(n);
   }
+  const pipArtwork = await page
+    .locator(rival + '.die canvas')
+    .evaluate((c) => (c as HTMLCanvasElement).toDataURL());
   await open(page, 'preset=Early+victory&numbers=1');
   await snap(page, 'numbers');
+  await page.locator('.duel-names .opponent').click();
+  await expectPaintedTray(page);
+  const numberArtwork = await page
+    .locator(rival + '.die canvas')
+    .evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+  expect(numberArtwork).not.toBe(pipArtwork);
+  await page.locator('.duel-names .human').click();
   await expect(page.locator(human + '.rive-die-visual')).toHaveAttribute(
     'data-rive-applied-values',
     /showNumbers.*true/,
@@ -228,7 +245,10 @@ test('both Rive surfaces retain their separate faces and modes', async ({ page }
 
 test('ready-to-fire Enforcer, four AP Hunter and Police group', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await open(page, 'character=Enforcer&first=opponent&seed=lab0&lead=90&steps=tank0,tank2,tank3&pause=1');
+  await open(
+    page,
+    'character=Enforcer&first=opponent&seed=lab0&lead=90&steps=tank0,tank2,tank3&pause=1&clean',
+  );
   await expect(page.locator('.duel')).toHaveAttribute('data-turn', 'opponent');
   await expect
     .poll(() =>
@@ -236,29 +256,35 @@ test('ready-to-fire Enforcer, four AP Hunter and Police group', async ({ page })
         .locator(rival + '.rive-die-visual')
         .evaluateAll(
           (list) =>
-            list.filter((n) => JSON.parse(n.getAttribute('data-rive-applied-values') || '{}').tankDeployed).length,
+            list.filter((n) => JSON.parse(n.getAttribute('data-rive-applied-values') || '{}').tankDeployed)
+              .length,
         ),
     )
     .toBe(3);
   await snap(page, 'enforcer');
+  await page.getByLabel('Open menu').click();
   await page.getByText('Resume opponent').click();
   await expect(page.locator('.duel')).toHaveAttribute('data-turn', 'human');
-  await open(page, 'character=Hunter&zone=1&steps=chance&pause=1');
+  await open(page, 'character=Hunter&zone=1&steps=chance&pause=1&clean');
   await expect(page.locator(rival + '.duel-ap .lit')).toHaveCount(4);
   await expect(page.locator(rival + '.duel-ap [data-source=adrenaline].lit')).toHaveCount(2);
   await expect(page.locator(rival + '.duel-ap [data-source=recurring].lit')).toHaveCount(2);
-  await snap(page, 'hunter');
-  await open(page, 'character=Police&layout=C&view=opponent');
+  await snap(page, 'hunter-adrenaline');
+  await open(page, 'character=Police&view=opponent');
   await expect(page.locator('.sky [data-character=police]')).toBeVisible();
   await snap(page, 'police');
 });
 
-test('switching layout and zoom retains the chosen Hand and stable targets', async ({ page }) => {
+test('switching boards, orientation and zoom retains the chosen Hand and stable targets', async ({
+  page,
+}) => {
   await open(page, 'character=Hunter&humanAP=3');
   await page.locator(human + '[data-testid=scorecard-row-chance]').click();
   const original = await page.locator(human + '.go').innerText();
   for (const index of [1, 2, 0]) {
-    await page.locator('nav button').nth(index).click();
+    await page.getByLabel('View Hunter board').click();
+    await page.setViewportSize(index === 2 ? { width: 844, height: 390 } : { width: 390, height: 844 });
+    await page.getByLabel('View your board').click();
     await expect(page.locator(human + '.go')).toBeEnabled();
     expect(await page.locator(human + '.go').innerText()).toBe(original);
   }
@@ -271,7 +297,7 @@ test('switching layout and zoom retains the chosen Hand and stable targets', asy
 test('densely equipped player can inspect actions and AP without spending resources', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await open(page, 'build=density&character=Police&q=5&flurry=1');
-  await page.locator(human + '.duel-kit button').click();
+  await page.locator('.header-item-inventory button:visible').first().click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('Life Insurance');
   await expect(dialog).toContainText('Hot Iron');
@@ -324,7 +350,9 @@ test('Adrenaline vanishes before recurring AP and bonus is spent first even abov
   await expect(ap.locator('.spent')).toHaveCount(0);
   await snap(page, 'ap-red-spent');
   await open(page, 'build=stand&q=1&flurry=1&steps=chance,chance');
-  await expect(ap).toHaveAccessibleName(/4 of 5 AP.*Recurring 2 of 2.*Adrenaline 1 of 2.*Temporary bonus 1 of 1/);
+  await expect(ap).toHaveAccessibleName(
+    /4 of 5 AP.*Recurring 2 of 2.*Adrenaline 1 of 2.*Temporary bonus 1 of 1/,
+  );
   await expect(ap.locator('[data-source=bonus]')).toBeVisible();
   await ap.click();
   await expect(page.getByRole('dialog')).toContainText('Temporary bonus');

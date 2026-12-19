@@ -1,6 +1,18 @@
-import { useState, useRef, useEffect, useLayoutEffect, useMemo, type ReactNode, type CSSProperties } from 'react';
-import { Modal } from '@mantine/core';
-import { IconAdjustmentsHorizontal, IconRefresh, IconFlame, IconBackpack } from '@tabler/icons-react';
+import {
+  useState,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  type ReactNode,
+  type CSSProperties,
+} from 'react';
+import { useReducedMotion } from '@mantine/hooks';
+import { GameplayHeader } from '../components/TopHud';
+import { HeaderInventory } from '../components/ItemInventory';
+import { FlameDetailsModal, type FlameDetailsTarget } from '../components/FlameDetailsModal';
+import { Button, Container, Modal, Paper } from '@mantine/core';
+import { IconAdjustmentsHorizontal, IconRefresh } from '@tabler/icons-react';
 import { CharacterEyes } from '../components/characters/CharacterEyes';
 import { HandScorecard } from '../components/HandList';
 import { CollectibleDetails } from '../components/FaceDetailsModal';
@@ -34,7 +46,6 @@ const portraits = {
   Manual: 'hunter',
 } as const;
 const colors = { hunter: '#62d1c8', police: '#76beff', enforcer: '#ff776b', pilgrim: '#b1a5ff' };
-const concepts = ['A', 'B', 'C'];
 const scenes: Record<string, string> = {
   'Projected lead change': 'character=Hunter&rivalScore=5&select=chance',
   'Projected recovery': 'build=stand&zone=103&steps=chance&select=chance',
@@ -45,7 +56,8 @@ const scenes: Record<string, string> = {
   Enforcer: 'character=Enforcer',
   'Hunter Adrenaline': 'character=Hunter&zone=1&steps=chance&pause=1',
   'Enforcer forming': 'character=Enforcer&first=opponent&seed=lab0&steps=tank0,tank2&pause=1',
-  'Enforcer ready to fire': 'character=Enforcer&first=opponent&seed=lab0&lead=90&steps=tank0,tank2,tank3&pause=1',
+  'Enforcer ready to fire':
+    'character=Enforcer&first=opponent&seed=lab0&lead=90&steps=tank0,tank2,tank3&pause=1',
   'Opponent turn': 'character=Hunter&first=opponent&pause=1',
   'Four AP': 'humanAP=4',
   'Recurring AP spent': 'build=cycle&q=2&steps=chance',
@@ -90,6 +102,7 @@ type Props = {
   mode: Mode;
   notice: string;
   numbers: DiceDisplay;
+  setNumbers: (v: DiceDisplay) => void;
   file: ReturnType<typeof useSharedRiveDiceFile>;
   npcDice: number[];
   npcPlay?: Extract<BattleAction, { type: 'PLAY' }>;
@@ -180,7 +193,11 @@ function Points({ sources, turn, more }: { sources: Sources; turn: number; more:
 export function BattlePreview(p: Props) {
   const query = new URLSearchParams(location.search);
   const { battle: b, boards, frame, settings, locked, instant, mode, numbers, file } = p;
-  const [concept, setConcept] = useState(() => query.get('layout') || 'A');
+  const [flame, inspectFlame] = useState<FlameDetailsTarget | null>(null);
+  const [menu, toggleMenu] = useState(false);
+  const [moving, move] = useState(false);
+  const reduced = useReducedMotion();
+  const rim = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<Side>(
     query.get('view') === 'opponent' && b.status(b.active).stage !== 'decision' ? 'opponent' : b.active,
   );
@@ -222,10 +239,8 @@ export function BattlePreview(p: Props) {
   });
   useEffect(() => {
     sessionStorage.setItem('duel.hand', JSON.stringify({ url: location.search, seq: b.sequence, selection }));
-  }, [selection, concept, b.sequence]);
+  }, [selection, b.sequence]);
   const [claim, setClaim] = useState(0);
-  const [wide, resize] = useState(() => innerWidth >= 960);
-  const dual = wide && concept !== 'C' && query.get('surface') !== 'mobile';
   const portrait = portraits[mode];
   const name = mode === 'Manual' ? 'Hunter' : mode;
   // The coordinator may have moved to the next turn before the visible Hand
@@ -253,8 +268,39 @@ export function BattlePreview(p: Props) {
   const [announce, say] = useState('');
   const [manual, inspect] = useState(false);
   const gesture = useRef<number[] | null>(null);
-  const canView = b.status(b.active).stage !== 'decision' && !locked;
-  const interactive = !result && !locked && actor === 'human' && (view === 'human' || dual);
+  const canView =
+    b.status(b.active).stage !== 'decision' && !locked && !moving && (actor === 'human' || !!result);
+  const interactive = !result && !locked && actor === 'human' && view === 'human';
+  const duration = reduced || instant ? 0 : manual ? 210 : 350;
+  // Measure both destinations without moving the labels. Only the outline travels.
+  useLayoutEffect(() => {
+    const track = rim.current!;
+    const button = track.parentElement!.querySelector<HTMLButtonElement>('button.' + view)!;
+    const measure = () => {
+      track.style.width = button.offsetWidth + 'px';
+      track.style.transform = 'translateX(' + button.offsetLeft + 'px)';
+    };
+    measure();
+    const resize = new ResizeObserver(measure);
+    resize.observe(track.parentElement!);
+    resize.observe(button);
+    return () => resize.disconnect();
+  }, [view, name]);
+  const lastView = useRef(view);
+  useLayoutEffect(() => {
+    if (lastView.current === view) {
+      if (!duration) move(false);
+      return;
+    }
+    lastView.current = view;
+    if (!duration) {
+      move(false);
+      return;
+    }
+    move(true);
+    const timer = setTimeout(() => move(false), duration);
+    return () => clearTimeout(timer);
+  }, [view, !!duration]);
   const [departed, depart] = useState(false);
   useEffect(() => {
     if (!result) return;
@@ -263,17 +309,14 @@ export function BattlePreview(p: Props) {
   }, [result?.id]);
   const [arriving, arrive] = useState(b.sequence === 0 && locked);
   useEffect(() => {
-    const f = () => resize(innerWidth >= 960);
-    window.addEventListener('resize', f);
     const t = setTimeout(() => arrive(false), 1200);
     return () => {
       clearTimeout(t);
-      window.removeEventListener('resize', f);
     };
   }, []);
   useLayoutEffect(() => {
-    p.setViewLock(paused || !!panel);
-  }, [paused, panel]);
+    p.setViewLock(paused || !!panel || moving || menu || !!flame || tools);
+  }, [paused, panel, moving, menu, flame, tools]);
   useLayoutEffect(() => {
     if (locked) return;
     const old = last.current;
@@ -299,7 +342,7 @@ export function BattlePreview(p: Props) {
     }
   }, [announce]);
   function navigate(id: Side) {
-    if (!canView) return;
+    if (!canView || id === view) return;
     setView(id);
     inspect(true);
     say('');
@@ -321,7 +364,7 @@ export function BattlePreview(p: Props) {
       : null;
   const reroll: BattleAction = { type: 'MANUAL_REROLL', dieIds: selection.dieIds };
   const perform = (a: BattleAction) => {
-    if (!interactive || b.error(b.command(a))) return;
+    if (moving || menu || flame || !interactive || b.error(b.command(a))) return;
     p.send(a);
     choose(emptySelection());
     setClaim(0);
@@ -333,7 +376,17 @@ export function BattlePreview(p: Props) {
   };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' && action && interactive && !panel && !tools && e.target === document.body)
+      if (
+        !moving &&
+        !menu &&
+        !flame &&
+        e.key === 'Enter' &&
+        action &&
+        interactive &&
+        !panel &&
+        !tools &&
+        e.target === document.body
+      )
         perform(action);
     };
     window.addEventListener('keydown', key);
@@ -406,13 +459,7 @@ export function BattlePreview(p: Props) {
       : null;
   const next = (value: string) => {
     sessionStorage.removeItem('roll-call.dev.battle-preview.v1');
-    location.assign(
-      '/battle-preview?layout=' +
-        concept +
-        (query.get('surface') === 'mobile' ? '&surface=mobile' : '') +
-        '&' +
-        value,
-    );
+    location.assign('/battle-preview?' + value);
   };
   const title = result
     ? (result.reason === 'knockout' ? 'KNOCKOUT · ' : '') + result.outcome.toUpperCase()
@@ -424,61 +471,90 @@ export function BattlePreview(p: Props) {
         ? 'YOUR TURN'
         : 'THE ' + name.toUpperCase() + '’S TURN';
   return (
-    <main
+    <Container
+      component="main"
+      size={1180}
+      px={{ base: 6, sm: 'sm' }}
+      py={8}
       className={
-        'duel rive-dice-game layout-' +
-        concept +
-        (dual ? ' dual' : ' single') +
-        (instant ? ' instant' : '') +
-        (query.get('surface') === 'mobile' ? ' phone' : '') +
-        (manual ? ' manual' : '') +
-        (stand ? ' stand' : '')
+        'app-container screen-theme active-gameplay duel rive-dice-game' +
+        (stand ? ' stand' : '') +
+        (instant ? ' instant' : '')
       }
+      data-moving={moving}
       data-view={view}
       data-turn={actor}
-      aria-busy={locked}
-      style={{ '--rival': colors[portrait], '--needle': pos + '%' } as CSSProperties}
+      aria-busy={locked || moving}
+      style={
+        {
+          '--screen-primary': '#359ffc',
+          '--rival': colors[portrait],
+          '--travel': duration + 'ms',
+          '--needle': pos + '%',
+        } as CSSProperties
+      }
     >
-      <nav aria-label="Interface review">
-        {concepts.map((c, i) => (
-          <button
-            key={c}
-            title={
-              wide && query.get('surface') !== 'mobile'
-                ? ['Symmetrical', 'Player focused', 'Shared stage'][i]
-                : ['Compact', 'Portrait header', 'Immersive'][i]
-            }
-            aria-pressed={concept === c}
+      <GameplayHeader
+        board={visible('human')}
+        seed={settings.seed}
+        event={frame?.participant?.participantId === 'human' ? frame : null}
+        openFlameDetails={inspectFlame}
+        openMenu={() => toggleMenu(true)}
+        inventory={<HeaderInventory board={visible('human')} open={() => open('actions')} />}
+        progress={null}
+      />
+      <FlameDetailsModal
+        board={h}
+        target={flame}
+        busy={locked}
+        actionsEnabled={false}
+        onClose={() => inspectFlame(null)}
+        submit={() => false}
+      />
+      <Modal title="Menu" opened={menu} onClose={() => toggleMenu(false)} centered>
+        <div className="duel-options">
+          {paused && (
+            <Button
+              onClick={() => {
+                toggleMenu(false);
+                pause(false);
+              }}
+            >
+              Resume opponent
+            </Button>
+          )}
+          <Button
+            variant="default"
+            onClick={() => p.setNumbers(numbers === 'numerals' ? 'pips' : 'numerals')}
+          >
+            Dice display · {numbers === 'pips' ? 'Pips' : 'Numerals'}
+          </Button>
+          <Button
+            variant="default"
             onClick={() => {
-              setConcept(c);
-              const url = new URL(location.href);
-              url.searchParams.set('layout', c);
-              history.replaceState(null, '', url);
-              const key = 'roll-call.dev.battle-preview.v1';
-              sessionStorage.setItem(
-                key,
-                JSON.stringify({ url: location.search, settings, snapshot: b.serialize() }),
-              );
+              toggleMenu(false);
+              open('actions');
             }}
           >
-            {c}{' '}
-            <span>
-              {
-                (wide && query.get('surface') !== 'mobile'
-                  ? ['Symmetrical', 'Player focus', 'Stage']
-                  : ['Compact', 'Portrait', 'Immersive'])[i]
-              }
-            </span>
-          </button>
-        ))}
-        <button onClick={p.restart} aria-label="Restart battle">
-          <IconRefresh size={17} />
-        </button>
-        <button aria-expanded={tools} onClick={() => showTools(!tools)}>
-          <IconAdjustmentsHorizontal size={17} /> Review
-        </button>
-      </nav>
+            Items and actions
+          </Button>
+          <Button variant="default" leftSection={<IconRefresh size={17} />} onClick={p.restart}>
+            Restart battle
+          </Button>
+          <Button
+            variant="default"
+            leftSection={<IconAdjustmentsHorizontal size={17} />}
+            onClick={() => {
+              toggleMenu(false);
+              showTools(true);
+            }}
+          >
+            Review
+          </Button>
+        </div>
+      </Modal>
       <aside className="battle-lab" hidden={!tools}>
+        <Button onClick={() => showTools(false)}>Close review</Button>
         <label>
           Review scene{' '}
           <select value="" onChange={(e) => next(e.target.value)}>
@@ -512,22 +588,40 @@ export function BattlePreview(p: Props) {
             <option disabled value="">
               Choose build
             </option>
-            {['basic', 'rogue', 'balanced', 'right', 'left', 'free', 'income', 'forged', 'density'].map((k) => (
-              <option key={k}>{k}</option>
-            ))}
+            {['basic', 'rogue', 'balanced', 'right', 'left', 'free', 'income', 'forged', 'density'].map(
+              (k) => (
+                <option key={k}>{k}</option>
+              ),
+            )}
           </select>
         </label>
         {p.tools}
         {p.footer}
       </aside>
-      {paused && (
+      {paused && !query.has('clean') && (
         <button className="resume" onClick={() => pause(false)}>
           Resume opponent
         </button>
       )}
       <header className="duel-head" data-danger={pos <= 12 ? 'human' : pos >= 88 ? 'opponent' : ''}>
-        {concept === 'C' && <div className="sky">{eyes}</div>}
-        <div className="duel-names">
+        <div className="duel-names" role="group" aria-label="View participant board">
+          <div className="view-rim" ref={rim} aria-hidden="true" />
+          <button
+            className="round-score-readout battle-difference"
+            onClick={() => open('score')}
+            aria-label={'Score difference ' + (lead > 0n ? '+' : '') + formatExactScore(lead)}
+            style={{
+              color:
+                'color-mix(in srgb, ' +
+                (lead < 0n ? '#ff858b' : '#69ef9e') +
+                ' ' +
+                Math.abs(pos - 50) * 2 +
+                '%, #f2f4f7)',
+            }}
+          >
+            {lead > 0n ? '+' : lead < 0n ? '−' : ''}
+            {compact(lead < 0n ? -lead : lead)}
+          </button>
           {sides.map((id) => (
             <button
               key={id}
@@ -537,12 +631,7 @@ export function BattlePreview(p: Props) {
               aria-pressed={view === id}
               onClick={() => navigate(id)}
             >
-              {id === 'opponent' && concept === 'B' && eyes}
-              <span>
-                {actor === id && !result && <i aria-label="Turn">▶ </i>}
-                {id === 'human' ? 'YOU' : 'THE ' + name.toUpperCase()}
-              </span>
-              <strong key={String(id === 'human' ? human : opp)}>{compact(id === 'human' ? human : opp)}</strong>
+              {id === 'human' ? 'YOU' : 'THE ' + name.toUpperCase()}
             </button>
           ))}
         </div>
@@ -560,6 +649,14 @@ export function BattlePreview(p: Props) {
             aria-valuenow={pos}
             data-threat={pending?.threatens ? actor : undefined}
           >
+            <span
+              className="advantage"
+              style={{
+                left: Math.min(50, pos) + '%',
+                width: Math.abs(pos - 50) + '%',
+                background: lead < 0n ? '#ed606c' : '#44cc82',
+              }}
+            />
             <i />
             {pending && (
               <span
@@ -577,19 +674,11 @@ export function BattlePreview(p: Props) {
             )}
           </div>
           <div className="duel-status">
-            <b aria-live="polite">
+            <b aria-live="polite" aria-atomic="true">
               {hint && required > 0n ? 'LAST STAND · ' + compact(required) + ' PTS' : title}
             </b>
             <span className={hint ? 'projection-hint' : undefined}>
-              {hint ||
-                (stand
-                  ? 'ADRENALINE ×2'
-                  : lead === 0n
-                    ? 'TIED'
-                    : (lead > 0n ? 'YOU' : 'THE ' + name.toUpperCase()) +
-                      ' +' +
-                      compact(lead > 0n ? lead : -lead))}
-              {!hint && !stand && ' · END ZONE ' + compact(b.endZone)}
+              {hint || (stand ? 'ADRENALINE ×2' : 'END ZONE ' + compact(b.endZone))}
             </span>
           </div>
         </button>
@@ -597,9 +686,17 @@ export function BattlePreview(p: Props) {
       <div
         className="duel-field"
         onTouchStart={(e) => {
-          gesture.current = (e.target as Element).closest('button,input,select,.dice-dock,.scorecard')
-            ? null
-            : [e.touches[0].clientX, e.touches[0].clientY];
+          gesture.current =
+            !canView ||
+            e.touches.length !== 1 ||
+            (e.target as Element).closest(
+              'button,input,select,.dice-dock,.scorecard-row-shell,[draggable=true]',
+            )
+              ? null
+              : [e.touches[0].clientX, e.touches[0].clientY];
+        }}
+        onTouchCancel={() => {
+          gesture.current = null;
         }}
         onTouchEnd={(e) => {
           if (!gesture.current) return;
@@ -627,10 +724,12 @@ export function BattlePreview(p: Props) {
             : null;
           const current = actor === id && !result;
           const allow = humanSide && interactive;
-          const hidden = !dual && view !== id;
+          const hidden = view !== id;
           // Inactive boards show their next normal budget.
           const points =
-            actor === id ? ap : startAP(settings.baseAP[id], false, humanSide ? settings.upgrades?.quicken : 0);
+            actor === id
+              ? ap
+              : startAP(settings.baseAP[id], false, humanSide ? settings.upgrades?.quicken : 0);
           // Before its first turn the other board previews base AP. Afterwards
           // leave recurring slots hollow until the actual turn starts.
           const waiting = actor !== id && now.turn > 1;
@@ -644,48 +743,31 @@ export function BattlePreview(p: Props) {
             <section
               className={'duel-board ' + id + (current ? ' current' : '') + (hidden ? ' away' : '')}
               key={id}
-              inert={hidden}
+              inert={hidden || moving}
               aria-label={humanSide ? 'Your board' : 'Opponent board'}
             >
-              <div className="duel-kit">
-                {humanSide ? (
-                  <>
-                    <span>
-                      {board.gold.toLocaleString()}
-                      <b>G</b>　{board.temper.toLocaleString()}
-                      <em>T</em>
-                    </span>
-                    <button disabled={!allow} onClick={() => open('actions')}>
-                      <IconFlame size={17} />
-                      {board.flameSlots.filter(Boolean).length}
-                      <IconBackpack size={17} />
-                      {board.itemInventory.slots.filter(Boolean).length} Actions
-                    </button>
-                  </>
-                ) : concept === 'A' ? (
-                  eyes
-                ) : (
-                  <strong>
-                    THE {name.toUpperCase()} · {current ? 'ACTIVE' : 'INSPECT'}
-                  </strong>
-                )}
-              </div>
-              <HandScorecard
-                board={board}
-                busy={locked}
-                inspectOnly={!allow}
-                selection={
-                  humanSide ? selection : intent ? { hand: intent.hand, dieIds: intent.dieIds } : emptySelection()
-                }
-                canSubmit={false}
-                submitPreview={null}
-                onSubmit={() => {}}
-                onAcceptDoubleOrNothing={() => {}}
-                onSelect={(hand) =>
-                  allow ? change(selectBoardHand(h, selection, hand)) : open({ side: id, hand })
-                }
-              />
-              <div className="duel-caption" aria-live="polite">
+              <Paper className="scorecard-panel" p="xs">
+                <HandScorecard
+                  board={board}
+                  busy={locked}
+                  inspectOnly={!allow}
+                  selection={
+                    humanSide
+                      ? selection
+                      : intent
+                        ? { hand: intent.hand, dieIds: intent.dieIds }
+                        : emptySelection()
+                  }
+                  canSubmit={false}
+                  submitPreview={null}
+                  onSubmit={() => {}}
+                  onAcceptDoubleOrNothing={() => {}}
+                  onSelect={(hand) =>
+                    allow ? change(selectBoardHand(h, selection, hand)) : open({ side: id, hand })
+                  }
+                />
+              </Paper>
+              <div className="duel-caption">
                 {event && !opening ? (
                   <ScoreResolution event={event} busy onSkip={p.skip} />
                 ) : !humanSide && intent && selected ? (
@@ -718,7 +800,7 @@ export function BattlePreview(p: Props) {
                 ) : current ? (
                   'THE ' + name.toUpperCase()
                 ) : (
-                  'READ ONLY · Tap a Hand or Die'
+                  'Viewing The ' + name + '’s board · Read only'
                 )}
               </div>
               <RiveDiceProvider
@@ -728,7 +810,7 @@ export function BattlePreview(p: Props) {
                 status={file.status}
                 showNumbers={numbers === 'numerals'}
               >
-                <div className="dice-dock">
+                <Paper className="dice-dock gameplay-dock" p="xs">
                   <DiceRow
                     participant={b.scope(id)}
                     dice={board.dice}
@@ -747,7 +829,7 @@ export function BattlePreview(p: Props) {
                     detailsDisabled={locked}
                     onDetails={inspectDie}
                   />
-                </div>
+                </Paper>
                 {panel && typeof panel === 'object' && panel.side === id && modalDie?.owner === 'player' && (
                   <CollectibleDetails
                     board={board}
@@ -768,45 +850,83 @@ export function BattlePreview(p: Props) {
                   ))}
                 </select>
               )}
-              <div className="duel-foot">
+              <Paper className="duel-foot gameplay-actions-panel" p="xs">
                 <Points
                   sources={sources}
                   turn={current ? now.turn : 0}
                   more={() => open({ side: id, points: sources })}
                 />
-                {allow && !['decision', 'recovery'].includes(b.status(id).stage) ? (
-                  <>
-                    <button
-                      disabled={!selection.dieIds.length || !!b.error(b.command(reroll))}
-                      onClick={() => perform(reroll)}
-                    >
-                      REROLL <small>{board.manualRerollsRemaining} LEFT</small>
-                    </button>
-                    <button className="go" disabled={!action} onClick={() => perform(action)}>
-                      PLAY{forecast && <small>{compact(forecast.score)} PTS</small>}
-                    </button>
-                  </>
+                {humanSide ? (
+                  result ? (
+                    <strong>{result.outcome.toUpperCase()}</strong>
+                  ) : (
+                    <>
+                      <Button
+                        className="reroll-action"
+                        variant="default"
+                        disabled={!allow || !selection.dieIds.length || !!b.error(b.command(reroll))}
+                        onClick={() => perform(reroll)}
+                      >
+                        <span
+                          className="reroll-resource-fill"
+                          aria-hidden="true"
+                          style={{
+                            transform:
+                              'scaleX(' +
+                              Math.min(
+                                1,
+                                board.manualRerollsRemaining / Math.max(1, settings.human.rerolls),
+                              ) +
+                              ')',
+                          }}
+                        />
+                        <span className="reroll-action-copy">
+                          <span className="reroll-action-main">REROLL</span>
+                          <span className="reroll-action-resource">{board.manualRerollsRemaining} LEFT</span>
+                        </span>
+                      </Button>
+                      {allow && ['decision', 'recovery'].includes(b.status(id).stage) ? (
+                        <Button className="go" onClick={() => open('actions')}>
+                          {b.status(id).stage === 'decision' ? 'DECIDE' : 'RECOVERY'}
+                        </Button>
+                      ) : (
+                        <Button
+                          className="go play-action"
+                          color="teal"
+                          disabled={!allow || !action}
+                          onClick={() => perform(action)}
+                        >
+                          PLAY{forecast && <small>{compact(forecast.score)} PTS</small>}
+                        </Button>
+                      )}
+                    </>
+                  )
                 ) : (
                   <>
-                    <span>{board.manualRerollsRemaining} REROLLS</span>
-                    {allow ? (
-                      <button className="go" onClick={() => open('actions')}>
-                        {b.status(id).stage === 'decision' ? 'DECIDE' : 'RECOVERY'}
-                      </button>
+                    <div className="sky">
+                      {eyes}
+                      <small>{board.manualRerollsRemaining} REROLLS</small>
+                    </div>
+                    {!current && !result ? (
+                      <Button variant="default" className="return-board" onClick={() => navigate('human')}>
+                        RETURN TO YOUR BOARD
+                      </Button>
                     ) : (
-                      <span>
-                        {result
-                          ? result.outcome.toUpperCase()
-                          : current
-                            ? 'ACTIVE'
-                            : b.status(id).stage === 'finished'
-                              ? 'FINISHED'
-                              : 'READ ONLY'}
-                      </span>
+                      <strong>
+                        {result || b.status(id).stage === 'finished'
+                          ? 'FINISHED'
+                          : intent
+                            ? HANDS[intent.hand].name
+                            : event?.hand
+                              ? HANDS[event.hand].name
+                              : event?.type === 'DICE_REROLL_STARTED' || event?.type === 'DIE_ROLLED'
+                                ? 'REROLLING'
+                                : 'SELECTING DICE'}
+                      </strong>
                     )}
                   </>
                 )}
-              </div>
+              </Paper>
             </section>
           );
         })}
@@ -817,7 +937,7 @@ export function BattlePreview(p: Props) {
         centered
         title={
           panel === 'score'
-            ? 'Competitive score'
+            ? 'BATTLE SCORE'
             : panel && typeof panel === 'object' && 'points' in panel
               ? 'Action Points'
               : panel === 'actions'
@@ -835,7 +955,21 @@ export function BattlePreview(p: Props) {
               </p>
               <p>YOU · {formatExactScore(human)}</p>
               {description && <p>{description}</p>}
-              <p>Difference · {formatExactScore(lead < 0n ? -lead : lead)}</p>
+              <p>
+                {lead === 0n ? 'Tied' : lead > 0n ? 'Your lead' : 'Your deficit'} ·{' '}
+                {formatExactScore(lead < 0n ? -lead : lead)}
+              </p>
+              {!result && (
+                <p>
+                  {actor === 'human' ? 'You' : 'The ' + name} ·{' '}
+                  {formatExactScore(
+                    b.endZone > (actor === 'human' ? lead : -lead)
+                      ? b.endZone - (actor === 'human' ? lead : -lead)
+                      : 0n,
+                  )}{' '}
+                  points to threaten Last Stand
+                </p>
+              )}
               <RichDescription copy={[term('endZone'), text(' · ' + formatExactScore(b.endZone))]} />
               {projected && required > 0n && (
                 <p>Projected remaining requirement · {formatExactScore(projected.remaining)} PTS</p>
@@ -860,8 +994,8 @@ export function BattlePreview(p: Props) {
                 ))}
               </dl>
               <p>
-                Spend bonus AP (+) first, then Adrenaline (−), then recurring AP. Only hollow diamonds refill next
-                turn.
+                Spend bonus AP (+) first, then Adrenaline (−), then recurring AP. Only hollow diamonds refill
+                next turn.
               </p>
               <RichDescription
                 copy={[
@@ -891,17 +1025,27 @@ export function BattlePreview(p: Props) {
               {h.itemInventory.slots.map(
                 (i) => i?.state === 'active' && <p key={i.id}>{ITEMS[i.type].name} · Active</p>,
               )}
-              <div
-                className="duel-options"
-                onClick={(e) => {
-                  if ((e.target as Element).closest('button')) {
-                    open(null);
-                    choose(emptySelection());
-                  }
-                }}
-              >
-                {p.abilities}
-              </div>
+              {h.itemInventory.slots.map(
+                (i) =>
+                  i?.state === 'held' && (
+                    <p key={i.id}>
+                      {ITEMS[i.type].name} · {ITEMS[i.type].description}
+                    </p>
+                  ),
+              )}
+              {interactive && (
+                <div
+                  className="duel-options"
+                  onClick={(e) => {
+                    if ((e.target as Element).closest('button')) {
+                      open(null);
+                      choose(emptySelection());
+                    }
+                  }}
+                >
+                  {p.abilities}
+                </div>
+              )}
             </>
           )}
           {panel && typeof panel === 'object' && 'hand' in panel && (
@@ -932,6 +1076,6 @@ export function BattlePreview(p: Props) {
           )}
         </div>
       </Modal>
-    </main>
+    </Container>
   );
 }

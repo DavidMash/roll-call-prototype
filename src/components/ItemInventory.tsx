@@ -40,7 +40,7 @@ export function activeItemStatus(board: Board, item: ItemInstance): string | nul
   }
 }
 
-const HeaderInventory = memo(function HeaderInventory({ board, open }: { board: Board; open: (itemId: number | null) => void }) {
+export const HeaderInventory = memo(function HeaderInventory({ board, open }: { board: Board; open: (itemId: number | null) => void }) {
   const held = board.itemInventory.slots.filter(item => item?.state === 'held').length;
   const active = board.itemInventory.slots.filter(item => item?.state === 'active').length;
   const occupiedItems = board.itemInventory.slots.filter((item): item is ItemInstance => item !== null);
