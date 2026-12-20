@@ -680,6 +680,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
     if (!riveContainer || !visual || !rive || !dieButton || !diceRow || !diceTray) return;
 
     let animationFrame = 0;
+    let previousGeometry = '';
     const updateSurface = () => {
       const trayBounds = diceTray.getBoundingClientRect();
       const dieBounds = dieButton.getBoundingClientRect();
@@ -706,10 +707,20 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
       visual.dataset.riveArtboardSize = artboardRenderSize.toFixed(2);
       const dieCenterX = dieBounds.left + dieBounds.width / 2 - trayBounds.left;
       const dpr = window.devicePixelRatio || 1;
-      // Resize first: the runtime's resize operation deliberately resets layout
-      // bounds to the complete drawing buffer. The smaller frame below is then
-      // applied in backing-buffer pixels to preserve the former artboard scale.
-      rive.resizeDrawingSurfaceToCanvas(dpr);
+      // resizeDrawingSurfaceToCanvas draws synchronously with a full-tray
+      // camera. On a sleeping board that can be the last frame drawn. Size
+      // the backing buffer directly and draw only after setting the die camera.
+      const canvas = riveContainer.querySelector('canvas');
+      if (!canvas) return;
+      const bounds = canvas.getBoundingClientRect();
+      const width = Math.floor(bounds.width * dpr), height = Math.floor(bounds.height * dpr);
+      if (!width || !height) return;
+      const geometry = [width, height, dpr, dieCenterX, artboardRenderSize].join('/');
+      if (geometry === previousGeometry && canvas.width === width && canvas.height === height) return;
+      previousGeometry = geometry;
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+      rive.devicePixelRatioUsed = dpr;
       const frameSize = artboardRenderSize * dpr;
       const frameCenterX = dieCenterX * dpr;
       const frameCenterY = surfaceHeight / 2 * dpr;
@@ -721,6 +732,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
         maxX: frameCenterX + frameSize / 2,
         maxY: frameCenterY + frameSize / 2,
       });
+      rive.drawFrame();
       setTraySurfaceReady(true);
     };
     const scheduleSurfaceUpdate = () => {

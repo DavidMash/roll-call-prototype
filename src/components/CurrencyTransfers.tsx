@@ -366,6 +366,22 @@ export class CurrencyTransferController {
     this.cancelAndSnap(gold, temper);
   }
 
+  // Scoring previews have event boards, without the surrounding run transaction.
+  presentScoringFrame(event: GameEvent, scope: string, rate = 1) {
+    const { gold, temper } = event.board;
+    const plans: TransferPlan[] = [];
+    for (const currency of ['gold', 'temper'] as const) {
+      const delta = event.board[currency] - this.presentationTarget[currency];
+      if (!delta) continue;
+      const die = event.dieIds?.[0];
+      const selector = scope + (die != null ? '[data-die-id="' + die + '"]'
+        : currency === 'temper' ? '.scorecard-panel' : '.duel-flames, .charge-dock-controls');
+      plans.push({ currency, direction: delta > 0 ? 'gain' : 'spend', amount: Math.abs(delta),
+        sourceName: event.dieGoldAward?.source ?? event.type, source: { selector }, destination: { selector } });
+    }
+    if (plans.length) this.schedule(plans, gold, temper, rate);
+  }
+
   presentDieGold(award: NonNullable<GameEvent['dieGoldAward']>, dieId?: number) {
     const credit = Math.min(this.pendingDieGold, award.amount);
     if (!credit) return;
@@ -389,7 +405,7 @@ export class CurrencyTransferController {
     this.cancelAndSnap(pending.gold, pending.temper);
   }
 
-  private schedule(plans: TransferPlan[], gold: number, temper: number) {
+  private schedule(plans: TransferPlan[], gold: number, temper: number, rate = 1) {
     this.presentationTarget = { gold, temper };
     if (!plans.length) { this.publish({ gold, temper, active: false }); return; }
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -422,8 +438,8 @@ export class CurrencyTransferController {
       // Each Jackpot level launches three coins together. Keep the individual landing ticks.
       const jackpot = item.plan.sourceName === 'jackpot';
       const lane = jackpot ? unit % 3 : 0;
-      const delay = Math.round((ordinal++ - lane) * stagger);
-      const flightDuration = duration + Math.round(lane * stagger);
+      const delay = Math.round((ordinal++ - lane) * stagger * rate);
+      const flightDuration = Math.round((duration + lane * stagger) * rate);
       this.timeout(() => {
         if (generation !== this.generation) return;
         const particle: CurrencyParticle = { id: this.nextParticleId++, currency: item.plan.currency,

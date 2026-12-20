@@ -1,9 +1,22 @@
+import { impactMs, zoneImpact } from './battleClimax';
+import { AP_FLIGHT_MS } from './battleEnergy';
+import { FLAMES } from '../game/flames';
+import { battleFrames, beatMs } from './battleScoring';
 import { useEffect, useMemo, useState } from 'react';
-import { CompetitiveBattle, battleActors, scorePosition, type BattleAction } from '../game/battle';
+import {
+  actionCost,
+  CompetitiveBattle,
+  battleActors,
+  scorePosition,
+  type BattleAction,
+} from '../game/battle';
 import { battlePlays } from '../game/battleAvailability';
 import {
   authoredBattle,
   equipHuman,
+  playtestBuild,
+  tours,
+  finishFixture,
   configuredBattle,
   fixtureSettings,
   presets,
@@ -35,9 +48,11 @@ import { CombatEditor } from './CombatEditor';
 import { combatProfiles, strategies, type Profile } from '../game/combatProfiles';
 import './battleLab.css';
 
+import { reduced, cinematic, usePresentation } from './battlePresentation';
 import { BattlePreview, previewStart } from './BattlePreview';
-const reviewing = location.pathname.replace(/\/$/, '') === '/battle-preview';
-const key = reviewing ? 'roll-call.dev.battle-preview.v1' : 'roll-call.dev.battle-lab.v1';
+const integrated = location.pathname.startsWith('/battle-integration');
+const reviewing = integrated || location.pathname.replace(/\/$/, '') === '/battle-preview';
+const key = integrated ? 'roll-call.dev.battle-integration' : reviewing ? 'roll-call.dev.battle-preview.v1' : 'roll-call.dev.battle-lab.v1';
 function load() {
   const params = new URLSearchParams(location.search);
   const name =
@@ -69,15 +84,23 @@ function load() {
     Object.hasOwn(combatProfiles, character) && Number.isSafeInteger(level) && level > 0
       ? authoredBattle(character, level, params.get('gear') || 'standard')
       : fixtureSettings(name);
-  equipHuman(fallback, params.get('build') ?? 'basic');
-  fallback.upgrades = { quicken: Number(params.get('q') ?? 0), flurry: params.get('flurry') === '1' };
+  const tour = params.get('tour');
+  if (reviewing && tour && Object.hasOwn(tours, tour)) playtestBuild(fallback, tour as keyof typeof tours);
+  else equipHuman(fallback, params.get('build') ?? 'basic');
+  if (reviewing) finishFixture(fallback, params.get('finish'));
+  const sample = params.get('flame');
+  if (reviewing && sample && Object.hasOwn(FLAMES, sample) && !['allIn', 'doubleOrNothing'].includes(sample))
+    fallback.flames = [{ type: sample as keyof typeof FLAMES, investment: 50 }];
+  fallback.upgrades = { quicken: Number(params.get('q') ?? fallback.upgrades.quicken),
+    flurry: params.has('flurry') ? params.get('flurry') === '1' : fallback.upgrades.flurry };
   const strategy = strategies.find((s) => s === params.get('strategy'));
   if (fallback.combat && strategy) fallback.combat.strategy = strategy;
   if (params.has('seed')) fallback.seed = params.get('seed')!;
   if (reviewing && params.has('rivalScore')) fallback.opponent.score = params.get('rivalScore')!;
   if (params.has('lead')) fallback.human.score = params.get('lead')!;
   if (params.get('first') === 'opponent') fallback.first = 'opponent';
-  for (const id of battleActors) if (params.has(id + 'AP')) fallback.baseAP[id] = Number(params.get(id + 'AP'));
+  for (const id of battleActors)
+    if (params.has(id + 'AP')) fallback.baseAP[id] = Number(params.get(id + 'AP'));
   if (params.has('zone')) fallback.zone = params.get('zone')!;
   if (params.has('scale')) {
     fallback.scale = Number(params.get('scale'));
@@ -89,7 +112,7 @@ function load() {
     if (reviewing && previewStart(battle, params)) return { settings, battle, opening: [] as GameEvent[] };
     return { settings, battle, opening: battle.events.flatMap((r) => r.events) };
   } catch {
-    const clean = fixtureSettings(name);
+    const clean: FixtureSettings = fixtureSettings(name);
     return {
       settings: clean,
       battle: new CompetitiveBattle(configuredBattle(clean)),
@@ -97,8 +120,14 @@ function load() {
     };
   }
 }
-export default function BattleLab() {
-  const [session, setSession] = useState(load);
+export default function BattleLab({integration}: {integration?: {
+  session: ReturnType<typeof load>;
+  receipt: () => import('../game/runBattle').BattleReceipt | undefined;
+  controller: import('../game/npcController').ControllerConfig;
+  commit: (command: BattleCommand) => void;
+  continueRun: () => void;
+}} = {}) {
+  const [session, setSession] = useState(() => integration?.session ?? load());
   const { battle, settings } = session;
   const [version, render] = useState(0),
     [draft, setDraft] = useState(() => JSON.stringify(settings, null, 2));
@@ -109,47 +138,80 @@ export default function BattleLab() {
   );
   const [instant, setInstant] = useState(
     () =>
-      matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      (!(reviewing && cinematic) && matchMedia('(prefers-reduced-motion: reduce)').matches) ||
       (reviewing && new URLSearchParams(location.search).get('speed') === 'Instant'),
   );
   const [mode, setMode] = useState<Mode>(() =>
-      new URLSearchParams(location.search).has('npc') && (!reviewing || initialMode() !== 'Manual')
+      integration ? integration.controller.profile : new URLSearchParams(location.search).has('npc') && (!reviewing || initialMode() !== 'Manual')
         ? initialMode()
         : (settings.combat?.character ?? (reviewing ? 'Hunter' : initialMode())),
     ),
     [tier, setTier] = useState(() =>
-      new URLSearchParams(location.search).has('tier')
+      integration ? integration.controller.tier : new URLSearchParams(location.search).has('tier')
         ? initialTier(initialMode())
         : (settings.combat?.tier ?? initialTier(initialMode())),
     );
   const [speed, setSpeed] = useState<Speed>(() =>
-    matchMedia('(prefers-reduced-motion: reduce)').matches ||
+    (!(reviewing && cinematic) && matchMedia('(prefers-reduced-motion: reduce)').matches) ||
     (reviewing && new URLSearchParams(location.search).get('speed') === 'Instant')
       ? 'Instant'
       : reviewing && new URLSearchParams(location.search).get('speed') === 'Accelerated'
         ? 'Accelerated'
         : 'Standard',
   );
+  const [actionLabel, setActionLabel] = useState<string>();
   const [npcDice, highlight] = useState<number[]>([]),
     [npcPlay, showPlay] = useState<Extract<BattleAction, { type: 'PLAY' }>>(),
     [playingHand, setPlayingHand] = useState(false),
     [epoch, restart] = useState(0);
   const [viewLock, setViewLock] = useState(reviewing && new URLSearchParams(location.search).has('pause'));
-  const [queue, play] = useState<readonly GameEvent[]>(session.opening);
+  const [queue, play] = useState<readonly GameEvent[]>(reviewing ? [] : session.opening);
+  // The command has already settled. Hold its old board only for the outgoing spark.
+  const [payment, pay] = useState<{ action: BattleAction; before: typeof boards; flurry: boolean }>();
+  const [launching, setLaunching] = useState(false);
+  const locked = (launching || !!queue.length) && !instant;
+  const scene = usePresentation(
+    battle,
+    reviewing && cinematic ? session.opening : [],
+    reviewing,
+    speed,
+    locked,
+  );
+  useEffect(() => {
+    if (!integration && reviewing && session.opening.length)
+      sessionStorage.setItem(
+        key,
+        JSON.stringify({ settings, url: location.search, snapshot: battle.serialize() }),
+      );
+  }, [session]);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [editing, setEditing] = useState<ParticipantId | null>(null);
   const [outcomeIndex, setOutcomeIndex] = useState(0);
   const file = useSharedRiveDiceFile();
   useEffect(() => {
-    if (!queue.length || (!instant && isRoundOpeningRoll(queue[0]))) return;
+    if (
+      (!launching && !queue.length) ||
+      (reviewing && (scene.hidden || scene.paused) && !instant) ||
+      (!instant && !launching && isRoundOpeningRoll(queue[0]))
+    )
+      return;
+    const peer = queue[0]?.participant?.participantId === 'human' ? boards.opponent : boards.human;
+    const impact = reviewing && !reduced() && zoneImpact(queue[0], peer.board.score, battle.endZone);
     const timer = window.setTimeout(
-      () => play((rest) => (instant ? [] : rest.slice(1))),
-      instant ? 0 : mode !== 'Manual' && speed === 'Accelerated' ? 16 : 65,
+      () => (launching ? setLaunching(false) : play((rest) => (instant ? [] : rest.slice(1)))),
+      instant
+        ? 0
+        : reviewing
+          ? launching
+            ? AP_FLIGHT_MS * scene.rate
+            : beatMs(queue[0], scene.rate) + (impact ? impactMs * scene.rate : 0)
+          : mode !== 'Manual' && speed === 'Accelerated'
+            ? 16
+            : 65,
     );
     return () => clearTimeout(timer);
-  }, [queue, instant, mode, speed]);
-  const locked = !!queue.length && !instant,
-    frame = instant ? undefined : queue[0];
+  }, [launching, queue, instant, mode, speed, scene.hidden, scene.paused]);
+  const frame = instant || launching ? undefined : queue[0];
   const boards = useMemo(
     () => ({ human: battle.inspect('human'), opponent: battle.inspect('opponent') }),
     [battle, version],
@@ -173,7 +235,8 @@ export default function BattleLab() {
     return board.participant!.availableHands.flatMap((hand) => {
       const matches = options.filter((action) => action.hand === hand);
       const chosen =
-        matches.find((action) => selected.length > 0 && action.dieIds.length === selected.length) ?? matches[0];
+        matches.find((action) => selected.length > 0 && action.dieIds.length === selected.length) ??
+        matches[0];
       if (!chosen) return [];
       return matches
         .filter(
@@ -190,21 +253,33 @@ export default function BattleLab() {
         }));
     });
   }, [board, selected, battle, actor, options, result?.outcome, status.stage, mode]);
-  const who = (id: ParticipantId) => (id === 'opponent' && mode !== 'Manual' ? 'The ' + mode : battle.name(id));
+  const who = (id: ParticipantId) =>
+    id === 'opponent' && mode !== 'Manual' ? 'The ' + mode : battle.name(id);
   const automated = actor === 'opponent' && mode !== 'Manual';
   function send(action: BattleAction) {
-    if (!automated) commit({ ...token, action });
+    if (automated) return;
+    // Explicit review fixture only. Record the same full-strength decision on every replay.
+    if (reviewing && actor === 'human' && settings.quickDecision && action.type === 'PLAY')
+      action = { ...action, decisionMs: 750 };
+    commit({ ...token, action });
   }
   function commit(command: BattleCommand) {
-    if (locked) return 'Playback is resolving.';
+    if (locked || scene.busy) return 'Playback is resolving.';
     const reply = battle.submit(command);
     setNotice(reply.error ?? (reply.flurry ? 'Flurry · +1 AP' : ''));
     if (reply.error) return reply.error;
+    integration?.commit(command);
+    const paid = reviewing && !instant && !reduced() && actionCost(command.action) > 0;
+    pay(paid ? { action: command.action, before: boards, flurry: !!reply.flurry } : undefined);
+    setLaunching(paid);
     setOutcomeIndex(0);
     setPlayingHand(command.action.type === 'PLAY');
-    play(instant ? [] : reply.events);
+    play(instant ? [] : reviewing ? battleFrames(reply.events, command.action) : reply.events);
     render((v) => v + 1);
-    sessionStorage.setItem(key, JSON.stringify({ settings, url: location.search, snapshot: battle.serialize() }));
+    if (!integration) sessionStorage.setItem(
+      key,
+      JSON.stringify({ settings, url: location.search, snapshot: battle.serialize() }),
+    );
     return null;
   }
   function changeController(m: Mode, t: Tier) {
@@ -221,7 +296,10 @@ export default function BattleLab() {
     history.replaceState(null, '', url);
     setMode(m);
     setTier(t);
-    sessionStorage.setItem(key, JSON.stringify({ settings, url: location.search, snapshot: battle.serialize() }));
+    if (!integration) sessionStorage.setItem(
+      key,
+      JSON.stringify({ settings, url: location.search, snapshot: battle.serialize() }),
+    );
   }
   function launch(next: FixtureSettings, controller = mode, intelligence = tier) {
     try {
@@ -246,7 +324,7 @@ export default function BattleLab() {
       inspect(null);
       setOutcomeIndex(0);
       setNotice('');
-      play(instant ? [] : b.events.flatMap((r) => r.events));
+      play(instant || reviewing ? [] : b.events.flatMap((r) => r.events));
       render((v) => v + 1);
     } catch (e) {
       setNotice(e instanceof Error ? e.message : String(e));
@@ -313,7 +391,9 @@ export default function BattleLab() {
                 type="number"
                 min="1"
                 value={value.baseAP?.[id] ?? 1}
-                onChange={(e) => update({ ...value, baseAP: { ...value.baseAP, [id]: Number(e.target.value) } })}
+                onChange={(e) =>
+                  update({ ...value, baseAP: { ...value.baseAP, [id]: Number(e.target.value) } })
+                }
               />
             </label>
             <div className="battle-fields">
@@ -324,7 +404,9 @@ export default function BattleLab() {
                     type="number"
                     min={0}
                     value={value[id][k]}
-                    onChange={(e) => update({ ...value, [id]: { ...value[id], [k]: Number(e.target.value) } })}
+                    onChange={(e) =>
+                      update({ ...value, [id]: { ...value[id], [k]: Number(e.target.value) } })
+                    }
                   />
                 </label>
               ))}
@@ -471,20 +553,22 @@ export default function BattleLab() {
         apply={(upgrades) => launch({ ...settings, upgrades })}
       />
       <NpcControls
-        combat={settings.combat}
+        combat={integration?.controller.combat ?? settings.combat}
         key={epoch}
         battle={battle}
         mode={mode}
         tier={tier}
         speed={speed}
-        locked={locked || (reviewing && viewLock)}
+        choreography={reviewing}
+        locked={locked || (reviewing && (viewLock || scene.busy || scene.hidden))}
         change={changeController}
         setSpeed={(s) => {
           setSpeed(s);
           setInstant(s === 'Instant');
         }}
         submit={commit}
-        highlight={(ids, play) => {
+        highlight={(ids, play, label) => {
+          setActionLabel(label);
           highlight(ids);
           if (reviewing) showPlay(play);
         }}
@@ -698,12 +782,23 @@ export default function BattleLab() {
   if (reviewing)
     return (
       <BattlePreview
+        receipt={integration?.receipt()}
+        continueRun={integration?.continueRun}
+        scene={scene}
+        speed={speed}
+        actionLabel={actionLabel}
+        changeSpeed={(s) => {
+          setSpeed(s);
+          setInstant(s === 'Instant');
+        }}
         key={epoch}
         setNumbers={setNumbers}
         {...{
           settings,
           battle,
-          boards,
+          boards: locked && launching && payment ? payment.before : boards,
+          payment: locked ? payment : undefined,
+          launching,
           frame,
           locked,
           instant,
@@ -725,7 +820,11 @@ export default function BattleLab() {
           sessionStorage.removeItem(key);
           location.reload();
         }}
-        skip={() => play([])}
+        stepFrame={() => (launching ? setLaunching(false) : play((rest) => rest.slice(1)))}
+        skip={() => {
+          setLaunching(false);
+          play([]);
+        }}
         select={(ids) => {
           const scope = battle.scope('human');
           const error = battle.select(
@@ -737,7 +836,7 @@ export default function BattleLab() {
           if (!error) {
             setOutcomeIndex(0);
             render((v) => v + 1);
-            sessionStorage.setItem(
+            if (!integration) sessionStorage.setItem(
               key,
               JSON.stringify({ settings, url: location.search, snapshot: battle.serialize() }),
             );
@@ -770,7 +869,9 @@ export default function BattleLab() {
         <p>
           {delta === 0n
             ? 'Scores tied'
-            : (delta > 0n ? 'Player' : 'Opponent') + ' leads by ' + formatExactScore(delta > 0n ? delta : -delta)}
+            : (delta > 0n ? 'Player' : 'Opponent') +
+              ' leads by ' +
+              formatExactScore(delta > 0n ? delta : -delta)}
         </p>
       </section>
       <div style={{ textAlign: 'center', overflowWrap: 'anywhere' }}>
@@ -888,7 +989,8 @@ export default function BattleLab() {
                 <p>
                   {b
                     .participant!.availableHands.map(
-                      (h) => HANDS[h].name + ' ' + b.handLevels[h] + (b.consumed.includes(h) ? ' (used)' : ''),
+                      (h) =>
+                        HANDS[h].name + ' ' + b.handLevels[h] + (b.consumed.includes(h) ? ' (used)' : ''),
                     )
                     .join(' · ')}
                 </p>
@@ -949,7 +1051,8 @@ export default function BattleLab() {
                     {preview.ordinaryScore !== undefined && rightHand(action.hand)
                       ? String(preview.ordinaryScore) + ' ' + quickenFactor(settings.upgrades.quicken) + ' → '
                       : ''}
-                    {String(preview.score)} projected{preview.projectsFlurry ? ' · potential Flurry +1 AP' : ''}
+                    {String(preview.score)} projected
+                    {preview.projectsFlurry ? ' · potential Flurry +1 AP' : ''}
                   </small>
                 )}
                 {battle.required > 0n && preview.score >= battle.required && (

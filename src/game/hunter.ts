@@ -32,6 +32,7 @@ export function preyHands(board: Board) {
 }
 export function placePrey(state: GameState) {
   delete state.prey;
+  if (state.participant?.additional) return;
   const quest = activeHunt(state);
   if (!quest?.hunt) return;
   const captured = quest.hunt.captures[state.round];

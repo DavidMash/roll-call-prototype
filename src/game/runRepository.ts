@@ -1,3 +1,4 @@
+import { checkBattleSave } from './battlePersistence';
 import { createDebugTrace } from './debugTrace';
 import { attachLedger, compactRuntimeLedger, compactRuntimeStats, createRunLedger, freezeHistory, ledgerForState, sessionForState } from './ledger';
 import { normalizeGameState } from './engine';
@@ -269,7 +270,7 @@ function recordsFromSnapshot(value: unknown, base?: PortableRunSnapshot): { reco
   if (!Array.isArray(value.chunks)) throw snapshotError('ledger chunks are missing.');
   // A server-reconstructed prefix has already passed validation. Require the
   // exact stored chunk objects before using its committed sequence boundary.
-  const reuseBase = base && base.runId === value.runId && base.slot === value.slot
+  const reuseBase = !decodedState.battleJournal && base && base.runId === value.runId && base.slot === value.slot
     && base.ruleset === value.ruleset && base.formatVersion === value.formatVersion
     && base.chunks.every((chunk, index) => chunk === (value.chunks as unknown[])[index]);
   const firstOrdinal = reuseBase ? base.chunks.length : 0;
@@ -335,6 +336,7 @@ function recordsFromSnapshot(value: unknown, base?: PortableRunSnapshot): { reco
   const validationState = structuredClone(decodedState) as unknown as GameState;
   attachLedger(validationState, ledger);
   try {
+    checkBattleSave(validationState);
     normalizeGameState(validationState);
   } catch (error) {
     throw snapshotError(`session state cannot be loaded: ${error instanceof Error ? error.message : String(error)}`);
@@ -369,6 +371,7 @@ function storedSessionFromRecords(record: SessionRecord, chunks: RunLedgerChunk[
   const raw = structuredClone(record.state);
   attachLedger(raw, ledger);
   const state = normalizeGameState(raw);
+  checkBattleSave(state);
   const normalizedLedger = ledgerForState(state);
   normalizedLedger.committedActionId = record.committedActionId;
   normalizedLedger.committedHistorySeq = record.committedHistorySeq;
@@ -444,6 +447,11 @@ export class IndexedDbRunRepository implements RunRepository {
     };
     previousRequest.onsuccess = () => {
       const previous = previousRequest.result as SessionRecord | undefined;
+      if (record.state.battleJournal && chunks[0]?.ordinal !== 0 &&
+          (previous?.runId !== record.runId || previous.committedActionId !== chunks[0]?.ordinal - 1)) {
+        transaction.abort();
+        return;
+      }
       const appending = previous?.runId === record.runId && previous.committedActionId <= record.committedActionId
         && chunks.every(chunk => chunk.ordinal > previous.committedActionId);
       record.historyGeneration = appending && previous.historyGeneration ? previous.historyGeneration : globalThis.crypto?.randomUUID?.();

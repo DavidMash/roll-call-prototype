@@ -1331,6 +1331,10 @@ export interface BustSummary {
   lifeInsuranceTriggered?: boolean;
 }
 export interface GameStateBase extends Board {
+  /** Experienced opportunities live outside the rewindable Round checkpoint. */
+  routing?: import('./encounterRoutes').Routing;
+  battleJournal?: import('./runBattle').BattleJournal;
+  battleUpgrades?: import('./battleUpgrades').BattleUpgrades;
   /** Experienced run history, outside the rewindable Board. Absent in runs without Quest content. */
   quests?: import('./quests').QuestJournal;
   /** Journaled opt-in for ordinary runs started under an earlier ruleset. */
@@ -1377,6 +1381,7 @@ export interface EngulfmentAssetRef {
 export type Action = RunAction & { adoptItemOffers?: true; infernoActionId?: number };
 
 type RunAction =
+  | import('./battlePersistence').BattleStep
   | import('./quests').QuestAction
   | { type: 'PLAY'; hand: HandId; dieIds: number[]; decisionMs?: number;
       qualificationClaims?: { dieId: DieId; effect: 'mirror' | 'missingLink' | 'conjoined'; effectInstanceId?: string }[] }
@@ -1439,6 +1444,7 @@ type RunAction =
   | { type: 'UNLOCK_SHOP_EXIT' }
   | { type: 'ADVANCE_INFERNO_VISIT'; chapter: number; stage: 'intro' | 'invest' | 'closing' }
   | { type: 'NEXT_CHAPTER' }
+  | {type:'RETURN_FROM_BATTLE';token:number}
   | { type: 'NEXT_ROUND' };
 export interface RunLedgerRuntime {
   runId: string;

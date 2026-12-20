@@ -1,3 +1,4 @@
+import {validateRoute,mapStop,openingStop,parkInteraction,resumeParent,routeError,type Stop} from './encounterRoutes';
 import { reachedRoundGoal } from './participantScope';
 import { exceedsContrabandScoreBudget } from './contraband';
 import { INFERNO_GREETINGS } from './infernoDialogue';
@@ -560,8 +561,19 @@ export function normalizeGameState(state: GameState): GameState {
   normalizeBossRuntime(next);
   next.scorecardCycleConsumed ??= next.consumed.filter(hand =>
     next.bossSilenced || next.boss?.type !== 'neglected' || next.boss.restored || !next.boss.neglectedHands.includes(hand));
+  validateRoute(next);
+  const gate = next.routing?.gate;
+  const parkedPhase = next.phase;
+  // A Camp detour suspends the parent. A terminal defeat retains it only as history.
+  const lastOrigin = next.battleJournal?.receipts.at(-1)?.origin;
+  if (gate?.stage === 'detour') next.phase = gate.parent;
+  else if (next.routing && parkedPhase === 'lost' && !next.lives) {
+    if (lastOrigin === 'review' || lastOrigin === 'character') next.phase = 'quest';
+    if (lastOrigin === 'rewards') next.phase = 'specialOffer';
+  }
   normalizeSpecialRuntime(next);
   assertQuestJournal(next);
+  next.phase = parkedPhase;
   assertMerchant(next);
   if ((next.rulesRevision ?? 1) >= 11) {
     const pending = next.hexer.pendingEncounter;
@@ -804,6 +816,15 @@ function saleError(state: Board | GameState, action: Extract<Action,{type:'SELL_
 }
 
 export function validateAction(state: Board | GameState, action: Action): string | null {
+  if (action.type === 'BATTLE') return 'A competitive coordinator is required.';
+  if ('battleJournal' in state && !state.participant) {
+    if (state.battleJournal?.awaiting) return 'Acknowledge the battle result first.';
+    if (state.battleJournal?.pending) return 'Resolve the current battle first.';
+    if (!state.routing && state.battleJournal?.retry?.round === state.round + Number(!state.bust) && (action.type === 'RETRY_ROUND' || action.type === 'NEXT_ROUND'))
+      return 'This Final Trial requires another battle.';
+  }
+  const blocked=routeError(state as GameState,action);
+  if(blocked!==undefined)return blocked;
   if (state.phase === 'hexer' && state.hexer.pendingEncounter?.chapter !== undefined
     && action.type !== 'START_HEXER_PRESENTATION' && action.type !== 'CONTINUE_HEXER_ENCOUNTER')
     return 'Finish the Hexer encounter first.';
@@ -1299,7 +1320,7 @@ function rejectedActionHasLegacyMigration(state: GameState, normalized: GameStat
   return exactJson(comparable) !== exactJson(state);
 }
 
-export interface NewRunOptions { rulesRevision?: Board['rulesRevision']; debugTraceMode?: DebugTraceMode; scenario?: ScenarioDefinition; runMode?: 'normal' | 'tutorial' }
+export interface NewRunOptions { battleStops?:Stop[]; rulesRevision?: Board['rulesRevision']; debugTraceMode?: DebugTraceMode; scenario?: ScenarioDefinition; runMode?: 'normal' | 'tutorial' }
 
 export function createInitialState(seed: string, options?: NewRunOptions): GameState {
   const diceInventory = createDiceInventory();
@@ -1347,7 +1368,8 @@ export function createInitialState(seed: string, options?: NewRunOptions): GameS
 export function newRun(seed: string, random?: RandomSource, options?: NewRunOptions): Resolution {
   const state = createInitialState(seed, options);
   attachLedger(state, createRunLedger(seed));
-  return execute(state, resolver => { resolver.emitRunStarted(); resolver.startRound(); }, random);
+  if(options?.battleStops)state.routing={stops:structuredClone(options.battleStops)}
+  return execute(state, resolver => { resolver.emitRunStarted(); if(!openingStop(resolver))resolver.startRound(); }, random);
 }
 
 /** Subset shared by the ordinary run adapter and explicit encounter participants. */
@@ -1422,6 +1444,8 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
     if (action.adoptItemOffers && (next.rulesRevision ?? 1) < 3) next.adoptedItemOffers = true;
     next.actionJournal.push(structuredClone(action));
     next.nextActionId++;
+    if(action.type==='RETURN_FROM_BATTLE'){resumeParent(resolver);return}
+    if((action.type==='NEXT_ROUND'||action.type==='RETRY_ROUND')&&mapStop(resolver))return
     if (!applyBoardCommand(resolver, action)) switch (action.type) {
       case 'MERCHANT': resolver.resolveMerchant(action.decision); break;
       case 'BUY_VAULT_REROLL': resolver.buyVaultReroll(); break;
@@ -1726,6 +1750,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         next.round++; next.roundAttemptNumber = 1; resolver.startRound(); break;
     }
     finishPlayerAction(resolver);
+    parkInteraction(next);
   }, random, options, action, true);
   const failedHuntTransaction = result.state.phase === 'error' && !!currentQuest(state)?.hunt
     && (action.type === 'SETTLE_QUEST' || result.state.prey?.captured && !state.prey?.captured);

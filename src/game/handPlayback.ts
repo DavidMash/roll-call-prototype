@@ -35,7 +35,11 @@ function settledHandTallies(events: GameEvent[]): GameEvent[] {
 
 /** Compose simultaneous cues after the renderer has expanded individual die components. */
 export function projectHandPlayback(source: Resolution, animated: boolean, speed: PlaybackSpeed = 'sequenced'): Resolution {
-  const submitted = source.ledgerChunk.action;
+  return { ...source, events: projectHandEvents(source.events, source.ledgerChunk.action, animated, speed) };
+}
+
+export function projectHandEvents(input: readonly GameEvent[], submitted: Action | null | undefined, animated: boolean, speed: PlaybackSpeed = 'sequenced'): GameEvent[] {
+  let source = { events: [...input] };
   const action = submitted?.type;
   let scorecardHand = submitted?.type === 'PLAY' ? submitted.hand : undefined;
   if (action === 'PLAY' && speed === 'instant') source = { ...source, events: settledHandTallies(source.events) };
@@ -88,6 +92,6 @@ export function projectHandPlayback(source: Resolution, animated: boolean, speed
     if (event.board.phase !== 'round') scorecardHand = undefined;
     events.push(scorecardHand ? { ...event, scorecardHand } : event);
   }
-  return { ...resolution, events };
+  return events;
 }
 

@@ -193,3 +193,77 @@ it('clears a full kingdom and Treasury bag with committed purchases, sales and p
   expect([...bought]).toEqual([1, 3, 5, 7]);
   expect(state.round).toBe(43);
 });
+
+import {recoveryFixture} from '../dev/integratedFixtures'
+import {dailyChallengeAt,replayDailyActions,type DailySetupFactory} from '../../server/dailyRunVerifier'
+import {acceptedBattleCommand,acknowledgeBattle,openBattle,restoreBattle} from './battlePersistence'
+import {battlePlays} from './battleAvailability'
+import {planNpc} from './npcController'
+import {observeBattle} from './npcObservation'
+import {ledgerForState} from './ledger'
+import type {Resolution} from './types'
+
+it('interrupts two generated Chapters at every command including additional combat, Trials, Flame Gifts and Camp',async()=>{
+ const challenge={...dailyChallengeAt(),seed:'continuation-0',startingSetup:'local-journey'}
+ const setup:DailySetupFactory=c=>{
+ const r=newRun(c.seed)
+ r.state.infernoMultiplier=10000n
+ return r
+ }
+ const extra=recoveryFixture('additional').launch
+ const trial=recoveryFixture('trial').launch
+ setup.encounter=(_,s)=>{
+ if(s.phase!=='shop'||s.shop?.kind==='post_boss'||nextAction(s,true).type!=='NEXT_ROUND')return
+ if(s.round===1&&!s.battleJournal)return extra
+ if(s.round===5||s.round===11)return trial
+ }
+ let r=setup(challenge)
+ const repo=new MemoryRunRepository()
+ const actions:Action[]=[]
+ const runId=ledgerForState(r.state).runId
+ let bytes=0
+ for(let i=0;i<220;i++){
+ await repo.commit('normal',r.session,[r.ledgerChunk])
+ const snapshot=(await repo.exportSnapshot('normal'))!
+ const next=new MemoryRunRepository()
+ const wire=JSON.stringify(snapshot)
+ bytes=wire.length
+ await next.importSnapshot(JSON.parse(wire),{replaceExisting:false})
+ const s=(await next.load('normal'))!.session.state
+ expect([s.gold,s.temper,s.randomState,s.quests,s.merchant,s.diceInventory,s.infernoVisit,s.battleJournal]).toEqual([r.state.gold,r.state.temper,r.state.randomState,r.state.quests,r.state.merchant,r.state.diceInventory,r.state.infernoVisit,r.state.battleJournal])
+ if(s.round===13&&s.roundPlayCount>0)break
+ const j=s.battleJournal
+ function step():Resolution{
+ if(j?.awaiting)return acknowledgeBattle(s,j.awaiting)
+ if(j?.pending){
+ const b=restoreBattle(s)
+ const q=currentQuest({quests:b.inspect('human').quests})
+ const plays=battlePlays(b.inspect(b.active).board)
+ const cmd=b.command(b.active==='opponent'?planNpc(observeBattle(b),j.flight!.controller).action:
+ q?.hunt?.pendingRound?{type:'RESOLVE_PELT',questId:q.id,round:q.hunt.pendingRound,decision:'sell'}:
+ plays.find(p=>p.hand==='chance')??plays[0])
+ expect(b.submit(cmd).error).toBeFalsy()
+ return acceptedBattleCommand(s,b,cmd)
+ }
+ const offer=setup.encounter!(challenge,s)
+ if(offer)return openBattle(s,offer).resolution
+ const a=nextAction(s,true)
+ if(s.infernoVisit)a.infernoActionId=s.nextActionId
+ return dispatch(s,a)
+ }
+ r=step()
+ expect(r.error).toBeFalsy()
+ actions.push(r.ledgerChunk.action!)
+ }
+ expect(r.state.round).toBe(13)
+ expect(r.state.battleJournal?.receipts).toHaveLength(3)
+ const start=performance.now()
+ const replay=replayDailyActions(challenge,JSON.parse(JSON.stringify(actions)),setup)
+ console.log('JOURNEY',actions.length,bytes,JSON.stringify(actions).length,performance.now()-start)
+ for(const receipt of replay.state.battleJournal!.receipts)receipt.runId=runId
+ expect(replay.state.battleJournal).toEqual(r.state.battleJournal)
+ expect(replay.state.randomState).toEqual(r.state.randomState)
+ expect(replay.state.diceInventory).toEqual(r.state.diceInventory)
+ expect(replay.state.quests).toEqual(r.state.quests)
+ expect(replay.state.gold).toBe(r.state.gold)
+},90000)

@@ -1,3 +1,4 @@
+import { targetForRound } from '../game/goals';
 import { generateCombat, type CombatSettings, type Profile } from '../game/combatProfiles';
 import { participantLoadout } from './participantFixture';
 import type { BattleConfig } from '../game/battle';
@@ -242,7 +243,12 @@ export function fixtureSettings(name: Preset) {
     lives: 3,
   };
 }
-export type FixtureSettings = ReturnType<typeof fixtureSettings> & { activeItems?: ItemType[] };
+export type FixtureSettings = ReturnType<typeof fixtureSettings> & {
+  activeItems?: ItemType[];
+  protectedLife?: boolean;
+  previousCampPurchase?: boolean;
+  quickDecision?: boolean;
+};
 export function configuredBattle(s: FixtureSettings): BattleConfig {
   const load = (spec: LoadoutEditor) => {
     if (
@@ -295,6 +301,7 @@ export function configuredBattle(s: FixtureSettings): BattleConfig {
     endZone: s.zone ? BigInt(s.zone) : (BigInt(s.referenceGoal) * BigInt(s.scale ?? 100) + 99n) / 100n,
     human: {
       ...load(s.human),
+      ...(s.previousCampPurchase && { precedingShopDiePurchase: true }),
       upgrades: s.upgrades,
       items: stash.itemInventory,
       flames: stash.flameSlots,
@@ -302,6 +309,7 @@ export function configuredBattle(s: FixtureSettings): BattleConfig {
     },
     opponent: load(s.opponent),
     names: { human: 'Player', opponent: 'Opponent' },
+    ...(s.protectedLife && { defeatLifeCost: 0 as const }),
     encounter: 'oneTime',
   };
 }
@@ -322,6 +330,31 @@ export function equipHuman(s: FixtureSettings, build: string) {
     h.training = Object.fromEntries(hands.map((id) => [id, n]));
   };
   switch (build) {
+    case 'quickDecision':
+      s.flames = [{ type: 'speedDemon', investment: 50 }];
+      s.quickDecision = true;
+      break;
+    case 'previousCampPurchase':
+      s.flames = [{ type: 'punchCard', investment: 50 }];
+      s.previousCampPurchase = true;
+      break;
+    case 'tally':
+      h.dice = [[['basic', 6]], [['doubleTime', 1]], [['basic', 3]], [], []];
+      train(h.hands, 5);
+      break;
+    case 'charge':
+      s.referenceGoal = '100';
+      h.score = '75';
+      s.flames = [{ type: 'burnItDown', investment: 50 }];
+      s.baseAP.human = 3;
+      break;
+    case 'flames':
+      h.dice = [[['golden', 2]], [['vintage', 1]], [], [], []];
+      s.flames = [{ type: 'fatCat', investment: 50 }, { type: 'vineyard', investment: 50 }];
+      break;
+    case 'completion':
+      h.used = h.hands.filter(hand => hand !== 'chance');
+      break;
     case 'density':
       s.activeItems = ['lifeInsurance', 'hotIron'];
       h.dice = [
@@ -454,5 +487,105 @@ export function equipHuman(s: FixtureSettings, build: string) {
       h.hands.push('sixKind');
       h.training.sixKind = 50;
       break;
+  }
+}
+
+// Short, legal endgames. The opponent has no useful play in the comparison cases.
+export function finishFixture(s: FixtureSettings, kind: string | null) {
+  if (!kind) return;
+  if (kind === 'escape') {
+    s.items = ['escapeRope'];
+    return;
+  }
+  const fixed = (rank: 1 | 6, hands: HandId[], score = '0'): LoadoutEditor => ({
+    ...s.human,
+    dice: [[]],
+    ranks: [rank],
+    training: {},
+    used: [],
+    hands,
+    score,
+    rerolls: 0,
+  });
+  if (kind === 'knockout' || kind === 'rebound' || kind === 'recover' || kind === 'chain') {
+    s.first = 'human';
+    s.baseAP = { human: 1, opponent: 1 };
+    s.zone = kind === 'knockout' ? '2' : '6';
+    s.human = fixed(6, ['chance', 'sixes', 'ones']);
+    s.opponent = fixed(
+      kind === 'knockout' ? 1 : 6,
+      kind === 'knockout' ? ['ones', 'chance', 'sixes'] : ['chance', 'sixes', 'ones'],
+    );
+    if (kind === 'recover') {
+      s.first = 'opponent';
+      s.opponent.score = '5';
+    }
+    if (kind === 'chain') {
+      // One unavailable Hand prevents a renewable card and permits automatic NPC play.
+      s.zone = '4';
+      for (const board of [s.human, s.opponent]) {
+        board.dice = [[], [], []];
+        board.ranks = [4, 5, 6];
+        board.hands = ['chance', 'sixes', 'fives', 'fours', 'ones'];
+      }
+    }
+    return;
+  }
+  if (!['win', 'loss', 'tie', 'protected', 'terminal', 'huge'].includes(kind)) return;
+  const offset = kind === 'huge' ? 10n ** 405n : 0n;
+  s.first = 'human';
+  s.zone = '100';
+  s.human = fixed(6, ['chance', 'ones'], String(offset));
+  s.opponent = fixed(
+    1,
+    ['sixes'],
+    String(offset + BigInt(kind === 'tie' ? 6 : kind === 'win' || kind === 'huge' ? 5 : 7)),
+  );
+  if (kind === 'terminal') s.lives = 1;
+  s.protectedLife = kind === 'protected';
+}
+
+// Development loadouts use Chapter opening Goals as a reference only.
+export const tours = {
+  early: ['basic', 1],
+  intermediate: ['balanced', 3],
+  heavy: ['right', 6],
+  rogue: ['rogue', 6],
+  economic: ['income', 4],
+  late: ['density', 9],
+} as const;
+
+export function playtestBuild(s: FixtureSettings, tour: keyof typeof tours) {
+  const [build, chapter] = tours[tour];
+  equipHuman(s, build);
+  s.referenceGoal = String(targetForRound(6 * (chapter - 1) + 1));
+  s.zone = '';
+  if (tour === 'early') return;
+  const h = s.human;
+  if (tour !== 'late') {
+    s.items = ['playbook', 'cherryBomb', 'escapeRope'];
+    h.gold = 85;
+    h.temper = 8;
+    s.flames = [{type:'fatCat',investment:50},{type:'burnItDown',investment:50}];
+  }
+  if (tour === 'intermediate') {
+    h.dice[0].push(['basic',2]);
+    h.dice[2].push(['golden',1]);
+  } else if (tour === 'heavy') {
+    h.dice[0].push(['doubleTime',2]);
+    h.dice[1].push(['basic',4]);
+    h.dice[3].push(['kingpin',2]);
+    s.flames.push({type:'hotStreak',investment:100});
+  } else if (tour === 'economic') {
+    s.flames.push({type:'vineyard',investment:50});
+  } else if (tour === 'rogue') {
+    s.upgrades = {quicken:3,flurry:true};
+  } else if (tour === 'late') {
+    h.dice[1].push(['doubleTime',2]);
+    h.dice[2].push(['hitchhiker',1]);
+    h.dice[4].push(['jealous',1]);
+    h.dice[5].push(['vintage',2]);
+    s.flames.push({type:'fatCat',investment:100},{type:'vineyard',investment:100});
+    s.upgrades = {quicken:5,flurry:true};
   }
 }

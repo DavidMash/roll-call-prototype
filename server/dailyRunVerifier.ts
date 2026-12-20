@@ -1,6 +1,6 @@
 import { CURRENT_RULESET, rulesRevision, supportedRuleset, type SnapshotRuleset } from '../src/game/rulesRevision.ts';
 import { dispatch, newRun } from '../src/game/engine.ts';
-import { cloneGameState, ledgerForState, sessionForState } from '../src/game/ledger.ts';
+import { chunkForResolution, cloneGameState, ledgerForState, sessionForState } from '../src/game/ledger.ts';
 import {
   higherExactScore, playerRecordsFromCommittedState, type PlayerRecords,
 } from '../src/game/playerRecords.ts';
@@ -49,7 +49,35 @@ export interface DailyBatchReceipt extends DailyAttemptView {
   error?: string;
 }
 
-export type DailySetupFactory = (challenge: DailyChallenge) => Resolution;
+import { replayBattleStep, type Launch } from '../src/game/battlePersistence.ts';
+import { controllerVersion, planNpc } from '../src/game/npcController.ts';
+import { observeBattle } from '../src/game/npcObservation.ts';
+import { sameSaveValue } from '../src/cloud/saveTransfer.ts';
+
+// Only the challenge owner can schedule an opportunity. No standard Daily authorizes one.
+export type DailySetupFactory = ((challenge: DailyChallenge) => Resolution) & {
+  encounter?: (challenge:DailyChallenge,state:Resolution['state'])=>Launch|undefined
+};
+
+function dailyStep(challenge:DailyChallenge,setup:DailySetupFactory,state:Resolution['state'],action:Action):Resolution{
+  const j=state.battleJournal;
+  const launch=!j?.pending&&!j?.awaiting ? setup.encounter?.(challenge,state):undefined;
+  if(action.type!=='BATTLE'&&!launch)return dispatch(state,structuredClone(action));
+  try{
+    if(action.type!=='BATTLE'||action.adoptItemOffers||action.infernoActionId!==undefined)throw Error('Expected a battle step.');
+    const copy=cloneGameState(state);
+    if((launch??j?.flight)?.version!==controllerVersion&&action.op!=='ack')throw Error('Unauthorized battle.')
+    const next=replayBattleStep(copy,action,launch,(b,command)=>{
+      if(!sameSaveValue(b.command(command.action),command))throw Error('Invalid command envelope.')
+      if(b.active==='opponent'&&!sameSaveValue(planNpc(observeBattle(b),j!.flight!.controller).action,command.action))
+        throw Error('NPC decision differs from the pinned controller.')
+    })
+    if(!sameSaveValue(next.ledgerChunk.action,action))throw Error('Invalid battle envelope.');
+    return next;
+  }catch(e){
+    return {state,session:sessionForState(state),events:[],ledgerChunk:chunkForResolution(state,null,null,state.nextHistorySeq),error:String(e)};
+  }
+}
 
 const localFormatter = new Intl.DateTimeFormat('en-US-u-ca-gregory', {
   timeZone: DAILY_RUN_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
@@ -219,7 +247,7 @@ export class DailyRunPrototype {
     let state = cloneGameState(attempt.resolution.state);
     const chunks: RunLedgerChunk[] = [];
     for (const action of batch.actions) {
-      const next = dispatch(state, structuredClone(action));
+      const next = dailyStep(attempt.challenge,this.setup,state,action);
       if (next.error) {
         const receipt: DailyBatchReceipt = { ...view(attempt), batchId: batch.batchId, receivedAt,
           status: 'rejected', error: next.error };
@@ -261,7 +289,7 @@ export function replayDailyActions(challenge: DailyChallenge, actions: readonly 
   const chunks = [resolution.ledgerChunk];
   for (let index = 0; index < actions.length; index++) {
     if (actions[index].adoptItemOffers) throw new Error('Daily rules are fixed for the challenge.');
-    resolution = dispatch(resolution.state, structuredClone(actions[index]));
+    resolution = dailyStep(challenge,setup,resolution.state,actions[index]);
     if (resolution.error) throw new Error(`Action ${index} was rejected: ${resolution.error}`);
     chunks.push(resolution.ledgerChunk);
   }
@@ -292,7 +320,7 @@ export function measureDailyReplay(challenge: DailyChallenge, actions: readonly 
   const continueStart = performance.now();
   let state = cloneGameState(checkpoint.state);
   for (let index = checkpointActionCount; index < actions.length; index++) {
-    const next = dispatch(state, structuredClone(actions[index]));
+    const next = dailyStep(challenge,setup,state,actions[index]);
     if (next.error) throw new Error(`Action ${index} was rejected: ${next.error}`);
     state = next.state;
   }

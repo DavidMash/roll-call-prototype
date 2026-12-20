@@ -4,7 +4,9 @@ import { isRollbackState } from './rollback';
 import { createStats } from './telemetry';
 import { stringifyExactJson } from './scoreMath';
 import type { BadDreamCheckpoint, GameState } from './types';
-import { cloneGameState } from './ledger';
+import {checkBattleSave} from './battlePersistence';
+import {decodePortableJson,encodePortableJson} from './portableJson';
+import { cloneGameState, ledgerForState } from './ledger';
 
 export const RUN_STORAGE_KEY = 'roll-call:active-run';
 export const RUN_STORAGE_VERSION = 42;
@@ -90,7 +92,12 @@ export function loadPersistedRun(storage: RunStorage | null, requestedSeed: stri
     const saved: unknown = JSON.parse(raw);
     if (!isRecord(saved) || typeof saved.version !== 'number'
       || !MIGRATABLE_RUN_STORAGE_VERSIONS.has(saved.version)) return null;
-    const migrated = normalizeGameState(saved.state as GameState);
+    const migrated = normalizeGameState((saved.battleRunId ? decodePortableJson(saved.state) : saved.state) as GameState);
+    if (migrated.battleJournal) {
+      if (typeof saved.battleRunId !== 'string' || !saved.battleRunId) return null;
+      ledgerForState(migrated).runId = saved.battleRunId;
+      checkBattleSave(migrated);
+    }
     if (!isGameState(migrated)) return null;
     if (requestedSeed !== null && migrated.seed !== requestedSeed) return null;
     return migrated;
@@ -111,7 +118,9 @@ export function savePersistedRun(storage: RunStorage | null, state: GameState): 
     actionJournal: [...compact.actionJournal] } as GameState;
   const saved: PersistedRun = { version: RUN_STORAGE_VERSION, state: serializable };
   try {
-    storage.setItem(RUN_STORAGE_KEY, stringifyExactJson(saved));
+    storage.setItem(RUN_STORAGE_KEY, state.battleJournal
+      ? JSON.stringify({ ...saved, battleRunId: ledgerForState(state).runId, state: encodePortableJson(serializable) })
+      : stringifyExactJson(saved));
     return true;
   } catch {
     return false;

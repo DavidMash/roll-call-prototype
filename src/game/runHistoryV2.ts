@@ -22,6 +22,7 @@ export type RollReason = 'initial_round' | 'warden_opening' | 'manual' | 'post_h
   | 'live_cargo' | 'jumping_bean_followup' | 'juggler' | 'magician_return' | 'dare_devil' | 'shop' | 'other';
 
 export interface RunHistoryV2Envelope {
+  nonQualifyingBattle?: true;
   participant?: import('./participantScope').ParticipantScope;
   seq: number;
   kind: RunHistoryV2Event['kind'];
@@ -693,7 +694,12 @@ export interface InfernoVisitEvent extends RunHistoryV2Envelope {
   step: 'arrived' | 'evaluated' | 'declined' | 'gift' | 'completed';
   power?: number; tier?: number; flameInstanceId?: number;
 }
-export type RunHistoryV2Event = InfernoVisitEvent | MerchantEvent | RunStartedEvent | ChapterStartedEvent | RoundAttemptStartedEvent | RollBatchEvent
+export interface CompetitiveSettlementEvent extends RunHistoryV2Envelope {
+  kind: 'battle_settled';
+  settlement: import('./runBattle').BattleReceipt;
+}
+
+export type RunHistoryV2Event = CompetitiveSettlementEvent | InfernoVisitEvent | MerchantEvent | RunStartedEvent | ChapterStartedEvent | RoundAttemptStartedEvent | RollBatchEvent
   | HandScoredEvent | SpecialDieActivatedEvent | FetchTargetChangedEvent | ShopVisitStartedEvent | ShopStageChangedEvent | TrainingSessionStartedEvent | TeamTrainingAppliedEvent | ShopVisitCompletedEvent
   | ShopOffersPresentedEvent | ShopTransactionEvent | TemperChangedEvent | FlameChangedEvent | ChargeChangedEvent | FlameChargeGeneratedEvent
   | EngulfmentAttemptedEvent | InfernoEvaluatedEvent | InfernoSuspensionChangedEvent

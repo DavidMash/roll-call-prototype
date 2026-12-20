@@ -6,7 +6,7 @@ import { fullChapterLabels } from '../game/chapters';
 import { RunActionPortal } from './RunActionRow';
 import { CurrencyAmount } from './CurrencyAmount';
 
-const hearts = (lives: number, maximum: number) => Array.from({ length: maximum }, (_, index) => index < lives ? '♥' : '♡').join(' ');
+export const hearts = (lives: number, maximum: number) => Array.from({ length: maximum }, (_, index) => index < lives ? '♥' : '♡').join(' ');
 
 export function BustScreen({ board, onContinue, restartSame, newRun, scenarioFailure = false, backToScenarios,
   endRunFeedback }: {

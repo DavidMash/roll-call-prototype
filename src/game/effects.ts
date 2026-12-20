@@ -1,3 +1,4 @@
+import {openingStop} from './encounterRoutes';
 import { battleHandScore } from './battleUpgrades';
 import { livesAfterLoss } from './config';
 import { reachedRoundGoal } from './participantScope';
@@ -515,7 +516,7 @@ export class Resolver {
         break;
       case 'ROUND_CLEARED':
         this.emitV2({ kind: 'round_attempt_finished', outcome: 'cleared', score: this.state.score,
-          target: this.state.target, boss: this.state.boss?.type ?? null, livesBefore: this.state.lives, livesAfter: this.state.lives });
+          target: this.state.target, boss: this.state.boss?.type ?? record.boss ?? null, livesBefore: this.state.lives, livesAfter: this.state.lives });
         break;
       case 'RUN_LOST':
         this.emitV2({ kind: 'run_finished', outcome: 'lost', finalChapter: chapterNumberForRound(this.state.round),
@@ -3111,6 +3112,7 @@ export class Resolver {
     base.boss = null;
     base.dice = base.dice.filter(die => die.owner === 'player');
     checkpoint.encounterDice = [];
+    if (this.state.participant) delete base.participant;
     this.state.roundCheckpoint = checkpoint;
   }
   private repairBrokenBrittleDice(): void {
@@ -3465,10 +3467,17 @@ export class Resolver {
     else this.startRound();
   }
 
-  startChapterRound() {
+  startChapterRound(resuming=false,occupied=false) {
+    if(!resuming&&openingStop(this))return;
+    if(occupied){
+      const chapter=chapterNumberForRound(this.state.round)
+      const journal=this.state.quests??=emptyQuestJournal()
+      if(chapter>=2&&!journal.opportunities.includes(chapter))journal.opportunities.push(chapter)
+      this.startRound();return
+    }
     const chapter = chapterNumberForRound(this.state.round);
     const registry = this.questRegistry;
-    const character = selectChapterCharacter(this.state, chapter, registry);
+    const character = selectChapterCharacter(this.state, chapter, registry,resuming);
     if (!character) { this.startRound(); return; }
     if (!isQuestIssuer(character)) {
       this.enterChapterIfNeeded(this.state.round);
@@ -3622,6 +3631,10 @@ export class Resolver {
     const copies = this.initializeBoardDice();
     this.initializeBoardFlames();
     this.state.roundStartRosterSize = this.state.dice.length;
+    this.startParticipantRoll(copies);
+  }
+
+  private startParticipantRoll(copies: ReturnType<Resolver['initializeBoardDice']>) {
     this.beginBoardStatistics();
     this.emitOpeningCopies(copies);
     this.recordUltimateTargets('round_start');
@@ -3649,10 +3662,11 @@ export class Resolver {
     const pendingPurchase = chapterRoundForRound(this.state.round) === 1 && previousChapter?.pendingDiePurchaseForNextRound;
     const precedingShopDiePurchase = this.state.shop?.diePurchased === true || pendingPurchase === true;
     if (pendingPurchase) delete previousChapter!.pendingDiePurchaseForNextRound;
-    this.expireCampDiscount();
+    const additional = this.state.participant?.additional;
+    if (!additional) this.expireCampDiscount();
     const roundStartLives = this.state.lives;
     const roundStartRosterSize = rosterDice(this.state).length;
-    this.enterChapterIfNeeded(this.state.round);
+    if (!additional) this.enterChapterIfNeeded(this.state.round);
     const chargeBeforeRoundReset = this.state.chargeXMult;
     const chargeWasArmed = this.state.chargeArmed;
     const priorBribery = { spentGold: this.state.interactiveFlames.briberyGoldSpentThisRound ?? 0,
@@ -3700,7 +3714,7 @@ export class Resolver {
     const { chapter: _targetChapter, localRound: _targetLocalRound, ...computedHistoryTargetBreakdown } = targetBreakdown;
     const { chapterNumber: scenarioChapter, chapterRound: scenarioChapterRound } = chapterPosition(this.state.round);
     this.state.target = targetBreakdown.finalGoal;
-    if ((this.state.rulesRevision ?? 1) >= 13) {
+    if (!additional && (this.state.rulesRevision ?? 1) >= 13) {
       if (scenarioChapterRound < 3) this.state.attemptHands = [];
       const id = treasuryAt(this.state, this.state.round);
       if (id && TREASURIES[id].mechanic === bossType) {
@@ -3712,13 +3726,13 @@ export class Resolver {
         this.state.treasury = beginTreasury(id, eligible, !!lifecycle?.treasuryPaid, attemptKey);
       }
     }
-    this.state.boss = bossType ? createBossRuntime(this.state.seed, this.state.round, bossType, {
+    this.state.boss = !this.state.participant && bossType ? createBossRuntime(this.state.seed, this.state.round, bossType, {
       handPlayCounts: this.state.handPlayCounts,
       playerDieIds: rosterDice(this.state).map(die => die.id),
       eligibleHands: availableHandIds(this.state).filter(hand => HANDS[hand].rank !== undefined || HANDS[hand].size! <= rosterDice(this.state).length),
     }) : null;
     delete this.state.silencerUsed;
-    this.state.bossSilenced = bossSilenced;
+    this.state.bossSilenced = !this.state.participant && bossSilenced;
     if (this.state.bossSilenced) this.state.specialOfferEffects.silence = false;
     if (!this.state.bossSilenced && this.state.boss?.type === 'neglected')
       this.state.consumed.push(...this.state.boss.neglectedHands);
@@ -3733,14 +3747,21 @@ export class Resolver {
       }
     }
     this.initializeBoardFlames();
+    if (additional) {
+      this.state.shop = null;
+      this.state.roundCheckpoint = null;
+      this.startParticipantRoll(bootlegs);
+      return;
+    }
     if (direction === 'backward') this.state.shop = null;
     this.captureRoundCheckpoint();
     this.state.shop = null;
-    this.mapTransition(encounterNode(this.state.round, bossType, this.state.treasury?.id), direction);
+    const destination=encounterNode(this.state.round,bossType,this.state.treasury?.id);
+    if((!this.state.routing&&!this.state.participant)||this.state.currentNodeId!==destination.id)this.mapTransition(destination,direction);
     this.beginBoardStatistics();
     const v2RoundStarted = this.emitV2({ kind: 'round_attempt_started', chapter: scenarioChapter,
       chapterRound: scenarioChapterRound, retry, target: computedHistoryTargetBreakdown,
-      boss: this.state.boss?.type ?? null, lives: this.state.lives,
+      boss: this.state.boss?.type ?? bossType ?? null, lives: this.state.lives,
       dice: activeEncounterDice(this.state).map(die => this.historyDie(die.id)),
       flames: structuredClone(flameInstances(this.state)) });
     this.emitOpeningCopies(bootlegs);
@@ -4232,7 +4253,11 @@ export class Resolver {
     this.state.encounterDice = [];
     syncActiveDiceProjection(this.state);
   }
-  openShop(direction: 'forward' | 'backward' = 'forward'): void {
+  openShop(direction: 'forward' | 'backward' = 'forward',detour=false): void {
+    if(!detour&&this.state.routing?.preparedFinal!==undefined&&this.state.routing.preparedFinal===this.state.shop?.visitId){
+      delete this.state.routing.preparedFinal;
+      this.state.phase='shop';this.state.roundSummary=null;this.state.specialOffer=null;return
+    }
     delete this.state.treasury;
     delete this.state.attemptHands;
     this.restoreMagicianDie();
@@ -4242,7 +4267,7 @@ export class Resolver {
     this.state.phase = 'shop'; this.state.flameSelection = null; this.state.specialOffer = null; this.state.roundSummary = null;
     const postBoss = isBigBossRound(this.state.round);
     const visitId = this.state.nextShopVisitId++;
-    const onTheHouse = this.state.specialOfferEffects.onTheHouse;
+    const onTheHouse = !detour && this.state.specialOfferEffects.onTheHouse;
     this.state.shop = { visitId, stage: 'shop', navigationHistory: ['shop'],
       kind: postBoss ? 'post_boss' : 'between_rounds', exitUnlocked: false,
       offers: [], offerRerolls: 0, freeOfferRerollsUsed: 0, lifeRestores: 0,
@@ -4250,7 +4275,7 @@ export class Resolver {
       diePurchased: false,
       trainingSession: createTrainingSession(this.state.handLevels, onTheHouse, this.state.infernoRewards.unlockedHands),
       forgeSelection: { dieAId: null, dieBId: null } };
-    const upcomingRound = this.state.round + 1;
+    const upcomingRound = this.state.round + Number(!detour);
     const upcomingBoss = this.state.bossSchedule[upcomingRound];
     this.state.shop.encounterIntro = !postBoss && upcomingBoss
       ? { round: upcomingRound, boss: upcomingBoss, acknowledged: false }
@@ -4270,7 +4295,7 @@ export class Resolver {
       this.emit({ type: 'SPECIAL_EFFECT_TRIGGERED', message: 'On The House made the first Dice and individual Training purchases free' });
     }
     this.emit({ type: 'SHOP_OPENED', message: 'Camp opened; gameplay faces preserved' });
-    if (postBoss && direction === 'forward') this.beginQuestSettlement();
+    if (postBoss && direction === 'forward'&&!detour) this.beginQuestSettlement();
   }
   openFlameSelection(): void {
     this.restoreMagicianDie();
@@ -4549,13 +4574,28 @@ export class Resolver {
       if (effects[key] > 0) effects[key]--;
     if (effects.badDreamRounds === 0) this.state.badDreamCheckpoint = null;
   }
-  evaluate(): void {
+  /** The coordinator has already decided the winner. No Goal crossing is required. */
+  settleCompetitiveRound(outcome: 'victory' | 'defeat' | 'escape', mandatory: boolean) {
+    if (this.state.participant || this.state.phase !== 'round') throw Error('Invalid battle settlement.');
+    if (outcome === 'victory') this.evaluateClear(true);
+    else if (mandatory) this.resolveBust(outcome === 'escape' ? 'retreat' : 'bust');
+    else {
+      this.updateQuestObjective(outcome === 'defeat' ? 'bust' : 'retreat');
+      this.commitRoundTemper();
+    }
+  }
+
+  commitEncounterTemper() { this.commitRoundTemper(); }
+
+  evaluate(): void { this.evaluateClear(false); }
+
+  private evaluateClear(competitive: boolean): void {
     if (this.state.participant || this.state.phase !== 'round') return;
     const current = this.state.stats.rounds.at(-1)!;
     current.finalScore = this.state.score;
     const mandatoryBossSatisfied = this.state.bossSilenced || this.state.boss?.type !== 'warden'
       || this.state.boss.startingDieId !== null;
-    if (reachedRoundGoal(this.state) && mandatoryBossSatisfied) {
+    if (competitive || (reachedRoundGoal(this.state) && mandatoryBossSatisfied)) {
       this.updateQuestObjective('roundCleared');
       current.cleared = true; current.clearMargin = this.state.score - this.state.target;
       current.manualRerollsRemainingAtClear = this.state.manualRerollsRemaining;
@@ -4582,8 +4622,8 @@ export class Resolver {
           { outcome: 'cleared', goldPayout: 0, temperAwarded: 0 });
       }
       this.repairBrokenBrittleDice();
-      this.emit({ type: 'ROUND_CLEARED', message: `Round ${this.format(this.state.round)} cleared with ${this.format(this.state.score)} / ${this.format(this.state.target)}` });
-      const bossType = this.state.boss?.type ?? null;
+      this.emit({ type: 'ROUND_CLEARED', ...(competitive && {boss:this.state.bossSchedule[this.state.round]}), message: `Round ${this.format(this.state.round)} cleared with ${this.format(this.state.score)} / ${this.format(this.state.target)}` });
+      const bossType = this.state.boss?.type ?? (competitive ? this.state.bossSchedule[this.state.round] : null) ?? null;
       if (bossType && chapterNumberForRound(this.state.round) === 1 && chapterRoundForRound(this.state.round) === 6)
         this.state.itemDiscovery.chapterOneCompleted = true;
       const mini = !!bossType && miniBossAt(this.state.round, bossType, this.state.rulesRevision);

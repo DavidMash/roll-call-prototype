@@ -325,6 +325,11 @@ async function savedRunSnapshot(page: Page): Promise<string | null> {
 }
 
 test('edits one-to-seven dice and preserves a forged multi-effect loadout', async ({ page }) => {
+  // Vite also requests a JS wrapper. The binary can arrive after Chromium's resource timing buffer fills.
+  const binary = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname.endsWith('/roll_call_dice.riv') && !url.searchParams.has('import');
+  });
   await page.goto('/dice-animation-tester');
   await expect(page.getByRole('heading', { name: 'Dice Animation Tester' })).toBeVisible();
   await expect(page.getByTestId('rive-contract-warning')).toHaveCount(0);
@@ -344,17 +349,10 @@ test('edits one-to-seven dice and preserves a forged multi-effect loadout', asyn
     expect(propertyTypes[name]).toBe('color');
   for (const name of ['gradientColorCount', 'gradientMode', 'foilStrength'])
     expect(propertyTypes[name]).toBe('number');
-  const asset = await page.evaluate(async () => {
-    const urls = performance.getEntriesByType('resource').map(entry => entry.name)
-      .filter(name => name.includes('roll_call_dice.riv'));
-    const candidates = await Promise.all(urls.map(async url => ({ url, bytes: await (await fetch(url)).arrayBuffer() })));
-    const selected = candidates.sort((left, right) => right.bytes.byteLength - left.bytes.byteLength)[0];
-    if (!selected) return null;
-    const { url, bytes } = selected;
-    const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
-      .map(byte => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
-    return { url, size: bytes.byteLength, digest };
-  });
+  const response = await binary;
+  expect(response.ok()).toBe(true);
+  const bytes = await response.body();
+  const asset = { size: bytes.length, digest: createHash('sha256').update(bytes).digest('hex').toUpperCase() };
   const authored = readFileSync('src/assets/roll_call_dice.riv');
   expect(asset).toMatchObject({
     size: authored.length,

@@ -112,10 +112,10 @@ function chooseCharacter(pool: ChapterCharacter[], rng: RandomSource, revision: 
   return candidates[randomIndex(rng, candidates.length)];
 }
 
-export function selectChapterCharacter(state: GameState, chapter: number, registry: QuestRegistry): ChapterCharacter | undefined {
+export function selectChapterCharacter(state: GameState, chapter: number, registry: QuestRegistry, resuming=false): ChapterCharacter | undefined {
   const revision = state.rulesRevision ?? 1;
   if (chapter < 2 || revision < 4 || state.runMode !== 'normal' || currentQuest(state)
-    || state.presentedChapters.includes(chapter) || state.quests?.opportunities.includes(chapter)) return;
+    || (!resuming && state.presentedChapters.includes(chapter)) || state.quests?.opportunities.includes(chapter)) return;
   const pool = (Object.keys(chapterCharacters) as ChapterCharacter[]).filter(id => registry[id]
     && chapterCharacters[id].chapter <= chapter
     && !(id === 'collector' && chapter === 2 && revision < 8)

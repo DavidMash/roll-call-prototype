@@ -126,6 +126,10 @@ for (const character of ['Caravan','Collector','Hunter'] as const) test('plays a
         }
         continue;
       }
+      // The purchase and tip dismissal can land on the automatic Camp unlock.
+      // Observe its committed state before submitting another navigation command.
+      if (state.shop!.exitUnlocked === false)
+        await expect.poll(async () => (await readRunState(page))?.shop?.exitUnlocked).toBe(true);
       await goToShopStage(page,'flames');
       if(await button('NEXT ROUND').isEnabled())await button('NEXT ROUND').click();
     }else if(state.phase==='specialOffer' && await button('TAKE').first().isVisible()){

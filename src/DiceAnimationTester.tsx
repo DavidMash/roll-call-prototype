@@ -1,3 +1,5 @@
+import { useLayoutEffect } from 'react';
+import { CurrencyTransferProvider, CurrencyTransferLayer, CurrencyTransferController } from './components/CurrencyTransfers';
 import { Alert, Badge, Button, Container, Group, NumberInput, Paper, SegmentedControl, Select, Stack, Text, TextInput, Title } from '@mantine/core';
 import { GameplayHeader } from './components/TopHud';
 import { ItemInventory } from './components/ItemInventory';
@@ -158,6 +160,13 @@ export default function DiceAnimationTester({ startingDice = initialLoadout, fix
   const decisionTimer = useRef(new DecisionTimer()).current;
   const game = useDiceTesterGame(speed, view === 'round', fixture?.round);
   const board = game.board;
+  const [wallet] = useState(() => new CurrencyTransferController(board?.gold ?? 0, board?.temper ?? 0));
+  useLayoutEffect(() => {
+    if (!fixture?.comparison || !board) return;
+    if (game.event && !game.reducedMotion) wallet.presentScoringFrame(game.event, '');
+    else wallet.cancelAndSnap(board.gold, board.temper);
+  }, [fixture, game.event, game.reducedMotion, board]);
+  useLayoutEffect(() => () => wallet.cancelAndSnap(0, 0), [wallet]);
   const [flame, showFlame] = useState<FlameDetailsTarget|null>(null);
   const [menu, showMenu] = useState(false);
   const riveContract = useMemo(() => {
@@ -201,10 +210,10 @@ export default function DiceAnimationTester({ startingDice = initialLoadout, fix
             <RoundScoreTransfer board={board} event={game.event} speed={game.playbackSpeed} animatedDice reducedMotion={game.reducedMotion}
               skipping={game.skipping} finishOutcome={game.finishOutcome}>
             {fixture?.comparison && game.state ? <>
-              <GameplayHeader board={board} seed={fixture.seed} openMenu={()=>showMenu(!menu)} openFlameDetails={showFlame}
+              <CurrencyTransferProvider controller={wallet}><CurrencyTransferLayer/><GameplayHeader board={board} event={game.event} seed={fixture.seed} openMenu={()=>showMenu(!menu)} openFlameDetails={showFlame}
                 inventory={<ItemInventory board={board} state={game.state} busy={game.busy} submit={game.submit}/>}
                 progress={board.phase==='round' && <RoundGoalBar score={board.score} target={board.target}/>}/>
-              {menu && <Button onClick={()=>location.reload()}>Restart comparison</Button>}
+              </CurrencyTransferProvider>{menu && <Button onClick={()=>location.reload()}>Restart comparison</Button>}
               <FlameDetailsModal target={flame} board={board} actionsEnabled={false} busy={game.busy} onClose={()=>showFlame(null)} submit={game.submit}/>
             </> : fixture ? <Group justify="space-between">
               <Text size="xs" fw={800}>HAND PREVIEW</Text>

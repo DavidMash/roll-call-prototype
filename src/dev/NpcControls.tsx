@@ -17,7 +17,9 @@ export function initialTier(mode: Mode): Tier {
   return t === 1 || t === 2 || t === 3 ? t : mode === 'Manual' ? 1 : profiles[mode].tier;
 }
 type RecordEntry = { id: string; reason: string; json: string; sequence: number };
+import { anticipation } from './battlePresentation';
 interface Props {
+  choreography?: boolean;
   battle: CompetitiveBattle;
   combat?: import('../game/combatProfiles').CombatSettings;
   mode: Mode;
@@ -27,9 +29,14 @@ interface Props {
   change: (m: Mode, t: Tier) => void;
   setSpeed: (s: Speed) => void;
   submit: (cmd: BattleCommand) => string | null;
-  highlight: (ids: number[], play?: Extract<BattleCommand['action'], { type: 'PLAY' }>) => void;
+  highlight: (
+    ids: number[],
+    play?: Extract<BattleCommand['action'], { type: 'PLAY' }>,
+    label?: string,
+  ) => void;
 }
 export function NpcControls({
+  choreography,
   battle,
   combat,
   mode,
@@ -123,6 +130,7 @@ export function NpcControls({
     const w = worker.current;
     let answered = false,
       canceled = false,
+      revealTimer = 0,
       timer = 0;
     const fail = (msg: string) => {
       setFault(msg);
@@ -141,10 +149,24 @@ export function NpcControls({
       }
       const d = e.data.decision;
       const ids = 'dieIds' in d.action ? d.action.dieIds : 'dieId' in d.action ? [d.action.dieId] : [];
-      endpoint.current.highlight(
-        ids ?? [],
-        d.action.type === 'PLAY' && speed !== 'Instant' ? d.action : undefined,
-      );
+      const reveal = () =>
+        endpoint.current.highlight(
+          ids ?? [],
+          d.action.type === 'PLAY' ? d.action : undefined,
+          d.action.type === 'MANUAL_REROLL'
+            ? 'REROLLING'
+            : d.action.type.replace(/^ACTIVATE_/, '').replaceAll('_', ' '),
+        );
+      if (choreography && speed !== 'Instant') {
+        if (d.action.type === 'PLAY') {
+          endpoint.current.highlight(ids ?? [], undefined, 'SELECTING DICE');
+          revealTimer = window.setTimeout(reveal, speed === 'Standard' ? 205 : 85);
+        } else reveal();
+      } else
+        endpoint.current.highlight(
+          ids ?? [],
+          d.action.type === 'PLAY' && speed !== 'Instant' ? d.action : undefined,
+        );
       showIntention(
         d.action.type === 'PLAY'
           ? 'Playing ' + HANDS[d.action.hand].name
@@ -185,10 +207,16 @@ export function NpcControls({
           setStep(false);
           endpoint.current.highlight([]);
         },
-        speed === 'Instant' ? 0 : speed === 'Accelerated' ? 55 : 240,
+        choreography
+          ? anticipation(mode, d.action, speed)
+          : speed === 'Instant'
+            ? 0
+            : speed === 'Accelerated'
+              ? 55
+              : 240,
       );
     };
-    const request = JSON.stringify([mode, tier, seq, turn, combat]);
+    const request = JSON.stringify([battle.scope('opponent').encounterId, mode, tier, seq, turn, combat]);
     w.addEventListener('message', onMessage);
     w.addEventListener('error', onError);
     w.postMessage({
@@ -200,6 +228,7 @@ export function NpcControls({
       canceled = true;
       showIntention('');
       clearTimeout(timer);
+      clearTimeout(revealTimer);
       w.removeEventListener('message', onMessage);
       w.removeEventListener('error', onError);
       if (!answered && worker.current === w) {

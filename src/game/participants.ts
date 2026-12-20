@@ -25,6 +25,9 @@ export interface ParticipantLoadout {
   usedHands?: HandId[];
 }
 export interface HumanLoadout extends ParticipantLoadout {
+  /** Immutable replay origin. Only the participant transaction may edit the working run. */
+  origin?: { runId: string; state: GameState; additional: boolean };
+  precedingShopDiePurchase?: boolean;
   upgrades?: import('./battleUpgrades').BattleUpgrades;
   lives?: number;
   flames?: FlameSlots;
@@ -57,6 +60,18 @@ function openBoard(seed: string, round: number, sequence: number, scope: Partici
     || loadout.hands.some(hand => !ALL_HAND_IDS.includes(hand))) throw Error('Invalid participant scorecard.');
   for (const amount of [loadout.gold, loadout.temper, loadout.rerolls])
     if (!Number.isSafeInteger(amount) || amount < 0) throw Error('Invalid participant resource.');
+  if (human?.origin) {
+    const state = structuredClone(human.origin.state);
+    state.participant = { ...scope, ...(human.origin.additional && { additional: true }) };
+    const resolver = new Resolver(state);
+    if (!human.origin.additional && state.shop?.visitId) {
+      resolver.emitV2({ kind: 'shop_visit_completed', shopVisitId: state.shop.visitId,
+        stage: state.shop.stage!, progression: state.bust ? 'retry_round' : 'next_round' });
+    }
+    state.round = round;
+    resolver.startRound(!!state.bust);
+    return { state, events: resolver.events };
+  }
   const state = createInitialState(seed);
   state.participant = scope;
   state.round = round;
@@ -72,6 +87,7 @@ function openBoard(seed: string, round: number, sequence: number, scope: Partici
     state.handLevels[hand] = level;
   }
   if (loadout.items) state.itemInventory = normalizeItemInventory(loadout.items);
+  if (human?.precedingShopDiePurchase === true) state.precedingShopDiePurchase = true;
   if (human?.quests) state.quests = structuredClone(human.quests);
   if (human?.prey) state.prey = structuredClone(human.prey);
   if (human?.flames) {
@@ -103,8 +119,10 @@ export class ParticipantEncounter {
   private readonly receipts: ParticipantReceipt[] = [];
   private sequence = 0;
   private closed = false;
+  private readonly integrated: boolean;
 
   constructor(readonly id: string, seed: string, human: HumanLoadout, opponent: ParticipantLoadout, round = 1, referenceGoal?: bigint) {
+    this.integrated = !!human.origin;
     if (!Number.isSafeInteger(round) || round < 1) throw Error('Invalid encounter Round.');
     if (!id) throw Error('An encounter needs an identity.');
     const open = (participantId: ParticipantId, loadout: ParticipantLoadout) => {
@@ -150,6 +168,15 @@ export class ParticipantEncounter {
     this.selections.human=emptySelection();
     this.selections.opponent=emptySelection();
     this.closed = true;
+  }
+
+  completedHumanRun() {
+    if (!this.closed || !this.integrated) throw Error('No completed run battle.');
+    const state = structuredClone(this.boards.human);
+    state.historyV2 = structuredClone(this.receipts.filter(r => r.participantId === 'human').flatMap(r => r.history));
+    delete state.participant;
+    if (state.roundCheckpoint) delete state.roundCheckpoint.board.participant;
+    return state;
   }
 
   private lookup(scope: ParticipantScope): GameState | undefined {
@@ -222,7 +249,8 @@ export class ParticipantEncounter {
       const action = structuredClone(command.action);
       // Peer state, the encounter log and the ordinary run are outside this transaction.
       const next = structuredClone(this.boards[actor]);
-      next.nextActionId = this.sequence;
+      if (actor === 'human' && this.integrated) next.nextActionId++;
+      else next.nextActionId = this.sequence;
       const resolver = new Resolver(next);
       if (next.participant?.referenceGoal) resolver.opposingScore = this.boards[actor === 'human' ? 'opponent' : 'human'].score;
       if (action.type === 'RESOLVE_PELT' && actor === 'human') resolver.resolvePelt(action);

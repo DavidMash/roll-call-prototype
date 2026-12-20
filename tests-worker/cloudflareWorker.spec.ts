@@ -2309,3 +2309,149 @@ test('a second device restores a Bootleg snapshot, earned appreciation and spent
       .toEqual(dispatch(released.state, reroll).ledgerChunk);
   } finally { await source.close(); await destination.close(); }
 });
+
+import {recoveryFixture} from '../src/dev/integratedFixtures'
+import {fixtureChunks} from '../src/dev/battleRecovery'
+import {openBattle,restoreBattle,acceptedBattleCommand,acknowledgeBattle} from '../src/game/battlePersistence'
+import {battlePlays} from '../src/game/battleAvailability'
+import {observeBattle} from '../src/game/npcObservation'
+import {planNpc} from '../src/game/npcController'
+import {unlockFixtureShop} from '../src/dev/kingdoms/fixtures'
+import {currentQuest} from '../src/game/quests'
+import type {BattleAction,CompetitiveBattle} from '../src/game/battle'
+
+for(const [name,count] of [
+ ['trial',0],['afterFlurry',1],['stand',1],['reroll',1],['formation',2],['pelt',1],
+ ['chapter',2],['retry',10],['interceptEscape',1],['delivery',10]
+] as const)test('integrated battle cross-device '+name,async({browser,request})=>{
+ await reset(request)
+ const a=await browser.newContext(),d=await browser.newContext()
+ try{
+ await login(a,'alice');await login(d,'alice')
+ const {run,launch}=recoveryFixture(name)
+ const repo=new MemoryRunRepository()
+ await repo.commit('normal',sessionForState(run),fixtureChunks(run))
+ const {battle,resolution}=openBattle(run,launch)
+ await repo.commit('normal',resolution.session,[resolution.ledgerChunk])
+ function move(s:GameState,b:CompetitiveBattle){
+ const board=b.inspect(b.active).board
+ const q=currentQuest({quests:b.inspect('human').quests})
+ const plays=battlePlays(board)
+ const action:BattleAction=b.active==='opponent'?planNpc(observeBattle(b),launch.controller).action:
+ q?.hunt?.pendingRound?{type:'RESOLVE_PELT',questId:q.id,round:q.hunt.pendingRound,decision:'sell'}:
+ name==='interceptEscape'?{type:'ACTIVATE_ITEM',itemId:board.itemInventory.slots.find(i=>i?.type==='escapeRope')!.id}:
+ plays.find(p=>p.hand==='chance')??plays[0]
+ const command=b.command(action)
+ expect(b.submit(command).error).toBeFalsy()
+ return acceptedBattleCommand(s,b,command)
+ }
+ for(let i=0;i<count&&!battle.result;i++){
+ const step=move(run,battle)
+ await repo.commit('normal',step.session,[step.ledgerChunk])
+ }
+ const snap=(await repo.exportSnapshot('normal'))!
+ const upload=await put(a.request,'alice',saveBody(snap,crypto.randomUUID()))
+ expect(upload.ok(),await upload.text()).toBe(true)
+ const remote=await d.request.get('/api/saves/active',{headers:{'x-roll-call-account-id':'alice'}})
+ const second=new MemoryRunRepository()
+ await second.importSnapshot((await remote.json()).save.snapshot,{replaceExisting:false})
+ let s=(await second.load('normal'))!.session.state
+ expect(s.battleJournal).toEqual(run.battleJournal)
+ if(!battle.result){
+ const b=restoreBattle(s)
+ expect([b.active,b.sequence,b.turn,b.ap,b.required]).toEqual([battle.active,battle.sequence,battle.turn,battle.ap,battle.required])
+ const next=move(s,b)
+ expect(next.ledgerChunk).toEqual(move(run,battle).ledgerChunk)
+ if(name==='stand')expect(b.required).toBe(0n)
+ await second.commit('normal',next.session,[next.ledgerChunk])
+ }else{
+ const id=battle.result.id
+ const ack=acknowledgeBattle(s,id)
+ await second.commit('normal',ack.session,[ack.ledgerChunk])
+ expect(()=>acknowledgeBattle(s,id)).toThrow()
+ if(name==='retry'){
+ unlockFixtureShop(s)
+ openBattle(s,launch)
+ expect(restoreBattle(s).sequence).toBe(0)
+ expect(s.lives).toBe(2)
+ }
+ if(name==='interceptEscape')expect(dispatch(s,{type:'NEXT_ROUND'}).state.round).toBe(2)
+ if(name==='delivery'){
+ function advance(action:Action){
+ const next=dispatch(s,action)
+ expect(next.error).toBeFalsy()
+ s=next.state
+ }
+ advance({type:'CONTINUE_ROUND_SUMMARY'})
+ advance(questCommand(currentQuest(s)!,'REVIEW_HANDOVER'))
+ advance(questCommand(currentQuest(s)!,'SETTLE_QUEST'))
+ advance({type:'SKIP_SPECIAL_OFFER',scope:itemRewardScope(s.specialOffer!)})
+ unlockFixtureShop(s)
+ advance({type:'NEXT_CHAPTER'})
+ expect(s.infernoVisit?.stage).toBe('intro')
+ }
+ }
+
+ if(name==='formation'||name==='chapter'||name==='stand'){
+ const actions=JSON.parse(JSON.stringify(run.actionJournal))
+ const send=()=>request.post('/__local-test/battle-replay',{data:{name,actions}})
+ const start=Date.now()
+ const valid=await send()
+ expect(valid.ok(),await valid.text()).toBe(true)
+ console.log('Daily Worker round trip',name,Date.now()-start,JSON.stringify(actions).length)
+ actions[1].command.action={type:'DECLINE_RECOVERY'}
+ expect((await send()).status()).toBe(400)
+ }
+ }finally{await a.close();await d.close()}
+})
+
+import {campaignStep,makeCampaign} from '../src/dev/campaign'
+for(const [name,checkpoint] of [
+ ['hostile','opening'],['interception','map'],['mapEscape','escaped'],['trialRetry','retry'],
+ ['review','nested'],['review','parent'],['campaign','departure']
+] as const)test('campaign cross-device '+checkpoint,async({browser,request})=>{
+ await reset(request)
+ const a=await browser.newContext(),d=await browser.newContext()
+ try{
+ await login(a,'alice');await login(d,'alice')
+ let s=makeCampaign(name).state
+ const repo=new MemoryRunRepository()
+ await repo.commit('normal',sessionForState(s),fixtureChunks(s))
+ const ready=()=>{
+ const j=s.battleJournal
+ switch(checkpoint){
+ case 'opening':return j?.pending?.origin==='opening'
+ case 'map':return s.routing?.gate?.stop.at==='map'
+ case 'escaped':return j?.receipts.at(-1)?.result.outcome==='escape'&&!j.awaiting
+ case 'retry':return !!j?.retry&&!j.awaiting
+ case 'nested':return j?.pending?.origin==='review'
+ case 'parent':return s.routing?.gate?.stage==='resume'&&!j?.awaiting
+ case 'departure':return s.infernoVisit?.stage==='closing'
+ }
+ }
+ for(let i=0;i<160&&!ready();i++){
+ const r=campaignStep(s)
+ await repo.commit('normal',r.session,[r.ledgerChunk])
+ s=r.state
+ }
+ expect(ready()).toBeTruthy()
+ const snap=(await repo.exportSnapshot('normal'))!
+ const upload=await put(a.request,'alice',saveBody(snap,crypto.randomUUID()))
+ expect(upload.ok(),await upload.text()).toBe(true)
+ const remote=await d.request.get('/api/saves/active',{headers:{'x-roll-call-account-id':'alice'}})
+ const second=new MemoryRunRepository()
+ await second.importSnapshot((await remote.json()).save.snapshot,{replaceExisting:false})
+ let copy=(await second.load('normal'))!.session.state
+ expect(copy.routing).toEqual(s.routing)
+ expect(copy.battleJournal).toEqual(s.battleJournal)
+ for(let i=0;i<180&&copy.round<13;i++){
+ const next=campaignStep(copy),direct=campaignStep(s)
+ expect(next.ledgerChunk).toEqual(direct.ledgerChunk)
+ s=direct.state;copy=next.state
+ }
+ expect(copy.round).toBe(13)
+ const actions=JSON.parse(JSON.stringify(copy.actionJournal))
+ const replay=await request.post('/__local-test/battle-replay',{data:{name,actions}})
+ expect(replay.ok(),await replay.text()).toBe(true)
+ }finally{await a.close();await d.close()}
+})

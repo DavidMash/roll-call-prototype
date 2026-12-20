@@ -492,7 +492,7 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
         let savedState: Record<string, unknown>;
         try { savedState = decodePortableJson(snapshot.session.state) as Record<string, unknown>; }
         catch { return json({ error: 'invalid_snapshot' }, 400); }
-        if (snapshot.slot !== 'daily' || snapshot.runId !== body.runId
+        if (savedState.routing || savedState.battleJournal || snapshot.slot !== 'daily' || snapshot.runId !== body.runId
           || savedState.runMode !== 'normal' || savedState.scenario !== null)
           return json({ error: 'invalid_snapshot', message: 'Snapshot does not match the Daily Run attempt.' }, 400);
         const snapshotJson = JSON.stringify(snapshot);

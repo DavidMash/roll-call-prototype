@@ -1,3 +1,4 @@
+import { verifyFixture } from './battleVerification';
 import { testUtils, type TestHelpers } from 'better-auth/plugins';
 import { createRollCallAuth, type RollCallAuthFacade } from '../server/accountApi';
 import { createRollCallWorker, type LocalAuthHooks, type RollCallWorkerEnv } from './worker';
@@ -102,6 +103,13 @@ const hooks: LocalAuthHooks = {
       { headers: { 'content-type': 'image/svg+xml' } });
     }
     if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, { status: 405 });
+    if (url.pathname === '/__local-test/battle-replay' && request.method==='POST'){
+      try{
+        const {name,actions}=await request.json() as Parameters<typeof verifyFixture>[0];
+        const result=verifyFixture({name,actions});
+        return Response.json({accepted:result.acceptedActionCount,phase:result.state.phase,receipts:result.state.battleJournal?.receipts.length});
+      }catch(error){return Response.json({error:String(error)},{status:400})}
+    }
     if (url.pathname === '/__local-test/reset') {
       failNextR2Put = false;
       failNextScenarioWrite = false;

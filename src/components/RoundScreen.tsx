@@ -260,11 +260,7 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
     {board.treasury?.id === 'bank' && !board.treasury.bankPackage && preview && isRightHand(preview.hand) &&
       <Text size="xs">Projected Treasury bonus · {bankReward(preview.score, board.target)} Gold</Text>}
     {guidance}
-    {scorecardRefreshing && <div className="scorecard-refresh-celebration" data-testid="scorecard-refresh-celebration"
-      role="status" aria-live="polite" aria-atomic="true" aria-label="Board refresh. Plus 2 Temper. All hands refreshed.">
-      <span aria-hidden="true">BOARD REFRESH</span>
-      <strong aria-hidden="true"><CurrencyAmount currency="temper" value={2} sign="+" accessible={false} /> · ALL HANDS REFRESHED</strong>
-    </div>}
+    {scorecardRefreshing && <ScorecardRefresh />}
     {!roundBusy && !awaitingWardenChoice && deadBoard && <Alert className="round-status retreat-status" color="orange" py={5}
       title="NO PLAYABLE HANDS" role="status" data-testid="retreat-panel">
       <Group justify="space-between" align="center" gap="xs">
@@ -409,4 +405,12 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
       </Button>)}<Button variant="subtle" color="gray" onClick={() => setQualificationChoiceOpen(false)}>CANCEL</Button></Stack>
     </Modal>
   </Stack>;
+}
+
+export function ScorecardRefresh() {
+  return <div className="scorecard-refresh-celebration" data-testid="scorecard-refresh-celebration"
+      role="status" aria-live="polite" aria-atomic="true" aria-label="Board refresh. Plus 2 Temper. All hands refreshed.">
+      <span aria-hidden="true">BOARD REFRESH</span>
+      <strong aria-hidden="true"><CurrencyAmount currency="temper" value={2} sign="+" accessible={false} /> · ALL HANDS REFRESHED</strong>
+    </div>;
 }

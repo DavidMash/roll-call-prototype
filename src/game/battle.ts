@@ -159,6 +159,7 @@ export class CompetitiveBattle {
   get turn() {
     return this.ordinal;
   }
+  get lastCommand() { return structuredClone(this.accepted.at(-1)); }
   get sequence() {
     return this.accepted.length;
   }
@@ -176,6 +177,9 @@ export class CompetitiveBattle {
   }
   private score(id: ParticipantId) {
     return this.participants.score(this.scope(id));
+  }
+  completedHumanRun() {
+    return this.participants.completedHumanRun();
   }
   get configuration() {
     return structuredClone(this.config);

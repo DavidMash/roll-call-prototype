@@ -55,7 +55,7 @@ export function RoundGoalBar({ score, target }: { score: bigint; target: bigint 
 }
 
 interface Point { x: number; y: number }
-interface Burst { id: number; from: Point; to: Point; color: string; barColor: string; duration: number }
+export interface Burst { id: number; from: Point; to: Point; color: string; barColor: string; duration: number }
 
 function anchor(selector: string, horizontal = .5): Point | null {
   const rect = document.querySelector(selector)?.getBoundingClientRect();
@@ -139,12 +139,16 @@ export function RoundScoreTransfer({ board, event, speed, animatedDice, reducedM
   return <DisplayScore.Provider value={{ value: displayed, pulse }}>
     <Projection.Provider value={publish}><Endpoint.Provider value={endpoint ?? (burst ? inFlight.current : null)}>{children}</Endpoint.Provider></Projection.Provider>
     {!direct && event && <ScoreContributionFlight event={event} animatedDice={animatedDice} />}
-    {burst && <div key={burst.id} className="score-flight" aria-hidden="true" style={{
+    {burst && <ScoreBurst burst={burst} />}
+  </DisplayScore.Provider>;
+}
+
+export function ScoreBurst({ burst }: { burst: Burst }) {
+  return <div key={burst.id} className="score-flight" aria-hidden="true" style={{
       left: burst.from.x, top: burst.from.y, color: burst.color, '--flight-ms': `${burst.duration}ms`,
       '--bar-color': burst.barColor,
       '--dx': `${burst.to.x - burst.from.x}px`, '--dy': `${burst.to.y - burst.from.y}px`,
     } as CSSProperties}>{Array.from({ length: 12 }, (_, i) => <i key={i} style={{
       '--scatter-x': `${Math.cos(i * 2.4) * (26 + i * 2)}px`, '--scatter-y': `${Math.sin(i * 2.4) * 30}px`,
-    } as CSSProperties} />)}</div>}
-  </DisplayScore.Provider>;
+    } as CSSProperties} />)}</div>;
 }

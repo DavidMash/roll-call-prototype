@@ -1,0 +1,517 @@
+.pressure[data-danger='human'] {
+  --risk: #ff697c;
+}
+.pressure[data-danger='opponent'] {
+  --risk: #63ecab;
+}
+.pressure[data-danger] [role='meter'] {
+  box-shadow: 0 0 12px color-mix(in srgb, var(--risk) 45%, transparent);
+}
+.pressure[data-urgent='true'] .duel-status b {
+  color: var(--risk);
+  text-shadow: 0 0 14px color-mix(in srgb, var(--risk) 40%, transparent);
+}
+.zone-sparks {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  color: var(--risk);
+  pointer-events: none;
+  z-index: 5;
+}
+.zone-sparks[data-side='opponent'] {
+  left: 100%;
+}
+.zone-sparks:after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  border: 2px solid;
+  border-radius: 50%;
+  animation: zone-wave var(--time) ease-out both;
+}
+.zone-sparks b {
+  position: absolute;
+  inset: -2.5px;
+  background: currentColor;
+  box-shadow: 0 0 5px;
+  animation: zone-dust var(--time) ease-out both;
+}
+.zone-sparks[data-fracture='true'] b {
+  height: 9px;
+  clip-path: polygon(0 0, 100% 30%, 40% 100%);
+}
+@keyframes zone-dust {
+  45% {
+    opacity: 1;
+  }
+  from {
+    transform: rotate(var(--angle)) translateX(0);
+  }
+  to {
+    transform: rotate(var(--angle)) translateX(var(--reach)) rotate(120deg);
+    opacity: 0;
+  }
+}
+@keyframes zone-wave {
+  35% {
+    opacity: 0.9;
+  }
+  from {
+    transform: scale(0.35);
+  }
+  to {
+    transform: scale(2.3);
+    opacity: 0;
+  }
+}
+.pressure[data-break='victory'] {
+  --break: 19px;
+  --edge: right;
+}
+.pressure[data-break='defeat'] {
+  --break: -19px;
+  --edge: left;
+}
+.pressure[data-break] [role='meter'] i {
+  animation: breakthrough calc(0.46s * var(--beat)) both;
+}
+.pressure[data-break] [role='meter'] {
+  transform-origin: var(--edge);
+  animation: breakbar calc(0.48s * var(--beat)) both;
+}
+.pressure[data-break='victory'] [role='meter']:after,
+.pressure[data-break='defeat'] [role='meter']:before {
+  animation: shard calc(0.47s * var(--beat)) both;
+}
+@keyframes breakthrough {
+  25% {
+    scale: 0.62;
+  }
+  to {
+    translate: var(--break) 0;
+    rotate: 95deg;
+    opacity: 0;
+  }
+}
+@keyframes shard {
+  to {
+    translate: var(--break) -14px;
+    rotate: 60deg;
+    opacity: 0;
+  }
+}
+@keyframes breakbar {
+  25% {
+    scale: 0.98 1.5;
+  }
+  60% {
+    filter: brightness(2);
+  }
+  to {
+    scale: 1 0.35;
+    opacity: 0.25;
+  }
+}
+.duel:has(.pressure[data-break]) .battle-difference {
+  animation: margin-pop calc(0.48s * var(--beat));
+}
+@keyframes margin-pop {
+  45% {
+    scale: 1.18;
+    filter: brightness(1.8);
+  }
+}
+.recovery-note {
+  position: fixed;
+  top: 15%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 14px;
+  border: 1px solid #6bf5c5;
+  border-radius: 30px;
+  background: #09211d;
+  color: #aaffdd;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  z-index: 125;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.battle-finish {
+  --accent: #ffd878;
+  --ink: #fff7de;
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  max-width: none;
+  max-height: none;
+  width: 100%;
+  height: 100dvh;
+  border: none;
+  padding: 16px;
+  background: #040608;
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+  overflow: auto;
+}
+.battle-finish[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.battle-finish::backdrop {
+  background: transparent;
+}
+.battle-finish[data-result='defeat'] {
+  --accent: #ff8585;
+}
+.battle-finish[data-result='escape'] {
+  --accent: #8edbff;
+}
+.battle-finish[data-stage='impact'] {
+  background: linear-gradient(transparent 10%, #0009);
+}
+.battle-finish[data-stage='reaction'] {
+  background: #020303;
+  animation: dusk calc(200ms * var(--pace)) both;
+}
+@keyframes dusk {
+  from {
+    opacity: 0;
+  }
+}
+body:has(.battle-finish[data-stage='impact'][data-result='escape']) .duel-field {
+  animation: slip calc(0.25s * var(--beat)) ease-in both;
+}
+@keyframes slip {
+  to {
+    opacity: 0;
+    translate: 0 12vh;
+  }
+}
+.finish-skip {
+  position: absolute;
+  bottom: 16px;
+  right: 16px;
+  background: #11151b;
+  color: #eee;
+  border: 1px solid #555;
+  border-radius: 9px;
+  padding: 12px 21px;
+  font: inherit;
+  cursor: pointer;
+  z-index: 3;
+}
+.reaction-stage,
+.outcome-card {
+  margin: auto;
+  width: min(100%, 450px);
+}
+.reaction-stage {
+  position: relative;
+}
+.reaction-stage p {
+  font-size: clamp(18px, 4vw, 24px);
+  font-weight: 650;
+  animation: dusk calc(200ms * var(--pace)) calc(160ms * var(--pace)) both;
+}
+.finish-eyes {
+  width: 100%;
+  animation: depart var(--reaction) both;
+}
+.finish-eyes .eye-idle,
+.finish-eyes .eye-gaze,
+.finish-eyes .eye-speech,
+.finish-eyes .eye-blink {
+  animation: none !important;
+}
+.finish-eyes .eye-expression {
+  animation: expression-shift var(--reaction) both;
+}
+.battle-finish[data-name='Hunter'] {
+  --first: 1.28;
+  --last: 0.53;
+  --look: -6px;
+}
+.battle-finish[data-name='Wanderer'] {
+  --first: 0.85;
+  --last: 0.67;
+  --look: 5px;
+}
+.battle-finish[data-name='Enforcer'] {
+  --first: 1.54;
+  --last: 0.95;
+  --look: 0px;
+}
+.battle-finish[data-name='Police'] {
+  --first: 1;
+  --last: 0.82;
+  --look: 0px;
+}
+.battle-finish[data-result='defeat'][data-name='Hunter'] {
+  --first: 1;
+  --last: 0.77;
+  --look: 3px;
+}
+.battle-finish[data-result='defeat'][data-name='Wanderer'] {
+  --first: 1.45;
+  --last: 1.16;
+  --look: -4px;
+}
+.battle-finish[data-result='defeat'][data-name='Enforcer'] {
+  --first: 1;
+  --last: 1;
+  --look: 0px;
+}
+.battle-finish[data-result='defeat'][data-name='Police'] {
+  --first: 1;
+  --last: 1;
+  --look: 0px;
+}
+.finish-eyes .eye-gaze {
+  animation: finish-look var(--reaction) both !important;
+}
+.battle-finish[data-result='victory'][data-name='Police'] [data-lead='false'] .eye-gaze {
+  --look: var(--drift);
+}
+.battle-finish[data-result='victory'][data-name='Police'] [data-lead='false'] .eye-idle {
+  animation: disband var(--reaction) both !important;
+}
+.battle-finish[data-result='victory'][data-name='Police'] [data-lead='false']:first-child .eye-idle {
+  animation-duration: calc(0.83 * var(--reaction)) !important;
+}
+.battle-finish[data-result='victory'][data-name='Wanderer'] .finish-eyes {
+  animation-name: thoughtful;
+}
+.battle-finish[data-result='escape'] .finish-eyes {
+  --look: 10px;
+  --first: 1;
+  --last: 0.95;
+}
+@keyframes disband {
+  50% {
+    transform: translateY(5px);
+  }
+  75%,
+  100% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes thoughtful {
+  0% {
+    opacity: 1;
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(8px);
+  }
+  85%,
+  100% {
+    transform: translateY(12px) scaleY(0.08);
+    opacity: 0;
+  }
+}
+@keyframes depart {
+  0% {
+    opacity: 0;
+  }
+  15%,
+  74% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes expression-shift {
+  0%,
+  12% {
+    transform: scaleY(1);
+  }
+  26% {
+    transform: scaleY(var(--first));
+  }
+  57%,
+  78% {
+    transform: scaleY(var(--last));
+  }
+  100% {
+    transform: scaleY(0.04);
+  }
+}
+@keyframes finish-look {
+  0%,
+  20% {
+    transform: translateX(0);
+  }
+  48%,
+  88% {
+    transform: translateX(var(--look));
+  }
+}
+.outcome-card {
+  padding: 26px clamp(12px, 4vw, 30px);
+  border-radius: 18px;
+  border: 1px solid #343437;
+  background: linear-gradient(#17191d, #0e1013);
+  box-shadow: 0 20px 80px #000;
+}
+.finish-kicker {
+  letter-spacing: 0.21em;
+  color: var(--accent);
+  font-weight: 900;
+  font-size: 13px;
+}
+.outcome-card h1 {
+  font-size: clamp(36px, 10vw, 65px);
+  font-weight: 1000;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  margin: 8px 0 6px;
+}
+.battle-finish[data-stage='title'] .outcome-card {
+  animation: title-rise calc(460ms * var(--pace)) both;
+}
+@keyframes title-rise {
+  from {
+    opacity: 0;
+    transform: scale(0.93);
+  }
+}
+.outcome-margin {
+  margin: 0;
+  color: #dadade;
+  font-weight: 650;
+}
+.final-scores {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 22px 0;
+}
+.final-scores > div {
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  background: #080a0e;
+  border-radius: 10px;
+  padding: 14px 4px;
+  border: 1px solid #25272d;
+}
+.final-scores [data-winner='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.final-scores span {
+  font-size: clamp(10px, 2.9vw, 13px);
+  letter-spacing: 0.06em;
+  font-weight: 850;
+}
+.final-scores strong {
+  font-size: clamp(16px, 4.5vw, 27px);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.finish-lives {
+  color: #ffa0a5;
+  font-weight: 700;
+}
+.finish-lives div {
+  font-size: 20px;
+  color: #ff6f80;
+}
+.finish-lives span {
+  color: #ccc;
+}
+.battle-finish[data-static='false'] .finish-lives div {
+  animation: margin-pop calc(0.55s * var(--pace));
+}
+.outcome-card details {
+  margin: 12px 0;
+  font-size: 14px;
+}
+.outcome-card summary {
+  padding: 12px;
+  color: #d4d6db;
+  cursor: pointer;
+}
+.outcome-card table {
+  width: 100%;
+  font-size: 12px;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.outcome-card th,
+.outcome-card td {
+  padding: 6px 1px;
+  overflow-wrap: anywhere;
+  border-top: 1px solid #303135;
+}
+.outcome-card th:first-child {
+  text-align: left;
+  width: 46%;
+}
+.detail-scores strong {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--accent);
+}
+.battle-finish[data-paused='true'] * {
+  animation-play-state: paused !important;
+}
+@media (max-height: 600px) {
+  .outcome-card {
+    padding-block: 14px;
+  }
+  .final-scores {
+    margin: 12px 0;
+  }
+}
+
+body:has(.battle-finish[data-stage='impact']) :is(.duel-status b, .duel-foot strong) {
+  visibility: hidden;
+}
+.battle-finish[data-stage='title'] :is(.consequences[hidden], .outcome-continue) {
+  display: block !important;
+  visibility: hidden;
+}
+.battle-finish[data-stage='title'][data-ko='true'] .finish-kicker {
+  animation: ko-hit calc(800ms * var(--pace)) both;
+}
+.battle-finish[data-stage='title'][data-ko='true'] :is(h1, .outcome-margin, .final-scores) {
+  animation: dusk calc(0.3s * var(--pace)) calc(0.48s * var(--pace)) both;
+}
+@keyframes ko-hit {
+  0%,
+  48% {
+    transform: translateY(70px) scale(2.05);
+  }
+}
+.battle-finish[data-result='defeat'][data-name='Enforcer'] .eye-expression {
+  animation: none;
+}
+
+.battle-finish .outcome-continue {
+  color: #050708;
+}
+.battle-finish[data-result='defeat'][data-name='Wanderer'] .finish-eyes {
+  animation:
+    depart var(--reaction) both,
+    delight var(--reaction) both;
+}
+@keyframes delight {
+  42% {
+    transform: translateY(-8px);
+  }
+  60% {
+    transform: translateY(1px);
+  }
+}
+.duel[data-frozen='true'] .zone-sparks *,
+.duel[data-frozen='true'] .pressure[data-break] * {
+  animation-play-state: paused !important;
+}

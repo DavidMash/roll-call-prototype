@@ -1,0 +1,338 @@
+import { finishRoute, kindOf, type Stop } from './encounterRoutes';
+import { validateAction } from './engine';
+import { activeFace } from './dice';
+import { CompetitiveBattle, type BattleConfig, type BattleResult } from './battle';
+import { chapterNumberForRound, chapterRoundForRound } from './chapters';
+import { Resolver } from './effects';
+import { availableHandIds } from './hands';
+import { getEncounterGoalBreakdown, startingTargetForScenario } from './goals';
+import { attachLedger, cloneLedger, ledgerForState } from './ledger';
+import { syncActiveDiceProjection, rosterDice } from './inventory';
+import { resetDieRoundState } from './specialDice';
+import type { GameState } from './types';
+
+export type BattleKind = 'finalTrial' | 'interception' | 'additional';
+export interface RunBattleOffer {
+  kind: BattleKind;
+  source: string;
+  opponentName: string;
+  opponent: BattleConfig['opponent'];
+  first: BattleConfig['first'];
+  endZone?: bigint;
+  baseAP?: BattleConfig['baseAP'];
+}
+interface Attempt {
+  opportunity: string;
+  id: string;
+  runId: string;
+  round: number;
+  chapter: number;
+  attempt: number;
+  kind: BattleKind;
+  source: string;
+  opponentName: string;
+  camp: number;
+  origin?: Stop['at'];
+}
+export interface BattleReceipt extends Attempt {
+  result: BattleResult;
+  destination: GameState['phase'];
+  payout: GameState['lastRoundPayout'];
+  goldChange: number;
+  temperChange: number;
+}
+export interface BattleJournal {
+  pending?: Attempt;
+  flight?: import('./battlePersistence').Flight;
+  awaiting?: string;
+  retry?: { round: number; offer: RunBattleOffer };
+  receipts: BattleReceipt[];
+}
+
+const classifications = {
+  finalTrial: 'mandatoryTrial',
+  interception: 'roundReplacement',
+  additional: 'chapterSettlement',
+} as const;
+
+// The suspended parent cannot accept gameplay commands while its
+// participant owns the working inventory. The command log reconstructs that copy.
+export function enterRunBattle(run: GameState, request: RunBattleOffer) {
+  const gate = run.routing?.gate;
+  const stop = gate?.stop;
+  if (
+    run.routing &&
+    (!stop ||
+      gate.stage !== 'ready' ||
+      stop.source !== request.source ||
+      kindOf(stop) !== request.kind ||
+      gate.parent !== run.phase)
+  )
+    throw Error('Unauthorized encounter route.');
+  if (
+    (!gate && (run.phase !== 'shop' || !run.shop?.visitId)) ||
+    run.lives <= 0 ||
+    run.battleJournal?.pending ||
+    run.battleJournal?.awaiting ||
+    run.participant ||
+    (run.merchant && !run.merchant.complete) ||
+    run.infernoVisit
+  )
+    throw Error('Battle entry requires an available encounter or prepared Camp.');
+  const journal = run.battleJournal ?? { receipts: [] };
+  const retry =
+    request.kind === 'finalTrial' && journal.retry?.round === run.round + Number(!run.bust)
+      ? journal.retry
+      : undefined;
+  const offer = retry?.offer ?? request;
+  const { kind, source, opponentName } = offer;
+  const additional = kind === 'additional';
+  if (!additional || stop?.at === 'map') {
+    const error = validateAction(
+      { ...run, battleJournal: undefined, routing: undefined },
+      { type: run.bust ? 'RETRY_ROUND' : 'NEXT_ROUND' },
+    );
+    if (error) throw Error(error);
+  }
+  const round = run.round + Number((!additional || stop?.at === 'map') && !run.bust);
+  if (stop && stop.round !== round) throw Error('Stale encounter route.');
+  const local = chapterRoundForRound(round);
+  if (
+    !source ||
+    !opponentName ||
+    !Object.hasOwn(classifications, kind) ||
+    (!additional && (kind === 'finalTrial' ? local !== 6 : ![2, 4, 5].includes(local)))
+  )
+    throw Error('Wrong underlying Round for battle.');
+  const chapter = chapterNumberForRound(round);
+  const opportunity = JSON.stringify([
+    run.seed,
+    chapter,
+    additional ? null : round,
+    kind,
+    additional ? source : null,
+  ]);
+  const previous = journal.receipts.filter((r) => r.opportunity === opportunity);
+  if (previous.length && !retry) throw Error('Battle opportunity already consumed.');
+  const attempt = previous.length + 1;
+  const id = opportunity + '/' + attempt;
+  const pending: Attempt = {
+    id,
+    opportunity,
+    runId: ledgerForState(run).runId,
+    chapter,
+    round,
+    kind,
+    attempt,
+    source,
+    opponentName,
+    camp: run.shop?.visitId ?? 0,
+    ...(stop && { origin: stop.at }),
+  };
+  const state: GameState = { ...structuredClone(run), history: [], historyV2: [], actionJournal: [] };
+  delete state.battleJournal;
+  delete state.routing;
+  state.nextActionId++;
+  if (!run.bust) state.roundAttemptNumber = 1;
+  const goal = getEncounterGoalBreakdown(
+    round,
+    state.bossSchedule[round] ?? null,
+    state.specialOfferEffects.silence,
+    (n) => state.bossSchedule[n],
+    startingTargetForScenario(state.scenario),
+    state.rulesRevision,
+  ).finalGoal;
+  const battle = new CompetitiveBattle({
+    id,
+    seed: run.seed,
+    round,
+    referenceGoal: goal,
+    endZone: offer.endZone ?? goal,
+    first: offer.first,
+    baseAP: offer.baseAP,
+    encounter: classifications[kind],
+    names: { human: 'You', opponent: opponentName },
+    opponent: offer.opponent,
+    human: {
+      inventory: state.diceInventory,
+      hands: availableHandIds(state),
+      gold: state.gold,
+      temper: state.temper,
+      rerolls: state.infernoRewards.upgrades.manualRerolls,
+      upgrades: state.battleUpgrades,
+      origin: { state, additional, runId: pending.runId },
+    },
+  });
+  run.battleJournal = { ...journal, pending };
+  return battle;
+}
+
+// One-time encounters keep genuine transactions. Project permanent changes back
+// onto the original Camp rather than treating a whole combat board as a Camp.
+function resumeParentState(run: GameState, work: GameState) {
+  const camp = structuredClone(run);
+  const {
+    gold,
+    temper,
+    lives,
+    forgeUnlocked,
+    diceInventory,
+    handLevels,
+    handPlayCounts,
+    itemInventory,
+    itemDiscovery,
+    quests,
+    flameSlots,
+    stats,
+    nextHistorySeq,
+    nextPlaybackEventId,
+    nextActionId,
+    historyV2,
+  } = work;
+  Object.assign(camp, {
+    gold,
+    temper,
+    lives,
+    forgeUnlocked,
+    diceInventory,
+    handLevels,
+    handPlayCounts,
+    itemInventory,
+    itemDiscovery,
+    quests,
+    flameSlots,
+    stats,
+    nextHistorySeq,
+    nextPlaybackEventId,
+    nextActionId,
+    historyV2,
+    history: [],
+    actionJournal: [],
+  });
+  syncActiveDiceProjection(camp);
+  camp.dieRoundState = resetDieRoundState(rosterDice(camp));
+  return camp;
+}
+
+/** Atomic publication. A stale token cannot release the current attempt or pay twice. */
+export function settleRunBattle(run: GameState, battle: CompetitiveBattle, expected: string): BattleReceipt {
+  const journal = run.battleJournal;
+  const pending = journal?.pending;
+  const result = battle.result;
+  const config = battle.configuration;
+  if (
+    !journal ||
+    !pending ||
+    !result ||
+    expected !== result.id ||
+    result.id !== pending.id + '/settlement' ||
+    config.human.origin?.runId !== pending.runId ||
+    pending.runId !== ledgerForState(run).runId ||
+    (run.shop?.visitId ?? 0) !== pending.camp
+  )
+    throw Error('Stale or unfinished battle.');
+  const work = battle.completedHumanRun();
+  // close() retains a detached presentation tray, including borrowed faces.
+  // Only the owned inventory and its current physical faces can enter settlement.
+  syncActiveDiceProjection(work);
+  const { kind } = pending;
+  const clear = kind !== 'additional' && result.outcome === 'victory';
+  const mandatory = kind === 'finalTrial';
+  const attemptStats = work.stats.rounds.at(-1)!;
+  const ledger = cloneLedger(ledgerForState(run));
+  // Retain participant history, but keep failed and extra Hands out of the
+  // evidence window even if a normal clear shares the same attempt number.
+  if (!clear) for (const event of work.historyV2) event.nonQualifyingBattle = true;
+  ledger.events.push(...work.historyV2);
+  attachLedger(work, ledger);
+  if (journal.flight) work.nextActionId = run.nextActionId;
+  work.nextActionId++;
+  const resolver = new Resolver(work);
+  if (kind === 'additional') {
+    resolver.commitEncounterTemper();
+    work.stats.rounds.pop();
+  } else {
+    // Participant close previews a Life loss. The retry helper owns its application.
+    if (mandatory && !clear) work.lives = result.livesBefore;
+    resolver.settleCompetitiveRound(result.outcome, mandatory);
+  }
+  let next = work;
+  if (!clear && !mandatory) {
+    next = resumeParentState(run, work);
+    attachLedger(next, ledger);
+    const resume = new Resolver(next);
+    if (!next.lives) {
+      next.phase = 'lost';
+      next.round = pending.round;
+      next.score = result.humanScore;
+      next.target = work.target;
+      next.stats.loss = {
+        round: pending.round,
+        score: work.score,
+        manualRerollsRemaining: work.manualRerollsRemaining,
+        afterAction: attemptStats.lastAction,
+        afterHand: attemptStats.lastHand,
+        values: work.dice.map((d) => activeFace(d).rank),
+        consumed: work.consumed,
+      };
+      next.shop = null;
+      next.roundCheckpoint = null;
+      resume.emit({ type: 'RUN_LOST', message: 'Battle lost. No Lives remain.' });
+    } else if (kind === 'interception' && result.outcome === 'defeat') {
+      next.round = pending.round;
+      next.roundAttemptNumber = work.roundAttemptNumber + 1;
+      resume.startRound();
+    }
+  }
+  if (next.phase === 'error') throw Error('Battle continuation failed.');
+  if (run.routing) {
+    next.routing = structuredClone(run.routing);
+    finishRoute(next, result.outcome === 'escape');
+    if (next.routing.gate?.stage === 'detour') {
+      const { roundSummary, specialOffer } = next;
+      if (!next.shop) {
+        new Resolver(next).openShop('forward', true);
+        if (['review', 'rewards', 'conquest'].includes(next.routing.gate.stop.at))
+          next.routing.preparedFinal = next.shop!.visitId;
+      }
+      next.phase = 'shop';
+      next.roundSummary = roundSummary;
+      next.specialOffer = specialOffer;
+    }
+  }
+  const receipt: BattleReceipt = {
+    ...pending,
+    result: {
+      ...result,
+      livesAfter: next.lives,
+      continuation: next.phase === 'shop' ? 'camp' : next.phase === 'lost' ? 'gameOver' : 'encounter',
+    },
+    destination: next.phase,
+    payout: clear ? next.lastRoundPayout : null,
+    goldChange: next.gold - run.gold,
+    temperChange: next.temper - run.temper,
+  };
+  next.battleJournal = { receipts: [...journal.receipts, receipt] };
+  if (!mandatory && journal.retry) next.battleJournal.retry = journal.retry;
+  if (mandatory && !clear && next.lives) {
+    next.battleJournal.retry = {
+      round: pending.round,
+      offer: {
+        kind,
+        source: pending.source,
+        opponentName: pending.opponentName,
+        first: config.first,
+        baseAP: config.baseAP,
+        opponent: config.opponent,
+        endZone: config.endZone,
+      },
+    };
+  }
+  new Resolver(next).emitV2({ kind: 'battle_settled', settlement: structuredClone(receipt) });
+  if (!journal.flight) next.nextActionId++;
+  for (const key of Object.keys(run) as (keyof GameState)[])
+    if (!(key in next)) Reflect.deleteProperty(run, key);
+  Object.assign(run, next);
+  attachLedger(run, ledger);
+  return structuredClone(receipt);
+}

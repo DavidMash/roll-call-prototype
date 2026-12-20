@@ -7,6 +7,7 @@ export interface ParticipantScope {
 }
 export interface ParticipantBoardScope extends ParticipantScope {
   readonly referenceGoal?: bigint;
+  readonly additional?: boolean;
   readonly quicken?: number;
   readonly availableHands: readonly HandId[];
 }

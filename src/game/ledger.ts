@@ -103,7 +103,7 @@ export function recentHistory(state: GameState): RunHistoryV2Event[] {
  */
 export function compactRuntimeLedger(state: GameState): void {
   const ledger = ledgerForState(state);
-  ledger.actions = ledger.actions.slice(-RUNTIME_ACTION_LIMIT);
+  ledger.actions = ledger.actions.slice(-Math.max(RUNTIME_ACTION_LIMIT, (state.battleJournal?.flight?.sequence ?? 0) + 1));
   if (ledger.events.length > RECENT_HISTORY_LIMIT) {
     const clears = ledger.events.filter(event => event.kind === 'round_attempt_finished'
       && event.outcome === 'cleared').slice(-ENGULFMENT_EVIDENCE_ROUNDS);

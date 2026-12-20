@@ -198,7 +198,7 @@ test('real opening playback, read-only switching, NPC reply and return', async (
   });
   const p = await ctx.newPage();
   try {
-    await open(p, 'character=Hunter&level=1&zone=10000', true);
+    await open(p, 'character=Hunter&level=1&zone=10000&intro=rolls', true);
     await p.getByLabel('View Hunter board').click();
     await p
       .locator(rival + '.die')
@@ -271,7 +271,8 @@ test('ready-to-fire Enforcer, four AP Hunter and Police group', async ({ page })
   await expect(page.locator(rival + '.duel-ap [data-source=recurring].lit')).toHaveCount(2);
   await snap(page, 'hunter-adrenaline');
   await open(page, 'character=Police&view=opponent');
-  await expect(page.locator('.sky [data-character=police]')).toBeVisible();
+  await expect(page.locator('.duel-board .character-art')).toHaveCount(0);
+  await expect(page.getByLabel('View Police board')).toHaveAttribute('aria-pressed','true');
   await snap(page, 'police');
 });
 
@@ -381,6 +382,14 @@ test('turn refill and temporary AP animate on grant without replaying on restora
   await expect(page.locator(human + '.duel-ap .ap-gain')).toHaveCount(0);
   await open(page, 'character=Hunter&zone=1&pause=1', true);
   await play(page, 'chance');
+  // Wait for the scored endpoint, including the transfer, before timing the banner.
+  await page.waitForFunction(() => {
+    const burst = document.querySelector('.zone-sparks[data-side="opponent"] b');
+    return burst && burst.getBoundingClientRect().width > 0 && burst.getAnimations().length > 0;
+  });
+  await expect(page.locator('.turn-band')).toHaveCount(0);
+  // Red AP now arrives from the actual Last Stand banner after the complete Hand.
+  await expect(page.locator('.turn-band[data-side="opponent"]')).toContainText('LAST STAND');
   await expect(page.locator('body')).toHaveAttribute('data-adrenaline', 'ap-grant');
   await expect(page.locator('body')).toHaveAttribute('data-recurring', 'ap-refill');
 });

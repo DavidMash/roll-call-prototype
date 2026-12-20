@@ -16,7 +16,7 @@ export type RiveActivePose = 'magnetic' | 'missingLink' | 'conjoined' | 'mirror'
 export const MAX_RIVE_REPEATED_BEATS = 8;
 
 /** Builds presentation-only Rive beats. State, session, ledger, and canonical history remain untouched. */
-export function projectRiveDicePlayback(resolution: Resolution): Resolution {
+export function projectRiveDicePlayback<T extends Pick<Resolution, 'events'>>(resolution: T): T {
   const events: GameEvent[] = [];
   const repeatedCueCounts = new Map<string, number>();
   for (let eventIndex = 0; eventIndex < resolution.events.length; eventIndex++) {

@@ -168,7 +168,7 @@ function infernoHistoryEvents(state: InfernoHistory) {
   // credit for clears on the previous Time Travel branch.
   const chapter = state.round && chapterNumberForRound(state.round);
   const cutoff = chapter && state.chapterLifecycle?.[chapter]?.infernoEvidenceThrough;
-  const history = cutoff == null ? state.historyV2 : state.historyV2.filter(event => event.seq <= cutoff);
+  const history = state.historyV2.filter(event => !event.nonQualifyingBattle && (cutoff == null || event.seq <= cutoff));
   return classifyRunHistoryV2Timelines(history, state.historyV2Coverage,
     event => event.reason !== 'time_travel' || ((state.rulesRevision ?? 1) < 2 && event.itemSource !== 'timeMachine')).canonicalEvents();
 }

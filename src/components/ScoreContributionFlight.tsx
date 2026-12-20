@@ -28,7 +28,7 @@ function contribution(event: GameEvent) {
 // Pack the sparks onto one small texture so the whole clump moves in a single animation.
 // At 4,096 sparks across an 80px clump, individual sparks are about a pixel wide.
 const MAX_PARTICLES = 4096;
-function paintCluster(canvas: HTMLCanvasElement, count: number, size: number, color: string, fiery: boolean) {
+export function paintCluster(canvas: HTMLCanvasElement, count: number, size: number, color: string, fiery: boolean) {
   const frames = fiery ? 4 : 1;
   const pixels = Math.ceil(size * Math.min(2, window.devicePixelRatio || 1));
   canvas.width = pixels * frames;
@@ -64,7 +64,7 @@ function paintCluster(canvas: HTMLCanvasElement, count: number, size: number, co
   }
 }
 
-export function ScoreContributionFlight({ event, animatedDice }: { event: GameEvent; animatedDice: boolean }) {
+export function ScoreContributionFlight({ event, animatedDice, scope, rate = 1 }: { event: GameEvent; animatedDice: boolean; scope?: string; rate?: number }) {
   const cluster = useRef<HTMLSpanElement>(null);
   const texture = useRef<HTMLCanvasElement>(null);
   const cue = contribution(event);
@@ -72,13 +72,28 @@ export function ScoreContributionFlight({ event, animatedDice }: { event: GameEv
   const metric = cue?.metric;
   const count = Math.min(MAX_PARTICLES, Math.ceil(Number(cue?.amount ?? 0)));
   const size = Math.min(80, Math.ceil(10 * Math.sqrt(count) + 3));
-  const duration = animatedDice ? rivePlaybackDelay(event, 'sequenced', false) : playbackTickMs(event, 'sequenced');
+  const duration = rate * (animatedDice ? rivePlaybackDelay(event, 'sequenced', false) : playbackTickMs(event, 'sequenced'));
   useLayoutEffect(() => {
     const blob = cluster.current;
     if (!sourceSelector || !blob || !texture.current) return;
-    const source = Array.from(document.querySelectorAll<HTMLElement>(sourceSelector)).find(el => el.getClientRects().length);
-    const target = document.querySelector<HTMLElement>(`.score-box-${metric}`);
+    const board = scope ? document.querySelector(scope) : document;
+    if (!board) return;
+    const origin = metric === 'pips' || metric === 'mult' ? board : document;
+    const source = Array.from(origin.querySelectorAll<HTMLElement>(sourceSelector)).find(el => el.getClientRects().length);
+    const target = board.querySelector<HTMLElement>(`.score-box-${metric}`);
     if (!source || !target) return;
+    // Both boards stay mounted. Keep the resolving row clear of the overlaid equation,
+    // including when a Free Play changes the Hand on a short scorecard.
+    if (scope && metric === 'mult') {
+      const panel = source.closest('.scorecard-panel');
+      const equation = board.querySelector('.resolution');
+      if (panel && equation) {
+        const row = source.getBoundingClientRect();
+        const top = equation.getBoundingClientRect().bottom;
+        const bottom = panel.getBoundingClientRect().bottom;
+        panel.scrollTop += Math.min(0, row.top - top) || Math.max(0, row.bottom - bottom);
+      }
+    }
     const from = source.getBoundingClientRect();
     const to = target.getBoundingClientRect();
     if (!from.width || !to.width) return;
@@ -117,7 +132,7 @@ export function ScoreContributionFlight({ event, animatedDice }: { event: GameEv
       { boxShadow: `inset 0 0 14px ${color}, 0 0 8px ${color}`, offset: .93 }, { boxShadow: 'none' },
     ], duration);
     return () => { sourceFlash.cancel(); flight.cancel(); landing.cancel(); };
-  }, [event.id, sourceSelector, metric, duration, count, size]);
+  }, [scope, event.id, sourceSelector, metric, duration, count, size]);
   return count > 0 ? <span ref={cluster} className="score-contribution-flight" data-metric={metric} data-particles={count}
     aria-hidden="true" style={{ width: `calc(${size}px * var(--particle-scale))`, aspectRatio: 1 }}><canvas ref={texture} /></span> : null;
 }
