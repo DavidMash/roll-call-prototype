@@ -155,6 +155,7 @@ export function recoveryRoll(board: Board, witness?: (dieId: number, rank?: Rank
 }
 
 export interface BattleAvailability {
+  wager?: boolean;
   stage: 'play' | 'reroll' | 'decision' | 'recovery' | 'finished';
   reason: string;
   recoveries: ParticipantAction[];
@@ -194,6 +195,8 @@ export function boardAvailability(
     recoveries: ParticipantAction[] = [],
   ): BattleAvailability => ({ stage, reason, recoveries });
   if (pending) return status('decision', 'Resolve the captured Pelt.');
+  if (board.scoreWagers.pendingDoubleOrNothing)
+    return { ...status('decision', 'Resolve Double or Nothing.'), wager:true };
   if (battlePlays(board, [], true).length) return status('play', 'A manual Hand is available.');
   const roll = recoveryRoll(board);
   if (roll === 'available')

@@ -4,7 +4,7 @@ import { currentQuest } from './quests';
 import { encounterNode } from './progression';
 import { chapterRoundForRound } from './chapters';
 
-export type Stop = { round: number; source: string } & (
+export type Stop = { initiative?: import('./battleTerms').Initiative; round: number; source: string } & (
   | { at: 'opening'; occupies?: boolean }
   | { at: 'map'; kind: 'interception' | 'finalTrial' | 'additional' }
   | { at: 'character' | 'review' | 'rewards' | 'conquest' | 'between' | 'ending'; afterClaims?: number }

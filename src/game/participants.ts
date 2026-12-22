@@ -9,7 +9,7 @@ import { normalizeItemInventory, removeItem } from './items';
 import { canonicalPlayPreview } from './playPreview';
 import { emptySelection, normalizeBoardSelection, type Selection } from './selection';
 import { boardSnapshot } from './telemetry';
-import { sameParticipant, type ParticipantBoardScope, type ParticipantDieRef, type ParticipantId, type ParticipantScope } from './participantScope';
+import { membership, sameParticipant, type ParticipantBoardScope, type ParticipantDieRef, type MemberId, type ParticipantScope } from './participantScope';
 import type { Action, DiceInventory, FlameSlots, GameEvent, GameState, HandId, HandLevels, ItemInventory } from './types';
 import type { RunHistoryV2Event } from './runHistoryV2';
 
@@ -38,6 +38,7 @@ export interface HumanLoadout extends ParticipantLoadout {
 const participantCommands = [
   'PLAY', 'MANUAL_REROLL', 'DEPLOY_TANK', 'FEED_FURNACE',
   'INVOKE_CHAMELEON', 'ACTIVATE_ITEM', 'TOGGLE_CHARGE',
+  'TOGGLE_ALL_IN', 'ACCEPT_DOUBLE_OR_NOTHING', 'DECLINE_DOUBLE_OR_NOTHING',
   'ACTIVATE_BURN_IT_DOWN', 'ACTIVATE_BRIBERY', 'ACTIVATE_GREASE_THE_ENGINE', 'ACTIVATE_LIGHTNING_STRIKE', 'ACTIVATE_DARE_DEVIL', 'RESOLVE_PELT',
 ] as const satisfies readonly Action['type'][];
 export type ParticipantAction = Extract<Action, {type: typeof participantCommands[number]}>;
@@ -112,31 +113,64 @@ function openBoard(seed: string, round: number, sequence: number, scope: Partici
   return {state, events:resolver.events};
 }
 
-/** One in-memory command stream. The two working boards never share mutable inventory or effect state. */
+/** One in-memory command stream. The working boards never share mutable inventory or effect state. */
 export class ParticipantEncounter {
-  private readonly boards: Record<ParticipantId, GameState>;
-  private readonly selections = {human: emptySelection(), opponent: emptySelection()};
+  private readonly boards: Record<'human'|'opponent', GameState> & {ally?:GameState};
+  private readonly selections = {ally:emptySelection(), human: emptySelection(), opponent: emptySelection()};
   private readonly receipts: ParticipantReceipt[] = [];
   private sequence = 0;
   private closed = false;
   private readonly integrated: boolean;
 
-  constructor(readonly id: string, seed: string, human: HumanLoadout, opponent: ParticipantLoadout, round = 1, referenceGoal?: bigint) {
+  constructor(readonly id: string, seed: string, human: HumanLoadout, opponent: ParticipantLoadout, round = 1, referenceGoal?: bigint, ally?: ParticipantLoadout, readonly attempt?: string) {
     this.integrated = !!human.origin;
     if (!Number.isSafeInteger(round) || round < 1) throw Error('Invalid encounter Round.');
     if (!id) throw Error('An encounter needs an identity.');
-    const open = (participantId: ParticipantId, loadout: ParticipantLoadout) => {
-      const scope = {encounterId: id, participantId,
+    const open = (participantId: MemberId, loadout: ParticipantLoadout) => {
+      const scope = {encounterId: id, participantId, ...(attempt && {attempt}),
         ...(referenceGoal && participantId === 'human' && human.upgrades?.quicken && {quicken: human.upgrades.quicken}),
         ...(referenceGoal !== undefined && {referenceGoal}), availableHands: [...loadout.hands]};
       const {state, events} = openBoard(seed, round, this.sequence, scope, loadout, participantId === 'human' ? human : undefined);
-      this.receipts.push({encounterId: id, participantId, sequence: this.sequence++, action: null, events, history: state.historyV2.splice(0)});
+      this.receipts.push({encounterId: id, participantId, ...(attempt && {attempt}), sequence: this.sequence++, action: null, events, history: state.historyV2.splice(0)});
       return state;
     };
-    this.boards = {human: open('human', human), opponent: open('opponent', opponent)};
+    this.boards = {human: open('human', human), opponent: open('opponent', opponent),
+      ...(ally && { ally: open('ally', ally) })};
+  }
+
+  // The local score which ties the other team. May be negative.
+  peerThreshold(id: MemberId) {
+    let threshold = 0n;
+    for (const peer of Object.keys(this.boards) as MemberId[]) {
+      if (peer === id) continue;
+      const score = this.boards[peer]!.score;
+      threshold += membership[id].team === membership[peer].team ? -score : score;
+    }
+    return threshold;
+  }
+
+  syncHumanPressure(zone: bigint, exhausted: boolean, stand: boolean) {
+    const peer = this.peerThreshold('human');
+    this.setHumanPressure({
+      exhausted, target: exhausted ? peer : peer + zone,
+      ...(stand && { recoveryFloor: peer - zone + 1n }),
+    });
   }
 
   get nextSequence() { return this.sequence; }
+  setHumanPressure(pressure: NonNullable<ParticipantBoardScope['pressure']>) {
+    const state = this.boards.human;
+    if (state.flameSlots.some(f => f && ['allIn','doubleOrNothing','fullOfGrace'].includes(f.type)))
+      state.participant = { ...state.participant!, pressure };
+  }
+
+  projectAcceptance() {
+    const copy = structuredClone(this.boards.human);
+    const resolver = new Resolver(copy);
+    resolver.acceptDoubleOrNothing();
+    finishPlayerAction(resolver);
+    return {board:boardSnapshot(copy), recovery:(id:number)=>this.afterItem(copy,id)};
+  }
   get journal(): readonly ParticipantReceipt[] { return structuredClone(this.receipts); }
 
   get eventSummary() {
@@ -152,7 +186,7 @@ export class ParticipantEncounter {
   }
 
   /** End temporary board ownership without running any ordinary Round settlement. */
-  close(lifeCost:0|1 = 0): void {
+  close(lifeCost:0|1|2 = 0): void {
     if (this.closed) return;
     for (const board of Object.values(this.boards)) {
       if (board.participant?.referenceGoal) {
@@ -166,6 +200,7 @@ export class ParticipantEncounter {
     }
     this.boards.human.lives = livesAfterLoss(this.boards.human.lives,lifeCost);
     this.selections.human=emptySelection();
+    this.selections.ally=emptySelection();
     this.selections.opponent=emptySelection();
     this.closed = true;
   }
@@ -180,7 +215,7 @@ export class ParticipantEncounter {
   }
 
   private lookup(scope: ParticipantScope): GameState | undefined {
-    return scope?.encounterId === this.id && Object.hasOwn(this.boards, scope.participantId)
+    return scope?.encounterId === this.id && scope.attempt === this.attempt && Object.hasOwn(this.boards, scope.participantId)
       ? this.boards[scope.participantId] : undefined;
   }
 
@@ -211,12 +246,23 @@ export class ParticipantEncounter {
     const dieIds = dice.map(ref => ref.dieId);
     const error = validateAction(board, {type: 'PLAY', hand, dieIds,qualificationClaims});
     if (error) throw Error(error);
-    return canonicalPlayPreview(board, hand, dieIds, 0, qualificationClaims);
+    const preview = canonicalPlayPreview(board, hand, dieIds, 0, qualificationClaims);
+    const pressure = board.participant?.pressure;
+    const wager = board.scoreWagers.allInArmed && pressure ? {
+      needed: pressure.target > board.score ? pressure.target - board.score : 0n,
+      meetsTarget: board.score + preview.score >= pressure.target,
+      // The normal preview excludes downstream Free Plays and unresolved rolls.
+      uncertain: board.dice.some(d => d.owner !== 'player' || d.effects.some(e => e.type !== 'basic')) ||
+        board.flameSlots.some(f => f && f.type !== 'allIn') || board.itemInventory.slots.some(Boolean),
+    } : undefined;
+    return { ...preview, wager };
   }
 
   /** Only deterministic recovery Items are projected. This copy never enters the journal. */
   projectRecovery(scope: ParticipantScope, itemId: number) {
-    const state=this.lookup(scope);
+    return this.afterItem(this.lookup(scope), itemId);
+  }
+  private afterItem(state:GameState | undefined, itemId:number) {
     if (!state || !state.itemInventory.slots.some(i=>i?.id===itemId && ['rewinder','refreshment','emergencyPack'].includes(i.type))
       || validateAction(state,{type:'ACTIVATE_ITEM',itemId})) return null;
     const copy=structuredClone(state);
@@ -232,8 +278,10 @@ export class ParticipantEncounter {
     if (command.expectedSequence !== this.sequence) return 'Stale participant command.';
     const action = command.action;
     if (!action || !participantCommands.includes(action.type)) return 'Unavailable participant action.';
+    if (['TOGGLE_ALL_IN','ACCEPT_DOUBLE_OR_NOTHING','DECLINE_DOUBLE_OR_NOTHING'].includes(action.type) &&
+        (scope.participantId !== 'human' || !current.participant?.pressure)) return 'Requires a human competitive wager.';
     if (action.type === 'ACTIVATE_BURN_IT_DOWN' && !current.participant?.referenceGoal) return 'Requires a battle Reference Goal.';
-    if (action.type === 'ACTIVATE_ITEM' && current.participant?.referenceGoal && scope.participantId === 'opponent') return 'Opponent Items are unavailable.';
+    if (action.type === 'ACTIVATE_ITEM' && current.participant?.referenceGoal && scope.participantId !== 'human') return 'Opponent Items are unavailable.';
     try {
       return validateAction(current, action);
     } catch {
@@ -248,17 +296,17 @@ export class ParticipantEncounter {
     try {
       const action = structuredClone(command.action);
       // Peer state, the encounter log and the ordinary run are outside this transaction.
-      const next = structuredClone(this.boards[actor]);
+      const next = structuredClone(this.boards[actor]!);
       if (actor === 'human' && this.integrated) next.nextActionId++;
       else next.nextActionId = this.sequence;
       const resolver = new Resolver(next);
-      if (next.participant?.referenceGoal) resolver.opposingScore = this.boards[actor === 'human' ? 'opponent' : 'human'].score;
+      if (next.participant?.referenceGoal) resolver.opposingScore = this.peerThreshold(actor);
       if (action.type === 'RESOLVE_PELT' && actor === 'human') resolver.resolvePelt(action);
       else if (!applyBoardCommand(resolver, action)) return {error: 'Unavailable participant action.', events: []};
       if (actor === 'human') finishPlayerAction(resolver);
       assertDiceInventory(next.diceInventory, next.encounterDice);
       const result = {events: structuredClone(resolver.events)};
-      const receipt = {encounterId: this.id, participantId: actor, sequence: this.sequence,
+      const receipt = {encounterId: this.id, participantId: actor, ...(this.attempt && {attempt:this.attempt}), sequence: this.sequence,
         action, events: resolver.events, history: next.historyV2.splice(0)};
 
       this.boards[actor] = next;

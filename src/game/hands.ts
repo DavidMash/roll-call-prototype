@@ -102,18 +102,25 @@ export const roundToNearestHalf = (value: number) => Math.round(value * 2) / 2;
 export const roundToNearestQuarter = (value: number) => Math.round(value * 4) / 4;
 export const HAND_MULT_EXPONENT = 3.3;
 
-function monotonicProgression(
-  originalValue: number,
-  level: number,
-  minimumIncrease: number,
-  roundedTarget: (level: number) => number,
-): number {
-  let value = originalValue;
-  let previousIncrease = minimumIncrease;
-  for (let currentLevel = 2; currentLevel <= level; currentLevel++) {
-    const nextValue = Math.max(roundedTarget(currentLevel), value + previousIncrease);
-    previousIncrease = nextValue - value;
-    value = nextValue;
+// Keyed only by the catalog's starting factors. Keep the original quarter-rounded
+// recurrence, including the last increment. Higher player levels use a transient tail.
+const multiplierTables = new Map<number, number[]>();
+const cachedLevel = 512;
+function trainedMultiplier(start: number, level: number) {
+  let values = multiplierTables.get(start);
+  if (!values) {
+    values = [start - 0.25, start];
+    multiplierTables.set(start, values);
+  }
+  if (level < values.length) return values[level];
+  let value = values[values.length - 1];
+  let increment = value - values[values.length - 2];
+  for (let n = values.length; n <= level; n++) {
+    const target = roundToNearestQuarter(start * ((n + 5) / 6) ** HAND_MULT_EXPONENT);
+    const next = Math.max(target, value + increment);
+    increment = next - value;
+    value = next;
+    if (n <= cachedLevel) values.push(value);
   }
   return value;
 }
@@ -123,8 +130,7 @@ export function handStats(hand: HandId, level: number): HandStats {
   const startingMultiplier = HANDS[hand].startingMultiplier;
   return {
     level,
-    handMultiplier: monotonicProgression(startingMultiplier, level, 0.25,
-      currentLevel => roundToNearestQuarter(startingMultiplier * ((currentLevel + 5) / 6) ** HAND_MULT_EXPONENT)),
+    handMultiplier: trainedMultiplier(startingMultiplier, level),
   };
 }
 /**

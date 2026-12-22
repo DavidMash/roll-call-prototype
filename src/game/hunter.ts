@@ -1,3 +1,4 @@
+import { favorValue } from './relationships';
 import { scorecardCycleRelevantHands, unavailableEncounterHands } from './bosses';
 import { chapterNumberForRound } from './chapters';
 import { encounterHandIds } from './hands';
@@ -80,7 +81,7 @@ export const hunterBehavior: QuestBehavior = {
     return { terms: { objective: 'Hunt for Pelts', requirements: [], highRisk: false, expectedGold: 0,
       failureConditions: [], settlementMode: 'confirm', dialogue }, hunt: { favored: favor >= 2, captures: {} } };
   },
-  accepted(state, q) { q.hunt!.favored = (state.quests?.favor.hunter ?? 0) >= 2; },
+  accepted(state, q) { q.hunt!.favored = favorValue(state.quests?.favor,'hunter') >= 2; },
   prepareSettlement(state, q) {
     const n = heldPelts(state);
     q.terms.settlementDialogue = huntSettlementDialogue(n);

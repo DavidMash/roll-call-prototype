@@ -10,6 +10,7 @@ import { IconClipboardList } from '@tabler/icons-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { chapterRoundForRound, ROUNDS_PER_CHAPTER } from '../../game/chapters';
 import { characters, ordinaryCharacters } from '../../game/characters';
+import { graduated } from '../../game/teaching';
 import { questCommand, questName, type Quest, type QuestAction } from '../../game/quests';
 import { CharacterEyes } from './CharacterEyes';
 import type { Pose } from './portraits';
@@ -17,6 +18,18 @@ import { CharacterStage } from './CharacterStage';
 import './questEncounter.css';
 
 function ContractDetails({ q, round, content, state }: { state?: GameState; q: Quest; round: number; content?: ReactNode }) {
+  if(q.lesson){
+    const r=q.terms.requirements[0];
+    return <div className="quest-contract">
+      <h2>A HELPING HAND</h2>
+      <p>Play {r.label} {r.required===1?'once':r.required+' times'} before the Final Trial.</p>
+      {q.stage!=='offer'&&<p>{r.label} · {q.progress[r.id]} / {r.required}</p>}
+      {q.stage==='settlement'?<p>{q.failure??'You won together! Collect your Quest reward.'}</p>:<>
+      <p>Teach me this Hand and I’ll join you in the Final Trial.</p>
+      <p className="quest-risk"><b>Losing together costs two Hearts in total.</b></p>
+      <p>Win together for {q.allowance} Item {q.allowance===1?'selection':'selections'}.</p></>}
+    </div>;
+  }
   if (q.hunt) return <HuntDetails q={q} round={round} state={state}/>;
   const offered = q.stage === 'offer';
   const remaining = Math.max(0, q.chapter * ROUNDS_PER_CHAPTER - round);
@@ -46,7 +59,7 @@ export function QuestButton({ quest, round, state, content, onOpenChange, disabl
   const toggle = (value: boolean) => { setOpen(value); onOpenChange?.(value); };
   return <div className="quest-shortcut"><Button size="compact-sm" variant="light" color="yellow" disabled={disabled}
     className={stageIndicator ? 'quest-stage-trigger' : undefined} aria-label="Quest" onClick={() => toggle(true)}>
-      <span className="quest-trigger-copy"><span><IconClipboardList size={15}/> {quest.failure ? 'Quest failed' : 'Quest'}</span>{stageIndicator}</span></Button>
+      <span className="quest-trigger-copy"><span><IconClipboardList size={15}/> {quest.failure ? 'Quest failed' : quest.lesson?'Quest '+quest.progress[quest.lesson.hand]+'/'+quest.terms.requirements[0].required:'Quest'}</span>{stageIndicator}</span></Button>
     <Modal opened={open} onClose={() => { if (!document.querySelector('[data-testid="die-details-modal"], .definition-popup')) toggle(false); }} centered title={questName(quest)} size="md" scrollAreaComponent={ScrollArea.Autosize}>
       <Stack gap="xs"><CharacterEyes character={quest.character}/>
         <Text fw={700}>{quest.stage === 'failed' ? 'Awaiting Chapter-end settlement' : 'Active Quest'}</Text>
@@ -104,6 +117,18 @@ export function QuestEncounter({ quest: q, round, state, submit, content, busy =
     timers.current.push(window.setTimeout(() => setPose('exit'), reduced ? 0 : 350));
     timers.current.push(window.setTimeout(() => { pending.current = false; setPose('idle'); submit(action); }, reduced ? 0 : 1250));
   }
+  if(q.lesson?.pending){
+    const final=graduated(state);
+    const lines=final?["I think that's the last one.","When we met, I barely knew what to do with these things.","You've taught me everything I know.","If you ever find yourself in trouble... I'll be there."]:["Oh! I see it now.","Let me try…","When we reach the castle, you can count on me."];
+    return <FocusTrap active><section className="quest-encounter" role="dialog" aria-label="Lesson complete" aria-modal="true">
+      <CharacterStage id="pilgrim" pose="pleased" line={lines[line]}>
+        <div className="quest-contract"><h2>{q.terms.requirements[0].label.toUpperCase()} LEARNED</h2>
+        {final&&<p>THE WANDERER HAS LEARNED EVERY HAND</p>}
+        <p>THE WANDERER WILL JOIN YOU IN THE FINAL TRIAL</p></div>
+        <Button disabled={busy} onClick={()=>line+1<lines.length?setLine(line+1):submit(questCommand(q,'ACK_LESSON'))}>{line+1<lines.length?'Next line':'Continue'}</Button>
+      </CharacterStage>
+    </section></FocusTrap>
+  }
   const more = line + 1 < dialogue.length;
   const narrative = q.stage === 'encounter' || (q.stage === 'settlement' && more && !q.delivery?.decision && !q.collection?.review?.decision);
   return <FocusTrap active><section ref={encounter} tabIndex={-1} className="quest-encounter" role="dialog" aria-modal="true" aria-label={name + ' Quest'}>
@@ -117,7 +142,7 @@ export function QuestEncounter({ quest: q, round, state, submit, content, busy =
         <CargoDecision state={state} q={q} submit={submit} busy={busy || pending.current} act={act}/> :
         <><ContractDetails q={q} state={state} round={round} content={q.collection ? <CollectionManifest state={state} q={q}/> : q.delivery ? <ShipmentManifest state={state} q={q}/> : content}/>
         <Group justify="center" mt="sm">
-          {(!(q.hunt && q.stage === 'settlement') && (q.stage === 'settlement' || !ordinaryCharacters[q.character].mandatory)) && <Button variant="default" disabled={busy || pending.current}
+          {(!((q.hunt||q.lesson) && q.stage === 'settlement') && (q.stage === 'settlement' || !ordinaryCharacters[q.character].mandatory)) && <Button variant="default" disabled={busy || pending.current}
             onClick={() => act(q.stage === 'settlement' ? 'REFUSE_QUEST' : 'DECLINE_QUEST')}>{q.stage === 'settlement' ? 'Refuse settlement' : 'Decline'}</Button>}
           <Button color="yellow" c="dark.9" disabled={busy || pending.current} onClick={() => act(q.stage === 'settlement' ? 'SETTLE_QUEST' : 'ACCEPT_QUEST')}>
             {q.stage === 'settlement' ? 'Settle Quest' : 'Accept Quest'}</Button>

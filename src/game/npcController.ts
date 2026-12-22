@@ -126,7 +126,7 @@ export function planNpc(o: NpcObservation, c: ControllerConfig) {
     strategy = c.combat?.strategy,
     style = c.combat ? personalities[c.combat.personality] : profiles[c.profile],
     cap = breadth[c.tier];
-  const policy = { risk: style.risk + (o.peerFinished && o.peerScore > b.score ? 25 : 0), reserve: style.reserve };
+  const policy = { risk: style.risk + (o.peerFinished && o.peerScore > (o.teamScore ?? b.score) ? 25 : 0), reserve: style.reserve };
   let evaluations = 0,
     projections = 0;
   const plays = battlePlays(b);
@@ -135,7 +135,7 @@ export function planNpc(o: NpcObservation, c: ControllerConfig) {
     return canonicalPlayPreview(board, p.hand, p.dieIds, 0, p.qualificationClaims).score;
   };
   const remaining = b.participant!.availableHands.filter((h) => !unavailableEncounterHands(b).includes(h));
-  const finishNeed = o.peerScore - b.score + (o.actor === 'human' ? 0n : 1n);
+  const finishNeed = o.peerScore - (o.teamScore ?? b.score) + ((o.team ? o.team === 'home' : o.actor === 'human') ? 0n : 1n);
   const candidates: Candidate[] = shortlist(b, plays, cap)
     .map((action) => {
       const points = score(b, action);
@@ -364,6 +364,13 @@ export function planNpc(o: NpcObservation, c: ControllerConfig) {
       if (pair)
         return result(pair.action, 'Pursue recovery with two distinct Hands on separate Dice.', pair.score);
     }
+  }
+  // Last autonomous seat of a team. Take a known decisive shot before
+  // considering speculative preparation, including after a teammate recovered.
+  if (o.upcoming?.length === 0 && strongest && o.ap.remaining === 1 && !o.required &&
+      o.lead + strongest.score >= o.endZone && (!formation || o.lead < o.endZone)) {
+    return result(strongest.action, o.lead >= o.endZone
+      ? 'Extend the team lead before the reply.' : 'Put the other team into Last Stand.', strongest.score);
   }
   if (formation) {
     const attack = strongest;

@@ -1,6 +1,6 @@
 import { activeEncounterDice, unavailableEncounterHands } from '../../game/bosses';
 import { ROUNDS_PER_CHAPTER } from '../../game/chapters';
-import { availableShopStages, dispatch, newRun } from '../../game/engine';
+import { execute, availableShopStages, dispatch, newRun } from '../../game/engine';
 import { Resolver } from '../../game/effects';
 import { chunkForResolution } from '../../game/ledger';
 import { handOptions } from '../../game/hands';
@@ -17,7 +17,13 @@ import { caravanFixtures, caravanStart, isCaravanFixture } from './caravanStart'
 import { caravanBehavior } from '../../game/caravan';
 import { cargoFixture, cargoFixtures, type CargoFixture } from './cargoFixtures';
 import { hexerChapters, hexerChapterStart, isHexerChapter } from './hexerChapterFixtures';
+import {grantItem} from '../../game/items';
+import {teacher} from '../../game/teaching';
+import {initialProgression} from '../../game/npcProgression';
+import {FINAL_RIGHT_HAND_ORDER} from '../../game/hands';
+import {legalHandCombinations} from '../../game/selection';
 export const fixtures = {
+  lessonRope:'Wanderer · Escape Rope',lessonPressure:'Wanderer · Police pressure',lessonActive:'Wanderer · Active Round',lesson:'Wanderer · Pair',lessonLate:'Wanderer · Last Camp',lessonFail:'Wanderer · Missed lesson',lessonGraduate:'Wanderer · Graduation',lessonNext:'Wanderer · Returning student',lessonAbsent:'Wanderer · No lesson',
   ...hexerChapters,
   ...hunterFixtures, ...cargoFixtures, ...caravanFixtures, ...collectorFixtures, ...itemSaleFixtures,
   standard: 'Standard delivery', highRisk: 'High Risk delivery', favored: 'Favored delivery',
@@ -26,6 +32,7 @@ export const fixtures = {
 } as const;
 export type Fixture = keyof typeof fixtures;
 export function fixtureRegistry(fixture: Fixture): QuestRegistry {
+  if(fixture.startsWith('lesson'))return {pilgrim:teacher};
   if (isHexerChapter(fixture) || isHunterFixture(fixture) || isCollectorFixture(fixture)) return liveQuestRegistry(11);
   if (isCaravanFixture(fixture)) return {caravan:caravanBehavior};
   const mandatory = fixture === 'mandatory';
@@ -61,14 +68,26 @@ export function questFixture(fixture: Fixture) {
   if (isCollectorFixture(fixture)) return collectorStart(fixture);
   if (isCaravanFixture(fixture)) return caravanStart(fixture);
   if (Object.hasOwn(cargoFixtures, fixture)) return cargoFixture(fixture as CargoFixture);
-  const chapter = fixture === 'mandatory' ? 5 : 2;
+  const teaching=fixture.startsWith('lesson');
+  const chapter=fixture==='lessonNext'?20:fixture==='lessonGraduate'?70:fixture === 'mandatory' ? 5 : 2;
   let n = 0;
   const hits = (seed: string, ch: number) => questRandom(seed, ch, 'opportunity').next() < encounterChance(ch);
-  while (![chapter, chapter + 1, chapter + 2].every(ch => hits('quest-study-' + n, ch))) n++;
-  const initial = newRun('quest-study-' + n, undefined, { rulesRevision: 4 });
+  if(teaching)n=chapter===70?1:chapter===20?0:7;
+  else while (![chapter, chapter + 1, chapter + 2].every(ch => hits('quest-study-' + n, ch))) n++;
+  const initial = teaching?newRun('teaching-'+n):newRun('quest-study-' + n, undefined, { rulesRevision: 4 });
   const s = initial.state;
   s.round = (chapter - 1) * ROUNDS_PER_CHAPTER;
   for (const hand of Object.keys(s.handLevels) as HandId[]) s.handLevels[hand] = 10000;
+  if(teaching){
+    s.npcProgression=initialProgression(chapter-1);
+    if(fixture==='lessonGraduate'||fixture==='lessonNext'||fixture==='lessonAbsent'){
+      const known=fixture==='lessonGraduate'?FINAL_RIGHT_HAND_ORDER.filter(h=>h!=='pair'):['pair'];
+      s.npcProgression.education=Object.fromEntries(known.map(h=>[h,{level:Math.floor(s.npcProgression.characters.Wanderer.quarters/4),baseline:3,chapter:chapter-1}]));
+    }
+    s.infernoMultiplier=fixture==='lessonActive'?1n:10n**60n;
+    s.handLevels.pair=9;
+    if(fixture==='lessonRope')grantItem(s,'escapeRope');
+  }
   if (fixture === 'favored' || fixture === 'favoredRisk') {
     s.quests = emptyQuestJournal();
     s.quests.favor.caravan = 2;
@@ -124,12 +143,14 @@ export function advanceFixture(initial: GameState, fixture: Fixture, destination
   const steps = [];
   let s = initial;
   for (let i = 0; i < 240; i++) {
-    const action = fixtureAction(s);
+    const action = fixture.startsWith('lesson')?lessonAction(s,fixture):fixtureAction(s);
     if (!action) throw new Error('No fixture action available from ' + s.phase);
     const step = dispatch(s, s.infernoVisit ? {...action, infernoActionId:s.nextActionId} : action, undefined, { questRegistry: fixtureRegistry(fixture) });
     if (step.error || step.state.phase === 'error') throw new Error(step.error ?? step.state.stats.resolutionError ?? 'Fixture failed');
     steps.push(step);
     s = step.state;
+    if(fixture.startsWith('lesson')&&readyTrial(s))return steps;
+    if (fixture.startsWith('lesson') && s.round%6===0 && s.phase==='round')return steps;
     if (currentQuest(s)?.hunt?.pendingRound !== undefined || s.phase === 'quest' || (destination === 'shop' && s.phase === 'shop')
       || (destination === 'chapter' && Math.ceil(s.round / ROUNDS_PER_CHAPTER) > Math.ceil(initial.round / ROUNDS_PER_CHAPTER))
       || (destination === 'settlement' && currentQuest(s)?.stage === 'rewards')) return steps;
@@ -155,4 +176,35 @@ export function partialQuestRewardFixture() {
   const selection = steps.at(-1)!.state.specialOffer!;
   act({type:'CHOOSE_SPECIAL_OFFER', offerId:selection.offers[0].id, scope:itemRewardScope(selection)});
   return steps;
+}
+
+export function readyTrial(s:GameState){
+ return s.phase==='shop' && !!currentQuest(s)?.lesson && (currentQuest(s)?.lesson?.assistance==='guaranteed'||!!s.battleJournal?.retry)
+ && (s.round+Number(!s.bust))%6===0 && ['NEXT_ROUND','RETRY_ROUND'].includes(fixtureAction(s)?.type??'');
+}
+export function lessonAction(s:GameState,fixture:Fixture):Action|undefined{
+ const q=currentQuest(s);
+ if(q?.lesson&&s.phase==='round'&&s.round%6){
+  const hand=q.lesson.hand;
+  const target=fixture!=='lessonFail'&&(fixture!=='lessonLate'||s.round%6!==1);
+  if(target&&!s.consumed.includes(hand)&&legalHandCombinations(s,hand)[0])return {type:'PLAY',hand,dieIds:legalHandCombinations(s,hand)[0]};
+  if(target&&s.manualRerollsRemaining>0&&!s.consumed.includes(hand))return {type:'MANUAL_REROLL',dieIds:[activeEncounterDice(s)[0].id]};
+  for(const h of ['chance','ones','twos','threes','fours','fives','sixes'] as const){
+    const ids=legalHandCombinations(s,h)[0];if(ids)return {type:'PLAY',hand:h,dieIds:ids};
+  }
+ }
+ return fixtureAction(s);
+}
+
+export function reviewAction(s:GameState,kind:'free'){
+ const l=currentQuest(s)?.lesson;
+ if(!l||s.phase!=='round')throw Error('No active lesson');
+ return execute(s,r=>{
+  if(kind==='free'){
+    const ids=legalHandCombinations(s,l.hand)[0];
+    if(!ids||s.round%6===0)throw Error('No legal demonstration');
+    r.play(l.hand,ids,'freePlay');
+    r.evaluate();
+  }
+ },undefined,{questRegistry:{pilgrim:teacher}});
 }

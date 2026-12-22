@@ -19,6 +19,19 @@ async function animated(p: Page, selector: string) {
 const result = (p: Page) => p.locator('.battle-finish[data-stage=results]');
 const journal = (p: Page) =>
   p.evaluate(() => JSON.parse(sessionStorage['roll-call.dev.battle-preview.v1']).snapshot);
+test('forced zero loop explains defeat and restores a single Life loss', async ({ page }) => {
+  await open(page, 'stalemate&speed=Instant');
+  await play(page);
+  for (const restored of [false, true]) {
+    if (restored) await page.reload();
+    const card = result(page);
+    await expect(card.locator('.finish-kicker')).toHaveText('STALEMATE');
+    await expect(card.locator('h1')).toHaveText('DEFEAT');
+    await expect(card).toContainText('only remaining Hand always scores zero');
+    await expect(card).toContainText('1 Life lost');
+    await expect(card).toContainText('2 remaining');
+  }
+});
 test('one score comparison after transfer, expression, safe keyboard skip and restoration', async ({
   page: p,
 }) => {

@@ -82,7 +82,7 @@ export function useEnergy(p: PreviewProps, actor: string, sources: Source[], red
     !reduced &&
     !p.instant &&
     scene.stage === 'banner' &&
-    scene.call.stand &&
+    (scene.call.stand || scene.call.adrenaline) &&
     !scene.call.preview &&
     scene.call.side === actor &&
     sources[1].capacity > 0 &&

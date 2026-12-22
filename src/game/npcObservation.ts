@@ -1,5 +1,6 @@
 import type { CompetitiveBattle } from './battle';
 import { currentQuest } from './quests';
+import type { MemberId, TeamId } from './participantScope';
 import type { Board } from './types';
 
 // Only public battle inputs cross the controller boundary. No seed, RNG cursor,
@@ -55,11 +56,7 @@ export function observeBattle(battle: CompetitiveBattle) {
   const actor = battle.active,
     peer = actor === 'human' ? 'opponent' : 'human';
   const { board, quests } = battle.inspect(actor);
-  const visible = Object.fromEntries(publicFields.map((k) => [k, board[k]])) as Pick<
-    Board,
-    (typeof publicFields)[number]
-  >;
-  if (visible.participant) visible.participant = { ...visible.participant, encounterId: 'visible-board' };
+  const visible = visibleBoard(board);
   const pending = currentQuest({ quests });
   return {
     actor,
@@ -75,7 +72,28 @@ export function observeBattle(battle: CompetitiveBattle) {
     peerFinished: battle.status(peer).stage === 'finished',
     status: battle.status(actor),
     pelt:
-      pending?.hunt?.pendingRound === undefined ? null : { questId: pending.id, round: pending.hunt.pendingRound },
+      pending?.hunt?.pendingRound === undefined
+        ? null
+        : { questId: pending.id, round: pending.hunt.pendingRound },
   };
 }
-export type NpcObservation = ReturnType<typeof observeBattle>;
+export function visibleBoard(board: Board) {
+  const visible = Object.fromEntries(publicFields.map((k) => [k, board[k]])) as Pick<
+    Board,
+    (typeof publicFields)[number]
+  >;
+  if (visible.participant) {
+    const { attempt: _attempt, ...scope } = visible.participant;
+    visible.participant = { ...scope, encounterId: 'visible-board' };
+  }
+  return visible;
+}
+export type NpcObservation = Omit<ReturnType<typeof observeBattle>, 'actor'> & {
+  actor: MemberId;
+  team?: TeamId;
+  acted?: MemberId[];
+  upcoming?: MemberId[];
+  teammates?: MemberId[];
+  opponents?: MemberId[];
+  teamScore?: bigint;
+};

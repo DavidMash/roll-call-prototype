@@ -4,7 +4,7 @@ import { recoveryFixture, cases, recoveryCases } from '../src/dev/integratedFixt
 import { availableShopStages } from '../src/game/engine';
 import { sessionForState, chunkForResolution } from '../src/game/ledger';
 import type { Action } from '../src/game/types';
-import { campaigns, makeCampaign, campaignLaunch } from '../src/dev/campaign';
+import { allCampaigns as campaigns, makeCampaign, campaignLaunch } from '../src/dev/campaign';
 export function verifyFixture({ name, actions }: { name: string; actions: Action[] }) {
   const key = [...cases, ...recoveryCases].find((k) => k === name);
   const campaign = campaigns.find((c) => c === name);

@@ -1,14 +1,25 @@
 import type { Board, DieId, GameEvent, HandId } from './types';
 
 export type ParticipantId = 'human' | 'opponent';
+// ParticipantId remains the two-seat wire vocabulary for revision 17 duels.
+export type MemberId = ParticipantId | 'ally';
+export type TeamId = 'home' | 'away';
+export const membership = {
+  human: { team: 'home', control: 'human' },
+  ally: { team: 'home', control: 'npc' },
+  opponent: { team: 'away', control: 'npc' },
+} as const satisfies Record<MemberId, { team: TeamId; control: 'human' | 'npc' }>;
 export interface ParticipantScope {
   readonly encounterId: string;
-  readonly participantId: ParticipantId;
+  readonly attempt?: string;
+  readonly participantId: MemberId;
 }
 export interface ParticipantBoardScope extends ParticipantScope {
   readonly referenceGoal?: bigint;
   readonly additional?: boolean;
   readonly quicken?: number;
+  /** Reconstructed at human turn start. The opposing score is fixed during a Play chain. */
+  readonly pressure?: { target: bigint; recoveryFloor?: bigint; exhausted: boolean };
   readonly availableHands: readonly HandId[];
 }
 export interface ParticipantDieRef extends ParticipantScope {
@@ -16,7 +27,7 @@ export interface ParticipantDieRef extends ParticipantScope {
 }
 
 export function sameParticipant(a: ParticipantScope | undefined, b: ParticipantScope | undefined): boolean {
-  return a?.participantId === b?.participantId && a?.encounterId === b?.encounterId;
+  return a?.participantId === b?.participantId && a?.encounterId === b?.encounterId && a?.attempt === b?.attempt;
 }
 
 /** Unscoped boards use the ordinary human Round policy and established random addresses. */

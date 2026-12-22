@@ -11,6 +11,7 @@ import { placeFlameInstance } from '../game/flames';
 import { authoredBattle, fixtureSettings, configuredBattle } from './battleFixtures';
 import type { RunBattleOffer, BattleKind } from '../game/runBattle';
 import { placePrey } from '../game/hunter';
+import { initialProgression } from '../game/npcProgression';
 
 export const cases = [
   'trial',
@@ -42,7 +43,7 @@ export const cases = [
 ] as const;
 export type IntegrationCase = (typeof cases)[number];
 
-export function integrationFixture(name: IntegrationCase) {
+export function integrationFixture(name: IntegrationCase, reviewChapter?: number) {
   const kind: BattleKind =
     name.startsWith('intercept') || name === 'captureLoss'
       ? 'interception'
@@ -58,7 +59,7 @@ export function integrationFixture(name: IntegrationCase) {
         : name === 'caravan' || name === 'delivery'
           ? 'caravan'
           : null;
-  const chapter = character ? 2 : 1;
+  const chapter = reviewChapter ?? (character ? 2 : 1);
   const round = 6 * (chapter - 1) + (kind === 'finalTrial' ? 6 : 2);
   let run = newRun('integration-' + name).state;
   if (name === 'badDream') {
@@ -96,6 +97,7 @@ export function integrationFixture(name: IntegrationCase) {
     }
   }
   run.round = round - 1;
+  run.npcProgression = initialProgression(chapter,run.quests?.favor);
   ensureChapterPlan(run, chapter);
   run.gold = 125;
   run.handLevels.chance = 10;
@@ -141,6 +143,8 @@ export function integrationFixture(name: IntegrationCase) {
 }
 
 export const recoveryCases = [
+  'allIn','allInMiss','doubleOrNothing','fullOfGrace',
+  'stalemate',
   'human',
   'npc',
   'reroll',
@@ -162,6 +166,22 @@ export function recoveryFixture(name: IntegrationCase | RecoveryCase) {
   const fallback: IntegrationCase = name === 'pelt' ? 'hunter' : (cases.find((c) => c === name) ?? 'trial');
   const fixture = integrationFixture(fallback);
   const { run, offer } = fixture;
+  if (name === 'allIn' || name === 'allInMiss' || name === 'doubleOrNothing' || name === 'fullOfGrace') {
+    placeFlameInstance(run, name === 'allInMiss' ? 'allIn' : name, 100);
+    unlockFixtureShop(run);
+    offer.endZone = name === 'fullOfGrace' ? 6n : name === 'allInMiss' ? 1000000n : name === 'allIn' ? 1n : 5000n;
+    offer.first = name === 'fullOfGrace' ? 'opponent' : 'human';
+  }
+  if (name === 'stalemate') {
+    // The run exhausts its playable rows. The lone rival always refreshes at zero.
+    for (const die of rosterDice(run)) for (const face of die.faces) face.rank = 6;
+    const s = fixtureSettings('NPC guaranteed win');
+    s.opponent.dice = [[['hollow', 1]]];
+    s.opponent.hands = ['chance'];
+    s.opponent.training = {};
+    offer.endZone = 1000000n;
+    offer.opponent = configuredBattle(s).opponent;
+  }
   const npc =
     name === 'formation'
       ? 'Enforcer'

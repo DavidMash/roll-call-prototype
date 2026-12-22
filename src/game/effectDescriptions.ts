@@ -132,7 +132,9 @@ function flameTriggerDescription(id: Flame, gold: number, revision: RulesRevisio
       ...xMult(scaling.minigunMultiplier(gold, 6)), text(' on the sixth. Playing a Right Hand resets the chain.')];
     case 'hailMary': return [text('After you use all normal '), term('manualReroll', 'Manual Rerolls'), text(', each Hand gains '),
       ...xMult(scaling.standardFlameMultiplier(gold)), text('.')];
-    case 'fullOfGrace': return [term('lastPlay', 'Last Plays'), text(' and Plays that risk leaving no playable Hands gain '),
+    case 'fullOfGrace': return [term('lastPlay', 'Last Plays'), text(board?.participant
+      ? ', Plays that risk leaving no playable Hands, and Plays while still in Last Stand danger gain '
+      : ' and Plays that risk leaving no playable Hands gain '),
       ...xMult(scaling.standardFlameMultiplier(gold)), text('.')];
     case 'momentum': return [text('Each '), term('play'), text(' multiplies your current '), term('charge'),
       text(` by ${factor(scaling.momentumChargeGain(gold))}.`)];
@@ -221,10 +223,13 @@ function flameTriggerDescription(id: Flame, gold: number, revision: RulesRevisio
       text(`+${formatPlayerNumber(scaling.dareDevilMultiplier(gold, 1) - 1)} to this Flame’s `), term('xMult'),
       text(` for your next Ultimate Hand, starting at ×1 and reaching ${factor(scaling.dareDevilMultiplier(gold, 4))} after four Dares.`)];
     case 'doubleOrNothing': return [text('After manually Playing one of your three highest-level '), term('possibleHand', 'Possible Hands'),
+      text(board?.participant ? ' without reaching the opposing End Zone or winning' : ''),
       text(`, you may give up that Play’s Score to reopen its Hand until your next manual Play. ${highestHandTieRule} Manually replay that Hand later for `),
       ...xMult(scaling.doubleOrNothingMultiplier(gold)), text('.')];
     case 'allIn': return [term('onCommand'), text(', arm your next manual Play for '), ...xMult(scaling.allInMultiplier(gold)),
-      text('. If that Play and its resulting Free Plays do not clear the Round, their Score is removed.')];
+      text(board?.participant
+        ? '. Reach the opposing End Zone or win against a finished opponent with that Play and its Free Plays. Otherwise lose their Score.'
+        : '. If that Play and its resulting Free Plays do not clear the Round, their Score is removed.')];
     case 'topDown':
     case 'countDown': {
       const factors = scaling.PROGRESSIVE_FLAME_SEQUENCES[id].hands.map((_, index) => factor(scaling.progressiveSequenceMultiplier(id, gold, index)));

@@ -14,6 +14,7 @@ import {
 } from './flames';
 import { availableHandIds, availableRightHandIds, availableLeftHandIds, leftHand } from './hands';
 import { classifyRunHistoryV2Timelines } from './runHistoryV2Timeline';
+import { applyQuickenPenalty } from './battleUpgrades';
 import { decimalPips, finalizeScore, infernoMultiplier, INFERNO_BASE, scoreWeightedMultiplier } from './scoring';
 import { exactRatioNumber, type ExactScore } from './scoreMath';
 import { formatPlayerNumber } from './copy';
@@ -88,8 +89,9 @@ export function selectedOfferingFactor(event: Pick<HandScoredEvent, 'xMultContri
 export function offeringHandObservation(event: HandScoredEvent, selectedInstanceIds: ReadonlySet<number>): { factor: number; weight: ExactScore } {
   const resolvedFactor = selectedOfferingFactor(event, selectedInstanceIds);
   const counterfactualScore = resolvedFactor > 1
-    ? finalizeScore(event.score.exactHalfPips ? decimalPips(event.score.exactHalfPips) : event.score.finalPips, event.score.finalMult,
-      (event.score.finalXMult / resolvedFactor) * event.score.bossFactor, event.score.infernoMultiplier ?? 1n).finalScore
+    ? applyQuickenPenalty(finalizeScore(event.score.exactHalfPips ? decimalPips(event.score.exactHalfPips) : event.score.finalPips, event.score.finalMult,
+      (event.score.finalXMult / resolvedFactor) * event.score.bossFactor, event.score.infernoMultiplier ?? 1n).finalScore,
+      event.score.quicken ?? 0)
     : event.score.awarded;
   const factor = counterfactualScore > 0n
     ? Math.max(1, exactRatioNumber(event.score.awarded, counterfactualScore)) : 1;

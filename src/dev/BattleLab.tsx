@@ -1,3 +1,4 @@
+import {reviewEducation} from './educationFixtures';
 import { impactMs, zoneImpact } from './battleClimax';
 import { AP_FLIGHT_MS } from './battleEnergy';
 import { FLAMES } from '../game/flames';
@@ -13,6 +14,7 @@ import {
 import { battlePlays } from '../game/battleAvailability';
 import {
   authoredBattle,
+  prepareFormation,
   equipHuman,
   playtestBuild,
   tours,
@@ -80,16 +82,21 @@ function load() {
   const character = (params.get('character') ||
     (reviewing && !params.has('preset') && !params.has('build') ? 'Hunter' : '')) as Profile;
   const level = Number(params.get('level') || 10);
+  const education=character==='Wanderer'&&params.has('education')&&Number.isSafeInteger(level)&&level>0?
+    reviewEducation(params.get('education'),authoredBattle(character,level,'review').opponent.dice.length):undefined;
   const fallback =
     Object.hasOwn(combatProfiles, character) && Number.isSafeInteger(level) && level > 0
-      ? authoredBattle(character, level, params.get('gear') || 'standard')
+      ? authoredBattle(character, level, params.get('gear') || 'standard',education)
       : fixtureSettings(name);
+  if (reviewing && fallback.combat?.character === 'Enforcer' && level >= 10 && params.has('formation')) {
+    prepareFormation(fallback, params.get('formation')!);
+  }
   const tour = params.get('tour');
   if (reviewing && tour && Object.hasOwn(tours, tour)) playtestBuild(fallback, tour as keyof typeof tours);
   else equipHuman(fallback, params.get('build') ?? 'basic');
   if (reviewing) finishFixture(fallback, params.get('finish'));
   const sample = params.get('flame');
-  if (reviewing && sample && Object.hasOwn(FLAMES, sample) && !['allIn', 'doubleOrNothing'].includes(sample))
+  if (reviewing && sample && Object.hasOwn(FLAMES, sample))
     fallback.flames = [{ type: sample as keyof typeof FLAMES, investment: 50 }];
   fallback.upgrades = { quicken: Number(params.get('q') ?? fallback.upgrades.quicken),
     flurry: params.has('flurry') ? params.get('flurry') === '1' : fallback.upgrades.flurry };
@@ -121,6 +128,7 @@ function load() {
   }
 }
 export default function BattleLab({integration}: {integration?: {
+  cinematic?: boolean;
   session: ReturnType<typeof load>;
   receipt: () => import('../game/runBattle').BattleReceipt | undefined;
   controller: import('../game/npcController').ControllerConfig;
@@ -136,9 +144,10 @@ export default function BattleLab({integration}: {integration?: {
   const [numbers, setNumbers] = useState<DiceDisplay>(
     reviewing && new URLSearchParams(location.search).has('numbers') ? 'numerals' : 'pips',
   );
+  const showOpening = reviewing && (cinematic || !!integration?.cinematic);
   const [instant, setInstant] = useState(
     () =>
-      (!(reviewing && cinematic) && matchMedia('(prefers-reduced-motion: reduce)').matches) ||
+      (!showOpening && matchMedia('(prefers-reduced-motion: reduce)').matches) ||
       (reviewing && new URLSearchParams(location.search).get('speed') === 'Instant'),
   );
   const [mode, setMode] = useState<Mode>(() =>
@@ -152,7 +161,7 @@ export default function BattleLab({integration}: {integration?: {
         : (settings.combat?.tier ?? initialTier(initialMode())),
     );
   const [speed, setSpeed] = useState<Speed>(() =>
-    (!(reviewing && cinematic) && matchMedia('(prefers-reduced-motion: reduce)').matches) ||
+    (!showOpening && matchMedia('(prefers-reduced-motion: reduce)').matches) ||
     (reviewing && new URLSearchParams(location.search).get('speed') === 'Instant')
       ? 'Instant'
       : reviewing && new URLSearchParams(location.search).get('speed') === 'Accelerated'
@@ -172,7 +181,7 @@ export default function BattleLab({integration}: {integration?: {
   const locked = (launching || !!queue.length) && !instant;
   const scene = usePresentation(
     battle,
-    reviewing && cinematic ? session.opening : [],
+    showOpening ? session.opening : [],
     reviewing,
     speed,
     locked,
@@ -227,7 +236,7 @@ export default function BattleLab({integration}: {integration?: {
   const token = { ...battle.scope(actor), turn: battle.turn, sequence: battle.sequence };
   const status = battle.status(actor);
   const scores = { human: boards.human.board.score, opponent: boards.opponent.board.score };
-  if (frame?.board && frame.participant) scores[frame.participant.participantId] = frame.board.score;
+  if (frame?.board && frame.participant && frame.participant.participantId !== 'ally') scores[frame.participant.participantId] = frame.board.score;
   const delta = scores.human - scores.opponent;
   const displayedPlays = useMemo(() => {
     if (reviewing) return [];
@@ -266,7 +275,9 @@ export default function BattleLab({integration}: {integration?: {
   function commit(command: BattleCommand) {
     if (locked || scene.busy) return 'Playback is resolving.';
     const reply = battle.submit(command);
-    setNotice(reply.error ?? (reply.flurry ? 'Flurry · +1 AP' : ''));
+    const loss = reply.events.find(e => e.wagerRemoval);
+    setNotice(reply.error ?? (loss?.wagerRemoval ? loss.message + ' · −' +
+      String(loss.wagerRemoval.before - loss.wagerRemoval.after) : reply.flurry ? 'Flurry · +1 AP' : ''));
     if (reply.error) return reply.error;
     integration?.commit(command);
     const paid = reviewing && !instant && !reduced() && actionCost(command.action) > 0;
@@ -750,15 +761,16 @@ export default function BattleLab({integration}: {integration?: {
             decision === 'sell' ? 'Sell Pelt' : 'Leave Pelt',
           ),
         )}
-      {board.flameSlots.some((f) => f?.type === 'allIn') && (
-        <span>All In is unavailable until a competitive wager success rule is selected.</span>
-      )}
-      {board.flameSlots.some((f) => f?.type === 'doubleOrNothing') && (
-        <span>Double or Nothing requires an ordinary Round wager.</span>
-      )}
-      {board.flameSlots.some((f) => f?.type === 'fullOfGrace') && (
-        <span>Full of Grace requires ordinary Round danger.</span>
-      )}
+      {board.flameSlots.some(f => f?.type === 'allIn') && board.participant?.pressure &&
+        control({type:'TOGGLE_ALL_IN'}, (board.scoreWagers.allInArmed ? 'Disarm' : 'Arm') +
+          ' All In · Target ' + String(board.participant.pressure.target), true)}
+      {status.wager && <>
+        <span>Double or Nothing · {HANDS[battle.wagerDecision!.offer.hand].name}
+          {battle.wagerDecision!.danger && ' · Accepting this wager will leave you facing Knockout.'}
+          {battle.wagerDecision!.blocked && ' No recovery action remains.'}</span>
+        {control({type:'ACCEPT_DOUBLE_OR_NOTHING'},'Accept wager',true)}
+        {control({type:'DECLINE_DOUBLE_OR_NOTHING',reason:'ignored'},'Keep Score')}
+      </>}
       {quest?.hunt?.pendingRound !== undefined &&
         board.itemInventory.slots
           .filter((i) => i?.state === 'held')
@@ -1024,7 +1036,7 @@ export default function BattleLab({integration}: {integration?: {
         <section className="battle-actions">
           <h2>
             {status.stage === 'decision'
-              ? 'Capture decision'
+              ? status.wager ? 'Double or Nothing' : 'Capture decision'
               : status.stage === 'recovery'
                 ? 'Optional recovery'
                 : 'Play a Hand'}
@@ -1041,7 +1053,8 @@ export default function BattleLab({integration}: {integration?: {
                   formatExactScore(preview.score) +
                   ' projected Score' +
                   (preview.projectedLeadChange ? ' · takes the lead' : '') +
-                  (battle.required && preview.score >= battle.required ? ' · projects recovery' : '')
+                  (preview.wager?.meetsTarget === false ? ' · below All In target before extras' :
+                    battle.required && preview.score >= battle.required ? ' · projects recovery' : '')
                 }
               >
                 Play {HANDS[action.hand].name}
@@ -1055,7 +1068,9 @@ export default function BattleLab({integration}: {integration?: {
                     {preview.projectsFlurry ? ' · potential Flurry +1 AP' : ''}
                   </small>
                 )}
-                {battle.required > 0n && preview.score >= battle.required && (
+                {preview.wager && <small> · {String(preview.wager.needed)} needed · {preview.wager.meetsTarget
+                  ? 'projected success' : preview.wager.uncertain ? 'short before extras' : 'fails'}</small>}
+                {preview.wager?.meetsTarget !== false && battle.required > 0n && preview.score >= battle.required && (
                   <small aria-hidden="true"> · projects recovery</small>
                 )}
               </button>

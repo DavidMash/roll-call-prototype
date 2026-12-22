@@ -103,10 +103,11 @@ it('rejects missing signatures, broken ordering, unreachable Hands and renewable
   expect(() => validateCombat({ ...w, hands: ['ones', 'pair'] })).toThrow();
   expect(() => validateCombat({ ...w, dice: [[['hollow', 1]]] })).toThrow();
 });
-it('starts with one ordinary Die and conserves a high Wanderer face', () => {
+it('starts with two ordinary Dice and conserves a high Wanderer face', () => {
   const s = authoredBattle('Wanderer', 1, 'standard');
   s.first = 'opponent';
-  s.opponent.ranks = [6];
+  expect(s.opponent.dice).toHaveLength(2);
+  s.opponent.ranks = [6, 6];
   expect(s.opponent.rerolls).toBe(2);
   expect(s.opponent.hands).toHaveLength(6);
   expect(decide(open(s), 'Wanderer').action).toMatchObject({ type: 'PLAY', hand: 'sixes' });
@@ -167,6 +168,8 @@ it('holds a physical Tank group through another turn and saves, then fires early
 it('five deployed Tanks retain independent faces through a complete scorecard cycle', () => {
   const f = board('Enforcer');
   f.opponent.ranks = [6, 6, 6, 6, 6];
+  // Preserve the legacy renewable fixture independently of new authored cards.
+  f.opponent.hands = ['threeKind','fourKind','fiveKind'];
   f.baseAP.opponent = 5;
   const b = open(f);
   for (let i = 0; i < 5; i++) commit(b, decide(b, 'Enforcer').action);

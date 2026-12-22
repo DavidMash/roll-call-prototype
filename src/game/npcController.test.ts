@@ -215,8 +215,9 @@ describe('deterministic battle controllers', () => {
     expect(d.projections).toBeLessThanOrEqual(36);
     commit(b, d);
   });
-  it('a lone renewable Hollow opponent can earn Temper forever while a finished player leads', () => {
+  it('preserves each Hollow refresh reward but closes the forced loop at turn resolution', () => {
     const f = fixtureSettings('NPC guaranteed win');
+    f.baseAP.opponent = 13;
     f.opponent.dice = [[['hollow', 1]]];
     f.opponent.hands = ['chance'];
     f.opponent.training = {};
@@ -231,6 +232,9 @@ describe('deterministic battle controllers', () => {
     expect(b.result).toBeNull();
     expect(b.inspect('opponent').board.score).toBe(0n);
     expect(b.inspect('opponent').board.temper).toBe(before + 24);
+    commit(b, choose(b));
+    expect(b.inspect('opponent').board.temper).toBe(before + 26);
+    expect(b.result).toMatchObject({ reason: 'stalemate', outcome: 'defeat' });
   });
   it('respects physical Clockwork outcomes when Only Sixes is available', () => {
     const f = fixtureSettings('Equal boards');

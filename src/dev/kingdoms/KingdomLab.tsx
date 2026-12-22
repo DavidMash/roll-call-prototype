@@ -42,7 +42,7 @@ import {FlameSelectionScreen} from '../../components/FlameSelectionScreen';
 import {FlameDetailsModal,type FlameDetailsTarget} from '../../components/FlameDetailsModal';
 import type {Resolution} from '../../game/types';
 import { cloneGameState } from '../../game/ledger';
-export default function KingdomLab({integrated,onCommit,onEnter,initialEvents=[]}: {onEnter?:()=>void;initialEvents?:GameEvent[];integrated?:GameState;onCommit?:(r:Resolution)=>void} = {}) {
+export default function KingdomLab({integrated,initiative,onCommit,onEnter,initialEvents=[]}: {initiative?:string;onEnter?:()=>void;initialEvents?:GameEvent[];integrated?:GameState;onCommit?:(r:Resolution)=>void} = {}) {
   const [id, setId] = useState<KingdomId>(initialKingdom);
   const [treasury, setTreasury] = useState<TreasuryId | undefined>(TREASURY_IDS.find(value => value === params.get('treasury')));
   const [preset, setPreset] = useState<TreasuryPreset>(
@@ -125,7 +125,7 @@ export default function KingdomLab({integrated,onCommit,onEnter,initialEvents=[]
       {gate?.stage==='ready'?'Enter battle':gate?'Resume journey':'Step · '+state.round+' · '+state.phase}</Button>}
     <Fragment key={previewKey}>{event?.type === 'CHAPTER_STARTED' ? <ChapterSplash key={event.id} event={event} onComplete={advance}/> :
       event ? <RunMapTransition key={event.id} seed={state.seed} event={event} onContinue={advance}/> :
-      gate&&gate.stage!=='detour'?<Group justify="center" mt="xl"><Text>Round {gate.stop.round} · {gate.stop.at}</Text>
+      gate&&gate.stage!=='detour'?<Group justify="center" mt="xl"><Text>Round {gate.stop.round} · {gate.stop.at}</Text>{initiative && <Text>{initiative}</Text>}
        <Button onClick={()=>gate.stage==='ready'?onEnter?.():submit(suggested(state))}>{gate.stage==='ready'?'Enter battle':'Resume journey'}</Button></Group> :
       onEnter&&state.phase==='merchant'&&state.merchant?<MerchantScreen arriving state={state} busy={false} submit={submit} onDepart={()=>{}}/>:
       state.phase === 'merchant' && state.merchant ? <Button onClick={() => submit({type:'MERCHANT',chapter:state.merchant!.chapter,generation:state.merchant!.generation,expectedActionId:state.nextActionId,decision:{kind:'leave'}})}>Leave Merchant</Button> :

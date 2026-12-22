@@ -43,7 +43,9 @@ export function ZoneBurst({
 }
 
 type Props = {
-  battle: CompetitiveBattle;
+  battle: CompetitiveBattle | import('../game/teamBattle').TeamBattle;
+  ally?: string;
+  teaching?: boolean;
   result: BattleResult;
   name: Rival;
   portrait: 'hunter' | 'pilgrim' | 'enforcer' | 'police';
@@ -57,6 +59,8 @@ type Props = {
 };
 export function BattleFinish({
   battle,
+  ally,
+  teaching,
   result: r,
   name,
   portrait,
@@ -75,7 +79,7 @@ export function BattleFinish({
   const [stage, set] = useState<'impact' | 'reaction' | 'title' | 'results' | 'camp'>(
     restored || instant || reduced ? 'results' : 'impact',
   );
-  const [stats] = useState(() => battleDetails(battle));
+  const [stats] = useState(() => battleDetails(battle, !!ally));
   const [line] = useState(() => remark(battle.configuration.seed, name, r, params.get('line')));
   const reactionMs = escape ? 920 : line ? 1440 : 1150;
   const contactMs = ko ? fractureMs : escape ? 260 : 220;
@@ -114,13 +118,14 @@ export function BattleFinish({
   const outcome = escape ? 'ESCAPED' : win ? 'VICTORY' : 'DEFEAT';
   const title = stage === 'camp' ? 'CAMP' : outcome;
   const rate = scene.rate;
-  const exact = [r.opponentScore, r.humanScore];
+  const total = r.humanScore + (r.allyScore ?? 0n);
+  const exact = [r.opponentScore, total];
   const [human] = useState(() => battle.inspect('human').board);
   const [initial] = useState(() => battle.configuration.human);
   const net = (
     [
-      ['Gold', receipt?.goldChange ?? (human.gold - (initial.gold ?? human.gold))],
-      ['Temper', receipt?.temperChange ?? (human.temper - (initial.temper ?? human.temper))],
+      ['Gold', receipt?.goldChange ?? human.gold - (initial.gold ?? human.gold)],
+      ['Temper', receipt?.temperChange ?? human.temper - (initial.temper ?? human.temper)],
     ] as const
   )
     .filter(([, value]) => value !== 0)
@@ -129,7 +134,7 @@ export function BattleFinish({
   const maxLives = human.infernoRewards.upgrades.maxLives;
   const loss = r.livesBefore - r.livesAfter;
   const over = r.continuation === 'gameOver';
-  const parts = ['THE ' + name.toUpperCase(), 'YOU'];
+  const parts = ['THE ' + name.toUpperCase(), ally ? 'YOU & THE ' + ally.toUpperCase() : 'YOU'];
   return (
     <dialog
       ref={ref}
@@ -163,7 +168,15 @@ export function BattleFinish({
       {stage !== 'impact' && stage !== 'reaction' && (
         <section className="outcome-card">
           <div className="finish-kicker">
-            {stage === 'camp' ? 'RETURNED SAFELY' : ko ? 'KNOCKOUT' : escape ? 'ESCAPE ROPE' : 'FINAL SCORE'}
+            {stage === 'camp'
+              ? 'RETURNED SAFELY'
+              : r.reason === 'stalemate'
+                ? 'STALEMATE'
+                : ko
+                  ? 'KNOCKOUT'
+                  : escape
+                    ? 'ESCAPE ROPE'
+                    : 'FINAL SCORE'}
           </div>
           <h1 aria-live="polite">{title}</h1>
           {stage === 'camp' ? (
@@ -180,7 +193,26 @@ export function BattleFinish({
                 ))}
               </div>
               <div className="consequences" hidden={!ready}>
-                {net && <p>{net} {receipt ? 'after settlement' : 'during battle'}</p>}
+                {ally && (
+                  <p>
+                    {escape
+                      ? r.outstanding && (teaching || receipt?.intervention?.source === 'voluntary')
+                        ? 'Trial outstanding · ' + ally + ' will rejoin you.'
+                        : 'Returning to Camp'
+                      : teaching && !win
+                        ? 'THE WANDERER HAS LEFT YOUR PARTY'
+                        : ally === 'Wanderer'
+                          ? win
+                            ? '“We did it!”'
+                            : '“I’m sorry. I thought I was ready.”'
+                          : null}
+                  </p>
+                )}
+                {net && (
+                  <p>
+                    {net} {receipt ? 'after settlement' : 'during battle'}
+                  </p>
+                )}
                 {r.outcome === 'defeat' && (
                   <div className="finish-lives">
                     {loss > 0 ? (
@@ -188,16 +220,32 @@ export function BattleFinish({
                         <div aria-hidden>
                           {hearts(r.livesBefore, maxLives)} <span>→</span> {hearts(r.livesAfter, maxLives)}
                         </div>
-                        {loss} Life lost · {over ? 'GAME OVER' : r.livesAfter + ' remaining'}
+                        {loss} {ally ? 'HEART' + (loss === 1 ? '' : 'S') : 'Life'} lost ·{' '}
+                        {over ? 'GAME OVER' : r.livesAfter + ' remaining'}
                       </>
+                    ) : receipt && r.livesBefore === 1 && r.continuation === 'camp' ? (
+                      'Bad Dream · 1 Life remaining'
                     ) : (
-                      receipt && r.livesBefore === 1 && r.continuation === 'camp' ? 'Bad Dream · 1 Life remaining' : 'Life protected · No Lives lost'
+                      'Life protected · No Lives lost'
                     )}
                   </div>
                 )}
                 <details open={params.has('details')}>
                   <summary>Battle Details</summary>
                   <div className="detail-scores">
+                    {ally && (
+                      <>
+                        <p>
+                          You <strong>{formatExactScore(r.humanScore)}</strong>
+                        </p>
+                        <p>
+                          {ally} <strong>{formatExactScore(r.allyScore ?? 0n)}</strong>
+                        </p>
+                        <p>
+                          Differential <strong>{String(total - r.opponentScore)}</strong>
+                        </p>
+                      </>
+                    )}
                     {parts.map((label, i) => (
                       <p key={label}>
                         {label}
@@ -209,20 +257,27 @@ export function BattleFinish({
                         Exact margin
                         <strong>
                           {formatExactScore(
-                            r.humanScore > r.opponentScore
-                              ? r.humanScore - r.opponentScore
-                              : r.opponentScore - r.humanScore,
+                            total > r.opponentScore ? total - r.opponentScore : r.opponentScore - total,
                           )}
                         </strong>
                       </p>
                     )}
                   </div>
+                  {ally && (
+                    <p>
+                      Team · {stats[1]['Hands played'] + stats[2]['Hands played']} Hands ·{' '}
+                      {stats[1]['Manual rerolls'] + stats[2]['Manual rerolls']} rerolls ·{' '}
+                      {stats[1]['AP spent'] + stats[2]['AP spent']} AP ·{' '}
+                      {stats[1]['Scorecard refreshes'] + stats[2]['Scorecard refreshes']} refreshes
+                    </p>
+                  )}
                   <table>
                     <thead>
                       <tr>
                         <th></th>
                         <th>{name}</th>
                         <th>You</th>
+                        {ally && <th>{ally}</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -248,7 +303,15 @@ export function BattleFinish({
             color={win ? 'teal' : 'gray'}
             onClick={continueRun ?? (escape && stage !== 'camp' ? () => set('camp') : restart)}
           >
-            {continueRun ? over ? 'GAME OVER' : 'CONTINUE' : escape && stage !== 'camp' ? 'CONTINUE TO CAMP' : over ? 'NEW BATTLE' : 'PLAY AGAIN'}
+            {continueRun
+              ? over
+                ? 'GAME OVER'
+                : 'CONTINUE'
+              : escape && stage !== 'camp'
+                ? 'CONTINUE TO CAMP'
+                : over
+                  ? 'NEW BATTLE'
+                  : 'PLAY AGAIN'}
           </Button>
         </section>
       )}

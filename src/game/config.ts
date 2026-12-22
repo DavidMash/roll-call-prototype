@@ -61,4 +61,4 @@ export function lifeRestoreCost(purchases: number): number {
 }
 
 /** A resolved loss clamps at zero, including an exempt encounter or retreat. */
-export const livesAfterLoss = (lives:number, cost:0|1) => Math.max(0,lives-cost);
+export const livesAfterLoss = (lives:number, cost:0|1|2) => Math.max(0,lives-cost);

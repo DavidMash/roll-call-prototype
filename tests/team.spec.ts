@@ -1,0 +1,21 @@
+import { test, expect } from '@playwright/test';
+test('team inspector runs both autonomous owners and restores the same journal', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/team-lab');
+  await expect(page.locator('article')).toHaveCount(3);
+  await page.getByRole('button', { name: /^Play / }).click();
+  await expect(page.getByText(/Script complete/)).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText(/ally · PLAY/).first()).toBeVisible();
+  await expect(page.getByText(/opponent · PLAY/).first()).toBeVisible();
+  const result = await page.locator('main').innerText();
+  await page.reload();
+  await expect(page.getByText(/Script complete/)).toBeVisible();
+  expect(await page.locator('main').innerText()).toBe(result);
+  await page.goto('/team-lab?case=Wager');
+  await page.getByRole('button', { name: /^Play / }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Accept wager' }).click();
+  await expect(page.getByText(/Script complete/)).toBeVisible();
+  await expect(page.locator('article').first()).toContainText('0 points');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});

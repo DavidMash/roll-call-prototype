@@ -1,8 +1,8 @@
-import { bossGoalModifier } from './bosses';
+import { bossGoalModifier, bossTypeForRound } from './bosses';
 import { chapterPosition, ROUNDS_PER_CHAPTER } from './chapters';
 import { CONFIG } from './config';
 import { Decimal, decimalConstructorForDigits, type ExactDecimal, type ExactScore } from './scoreMath';
-import type { BossType, ScenarioRunState } from './types';
+import type { BossType, GameState, ScenarioRunState } from './types';
 
 export const LOCAL_ROUND_GOAL_MULTIPLIERS = [1, 1.5, 2, 2.5, 3, 4] as const;
 export const MAX_COARSE_GOAL_DEVIATION = 0.075;
@@ -183,3 +183,14 @@ export function targetForRound(globalRound: number, boss: BossType | null = null
 
 export const startingTargetForScenario = (scenario: ScenarioRunState | null | undefined): ExactScore =>
   scenario?.startingTarget ?? NORMAL_STARTING_TARGET;
+
+// Pure lookup for both Round entry and prospective competitive encounters.
+export function scheduledGoal(run: GameState, round: number) {
+  const lookup = (n: number) => run.bossSchedule[n]
+    ?? (n > 60 ? bossTypeForRound(run.seed, n, run.rulesRevision) : null);
+  const bossType = lookup(round);
+  const bossSilenced = !!bossType && run.specialOfferEffects.silence;
+  const targetBreakdown = getEncounterGoalBreakdown(round, bossType, bossSilenced, lookup,
+    startingTargetForScenario(run.scenario), run.rulesRevision);
+  return { bossType, bossSilenced, targetBreakdown };
+}

@@ -37,6 +37,7 @@ it.each(campaigns)('%s', async (name) => {
         largest = Math.max(largest, new TextEncoder().encode(wire).length);
         slowest = Math.max(slowest, performance.now() - t);
         expect(copy.routing).toEqual(s.routing);
+        expect(copy.npcProgression).toEqual(s.npcProgression);
         expect(copy.battleJournal).toEqual(s.battleJournal);
         s = copy;
       }
@@ -65,6 +66,9 @@ it.each(campaigns)('%s', async (name) => {
   });
   const results = (state: typeof s) => state.battleJournal?.receipts.map(({ runId, ...receipt }) => receipt);
   expect(results(replay)).toEqual(results(s));
+  expect(replay.npcProgression).toEqual(s.npcProgression);
+  expect(s.npcProgression.chapter).toBe(destination===7?2:3);
+  if(name==='growth') expect(s.battleJournal?.receipts.at(-1)).toMatchObject({npcLevel:2,opponentName:'Hunter'});
   expect(replay.gold).toBe(s.gold);
   expect(replay.quests).toEqual(s.quests);
   expect(replay.diceInventory).toEqual(s.diceInventory);

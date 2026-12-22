@@ -1,0 +1,24 @@
+{
+  "files.watcherExclude": {
+    "**/artifacts/**": true,
+    "**/.wrangler/**": true,
+    "**/.roll-call/**": true,
+    "**/test-results/**": true,
+    "**/playwright-report/**": true,
+    "**/coverage/**": true,
+    "**/dist/**": true,
+    "**/dist-worker/**": true,
+    "**/dist-server/**": true
+  },
+  "search.exclude": {
+    "artifacts": true,
+    ".wrangler": true,
+    ".roll-call": true,
+    "test-results": true,
+    "playwright-report": true,
+    "coverage": true,
+    "dist": true,
+    "dist-worker": true,
+    "dist-server": true
+  }
+}

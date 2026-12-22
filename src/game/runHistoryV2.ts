@@ -208,6 +208,8 @@ export interface HandScoredEvent extends RunHistoryV2Envelope {
     finalMult: number;
     finalXMult: number;
     bossFactor: number;
+    /** Only recorded when Quicken applies to this competitive Hand. */
+    quicken?: number;
     raw: ExactDecimal;
     awarded: ExactScore;
     rounding: { mode: 'nearest_integer'; delta: ExactDecimal };

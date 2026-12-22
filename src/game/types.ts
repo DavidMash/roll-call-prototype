@@ -621,6 +621,7 @@ export interface BadDreamCheckpoint {
 export type InfernoRewardRarity = 'common' | 'uncommon' | 'rare' | 'legendary';
 export type InfernoRewardCategory = 'upgrade' | 'hand' | 'resource' | 'die' | 'item';
 export type InfernoRewardOfferId =
+  | 'quicken' | 'quicken2' | 'quicken3' | 'quicken4' | 'quicken5' | 'flurry'
   | 'expandedRoster' | 'expandedRoster2' | 'extraReroll' | 'extraReroll2'
   | 'maxHeart' | 'maxHeart2' | 'higherInterest' | 'higherInterest2'
   | 'freeShopReroll' | 'freeShopReroll2' | 'temperCapacity' | 'temperCapacity2'
@@ -661,6 +662,8 @@ export interface InfernoRewardSelection {
   claimedOnScreen: InfernoRewardOfferId[];
 }
 export interface InfernoRewardState {
+  /** Enabled only by trusted competitive Chapter setups. Absent on existing runs. */
+  competitivePowers?: true;
   claimedOfferIds: InfernoRewardOfferId[];
   deferredOffers: Partial<Record<InfernoRewardOfferId, DeferredInfernoReward>>;
   screenCount: number;
@@ -1215,6 +1218,7 @@ export type EventType =
   | 'ITEM_ACQUIRED' | 'ITEM_REPLACED' | 'ITEM_CAPACITY_INCREASED'
   | 'ITEM_ACTIVATED' | 'ITEM_RESOLVED' | 'ITEM_EXPIRED' | 'ITEM_SCORE_AWARDED' | 'ROUND_RETREATED';
 export interface EventRecord {
+  wagerRemoval?: { before: ExactScore; after: ExactScore };
   participant?: import('./participantScope').ParticipantScope;
   id: number;
   round: number;
@@ -1331,6 +1335,7 @@ export interface BustSummary {
   lifeInsuranceTriggered?: boolean;
 }
 export interface GameStateBase extends Board {
+  npcProgression: import('./npcProgression').NpcProgression;
   /** Experienced opportunities live outside the rewindable Round checkpoint. */
   routing?: import('./encounterRoutes').Routing;
   battleJournal?: import('./runBattle').BattleJournal;

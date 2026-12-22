@@ -9,6 +9,7 @@ import type { Action, GameState } from '../game/types';
 
 import { kindOf, type Stop } from '../game/encounterRoutes';
 import { recoveryFixture } from './integratedFixtures';
+import { progressionLaunch } from './npcEquipment';
 import {
   openBattle,
   restoreBattle,
@@ -19,6 +20,7 @@ import { planNpc } from '../game/npcController';
 import { observeBattle } from '../game/npcObservation';
 import { battlePlays } from '../game/battleAvailability';
 export const campaigns = [
+  'growth',
   'campaign',
   'hostile',
   'occupied',
@@ -45,7 +47,23 @@ export const campaigns = [
   'mapExtraEscape',
   'fresh',
 ] as const;
-export type Campaign = (typeof campaigns)[number];
+// Paired challenges deliberately share the encounter key, equipment seed and opening rolls.
+const reviews = {
+  friendly: {at:'opening',round:1,source:'wanderer',initiative:'friendly'},
+  attack: {at:'opening',round:1,source:'police',initiative:'policeAttack'},
+  failedRun: {at:'opening',round:1,source:'police',initiative:'failedEscape'},
+  challenge: {at:'opening',round:1,source:'hunter',initiative:'challenge'},
+  ambush: {at:'opening',round:1,source:'hunter',initiative:'ambush'},
+  debt: {at:'opening',round:1,source:'enforcer',initiative:'debt'},
+  guardian: {at:'map',kind:'finalTrial',round:6,source:'guardian',initiative:'guardian'},
+  routeIntercept: {at:'map',kind:'interception',round:2,source:'intercept',initiative:'generic'},
+  treasury: {at:'between',round:3,source:'treasury',initiative:'generic'},
+  settle: {at:'review',round:12,source:'settle',initiative:'generic'},
+  closing: {at:'ending',round:6,source:'closing',initiative:'generic'},
+} as const satisfies Record<string,Stop>;
+export const allCampaigns = [...campaigns,...Object.keys(reviews) as (keyof typeof reviews)[]];
+export type Campaign = (typeof allCampaigns)[number];
+export const reviewStop = (name:Campaign) => Object.hasOwn(reviews,name) ? reviews[name as keyof typeof reviews] : undefined;
 export function makeCampaign(name: Campaign) {
   const stops: Stop[] = [
     {
@@ -55,7 +73,7 @@ export function makeCampaign(name: Campaign) {
       source: name === 'trialRetry' || name === 'trialRope' ? name : 'trial1',
     },
     { at: 'map', round: 10, kind: 'interception', source: 'merchant' },
-    { at: 'map', round: 12, kind: 'finalTrial', source: 'trial2' },
+    { at: 'map', round: 12, kind: 'finalTrial', source: name==='growth' ? 'growth' : 'trial2' },
   ];
   if (name.startsWith('pre') || name === 'hostile' || name === 'occupied')
     stops.push({
@@ -77,9 +95,14 @@ export function makeCampaign(name: Campaign) {
     stops.push({ at: name, round: name === 'character' ? 7 : name === 'between' ? 1 : 6, source: name });
   if (name === 'partial') stops.push({ at: 'rewards', round: 12, source: name, afterClaims: 1 });
   if (name === 'mapExtraEscape') stops.push({ at: 'map', kind: 'additional', round: 2, source: name });
+  const review = reviewStop(name);
+  if (review) {
+    if (name === 'guardian') stops.shift();
+    stops.unshift({...review});
+  }
   const r = newRun(name === 'fresh' ? trace.seed : 'route-15', undefined, { battleStops: stops });
   if (name === 'partial') (r.state.quests ??= emptyQuestJournal()).favor.caravan = 3;
-  if (name !== 'fresh') r.state.infernoMultiplier = 10000n;
+  if (name !== 'fresh' && (!review || review.round > 1)) r.state.infernoMultiplier = 10000n;
   if (name.endsWith('Escape') || name === 'trialRope') grantItem(r.state, 'escapeRope');
   return r;
 }
@@ -90,6 +113,14 @@ export function campaignLaunch(s: GameState) {
   const o = launch.offer;
   o.kind = kindOf(g.stop);
   o.source = g.stop.source;
+  if (g.stop.initiative) {
+    delete o.first;
+    delete o.endZone;
+    const id = o.source === 'police' ? 'Police' : o.source === 'hunter' ? 'Hunter'
+      : o.source === 'enforcer' ? 'Enforcer' : 'Wanderer';
+    return progressionLaunch(s,id,launch);
+  }
+  if(o.source==='growth') return progressionLaunch(s,'Hunter',launch);
   if (['preLoss', 'interceptFail', 'reviewLoss'].includes(o.source)) o.opponent.initialScore = 10n ** 40n;
   return launch;
 }

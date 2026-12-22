@@ -361,11 +361,16 @@ export function wouldCompleteScorecardCycle(
 }
 
 export function lastPlayDanger(
-  state: Pick<Board, 'participant' | 'boss' | 'consumed' | 'dice' | 'dieRoundState'> & { bossSilenced?: boolean },
+  state: Pick<Board, 'participant' | 'boss' | 'consumed' | 'dice' | 'dieRoundState'> & { bossSilenced?: boolean; score?: bigint },
   hand: HandId,
   selectedDieIds: readonly number[] = [],
 ): LastPlayDanger {
-  if (state.participant) return 'none';
+  if (state.participant) {
+    const pressure = state.participant.pressure;
+    if (!pressure) return 'none';
+    if (pressure.recoveryFloor !== undefined && state.score !== undefined && state.score < pressure.recoveryFloor)
+      return 'definite';
+  }
   const dice = activeEncounterDice(state);
   const unavailable = unavailableEncounterHands(state);
   const options = handOptions(dice, unavailable, requiredEncounterDieIds(state), state.dieRoundState, encounterHandIds(state))

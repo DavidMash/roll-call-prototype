@@ -14,7 +14,7 @@ for (const width of [320, 390, 430, 768, 1280])
       const editor = page.locator('.combat-editor');
       await expect(editor).toContainText('The Wanderer · Lv 1');
       await editor.locator('summary').tap();
-      await expect(editor.locator('li')).toHaveCount(1);
+      await expect(editor.locator('li')).toHaveCount(2);
       await page.screenshot({ path: root + '/screenshots/wanderer-' + width + '.png', fullPage: true });
       await page.getByLabel('NPC character').selectOption('Police');
       await page.getByLabel('NPC level').fill('20');

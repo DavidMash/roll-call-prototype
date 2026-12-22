@@ -1,3 +1,4 @@
+import { quickenFactor, quickenRanks, type BattleUpgrades } from './battleUpgrades';
 import { CONFIG } from './config';
 import { createCollectibleDie } from './dice';
 import { firstPurchaseSlot, setSlotValue } from './diceEconomy';
@@ -13,6 +14,12 @@ import type {
 
 const offer = (id: InfernoRewardOfferId, name: string, category: InfernoRewardOffer['category'],
   rarity: InfernoRewardRarity, description: string): InfernoRewardOffer => ({ id, name, category, rarity, description });
+
+export const quickenOffers = ['quicken', 'quicken2', 'quicken3', 'quicken4', 'quicken5'] as const;
+function quickenOffer(tier: 1 | 2 | 3 | 4 | 5, rarity: InfernoRewardRarity) {
+  return offer(quickenOffers[tier - 1], `Quicken ${quickenRanks[tier]}`, 'upgrade', rarity,
+    `Gain 1 more AP each battle turn (${tier + 1} total). Halve Right Hand Score in battle (${quickenFactor(tier)} normal Score).`);
+}
 
 export const INFERNO_REWARD_OFFERS: Record<InfernoRewardOfferId, InfernoRewardOffer> = {
   expandedRoster: offer('expandedRoster', 'Expanded Roster', 'upgrade', 'rare', 'Increase active Roster capacity from 5 to 6.'),
@@ -48,6 +55,13 @@ export const INFERNO_REWARD_OFFERS: Record<InfernoRewardOfferId, InfernoRewardOf
   dieGymRat: offer('dieGymRat', 'New Die: The Gym Rat', 'die', 'legendary', 'Workout VI + Double Time III.'),
   diePopcornMachine: offer('diePopcornMachine', 'New Die: The Popcorn Machine', 'die', 'legendary', 'Jumping Bean V + Flywheel II + Chameleon III.'),
   itemStockpile: offer('itemStockpile', 'Item Stockpile', 'item', 'uncommon', 'Fill your empty item slots with random items.'),
+  quicken: quickenOffer(1, 'uncommon'),
+  quicken2: quickenOffer(2, 'uncommon'),
+  quicken3: quickenOffer(3, 'rare'),
+  quicken4: quickenOffer(4, 'rare'),
+  quicken5: quickenOffer(5, 'legendary'),
+  flurry: offer('flurry', 'Flurry', 'upgrade', 'rare',
+    'Once per battle turn, regain 1 AP when you manually Play a Hand that scores at least 1 point but less than 10% of the End Zone.'),
   biggerBackpack: offer('biggerBackpack', 'Bigger Backpack', 'upgrade', 'uncommon', 'Permanently gain one additional item slot.'),
 };
 
@@ -89,11 +103,29 @@ export const initialInfernoRewardState = (): InfernoRewardState => ({
 const claimed = (state: Pick<GameState, 'infernoRewards'>, id: InfernoRewardOfferId) =>
   state.infernoRewards.claimedOfferIds.includes(id);
 
+// The claim ledger owns these powers. Never copy them to NPCs or ordinary scoring state.
+export function infernoBattleUpgrades(rewards: InfernoRewardState): BattleUpgrades | undefined {
+  if (rewards.competitivePowers !== true) return;
+  let quicken = 0;
+  for (const id of rewards.claimedOfferIds) {
+    if (quicken < quickenOffers.length && id === quickenOffers[quicken]) quicken++;
+  }
+  return { quicken, flurry: rewards.claimedOfferIds.includes('flurry') };
+}
+
+export function isBattlePower(id: InfernoRewardOfferId) {
+  return id === 'flurry' || quickenOffers.some(offer => offer === id);
+}
+
 export function infernoRewardEligible(state: Pick<GameState, 'infernoRewards'>
   & Partial<Pick<GameState, 'itemInventory'>>, id: InfernoRewardOfferId): boolean {
   if (id === 'itemStockpile') return state.itemInventory?.slots.some(slot => slot === null) === true;
   if (id === 'biggerBackpack') return (state.itemInventory?.capacity ?? MAX_ITEM_CAPACITY) < MAX_ITEM_CAPACITY;
   if (claimed(state, id)) return false;
+  if (isBattlePower(id)) {
+    const powers = infernoBattleUpgrades(state.infernoRewards);
+    return !!powers && (id === 'flurry' || id === quickenOffers[powers.quicken]);
+  }
   const cap = state.infernoRewards.upgrades.rosterCap;
   switch (id) {
     case 'expandedRoster': return cap === 5;

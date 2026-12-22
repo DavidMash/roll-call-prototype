@@ -1,3 +1,7 @@
+import { infernoBattleUpgrades } from './infernoRewards';
+import {teacher} from './teaching';
+import {currentQuest} from './quests';
+import type {TeamBattle} from './teamBattle';
 import { finishRoute, kindOf, type Stop } from './encounterRoutes';
 import { validateAction } from './engine';
 import { activeFace } from './dice';
@@ -5,7 +9,7 @@ import { CompetitiveBattle, type BattleConfig, type BattleResult } from './battl
 import { chapterNumberForRound, chapterRoundForRound } from './chapters';
 import { Resolver } from './effects';
 import { availableHandIds } from './hands';
-import { getEncounterGoalBreakdown, startingTargetForScenario } from './goals';
+import { battleTerms, type BattleTerms, type Initiative } from './battleTerms';
 import { attachLedger, cloneLedger, ledgerForState } from './ledger';
 import { syncActiveDiceProjection, rosterDice } from './inventory';
 import { resetDieRoundState } from './specialDice';
@@ -13,15 +17,20 @@ import type { GameState } from './types';
 
 export type BattleKind = 'finalTrial' | 'interception' | 'additional';
 export interface RunBattleOffer {
+  intervention?: import('./intervention').Intervention;
+  npcLevel?: number;
   kind: BattleKind;
   source: string;
   opponentName: string;
   opponent: BattleConfig['opponent'];
-  first: BattleConfig['first'];
+  initiative?: Initiative;
+  first?: BattleConfig['first'];
   endZone?: bigint;
   baseAP?: BattleConfig['baseAP'];
 }
 interface Attempt {
+  terms?: BattleTerms;
+  npcLevel?: number;
   opportunity: string;
   id: string;
   runId: string;
@@ -35,6 +44,7 @@ interface Attempt {
   origin?: Stop['at'];
 }
 export interface BattleReceipt extends Attempt {
+  intervention?: import('./intervention').Intervention;
   result: BattleResult;
   destination: GameState['phase'];
   payout: GameState['lastRoundPayout'];
@@ -45,8 +55,23 @@ export interface BattleJournal {
   pending?: Attempt;
   flight?: import('./battlePersistence').Flight;
   awaiting?: string;
-  retry?: { round: number; offer: RunBattleOffer };
+  retry?: { team?:import('./battlePersistence').TeamSetup; terms?: BattleTerms; round: number; offer: RunBattleOffer; controller?: import('./npcController').ControllerConfig };
   receipts: BattleReceipt[];
+}
+
+export function encounterIdentity(run: GameState, {kind,source}: RunBattleOffer) {
+  const stop = run.routing?.gate?.stop;
+  const additional = kind === 'additional';
+  const round = run.round + Number((!additional || stop?.at === 'map') && !run.bust);
+  const chapter = chapterNumberForRound(round);
+  const opportunity = JSON.stringify([
+    run.seed,
+    chapter,
+    additional ? null : round,
+    kind,
+    additional ? source : null,
+  ]);
+  return {round, chapter, opportunity};
 }
 
 const classifications = {
@@ -57,7 +82,12 @@ const classifications = {
 
 // The suspended parent cannot accept gameplay commands while its
 // participant owns the working inventory. The command log reconstructs that copy.
-export function enterRunBattle(run: GameState, request: RunBattleOffer) {
+export function enterRunBattle(run: GameState, request: RunBattleOffer, restored?: BattleTerms) {
+  if (request.intervention?.selected || (request.kind === 'finalTrial' && run.battleJournal?.retry?.team))
+    throw Error('This encounter requires the established team.');
+  return constructBattle(run,request,c=>new CompetitiveBattle(c),restored);
+}
+export function constructBattle<T>(run: GameState, request: RunBattleOffer, create:(c:BattleConfig,attempt:number)=>T,restored?: BattleTerms) {
   const gate = run.routing?.gate;
   const stop = gate?.stop;
   if (
@@ -94,7 +124,7 @@ export function enterRunBattle(run: GameState, request: RunBattleOffer) {
     );
     if (error) throw Error(error);
   }
-  const round = run.round + Number((!additional || stop?.at === 'map') && !run.bust);
+  const {round,chapter,opportunity} = encounterIdentity(run,offer);
   if (stop && stop.round !== round) throw Error('Stale encounter route.');
   const local = chapterRoundForRound(round);
   if (
@@ -104,19 +134,14 @@ export function enterRunBattle(run: GameState, request: RunBattleOffer) {
     (!additional && (kind === 'finalTrial' ? local !== 6 : ![2, 4, 5].includes(local)))
   )
     throw Error('Wrong underlying Round for battle.');
-  const chapter = chapterNumberForRound(round);
-  const opportunity = JSON.stringify([
-    run.seed,
-    chapter,
-    additional ? null : round,
-    kind,
-    additional ? source : null,
-  ]);
   const previous = journal.receipts.filter((r) => r.opportunity === opportunity);
   if (previous.length && !retry) throw Error('Battle opportunity already consumed.');
   const attempt = previous.length + 1;
   const id = opportunity + '/' + attempt;
+  const terms = restored ?? retry?.terms ?? battleTerms(run, round, offer, stop);
   const pending: Attempt = {
+    terms: {...terms},
+    ...(offer.npcLevel !== undefined && {npcLevel:offer.npcLevel}),
     id,
     opportunity,
     runId: ledgerForState(run).runId,
@@ -130,25 +155,24 @@ export function enterRunBattle(run: GameState, request: RunBattleOffer) {
     ...(stop && { origin: stop.at }),
   };
   const state: GameState = { ...structuredClone(run), history: [], historyV2: [], actionJournal: [] };
+  const choice = offer.intervention;
+  if (choice?.source === 'voluntary' && choice.selected) {
+    const used = run.npcProgression.volunteered;
+    if (run.npcProgression.chapter !== chapter || (used?.[choice.selected] && used[choice.selected] !== opportunity))
+      throw Error('Invalid Chapter assistance opportunity.');
+    state.npcProgression.volunteered = { ...used, [choice.selected]: opportunity };
+  }
   delete state.battleJournal;
   delete state.routing;
   state.nextActionId++;
   if (!run.bust) state.roundAttemptNumber = 1;
-  const goal = getEncounterGoalBreakdown(
-    round,
-    state.bossSchedule[round] ?? null,
-    state.specialOfferEffects.silence,
-    (n) => state.bossSchedule[n],
-    startingTargetForScenario(state.scenario),
-    state.rulesRevision,
-  ).finalGoal;
-  const battle = new CompetitiveBattle({
+  const battle = create({
     id,
     seed: run.seed,
     round,
-    referenceGoal: goal,
-    endZone: offer.endZone ?? goal,
-    first: offer.first,
+    referenceGoal: terms.referenceGoal,
+    endZone: terms.endZone,
+    first: terms.first,
     baseAP: offer.baseAP,
     encounter: classifications[kind],
     names: { human: 'You', opponent: opponentName },
@@ -159,10 +183,12 @@ export function enterRunBattle(run: GameState, request: RunBattleOffer) {
       gold: state.gold,
       temper: state.temper,
       rerolls: state.infernoRewards.upgrades.manualRerolls,
-      upgrades: state.battleUpgrades,
+      upgrades: state.battleUpgrades ?? infernoBattleUpgrades(state.infernoRewards),
       origin: { state, additional, runId: pending.runId },
     },
-  });
+  },attempt);
+  if (choice?.source === 'voluntary')
+    run.npcProgression.volunteered = { ...state.npcProgression.volunteered };
   run.battleJournal = { ...journal, pending };
   return battle;
 }
@@ -215,7 +241,7 @@ function resumeParentState(run: GameState, work: GameState) {
 }
 
 /** Atomic publication. A stale token cannot release the current attempt or pay twice. */
-export function settleRunBattle(run: GameState, battle: CompetitiveBattle, expected: string): BattleReceipt {
+export function settleRunBattle(run: GameState, battle: CompetitiveBattle|TeamBattle, expected: string): BattleReceipt {
   const journal = run.battleJournal;
   const pending = journal?.pending;
   const result = battle.result;
@@ -247,7 +273,7 @@ export function settleRunBattle(run: GameState, battle: CompetitiveBattle, expec
   attachLedger(work, ledger);
   if (journal.flight) work.nextActionId = run.nextActionId;
   work.nextActionId++;
-  const resolver = new Resolver(work);
+  const resolver = new Resolver(work,undefined,currentQuest(work)?.lesson?{questRegistry:{pilgrim:teacher}}:{});
   if (kind === 'additional') {
     resolver.commitEncounterTemper();
     work.stats.rounds.pop();
@@ -302,6 +328,7 @@ export function settleRunBattle(run: GameState, battle: CompetitiveBattle, expec
   }
   const receipt: BattleReceipt = {
     ...pending,
+    ...(journal.flight?.offer.intervention && { intervention: structuredClone(journal.flight.offer.intervention) }),
     result: {
       ...result,
       livesAfter: next.lives,
@@ -315,9 +342,18 @@ export function settleRunBattle(run: GameState, battle: CompetitiveBattle, expec
   next.battleJournal = { receipts: [...journal.receipts, receipt] };
   if (!mandatory && journal.retry) next.battleJournal.retry = journal.retry;
   if (mandatory && !clear && next.lives) {
+    const keepTeam = result.outcome === 'escape' || receipt.intervention?.source === 'voluntary';
+    const intervention = receipt.intervention?.source === 'quest' && !keepTeam
+      ? { source: 'solo' as const, eligible: {}, volunteers: [] }
+      : receipt.intervention;
     next.battleJournal.retry = {
       round: pending.round,
+      ...(keepTeam && journal.flight?.team && { team: structuredClone(journal.flight.team) }),
+      ...(pending.terms && {terms: {...pending.terms}}),
+      ...((pending.npcLevel !== undefined||journal.flight?.team) && journal.flight && {controller:structuredClone(journal.flight.controller)}),
       offer: {
+        ...(intervention && { intervention: structuredClone(intervention) }),
+        ...(pending.npcLevel !== undefined && {npcLevel:pending.npcLevel}),
         kind,
         source: pending.source,
         opponentName: pending.opponentName,

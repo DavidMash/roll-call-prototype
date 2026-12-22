@@ -26,7 +26,7 @@ export function fixtureChunks(run: GameState): RunLedgerChunk[] {
   }));
 }
 
-import { campaignStep, campaigns, makeCampaign, campaignLaunch, type Campaign } from './campaign';
+import { campaignStep, reviewStop, allCampaigns as campaigns, makeCampaign, campaignLaunch, type Campaign } from './campaign';
 type Intent = { runId: string; ordinal: number; action: Action };
 export async function resetIntegration(name: IntegrationCase | RecoveryCase | Campaign) {
   const key = 'roll-call.dev.battle-recovery.' + name;
@@ -97,7 +97,7 @@ export async function loadIntegration(name: IntegrationCase | RecoveryCase | Cam
   localStorage.removeItem(key);
   // Optional review shortcut runs and persists the same legal commands as the step control.
   if (campaign && !saved && new URLSearchParams(location.search).has('seek')) {
-    const target = initial!.state.routing!.stops.find((o) => o.source === campaign)?.source ?? 'trial1';
+    const target = reviewStop(campaign)?.source ?? initial!.state.routing!.stops.find((o) => o.source === campaign)?.source ?? 'trial1';
     for (let i = 0; i < 160 && run.routing?.gate?.stop.source !== target && run.round < 13; i++) {
       const result = campaignStep(run);
       await persist(result);
@@ -178,6 +178,7 @@ export async function loadIntegration(name: IntegrationCase | RecoveryCase | Cam
           replayMs: performance.now() - exported,
           bytes: new TextEncoder().encode(JSON.stringify(snap)).length,
           ordinal: copy.nextActionId,
+          npcLevel: copy.battleJournal?.pending?.npcLevel,
           phase: copy.phase,
           actor: b?.active,
           turn: b?.turn,

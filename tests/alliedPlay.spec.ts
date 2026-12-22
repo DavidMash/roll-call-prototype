@@ -1,0 +1,30 @@
+import { test, expect } from '@playwright/test';
+test.use({ video: process.env.RECORD_LESSONS ? 'on' : 'off', reducedMotion: 'reduce' });
+test('step the ally after human recovery actions and resume from the journal', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 720 });
+  await page.goto('/team-lab?technical&match=Combined');
+  const play = page.getByRole('button', { name: /^Play / }).first();
+  await expect(page.getByText(/LAST STAND/)).toBeVisible();
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await play.click();
+  await play.click();
+  await expect(page.getByRole('heading', { name: /ally turn/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Step' }).click();
+  await expect(page.getByText(/4 commands/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: /VICTORY/ })).toBeVisible();
+  await expect(page.getByText(/5 commands/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/5 commands/)).toBeVisible();
+});
+test('mobile human threat is extended by the ally before the opponent reply', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/team-lab?technical&match=Counter');
+  const play = page.getByRole('button', { name: /^Play / }).first();
+  await expect(page.getByText(/LAST STAND/)).toBeVisible();
+  await play.click();
+  await play.click();
+  await expect(page.getByRole('heading', { name: /ally turn/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /VICTORY/ })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});

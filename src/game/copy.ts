@@ -40,6 +40,12 @@ export function formatExactDecimal(value: string): string {
 }
 export const formatPercentage = (chance: number) => `${formatPlayerNumber(chance * 100)}%`;
 export const formatScore = formatExactScore;
+const compactStat = new Intl.NumberFormat('en-US', {notation:'compact',maximumSignificantDigits:3});
+/** Visual label only. The inspectable value remains exact. */
+export function formatOpponentStat(value:number|bigint) {
+  return value >= 10000 ? compactStat.format(value)
+    : typeof value==='bigint'?formatExactScore(value):formatPlayerNumber(value);
+}
 export const formatScoreProgress = (score: ExactScore, goal: ExactScore) => `${formatScore(score)} / ${formatScore(goal)}`;
 export const formatScoreEquation = (pips: number | string, mult: number, xMult: number, total: ExactScore, inferno: ExactScore = 1n) => {
   const factors = [`${typeof pips === "string" ? formatExactDecimal(pips) : formatPlayerNumber(pips)} PIPS`, `${formatPlayerNumber(mult)} MULT`];

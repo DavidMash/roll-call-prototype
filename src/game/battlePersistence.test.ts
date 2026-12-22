@@ -41,6 +41,8 @@ function view(b: CompetitiveBattle) {
         s.prey,
         s.flameSlots,
         s.chargeXMult,
+        s.participant?.pressure,
+        s.scoreWagers,
         inventory,
         quests,
         b.status(id).stage,
@@ -70,12 +72,29 @@ for (const name of [...cases, ...recoveryCases])
         const start = performance.now();
         await other.importSnapshot(JSON.parse(wire), { replaceExisting: false });
         const copy = (await other.load('normal'))!.session.state;
+        expect(copy.npcProgression).toEqual(run.npcProgression);
         metric.push([new TextEncoder().encode(wire).length, performance.now() - start, elapsed]);
         if (b.result) {
+          if (name === 'allIn' || name === 'allInMiss') {
+            expect(b.events.flatMap(r=>r.history)).toContainEqual(expect.objectContaining({
+              kind:'all_in',phase:'resolved',success:name==='allIn'
+            }));
+          }
+          if (name === 'doubleOrNothing') {
+            expect(moves).toContain('ACCEPT_DOUBLE_OR_NOTHING');
+            expect(b.events.flatMap(r=>r.history).some(e=>e.kind==='double_or_nothing' && e.phase==='redeemed')).toBe(true);
+          }
           expect(copy.battleJournal).toEqual(run.battleJournal);
+          if (name === 'stalemate') {
+            expect(b.result).toMatchObject({reason:'stalemate', outcome:'defeat', outstanding:true});
+            expect(copy.battleJournal!.receipts).toHaveLength(1);
+            expect(copy.lives).toBe(b.result.livesBefore - 1);
+          }
           if (
             [
               'trial',
+              'stalemate',
+              'allIn','allInMiss','doubleOrNothing','fullOfGrace',
               'retry',
               'intercept',
               'interceptEscape',
@@ -112,7 +131,7 @@ for (const name of [...cases, ...recoveryCases])
           expect(() => acknowledgeBattle(copy, b.result!.id)).toThrow();
           await other.commit('normal', ack.session, [ack.ledgerChunk]);
           validatePortableRunSnapshot(await other.exportSnapshot('normal'));
-          if (name === 'retry') {
+          if (name === 'retry' || name === 'stalemate') {
             let s = copy;
             for (let i = 0; i < 5; i++) {
               const a = fixtureAction(s)!;
@@ -128,7 +147,7 @@ for (const name of [...cases, ...recoveryCases])
           }
           break;
         }
-        if (i === 1) {
+        if (i === 1 || ['allIn','allInMiss','doubleOrNothing','fullOfGrace'].includes(name)) {
           let data = '';
           const store = {
             setItem: (_k: string, s: string) => {
@@ -146,6 +165,8 @@ for (const name of [...cases, ...recoveryCases])
         const choices = battlePlays(board);
         let action: BattleAction;
         if (b.active === 'opponent') action = planNpc(observeBattle(b), launch.controller).action;
+        else if ((name === 'allIn' || name === 'allInMiss') && i === 0) action = {type:'TOGGLE_ALL_IN'};
+        else if (b.wagerDecision) action = i === 1 ? {type:'ACCEPT_DOUBLE_OR_NOTHING'} : {type:'DECLINE_DOUBLE_OR_NOTHING',reason:'ignored'};
         else if (q?.hunt?.pendingRound)
           action = { type: 'RESOLVE_PELT', questId: q.id, round: q.hunt.pendingRound, decision: 'sell' };
         else if (i === 0 && (name.endsWith('Escape') || name === 'fairy' || name === 'active'))

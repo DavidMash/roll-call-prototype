@@ -33,8 +33,9 @@ export function compact(n: bigint) {
     : formatExactScore(n);
 }
 export function resultCopy(r: BattleResult) {
+  if (r.stalemate) return r.stalemate.explanation;
   if (r.outcome === 'escape') return 'Escape Rope used';
-  const delta = r.humanScore - r.opponentScore;
+  const delta = r.humanScore + (r.allyScore ?? 0n) - r.opponentScore;
   if (delta === 0n) return 'Tied scores favor you.';
   const margin = delta < 0n ? -delta : delta;
   return (
@@ -44,9 +45,12 @@ export function resultCopy(r: BattleResult) {
     (margin === 1n ? ' point' : ' points')
   );
 }
-export function battleDetails(b: CompetitiveBattle) {
+export function battleDetails(
+  b: CompetitiveBattle | import('../game/teamBattle').TeamBattle,
+  allied = false,
+) {
   const receipts = b.events;
-  return (['opponent', 'human'] as const).map((id) => {
+  return (allied ? ['opponent', 'human', 'ally'] : ['opponent', 'human']).map((id) => {
     const own = receipts.filter((x) => x.participantId === id);
     const events = own.flatMap((x) => x.events);
     const awards = events.filter((e) => e.type === 'HAND_SCORE_FINALIZED');

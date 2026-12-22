@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { infernoBattleUpgrades, generateInfernoRewardSelection } from '../game/infernoRewards';
+import { addressedRng } from '../game/rng';
 import { Resolver } from '../game/effects';
 import { itemRewardScope } from '../game/itemRewards';
 import { chunkForResolution } from '../game/ledger';
@@ -7,6 +9,7 @@ import { MemoryRunRepository, type PortableRunSnapshot } from '../game/runReposi
 import { CloudApiError, type CloudSaveApi, type RemoteSave } from './cloudApi';
 import { compareSaves, reconcileSave } from './reconcileSave';
 import { CloudSaveCoordinator } from './cloudSync';
+import { applyNpcInteraction, resolveInteraction } from '../game/npcProgression';
 
 async function runSnapshot(seed: string, rerolls = 0, offer = false): Promise<PortableRunSnapshot> {
   const repository = new MemoryRunRepository();
@@ -95,6 +98,31 @@ describe('cloud save coordinator', () => {
     };
     expect(await reconcileSave(repo, 'normal', second, () => true)).toMatchObject({ kind: 'conflict', reason: 'diverged' });
     expect((await repo.exportSnapshot('normal'))!.committedActionId).toBe(1);
+  });
+
+  it('keeps a guest growth receipt through account binding and a fresh device import',async()=>{
+    const local=new MemoryRunRepository();
+    const r=newRun('guest-npc');
+    r.state.npcProgression.education={pair:{baseline:5,chapter:1,level:1}};
+    const receipt={sequence:1,chapter:1,source:'fixture',target:'Hunter',growth:1,favor:-1} as const;
+    expect(applyNpcInteraction(r.state,receipt,'Hunter')).toBe(true);
+    const decision={chapter:1,sequence:2,source:'delivery'} as const;
+    const rules={delivery:{actor:'Cartel',outcome:'completed',changes:[{target:'Cartel',favor:1},{target:'Enforcer',growth:1}]}} as const;
+    expect(resolveInteraction(r.state,decision,rules)).toBe(true);
+    await local.commit('normal',r.session,[r.ledgerChunk]);
+    const api=new AccountCloudApi();
+    const first=new CloudSaveCoordinator(local,api,()=>undefined);
+    await first.bindAccount('alice');
+    await waitFor(()=>first.snapshot.status==='saved');
+    const remote=new MemoryRunRepository();
+    const second=new CloudSaveCoordinator(remote,api,()=>undefined);
+    await second.bindAccount('alice');
+    const copy=(await remote.load('normal'))!.session.state;
+    expect(copy.npcProgression).toEqual(r.state.npcProgression);
+    expect(copy.quests?.favor.hunter).toBe(-1);
+    expect(copy.quests?.favor.cartel).toBe(1);
+    expect(resolveInteraction(copy,decision,rules)).toBe(false);
+    expect(applyNpcInteraction(copy,receipt,'Hunter')).toBe(false);
   });
 
   it('uploads the latest committed guest run immediately when an account binds', async () => {
@@ -299,6 +327,32 @@ describe('cloud save coordinator', () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(writes.map(write => write.account)).toEqual(['alice', 'bob']);
     expect(coordinator.snapshot.accountId).toBe('bob');
+  });
+
+  it('keeps competitive Inferno claims through portable cloud import and rejects a duplicate', async () => {
+    const initial = newRun('powers-121');
+    const s = initial.state;
+    s.infernoRewards.competitivePowers = true;
+    s.infernoRewards.pending = generateInfernoRewardSelection(s, addressedRng(s.seed, 'offer.inferno', 1), 2);
+    s.infernoRewards.screenCount = 1;
+    s.phase = 'infernoReward';
+    const local = new MemoryRunRepository();
+    await local.commit('normal', initial.session, [initial.ledgerChunk]);
+    const action = { type: 'CHOOSE_INFERNO_REWARD', offerId: 'quicken' } as const;
+    const first = dispatch(s, action);
+    expect(first.error).toBeFalsy();
+    await local.commit('normal', first.session, [first.ledgerChunk]);
+    const api = new AccountCloudApi();
+    const upload = new CloudSaveCoordinator(local, api, () => undefined);
+    await upload.bindAccount('alice');
+    await waitFor(() => upload.snapshot.status === 'saved');
+    const remote = new MemoryRunRepository();
+    await new CloudSaveCoordinator(remote, api, () => undefined).bindAccount('alice');
+    const copy = (await remote.load('normal'))!.session.state;
+    expect(copy.infernoRewards).toEqual(first.state.infernoRewards);
+    expect(dispatch(copy, action).error).toBeTruthy();
+    const next = dispatch(copy, { type: 'CHOOSE_INFERNO_REWARD', offerId: 'flurry' });
+    expect(infernoBattleUpgrades(next.state.infernoRewards)).toEqual({ quicken: 1, flurry: true });
   });
 
   it('uploads and restores a partially claimed screen and resumes its remaining selection once', async () => {

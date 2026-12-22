@@ -1,4 +1,5 @@
 import {validateRoute,mapStop,openingStop,parkInteraction,resumeParent,routeError,type Stop} from './encounterRoutes';
+import { initialProgression, normalizeProgression } from './npcProgression';
 import { reachedRoundGoal } from './participantScope';
 import { exceedsContrabandScoreBudget } from './contraband';
 import { INFERNO_GREETINGS } from './infernoDialogue';
@@ -452,6 +453,7 @@ export function normalizeGameState(state: GameState): GameState {
   if (state.participant) throw Error('An isolated participant board cannot be restored as an ordinary run.');
   snapshotRuleset(state.rulesRevision);
   const next = cloneGameState(state);
+  normalizeProgression(next,chapterNumberForRound(next.round));
   next.randomState = next.randomState?.ruleset === RUN_RANDOM_RULESET
     ? { ruleset: RUN_RANDOM_RULESET, roundOrdinals: { ...(next.randomState.roundOrdinals ?? {}) } }
     : { ruleset: RUN_RANDOM_RULESET, roundOrdinals: {} };
@@ -1249,7 +1251,7 @@ export function validateAction(state: Board | GameState, action: Action): string
   return null;
 }
 
-function execute(state: GameState, run: (resolver: Resolver) => void, random?: RandomSource,
+export function execute(state: GameState, run: (resolver: Resolver) => void, random?: RandomSource,
   options?: ResolverOptions, action: Action | null = null, stateIsOwned = false): Resolution {
   const eventStartSeq = state.nextHistorySeq;
   const next = stateIsOwned ? state : cloneGameState(state);
@@ -1329,6 +1331,7 @@ export function createInitialState(seed: string, options?: NewRunOptions): GameS
     ...(revision === 1 ? {} : { rulesRevision: revision }),
     phase: 'round', runMode: options?.runMode ?? 'normal', scenario: null,
     seed, rngState: hashSeed(seed), round: 1, target: BigInt(CONFIG.baseTarget),
+    npcProgression: initialProgression(),
     score: 0n, gold: CONFIG.startingGold, temper: 0, forgeUnlocked: false,
     roundTemper: { overkill: 0, boardRefresh: 0, miniBoss: 0, boss: 0, hotIron: 0 },
     lives: CONFIG.maxLives, engulfmentLevel: 0, infernoMultiplier: 1n, nextShopVisitId: 1,
@@ -1376,6 +1379,9 @@ export function newRun(seed: string, random?: RandomSource, options?: NewRunOpti
 export function applyBoardCommand(resolver: Resolver, action: Action): boolean {
   const next = resolver.state;
   switch (action.type) {
+    case 'ACCEPT_DOUBLE_OR_NOTHING': resolver.acceptDoubleOrNothing(); break;
+    case 'DECLINE_DOUBLE_OR_NOTHING': resolver.declineDoubleOrNothing(action.reason); break;
+    case 'TOGGLE_ALL_IN': resolver.toggleAllIn(); break;
     case 'PLAY': resolver.play(action.hand, action.dieIds, 'manual', action.decisionMs ?? null,
       action.qualificationClaims?.map(claim => {
         const die = collectibleDieById(next, claim.dieId)!;
@@ -1449,12 +1455,9 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
     if (!applyBoardCommand(resolver, action)) switch (action.type) {
       case 'MERCHANT': resolver.resolveMerchant(action.decision); break;
       case 'BUY_VAULT_REROLL': resolver.buyVaultReroll(); break;
-      case 'ACCEPT_DOUBLE_OR_NOTHING': resolver.acceptDoubleOrNothing(); break;
-      case 'DECLINE_DOUBLE_OR_NOTHING': resolver.declineDoubleOrNothing(action.reason); break;
-      case 'TOGGLE_ALL_IN': resolver.toggleAllIn(); break;
       case 'RESOLVE_PELT': resolver.resolvePelt(action); break;
       case 'SELL_ITEM': resolver.sellHeldItem(action.itemId); break;
-      case 'SHOW_QUEST_OFFER': case 'ACCEPT_QUEST': case 'DECLINE_QUEST': case 'SETTLE_QUEST': case 'REFUSE_QUEST':
+      case 'ACK_LESSON': case 'SHOW_QUEST_OFFER': case 'ACCEPT_QUEST': case 'DECLINE_QUEST': case 'SETTLE_QUEST': case 'REFUSE_QUEST':
       case 'SELECT_SPECIMEN': case 'CANCEL_QUEST_DECISION': case 'REVIEW_HANDOVER': case 'REVIEW_REFUSAL':
         resolver.questDecision(action); break;
       case 'RETREAT': resolver.retreat(); break;
@@ -1755,7 +1758,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
   const failedHuntTransaction = result.state.phase === 'error' && !!currentQuest(state)?.hunt
     && (action.type === 'SETTLE_QUEST' || result.state.prey?.captured && !state.prey?.captured);
   if (result.state.phase === 'error' && itemSellingEnabled(state)
-    && (state.infernoVisit || failedHuntTransaction || action.type === 'MERCHANT' || action.type === 'SELL_ITEM' || action.type === 'RESOLVE_PELT' || action.type === 'CONFIRM_ITEM_REPLACEMENT')) {
+    && (currentQuest(state)?.lesson || state.infernoVisit || failedHuntTransaction || action.type === 'MERCHANT' || action.type === 'SELL_ITEM' || action.type === 'RESOLVE_PELT' || action.type === 'CONFIRM_ITEM_REPLACEMENT')) {
     return { state, session: sessionForState(state), events: [],
       ledgerChunk: chunkForResolution(state, null, null, state.nextHistorySeq),
       error: result.state.stats.resolutionError ?? 'The transaction could not be completed.' };

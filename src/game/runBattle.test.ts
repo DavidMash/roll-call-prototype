@@ -41,6 +41,7 @@ for (const name of cases)
     }
     const camp = structuredClone(run.shop);
     const before = run.round;
+    const progression=structuredClone(run.npcProgression);
     const lives = run.lives;
     const b = enterRunBattle(run, offer);
     expect(() => enterRunBattle(run, offer)).toThrow();
@@ -68,6 +69,7 @@ for (const name of cases)
     expect(replay.result).toEqual(b.result);
     expect(() => settleRunBattle(run, b, 'wrong')).toThrow();
     const receipt = settleRunBattle(run, b, b.result!.id);
+    expect(run.npcProgression).toEqual(progression);
     expect(() => settleRunBattle(run, b, b.result!.id)).toThrow();
     const lost =
       ['retry', 'terminal', 'badDream', 'caravan', 'fairy'].includes(name) || name.endsWith('Loss');

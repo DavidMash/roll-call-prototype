@@ -1,5 +1,5 @@
 import { Button, Group, Select, Stack, Text } from '@mantine/core';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { HexerEncounterScreen } from '../../components/HexerEncounterScreen';
 import { isHexerChapter } from './hexerChapterFixtures';
 import { ChapterSplash } from '../../components/ChapterSplash';
@@ -15,6 +15,15 @@ import { currentQuest } from '../../game/quests';
 import { IndexedDbRunRepository } from '../../game/runRepository';
 import type { Action, GameEvent, GameState, Resolution } from '../../game/types';
 import { CargoManifest, type CargoManifestRow } from '../../components/characters/CargoManifest';
+import {LessonReview} from './LessonReview';
+import {availableHandIds,HANDS} from '../../game/hands';
+import {legalHandCombinations} from '../../game/selection';
+import {AlliedStage} from '../AlliedStage';
+import {AlliedPlay} from '../AlliedPlay';
+import {enterLesson,resumeLesson,saveLessonMove} from '../alliedTrial';
+import {acknowledgeBattle} from '../../game/battlePersistence';
+import {cloneGameState} from '../../game/ledger';
+import {lessonAction,reviewAction,readyTrial} from './questFixtures';
 import { advanceFixture, fixtures, fixtureRegistry, questFixture, type Fixture } from './questFixtures';
 import { CargoWorkbench } from './CargoWorkbench';
 import { HuntDetails, PeltDecision } from '../../components/characters/Hunt';
@@ -28,7 +37,9 @@ import { cargoFixtures } from './cargoFixtures';
 import './gallery.css';
 import './questLab.css';
 
-const storage = new IndexedDbRunRepository('roll-call-development-quest-lab');
+const requested=new URLSearchParams(location.search).get('lesson');
+const presetLesson=requested?.startsWith('lesson')&&Object.hasOwn(fixtures,requested)?requested as Fixture:undefined;
+const storage = new IndexedDbRunRepository('roll-call-development-quest-lab'+(presetLesson?'-'+presetLesson:''));
 export default function QuestLab() {
   const [fixture, setFixture] = useState<Fixture>('standard');
   const [state, setState] = useState<GameState>();
@@ -40,6 +51,7 @@ export default function QuestLab() {
   useEffect(() => {
     let mounted = true;
     storage.load('normal').then(saved => {
+      if(mounted&&!saved&&presetLesson){void run(()=>[questFixture(presetLesson)],presetLesson);return;}
       if (mounted && saved) { setState(saved.session.state); setFixture(saved.scenario as Fixture); }
     }).catch(e => { if (mounted) setError(String(e)); }).finally(() => { if (mounted) setBusy(false); });
     return () => { mounted = false; };
@@ -65,11 +77,27 @@ export default function QuestLab() {
   const reset = (preset: Fixture) => run(() => isHunterFixture(preset) ? hunterScenario(preset) : isCollectorFixture(preset) ? collectorScenario(preset) : isCaravanFixture(preset) ? caravanScenario(preset) : [questFixture(preset)],preset);
   const submit = (action: Action) => { if (state) void run(() => [dispatch(state, action, undefined, { questRegistry: fixtureRegistry(fixture) })]); };
   const q = state && currentQuest(state);
+  const flight=state?.battleJournal?.flight;
+  const [fresh,entry]=useState(false);
+  const [closing,close]=useState<ReturnType<typeof resumeLesson>>();
+  // A presentation session owns one mutable coordinator for the entire flight.
+  const technical=new URLSearchParams(location.search).has('technical');
+  const trial=useMemo(()=>state&&flight?resumeLesson(state):undefined,[technical?flight:!!flight,error]);
+  const awaiting=state?.battleJournal?.awaiting;
+  const ready=state&&fixture.startsWith('lesson')&&readyTrial(state);
   const content = q?.character === 'caravan' ? <CargoManifest previewLevels shipment={q.terms.requirements.map(r => ({
     kind: ({live:'Live',heavy:'Heavy',fragile:'Fragile'} as const)[r.id as 'live'|'heavy'|'fragile'],
     count: r.required, current: q.stage === 'offer' ? undefined : q.progress[r.id] ?? 0,
   } satisfies CargoManifestRow))}/> : undefined;
   const where = state && chapterPosition(state.round);
+  if(state && (trial||closing) && !technical){
+    const b=(trial??closing)!;
+    return <AlliedStage battle={b} busy={busy} fresh={fresh} controller={flight?.controller} error={error}
+      commit={owner=>{if(owner.result)close(owner);void run(()=>[saveLessonMove(state,owner)])}}
+      receipt={awaiting?state.battleJournal?.receipts.at(-1):undefined}
+      continueRun={()=>{if(awaiting&&!busy){close(undefined);entry(false);void run(()=>[acknowledgeBattle(cloneGameState(state),awaiting)])}}}
+      restart={()=>location.reload()}/>;
+  }
   return <main className="quest-lab">
     <header><a href="/character-gallery">Character gallery</a> · <a href="/cargo-dice">Cargo Dice editor</a><h1>Quest development</h1>
       <Group align="end"><Select label="Fixture" allowDeselect={false} value={fixture} data={Object.entries(fixtures).map(([value,label]) => ({value,label}))}
@@ -77,7 +105,9 @@ export default function QuestLab() {
         <Button variant="default" disabled={busy} onClick={() => void reset(fixture)}>Reset fixture</Button></Group>
     </header>
     {error && <Text role="alert" c="red">{error}</Text>}
-    {event?.type === 'CHAPTER_STARTED' ? <ChapterSplash event={event} onComplete={() => setEvent(undefined)}/>
+    {state&&trial?<AlliedPlay battle={trial} busy={busy} controller={flight?.controller} commit={()=>void run(()=>[saveLessonMove(state,trial)])}/>
+    :state&&awaiting?<><h2>Trial {state.battleJournal!.receipts.at(-1)!.result.outcome} · {state.lives} Hearts</h2><Button disabled={busy} onClick={()=>void run(()=>[acknowledgeBattle(cloneGameState(state),awaiting)])}>Continue from Trial</Button></>
+    :event?.type === 'CHAPTER_STARTED' ? <ChapterSplash event={event} onComplete={() => setEvent(undefined)}/>
       : event?.type === 'MAP_TRANSITION' && state ? <RunMapTransition seed={state.seed} event={event} onContinue={() => setEvent(undefined)}/>
       : fixture === 'huntSixPreview' && state && q?.hunt ? <CharacterStage id="hunter" pose="idle" line="All these… in a single Chapter?">
         <Text size="sm">Six-Pelt settlement preview · current inventory limit is five slots.</Text>
@@ -89,7 +119,23 @@ export default function QuestLab() {
       : state?.phase === 'specialOffer' ? <ItemRewardScreen board={state} state={state} submit={submit} busy={busy}/>
       : state && <Stack gap="sm" className="quest-lab-stage">
         <h2>Chapter {where!.chapterNumber} · {state.phase === 'shop' ? 'Camp' : 'Round ' + where!.chapterRound}</h2>
-        <Text>{state.gold} Gold</Text>
+        <Text>{state.gold} Gold{fixture.startsWith('lesson')&&' · '+state.lives+' Hearts'}</Text>
+        {fixture.startsWith('lesson')&&<>
+          <Text size="sm">Development only · Police stand in for the Guardian.</Text>
+          <LessonReview world={state} run={state}/>
+          {ready?<Group>
+            <Button disabled={busy} onClick={()=>{entry(true);void run(()=>[enterLesson(state,fixture==='lessonPressure').resolution])}}>{state.battleJournal?.retry&&!state.battleJournal.retry.team?'Retry solo':'Enter allied Trial'}</Button>
+          </Group>:<Group>
+          {lessonAction(state,fixture)&&<Button disabled={busy} onClick={()=>submit(lessonAction(state,fixture)!)}>Next action · {lessonAction(state,fixture)!.type}</Button>}
+          {state.phase==='round'&&<details><summary>Choose a playable Hand</summary><Group>
+            {availableHandIds(state).map(hand=>{
+              const dieIds=legalHandCombinations(state,hand)[0];
+              return dieIds&&<Button key={hand} disabled={busy} onClick={()=>submit({type:'PLAY',hand,dieIds})}>Play {HANDS[hand].name}</Button>;
+            })}
+          </Group></details>}
+          {state.phase==='round'&&q?.lesson&&state.round%6!==0&&legalHandCombinations(state,q.lesson.hand).length>0&&<Button disabled={busy} onClick={()=>void run(()=>[reviewAction(state,'free')])}>Resolve Free Play</Button>}
+          </Group>}
+        </>}
         {(isItemSaleFixture(fixture) || isHunterFixture(fixture)) && <ItemInventory board={state} state={state} busy={busy} submit={action => {
           if (writing.current) return false;
           const step = dispatch(state, action);
@@ -106,10 +152,10 @@ export default function QuestLab() {
         {q && <QuestButton state={state} quest={q} round={state.round} content={content}/>}
         {state.quests?.contracts.at(-1)?.settlement && !q && <Text>Settlement · {state.quests.contracts.at(-1)!.settlement!.outcome}</Text>}
         {isHexerChapter(fixture) && state.phase === 'round' && <Button disabled={busy} onClick={() => void run(() => advanceFixture(state,fixture,'shop'))}>Play to next Camp</Button>}
-        <Group>{q ? <>
+        {!ready&&<Group>{q ? <>
           {state.phase === 'round' && <Button disabled={busy} variant="default" onClick={() => void run(() => advanceFixture(state,fixture,'shop'))}>Play to next Camp</Button>}
           <Button disabled={busy} onClick={() => void run(() => advanceFixture(state,fixture,'settlement'))}>Play to settlement</Button>
-        </> : !isItemSaleFixture(fixture) && <Button disabled={busy} onClick={() => void run(() => advanceFixture(state,fixture,'chapter'))}>Enter next Chapter</Button>}</Group>
+        </> : !isItemSaleFixture(fixture) && <Button disabled={busy} onClick={() => void run(() => advanceFixture(state,fixture,'chapter'))}>Enter next Chapter</Button>}</Group>}
       </Stack>}
     {!state && !busy && <p>Select a fixture or reset to start at the final Camp.</p>}
   </main>;

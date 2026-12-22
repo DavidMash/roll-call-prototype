@@ -1,3 +1,6 @@
+import { validateLesson,type Lesson } from './teaching';
+import { applyNpcInteraction } from './npcProgression';
+import { adjustedFavor, favorValue, validFavor, type Favor } from './relationships';
 import { questGreeting } from './encounterDialogue';
 import { ALL_HAND_IDS } from './hands';
 import { hunterBehavior, hunterReward, heldPelts, type Hunt } from './hunter';
@@ -40,7 +43,7 @@ export interface QuestTerms {
 export interface Quest {
   id: string; character: OrdinaryCharacter; chapter: number; stage: QuestStage;
   terms: QuestTerms; allowance: ItemRewardRequest['allowance']; progress: Record<string, number>;
-  hunt?: Hunt; collection?: CollectionRequest; delivery?: Delivery; data?: JsonData; failure?: string;
+  lesson?:Lesson; hunt?: Hunt; collection?: CollectionRequest; delivery?: Delivery; data?: JsonData; failure?: string;
   continuation?: ItemRewardRequest['continuation'];
   settlementGold?: number;
   settlement?: { id: string; outcome: QuestOutcome; gold: number };
@@ -48,11 +51,11 @@ export interface Quest {
 export interface QuestJournal {
   opportunities: number[];
   contracts: Quest[];
-  favor: Partial<Record<OrdinaryCharacter | 'merchant', number>>;
+  favor: Favor;
   excluded: OrdinaryCharacter[];
 }
 export type QuestAction =
-  | { type: 'SHOW_QUEST_OFFER' | 'ACCEPT_QUEST' | 'DECLINE_QUEST' | 'SETTLE_QUEST' | 'REFUSE_QUEST' | 'REVIEW_HANDOVER' | 'REVIEW_REFUSAL' | 'CANCEL_QUEST_DECISION' | 'SELECT_SPECIMEN'; questId: string; epoch?: number; dieId?: number };
+  | { type: 'ACK_LESSON' | 'SHOW_QUEST_OFFER' | 'ACCEPT_QUEST' | 'DECLINE_QUEST' | 'SETTLE_QUEST' | 'REFUSE_QUEST' | 'REVIEW_HANDOVER' | 'REVIEW_REFUSAL' | 'CANCEL_QUEST_DECISION' | 'SELECT_SPECIMEN'; questId: string; epoch?: number; dieId?: number };
 
 export function questCommand(q: Quest, type: QuestAction['type']): QuestAction {
   const epoch = q.collection?.review?.epoch ?? q.delivery?.epoch;
@@ -62,7 +65,7 @@ export function questCommand(q: Quest, type: QuestAction['type']): QuestAction {
 export interface QuestBehavior {
   eligible?(state: GameState): boolean;
   generate(state: GameState, random: { parameters: RandomSource; difficulty: RandomSource }, favor: number):
-    { terms: QuestTerms; progress?: Quest['progress']; data?: JsonData; hunt?: Hunt; delivery?: Delivery; collection?: CollectionRequest; allowance?: Quest['allowance'] };
+    { terms: QuestTerms; progress?: Quest['progress']; data?: JsonData; lesson?:Lesson; hunt?: Hunt; delivery?: Delivery; collection?: CollectionRequest; allowance?: Quest['allowance'] };
   /** Pure projection of objectives derived from mutable game state, including the Roster and Storage. */
   measure?(state: Readonly<GameState>, quest: Readonly<Quest>): Quest['progress'];
   observe?(state: GameState, quest: Quest, event: QuestEvent, random: RandomSource): void;
@@ -130,7 +133,7 @@ export function selectChapterCharacter(state: GameState, chapter: number, regist
 
 export function createChapterQuest(state: GameState, chapter: number, character: OrdinaryCharacter, registry: QuestRegistry): Quest {
   const journal = state.quests!;
-  const favor = journal.favor[character] ?? 0;
+  const favor = favorValue(journal.favor,character);
   const draft = registry[character]!.generate(state, { parameters: questRandom(state.seed, chapter, 'parameters', character),
     difficulty: questRandom(state.seed, chapter, 'difficulty', character) }, favor);
   const quest: Quest = { ...structuredClone(draft), progress: structuredClone(draft.progress ?? {}),
@@ -166,7 +169,7 @@ export function observeQuest(state: GameState, registry: QuestRegistry, event: Q
   if (quest.failure) failQuestObjective(quest, quest.failure);
 }
 export function isQuestAction(action: { type: string }): action is QuestAction {
-  return ['SHOW_QUEST_OFFER','ACCEPT_QUEST','DECLINE_QUEST','SETTLE_QUEST','REFUSE_QUEST','REVIEW_HANDOVER','REVIEW_REFUSAL','CANCEL_QUEST_DECISION','SELECT_SPECIMEN'].includes(action.type);
+  return ['ACK_LESSON','SHOW_QUEST_OFFER','ACCEPT_QUEST','DECLINE_QUEST','SETTLE_QUEST','REFUSE_QUEST','REVIEW_HANDOVER','REVIEW_REFUSAL','CANCEL_QUEST_DECISION','SELECT_SPECIMEN'].includes(action.type);
 }
 function sameCargoSnapshot(a: ReturnType<typeof cargoSnapshot>, b: ReturnType<typeof cargoSnapshot>) {
   return a.totalLevels === b.totalLevels && a.value === b.value && a.dice.length === b.dice.length && a.dice.every((d,i) => {
@@ -178,6 +181,8 @@ function sameCargoSnapshot(a: ReturnType<typeof cargoSnapshot>, b: ReturnType<ty
 export function questActionError(state: GameState, action: QuestAction): string | null {
   const quest = currentQuest(state);
   if (state.phase !== 'quest' || !quest || action.questId !== quest.id) return 'This Quest decision has expired.';
+  if(action.type==='ACK_LESSON'||quest.lesson?.pending)return action.type==='ACK_LESSON'&&quest.lesson?.pending?null:'Lesson is not pending.';
+  if(quest.lesson&&action.type==='REFUSE_QUEST')return 'Confirm the lesson outcome.';
   if (quest.collection && quest.stage === 'settlement') return collectionDecisionError(state, quest, action);
   if (quest.hunt && action.type === 'REFUSE_QUEST') return 'Confirm delivery to finish the Hunt.';
   if (action.type === 'SELECT_SPECIMEN') return 'No collection selection is available.';
@@ -228,7 +233,13 @@ export function commitQuestSettlement(state: GameState, q: Quest, refuse: boolea
     change = Number(success);
     if (refuse) change = owned === 0 ? 0 : owned >= q.terms.requirements[0].required ? -2 : -1;
   }
-  favor[q.character] = Math.min(3, Math.max(-3, (favor[q.character] ?? 0) + change));
+  // The contract guards the whole settlement. Do not add a second meeting to memory.
+  if ((state.rulesRevision ?? 1) >= 17 && (hunt?.delivered ?? 0) >= 4) {
+    const receipt = {sequence: (state.npcProgression.last?.sequence ?? 0) + 1, chapter: q.chapter,
+      source: 'pelt-delivery', target: 'Hunter', growth: 1} as const;
+    if (!applyNpcInteraction(state, receipt, 'Hunter')) throw Error('Invalid Hunter settlement');
+  }
+  if(!q.lesson)favor[q.character] = adjustedFavor(favorValue(favor,q.character),change);
   return q.settlement;
 }
 
@@ -253,6 +264,7 @@ function validateContract(q: Quest) {
       || (h.delivered !== undefined && (!whole(h.delivered) || h.delivered > 6))) throw new Error('Invalid Hunter contract.');
   }
   assertDelivery(q);
+  validateLesson(q);
   validateCollection(q);
   const committed = ['rewards', 'completed', 'unsuccessful', 'refused'].includes(q.stage);
   if ((q.stage === 'settlement' || committed) !== (q.continuation !== undefined)
@@ -274,7 +286,7 @@ export function assertQuestJournal(state: GameState) {
   if (!Array.isArray(j.opportunities) || new Set(j.opportunities).size !== j.opportunities.length
     || !j.opportunities.every(n => Number.isSafeInteger(n) && n >= 2) || !Array.isArray(j.contracts)
     || !Array.isArray(j.excluded) || !j.excluded.every(known)
-    || new Set(j.excluded).size !== j.excluded.length || !j.favor || Array.isArray(j.favor) || !Object.entries(j.favor).every(([id, n]) => (known(id) || id === 'merchant') && Number.isInteger(n) && n >= -3 && n <= 3))
+    || new Set(j.excluded).size !== j.excluded.length || !j.favor || Array.isArray(j.favor) || !Object.entries(j.favor).every(([id, n]) => (known(id) || id === 'merchant' || id === 'police') && validFavor(n)))
     throw new Error('Invalid Quest journal.');
   const stages: QuestStage[] = ['encounter', 'offer', 'active', 'failed', 'settlement', 'rewards', 'completed', 'unsuccessful', 'refused', 'declined'];
   if (new Set(j.contracts.map(q => q.chapter)).size !== j.contracts.length) throw new Error('Duplicate Quest opportunity.');
@@ -283,6 +295,8 @@ export function assertQuestJournal(state: GameState) {
       || !stages.includes(q.stage) || ![1, 2, 3].includes(q.allowance)
       || (q !== j.contracts.at(-1) && !terminal(q.stage))) throw new Error('Invalid saved Quest identity or stage.');
     validateContract(q);
+    if (q.lesson?.assistance && state.npcProgression.education?.[q.lesson.hand]?.chapter !== q.chapter)
+      throw Error('Missing learned Hand.');
   }
   const q = currentQuest(state);
   const p = state.prey;
@@ -296,11 +310,11 @@ export function assertQuestJournal(state: GameState) {
     throw new Error('Invalid pending Pelt.');
   const reward = state.specialOffer?.reward;
   // Opening dialogue leads directly to the first Round. Only settlement resumes a payout or Camp.
-  const hasQuestDestination = q?.stage === 'settlement'
+  const hasQuestDestination = q?.lesson?.pending ? !!state.roundSummary : q?.stage === 'settlement'
     ? (q.continuation === 'postRound' ? !!state.roundSummary : !!state.shop)
     : q && state.round === firstRoundOfChapter(q.chapter);
   if ((state.phase === 'quest' && (!hasQuestDestination || q?.chapter !== chapterNumberForRound(state.round)))
-    || (state.phase === 'quest') !== (!!q && ['offer','encounter','settlement'].includes(q.stage))
+    || (state.phase === 'quest') !== (!!q && (!!q.lesson?.pending||['offer','encounter','settlement'].includes(q.stage)))
     || (q?.stage === 'rewards' || state.specialOffer?.reward?.settlementId !== undefined)
       && (!q?.settlement || q.stage !== 'rewards' || reward?.settlementId !== q.settlement.id
         || state.phase !== 'specialOffer' || reward.source !== 'quest' || reward.allowance !== q.allowance || reward.continuation !== q.continuation))

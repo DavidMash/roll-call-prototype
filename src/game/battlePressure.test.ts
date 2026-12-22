@@ -117,7 +117,10 @@ describe('competitive AP and pressure', () => {
     else expect(b.result).toMatchObject({ outcome: 'victory', reason: 'knockout', livesAfter: 3 });
   });
   it('alternates threats without repeated Adrenaline or a turn cap', () => {
-    const b = lab('Alternating');
+    // The escape option keeps this chain genuinely open for as many replies as desired.
+    const f = fixtureSettings('Alternating');
+    f.items = ['escapeRope'];
+    const b = new CompetitiveBattle(configuredBattle(f));
     play(b);
     for (let i = 0; i < 8; i++) {
       expect(b.lastStand).toBe(true);
@@ -128,6 +131,10 @@ describe('competitive AP and pressure', () => {
       play(b, battlePlays(b.inspect(b.active).board)[0].hand);
       expect(b.turn).toBe(i + 3);
     }
+    play(b, battlePlays(b.inspect(b.active).board)[0].hand);
+    play(b, battlePlays(b.inspect(b.active).board)[0].hand);
+    commit(b, { type: 'ACTIVATE_ITEM', itemId: 1 });
+    expect(b.result?.outcome).toBe('escape');
   });
   it('allows Escape during human Last Stand without charging a Life', () => {
     const b = lab('Escape pressure');

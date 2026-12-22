@@ -1,5 +1,6 @@
 import { noUpgrades, qualifiesForFlurry, validateUpgrades } from './battleUpgrades';
 import { activeEncounterDice } from './bosses';
+import { StalemateProof, type Stalemate } from './battleStalemate';
 import { boardAvailability, type BattleAvailability } from './battleAvailability';
 import {
   ParticipantEncounter,
@@ -39,10 +40,12 @@ export interface BattleResult {
   id: string;
   encounter: BattleConfig['encounter'];
   turn: number;
-  reason: 'knockout' | 'escape' | 'exhaustion' | 'comparison';
+  reason: 'knockout' | 'escape' | 'exhaustion' | 'comparison' | 'stalemate';
+  stalemate?: Stalemate;
   outcome: 'victory' | 'defeat' | 'escape';
   continuation: 'encounter' | 'camp' | 'gameOver';
   outstanding: boolean;
+  allyScore?: bigint;
   humanScore: bigint;
   opponentScore: bigint;
   livesBefore: number;
@@ -70,6 +73,23 @@ export function startAP(base: number, adrenaline = false, modifier = 0) {
   const multiplier = adrenaline ? 2 : 1,
     starting = (base + modifier) * multiplier;
   return { base, modifier, multiplier, starting, earned: 0, spent: 0, remaining: starting };
+}
+
+/** Only the initiating manual contribution can earn AP, even in a Free Play chain. */
+export function resolveActionAP(
+  points: ReturnType<typeof startAP>, action: BattleAction, events: readonly GameEvent[],
+  zone: bigint, eligible: boolean, grant = 0,
+) {
+  const score = eligible && action.type === 'PLAY'
+    ? events.find(e => e.type === 'HAND_SCORE_FINALIZED' && e.playSource === 'manual')?.amount
+    : undefined;
+  const flurry = typeof score === 'bigint' && qualifiesForFlurry(score, zone);
+  const earned = grant + Number(flurry);
+  const cost = actionCost(action);
+  points.spent += cost;
+  points.earned += earned;
+  points.remaining = points.starting + points.earned - points.spent;
+  return { flurry, earned, cost };
 }
 
 export class CompetitiveBattle {
@@ -118,6 +138,7 @@ export class CompetitiveBattle {
   }
   private readonly availability = {} as Record<ParticipantId, BattleAvailability>;
   private settled: BattleResult | null = null;
+  private readonly proof = new StalemateProof();
 
   constructor(config: BattleConfig) {
     if (
@@ -152,6 +173,26 @@ export class CompetitiveBattle {
     );
     for (const id of battleActors) this.check(id);
     this.advance(false);
+    this.syncPressure();
+  }
+  private syncPressure() {
+    if (this.actor !== 'human' || this.settled) return;
+    this.participants.syncHumanPressure(this.endZone, this.availability.opponent.stage === 'finished', this.lastStand);
+  }
+
+  get wagerDecision() {
+    if (this.settled || this.actor !== 'human' || !this.availability.human.wager) return;
+    const offer = this.inspect('human').board.scoreWagers.pendingDoubleOrNothing;
+    if (!offer) return;
+    const lead = this.difference - offer.packageScore;
+    const danger = this.lastStand && recoveryNeeded(lead, this.endZone) > 0n;
+    let blocked = danger && !this.points.remaining;
+    // Reopening a spent row does not guarantee a legal combination on the new roll.
+    if (!blocked && lead < 0n) {
+      const after = this.participants.projectAcceptance();
+      blocked = boardAvailability(after.board, false, after.recovery).stage === 'finished';
+    }
+    return { offer, danger, blocked };
   }
   get active() {
     return this.actor;
@@ -232,35 +273,19 @@ export class CompetitiveBattle {
     return {
       ...preview,
       projectsFlurry: id === 'human' && this.flurryAvailable && qualifiesForFlurry(preview.score, this.endZone),
-      projectedLeadChange: score <= peer && score + preview.score > peer,
+      projectedLeadChange: preview.wager?.meetsTarget !== false && score <= peer && score + preview.score > peer,
     };
   }
-  private matchesRecovery(candidate: ParticipantAction, action: BattleAction) {
-    switch (candidate.type) {
-      case 'ACTIVATE_ITEM':
-        return action.type === candidate.type && candidate.itemId === action.itemId;
-      case 'INVOKE_CHAMELEON':
-        return action.type === candidate.type && candidate.dieId === action.dieId;
-      case 'MANUAL_REROLL':
-        return (
-          action.type === candidate.type &&
-          Array.isArray(action.dieIds) &&
-          action.dieIds.length === 1 &&
-          candidate.dieIds[0] === action.dieIds[0]
-        );
-      default:
-        return false;
-    }
-  }
-  private check(id: ParticipantId) {
+  private check(id: ParticipantId, events: readonly GameEvent[] = []) {
     const { board, quests } = this.inspect(id);
+    this.proof.observe(id, board, events);
     this.availability[id] = boardAvailability(
       board,
       currentQuest({ quests })?.hunt?.pendingRound !== undefined,
       (itemId) => this.participants.projectRecovery(this.scope(id), itemId),
     );
   }
-  private settle(outcome: BattleResult['outcome'], reason: BattleResult['reason']) {
+  private settle(outcome: BattleResult['outcome'], reason: BattleResult['reason'], stalemate?: Stalemate) {
     if (this.settled) return;
     const human = this.inspect('human').board,
       opponent = this.inspect('opponent').board;
@@ -272,6 +297,7 @@ export class CompetitiveBattle {
       turn: this.turn,
       outcome,
       reason,
+      ...(stalemate && { stalemate }),
       humanScore: human.score,
       opponentScore: opponent.score,
       livesBefore: human.lives,
@@ -305,6 +331,11 @@ export class CompetitiveBattle {
       return;
     }
     if (!ending) return;
+    if (committed && !done) {
+      const proof = this.proof.confirm(this.config, this.availability, peerDone ? this.actor : peer,
+        this.difference, this.endZone, this.sequence);
+      if (proof) return this.settle('defeat', 'stalemate', proof);
+    }
     const lead = this.actor === 'human' ? this.difference : -this.difference;
     if (committed) this.ordinal++;
     this.begin(peerDone ? this.actor : peer, committed && !peerDone && lead >= this.endZone);
@@ -320,9 +351,18 @@ export class CompetitiveBattle {
       status = this.availability[this.actor];
     if (action.type === 'DECLINE_RECOVERY')
       return status.stage === 'recovery' ? null : 'There is no optional recovery.';
-    if (status.stage === 'decision' && action.type !== 'RESOLVE_PELT') return status.reason;
+    if (status.stage === 'decision') {
+      const wager = this.wagerDecision;
+      if (wager) {
+        if (action.type !== 'ACCEPT_DOUBLE_OR_NOTHING' && action.type !== 'DECLINE_DOUBLE_OR_NOTHING')
+          return status.reason;
+        if (action.type === 'ACCEPT_DOUBLE_OR_NOTHING' && wager.blocked)
+          return wager.danger ? 'Accepting would cause immediate Knockout. No recovery action remains.'
+            : 'Accepting would leave you behind with no legal action.';
+      } else if (action.type !== 'RESOLVE_PELT') return status.reason;
+    }
     if (status.stage === 'finished') return status.reason;
-    if (status.stage === 'recovery' && !status.recoveries.some((r) => this.matchesRecovery(r, action)))
+    if (status.stage === 'recovery' && !status.recoveries.some((r) => matchesRecovery(r, action)))
       return status.reason;
     if (actionCost(action) > this.points.remaining) return 'Insufficient AP.';
     return this.participants.validate(this.scope(this.actor), {
@@ -359,28 +399,19 @@ export class CompetitiveBattle {
       });
       if (response.error) return response;
       events = response.events;
-      // A command can resolve several Hands. Only its manual contribution earns AP.
-      if (action.type === 'PLAY' && this.flurryAvailable) {
-        const score = events.find((e) => e.type === 'HAND_SCORE_FINALIZED' && e.playSource === 'manual')?.amount;
-        if (typeof score === 'bigint' && qualifiesForFlurry(score, this.endZone)) {
-          flurry = true;
-          this.triggered = true;
-        }
-      }
-      const earned = (this.config.grants?.[command.sequence] ?? 0) + Number(flurry);
-      const cost = actionCost(action);
-      // Spend existing bonuses first. A grant belongs to the following action.
-      this.unspentBonus = Math.max(0, this.unspentBonus - cost) + earned;
-      this.points.spent += cost;
-      this.points.earned += earned;
-      this.points.remaining = this.points.starting + this.points.earned - this.points.spent;
+      const ap = resolveActionAP(this.points, action, events, this.endZone, this.flurryAvailable,
+        this.config.grants?.[command.sequence]);
+      flurry = ap.flurry;
+      this.triggered ||= flurry;
+      this.unspentBonus = Math.max(0, this.unspentBonus - ap.cost) + ap.earned;
       if (rope) this.settle('escape', 'escape');
       else {
-        this.check(actor);
+        this.check(actor, events);
       }
     }
     this.accepted.push(command);
     if (!this.settled) this.advance(true);
+    this.syncPressure();
     return flurry ? { events, flurry } : { events };
   }
   serialize() {
@@ -413,3 +444,21 @@ export class CompetitiveBattle {
     return battle;
   }
 }
+
+export function matchesRecovery(candidate: ParticipantAction, action: BattleAction) {
+    switch (candidate.type) {
+      case 'ACTIVATE_ITEM':
+        return action.type === candidate.type && candidate.itemId === action.itemId;
+      case 'INVOKE_CHAMELEON':
+        return action.type === candidate.type && candidate.dieId === action.dieId;
+      case 'MANUAL_REROLL':
+        return (
+          action.type === candidate.type &&
+          Array.isArray(action.dieIds) &&
+          action.dieIds.length === 1 &&
+          candidate.dieIds[0] === action.dieIds[0]
+        );
+      default:
+        return false;
+    }
+  }

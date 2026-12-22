@@ -314,13 +314,31 @@ export function configuredBattle(s: FixtureSettings): BattleConfig {
   };
 }
 
-export function authoredBattle(character: Profile, level: number, seed: string) {
+export function authoredBattle(character: Profile, level: number, seed: string, education?:import('../game/combatProfiles').Education) {
   const s = fixtureSettings('Equal boards');
-  const { combat, ap, ...gear } = generateCombat(character, level, seed);
+  const { combat, ap, ...gear } = generateCombat(character, level, seed, education);
   s.combat = combat;
   s.baseAP.opponent = ap;
   s.opponent = { ...s.opponent, ...gear };
   return s;
+}
+
+// Set only the starting board. previewStart and the controller issue ordinary commands.
+export function prepareFormation(f: FixtureSettings, mode: string) {
+  f.first = 'opponent';
+  if (mode === 'ready') {
+    f.opponent.ranks = [6, 6, 6, 6, 6];
+    return;
+  }
+  if (mode === 'refresh' || mode === 'pursuit') {
+    f.human.hands = ['sixes'];
+    f.human.ranks = [1, 1, 1, 1, 1];
+    f.human.rerolls = 0;
+    f.human.score = '1000000000000';
+    f.zone = '2000000000000';
+    if (mode === 'refresh') f.seed = 'renew14';
+    else f.opponent.ranks = [6, 6, 6, 6, 6];
+  }
 }
 
 export const humanBuilds = ['basic', 'balanced', 'left', 'right', 'free', 'forged', 'income', 'rogue'] as const;
@@ -507,6 +525,32 @@ export function finishFixture(s: FixtureSettings, kind: string | null) {
     score,
     rerolls: 0,
   });
+  if (['grace','allin','wager','uncertain','danger','lastbet'].includes(kind)) {
+    const stand = ['grace','danger','lastbet'].includes(kind);
+    const type = kind === 'grace' ? 'fullOfGrace' :
+      kind === 'wager' || kind === 'danger' ? 'doubleOrNothing' : 'allIn';
+    s.first = stand ? 'opponent' : 'human';
+    s.baseAP = { human: 1, opponent: 1 };
+    s.zone = stand ? '100' : '72';
+    s.human = { ...fixed(6, ['sixes','chance','ones']), dice:[[],[]], ranks:[6,1] };
+    if (kind === 'uncertain') {
+      s.seed = 'jump2';
+      delete s.human.ranks;
+      s.human.dice = [[['jumpingBean',1]],[['jumpingBean',1]],[['jumpingBean',1]]];
+      s.zone = '150';
+    }
+    s.opponent = fixed(6, ['sixes','chance'], stand ? '94' : '0');
+    s.flames = [{type,investment:100}];
+    return;
+  }
+  if (kind === 'stalemate') {
+    s.first = 'human';
+    s.baseAP = { human: 1, opponent: 1 };
+    s.zone = '100';
+    s.human = { ...fixed(6, ['chance']), dice: [[['hollow', 1]]] };
+    s.opponent = fixed(1, ['sixes'], '1');
+    return;
+  }
   if (kind === 'knockout' || kind === 'rebound' || kind === 'recover' || kind === 'chain') {
     s.first = 'human';
     s.baseAP = { human: 1, opponent: 1 };

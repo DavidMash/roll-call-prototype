@@ -1,3 +1,4 @@
+import { formatOpponentStat } from '../game/copy';
 import { RESERVE, STEP } from '../game/treasuries';
 import { IconPaw } from '@tabler/icons-react';
 import { PreyTracker } from './PreyTracker';
@@ -91,6 +92,7 @@ function ScorecardSection({ title, hands, board, selection, availability, resolv
         const score = board.scoreByHand[hand];
         const state = hand === resolvingHand ? 'resolving' : impossible ? 'impossible' : used ? 'consumed' : selected ? 'selected' : playable ? 'playable' : 'unavailable';
         const strengthTier = strengthTiers[hand] ?? 'normal';
+        const opponent = board.participant?.participantId === 'opponent';
         const scoreLabel = score === undefined ? EMPTY_TEXT.score : `${formatExactScore(score)} points`;
         const showQuickPlay = selected && canSubmit;
         const wagerOffer = board.scoreWagers.pendingDoubleOrNothing?.hand === hand
@@ -115,7 +117,7 @@ function ScorecardSection({ title, hands, board, selection, availability, resolv
               </span>
               <span className="hand-level" data-testid={`scorecard-stats-${hand}`}>
                 <span className="hand-level-value">Lv. {formatPlayerNumber(stats.level)}</span>
-                <span className="hand-stat hand-mult-stat"><strong>×{formatPlayerNumber(stats.handMultiplier)}</strong><small>MULT</small></span>
+                <span className="hand-stat hand-mult-stat"><strong title={opponent ? formatPlayerNumber(stats.handMultiplier) : undefined}>×{opponent ? formatOpponentStat(stats.handMultiplier) : formatPlayerNumber(stats.handMultiplier)}</strong><small>MULT</small></span>
                 {marker && <span className="treasury-hand-mark" title={'Treasury bonus ' + marker}>{marker}</span>}
               </span>
             </span>
@@ -139,7 +141,7 @@ function ScorecardSection({ title, hands, board, selection, availability, resolv
             </span>}
           </span>
           <span className="scorecard-row-result">
-            <span data-testid={`scorecard-score-${hand}`}>{score === undefined ? '—' : formatExactScore(score)}</span>
+            <span data-testid={`scorecard-score-${hand}`}>{score === undefined ? '—' : opponent ? formatOpponentStat(score) : formatExactScore(score)}</span>
             {cooldown > 0 ? <Badge className="scorecard-state-badge" size="xs" color="orange" variant="light" title={`Cooldown ${cooldown}`}><span className="wide-label">COOLDOWN </span><span className="compact-label">CD </span>{cooldown}</Badge>
               : impossible ? <Badge size="xs" color="gray" variant="outline">IMPOSSIBLE</Badge>
               : neglected ? <Badge size="xs" color="gray" variant="light">NEGLECTED</Badge>
@@ -154,7 +156,7 @@ function ScorecardSection({ title, hands, board, selection, availability, resolv
           </span>
           <SendIcon />
         </Button>}
-        {wagerOffer && <Tooltip label={`Give up ${formatExactScore(wagerOffer.packageScore)} Score and reopen ${definition.name} for ×${formatPlayerNumber(wagerOffer.factor)} XMult.`}
+        {wagerOffer && !board.participant && <Tooltip label={`Give up ${formatExactScore(wagerOffer.packageScore)} Score and reopen ${definition.name} for ×${formatPlayerNumber(wagerOffer.factor)} XMult.`}
           multiline maw={320} withArrow>
           <Button className="double-or-nothing-wager" size="compact-xs" color="orange" disabled={busy}
             aria-label={`Accept Double or Nothing for ${definition.name}: give up ${formatExactScore(wagerOffer.packageScore)} Score and replay it for ×${formatPlayerNumber(wagerOffer.factor)} XMult`}

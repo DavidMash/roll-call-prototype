@@ -69,6 +69,7 @@ describe('consecutive ordinary Chapters', () => {
         if (state.phase !== 'round') {
           const saved = restore(state);
           expect(saved.chapterPlans).toEqual(state.chapterPlans);
+          expect(saved.npcProgression).toEqual(state.npcProgression);
           expect(saved.chapterLifecycle).toEqual(state.chapterLifecycle);
           expect(saved.randomState).toEqual(state.randomState);
           expect(saved.diceInventory).toEqual(state.diceInventory);
@@ -90,6 +91,9 @@ describe('consecutive ordinary Chapters', () => {
         if (result.events.some((e) => e.type === 'ROUND_STARTED' || e.type === 'BOSS_STARTED'))
           openings.push(result.state.round);
         state = result.state;
+        const transitions = Math.floor((state.round-1)/6);
+        expect(state.npcProgression.chapter).toBe(transitions+1);
+        expect(state.npcProgression.characters.Wanderer.quarters).toBe(4+3*transitions);
         if (state.round === 13 && action.type === 'PLAY') break;
       }
       expect(cleared).toEqual(Array.from({ length: 12 }, (_, i) => i + 1));

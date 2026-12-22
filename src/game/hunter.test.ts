@@ -188,7 +188,10 @@ describe('The Hunter', () => {
       const s=start((['huntZero','huntOne','huntTwo','huntThree','huntFour','huntFive'] as const)[n]);
       const q=currentQuest(s)!;q.hunt!.favored=favored;s.quests!.favor.hunter=favored?2:1;
       const cmd={type:'SETTLE_QUEST' as const,questId:q.id};
+      if(favored)s.npcProgression.characters.Hunter.rate=6;
       const end=act(s,cmd);
+      expect(end.npcProgression.characters.Hunter.rate).toBe(favored?6:n>=4?5:4);
+      expect(dispatch(end,cmd).state.npcProgression).toEqual(end.npcProgression);
       expect(heldPelts(end)).toBe(0);expect(end.gold-s.gold).toBe(gold);
       expect(end.quests!.favor.hunter).toBe(Math.min(3,(favored?2:1)+delta));
       expect(end.specialOffer?.reward?.allowance??0).toBe(count);expect(dispatch(end,cmd).error).toBeTruthy();

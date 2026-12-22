@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CharacterEyes } from '../components/characters/CharacterEyes';
 import {
   combatProfiles,
-  milestones,
+  reviewLevels as milestones,
   strategies,
   personalities,
   type Profile,

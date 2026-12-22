@@ -1,7 +1,7 @@
 import { createDiceInventory } from '../game/dice';
 import { createTesterCollectibleDie } from '../game/diceAnimationTester';
 import { ParticipantEncounter, type HumanLoadout, type ParticipantAction } from '../game/participants';
-import type { ParticipantId } from '../game/participantScope';
+import type { MemberId, ParticipantId } from '../game/participantScope';
 import type { Rank, SpecialDieType } from '../game/types';
 
 /** Headless fixture. Each loadout starts numbering its physical Dice at zero. */
@@ -21,7 +21,7 @@ export function participantLoadout(slots: [SpecialDieType, number][][] = [[]], r
 
 export function participantFixture(human = participantLoadout(), opponent = participantLoadout(), seed = 'local-ownership', round = 1) {
   const encounter = new ParticipantEncounter('diagnostic', seed, human, opponent, round);
-  const scope = (participantId: ParticipantId) => ({encounterId:encounter.id, participantId});
+  const scope = (participantId: MemberId) => ({encounterId:encounter.id, participantId});
   return {encounter, scope, inspect:(id: ParticipantId) => encounter.inspect(scope(id)),
     act:(id: ParticipantId, action: ParticipantAction) => encounter.submit(scope(id),
       {...scope(id), expectedSequence:encounter.nextSequence, action})};

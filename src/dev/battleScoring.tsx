@@ -18,7 +18,7 @@ export function battleFrames(raw: readonly GameEvent[], action: BattleAction) {
 export function beatMs(e: GameEvent, rate: number) {
   if (e.type === 'SCORECARD_REFRESHED') return rate * SCORECARD_REFRESH_HOLD_MS.sequenced;
   const resource = e.dieGoldAward || e.type === 'TEMPER_CHANGED' || e.type === 'GOLD_SPENT';
-  return rate * (rivePlaybackDelay(e, 'sequenced', false) + (e.scoreAward ? 600 : resource ? 700 : 0));
+  return rate * (rivePlaybackDelay(e, 'sequenced', false) + (e.scoreAward || e.wagerRemoval ? 600 : resource ? 700 : 0));
 }
 const scope = (side: string) => '.duel-board.' + side + ':not(.away)';
 
@@ -31,7 +31,7 @@ export function useBattleTransfer(
   reduced: boolean,
 ) {
   const side = e?.participant?.participantId;
-  const award = e?.scoreAward;
+  const award = e?.scoreAward ?? e?.wagerRemoval;
   const [tick, show] = useState<{ event: GameEvent; value: bigint; burst?: Burst }>();
   useLayoutEffect(() => {
     if (!e || !award || !side || reduced) return;
@@ -42,18 +42,18 @@ export function useBattleTransfer(
         const rect = document.querySelector(scope(side) + ' .score-formula')?.getBoundingClientRect();
         const meter = document.querySelector('.pressure [role=meter]')?.getBoundingClientRect();
         const position =
-          side === 'human'
+          side !== 'opponent'
             ? scorePosition(award.after, other, zone)
             : scorePosition(other, award.after, zone);
         const burst =
-          rect?.width && meter?.width && award.after !== award.before
+          rect?.width && meter?.width && award.after > award.before
             ? {
                 id: e.id,
                 from: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
                 to: { x: meter.left + (meter.width * position) / 100, y: meter.top + meter.height / 2 },
                 duration,
                 color: scoreTint(e.handScore?.currentXMult ?? 1),
-                barColor: side === 'human' ? '#44cc82' : '#ed606c',
+                barColor: side !== 'opponent' ? '#44cc82' : '#ed606c',
               }
             : undefined;
         const start = performance.now();

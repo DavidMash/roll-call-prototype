@@ -26,7 +26,11 @@ export function battleHandScore(scope: ParticipantBoardScope | undefined, hand: 
     score <= 0n
   )
     return score;
-  return score >> BigInt(scope.quicken) || 1n;
+  return applyQuickenPenalty(score,scope.quicken);
+}
+/** Used for both the awarded contribution and its no-Flame evidence baseline. */
+export function applyQuickenPenalty(score: bigint, level: number) {
+  return score > 0n ? (score >> BigInt(level)) || 1n : score;
 }
 export const flurryPercent = 10n;
 export const qualifiesForFlurry = (score: bigint, zone: bigint) =>

@@ -13,7 +13,14 @@ import { ItemRewardScreen } from '../../components/ItemRewardScreen';
 import { currentQuest } from '../../game/quests';
 import {openInfernoFixture,infernoScenes} from './fixture';
 
+import PowerReview from './PowerReview';
+
 export default function InfernoLab(){
+ const tier=new URLSearchParams(location.search).get('powers');
+ if(tier && /^[0-5]$/.test(tier)) return <PowerReview tier={Number(tier)}/>;
+ return <VisitReview/>;
+}
+function VisitReview(){
  const scene=new URLSearchParams(location.search).get('scene')??'first';
  const [state,setState]=useState(()=>openInfernoFixture(scene));
  const [selected,setSelected]=useState<number|null>(null);

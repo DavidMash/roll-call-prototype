@@ -1,5 +1,8 @@
+import { adjustedFavor, favorValue } from './relationships';
 import {openingStop} from './encounterRoutes';
 import { battleHandScore } from './battleUpgrades';
+import { advanceProgression } from './npcProgression';
+import {demonstrate,learn,lessonChange} from './teaching';
 import { livesAfterLoss } from './config';
 import { reachedRoundGoal } from './participantScope';
 import { appreciateBlackMarket, exceedsContrabandScoreBudget, beginBootlegCopies, clearBootlegCopy, clearBootlegCopies } from './contraband';
@@ -32,10 +35,10 @@ import { diceRarityLabel, OFFER_RARITY_WEIGHTS, rarityFirstSelection, rarityLabe
 import { createDiceOffers, firstPurchaseSlot, setSlotValue } from './diceEconomy';
 import { numericPips, decimalPips, applyHandContribution, applyXMult, createHandAccumulator, finalizeHandScore, resolvedDiePipsContributions, type HandScoreContribution, type ScoringParticipant } from './scoring';
 import { boardSnapshot } from './telemetry';
-import { activeEncounterDice, miniBossAt, bossTypeForRound, CALLER_HAND_POOL, cleanupTemporaryBossFaces, createBossRuntime, currentlyPlayableManualHands, handIsPhysicallyAttainable,
+import { activeEncounterDice, miniBossAt, CALLER_HAND_POOL, cleanupTemporaryBossFaces, createBossRuntime, currentlyPlayableManualHands, handIsPhysicallyAttainable,
   isBigBossRound, requiredEncounterDieIds, scorecardCycleRelevantHands, unavailableEncounterHands,
   wouldCompleteScorecardCycle } from './bosses';
-import { getEncounterGoalBreakdown, startingTargetForScenario } from './goals';
+import { scheduledGoal } from './goals';
 import { encounterNode, flameNodeAfter, postBossShopNodeAfter, shopNodeBefore, specialOfferNodeAfter, timeTravelDestinationRound } from './progression';
 import { formatExactDecimal, formatExactScore, formatPlayerNumber } from './copy';
 import { firstRoundOfChapter, chapterEncounterRounds, chapterNumberForRound, chapterPosition, ensureChapterPlan } from './chapters';
@@ -85,7 +88,7 @@ import { createDieEffect, effectMaximumLevel, effectOf, effectRuntime, hasEffect
   requireEffect, resetDieRoundState, runtimeFor, SPECIAL_DICE } from './specialDice';
 import {
   applyStructuralInfernoReward, createCuratedRewardDie, CURATED_DIE_BUILDS, generateInfernoRewardSelection,
-  INFERNO_HAND_BY_OFFER, INFERNO_REWARD_OFFERS, placeCuratedRewardDie,
+  INFERNO_HAND_BY_OFFER, INFERNO_REWARD_OFFERS, placeCuratedRewardDie, isBattlePower, infernoRewardEligible,
 } from './infernoRewards';
 import { availableCargoSlots } from './caravan';
 import { breakFragileCargo, cargoInventory, heavyRestraints } from './cargo';
@@ -573,6 +576,8 @@ export class Resolver {
   }
   enterChapterIfNeeded(round: number): void {
     const chapterNumber = chapterNumberForRound(round);
+    if (!this.state.participant)
+      this.state.npcProgression = advanceProgression(this.state.npcProgression, chapterNumber, this.state.quests?.favor, this.state.merchant);
     const plan = ensureChapterPlan(this.state, chapterNumber);
     if (this.state.presentedChapters.includes(chapterNumber)) return;
     this.state.presentedChapters.push(chapterNumber);
@@ -2402,12 +2407,18 @@ export class Resolver {
     this.state.stats.rounds.at(-1)!.finalScore = this.state.score;
     this.emitV2({ kind: 'score_package_removed', packageId: scorePackage.id, reason, amount: removed,
       roundScoreBefore, roundScoreAfter: this.state.score });
+    if (this.state.participant?.pressure && removed > 0n)
+      this.emit({ type:'ABILITY_EVALUATED', flame: reason === 'all_in_failure' ? 'allIn' : 'doubleOrNothing',
+        wagerRemoval: { before: roundScoreBefore, after: this.state.score },
+        message: reason === 'all_in_failure' ? 'ALL IN FAILED' : 'DOUBLE OR NOTHING' });
     return removed;
   }
 
   private canOfferDoubleOrNothing(scorePackage: ScorePackage): boolean {
     const flame = flameByType(this.state, 'doubleOrNothing');
-    return !this.state.participant && scorePackage.initiatingSource === 'manual' && !scorePackage.allIn && !scorePackage.doubleOrNothingRedemption
+    const pressure = this.state.participant?.pressure;
+    return (!this.state.participant || (pressure && this.state.score < pressure.target) === true)
+      && scorePackage.initiatingSource === 'manual' && !scorePackage.allIn && !scorePackage.doubleOrNothingRedemption
       && scorePackage.doubleOrNothingEligibleAtStart
       && scorePackage.score > 0n
       && this.state.phase === 'round' && !reachedRoundGoal(this.state)
@@ -2418,6 +2429,7 @@ export class Resolver {
   }
 
   private finalizeScorePackage(scorePackage: ScorePackage): void {
+    const target = this.state.participant?.pressure?.target ?? this.state.target;
     scorePackage.complete = true;
     this.emitV2({ kind: 'score_package_completed', packageId: scorePackage.id, rootPlayId: scorePackage.rootPlayId,
       hand: scorePackage.initiatingHand, initiatingSource: scorePackage.initiatingSource,
@@ -2430,7 +2442,7 @@ export class Resolver {
         this.state.scoreWagers.doubleOrNothing = null;
         this.emitV2({ kind: 'double_or_nothing', phase: 'redeemed', packageId: scorePackage.id,
           hand: wager.hand, packageScore: scorePackage.score, factor: wager.factor, roundScore: this.state.score,
-          target: this.state.target, clearedRound: reachedRoundGoal(this.state),
+          target, clearedRound: reachedRoundGoal(this.state),
           playsToRedemption: Math.max(0, this.state.roundPlayCount - wager.acceptedAtPlayCount) });
       }
     }
@@ -2438,7 +2450,7 @@ export class Resolver {
     if (scorePackage.allIn) {
       const factor = allInMultiplier(flameByType(this.state, 'allIn')?.investedGold ?? 0);
       const temporaryRoundScore = this.state.score;
-      const success = temporaryRoundScore >= this.state.target;
+      const success = temporaryRoundScore >= target;
       const removed = success ? 0n : this.removeScorePackage(scorePackage, 'all_in_failure');
       this.emitV2({ kind: 'all_in', phase: 'resolved', hand: scorePackage.initiatingHand,
         packageId: scorePackage.id, factor, packageScore: scorePackage.score,
@@ -2447,10 +2459,10 @@ export class Resolver {
       const factor = doubleOrNothingMultiplier(flameByType(this.state, 'doubleOrNothing')!.investedGold);
       this.state.scoreWagers.pendingDoubleOrNothing = { packageId: scorePackage.id,
         hand: scorePackage.initiatingHand, packageScore: scorePackage.score, factor,
-        roundScore: this.state.score, target: this.state.target };
+        roundScore: this.state.score, target };
       this.emitV2({ kind: 'double_or_nothing', phase: 'offered', packageId: scorePackage.id,
         hand: scorePackage.initiatingHand, packageScore: scorePackage.score, factor,
-        roundScore: this.state.score, target: this.state.target });
+        roundScore: this.state.score, target });
     }
 
     this.releaseWardenDieAfterManualPlay(scorePackage);
@@ -2777,6 +2789,8 @@ export class Resolver {
     const draft = this.v2Hand!;
     this.trace({ kind: 'scoring_step', hand, stage: 'final', before: draft.roundScoreBefore,
       after: this.state.score, source: playSource });
+    const lessonQuest = currentQuest(this.state);
+    if(lessonQuest?.lesson && demonstrate(this.state,lessonQuest,hand)) this.recordQuest(lessonQuest);
     const handEvent = this.emitV2({ kind: 'hand_scored', parentSeq: draft.parentSeq, hand, level: handLevel,
       scorePackageId: intent.scorePackageId, rootPlayId: intent.rootPlayId, parentPlayId: intent.parentPlayId,
       playSource, selectedDice: draft.selectedDice,
@@ -2789,6 +2803,7 @@ export class Resolver {
       score: { ...(exactHalfPips && {exactHalfPips}), infernoMultiplier: currentInfernoMultiplier, finalPips: pips,
         handMult: this.state.stats.handScores.at(-1)!.handMultiplier,
         finalMult: multiplier, finalXMult: xMult, bossFactor, raw: rawScore, awarded: score,
+        ...(this.state.participant?.quicken && rightHand(hand) && {quicken:this.state.participant.quicken}),
         rounding: { mode: 'nearest_integer', delta: new Decimal(score.toString()).minus(rawScore).toFixed() } },
       roundScore: { before: draft.roundScoreBefore, afterAward: roundScoreAfterAward, after: this.state.score },
       pipsContributions: draft.pipsContributions, resolvedDicePips: draft.resolvedDicePips,
@@ -3140,7 +3155,7 @@ export class Resolver {
     const failure = {
       round: this.state.round, attempt: this.state.roundAttemptNumber, score: this.state.score, target: this.state.target,
       shortfall: this.state.target > this.state.score ? this.state.target - this.state.score : 0n, livesBefore: this.state.lives,
-      livesAfter: livesAfterLoss(this.state.lives,reason === 'retreat' ? 0 : 1),
+      livesAfter: livesAfterLoss(this.state.lives,reason === 'retreat' ? 0 : chapterRoundForRound(this.state.round)===6&&currentQuest(this.state)?.lesson?.assistance==='guaranteed'?2:1),
       lifeInsuranceGold: 0, lifeInsuranceHandPlays: 0, lifeInsuranceTriggered: false,
       reason, manualRerollsRemaining: this.state.manualRerollsRemaining,
       playableHandsRemaining: currentlyPlayableManualHands(this.state).length,
@@ -3291,7 +3306,7 @@ export class Resolver {
       })),
       balance: this.state.gold,
       paidRefreshes: visit.paid,
-      favor: this.state.quests?.favor.merchant ?? 0,
+      favor: favorValue(this.state.quests?.favor,'merchant'),
       ...details,
     });
   }
@@ -3329,7 +3344,7 @@ export class Resolver {
     offer.sold = true;
     if (!visit.purchases) {
       this.state.quests ??= emptyQuestJournal();
-      this.state.quests.favor.merchant = Math.min(3, visit.benefits + 1);
+      this.state.quests.favor.merchant = adjustedFavor(visit.benefits,1);
     }
     visit.purchases++;
     this.recordMerchant('bought', {
@@ -3349,7 +3364,7 @@ export class Resolver {
       this.state.chapterPlans[chapter]?.merchantRound === this.state.round &&
       last?.chapter !== chapter
     ) {
-      const favor = this.state.quests?.favor.merchant ?? 0;
+      const favor = favorValue(this.state.quests?.favor,'merchant');
       this.state.merchant = {
         chapter,
         generation: 0,
@@ -3378,6 +3393,13 @@ export class Resolver {
       const quest = currentQuest(this.state);
       if (quest?.chapter === chapterNumberForRound(this.state.round) && (quest.stage === 'active' || quest.stage === 'failed')) this.beginQuestSettlement('postRound');
       else this.openShop();
+      return;
+    }
+    const teaching=currentQuest(this.state);
+    if(teaching?.lesson && teaching.stage==='active' && !teaching.lesson.assistance && questComplete(teaching) && localRound<6){
+      learn(this.state,teaching);
+      this.state.phase='quest';
+      this.recordQuest(teaching);
       return;
     }
     if (this.openScheduledMerchant()) return;
@@ -3495,6 +3517,19 @@ export class Resolver {
     if (!q || (q.stage !== 'active' && q.stage !== 'failed')) return;
     const prior = q.stage;
     const progress = { ...q.progress };
+    const l=q.lesson;
+    if(l && q.stage==='active'){
+      if(chapterRoundForRound(this.state.round)<6){
+        if(event==='roundCleared')l.banked=q.progress[l.hand];
+        if(event==='bust'||event==='retreat')q.progress[l.hand]=l.banked;
+      }else if(l.assistance==='guaranteed'){
+        if(event==='roundCleared')l.assistance='victory';
+        if(event==='bust'){
+          l.assistance='defeat';
+          failQuestObjective(q,'The Wanderer left after the Trial attempt.');
+        }
+      }
+    }
     observeQuest(this.state, this.questRegistry, event);
     if (q.stage !== prior || q.terms.requirements.some(r => q.progress[r.id] !== progress[r.id])) this.recordQuest(q);
   }
@@ -3560,11 +3595,18 @@ export class Resolver {
       q.delivery.room = true;
       return;
     }
+    if(action.type==='ACK_LESSON'){
+      delete q.lesson!.pending;
+      this.state.phase='roundSummary';
+      this.continuePostRoundDestination();
+      return;
+    }
     if (action.type === 'SHOW_QUEST_OFFER') {
       q.stage = 'offer';
       this.recordQuest(q);
     } else if (action.type === 'ACCEPT_QUEST' || action.type === 'DECLINE_QUEST') {
       q.stage = action.type === 'ACCEPT_QUEST' ? 'active' : 'declined';
+      if(q.lesson&&q.stage==='declined')lessonChange(this.state,q,-1);
       if (q.delivery) delete q.delivery.room;
       if (q.stage === 'active') this.questRegistry[q.character]?.accepted?.(this.state, q);
       this.recordQuest(q, q.stage === 'active');
@@ -3699,18 +3741,8 @@ export class Resolver {
       ? Math.max(this.state.stats.roundReached, this.state.round) : this.state.round;
     this.state.encounterDice = [];
     const bootlegs = this.initializeBoardDice();
-    const bossType = this.state.bossSchedule[this.state.round]
-      ?? (this.state.round > 60 ? bossTypeForRound(this.state.seed, this.state.round, this.state.rulesRevision) : null);
+    const { bossType, bossSilenced, targetBreakdown } = scheduledGoal(this.state, this.state.round);
     if (bossType) this.state.bossSchedule[this.state.round] = bossType;
-    const bossSilenced = !!bossType && this.state.specialOfferEffects.silence;
-    const bossForGoalRound = (candidateRound: number) => {
-      return this.state.bossSchedule[candidateRound]
-        ?? (candidateRound > 60 ? bossTypeForRound(this.state.seed, candidateRound, this.state.rulesRevision) : null);
-    };
-    const targetBreakdown = getEncounterGoalBreakdown(
-      this.state.round, bossType ?? null, bossSilenced, bossForGoalRound,
-      startingTargetForScenario(this.state.scenario), this.state.rulesRevision,
-    );
     const { chapter: _targetChapter, localRound: _targetLocalRound, ...computedHistoryTargetBreakdown } = targetBreakdown;
     const { chapterNumber: scenarioChapter, chapterRound: scenarioChapterRound } = chapterPosition(this.state.round);
     this.state.target = targetBreakdown.finalGoal;
@@ -4108,6 +4140,10 @@ export class Resolver {
     if (!this.state.infernoRewards.pending.offers.length) this.finishInfernoReward();
   }
   private applyInfernoReward(offerId: InfernoRewardOfferId): string {
+    if (isBattlePower(offerId)) {
+      if (!infernoRewardEligible(this.state, offerId)) throw new Error('Ineligible battle power.');
+      return INFERNO_REWARD_OFFERS[offerId].description;
+    }
     const structuralEffect = applyStructuralInfernoReward(this.state, offerId);
     if (structuralEffect) {
       const hand = INFERNO_HAND_BY_OFFER[offerId];

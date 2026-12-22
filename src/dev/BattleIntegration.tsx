@@ -1,4 +1,6 @@
-import { campaigns, campaignLaunch } from './campaign';
+import { chapterPosition } from '../game/chapters';
+import { battleTerms } from '../game/battleTerms';
+import { allCampaigns as campaigns, campaignLaunch } from './campaign';
 import { unlockFixtureShop } from './kingdoms/fixtures';
 import { useState, useEffect } from 'react';
 import { Button, Stack, Group, Title, Text } from '@mantine/core';
@@ -57,6 +59,11 @@ export default function BattleIntegration() {
     resume(false);
     set(next.battle);
   }
+  const gate = run.routing?.gate;
+  const record = run.battleJournal?.pending ?? receipt;
+  const ready = gate?.stage === 'ready' && !run.battleJournal?.pending && !run.battleJournal?.awaiting;
+  const terms = ready ? (offer.kind === 'finalTrial' ? run.battleJournal?.retry?.terms : undefined) ?? battleTerms(run, gate.stop.round, offer, gate.stop) : record?.terms;
+  const round = ready ? gate.stop.round : record?.round;
   const diagnostics = (
     <details
       style={{
@@ -82,6 +89,11 @@ export default function BattleIntegration() {
       </button>
       <button onClick={() => location.reload()}>Reload</button>
       <button onClick={() => void store.reset()}>Reset fixture</button>
+      {terms && round && <div data-testid="encounter-terms">
+        {ready ? gate.stop.source : record?.source} · Chapter {chapterPosition(round).chapterNumber} · Round {chapterPosition(round).chapterRound} ·
+        {terms.goalSource} (global R{terms.goalRound}) · Reference Goal {String(terms.referenceGoal)} ·
+        End Zone {String(terms.endZone)} · {terms.first} first ({terms.policy})
+      </div>}
       <div>{message}</div>
     </details>
   );
@@ -117,9 +129,11 @@ export default function BattleIntegration() {
         {diagnostics}
         <BattleLab
           integration={{
+            cinematic: !!gate?.stop.initiative,
             controller: launch.controller,
             receipt: () => (run.battleJournal?.pending ? undefined : run.battleJournal?.receipts.at(-1)),
-            session: { battle, settings, opening: restored ? [] : battle.events.flatMap((e) => e.events) },
+            session: { battle, settings: offer.npcLevel && offer.baseAP ? {...settings,baseAP:{...settings.baseAP,...offer.baseAP}} : settings,
+              opening: restored ? [] : battle.events.flatMap((e) => e.events) },
             commit: (command) => save(acceptedBattleCommand(run, battle, command)),
             continueRun: () => {
               remember(battle);
@@ -136,6 +150,8 @@ export default function BattleIntegration() {
         <KingdomLab
           integrated={run}
           initialEvents={store.initialEvents}
+          initiative={ready && terms && gate.stop.initiative ?
+            terms.first === 'human' ? 'You act first.' : 'The ' + offer.opponentName + (offer.opponentName === 'Police' ? ' act first.' : ' acts first.') : undefined}
           onEnter={start}
           onCommit={(r) => {
             store.run = r.state;

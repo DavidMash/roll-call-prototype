@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CompetitiveBattle, BattleAction } from '../game/battle';
 import type { GameEvent } from '../game/types';
-import type { ParticipantId } from '../game/participantScope';
+import type { MemberId as ParticipantId } from '../game/participantScope';
 import type { Mode, Speed } from './NpcControls';
 import { isRoundOpeningRoll } from '../game/openingThrow';
 
@@ -30,7 +30,19 @@ export function anticipation(mode: Mode, action: BattleAction, speed: Speed) {
       : 280;
   return speed === 'Instant' ? 0 : Math.round(beat * rhythm * (speed === 'Accelerated' ? 0.42 : 1));
 }
-type Stage = 'dialogue' | 'reveal' | 'opponent' | 'hold' | 'slide' | 'human' | 'banner' | 'live';
+type Stage =
+  | 'interject'
+  | 'joined'
+  | 'toAlly'
+  | 'ally'
+  | 'dialogue'
+  | 'reveal'
+  | 'opponent'
+  | 'hold'
+  | 'slide'
+  | 'human'
+  | 'banner'
+  | 'live';
 export function bannerDuration(call: Call, speed: Speed) {
   const normal = call.counter
     ? 2000
@@ -44,7 +56,13 @@ export function bannerDuration(call: Call, speed: Speed) {
   return speed === 'Instant' ? 0 : speed === 'Accelerated' ? normal * 0.4 : normal;
 }
 
-export type Call = { side: ParticipantId; stand: boolean; counter?: boolean; preview?: boolean };
+export type Call = {
+  side: ParticipantId;
+  stand: boolean;
+  adrenaline?: boolean;
+  counter?: boolean;
+  preview?: boolean;
+};
 export const params = new URLSearchParams(globalThis.location?.search);
 export const cinematic = !globalThis.location?.search || params.has('intro') || params.has('banner');
 export const reduced = () => params.has('reduced') || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -52,11 +70,13 @@ const hold = Math.max(0, Math.min(4000, Number(params.get('hold') ?? 750) || 0))
 
 // One cursor over immutable opening events. Never submit, seek or repeat an engine action here.
 export function usePresentation(
-  b: CompetitiveBattle,
+  b: Pick<CompetitiveBattle, 'sequence' | 'lastStand' | 'result' | 'required'> & { active: ParticipantId },
   opening: readonly GameEvent[],
   enabled: boolean,
   speed: Speed,
   resolving: boolean,
+  allied = false,
+  identity: object = b,
 ) {
   const instant = speed === 'Instant';
   const [hidden, hide] = useState(document.hidden);
@@ -87,10 +107,10 @@ export function usePresentation(
   const [index, seek] = useState(0);
   const [shifted, shift] = useState(false);
   const [reacted, react] = useState(false);
-  const previous = useRef({ battle: b, side: b.active, stand: !!b.lastStand });
+  const previous = useRef({ battle: identity, side: b.active, stand: !!b.lastStand });
   const first = useRef(true);
   const landed = useRef<GameEvent | null>(null);
-  const side = stage === 'human' || stage === 'opponent' ? stage : null;
+  const side = stage === 'ally' || stage === 'human' || stage === 'opponent' ? stage : null;
   const events = side ? opening.filter((e) => e.participant?.participantId === side) : [];
   const event = events[index];
   const preparing = !!side && !reduced() && events.findIndex(isRoundOpeningRoll) > index;
@@ -98,7 +118,11 @@ export function usePresentation(
   const busy = stage !== 'live';
   const stop = hidden || paused;
   const advance = () => {
-    if (stage === 'dialogue') set('reveal');
+    if (stage === 'dialogue') set(allied ? 'interject' : 'reveal');
+    else if (stage === 'interject') set('joined');
+    else if (stage === 'joined') set('reveal');
+    else if (stage === 'toAlly') set('ally');
+    else if (stage === 'ally' && !event) set('banner');
     else if (stage === 'reveal') set('opponent');
     else if (event) seek(index + 1);
     else if (stage === 'opponent') set('hold');
@@ -106,13 +130,16 @@ export function usePresentation(
       seek(0);
       set(params.get('intro') === 'opponent' ? 'live' : 'slide');
     } else if (stage === 'slide') set('human');
-    else if (stage === 'human') set(params.get('intro') === 'human' ? 'live' : 'banner');
+    else if (stage === 'human' && allied) {
+      seek(0);
+      set('toAlly');
+    } else if (stage === 'human') set(params.get('intro') === 'human' ? 'live' : 'banner');
     else if (stage === 'banner') set('live');
   };
   useLayoutEffect(() => {
     if (!enabled) return;
-    if (previous.current.battle !== b) {
-      previous.current = { battle: b, side: b.active, stand: !!b.lastStand };
+    if (previous.current.battle !== identity) {
+      previous.current = { battle: identity, side: b.active, stand: !!b.lastStand };
       set('live');
       pause(false);
       return;
@@ -124,12 +151,20 @@ export function usePresentation(
     }
     if (resolving || busy) return;
     if (!instant && !b.result && previous.current.side !== b.active) {
-      announce({ side: b.active, stand: !!b.lastStand, counter: previous.current.stand && !!b.lastStand });
+      announce({
+        side: b.active,
+        stand: !!b.lastStand && (!allied || b.required > 0n),
+        adrenaline: !!b.lastStand,
+        counter:
+          previous.current.stand &&
+          !!b.lastStand &&
+          (previous.current.side === 'opponent') !== (b.active === 'opponent'),
+      });
       set('banner');
     }
     previous.current.side = b.active;
     previous.current.stand = !!b.lastStand;
-  }, [b, b.sequence, resolving, busy, enabled, instant]);
+  }, [identity, b.sequence, resolving, busy, enabled, instant]);
   useLayoutEffect(() => {
     if (stage === 'live') {
       shift(false);
@@ -148,7 +183,9 @@ export function usePresentation(
     }
     const timers: number[] = [];
     const after = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms * rate));
-    if (stage === 'banner') {
+    if (stage === 'joined') after(1250, advance);
+    else if (stage === 'toAlly') after(reduced() ? 0 : 360, advance);
+    else if (stage === 'banner') {
       after(100, () => shift(true));
       after(235, () => react(true));
       after(bannerDuration(call, speed) / rate, advance);
@@ -165,11 +202,13 @@ export function usePresentation(
       ? shifted
         ? call.side
         : null
-      : stage === 'slide' || stage === 'human'
-        ? 'human'
-        : busy
-          ? 'opponent'
-          : null;
+      : stage === 'toAlly' || stage === 'ally'
+        ? ('ally' as const)
+        : stage === 'slide' || stage === 'human'
+          ? 'human'
+          : busy
+            ? 'opponent'
+            : null;
   return {
     stage,
     preparing,

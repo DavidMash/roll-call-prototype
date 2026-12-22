@@ -1,0 +1,195 @@
+import { expect, it } from 'vitest';
+import { advanceProgression, applyNpcInteraction, initialProgression, npcFavor, npcLevel, openingWorld, recurringIds, type World } from './npcProgression';
+import { dispatch, newRun, normalizeGameState } from './engine';
+import { Resolver } from './effects';
+import { captureRollbackState, restoreRollbackState } from './rollback';
+import { emptyQuestJournal } from './quests';
+import { battlePlays } from './battleAvailability';
+import { progressionLaunch, milestone } from '../dev/npcEquipment';
+import { recoveryFixture } from '../dev/integratedFixtures';
+import { openBattle, restoreBattle, acceptedBattleCommand, acknowledgeBattle } from './battlePersistence';
+import { savePersistedRun, loadPersistedRun } from './persistence';
+import { observeBattle } from './npcObservation';
+import { planNpc } from './npcController';
+import { generateCombat } from './combatProfiles';
+import { unlockFixtureShop } from '../dev/kingdoms/fixtures';
+
+function grow(w:World,chapter:number) {
+  w.npcProgression=advanceProgression(w.npcProgression,chapter,w.quests?.favor);
+}
+function tick(w:World,growth:1|-1) {
+  const p=w.npcProgression;
+  expect(applyNpcInteraction(w,{source:'fixture',chapter:p.chapter,sequence:(p.last?.sequence??0)+1,target:'Wanderer',growth},'Wanderer')).toBe(true);
+}
+it('develops every absent NPC exactly once, with no Chapter 1 encounter',()=>{
+  const w=newRun('absent').state;
+  const r=new Resolver(w);
+  const levels=[];
+  for(let i=1;i<=6;i++){
+    const round=6*i-5;
+    r.enterChapterIfNeeded(round);
+    r.enterChapterIfNeeded(round);
+    levels.push(npcLevel(w,'Wanderer'));
+    expect(w.npcProgression.characters.Wanderer.quarters).toBe(4+3*(i-1));
+    expect(npcLevel(w,'Police')).toBe(i);
+    expect(npcLevel(w,'Hunter')).toBe(i);
+    expect(npcLevel(w,'Enforcer')).toBe(i+1);
+  }
+  expect(levels).toEqual([1,1,2,3,4,4]);
+  expect(w.quests?.contracts??[]).toEqual([]);
+  expect(w.infernoVisit).toBeUndefined();
+  expect(w.merchant).toBeUndefined();
+  expect(newRun('absent').state.npcProgression).toEqual(initialProgression());
+});
+it('clamps without debt and retains fractional progress through both reversals',()=>{
+  const w={npcProgression:initialProgression(2)};
+  for(let i=0;i<8;i++) tick(w,1);
+  expect(w.npcProgression.characters.Wanderer).toEqual({quarters:7,rate:6});
+  tick(w,-1);
+  grow(w,3);
+  expect(w.npcProgression.characters.Wanderer).toEqual({quarters:12,rate:5});
+  for(let i=0;i<8;i++) tick(w,-1);
+  expect(w.npcProgression.characters.Wanderer.rate).toBe(2);
+  tick(w,1);
+  grow(w,5);
+  expect(w.npcProgression.characters.Wanderer).toEqual({quarters:18,rate:3});
+  expect(npcFavor(w,'Wanderer')).toBe(0);
+});
+it('checks authority and order before applying either half of an interaction',()=>{
+  const w:World={npcProgression:initialProgression(),quests:emptyQuestJournal()};
+  const receipt={source:'fixture',chapter:1,sequence:1,target:'Hunter',growth:1,favor:-1} as const;
+  expect(applyNpcInteraction(w,receipt,'Enforcer')).toBe(false);
+  expect(applyNpcInteraction(w,{...receipt,sequence:2},'Hunter')).toBe(false);
+  expect(applyNpcInteraction(w,receipt,'Hunter')).toBe(true);
+  expect(w.quests!.favor.hunter).toBe(-1);
+  expect(w.npcProgression.characters.Hunter.rate).toBe(5);
+  expect(applyNpcInteraction(w,{...receipt,sequence:2,target:'Collector',growth:undefined},'Collector')).toBe(true);
+  expect(npcFavor(w,'Collector')).toBe(-1);
+  expect(applyNpcInteraction(w,receipt,'Hunter')).toBe(false);
+  expect(applyNpcInteraction(w,{...receipt,sequence:3,target:'Enforcer'},'Enforcer')).toBe(false);
+  expect(applyNpcInteraction(w,{...receipt,sequence:3,target:'Enforcer',favor:undefined},'Enforcer')).toBe(true);
+  expect(w.npcProgression.characters.Enforcer.rate).toBe(5);
+  expect(w.npcProgression.characters.Police.rate).toBe(4);
+  grow(w,2);
+  expect(applyNpcInteraction(w,{...receipt,sequence:4},'Hunter')).toBe(false);
+  expect(npcLevel(w,'Hunter')).toBe(2);
+});
+it('retains one independent opening snapshot outside Round rollback and local reload',()=>{
+  const w=newRun('snapshot').state;
+  w.quests=emptyQuestJournal();
+  w.quests.favor.hunter=2;
+  tick(w,1);
+  grow(w,2);
+  const opening=structuredClone(w.npcProgression.opening);
+  const rollback=captureRollbackState(w);
+  tick(w,-1);
+  w.quests.favor.hunter=1;
+  restoreRollbackState(w,rollback);
+  expect(w.npcProgression.opening).toEqual(opening);
+  expect(opening.favor.hunter).toBe(2);
+  expect(opening.last?.sequence).toBe(1);
+  expect(w.npcProgression.last?.sequence).toBe(2);
+  let data='';
+  const store={getItem:()=>data,setItem:(_:string,value:string)=>{data=value;}};
+  expect(savePersistedRun(store,w)).toBe(true);
+  const copy=loadPersistedRun(store,w.seed)!;
+  expect(copy.npcProgression).toEqual(w.npcProgression);
+  expect(npcFavor(copy,'Hunter')).toBe(1);
+  const start=openingWorld(copy);
+  expect(npcFavor(start,'Hunter')).toBe(2);
+  expect(start.npcProgression.last?.sequence).toBe(1);
+  expect(start.npcProgression.characters.Wanderer.rate).toBe(4);
+  tick(start,1);
+  expect(copy.npcProgression.characters.Wanderer.rate).toBe(3);
+});
+it('migrates missing state from Chapter without inferring help or spending RNG',()=>{
+  const w=newRun('legacy').state;
+  w.round=25;
+  w.quests=emptyQuestJournal();
+  w.quests.favor.hunter=-3;
+  Reflect.deleteProperty(w,'npcProgression');
+  const copy=normalizeGameState(w);
+  expect(copy.npcProgression).toEqual(initialProgression(5,w.quests.favor));
+  expect(copy.rngState).toBe(w.rngState);
+  expect(copy.randomState).toEqual(w.randomState);
+  expect(copy.npcProgression.last).toBeUndefined();
+  copy.npcProgression.characters.Hunter.rate=8;
+  expect(()=>normalizeGameState(copy)).toThrow(/growth/);
+});
+it('leaves the ordinary command, journal, rolls and RNG identical with modified rates',()=>{
+  const a=newRun('matched').state,b=newRun('matched').state;
+  tick(b,1);
+  const action={type:'MANUAL_REROLL',dieIds:[a.dice[0].id]} as const;
+  const roll=(s:typeof a)=>dispatch(s,{...action,dieIds:[...action.dieIds]});
+  const x=roll(a),y=roll(b);
+  expect(x.error).toBeFalsy();
+  expect(y.error).toBeFalsy();
+  expect(y.events).toEqual(x.events);
+  expect(y.state.randomState).toEqual(x.state.randomState);
+  expect(y.state.rngState).toBe(x.state.rngState);
+  expect(y.state.actionJournal).toEqual(x.state.actionJournal);
+  expect(y.state.dice).toEqual(x.state.dice);
+});
+it('keeps a bounded state and fails atomically outside safe integer arithmetic',()=>{
+  const w={npcProgression:initialProgression()};
+  grow(w,1000000);
+  expect(npcLevel(w,'Wanderer')).toBe(750000);
+  expect(npcLevel(w,'Enforcer')).toBe(1000001);
+  expect(JSON.stringify(w).length).toBeLessThan(1000);
+  expect(()=>grow(w,Number.MAX_SAFE_INTEGER)).toThrow(/overflow/);
+  expect(w.npcProgression.chapter).toBe(1000000);
+});
+it.each(recurringIds)('separates actual %s level from authored gear',id=>{
+  const {run,launch}=recoveryFixture('trial');
+  grow(run,100);
+  const a=progressionLaunch(run,id,launch);
+  expect(a.offer.npcLevel).toBe(npcLevel(run,id));
+  expect(a.controller.combat?.level).toBe(npcLevel(run,id));
+  expect(milestone(a.offer.npcLevel!)).toBe(id==='Wanderer'?50:100);
+  expect(a.offer.opponent.levels).toEqual(generateCombat(id,npcLevel(run,id),a.controller.combat!.seed).training);
+  run.handLevels.chance=200;
+  expect(progressionLaunch(run,id,launch)).toEqual(a);
+  expect(a.offer.opponent.inventory).not.toBe(run.diceInventory);
+  expect(launch.offer.npcLevel).toBeUndefined();
+});
+it('keeps a developed loadout and unfinished NPC plan frozen across progression changes',()=>{
+  const {run,launch}=recoveryFixture('trial');
+  grow(run,300);
+  const original=progressionLaunch(run,'Enforcer',launch);
+  original.offer.first='opponent';
+  const b=openBattle(run,original).battle;
+  expect(original.controller.combat?.level).toBe(301);
+  const config=b.configuration.opponent;
+  expect(config.levels!.fiveKind).toBeGreaterThanOrEqual(112);
+  const command=b.command({type:'DEPLOY_TANK',dieId:0});
+  expect(b.submit(command).error).toBeUndefined();
+  acceptedBattleCommand(run,b,command);
+  expect(restoreBattle(run).serialize()).toEqual(b.serialize());
+  const next=planNpc(observeBattle(b),original.controller);
+  // Deliberately change the parked world's metadata, which is part of the human origin.
+  grow(run,305);
+  original.offer.opponent.levels!.fiveKind=1;
+  const restored=restoreBattle(run);
+  expect(restored.configuration.opponent).toEqual(config);
+  expect(restored.inspect('opponent')).toEqual(b.inspect('opponent'));
+  expect(planNpc(observeBattle(restored),original.controller)).toEqual(next);
+});
+it('pins a progressed opponent through Escape Rope, restored entry and mandatory retry',()=>{
+  const {run,launch}=recoveryFixture('trialEscape');
+  const first=progressionLaunch(run,'Enforcer',launch);
+  const {battle:b}=openBattle(run,first);
+  const opponent=structuredClone(b.configuration.opponent);
+  first.offer.opponent.rerolls=999;
+  expect(restoreBattle(run).configuration.opponent).toEqual(opponent);
+  const cmd=b.command({type:'ACTIVATE_ITEM',itemId:b.inspect('human').board.itemInventory.slots.find(i=>i?.type==='escapeRope')!.id});
+  expect(b.submit(cmd).error).toBeUndefined();
+  acceptedBattleCommand(run,b,cmd);
+  expect(run.battleJournal!.retry?.offer.npcLevel).toBe(2);
+  acknowledgeBattle(run,b.result!.id);
+  unlockFixtureShop(run);
+  const retry=openBattle(run,progressionLaunch(run,'Hunter',launch)).battle;
+  expect(retry.configuration.opponent).toEqual(opponent);
+  expect(run.battleJournal?.flight?.controller.profile).toBe('Enforcer');
+  expect(run.battleJournal?.pending?.npcLevel).toBe(2);
+  expect(battlePlays(retry.inspect('human').board).length).toBeGreaterThan(0);
+});
