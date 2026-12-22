@@ -21,7 +21,9 @@ import type { GameState, SpecialDieType } from './types';
 
 type Composition = [SpecialDieType, number][];
 function board(...slots: Composition[]) {
-  const state = newRun('contraband-test').state;
+  return buildBoard(newRun('contraband-test').state,...slots);
+}
+function buildBoard(state: ReturnType<typeof newRun>['state'], ...slots: Composition[]) {
   for (const [id, parts] of slots.entries()) state.diceInventory.instances[id].effects =
     parts.map(([type, level]) => createDieEffect(id, type, level));
   new Resolver(state).startRound();
@@ -158,7 +160,7 @@ describe('Black Market and Kingpin',()=>{
 
 describe('Contraband recovery and valuation', () => {
   it('retains committed value across device transfer and Time Machine, then restores the retry checkpoint', async () => {
-    const state = board([['bootleg', 2]], [['blackMarket', 1], ['vintage', 1]]);
+    const state = buildBoard(newRun('contraband-test',undefined,{rulesRevision:17}).state,[['bootleg', 2]], [['blackMarket', 1], ['vintage', 1]]);
     state.dice[1].value = 3;
     new Resolver(state).play('twos', [0]);
     const repository = new MemoryRunRepository();

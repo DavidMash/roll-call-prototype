@@ -14,7 +14,9 @@ export function ChapterInferno({ board, busy, submit }: {
   const visit = board.infernoVisit!;
   const [line, setLine] = useState(0);
   const [amount, setAmount] = useState(1);
-  const lines = INFERNO_GREETINGS[visit.greeting];
+  const greeting = INFERNO_GREETINGS[visit.greeting];
+  const lines = visit.timeTravelled ? ["Messing with time can be a powerful thing...",
+    "Let's see how powerful those flames of yours are.", ...greeting] : greeting;
   const flame = board.flameSlots.find(f => f?.instanceId === visit.flameInstanceId);
   const maximum = flame ? flameStokeLimits(board, flame.instanceId).maximumAmount : 0;
   function advance() {

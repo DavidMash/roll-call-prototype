@@ -100,7 +100,7 @@ describe('traveling Merchant', () => {
 });
 
 it('preserves a completed visit and its trade through Time Machine and retreat recovery', () => {
-  let s = liveMerchantFixture(4, 'normal');
+  let s = liveMerchantFixture(4, 'normal', 17);
   const machine = grantItem(s, 'timeMachine');
   s = act(s, { kind: 'buy', offerId: 0 });
   s = act(s, { kind: 'leave' });

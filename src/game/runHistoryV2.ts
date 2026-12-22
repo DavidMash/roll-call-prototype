@@ -609,7 +609,7 @@ export interface CheckpointRestoredEvent extends RunHistoryV2Envelope {
   relocation?: 'chapter_start' | 'post_r3_shop';
   itemSource?: 'timeMachine';
   /** Declares that relocation changed progression only; the live build remains authoritative. */
-  preservedState?: 'current_build';
+  preservedState?: 'current_build' | 'chapter_opening';
   /** Canonical copies of persistent side effects from otherwise rewound hand events. */
   retainedHandSideEffects?: { sourceSeq: number; sideEffects: HandSideEffect[] }[];
   /** Persistent Care Package spending from otherwise rewound roll events. */

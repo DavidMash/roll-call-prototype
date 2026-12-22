@@ -32,7 +32,7 @@ export function hexerChapterStart(kind: HexerChapterFixture) {
       && (kind !== 'hexerRepeat' || pick(candidate, 3) === 'hexer')) { seed = candidate; break; }
   }
   if (!seed) throw new Error('Missing Chapter encounter seed.');
-  const result = newRun(seed);
+  const result = newRun(seed,undefined,{rulesRevision:17});
   const s = result.state, inventory = s.diceInventory;
   s.round = 6;
   if (kind === 'hexerAfterInferno') s.itemDiscovery.infernoEncountered = true;

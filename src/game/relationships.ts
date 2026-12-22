@@ -1,3 +1,4 @@
+import { canonicalRunHistoryV2Events } from './runHistoryV2Timeline';
 import { chapterNumberForRound } from './chapters';
 import type { OrdinaryCharacter } from './characters';
 import type { GameState } from './types';
@@ -142,7 +143,10 @@ export function interactionHistory(w: Evidence, id: Contact, before = Infinity) 
   if (id === 'Merchant' && (!row || row.first > 1)) {
     const cutoff = Math.min(before, row?.first ?? Infinity);
     let previous = 0;
-    for (const e of w.historyV2 ?? []) {
+    const events = w.historyV2 ?? [];
+    const current = events.some(e=>e.kind==='checkpoint_restored' && e.preservedState==='chapter_opening')
+      ? canonicalRunHistoryV2Events(events) : events;
+    for (const e of current) {
       if (e.kind !== 'merchant_visit' || e.chapter >= cutoff || e.chapter < previous) continue;
       if (e.chapter !== previous) row = remember(row, e.chapter);
       previous = e.chapter;

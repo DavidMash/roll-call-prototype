@@ -166,13 +166,12 @@ function flameWindowMetrics(
 type InfernoHistory = Pick<GameState, 'historyV2' | 'historyV2Coverage'> & { rulesRevision?: RulesRevision } & Partial<Pick<GameState, 'round' | 'chapterLifecycle'>>;
 
 function infernoHistoryEvents(state: InfernoHistory) {
-  // The explorer still shows the actual rewind. Only Inferno scoring keeps
-  // credit for clears on the previous Time Travel branch.
+  // Legacy Time Travel kept earlier clears. Full Chapter restoration discards that evidence.
   const chapter = state.round && chapterNumberForRound(state.round);
   const cutoff = chapter && state.chapterLifecycle?.[chapter]?.infernoEvidenceThrough;
   const history = state.historyV2.filter(event => !event.nonQualifyingBattle && (cutoff == null || event.seq <= cutoff));
   return classifyRunHistoryV2Timelines(history, state.historyV2Coverage,
-    event => event.reason !== 'time_travel' || ((state.rulesRevision ?? 1) < 2 && event.itemSource !== 'timeMachine')).canonicalEvents();
+    event => event.preservedState === 'chapter_opening' || event.reason !== 'time_travel' || ((state.rulesRevision ?? 1) < 2 && event.itemSource !== 'timeMachine')).canonicalEvents();
 }
 
 function chapterEvidenceClears(state: InfernoHistory, clears: RoundAttemptFinishedEvent[]) {

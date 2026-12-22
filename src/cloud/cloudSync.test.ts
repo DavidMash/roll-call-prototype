@@ -329,6 +329,29 @@ describe('cloud save coordinator', () => {
     expect(coordinator.snapshot.accountId).toBe('bob');
   });
 
+  it('resumes a Chapter rewind from cloud without refunding the spent machine', async () => {
+    const {rewindCamp} = await import('../dev/inferno/rewind');
+    const {chunkForResolution,sessionForState} = await import('../game/ledger');
+    const s = rewindCamp();
+    const local = new MemoryRunRepository();
+    await local.commit('normal', sessionForState(s), [chunkForResolution(s,null,null,0)]);
+    const action = {type:'ACTIVATE_ITEM',itemId:s.itemInventory.slots[0]!.id} as const;
+    const rewind = dispatch(s,action);
+    expect(rewind.error).toBeFalsy();
+    await local.commit('normal',rewind.session,[rewind.ledgerChunk]);
+    const api = new AccountCloudApi();
+    const upload = new CloudSaveCoordinator(local,api,()=>undefined);
+    await upload.bindAccount('alice');
+    await waitFor(()=>upload.snapshot.status==='saved');
+    const device = new MemoryRunRepository();
+    await new CloudSaveCoordinator(device,api,()=>undefined).bindAccount('alice');
+    const copy = (await device.load('normal'))!.session.state;
+    expect(copy.chapterOpening).toEqual(rewind.state.chapterOpening);
+    expect(copy.diceInventory).toEqual(rewind.state.diceInventory);
+    expect(copy.itemInventory.slots.filter(Boolean)).toHaveLength(0);
+    expect(dispatch(copy,action).error).toBeTruthy();
+  });
+
   it('keeps competitive Inferno claims through portable cloud import and rejects a duplicate', async () => {
     const initial = newRun('powers-121');
     const s = initial.state;

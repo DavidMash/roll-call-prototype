@@ -42,7 +42,7 @@ export function hunterScenario(preset: HunterFixture) {
     if (q?.hunt) { seed = candidate; break; }
   }
   if (!seed) throw new Error('Missing Hunter fixture seed.');
-  const start = newRun(seed);
+  const start = newRun(seed,undefined,preset==='huntRewind'?{rulesRevision:17}:undefined);
   let s = start.state;
   s.round = 6; s.quests = emptyQuestJournal(); s.quests.favor.hunter = favored;
   for (const hand of ALL_HAND_IDS) s.handLevels[hand] = 10000;

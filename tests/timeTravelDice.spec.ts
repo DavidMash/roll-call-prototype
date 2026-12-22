@@ -64,9 +64,9 @@ async function chooseTimeTravel(page: Page) {
 test('using a Time Machine in Chapter 5 lands every die once and preserves the settled faces on reload', async ({ page }) => {
   await loadDecember6(page);
   const reference = (await readRunState(page))!;
-  // Use the known roster and seed under current rules to check against the
+  // Use the known roster and seed under the historical build-preserving rules to check against the
   // independently verified pips and numeral images from the original defect.
-  const shop = newRun(reference.seed).state;
+  const shop = newRun(reference.seed,undefined,{rulesRevision:17}).state;
   shop.diceInventory = structuredClone(reference.diceInventory);
   syncActiveDiceProjection(shop);
   shop.round = 30;

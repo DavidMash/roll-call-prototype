@@ -7,6 +7,7 @@ import { livesAfterLoss } from './config';
 import { reachedRoundGoal } from './participantScope';
 import { appreciateBlackMarket, exceedsContrabandScoreBudget, beginBootlegCopies, clearBootlegCopy, clearBootlegCopies } from './contraband';
 import { effectiveEffects, permanentEffectOf } from './specialDice';
+import {captureChapter, rewindChapter} from './chapterRewind';
 import { chapterGreeting } from './infernoDialogue';
 import { emptyQuestJournal } from './quests';
 import { stockMerchant, rememberShelf, merchantPrice, merchantRefreshPrice, type MerchantDecision } from './merchant';
@@ -202,7 +203,9 @@ export class Resolver {
   private fixedRng(domain: string, ...address: RandomAddressPart[]): RandomSource {
     if (this.rng) return this.rng;
     const actor = this.state.participant;
-    return actor ? addressedRng(this.state.seed, 'participant.' + domain, actor.encounterId, actor.participantId, ...address)
+    // The rewind prefix invalidates old commands without changing the encounter's dice stream.
+    return actor ? addressedRng(this.state.seed, 'participant.' + domain,
+      actor.encounterId.replace(/^rewind-[0-9]+:(?=\[)/, ''), actor.participantId, ...address)
       : addressedRng(this.state.seed, domain, ...address);
   }
 
@@ -574,11 +577,15 @@ export class Resolver {
     this.emit({ type: 'MAP_TRANSITION', fromNode, toNode: node.id, nodeType: node.type,
       boss: node.boss, direction, message: `${fromNode ?? 'Run start'} → ${node.id}` });
   }
-  enterChapterIfNeeded(round: number): void {
-    const chapterNumber = chapterNumberForRound(round);
+  private prepareChapter(chapterNumber: number) {
     if (!this.state.participant)
       this.state.npcProgression = advanceProgression(this.state.npcProgression, chapterNumber, this.state.quests?.favor, this.state.merchant);
-    const plan = ensureChapterPlan(this.state, chapterNumber);
+    return ensureChapterPlan(this.state, chapterNumber);
+  }
+
+  enterChapterIfNeeded(round: number): void {
+    const chapterNumber = chapterNumberForRound(round);
+    const plan = this.prepareChapter(chapterNumber);
     if (this.state.presentedChapters.includes(chapterNumber)) return;
     this.state.presentedChapters.push(chapterNumber);
     this.emit({
@@ -900,11 +907,22 @@ export class Resolver {
       case 'timeMachine': {
         const chapter = chapterNumberForRound(this.state.round);
         const destination = firstRoundOfChapter(chapter);
+        const through=this.state.nextHistorySeq-1;
         this.commitImmediateItem(item, undefined, 'Time Machine returned to the start of the Chapter', { destination });
         if (this.state.shop?.kind === 'post_boss' && !this.state.bust)
           this.state.chapterLifecycle[chapter] = { ...this.state.chapterLifecycle[chapter], specialOfferConsumed: true, flameRewardConsumed: true };
         const shop = this.state.shop!;
         this.emitV2({ kind: 'shop_visit_completed', shopVisitId: shop.visitId!, stage: shop.stage ?? 'shop', progression: 'time_machine' });
+        if ((this.state.rulesRevision??1)>=18) {
+          const s=this.state, fromTimelineId=s.historyV2TimelineId;
+          const abandonedFromSeq=rewindChapter(s,item.id);
+          this.v2LastCharge=s.chargeXMult;
+          this.emitV2({kind:'checkpoint_restored',reason:'time_travel',fromTimelineId,toTimelineId:++s.historyV2TimelineId,
+            abandonedFromSeq,abandonedThroughSeq:through,canonicalRound:destination,canonicalAttempt:1,
+            retainedSeqs:[],relocation:'chapter_start',itemSource:'timeMachine',preservedState:'chapter_opening'});
+          this.startChapterRound(false,false,true);
+          break;
+        }
         this.nextTimeline('time_travel', destination, 1, 'chapter_start', 'timeMachine');
         this.state.round = destination;
         this.state.roundAttemptNumber = 1;
@@ -3489,7 +3507,12 @@ export class Resolver {
     else this.startRound();
   }
 
-  startChapterRound(resuming=false,occupied=false) {
+  startChapterRound(resuming=false,occupied=false,rewound=false) {
+    if (!resuming && !this.state.participant && (this.state.rulesRevision ?? 1)>=18) {
+      const s=this.state, chapter=chapterNumberForRound(s.round);
+      this.prepareChapter(chapter);
+      captureChapter(s, chapter);
+    }
     if(!resuming&&openingStop(this))return;
     if(occupied){
       const chapter=chapterNumberForRound(this.state.round)
@@ -3500,7 +3523,7 @@ export class Resolver {
     const chapter = chapterNumberForRound(this.state.round);
     const registry = this.questRegistry;
     const character = selectChapterCharacter(this.state, chapter, registry,resuming);
-    if (!character) { this.startRound(); return; }
+    if (!character) { this.startRound(false,rewound?'backward':'forward'); return; }
     if (!isQuestIssuer(character)) {
       this.enterChapterIfNeeded(this.state.round);
       registry[character]!.resolve(this, chapter);
@@ -3963,7 +3986,8 @@ export class Resolver {
     if (this.state.shop?.diePurchased) this.state.chapterLifecycle[chapter]!.pendingDiePurchaseForNextRound = true;
     this.expireCampDiscount();
     this.state.shop = null;
-    this.state.infernoVisit = { chapter, stage: 'intro', greeting: chapterGreeting(this.state, chapter) };
+    this.state.infernoVisit = { chapter, stage: 'intro', greeting: chapterGreeting(this.state, chapter),
+      ...(this.state.chapterOpening?.chapter===chapter && this.state.chapterOpening.rewinds && {timeTravelled:true as const}) };
     this.emitV2({kind:'chapter_inferno',chapter,step:'arrived'});
     this.state.phase = 'infernoVisit';
     this.state.itemDiscovery.infernoEncountered = true;
@@ -4374,7 +4398,7 @@ export class Resolver {
     this.state.phase = 'specialOffer'; this.state.flameSelection = null;
     if (request?.continuation !== 'postRound') this.state.roundSummary = null;
     this.state.specialOffer = { offers: [], acquired: false, pendingItemOfferId: null,
-      ...(request && { reward: { ...request, claimedOfferIds: [], step: 0 } }) };
+      ...(request && { reward: { ...request, ...(this.state.chapterOpening?.rewinds && {rewind:this.state.chapterOpening.rewinds}), claimedOfferIds: [], step: 0 } }) };
     if (!request || request.source === 'specialOffer') this.mapTransition(specialOfferNodeAfter(this.state.round));
     this.freshSpecialOffers();
     this.emit({ type: 'SPECIAL_OFFER_OPENED', message: request?.heading ?? 'Special Offer — choose one' });

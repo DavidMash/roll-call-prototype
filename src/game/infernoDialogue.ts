@@ -1,4 +1,5 @@
 import { observationDue } from './encounterDialogue';
+import {classifyRunHistoryV2Timelines} from './runHistoryV2Timeline';
 import type { GameState } from './types';
 
 export const INFERNO_GREETINGS = {
@@ -21,14 +22,16 @@ export function chapterGreeting(state: GameState, chapter: number): keyof typeof
   if (chapter === 1) return 'first';
   if (observationDue(state.seed, 'inferno', chapter)) {
     if (state.lives === 1) return 'closeCall';
-    const declines = state.historyV2.filter(event => event.kind === 'chapter_inferno' && event.step === 'declined');
+    const history=(state.rulesRevision??1)>=18
+      ? classifyRunHistoryV2Timelines(state.historyV2,state.historyV2Coverage).canonicalEvents() : state.historyV2;
+    const declines = history.filter(event => event.kind === 'chapter_inferno' && event.step === 'declined');
     if (declines.length >= 2) return 'declines';
     const quest = state.quests?.contracts.find(q => q.chapter === chapter);
     if (quest?.character === 'caravan' && quest.settlement?.outcome === 'completed') return 'delivery';
     if (quest?.character === 'caravan' && quest.settlement?.outcome === 'refused') return 'keptCargo';
     if (quest?.character === 'collector') return 'collector';
     if (quest?.settlement?.outcome === 'completed' && (quest.hunt?.delivered ?? 0) >= 2) return 'hunt';
-    if (state.historyV2.some(e => e.kind === 'hexer_lifecycle' && e.event.chapter === chapter
+    if (history.some(e => e.kind === 'hexer_lifecycle' && e.event.chapter === chapter
       && (e.event.kind === 'manifestation' || e.event.kind === 'affliction'))) return 'hexer';
   }
   if (chapter >= 8 && chapter % 4 === 1) return 'nextKingdom';

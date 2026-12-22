@@ -46,8 +46,13 @@ export function classifyRunHistoryV2Timelines(events: readonly RunHistoryV2Event
       return merged;
     }, []);
   const retainedSeqs = new Map<number, CheckpointRestoredEvent['reason']>();
-  for (const restore of restores)
+  for (const restore of restores) {
+    if (restore.preservedState === 'chapter_opening') {
+      for (const seq of retainedSeqs.keys())
+        if (seq >= restore.abandonedFromSeq && seq <= restore.abandonedThroughSeq) retainedSeqs.delete(seq);
+    }
     for (const seq of restore.retainedSeqs ?? []) retainedSeqs.set(seq, restore.reason);
+  }
   const abandonedSeqs = { has(seq: number) {
     if (retainedSeqs.has(seq)) return false;
     let low = 0; let high = intervals.length - 1;

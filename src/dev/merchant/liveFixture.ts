@@ -5,7 +5,7 @@ import { grantItem } from '../../game/items';
 import { emptyQuestJournal } from '../../game/quests';
 import type { GameState } from '../../game/types';
 
-export function liveMerchantFixture(round = 3, fixture = 'normal'): GameState {
+export function liveMerchantFixture(round = 3, fixture = 'normal', rulesRevision?:GameState['rulesRevision']): GameState {
   if (fixture === 'pelt') {
     const state = hunterStart('huntSale').state;
     state.round = 6 + round;
@@ -16,7 +16,7 @@ export function liveMerchantFixture(round = 3, fixture = 'normal'): GameState {
     return state;
   }
   for (let n = 0; n < 10000; n++) {
-    const state = newRun('merchant-lab-' + n).state;
+    const state = newRun('merchant-lab-' + n,undefined,{rulesRevision}).state;
     if (state.chapterPlans[1]?.merchantRound !== round) continue;
     state.round = round;
     state.gold = fixture === 'poor' ? 2 : fixture === 'full' ? 35 : 250;

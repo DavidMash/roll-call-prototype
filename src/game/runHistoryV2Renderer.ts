@@ -307,7 +307,7 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
       const retainedSideEffects = event.retainedHandSideEffects?.reduce((sum, item) => sum + item.sideEffects.length, 0) ?? 0;
       const retainedCarePackage = event.retainedCarePackageSpends?.reduce((sum, item) => sum + item.charges, 0) ?? 0;
       return `RESTORE · ${event.reason} · timeline ${event.fromTimelineId}→${event.toTimelineId}`
-        + `${event.preservedState === 'current_build' ? ' · current build/wallet preserved' : ''}`
+        + `${event.preservedState === 'current_build' ? ' · current build/wallet preserved' : event.preservedState === 'chapter_opening' ? ' · Chapter opening restored' : ''}`
         + `${retainedSideEffects ? ` · ${number(retainedSideEffects)} retained Hand side effect${retainedSideEffects === 1 ? '' : 's'}` : ''}`
         + `${retainedCarePackage ? ` · ${number(retainedCarePackage)} retained Care Package spend${retainedCarePackage === 1 ? '' : 's'}` : ''}`;
     }

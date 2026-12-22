@@ -48,7 +48,7 @@ export function generateItemRewardChoices(state: GameState, rng: RandomSource, r
 }
 
 export function itemRewardScope(selection: SpecialOfferSelection): ItemRewardScope | undefined {
-  return selection.reward ? { screenOrdinal: selection.screenOrdinal!, step: selection.reward.step } : undefined;
+  return selection.reward ? { ...(selection.reward.rewind && {rewind:selection.reward.rewind}), screenOrdinal: selection.screenOrdinal!, step: selection.reward.step } : undefined;
 }
 
 export function remainingItemSelections(selection: SpecialOfferSelection): number {

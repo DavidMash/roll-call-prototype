@@ -220,7 +220,7 @@ describe('shared Item reward sessions', () => {
   });
 
   it('keeps settled Items and shared screen memory across a Time Machine rewind and attempt rollback', () => {
-    let state = newRun('reward-rewind').state;
+    let state = newRun('reward-rewind',undefined,{rulesRevision:17}).state;
     state.round = 11;
     new Resolver(state).openShop();
     const machine = grantItem(state, 'timeMachine');

@@ -135,7 +135,7 @@ it('preserves the opponent and admits a changed build after Trial escape', () =>
 });
 
 it('does not reissue an intercepted opportunity after Time Machine', () => {
-  let s = makeCampaign('interception').state;
+  let s = makeCampaign('interception',17).state;
   const item = grantItem(s, 'timeMachine');
   while (!s.battleJournal?.receipts.length || s.phase !== 'shop') s = campaignStep(s).state;
   const back = dispatch(s, { type: 'ACTIVATE_ITEM', itemId: item.id });

@@ -239,7 +239,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     hasStoredRun, persistenceStatus, retryPersistence, repository, session: result.session, runSession: result.session,
     progress: { current: Math.min(index + 1, result.events.length), total: result.events.length },
     submit: (action: Action, onAccepted?: (resolution: Resolution) => void) => {
-      if (busy || submitting.current) return false;
+      if (resultRef.current.state !== result.state || busy || submitting.current) return false;
       submitting.current = true;
       const adoptItemOffers = slot !== 'daily' && (result.state.rulesRevision ?? 1) < 3 && !result.state.adoptedItemOffers;
       const next = dispatch(result.state, adoptItemOffers ? { ...action, adoptItemOffers: true } : action);

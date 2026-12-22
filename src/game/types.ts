@@ -562,16 +562,18 @@ export interface ItemRewardRequest {
   continuation: 'openShop' | 'resumeShop' | 'postRound';
 }
 export interface ItemRewardSession extends ItemRewardRequest {
+  rewind?: number;
   claimedOfferIds: number[];
   /** Increments on a claim, opening replacement, or cancellation. */
   step: number;
 }
 export interface ItemRewardScope {
+  rewind?: number;
   screenOrdinal: number;
   step: number;
 }
 export interface SpecialOfferRepetitionState {
-  /** Monotonic experienced Special Offer screen count. Never belongs to a rollback checkpoint. */
+  /** Monotonic within a Chapter timeline. Round rollbacks preserve it. */
   screenOrdinal: number;
   /** Only the most recently generated screen is needed for the one-screen unselected restriction. */
   lastPresented: { screenOrdinal: number; identities: SpecialOfferIdentity[] } | null;
@@ -903,6 +905,7 @@ export interface Board {
   infernoEvaluation: InfernoEvaluationState | null;
   infernoEvaluationSuspendedUntilNewFlame: boolean;
   infernoVisit?: {
+    timeTravelled?: true;
     chapter: number;
     greeting: keyof typeof import('./infernoDialogue').INFERNO_GREETINGS;
     stage: 'intro' | 'performance' | 'gift' | 'invest' | 'closing';
@@ -1374,6 +1377,7 @@ export interface RollbackState {
   nextOfferId: number;
 }
 export interface GameState extends GameStateBase {
+  chapterOpening?: {chapter:number; firstSeq:number; rewinds:number; payload:string};
   roundCheckpoint: RollbackState | null;
   badDreamCheckpoint: BadDreamCheckpoint | null;
 }

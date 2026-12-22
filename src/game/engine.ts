@@ -1093,7 +1093,7 @@ export function validateAction(state: Board | GameState, action: Action): string
     const selection = state.specialOffer;
     const scope = itemRewardScope(selection);
     const supplied = 'scope' in action ? action.scope : undefined;
-    if (scope?.screenOrdinal !== supplied?.screenOrdinal || scope?.step !== supplied?.step)
+    if (scope?.rewind !== supplied?.rewind || scope?.screenOrdinal !== supplied?.screenOrdinal || scope?.step !== supplied?.step)
       return 'This reward action is stale. Choose from the current screen.';
     if (action.type === 'CHOOSE_SPECIAL_OFFER' || action.type === 'CONFIRM_ITEM_REPLACEMENT') {
       if (selection.reward?.claimedOfferIds.includes(action.offerId)) return 'This Item has already been taken.';
@@ -1372,7 +1372,11 @@ export function newRun(seed: string, random?: RandomSource, options?: NewRunOpti
   const state = createInitialState(seed, options);
   attachLedger(state, createRunLedger(seed));
   if(options?.battleStops)state.routing={stops:structuredClone(options.battleStops)}
-  return execute(state, resolver => { resolver.emitRunStarted(); if(!openingStop(resolver))resolver.startRound(); }, random);
+  return execute(state, resolver => {
+    resolver.emitRunStarted();
+    if ((state.rulesRevision ?? 1) >= 18) resolver.startChapterRound();
+    else if (!openingStop(resolver)) resolver.startRound();
+  }, random);
 }
 
 /** Subset shared by the ordinary run adapter and explicit encounter participants. */
@@ -1757,8 +1761,10 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
   }, random, options, action, true);
   const failedHuntTransaction = result.state.phase === 'error' && !!currentQuest(state)?.hunt
     && (action.type === 'SETTLE_QUEST' || result.state.prey?.captured && !state.prey?.captured);
+  const chapterRewind = action.type === 'ACTIVATE_ITEM' && (state.rulesRevision ?? 1) >= 18
+    && state.itemInventory.slots.some(item=>item?.type==='timeMachine' && item.id===action.itemId);
   if (result.state.phase === 'error' && itemSellingEnabled(state)
-    && (currentQuest(state)?.lesson || state.infernoVisit || failedHuntTransaction || action.type === 'MERCHANT' || action.type === 'SELL_ITEM' || action.type === 'RESOLVE_PELT' || action.type === 'CONFIRM_ITEM_REPLACEMENT')) {
+    && (chapterRewind || currentQuest(state)?.lesson || state.infernoVisit || failedHuntTransaction || action.type === 'MERCHANT' || action.type === 'SELL_ITEM' || action.type === 'RESOLVE_PELT' || action.type === 'CONFIRM_ITEM_REPLACEMENT')) {
     return { state, session: sessionForState(state), events: [],
       ledgerChunk: chunkForResolution(state, null, null, state.nextHistorySeq),
       error: result.state.stats.resolutionError ?? 'The transaction could not be completed.' };

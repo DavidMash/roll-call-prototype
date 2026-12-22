@@ -137,7 +137,8 @@ export function constructBattle<T>(run: GameState, request: RunBattleOffer, crea
   const previous = journal.receipts.filter((r) => r.opportunity === opportunity);
   if (previous.length && !retry) throw Error('Battle opportunity already consumed.');
   const attempt = previous.length + 1;
-  const id = opportunity + '/' + attempt;
+  const epoch = run.chapterOpening?.rewinds;
+  const id = (epoch ? 'rewind-' + epoch + ':' : '') + opportunity + '/' + attempt;
   const terms = restored ?? retry?.terms ?? battleTerms(run, round, offer, stop);
   const pending: Attempt = {
     terms: {...terms},

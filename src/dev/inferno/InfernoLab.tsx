@@ -13,6 +13,9 @@ import { ItemRewardScreen } from '../../components/ItemRewardScreen';
 import { currentQuest } from '../../game/quests';
 import {openInfernoFixture,infernoScenes} from './fixture';
 
+import {lessonCamp,rewindCamp,reviewVisit} from './rewind';
+import {fixtureRegistry} from '../characters/questFixtures';
+import {cloneGameState} from '../../game/ledger';
 import PowerReview from './PowerReview';
 
 export default function InfernoLab(){
@@ -22,18 +25,23 @@ export default function InfernoLab(){
 }
 function VisitReview(){
  const scene=new URLSearchParams(location.search).get('scene')??'first';
- const [state,setState]=useState(()=>openInfernoFixture(scene));
+ const lesson=scene==='unlearn'||scene==='graduate';
+ const review=lesson||scene==='travel';
+ const [state,setState]=useState(()=>lesson?lessonCamp(scene==='graduate'):review?rewindCamp():openInfernoFixture(scene));
  const [selected,setSelected]=useState<number|null>(null);
  const [target,setTarget]=useState<FlameDetailsTarget|null>(null);
  const [error,setError]=useState('');
  function submit(action:Action){
-   const result=dispatch(state,state.infernoVisit?{...action,infernoActionId:state.nextActionId}:action);
+   const result=dispatch(state,state.infernoVisit?{...action,infernoActionId:state.nextActionId}:action,undefined,lesson?{questRegistry:fixtureRegistry('lesson')}:undefined);
    setError(result.error??'');setState(result.state);
  }
  return <main style={{maxWidth:960,margin:'auto',padding:10,overflowY:'auto',height:'100dvh'}}>
- <form><label>Encounter <select name="scene" defaultValue={scene}>{infernoScenes.map(s=><option key={s}>{s}</option>)}</select></label> <button>Restart</button></form>
+ <form><label>Encounter <select name="scene" defaultValue={scene}>{[...infernoScenes,'travel','unlearn','graduate'].map(s=><option key={s}>{s}</option>)}</select></label> <button>Restart</button></form>
  {error && <p role="alert">{error}</p>}
- {scene==='rewind' && state.phase==='shop' && <button onClick={()=>{
+ {review && <p>Chapter {Math.ceil(state.round/6)} · {state.gold} Gold · {lesson?(state.npcProgression.education?.pair?'Pair learned':'Pair unknown'):'Rewinds '+state.chapterOpening?.rewinds}</p>}
+ {scene==='travel' && state.phase==='round' && <button onClick={()=>setState(reviewVisit(cloneGameState(state)))}>Review Chapter ending</button>}
+ {review && state.phase==='shop' && <p>Return to the beginning of this Chapter. All progress made during this Chapter will be lost.</p>}
+ {(scene==='rewind'||review) && state.phase==='shop' && <button onClick={()=>{
    const item=state.itemInventory.slots.find(i=>i?.type==='timeMachine');
    if(item) submit({type:'ACTIVATE_ITEM',itemId:item.id});
  }}>Use Time Machine</button>}

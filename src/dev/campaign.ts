@@ -64,7 +64,7 @@ const reviews = {
 export const allCampaigns = [...campaigns,...Object.keys(reviews) as (keyof typeof reviews)[]];
 export type Campaign = (typeof allCampaigns)[number];
 export const reviewStop = (name:Campaign) => Object.hasOwn(reviews,name) ? reviews[name as keyof typeof reviews] : undefined;
-export function makeCampaign(name: Campaign) {
+export function makeCampaign(name: Campaign, rulesRevision?: GameState['rulesRevision']) {
   const stops: Stop[] = [
     {
       at: 'map',
@@ -100,7 +100,7 @@ export function makeCampaign(name: Campaign) {
     if (name === 'guardian') stops.shift();
     stops.unshift({...review});
   }
-  const r = newRun(name === 'fresh' ? trace.seed : 'route-15', undefined, { battleStops: stops });
+  const r = newRun(name === 'fresh' ? trace.seed : 'route-15', undefined, { battleStops: stops, rulesRevision });
   if (name === 'partial') (r.state.quests ??= emptyQuestJournal()).favor.caravan = 3;
   if (name !== 'fresh' && (!review || review.round > 1)) r.state.infernoMultiplier = 10000n;
   if (name.endsWith('Escape') || name === 'trialRope') grantItem(r.state, 'escapeRope');

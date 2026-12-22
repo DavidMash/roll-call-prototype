@@ -41,7 +41,7 @@ export interface QuestTerms {
   settlementDialogue?: string[];
 }
 export interface Quest {
-  id: string; character: OrdinaryCharacter; chapter: number; stage: QuestStage;
+  id: string; rewind?: number; character: OrdinaryCharacter; chapter: number; stage: QuestStage;
   terms: QuestTerms; allowance: ItemRewardRequest['allowance']; progress: Record<string, number>;
   lesson?:Lesson; hunt?: Hunt; collection?: CollectionRequest; delivery?: Delivery; data?: JsonData; failure?: string;
   continuation?: ItemRewardRequest['continuation'];
@@ -55,11 +55,11 @@ export interface QuestJournal {
   excluded: OrdinaryCharacter[];
 }
 export type QuestAction =
-  | { type: 'ACK_LESSON' | 'SHOW_QUEST_OFFER' | 'ACCEPT_QUEST' | 'DECLINE_QUEST' | 'SETTLE_QUEST' | 'REFUSE_QUEST' | 'REVIEW_HANDOVER' | 'REVIEW_REFUSAL' | 'CANCEL_QUEST_DECISION' | 'SELECT_SPECIMEN'; questId: string; epoch?: number; dieId?: number };
+  | { type: 'ACK_LESSON' | 'SHOW_QUEST_OFFER' | 'ACCEPT_QUEST' | 'DECLINE_QUEST' | 'SETTLE_QUEST' | 'REFUSE_QUEST' | 'REVIEW_HANDOVER' | 'REVIEW_REFUSAL' | 'CANCEL_QUEST_DECISION' | 'SELECT_SPECIMEN'; questId: string; rewind?: number; epoch?: number; dieId?: number };
 
 export function questCommand(q: Quest, type: QuestAction['type']): QuestAction {
   const epoch = q.collection?.review?.epoch ?? q.delivery?.epoch;
-  return { type, questId: q.id, ...(epoch !== undefined && {epoch}) };
+  return { type, questId: q.id, ...(q.rewind && {rewind:q.rewind}), ...(epoch !== undefined && {epoch}) };
 }
 
 export interface QuestBehavior {
@@ -136,7 +136,7 @@ export function createChapterQuest(state: GameState, chapter: number, character:
   const favor = favorValue(journal.favor,character);
   const draft = registry[character]!.generate(state, { parameters: questRandom(state.seed, chapter, 'parameters', character),
     difficulty: questRandom(state.seed, chapter, 'difficulty', character) }, favor);
-  const quest: Quest = { ...structuredClone(draft), progress: structuredClone(draft.progress ?? {}),
+  const quest: Quest = { ...structuredClone(draft), ...(state.chapterOpening?.rewinds && {rewind:state.chapterOpening.rewinds}), progress: structuredClone(draft.progress ?? {}),
     chapter, character, id: state.seed + '/' + chapter + '/' + character, stage: 'encounter', allowance: draft.allowance ?? questAllowance(draft.terms.highRisk, favor) };
   if ((state.rulesRevision ?? 1) >= 15 && quest.terms.dialogue?.length && (quest.delivery || quest.collection || quest.hunt)) {
     const greeting = questGreeting(state, quest, favor);
@@ -180,7 +180,7 @@ function sameCargoSnapshot(a: ReturnType<typeof cargoSnapshot>, b: ReturnType<ty
 }
 export function questActionError(state: GameState, action: QuestAction): string | null {
   const quest = currentQuest(state);
-  if (state.phase !== 'quest' || !quest || action.questId !== quest.id) return 'This Quest decision has expired.';
+  if (state.phase !== 'quest' || !quest || action.rewind !== quest.rewind || action.questId !== quest.id) return 'This Quest decision has expired.';
   if(action.type==='ACK_LESSON'||quest.lesson?.pending)return action.type==='ACK_LESSON'&&quest.lesson?.pending?null:'Lesson is not pending.';
   if(quest.lesson&&action.type==='REFUSE_QUEST')return 'Confirm the lesson outcome.';
   if (quest.collection && quest.stage === 'settlement') return collectionDecisionError(state, quest, action);

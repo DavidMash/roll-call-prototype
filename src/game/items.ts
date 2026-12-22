@@ -1,3 +1,4 @@
+import {chapterNumberForRound} from './chapters';
 import { reachedRoundGoal } from './participantScope';
 import { effectiveEffects } from './specialDice';
 import { availableHandIds, HANDS, rankedBenchWarmerHands } from './hands';
@@ -43,7 +44,7 @@ export const ITEMS: Record<ItemType, ItemDefinition> = {
   silencer: definition('silencer', 'Silencer',
     'Disable the current Boss Effect for the rest of this Round. Single use.', 'rare', ['round'], null, 'specialOffer'),
   timeMachine: definition('timeMachine', 'Time Machine',
-    'Return to Round 1 of this Chapter with your current build and resources. Single use.', 'legendary', ['shop'], null, 'specialOffer'),
+    'Return to the beginning of this Chapter. All progress made during this Chapter will be lost. Single use.', 'legendary', ['shop'], null, 'specialOffer'),
   littleInferno: definition('littleInferno', 'Little Inferno',
     'Choose a Hand. That Hand gains ×5 XMULT for the remainder of the Round. Single use.', 'rare', ['round'], 'hand'),
   batteryPack: definition('batteryPack', 'Battery Pack',
@@ -354,6 +355,7 @@ export function whistleHands(state: Pick<Board, 'infernoRewards' | 'handLevels' 
 }
 
 export function itemDescription(type: ItemType, board: Board): string {
+  if (type === 'timeMachine' && (board.rulesRevision ?? 1)<18) return 'Return to Round 1 of this Chapter with your current build and resources. Single use.';
   if (type === 'silencer' && (board.rulesRevision ?? 1) >= 13) return 'Suppress the current detrimental Treasury or Final Trial rule. Keep earned bonuses. Single use.';
   if (type === 'silencer' && (board.rulesRevision ?? 1) >= 12) return 'Disable the current Mini-Boss or Final Trial rule for the rest of this Round. Single use.';
   if (type === 'taxEvasion' && (board.rulesRevision ?? 1) < 16) return 'Double Interest for the next two Round payouts. Single use.';
@@ -395,6 +397,8 @@ export const cherryBombScore = (goal: bigint) => (goal * 2n + 4n) / 5n;
 function itemActivationBaseError(state: GameState, itemId: number, target?: ItemTarget): string | null {
   const item = itemById(state, itemId);
   if (!item) return 'Choose a held item.';
+  if (item.type==='timeMachine' && (state.rulesRevision??1)>=18 && state.chapterOpening?.chapter!==chapterNumberForRound(state.round))
+    return 'Chapter opening unavailable.';
   if (item.type === 'pelt') return 'Deliver to The Hunter at Chapter’s end or sell for Gold.';
   if (item.state !== 'held') return 'That item is already active.';
   const definition = ITEMS[item.type];

@@ -22,7 +22,7 @@ export const caravanFixtures = {
 export type CaravanFixture = keyof typeof caravanFixtures;
 export function isCaravanFixture(value: string): value is CaravanFixture { return Object.hasOwn(caravanFixtures,value); }
 
-export function caravanStart(preset: CaravanFixture, rulesRevision?: RulesRevision) {
+export function caravanStart(preset: CaravanFixture, rulesRevision: RulesRevision | undefined = preset.includes("Rewind") ? 17 : undefined) {
   const favor = preset === 'caravanDistrusted' ? -2 : ['caravanFavored','caravanPartial'].includes(preset) ? 2 : 0;
   const size = ['caravanSix','caravanRoom'].includes(preset) ? 6 : ['caravanFive','caravanBust','caravanPartial'].includes(preset) ? 5 :
     ['caravanFour','caravanFavored'].includes(preset) ? 4 : 3;
