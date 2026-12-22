@@ -64,7 +64,7 @@ const reviews = {
 export const allCampaigns = [...campaigns,...Object.keys(reviews) as (keyof typeof reviews)[]];
 export type Campaign = (typeof allCampaigns)[number];
 export const reviewStop = (name:Campaign) => Object.hasOwn(reviews,name) ? reviews[name as keyof typeof reviews] : undefined;
-export function makeCampaign(name: Campaign, rulesRevision?: GameState['rulesRevision']) {
+export function makeCampaign(name: Campaign, rulesRevision: GameState['rulesRevision'] = 18) {
   const stops: Stop[] = [
     {
       at: 'map',

@@ -272,7 +272,7 @@ function TurnBanner({
   );
 }
 export function BattlePreview(p: PreviewProps) {
-  const query = new URLSearchParams(location.search);
+  const query = new URLSearchParams(import.meta.env.DEV ? location.search : '');
   const { battle: engine, boards, settings, instant, mode, numbers, file, scene } = p;
   const team = engine instanceof TeamBattle ? engine : null;
   const sides = team ? trio : pair;
@@ -892,7 +892,7 @@ export function BattlePreview(p: PreviewProps) {
           Skip
         </button>
       )}
-      {review && (
+      {import.meta.env.DEV && review && (
         <aside className="stage-tools">
           <button onClick={() => scene.pause(!scene.paused)}>{scene.paused ? 'Resume' : 'Pause'}</button>
           <button onClick={locked ? p.stepFrame : scene.advance}>Next stage</button>
@@ -1054,7 +1054,7 @@ export function BattlePreview(p: PreviewProps) {
           >
             Items and actions
           </Button>
-          {!p.continueRun && (
+          {import.meta.env.DEV && !p.continueRun && (
             <>
               <Button variant="default" leftSection={<IconRefresh size={17} />} onClick={p.restart}>
                 Restart battle
@@ -1075,7 +1075,7 @@ export function BattlePreview(p: PreviewProps) {
           )}
         </div>
       </Modal>
-      <aside className="battle-lab" hidden={!tools}>
+      {import.meta.env.DEV && <aside className="battle-lab" hidden={!tools}>
         <Button onClick={() => showTools(false)}>Close review</Button>
         <fieldset>
           <legend>Playtesting · restart with this build</legend>
@@ -1170,7 +1170,7 @@ export function BattlePreview(p: PreviewProps) {
         </label>
         {p.tools}
         {p.footer}
-      </aside>
+      </aside>}
       {paused && !query.has('clean') && (
         <button className="resume" onClick={() => pause(false)}>
           Resume opponent

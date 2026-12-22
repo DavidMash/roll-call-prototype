@@ -1,5 +1,5 @@
 import { CURRENT_RULESET, rulesRevision, supportedRuleset, type SnapshotRuleset } from '../src/game/rulesRevision.ts';
-import { dispatch, newRun } from '../src/game/engine.ts';
+import { dispatch, newRun, validateAction } from '../src/game/engine.ts';
 import { chunkForResolution, cloneGameState, ledgerForState, sessionForState } from '../src/game/ledger.ts';
 import {
   higherExactScore, playerRecordsFromCommittedState, type PlayerRecords,
@@ -54,15 +54,32 @@ import { controllerVersion, planNpc } from '../src/game/npcController.ts';
 import { observeBattle } from '../src/game/npcObservation.ts';
 import { sameSaveValue } from '../src/cloud/saveTransfer.ts';
 
-// Only the challenge owner can schedule an opportunity. No standard Daily authorizes one.
+import { guardianLaunch } from '../src/dev/king.ts';
+import { streetLaunch } from '../src/dev/alliedTrial.ts';
+import { trialAt } from '../src/game/kingdoms.ts';
+import { compactCore } from '../src/game/runRepository.ts';
+import { decodePortableJson, encodePortableJson } from '../src/game/portableJson.ts';
+
+// The server reconstructs the launch. A client may never choose the controller or team.
+function campaignLaunch(state: Resolution['state'], action: Action) {
+  if ((state.rulesRevision ?? 1) < 19) return;
+  const gate = state.routing?.gate;
+  if (gate?.stage === 'ready' && gate.stop.initiative &&
+    (gate.stop.at === 'patrol' || gate.stop.source === 'cartel-debt')) return streetLaunch(state);
+  if (action.type !== 'BATTLE' || action.op !== 'enter' || state.phase !== 'shop') return;
+  if (!trialAt(state, state.round + Number(!state.bust))) return;
+  if (validateAction({...state, battleJournal:undefined}, {type:state.bust?'RETRY_ROUND':'NEXT_ROUND'})) return;
+  return guardianLaunch(state);
+}
+
 export type DailySetupFactory = ((challenge: DailyChallenge) => Resolution) & {
   encounter?: (challenge:DailyChallenge,state:Resolution['state'])=>Launch|undefined
 };
 
 function dailyStep(challenge:DailyChallenge,setup:DailySetupFactory,state:Resolution['state'],action:Action):Resolution{
   const j=state.battleJournal;
-  const launch=!j?.pending&&!j?.awaiting ? setup.encounter?.(challenge,state):undefined;
-  if(action.type!=='BATTLE'&&!launch)return dispatch(state,structuredClone(action));
+  const launch=!j?.pending&&!j?.awaiting ? (setup === standardDailySetup ? campaignLaunch(state,action) : setup.encounter?.(challenge,state)):undefined;
+  if(action.type!=='BATTLE'&&!launch&&!j?.pending&&!j?.awaiting)return dispatch(state,structuredClone(action));
   try{
     if(action.type!=='BATTLE'||action.adoptItemOffers||action.infernoActionId!==undefined)throw Error('Expected a battle step.');
     const copy=cloneGameState(state);
@@ -298,6 +315,40 @@ export function replayDailyActions(challenge: DailyChallenge, actions: readonly 
     attemptId: 'replay', challengeId: challenge.id, acceptedActionCount: actions.length,
     ...records, state: resolution.state, chunks,
   };
+}
+
+/** Compare both the state and rank-bearing events before the D1 write. Only reuse
+ * an exact prefix previously verified for this same attempt. */
+export async function verifyDailySave(challenge: DailyChallenge, snapshot: PortableRunSnapshot, base?: PortableRunSnapshot) {
+  if (snapshot.ruleset !== challenge.ruleset || snapshot.slot !== 'daily') throw Error('Wrong challenge');
+  let state: Resolution['state'];
+  let start = 0;
+  if (base && base.runId === snapshot.runId && base.chunks.length <= snapshot.chunks.length &&
+      base.chunks.every((c,i) => sameSaveValue(c,snapshot.chunks[i]))) {
+    const repo = new MemoryRunRepository();
+    await repo.importSnapshot(base, {replaceExisting:false});
+    state = (await repo.load('daily'))!.session.state;
+    start = base.chunks.length;
+  } else {
+    state = standardDailySetup(challenge).state;
+    ledgerForState(state).runId = snapshot.runId;
+  }
+  for (let i = start; i < snapshot.chunks.length; i++) {
+    const chunk = snapshot.chunks[i];
+    let events;
+    if (i === 0) events = ledgerForState(state).events;
+    else {
+      const action = decodePortableJson(chunk.action) as Action;
+      if (!action || action.adoptItemOffers) throw Error('Invalid Daily action');
+      const next = dailyStep(challenge, standardDailySetup, state, action);
+      if (next.error || !sameSaveValue(next.ledgerChunk.action, action)) throw Error('Daily command rejected');
+      state = next.state;
+      events = next.ledgerChunk.events;
+    }
+    if (!sameSaveValue(encodePortableJson(events), chunk.events)) throw Error('Daily events differ at ' + i);
+  }
+  if (!sameSaveValue(encodePortableJson(compactCore(state)), snapshot.session.state))
+    throw Error('Daily state differs');
 }
 
 export interface DailyReplayMeasurement {

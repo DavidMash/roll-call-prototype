@@ -407,7 +407,12 @@ export class CurrencyTransferController {
 
   private schedule(plans: TransferPlan[], gold: number, temper: number, rate = 1) {
     this.presentationTarget = { gold, temper };
-    if (!plans.length) { this.publish({ gold, temper, active: false }); return; }
+    if (!plans.length) {
+      // Camp can unlock while the last reward coins are still in flight.
+      // Publishing the committed total early would count those arrivals twice.
+      if (!this.pendingTicks && !this.snapshot.particles.length) this.publish({ gold, temper, active: false });
+      return;
+    }
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     const resolved = plans.map(plan => ({ plan,
       from: plan.direction === 'spend' ? resolveAnchor({ selector: `[data-testid="stat-${plan.currency}"]` }) : resolveAnchor(plan.source),

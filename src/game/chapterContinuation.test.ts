@@ -55,7 +55,7 @@ describe('consecutive ordinary Chapters', () => {
   it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])(
     'restores and advances generated boundaries on seed %i',
     (index) => {
-      let state = newRun('continuation-' + index).state;
+      let state = newRun('continuation-' + index, undefined, { rulesRevision: 18 }).state;
       // Keep these journeys bounded without bypassing scoring, scheduling or payout.
       state.infernoMultiplier = 10000n;
       const cleared = [],
@@ -118,7 +118,7 @@ describe('Chapter two opening decisions', () => {
     it.each([true, false])(
       'restores ' + character + ' and follows its decision (accept=%s)',
       async (accept) => {
-        let result = newRun('boundary-' + seed);
+        let result = newRun('boundary-' + seed, undefined, { rulesRevision: 18 });
         result.state.infernoMultiplier = 10000n;
         const source = new MemoryRunRepository();
         await source.commit('normal', result.session, [result.ledgerChunk]);
@@ -157,7 +157,7 @@ describe('Chapter two opening decisions', () => {
 });
 
 it('clears a full kingdom and Treasury bag with committed purchases, sales and payouts', () => {
-  let state = newRun('seven-conquests').state;
+  let state = newRun('seven-conquests', undefined, { rulesRevision: 18 }).state;
   state.infernoMultiplier = 10000000000n;
   state.gold = 300;
   for (const type of ['rewinder', 'whistle', 'playbook'] as const) grantItem(state, type);
@@ -210,7 +210,7 @@ import type {Resolution} from './types'
 it('interrupts two generated Chapters at every command including additional combat, Trials, Flame Gifts and Camp',async()=>{
  const challenge={...dailyChallengeAt(),seed:'continuation-0',startingSetup:'local-journey'}
  const setup:DailySetupFactory=c=>{
- const r=newRun(c.seed)
+ const r=newRun(c.seed, undefined, { rulesRevision: 18 })
  r.state.infernoMultiplier=10000n
  return r
  }

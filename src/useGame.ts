@@ -34,8 +34,8 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
   const [repository] = useState(() => suppliedRepository ?? browserRunRepository());
   // Keep recorded pre-Guardian journeys playable from the development title screen.
   const legacy = import.meta.env.DEV && new URLSearchParams(location.search).get('legacyCampaign');
-  const campaignRevision = import.meta.env.DEV && slot === 'normal' && legacy !== '18'
-    ? legacy === '19' ? 19 as const : legacy === '20' ? 20 as const : 21 as const
+  const campaignRevision = import.meta.env.DEV && slot === 'normal'
+    ? legacy === '18' ? 18 as const : legacy === '19' ? 19 as const : legacy === '20' ? 20 as const : 21 as const
     : undefined;
   const [initial] = useState(() => newRun(requestedSeed ?? fallbackSeed, undefined, { debugTraceMode, ...(campaignRevision && { rulesRevision: campaignRevision }) }));
   const [result, setResult] = useState<Resolution>(() => projectHandPlayback(initial, rivePresentation));
@@ -243,12 +243,12 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     unlockingShopExit: result.ledgerChunk.action?.type === 'UNLOCK_SHOP_EXIT',
     hasStoredRun, persistenceStatus, retryPersistence, repository, session: result.session, runSession: result.session,
     progress: { current: Math.min(index + 1, result.events.length), total: result.events.length },
-    commitBattle: import.meta.env.DEV ? (next: Resolution) => {
+    commitBattle: (next: Resolution) => {
       if (resultRef.current.state !== result.state || busy || submitting.current) return false;
       submitting.current = true;
       commit(next);
       return true;
-    } : undefined,
+    },
     submit: (action: Action, onAccepted?: (resolution: Resolution) => void) => {
       if (resultRef.current.state !== result.state || busy || submitting.current) return false;
       submitting.current = true;

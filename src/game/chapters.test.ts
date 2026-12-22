@@ -81,7 +81,7 @@ describe('Chapter encounter planning', () => {
   });
 
   it('keeps the prior Chapter active through its post-Boss Shop, then enters the next Chapter once', () => {
-    const state = newRun('next-chapter', constant()).state;
+    const state = newRun('next-chapter', constant(), { rulesRevision: 18 }).state;
     state.round = 6;
     state.phase = 'flameSelection';
     state.flameSelection = { offers: [], acquired: true };

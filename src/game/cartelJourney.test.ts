@@ -15,7 +15,7 @@ import { observeBattle } from './npcObservation';
 import type { Action, GameState } from './types';
 import { TeamBattle } from './teamBattle';
 import { activeEncounterDice } from './bosses';
-import { dailyChallengeAt, replayDailyActions, type DailySetupFactory } from '../../server/dailyRunVerifier';
+import { dailyChallengeAt, replayDailyActions, verifyDailySave, type DailySetupFactory } from '../../server/dailyRunVerifier';
 import { CARTEL_RULESET } from './rulesRevision';
 import { MemoryRunRepository } from './runRepository';
 import { sessionForState, cloneGameState } from './ledger';
@@ -228,7 +228,7 @@ test('fresh campaign through four Guardians, shipment, local Daily and portable 
   expect((await remote.load('normal'))!.session.state.quests).toEqual(s.quests);
 }, 45000);
 
-test.skipIf(!process.env.GUARDIAN_STUDY)('follow the natural shipment through the fifth Chapter', () => {
+test.skipIf(!process.env.GUARDIAN_STUDY)('follow the natural shipment through the fifth Chapter', async () => {
   let s = travel(newRun('dispatch-147', undefined, {rulesRevision:21}).state);
   for (const type of ['SHOW_QUEST_OFFER','ACCEPT_QUEST'] as const) {
     const r = dispatch(s,questCommand(currentQuest(s)!,type));
@@ -243,6 +243,16 @@ test.skipIf(!process.env.GUARDIAN_STUDY)('follow the natural shipment through th
     actions:[...new Set(result.actionJournal.map(a=>a.type))]
   }));
   expect(result.round).toBe(31);
+  const checked = replayDailyActions({ ...dailyChallengeAt(), seed:result.seed }, result.actionJournal);
+  // A new replay allocates a fresh repository identity. Compare every receipt with that identity.
+  const runId = sessionForState(checked.state).ledger.runId;
+  expect(checked.state.battleJournal).toEqual({
+    ...result.battleJournal, receipts: result.battleJournal!.receipts.map(r => ({ ...r, runId })),
+  });
+  const repo = new MemoryRunRepository();
+  await repo.commit('daily',sessionForState(checked.state),checked.chunks);
+  await verifyDailySave({...dailyChallengeAt(),seed:result.seed},(await repo.exportSnapshot('daily'))!);
+  expect(checked.state.npcProgression).toEqual(result.npcProgression);
   expect(result.battleJournal?.receipts.slice(-3).map(r => [r.source,r.result.outcome])).toEqual([
     ['police','victory'], ['king:feudal','victory'], ['cartel-debt','victory'],
   ]);

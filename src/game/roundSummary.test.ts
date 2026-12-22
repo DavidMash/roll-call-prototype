@@ -10,7 +10,7 @@ import { rosterDice, syncActiveDiceProjection } from './inventory';
 const constant = (value = .99): RandomSource => ({ next: () => value });
 
 function clearState(gold: number, rulesRevision?: 14): GameState {
-  const state = newRun('summary', constant(), {rulesRevision}).state;
+  const state = newRun('summary', constant(), {rulesRevision:rulesRevision ?? 18}).state;
   state.target = 1n;
   state.stats.rounds[0].target = 1n;
   state.gold = gold;

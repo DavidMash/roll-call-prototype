@@ -28,7 +28,7 @@ type Props = Pick<PreviewProps, 'receipt' | 'continueRun' | 'restart'> & {
   error?: string;
 };
 type Response = { request: string; decision: NpcDecision; error?: string };
-const options = new URLSearchParams(location.search);
+const options = new URLSearchParams(import.meta.env.DEV ? location.search : '');
 export function AlliedStage(p: Props) {
   // Retain one coordinator across IndexedDB commits. The parent reloads its parked run after each write.
   const b = p.battle;

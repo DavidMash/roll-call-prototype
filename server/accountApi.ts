@@ -492,7 +492,7 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
         let savedState: Record<string, unknown>;
         try { savedState = decodePortableJson(snapshot.session.state) as Record<string, unknown>; }
         catch { return json({ error: 'invalid_snapshot' }, 400); }
-        if (savedState.routing || savedState.battleJournal || snapshot.slot !== 'daily' || snapshot.runId !== body.runId
+        if (((savedState.routing || savedState.battleJournal) && Number(savedState.rulesRevision ?? 1) < 19) || snapshot.slot !== 'daily' || snapshot.runId !== body.runId
           || savedState.runMode !== 'normal' || savedState.scenario !== null)
           return json({ error: 'invalid_snapshot', message: 'Snapshot does not match the Daily Run attempt.' }, 400);
         const snapshotJson = JSON.stringify(snapshot);
@@ -521,7 +521,7 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
             return json({ error: 'revision_conflict', save: error.current }, 409);
           if (error instanceof DailyIdempotencyError) return json({ error: 'write_id_reused' }, 409);
           if (error instanceof DailySnapshotMismatchError)
-            return json({ error: 'invalid_snapshot', message: 'Snapshot seed does not match the Daily Run attempt.' }, 400);
+            return json({ error: 'invalid_snapshot', message: 'Snapshot does not match the issued Daily Run or its verified actions.' }, 400);
           throw error;
         }
       }

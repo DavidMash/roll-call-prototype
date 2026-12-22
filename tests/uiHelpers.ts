@@ -93,7 +93,7 @@ export async function readRunState(page: Page, slot: 'normal' | 'tutorial' | 'sc
       };
       request.onerror = () => reject(request.error);
     });
-  }, { databaseName: RUN_DATABASE_NAME, databaseVersion: RUN_DATABASE_VERSION, slot });
+  }, { databaseName: RUN_DATABASE_NAME + (new URL(page.url()).searchParams.get('guest') === '1' ? '-guest' : ''), databaseVersion: RUN_DATABASE_VERSION, slot });
 }
 
 export async function installRunState(page: Page, state: GameState, speed: 'sequenced' | 'instant' = 'instant') {

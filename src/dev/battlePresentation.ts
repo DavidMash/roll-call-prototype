@@ -63,8 +63,8 @@ export type Call = {
   counter?: boolean;
   preview?: boolean;
 };
-export const params = new URLSearchParams(globalThis.location?.search);
-export const cinematic = !globalThis.location?.search || params.has('intro') || params.has('banner');
+export const params = new URLSearchParams(import.meta.env?.DEV ? globalThis.location?.search : '');
+export const cinematic = !import.meta.env?.DEV || !globalThis.location?.search || params.has('intro') || params.has('banner');
 export const reduced = () => params.has('reduced') || matchMedia('(prefers-reduced-motion: reduce)').matches;
 const hold = Math.max(0, Math.min(4000, Number(params.get('hold') ?? 750) || 0));
 

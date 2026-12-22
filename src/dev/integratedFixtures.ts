@@ -61,7 +61,7 @@ export function integrationFixture(name: IntegrationCase, reviewChapter?: number
           : null;
   const chapter = reviewChapter ?? (character ? 2 : 1);
   const round = 6 * (chapter - 1) + (kind === 'finalTrial' ? 6 : 2);
-  let run = newRun('integration-' + name).state;
+  let run = newRun('integration-' + name, undefined, { rulesRevision: 18 }).state;
   if (name === 'badDream') {
     run = newRun('integration-badDream', undefined, { rulesRevision: 2 }).state;
     run.phase = 'specialOffer';
@@ -74,7 +74,7 @@ export function integrationFixture(name: IntegrationCase, reviewChapter?: number
   }
   if (character) {
     for (let i = 0; i < 500; i++) {
-      run = newRun('integration-' + name + '-' + i).state;
+      run = newRun('integration-' + name + '-' + i, undefined, { rulesRevision: 18 }).state;
       run.round = round;
       ensureChapterPlan(run, chapter);
       run.quests = emptyQuestJournal();

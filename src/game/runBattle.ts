@@ -132,8 +132,8 @@ export function constructBattle<T>(run: GameState, request: RunBattleOffer, crea
   }
   const {round,chapter,opportunity} = encounterIdentity(run,offer);
   if (stop && stop.round !== round) throw Error('Stale encounter route.');
-  if (humanTrial && (!import.meta.env?.DEV || ((run.rulesRevision ?? 1) < 19 &&
-      !(source === 'king:clockwork' && humanTrial === 'pendulum'))))
+  if (humanTrial && ((run.rulesRevision ?? 1) < 19 &&
+      !(import.meta.env?.DEV && source === 'king:clockwork' && humanTrial === 'pendulum')))
     throw Error('Guardian configuration unavailable for this run.');
   if (humanTrial && (kind !== 'finalTrial' || run.bossSchedule[round] !== humanTrial || !trialAt(run, round, humanTrial)))
     throw Error('Battle does not match the scheduled Final Trial.');

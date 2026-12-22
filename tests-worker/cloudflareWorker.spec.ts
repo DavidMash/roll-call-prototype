@@ -8,7 +8,7 @@ import { collectorScenario } from '../src/dev/characters/collectorFixtures';
 import { caravanScenario } from '../src/dev/characters/caravanFixtures';
 import { cargoFixture } from '../src/dev/characters/cargoFixtures';
 import { partialQuestRewardFixture } from '../src/dev/characters/questFixtures';
-import { rulesRevision, LEGACY_RULESET, CURRENT_RULESET, type SnapshotRuleset } from '../src/game/rulesRevision';
+import { rulesRevision, LEGACY_RULESET, REWIND_RULESET, CURRENT_RULESET, type SnapshotRuleset } from '../src/game/rulesRevision';
 import { expect, test, type APIRequestContext, type BrowserContext } from '@playwright/test';
 import { availableShopStages, dispatch, newRun } from '../src/game/engine';
 import { Resolver } from '../src/game/effects';
@@ -71,7 +71,8 @@ test('resumes an interrupted oversized Daily upload and ranks its incremental up
     const status = await browserDailyRunApi.start('alice');
     const repository = new MemoryRunRepository();
     expect(activation.challenge.ruleset).toBe(LEGACY_RULESET);
-    expect(status.challenge.ruleset).toBe(CURRENT_RULESET);
+    // This deliberately fabricated, oversized transport fixture predates ranked campaign replay.
+    expect(status.challenge.ruleset).toBe(REWIND_RULESET);
     let result = newRun(status.challenge.seed, undefined, { rulesRevision: rulesRevision(status.challenge.ruleset) });
     // Sustain an effect-heavy round so the genuine event stream exceeds the legacy cap quickly.
     result.state.target = 10n ** 40n;
@@ -151,6 +152,11 @@ test('resumes an interrupted oversized Daily upload and ranks its incremental up
     sample('final download');
     const finalBytes = utf8Bytes(JSON.stringify(final.attempt!.save!.snapshot));
     expect(finalBytes).toBeGreaterThan(MAX_SAVE_UPDATE_BYTES);
+    // The same history is too large as a single initial write. Reject it locally
+    // without replacing the incremental save or moving its leaderboard entry.
+    await expect(browserDailyRunApi.putSave({ ...saveBody(checkpoint.snapshot, crypto.randomUUID()),
+      accountId: 'alice', attemptId: status.attempt!.id }))
+      .rejects.toMatchObject({ status: 413, code: 'save_too_large' });
     expect(final.placement?.score).toBe(runRecordsFromSnapshot(checkpoint.snapshot).highestScore);
     expect(final.attempt?.save?.snapshot.committedHistorySeq).toBe(result.state.nextHistorySeq);
     const refreshed = await browserDailyRunApi.getStatus('alice', undefined, final);
@@ -2471,3 +2477,38 @@ for(const [name,checkpoint] of [
  expect(replay.ok(),await replay.text()).toBe(true)
  }finally{await a.close();await d.close()}
 })
+
+test('ranked campaign verifies issued actions, rejects forged progression and restores the accepted prefix', async ({browser,request}) => {
+  await reset(request);
+  const context=await browser.newContext();
+  try {
+    await login(context,'alice');
+    const headers={'x-roll-call-account-id':'alice'};
+    const clock=async (now:number)=>request.post('/__local-test/daily-clock',{data:{now}});
+    await clock(Date.parse('2026-12-22T17:00:00Z'));
+    const prior=await (await context.request.get('/api/daily',{headers})).json();
+    await clock(prior.challenge.cutoffAt+1);
+    const status=await (await context.request.post('/api/daily/attempt',{headers})).json();
+    expect(status.challenge.ruleset).toBe(CURRENT_RULESET);
+    expect(rulesRevision(status.challenge.ruleset)).toBe(21);
+    const repo=new MemoryRunRepository();
+    const write=(s:PortableRunSnapshot,revision:number)=>context.request.put('/api/daily/save',{
+      headers,data:{attemptId:status.attempt.id,...saveBody(s,crypto.randomUUID(),revision,revision?s.runId:null)}
+    });
+    let r=newRun(status.challenge.seed);
+    for(let i=0;i<3;i++) {
+      if(i) r=dispatch(r.state,dailyBestAction(r.state));
+      expect(r.error).toBeUndefined();
+      await repo.commit('daily',r.session,[r.ledgerChunk]);
+      const snapshot=(await repo.exportSnapshot('daily'))!;
+      const invalid=structuredClone(snapshot);
+      (invalid.session.state as Record<string,unknown>).gold=99999;
+      expect((await write(invalid,i)).status()).toBe(400);
+      const reply=await write(snapshot,i);
+      expect(reply.ok(),await reply.text()).toBe(true);
+    }
+    const restored=await (await context.request.get('/api/daily',{headers})).json();
+    expect(restored.attempt.save.snapshot).toEqual(await repo.exportSnapshot('daily'));
+    expect(restored.placement.score).toBe(runRecordsFromSnapshot(restored.attempt.save.snapshot).highestScore);
+  } finally { await context.close(); }
+});

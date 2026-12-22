@@ -22,7 +22,7 @@ function tick(w:World,growth:1|-1) {
   expect(applyNpcInteraction(w,{source:'fixture',chapter:p.chapter,sequence:(p.last?.sequence??0)+1,target:'Wanderer',growth},'Wanderer')).toBe(true);
 }
 it('develops every absent NPC exactly once, with no Chapter 1 encounter',()=>{
-  const w=newRun('absent').state;
+  const w=newRun('absent',undefined,{rulesRevision:18}).state;
   const r=new Resolver(w);
   const levels=[];
   for(let i=1;i<=6;i++){
@@ -39,7 +39,7 @@ it('develops every absent NPC exactly once, with no Chapter 1 encounter',()=>{
   expect(w.quests?.contracts??[]).toEqual([]);
   expect(w.infernoVisit).toBeUndefined();
   expect(w.merchant).toBeUndefined();
-  expect(newRun('absent').state.npcProgression).toEqual(initialProgression());
+  expect(newRun('absent',undefined,{rulesRevision:18}).state.npcProgression).toEqual(initialProgression());
 });
 it('clamps without debt and retains fractional progress through both reversals',()=>{
   const w={npcProgression:initialProgression(2)};

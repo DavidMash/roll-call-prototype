@@ -31,7 +31,7 @@ export function collectorStart(fixture: CollectorFixture) {
   const required = {common:3, uncommon:2, rare:1, legendary:1}[SPECIAL_DICE[type].rarity];
   const favor = fixture === 'collectorFavored' || fixture === 'collectorRewards' ? 2 : fixture === 'collectorDistrusted' ? -2 : 0;
   const build = (seed:string) => {
-    const start = newRun(seed,undefined,fixture==='collectorRewind'||fixture==='collectorRewards'?{rulesRevision:17}:undefined);
+    const start = newRun(seed,undefined,fixture==='collectorRewind'||fixture==='collectorRewards'?{rulesRevision:17}:{rulesRevision:18});
     const s = start.state, bag = s.diceInventory;
     s.round = 12; s.gold = 450; s.temper = 150;
     s.quests = emptyQuestJournal(); s.quests.favor.collector = favor;

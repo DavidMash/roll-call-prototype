@@ -169,6 +169,10 @@ test.each([19,20,21] as const)('authoritative local Daily replay of a natural Ch
   const result = journey(s);
   expect(result.slice(1, 6)).toEqual(['victory', 'exhaustion', 20, 149, 123]);
   const restored = replayDailyActions(challenge, JSON.parse(JSON.stringify(s.actionJournal)), setup).state;
+  const standard = replayDailyActions(challenge, JSON.parse(JSON.stringify(s.actionJournal)));
+  expect(standard.state.battleJournal).toEqual({
+    ...s.battleJournal, receipts: s.battleJournal!.receipts.map(r => ({ ...r, runId:standard.chunks[0].runId })),
+  });
   expect(restored.battleJournal).toEqual(s.battleJournal);
   expect(restored.lives).toBe(s.lives);
 });

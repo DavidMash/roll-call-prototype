@@ -87,9 +87,9 @@ test('mixed Flywheel selections preview the authoritative uncovered-die cost', a
   await expect(reroll.locator('.reroll-action-resource > span')).toHaveText(['COST 2', '3 LEFT']);
   await expect(reroll).toHaveAccessibleName('REROLL 3 DICE · COST 2 · 3 REROLLS LEFT');
 });
-function deadBoardRun(rescue: boolean) {
+function deadBoardRun(rescue: boolean, rulesRevision: 18 | 21 = 21) {
   for (let i = 0; i < 1000; i++) {
-    let game = newRun(`dead-manual-${i}`).state;
+    let game = newRun(`dead-manual-${i}`, undefined, {rulesRevision}).state;
     const prefix: Action[] = [];
     // This fixture targets ordinary dead-board behavior; stay before the first Boss.
     for (let round = 1; round <= 2 && game.phase !== 'lost'; round++) {
@@ -166,8 +166,8 @@ async function installRun(page: Page, state: GameState) {
   await page.reload();
   await ready(page);
 }
-async function reachDeadBoard(page: Page, rescue: boolean) {
-  const fixture = deadBoardRun(rescue);
+async function reachDeadBoard(page: Page, rescue: boolean, rulesRevision: 18 | 21 = 21) {
+  const fixture = deadBoardRun(rescue, rulesRevision);
   await page.goto(`/?seed=${fixture.seed}&speed=instant`);
   await installRun(page, fixture.game);
   await matchRound(page, fixture.game);
@@ -364,7 +364,7 @@ for (const [remaining, fill] of [[3, 100], [2, 67], [1, 33], [0, 0]] as const) {
 }
 
 for (const playbackSpeed of ['sequenced', 'instant'] as const) test(`dead board Bust waits for Continue at ${playbackSpeed} playback speed`, async ({ page }) => {
-  let game = await reachDeadBoard(page, false);
+  let game = await reachDeadBoard(page, false, 18); // Legacy map has a backward Camp connector.
   expect(game.manualRerollsRemaining).toBe(3);
   for (const remaining of [2, 1]) {
     game = (await reroll(page, game, [0])).state;

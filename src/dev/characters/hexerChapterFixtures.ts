@@ -20,7 +20,7 @@ export type HexerChapterFixture = keyof typeof hexerChapters;
 export const isHexerChapter = (key: string): key is HexerChapterFixture => Object.hasOwn(hexerChapters, key);
 
 export function hexerChapterStart(kind: HexerChapterFixture) {
-  const probe = newRun('hexer-chapter-probe').state;
+  const probe = newRun('hexer-chapter-probe', undefined, { rulesRevision: 18 }).state;
   const registry = liveQuestRegistry(11);
   function pick(seed: string, chapter: number) {
     return selectChapterCharacter({ ...probe, seed, quests: emptyQuestJournal() }, chapter, registry);

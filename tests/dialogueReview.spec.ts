@@ -35,7 +35,7 @@ for (const [width, speaker, variant] of [
 }
 
 test('returning Caravan speaks the saved greeting and still presents its shipment', async ({page}, info) => {
-  const registry = liveQuestRegistry(15);
+  const registry = liveQuestRegistry(21);
   let state = newRun('returning-caravan').state;
   for (let n = 0; n < 300; n++) {
     state = newRun('returning-caravan-' + n).state;

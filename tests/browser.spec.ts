@@ -307,6 +307,8 @@ test('signed-out players see one Google sign-in action instead of game modes', a
   await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
   await expect(page.getByTestId('daily-run-card')).toHaveCount(0);
   await expect(page.getByRole('button')).toHaveCount(1);
+  await page.getByRole('link',{name:'Play as Guest on this device'}).click();
+  await expect(page.getByRole('button',{name:'FREE PLAY',exact:true})).toBeVisible();
 });
 
 for (const viewport of [{ width: 1280, height: 800 }, { width: 320, height: 568 }]) {
@@ -967,9 +969,9 @@ test('five special dice do not add a persistent Round panel or change scorecard 
   await page.screenshot({ path: test.info().outputPath('round-five-special-dice-mobile.png'), fullPage: true });
 });
 
-test('whole-die details show live status and only contextual boss face mutations', async ({ page }) => {
+for (const revision of [18,21] as const) test('whole-die details show live status and only contextual boss face mutations v'+revision, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const game = newRun('round-die-mutation-details').state;
+  const game = newRun('round-die-mutation-details',undefined,{rulesRevision:revision}).state;
   const dice = rosterDice(game);
   dice[0].effects = [createDieEffect(dice[0].id, 'workout')];
   dice[1].effects = [createDieEffect(dice[1].id, 'bonus')];
@@ -997,7 +999,7 @@ test('whole-die details show live status and only contextual boss face mutations
 
   await page.getByTestId(`flame-die-${dice[1].id}`).getByRole('button', { name: 'View details for Bonus' }).click();
   details = page.getByRole('dialog', { name: 'BONUS' });
-  await expect(details).toContainText('THE FIRST LEGION');
+  await expect(details).toContainText(revision === 18 ? 'THE FIRST LEGION' : 'THE SNAKE EYES');
   await expect(details).toContainText(`changed from ${originalRank} to 1`);
   await expect(details).not.toContainText('INFECTED FACE');
   await details.getByRole('button', { name: 'Close' }).click();

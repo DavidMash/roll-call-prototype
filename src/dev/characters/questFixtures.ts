@@ -74,7 +74,7 @@ export function questFixture(fixture: Fixture) {
   const hits = (seed: string, ch: number) => questRandom(seed, ch, 'opportunity').next() < encounterChance(ch);
   if(teaching)n=chapter===70?1:chapter===20?0:7;
   else while (![chapter, chapter + 1, chapter + 2].every(ch => hits('quest-study-' + n, ch))) n++;
-  const initial = teaching?newRun('teaching-'+n):newRun('quest-study-' + n, undefined, { rulesRevision: 4 });
+  const initial = teaching?newRun('teaching-'+n, undefined, { rulesRevision: 18 }):newRun('quest-study-' + n, undefined, { rulesRevision: 4 });
   const s = initial.state;
   s.round = (chapter - 1) * ROUNDS_PER_CHAPTER;
   for (const hand of Object.keys(s.handLevels) as HandId[]) s.handLevels[hand] = 10000;

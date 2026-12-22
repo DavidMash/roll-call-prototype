@@ -1,4 +1,4 @@
-import { LEGACY_RULESET, supportedRuleset } from '../src/game/rulesRevision.ts';
+import { LEGACY_RULESET, REWIND_RULESET, rulesRevision, supportedRuleset } from '../src/game/rulesRevision.ts';
 import type {
   DailyAttemptRecord, DailyHistoryDay, DailyStanding, DailyLeaderboardEntry, DailyResultWrite, DailyRunStatus, DailyRunStore,
   DailySaveRecord, DailySaveWrite,
@@ -7,7 +7,7 @@ import {
   DailyAttemptNotFoundError, DailyAttemptOwnershipError, DailyCutoffError,
   DailyIdempotencyError, DailyResultConflictError, DailySaveConflictError, DailySnapshotMismatchError,
 } from '../server/dailyRunStore.ts';
-import { dailyChallengeAt, DAILY_RUN_FORMAT_VERSION, type DailyChallenge } from '../server/dailyRunVerifier.ts';
+import { dailyChallengeAt, verifyDailySave, DAILY_RUN_FORMAT_VERSION, type DailyChallenge } from '../server/dailyRunVerifier.ts';
 import type { D1Database, R2Bucket } from './cloudflareTypes.ts';
 import { decodePortableJson } from '../src/game/portableJson.ts';
 import { runRecordsFromSnapshot } from '../src/game/playerRecords.ts';
@@ -111,6 +111,15 @@ export class D1DailyRunStore implements DailyRunStore {
     if (before.completed_at !== null) throw new DailyCutoffError();
     const state = decodePortableJson(input.snapshot.session.state) as { seed?: unknown };
     if (state.seed !== before.seed || input.snapshot.ruleset !== before.ruleset) throw new DailySnapshotMismatchError();
+    const issued = this.challengeFromRow(before);
+    if (rulesRevision(issued.ruleset) >= 19) {
+      try {
+        const base = before.revision ? (await this.saveFromRow(before)).snapshot : undefined;
+        await verifyDailySave(issued, input.snapshot, base);
+      } catch {
+        throw new DailySnapshotMismatchError();
+      }
+    }
     const objectKey = `daily/${before.challenge_id}/${(await sha256(userId)).slice(0, 32)}/${input.writeId}-${crypto.randomUUID()}.json`;
     const object = await this.bucket.put(objectKey, input.snapshotJson, {
       httpMetadata: { contentType: 'application/json; charset=utf-8' },
@@ -306,6 +315,9 @@ export class D1DailyRunStore implements DailyRunStore {
       where key = 'balance_v2_daily_from'`).all<{ value: string }>();
     if (challenge.startsAt < Number(activation.results[0].value))
       challenge = dailyChallengeAt(challenge.startsAt, LEGACY_RULESET);
+    // Preserve the day already in progress at cutover. Existing rows always win.
+    else if (challenge.startsAt < Date.parse('2026-12-23T07:00:00Z'))
+      challenge = dailyChallengeAt(challenge.startsAt, REWIND_RULESET);
     await this.database.prepare(`insert into daily_challenge
       (id, seed, ruleset, game_version, starting_setup, starts_at, cutoff_at, created_at)
       values (?, ?, ?, ?, ?, ?, ?, ?) on conflict(id) do nothing`).bind(challenge.id, challenge.seed,

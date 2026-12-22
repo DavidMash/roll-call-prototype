@@ -1,4 +1,3 @@
-import { CURRENT_RULES_REVISION } from '../../game/rulesRevision';
 import { RESERVE, STEP, treasuryForChapter, type TreasuryId } from '../../game/treasuries';
 import { availableHandIds, handIsStructurallyImpossible } from '../../game/hands';
 import { availableShopStages, dispatch, newRun } from '../../game/engine';
@@ -47,7 +46,7 @@ export function kingdomFixture(id: KingdomId, scene: KingdomScene, developed: bo
   preset: TreasuryPreset = 'fresh') {
   const characterScene = ['quest','hexer','quiet'].includes(scene);
   const chapter = Math.max(KINGDOMS[id].chapter, characterScene || scene === 'treasury-hunt' ? 2 : 1);
-  const probe = newRun('kingdom-preview').state;
+  const probe = newRun('kingdom-preview', undefined, { rulesRevision: 18 }).state;
   let seed = '';
   for (let n = 0; n < 10000; n++) {
     const candidate = 'kingdom-preview-' + n;
@@ -63,7 +62,7 @@ export function kingdomFixture(id: KingdomId, scene: KingdomScene, developed: bo
   if (!seed) throw new Error('No matching kingdom fixture seed.');
   // Transition fixtures reproduce revision 13. Balance previews use the current rules.
   const liveBalance = id === 'feudal' && ['trial','preparation','conquest'].includes(scene) || treasury === 'mint' && scene.startsWith('treasury') && scene !== 'treasury-hunt';
-  const initial = newRun(seed,undefined,{rulesRevision:liveBalance ? CURRENT_RULES_REVISION : 13});
+  const initial = newRun(seed,undefined,{rulesRevision:liveBalance ? 18 : 13});
   let state = initial.state;
   if (scene === 'treasury-hunt') {
     state.round = (chapter-1)*6;

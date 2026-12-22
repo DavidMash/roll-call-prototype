@@ -76,12 +76,13 @@ import { useTipProgressSync } from './cloud/tipProgressSync';
 
 const freshSeed = () => `roll-${Array.from(crypto.getRandomValues(new Uint32Array(2)), n => n.toString(36)).join('-')}`;
 const query = new URLSearchParams(window.location.search);
+const guest = query.get('guest') === '1';
 const requestedSeed = query.get('seed')?.trim() || null;
 const initialSeed = requestedSeed ?? freshSeed();
 const requestedSpeed = query.get('speed');
-const initialDebugTraceMode = query.get('debugTrace') === 'full' ? 'full' as const : 'bounded' as const;
+const initialDebugTraceMode = import.meta.env.DEV && query.get('debugTrace') === 'full' ? 'full' as const : 'bounded' as const;
 
-const KingTrial = import.meta.env.DEV ? lazy(() => import('./dev/KingTrial')) : null;
+const KingTrial = lazy(() => import('./dev/KingTrial'));
 
 export default function App() {
   const [enterKing, setEnterKing] = useState(false);
@@ -149,7 +150,7 @@ export default function App() {
     normalGame.persistenceStatus.kind !== 'loading', normalGame.reloadStored);
   const localGuest = import.meta.env.DEV && import.meta.env.VITE_LOCAL_GUEST_PLAY === 'true'
     && cloudAccount.configured === false && !cloudAccount.sessionFailed;
-  const canPlay = !!cloudAccount.user || localGuest;
+  const canPlay = !!cloudAccount.user || localGuest || guest;
   const welcome = usePlaytestWelcome(cloudAccount.user?.id ?? null, cloudAccount.welcomeDismissed);
   const changePreference = useGamePreferenceSync(cloudAccount.user?.id ?? null, setPreferences);
   const tipProgress = useTipProgressSync(cloudAccount.user?.id ?? null, cloudAccount.configured !== null);
@@ -256,10 +257,10 @@ export default function App() {
   }, [dailyGame.busy, dailyGame.persistenceStatus.kind, dailyGame.state.phase, dailyRun.finish, runMode]);
   function submit(action: Action): boolean {
     if (busy) return false;
-    if (import.meta.env.DEV && runMode === 'normal' && (state.rulesRevision ?? 1) >= 18 &&
+    if ((runMode === 'normal' || runMode === 'daily') && (state.rulesRevision ?? 1) >= 18 &&
         (action.type === 'NEXT_ROUND' || action.type === 'RETRY_ROUND')) {
       const round = state.round + Number(!state.bust);
-      if (trialAt(state, round) && ((state.rulesRevision ?? 1) >= 19 || (new URLSearchParams(location.search).has('legacyClockwork') && trialAt(state,round,'pendulum')) || state.battleJournal?.retry?.offer.source==='king:clockwork')) {
+      if (trialAt(state, round) && ((state.rulesRevision ?? 1) >= 19 || (import.meta.env.DEV && new URLSearchParams(location.search).has('legacyClockwork') && trialAt(state,round,'pendulum')) || state.battleJournal?.retry?.offer.source==='king:clockwork')) {
         // Retry validation is owned by enterRunBattle once a mandatory attempt exists.
         if (validateAction({ ...state, battleJournal: undefined }, action)) return false;
         setSelection(emptySelection());
@@ -448,6 +449,10 @@ export default function App() {
         <Text role="status">Sign-in is currently unavailable.</Text>
         <Button onClick={cloudAccount.retrySession}>Try again</Button>
       </>}
+    {cloudAccount.configured && <Button component="a" variant="subtle"
+      href={`/?${new URLSearchParams({ ...Object.fromEntries(query), guest: '1' })}`}>
+      Play as Guest on this device
+    </Button>}
     {cloudAccount.accountError && <Alert color="red" role="alert">{cloudAccount.accountError}</Alert>}
   </Stack> : undefined;
   if (atLanding || !canPlay) return <>{canPlay && <CloudAccountControl account={cloudAccount} profile={playerProfiles.ownerProfile}
@@ -478,8 +483,8 @@ export default function App() {
   const stop = state.routing?.gate?.stop;
   const street = (state.rulesRevision??1)>=21 && (stop?.at==='patrol'||stop?.source==='cartel-debt');
   const receiptSource=state.battleJournal?.awaiting && state.battleJournal.receipts.at(-1)?.source;
-  if (import.meta.env.DEV && street && !busy && !stop?.initiative) return <Police state={state} submit={submit}/>;
-  if (import.meta.env.DEV && KingTrial && runMode === 'normal' && (enterKing || (street && stop?.initiative && (!busy || state.battleJournal?.pending)) || receiptSource==='police'||receiptSource==='cartel-debt'|| state.battleJournal?.pending?.source.startsWith('king:')
+  if (street && !busy && !stop?.initiative) return <Police state={state} submit={submit}/>;
+  if ((runMode === 'normal' || runMode === 'daily') && (enterKing || (street && stop?.initiative && (!busy || state.battleJournal?.pending)) || receiptSource==='police'||receiptSource==='cartel-debt'|| state.battleJournal?.pending?.source.startsWith('king:')
       || (state.battleJournal?.awaiting && state.battleJournal.receipts.at(-1)?.source.startsWith('king:')))) {
     return <Suspense fallback={<p>Entering the Final Trial…</p>}>
       <KingTrial run={state} saving={game.busy} instant={speed === 'instant'} commit={next => {

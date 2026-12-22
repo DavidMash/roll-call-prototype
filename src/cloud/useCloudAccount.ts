@@ -50,6 +50,12 @@ export function useCloudAccount(repository: RunRepository, localReady: boolean,
     const controller = new AbortController();
     void lookupAccountSession(controller.signal).then(session => {
       if (controller.signal.aborted) return;
+      if (session.user && new URLSearchParams(location.search).get('guest') === '1') {
+        const url = new URL(location.href);
+        url.searchParams.delete('guest');
+        location.replace(url);
+        return;
+      }
       setSessionFailed(false);
       setWelcomeDismissed(session.welcomeDismissed === true);
       setConfigured(session.configured);

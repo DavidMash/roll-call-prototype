@@ -152,7 +152,7 @@ function scheduleOrphanCleanup(database: IDBDatabase): void {
   else setTimeout(start, 1_000);
 }
 
-function compactCore(state: GameState): GameState {
+export function compactCore(state: GameState): GameState {
   const compact = structuredClone(state) as GameState;
   compactRuntimeStats(compact);
   const empty = createStats(state.seed);
@@ -585,7 +585,9 @@ export class IndexedDbRunRepository implements RunRepository {
 let browserRepository: RunRepository | null = null;
 
 export function browserRunRepository(): RunRepository {
-  browserRepository ??= new IndexedDbRunRepository();
+  // Signed-out guest play must never expose a previous account's local checkpoint.
+  browserRepository ??= new IndexedDbRunRepository(typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('guest') === '1'
+    ? RUN_DATABASE_NAME + '-guest' : RUN_DATABASE_NAME);
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.removeItem('roll-call:active-run');

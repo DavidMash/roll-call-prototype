@@ -44,7 +44,7 @@ describe('ordinary Quest foundations', () => {
   it('uses chapter boundaries, available rarity tiers and independent addresses', () => {
     expect([1,2,4,5,9,10,14,15,20,21,99].map(encounterChance)).toEqual([0,.4,.4,.55,.55,.7,.7,.8,.8,.9,.9]);
     const registry: QuestRegistry = Object.fromEntries(Object.keys(ordinaryCharacters).map(k => [k, fixtureRegistry('standard').caravan]));
-    const state = newRun('pool').state;
+    const state = newRun('pool', undefined, { rulesRevision: 18 }).state;
     const seen = new Set<string>();
     for (let i=0; i<240; i++) {
       state.seed = 'seed-' + i; delete state.quests;

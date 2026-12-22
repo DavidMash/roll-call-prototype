@@ -191,7 +191,7 @@ test('desktop Chapter map stays centered and compact instead of stretching into 
 test('expanded current Round preserves a substantially large formatted target without clipping', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const targetRound = 241;
-  const state = newRun('large-map-target').state;
+  const state = newRun('large-map-target', undefined, {rulesRevision:18}).state;
   state.round = targetRound - 1;
   state.phase = 'shop';
   state.currentNodeId = `shop:before-round:${targetRound}`;

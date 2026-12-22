@@ -8,7 +8,7 @@ test('Free Play through Camp opens the Clockwork King and persists human Pendulu
   await page.setViewportSize({ width: 375, height: 667 });
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  let run = newRun('clock-22').state;
+  let run = newRun('clock-22', undefined, {rulesRevision:18}).state;
   for (let i = 0; i < 110; i++) {
     const a = fixtureAction(run)!;
     if (run.round === 5 && a.type === 'NEXT_ROUND') break;

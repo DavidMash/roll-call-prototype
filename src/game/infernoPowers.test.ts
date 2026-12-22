@@ -31,7 +31,7 @@ function combined() {
   return claim(claim(powerFixture(4), 'quicken5'), 'flurry');
 }
 it('keeps ordinary runs out of the pool, even on a forged offer', () => {
-  const s = newRun('ordinary').state;
+  const s = newRun('ordinary', undefined, { rulesRevision: 18 }).state;
   expect(powers(s.infernoRewards)).toBeUndefined();
   for (let i = 0; i < 100; i++)
     expect(

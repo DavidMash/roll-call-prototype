@@ -34,7 +34,7 @@ export function hunterPlay(s: GameState): Action | undefined {
 
 export function hunterScenario(preset: HunterFixture) {
   const favored = preset === 'huntFavored' ? 2 : 0;
-  const probe = newRun('hunt-probe').state;
+  const probe = newRun('hunt-probe', undefined, { rulesRevision: 18 }).state;
   let seed: string | undefined;
   for (let i=0; i<2000; i++) {
     const candidate = 'hunter-trail-' + i;
@@ -42,7 +42,7 @@ export function hunterScenario(preset: HunterFixture) {
     if (q?.hunt) { seed = candidate; break; }
   }
   if (!seed) throw new Error('Missing Hunter fixture seed.');
-  const start = newRun(seed,undefined,preset==='huntRewind'?{rulesRevision:17}:undefined);
+  const start = newRun(seed,undefined,preset==='huntRewind'?{rulesRevision:17}:{rulesRevision:18});
   let s = start.state;
   s.round = 6; s.quests = emptyQuestJournal(); s.quests.favor.hunter = favored;
   for (const hand of ALL_HAND_IDS) s.handLevels[hand] = 10000;

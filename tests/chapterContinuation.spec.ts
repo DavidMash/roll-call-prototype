@@ -144,7 +144,7 @@ for (const scenario of [
 ])
   test('two Chapters through ' + scenario.opening + ' into ' + scenario.next, async ({ page }) => {
     test.setTimeout(240_000);
-    const initial = newRun(scenario.seed).state;
+    const initial = newRun(scenario.seed, undefined, {rulesRevision:18}).state;
     initial.infernoMultiplier = 10000n;
     await page.addInitScript((key) => localStorage.setItem(key, 'false'), TIPS_ENABLED_STORAGE_KEY);
     await installRunState(page, initial);

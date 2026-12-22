@@ -1,3 +1,6 @@
+import { restoreBattle } from '../src/game/battlePersistence';
+import { ledgerForState } from '../src/game/ledger';
+import { battlePlays } from '../src/game/battleAvailability';
 import { expect, test, type Page } from '@playwright/test';
 import { activeEncounterDice } from '../src/game/bosses';
 import { fixtureAction } from '../src/dev/characters/questFixtures';
@@ -50,6 +53,10 @@ test('fresh clock-22 through Guardian and first Inferno', async ({page}) => {
   page.setDefaultTimeout(6500);
   await page.emulateMedia({ reducedMotion:'reduce' });
   await page.goto('/?seed=clock-22&speed=instant');
+  if (process.env.OPTIMIZED_CAMPAIGN) {
+    await page.getByRole('link',{name:'Play as Guest on this device'}).click();
+    await page.getByRole('button',{name:'FREE PLAY',exact:true}).waitFor();
+  }
   await enterRun(page);
   await page.getByTestId('chapter-splash').click();
   const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -77,16 +84,12 @@ test('fresh clock-22 through Guardian and first Inferno', async ({page}) => {
       const arena = page.locator('.duel');
       if(await arena.getAttribute('data-turn') !== 'human' || await arena.getAttribute('aria-busy') === 'true') continue;
       const seq = await arena.getAttribute('data-sequence');
-      const next = await page.evaluate(async () => {
-        const load = (path: string) => import(path);
-        const { browserRunRepository } = await load('/src/game/runRepository.ts');
-        const { resumeLesson } = await load('/src/dev/alliedTrial.ts');
-        const { battlePlays } = await load('/src/game/battleAvailability.ts');
-        const s = await browserRunRepository().load('normal');
-        const b = resumeLesson(s.session.state);
-        const v = (p: any) => b.preview('human', p.hand, p.dieIds).movement;
-        return battlePlays(b.inspect('human').board).sort((x:any,y:any)=> Number(v(y)-v(x)))[0] ?? {dieIds:[0]};
-      });
+      const run = (await readRunState(page))!;
+      ledgerForState(run).runId = run.battleJournal!.pending!.runId;
+      const b = restoreBattle(run);
+      const plays = battlePlays(b.inspect('human').board);
+      const value = (p: typeof plays[number]) => b.preview('human',p.hand,p.dieIds).movement;
+      const next = plays.sort((x,y)=>Number(value(y)-value(x)))[0] ?? {dieIds:[0]};
       for(const id of next.dieIds) await page.locator('.human [data-die-id="'+id+'"] .die').click();
       if(next.hand) await page.locator('.human [data-testid=scorecard-row-'+next.hand+']').click();
       await page.locator('.human '+(next.hand?'.play-action':'.reroll-action')).click();
