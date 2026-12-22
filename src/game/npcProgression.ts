@@ -42,6 +42,7 @@ export type NpcInteraction = {
   favor?: 1 | -1;
 };
 interface Progress {
+  patrol?: {checked:number[]; suppressed?:boolean};
   // Omitted when advancing to a fresh Chapter or restoring its opening checkpoint.
   volunteered?: Partial<Record<import('./intervention').Volunteer, string>>;
   chapter: number;
@@ -69,6 +70,12 @@ function validChange({ source, target, growth, favor }: NpcInteraction) {
 }
 function verify(p: Progress) {
   checked(p.chapter);
+  if (p.patrol) {
+    const {checked:rounds,suppressed}=p.patrol;
+    if(!Array.isArray(rounds) || new Set(rounds).size!==rounds.length ||
+       rounds.some(round=>![1,2,4,5].includes(round-(p.chapter-1)*6)) ||
+       (suppressed!==undefined && typeof suppressed!=='boolean')) throw Error('Invalid Chapter patrols');
+  }
   if (p.volunteered && Object.entries(p.volunteered).some(([id, key]) =>
     !['Wanderer', 'Hunter'].includes(id) || typeof key !== 'string' || !key))
     throw Error('Invalid intervention record');

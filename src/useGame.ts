@@ -35,7 +35,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
   // Keep recorded pre-Guardian journeys playable from the development title screen.
   const legacy = import.meta.env.DEV && new URLSearchParams(location.search).get('legacyCampaign');
   const campaignRevision = import.meta.env.DEV && slot === 'normal' && legacy !== '18'
-    ? legacy === '19' ? 19 as const : 20 as const
+    ? legacy === '19' ? 19 as const : legacy === '20' ? 20 as const : 21 as const
     : undefined;
   const [initial] = useState(() => newRun(requestedSeed ?? fallbackSeed, undefined, { debugTraceMode, ...(campaignRevision && { rulesRevision: campaignRevision }) }));
   const [result, setResult] = useState<Resolution>(() => projectHandPlayback(initial, rivePresentation));
@@ -298,7 +298,13 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
         setIndex(current => nextPresentedEventIndex(result.events, current));
       } else if (jump && jump.summaryIndex < index) {
         setIndex(jump.boundaryIndex);
-      } else if (jump) { setSummaryJump(jump); setIndex(jump.summaryIndex); }
+      } else if (jump) {
+        // Repeated skip input must not restart the final score hold.
+        if (summaryJump?.summaryIndex !== index) {
+          setSummaryJump(jump);
+          setIndex(jump.summaryIndex);
+        }
+      }
       else {
         const refreshIndex = nextScorecardRefreshIndex(result.events, index);
         setIndex(refreshIndex === -1 ? result.events.length : refreshIndex);

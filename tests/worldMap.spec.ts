@@ -35,7 +35,7 @@ test('seven landscapes, six stops and progressive travel', async ({ page }) => {
 test('fresh development campaign, inspection, castle and rewind', async ({ page }) => {
   test.setTimeout(65000);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/?seed=clock-22&speed=instant');
+  await page.goto('/?seed=clock-22&speed=instant&legacyCampaign=20');
   await enterRun(page);
   await page.getByTestId('chapter-splash').click();
   const track = page.getByTestId('run-map-track');

@@ -1,6 +1,7 @@
 import type { GameState, Action } from '../../game/types';
 import { availableCargoSlots, caravanLine } from '../../game/caravan';
 import { collectionReaction, collectionQuote, collectorReply } from '../../game/collector';
+import { Handover, Risk } from './Cartel';
 import { HuntDetails } from './Hunt';
 import { CollectionManifest, CollectionSelection } from './CollectorCollection';
 import { CargoDecision, ShipmentManifest } from './CaravanDelivery';
@@ -9,9 +10,9 @@ import { useReducedMotion } from '@mantine/hooks';
 import { IconClipboardList } from '@tabler/icons-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { chapterRoundForRound, ROUNDS_PER_CHAPTER } from '../../game/chapters';
-import { characters, ordinaryCharacters } from '../../game/characters';
+import { characters } from '../../game/characters';
 import { graduated } from '../../game/teaching';
-import { questCommand, questName, type Quest, type QuestAction } from '../../game/quests';
+import { mandatoryQuest, questCommand, questName, type Quest, type QuestAction } from '../../game/quests';
 import { CharacterEyes } from './CharacterEyes';
 import type { Pose } from './portraits';
 import { CharacterStage } from './CharacterStage';
@@ -36,6 +37,7 @@ function ContractDetails({ q, round, content, state }: { state?: GameState; q: Q
   const paymentLabel = q.settlementGold !== undefined ? 'Settlement payment' : q.failure ? 'Original payment offer' : 'Expected payment';
   return <div className="quest-contract">
     <h2>{q.terms.objective}</h2>
+    {q.cartel && state && <><Risk state={state}/>{offered && <p>Level I · Storage first. Declining costs trust.{availableCargoSlots(state.diceInventory)<q.cartel.shipment.length?' Make room before accepting.':''}</p>}</>}
     <p>{q.stage === 'settlement' || q.stage === 'rewards' ? 'Chapter ' + q.chapter + ' settlement'
       : 'Due at the end of Chapter ' + q.chapter + (offered ? '' : ' · Round ' + chapterRoundForRound(round) + ' of ' + ROUNDS_PER_CHAPTER + ' · ' + remaining + (remaining === 1 ? ' Round left' : ' Rounds left') + ' after this one')}</p>
     {content ?? <dl className="quest-requirements">{q.terms.requirements.map(r => <div key={r.id}>
@@ -93,11 +95,12 @@ export function QuestEncounter({ quest: q, round, state, submit, content, busy =
     return () => window.clearTimeout(timer);
   }, [pose, line, reduced]);
 
+  const shipment=q.cartel??q.delivery;
   function act(type: QuestAction['type']) {
     if (busy || pending.current) return;
     const action = questCommand(q,type);
     if (type === 'REVIEW_HANDOVER' || type === 'REVIEW_REFUSAL' || type === 'CANCEL_QUEST_DECISION' ||
-      (type === 'ACCEPT_QUEST' && q.delivery && availableCargoSlots(state.diceInventory) < q.delivery.shipment.length)) {
+      (type === 'ACCEPT_QUEST' && shipment && availableCargoSlots(state.diceInventory) < shipment.shipment.length)) {
       if (q.stage === 'settlement') setLine(dialogue.length - 1);
       submit(action); return;
     }
@@ -137,15 +140,15 @@ export function QuestEncounter({ quest: q, round, state, submit, content, busy =
         <Button disabled={busy} onClick={() => { if (more) { setLine(line + 1); setPose('speaking'); } else act('SHOW_QUEST_OFFER'); }}>
           {more ? 'Next line' : 'View offer'}</Button>
         {more && <Button disabled={busy} variant="default" onClick={() => q.stage === 'settlement' ? setLine(dialogue.length - 1) : act('SHOW_QUEST_OFFER')}>Skip dialogue</Button>}
-      </Group> : q.collection && q.stage === 'settlement' ?
-        <CollectionSelection state={state} q={q} submit={submit} busy={busy || pending.current} act={act}/> : q.delivery && (q.delivery.room || q.stage === 'settlement') ?
+      </Group> : q.cartel && q.stage==='settlement' ? <Handover state={state} q={q} submit={submit} act={act} busy={busy||pending.current}/> : q.collection && q.stage === 'settlement' ?
+        <CollectionSelection state={state} q={q} submit={submit} busy={busy || pending.current} act={act}/> : shipment && (shipment.room || q.stage === 'settlement') ?
         <CargoDecision state={state} q={q} submit={submit} busy={busy || pending.current} act={act}/> :
         <><ContractDetails q={q} state={state} round={round} content={q.collection ? <CollectionManifest state={state} q={q}/> : q.delivery ? <ShipmentManifest state={state} q={q}/> : content}/>
         <Group justify="center" mt="sm">
-          {(!((q.hunt||q.lesson) && q.stage === 'settlement') && (q.stage === 'settlement' || !ordinaryCharacters[q.character].mandatory)) && <Button variant="default" disabled={busy || pending.current}
+          {(!((q.hunt||q.lesson) && q.stage === 'settlement') && (q.stage === 'settlement' || !mandatoryQuest(q))) && <Button variant="default" disabled={busy || pending.current}
             onClick={() => act(q.stage === 'settlement' ? 'REFUSE_QUEST' : 'DECLINE_QUEST')}>{q.stage === 'settlement' ? 'Refuse settlement' : 'Decline'}</Button>}
           <Button color="yellow" c="dark.9" disabled={busy || pending.current} onClick={() => act(q.stage === 'settlement' ? 'SETTLE_QUEST' : 'ACCEPT_QUEST')}>
-            {q.stage === 'settlement' ? 'Settle Quest' : 'Accept Quest'}</Button>
+            {q.stage === 'settlement' ? 'Settle Quest' : q.cartel && availableCargoSlots(state.diceInventory)<q.cartel.shipment.length?'Make room':'Accept Quest'}</Button>
         </Group></>}
     </CharacterStage>
   </section></FocusTrap>;

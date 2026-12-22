@@ -702,7 +702,12 @@ export interface CompetitiveSettlementEvent extends RunHistoryV2Envelope {
   settlement: import('./runBattle').BattleReceipt;
 }
 
-export type RunHistoryV2Event = CompetitiveSettlementEvent | InfernoVisitEvent | MerchantEvent | RunStartedEvent | ChapterStartedEvent | RoundAttemptStartedEvent | RollBatchEvent
+export interface ContrabandEvent extends RunHistoryV2Envelope {
+  kind: 'contraband';
+  operation: 'detected'|'evaded'|'failed escape'|'attack'|'surrender'|'confiscation'|'repossession';
+  removed?: number[];
+}
+export type RunHistoryV2Event = ContrabandEvent | CompetitiveSettlementEvent | InfernoVisitEvent | MerchantEvent | RunStartedEvent | ChapterStartedEvent | RoundAttemptStartedEvent | RollBatchEvent
   | HandScoredEvent | SpecialDieActivatedEvent | FetchTargetChangedEvent | ShopVisitStartedEvent | ShopStageChangedEvent | TrainingSessionStartedEvent | TeamTrainingAppliedEvent | ShopVisitCompletedEvent
   | ShopOffersPresentedEvent | ShopTransactionEvent | TemperChangedEvent | FlameChangedEvent | ChargeChangedEvent | FlameChargeGeneratedEvent
   | EngulfmentAttemptedEvent | InfernoEvaluatedEvent | InfernoSuspensionChangedEvent

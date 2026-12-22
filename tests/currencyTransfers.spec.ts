@@ -69,6 +69,9 @@ test('1G keyboard Stoke and 5G final Stoke tick per unit and preserve cost/rewar
   let setup = flameShop('currency-stoke-one', 90, 10);
   await installRunState(page, setup.state); await enterRun(page); await installTrace(page);
   const one = page.getByTestId(`stoke-flame-${setup.instanceId}-1`);
+  const card = page.getByTestId(`fire-keeping-flame-${setup.instanceId}`);
+  await expect(card).toHaveCSS('animation-name', 'none');
+  await expect(card).toHaveCSS('transform', 'none');
   const center = await one.boundingBox();
   await one.focus(); await page.keyboard.press('Enter');
   await expect.poll(async () => (await trace(page)).particles.length).toBe(1);

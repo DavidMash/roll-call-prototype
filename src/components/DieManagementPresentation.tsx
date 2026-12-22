@@ -78,7 +78,7 @@ export function DieRankPool({ die, fetchTarget }: { die: CollectibleDie; fetchTa
     if (changed) details.push(`Changed with Chameleon (${base[index]} → ${permanent})`);
     if (jumps) details.push('Jumping Bean face');
     if (weighted) details.push(`Weighted ${(100 * weights[index] / totalWeight).toFixed(1)}% · chance for this face on an ordinary roll${suppressed ? ' (weighting suppressed)' : ''}`);
-    if (mutation?.kind === 'snakeEyes') details.push(`${revision >= 12 ? 'The First Legion' : 'Snake Eyes'} · encounter change (${permanent} → ${face.rank})`);
+    if (mutation?.kind === 'snakeEyes') details.push(`${revision >= 19 ? 'The Snake Eyes' : revision >= 12 ? 'The First Legion' : 'Snake Eyes'} · encounter change (${permanent} → ${face.rank})`);
     if (mutation?.kind === 'infected') details.push(`Infected · −3 Pips while exposed. Special effects on this Die: ${die.effects.map(effect => SPECIAL_DICE[effect.type].name).join(', ') || 'none'}.`);
     if (fetch) details.push('FETCH target');
     return { slot, rank: face.rank, changed, jumps, mutation, fetch, details };

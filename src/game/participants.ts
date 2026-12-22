@@ -27,7 +27,7 @@ export interface ParticipantLoadout {
 }
 export interface HumanLoadout extends ParticipantLoadout {
   /** Immutable replay origin. Only the participant transaction may edit the working run. */
-  origin?: { runId: string; state: GameState; additional: boolean; trial?: import('./kingdoms').GuardianTrial };
+  origin?: { runId: string; state: GameState; additional: boolean; campClosed?:boolean; trial?: import('./kingdoms').GuardianTrial };
   precedingShopDiePurchase?: boolean;
   upgrades?: import('./battleUpgrades').BattleUpgrades;
   lives?: number;
@@ -67,7 +67,7 @@ function openBoard(seed: string, round: number, sequence: number, scope: Partici
     const state = structuredClone(human.origin.state);
     state.participant = { ...scope, ...(human.origin.additional && { additional: true }) };
     const resolver = new Resolver(state);
-    if (!human.origin.additional && state.shop?.visitId) {
+    if (!human.origin.additional && !human.origin.campClosed && state.shop?.visitId) {
       resolver.emitV2({ kind: 'shop_visit_completed', shopVisitId: state.shop.visitId,
         stage: state.shop.stage!, progression: state.bust ? 'retry_round' : 'next_round' });
     }

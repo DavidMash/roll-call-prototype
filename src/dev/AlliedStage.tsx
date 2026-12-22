@@ -19,6 +19,7 @@ type Props = Pick<PreviewProps, 'receipt' | 'continueRun' | 'restart'> & {
   battle: TeamBattle | CompetitiveBattle;
   fresh: boolean;
   legacyKing?:boolean;
+  introduced?:boolean;
   guardian?:import('./Guardian').Guardian;
   instant?:boolean;
   busy?: boolean;
@@ -81,7 +82,7 @@ export function AlliedStage(p: Props) {
     locked,
     !!team,
     b,
-    !!p.guardian,
+    !!p.guardian || !!p.introduced,
   );
   const file = useSharedRiveDiceFile();
   const boards = useMemo(

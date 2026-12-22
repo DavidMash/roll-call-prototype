@@ -1,6 +1,7 @@
 import { openingCopies } from '../game/contraband';
 import { EncounterRule } from './EncounterRule';
 import type { RulesRevision } from '../game/rulesRevision';
+import { collectionContraband,contrabandLevels } from '../game/contraband';
 import { saleFailsDelivery } from '../game/cargo';
 import type { Quest } from '../game/quests';
 import { useRulesRevision } from './RulesRevisionContext';
@@ -538,6 +539,10 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
           <Group justify="space-between"><Text fw={850}>{saleDie.effects.length ? <DieEffectsLabel effects={saleDie.effects} /> : 'Normal'}</Text>
             <CursedRosterLock die={saleDie} /></Group>
           <DieValuationBreakdown revision={board.rulesRevision ?? 1} die={saleDie} />
+          {quest?.cartel && quest.terms.requirements.some(r=>{
+            const t=r.id as keyof ReturnType<typeof contrabandLevels>;
+            return contrabandLevels(saleDie)[t]>0 && collectionContraband(inventory).collection[t]-contrabandLevels(saleDie)[t]<r.required;
+          }) && <Text c="red" role="alert">Selling leaves Special Delivery short. Missing goods may bring the Enforcer.</Text>}
           {saleFailsDelivery(inventory, saleDie.id, quest) && <Text c="red" fw={700} role="alert">
             Selling this Die will cause you to fail THE CARAVAN’s Quest. You will forfeit the Item reward.
             Remaining Cargo can still be returned for partial payment.

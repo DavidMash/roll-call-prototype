@@ -1,6 +1,8 @@
 import { trialAt } from './kingdoms';
 import { infernoBattleUpgrades } from './infernoRewards';
 import {teacher} from './teaching';
+import {confiscate} from './patrol';
+import {changeFavor} from './cartel';
 import {currentQuest} from './quests';
 import type {TeamBattle} from './teamBattle';
 import { finishRoute, kindOf, type Stop } from './encounterRoutes';
@@ -65,7 +67,7 @@ export interface BattleJournal {
 export function encounterIdentity(run: GameState, {kind,source}: RunBattleOffer) {
   const stop = run.routing?.gate?.stop;
   const additional = kind === 'additional';
-  const round = run.round + Number((!additional || stop?.at === 'map') && !run.bust);
+  const round = run.round + Number(stop?.at!=='patrol' && (!additional || stop?.at === 'map') && !run.bust);
   const chapter = chapterNumberForRound(round);
   const opportunity = JSON.stringify([
     run.seed,
@@ -120,7 +122,8 @@ export function constructBattle<T>(run: GameState, request: RunBattleOffer, crea
   const offer = retry?.offer ?? request;
   const { kind, source, opponentName, humanTrial } = offer;
   const additional = kind === 'additional';
-  if (!additional || stop?.at === 'map') {
+  if(stop?.at==='patrol'&&!stop.initiative)throw Error('Police decision pending');
+  if (stop?.at!=='patrol' && (!additional || stop?.at === 'map')) {
     const error = validateAction(
       { ...run, battleJournal: undefined, routing: undefined },
       { type: run.bust ? 'RETRY_ROUND' : 'NEXT_ROUND' },
@@ -139,7 +142,7 @@ export function constructBattle<T>(run: GameState, request: RunBattleOffer, crea
     !source ||
     !opponentName ||
     !Object.hasOwn(classifications, kind) ||
-    (!additional && (kind === 'finalTrial' ? local !== 6 : ![2, 4, 5].includes(local)))
+    (!additional && (kind === 'finalTrial' ? local !== 6 : stop?.at!=='patrol' && ![2, 4, 5].includes(local)))
   )
     throw Error('Wrong underlying Round for battle.');
   const previous = journal.receipts.filter((r) => r.opportunity === opportunity);
@@ -193,7 +196,7 @@ export function constructBattle<T>(run: GameState, request: RunBattleOffer, crea
       temper: state.temper,
       rerolls: state.infernoRewards.upgrades.manualRerolls,
       upgrades: state.battleUpgrades ?? infernoBattleUpgrades(state.infernoRewards),
-      origin: { state, additional, runId: pending.runId, ...(humanTrial && { trial: humanTrial }) },
+      origin: { state, additional, ...(stop?.at==='patrol' && {campClosed:true}), runId: pending.runId, ...(humanTrial && { trial: humanTrial }) },
     },
   },attempt);
   if (choice?.source === 'voluntary')
@@ -272,7 +275,11 @@ export function settleRunBattle(run: GameState, battle: CompetitiveBattle|TeamBa
   syncActiveDiceProjection(work);
   const { kind } = pending;
   const clear = kind !== 'additional' && result.outcome === 'victory';
+  const patrol = pending.origin==='patrol';
+  const debt = pending.source==='cartel-debt' && pending.origin==='conquest';
   const mandatory = kind === 'finalTrial';
+  // Escape spends the Rope through the ordinary retreat checkpoint, without reserving a repeat battle.
+  const retreatToCamp = patrol && result.outcome==='escape';
   const attemptStats = work.stats.rounds.at(-1)!;
   const ledger = cloneLedger(ledgerForState(run));
   // Retain participant history, but keep failed and extra Hands out of the
@@ -289,13 +296,17 @@ export function settleRunBattle(run: GameState, battle: CompetitiveBattle|TeamBa
   } else {
     // Participant close previews a Life loss. The retry helper owns its application.
     if (mandatory && !clear) work.lives = result.livesBefore;
-    resolver.settleCompetitiveRound(result.outcome, mandatory);
+    resolver.settleCompetitiveRound(result.outcome, mandatory || retreatToCamp);
   }
   let next = work;
-  if (!clear && !mandatory) {
+  if (!clear && !mandatory && !retreatToCamp) {
     next = resumeParentState(run, work);
     attachLedger(next, ledger);
     const resume = new Resolver(next);
+    if(result.outcome==='defeat' && (patrol || debt)){
+      const removed = confiscate(resume,debt);
+      resume.emitV2({kind:'contraband',operation:debt?'repossession':'confiscation',removed});
+    }
     if (!next.lives) {
       next.phase = 'lost';
       next.round = pending.round;
@@ -320,7 +331,14 @@ export function settleRunBattle(run: GameState, battle: CompetitiveBattle|TeamBa
     }
   }
   if (next.phase === 'error') throw Error('Battle continuation failed.');
-  if (run.routing) {
+  if(patrol || debt){
+    delete next.routing;
+    if(patrol && clear){
+      changeFavor(next,'police',-2);
+      next.npcProgression.patrol!.suppressed=true;
+    }
+    if(debt && next.lives)new Resolver(next).continuePostRoundDestination();
+  } else if (run.routing) {
     next.routing = structuredClone(run.routing);
     finishRoute(next, result.outcome === 'escape');
     if (next.routing.gate?.stage === 'detour') {

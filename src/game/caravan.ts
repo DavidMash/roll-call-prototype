@@ -64,8 +64,7 @@ export function cargoSnapshot(state: Pick<GameState,'diceInventory' | 'rulesRevi
   return { ...totals, dice };
 }
 
-function grantShipment(state: GameState, q: Quest) {
-  const delivery = q.delivery!;
+export function issueShipment(state:GameState, delivery: Pick<Delivery,'issued'|'room'> & {shipment: (CargoType | typeof import('./specialDice').contrabandTypes[number])[]}) {
   const bag = state.diceInventory;
   if (delivery.issued || availableCargoSlots(bag) < delivery.shipment.length) throw new Error('Shipment cannot be received.');
   delivery.issued = delivery.shipment.map(type => {
@@ -124,7 +123,7 @@ export const caravanBehavior: QuestBehavior = {
       settlementMode: 'confirm', dialogue: [caravanLine(greeting, dialogueIndex), "We've got more cargo than we can carry.", "Would you mind taking some of it off our hands?"],
     }};
   },
-  accepted: grantShipment,
+  accepted: (s,q) => issueShipment(s,q.delivery!),
   prepareSettlement(state, q) {
     const snapshot = cargoSnapshot(state);
     q.delivery!.quote = snapshot;

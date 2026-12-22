@@ -67,7 +67,7 @@ export function CollectibleDetails({ board, die, displayedFace, animatedDice, li
       {!die.effects.length && <Text c="dimmed">Normal dice have no special effects.</Text>}
       {mutation?.kind === 'infected' && <Paper className="die-mutation-warning infected" p="xs" role="status"><Text size="xs" fw={900}>INFECTED FACE</Text>
         <Text size="sm">−3 Pips while exposed.{die.effects.length ? " This die's effects are suppressed." : ''}</Text></Paper>}
-      {mutation?.kind === 'snakeEyes' && <Paper className="die-mutation-warning snake-eyes" p="xs" role="status"><Text size="xs" fw={900}>{(board.rulesRevision ?? 1) >= 12 ? 'THE FIRST LEGION' : 'SNAKE EYES'}</Text>
+      {mutation?.kind === 'snakeEyes' && <Paper className="die-mutation-warning snake-eyes" p="xs" role="status"><Text size="xs" fw={900}>{(board.rulesRevision ?? 1) >= 19 ? 'THE SNAKE EYES' : (board.rulesRevision ?? 1) >= 12 ? 'THE FIRST LEGION' : 'SNAKE EYES'}</Text>
         <Text size="sm">This face was changed from {mutation.originalRank} to {markedFace!.rank} for this encounter.</Text></Paper>}
       <Button variant="default" onClick={onClose}>Close</Button>
   </DieDetailsDialog>;

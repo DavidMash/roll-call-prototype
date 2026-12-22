@@ -174,7 +174,7 @@ button.atlas-stop:before {
 .traveling,
 .forecast,
 .traveler,
-.ember {
+.atlas .ember {
   stroke: none;
   fill: currentColor;
 }
@@ -204,7 +204,7 @@ button.atlas-stop:before {
   filter: var(--shine);
   animation: dashIn 0.16s var(--travel) both;
 }
-.ember {
+.atlas .ember {
   transform-origin: 0 0;
   animation: mapFlicker 1.15s ease-in-out infinite alternate;
   filter: drop-shadow(0 0 3px #ff6920);

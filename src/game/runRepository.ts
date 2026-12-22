@@ -631,8 +631,9 @@ export class MemoryRunRepository implements RunRepository {
   private snapshot(slot: RunSlot): PortableRunSnapshot | null {
     const record = this.records.get(slot);
     if (!record) return null;
+    // snapshotFromRecords encodes every action and event into fresh JSON objects.
     const chunks = (this.chunks.get(record.runId) ?? []).map(chunk =>
-      ({ ...structuredClone(chunk), key: [chunk.runId, chunk.ordinal] } satisfies StoredChunk));
+      ({ ...chunk, key: [chunk.runId, chunk.ordinal] } satisfies StoredChunk));
     return snapshotFromRecords(record, chunks);
   }
   async importSnapshot(snapshot: unknown, options: ImportRunSnapshotOptions): Promise<void> {

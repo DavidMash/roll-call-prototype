@@ -75,7 +75,7 @@ export function GuardianIntro({
   ally,
   done,
 }: {
-  g: Guardian;
+  g?: Guardian;
   run: GameState;
   ally?: Volunteer;
   done: () => void;
@@ -83,8 +83,8 @@ export function GuardianIntro({
   const [beat, next] = useState(0);
   const guest = beat >= 2 && ally;
   const eyes = guest === 'Hunter' ? 'hunter' : 'pilgrim';
-  const [line, subtitle] = guest ? interjection(run, guest) : [g.line, g.subtitle];
-  const color = guest ? characters[eyes][2] : g.primary;
+  const [line, subtitle] = guest ? interjection(run, guest) : g ? [g.line, g.subtitle] : ['We had an agreement.', 'comes to collect.'];
+  const color = guest ? characters[eyes][2] : g?.primary ?? characters.enforcer[2];
   return (
     <button
       autoFocus
@@ -97,8 +97,8 @@ export function GuardianIntro({
           <q>{line}</q>
         ) : (
           <>
-            {guest ? <CharacterEyes character={eyes} /> : <Crown g={g} />}
-            <strong>{guest ? 'THE ' + guest.toUpperCase() : g.king}</strong>
+            {guest ? <CharacterEyes character={eyes} /> : g ? <Crown g={g} /> : <CharacterEyes character="enforcer"/>}
+            <strong>{guest ? 'THE ' + guest.toUpperCase() : g?.king ?? 'THE ENFORCER'}</strong>
             <em>{subtitle}</em>
           </>
         )}

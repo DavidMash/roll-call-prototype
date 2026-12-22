@@ -115,6 +115,8 @@ function campHistoryText(value: string): string {
 
 export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
   switch (event.kind) {
+    case 'contraband': return [event.operation==='repossession'?'ENFORCER':'POLICE',event.operation,
+      ...(event.removed?.length?['Removed Dice '+event.removed.map(die).join(', ')]:[])].join(' · ');
     case 'battle_settled': {
       const {opponentName,kind,attempt,result,destination,goldChange,temperChange} = event.settlement;
       const loop = result.stalemate;

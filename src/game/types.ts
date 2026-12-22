@@ -1456,6 +1456,7 @@ type RunAction =
   | { type: 'UNLOCK_SHOP_EXIT' }
   | { type: 'ADVANCE_INFERNO_VISIT'; chapter: number; stage: 'intro' | 'invest' | 'closing' }
   | { type: 'NEXT_CHAPTER' }
+  | {type:'POLICE';choice:'attack'|'run'|'surrender';token:number}
   | {type:'RETURN_FROM_BATTLE';token:number}
   | { type: 'NEXT_ROUND' };
 export interface RunLedgerRuntime {

@@ -16,17 +16,17 @@ import { activeFace, scoringPips } from './dice';
 import { rosterDice } from './inventory';
 import { planNpc } from './npcController';
 import { observeBattle } from './npcObservation';
-import { dispatch, newRun } from './engine';
+import { dispatch, newRun, normalizeGameState } from './engine';
 import { fixtureAction } from '../dev/characters/questFixtures';
 import { cloneGameState } from './ledger';
 import { unlockFixtureShop } from '../dev/kingdoms/fixtures';
 import { grantItem } from './items';
 import { dailyChallengeAt, replayDailyActions, type DailySetupFactory } from '../../server/dailyRunVerifier';
-import { GUARDIAN_RULESET, WORLD_RULESET } from './rulesRevision';
+import { CARTEL_RULESET, GUARDIAN_RULESET, WORLD_RULESET } from './rulesRevision';
 import { activeEncounterDice } from './bosses';
 import type { BattleAction } from './battle';
 import type { GameState } from './types';
-import { currentQuest } from './quests';
+import { currentQuest, questCommand } from './quests';
 import { HANDS } from './hands';
 import { createDieEffect } from './specialDice';
 
@@ -108,7 +108,7 @@ function camp(s: GameState) {
   }
   throw Error('No Camp ' + s.seed + ' ' + s.phase);
 }
-function journey(s: GameState, size?: number) {
+function journey(s: GameState, size?: number, planningMs?: number[]) {
   const launch = guardianLaunch(s);
   if (size) {
     const k = kingProfile(s.seed, 1, size);
@@ -135,7 +135,12 @@ function journey(s: GameState, size?: number) {
       if (b instanceof TeamBattle) b.human(b.ticket(), a);
       else expect(b.submit(b.command(a)).error).toBeFalsy();
     } else if (b instanceof TeamBattle) b.step();
-    else expect(b.submit(b.command(planNpc(observeBattle(b), launch.controller).action)).error).toBeFalsy();
+    else {
+      const started = performance.now();
+      const decision = planNpc(observeBattle(b), launch.controller);
+      planningMs?.push(performance.now() - started);
+      expect(b.submit(b.command(decision.action)).error).toBeFalsy();
+    }
     if (b.turn <= 2 && b.lastStand) opening = true;
     acceptedBattleCommand(s, b, b.lastCommand!);
   }
@@ -153,11 +158,11 @@ function journey(s: GameState, size?: number) {
     opening,
   ];
 }
-test.each([19,20] as const)('authoritative local Daily replay of a natural Chapter through settlement v%i', (rulesRevision) => {
+test.each([19,20,21] as const)('authoritative local Daily replay of a natural Chapter through settlement v%i', (rulesRevision) => {
   const seed = 'clock-22';
   const start = newRun(seed, undefined, { rulesRevision });
   const setup: DailySetupFactory = () => ({ ...start, state: cloneGameState(start.state) });
-  const challenge = { ...dailyChallengeAt(Date.now(), rulesRevision===20?WORLD_RULESET:GUARDIAN_RULESET), seed };
+  const challenge = { ...dailyChallengeAt(Date.now(), rulesRevision === 21 ? CARTEL_RULESET : rulesRevision === 20 ? WORLD_RULESET : GUARDIAN_RULESET), seed };
   const s = camp(setup(challenge).state);
   setup.encounter = (_, run) =>
     run.round === 5 && fixtureAction(run)?.type === 'NEXT_ROUND' ? guardianLaunch(run) : undefined;
@@ -167,8 +172,8 @@ test.each([19,20] as const)('authoritative local Daily replay of a natural Chapt
   expect(restored.battleJournal).toEqual(s.battleJournal);
   expect(restored.lives).toBe(s.lives);
 });
-test('Time Machine recreates the Guardian opportunity and initial boards', () => {
-  const s = camp(newRun('clock-22', undefined, { rulesRevision: 19 }).state);
+test.each([19, 20, 21] as const)('Time Machine recreates the Guardian opportunity and initial boards v%i', (rulesRevision) => {
+  const s = camp(newRun('clock-22', undefined, { rulesRevision }).state);
 
   const launch = guardianLaunch(s);
   const b = openBattle(s, launch).battle;
@@ -176,7 +181,7 @@ test('Time Machine recreates the Guardian opportunity and initial boards', () =>
 
   const before = restoreBattle(s);
   expect(before.inspect('human')).toEqual(b.inspect('human'));
-  const other = camp(newRun('clock-22', undefined, { rulesRevision: 19 }).state);
+  const other = camp(newRun('clock-22', undefined, { rulesRevision }).state);
   const device = grantItem(other, 'timeMachine');
   const escape = grantItem(other, 'escapeRope');
   const fight = openBattle(other, guardianLaunch(other)).battle;
@@ -234,6 +239,49 @@ test.skipIf(!process.env.GUARDIAN_STUDY)(
   },
   90000,
 );
+
+// Exercise the current campaign without the profile overrides in the comparison above.
+test.skipIf(!process.env.GUARDIAN_STUDY)('first Chapter outcomes and natural openings', () => {
+  const planningMs: number[] = [];
+  for (const seed of ['clock-22', 'castle-3', 'castle-44', 'castle-87', ...Array.from({length: 12}, (_, i) => 'castle-' + (i+4))]) {
+    let s = newRun(seed, undefined, { rulesRevision: 21 }).state;
+    const kingdom = kingdomForChapter(seed, 1);
+    const phases = new Set<string>();
+    const results = [];
+    for (let n = 0; n < 180 && s.round < 7 && s.phase !== 'lost'; n++) {
+      s = normalizeGameState(s);
+      phases.add(s.phase);
+      let a = fixtureAction(s);
+      if (a?.type === 'MANUAL_REROLL' && s.treasury?.id === 'vault' && !s.manualRerollsRemaining)
+        a = { type:'BUY_VAULT_REROLL', attemptKey:s.treasury.attemptKey!, purchases:s.treasury.progress };
+      if (!a) throw Error(seed + ' stopped in ' + s.phase);
+      if ((s.round === 5 && a.type === 'NEXT_ROUND') || (s.round === 6 && a.type === 'RETRY_ROUND')) {
+        results.push(journey(s, undefined, planningMs).slice(1, 6));
+        continue;
+      }
+      const r = dispatch(s, s.infernoVisit ? { ...a, infernoActionId: s.nextActionId } : a);
+      expect(r.error).toBeFalsy();
+      s = r.state;
+    }
+    expect(s.round === 7 || s.phase === 'lost').toBe(true);
+    const q = currentQuest(s);
+    console.log('CAMPAIGN', JSON.stringify({ seed, kingdom, results, phases:[...phases], lives:s.lives,
+      round:s.round, opening:q?.character ?? s.phase }));
+    if (s.round !== 7) continue;
+    expect(s.quests!.opportunities).toEqual([2]);
+    if (q?.stage !== 'encounter') continue;
+    const offer = dispatch(s, questCommand(q, 'SHOW_QUEST_OFFER')).state;
+    for (const type of ['ACCEPT_QUEST','DECLINE_QUEST'] as const) {
+      const next = dispatch(offer, questCommand(currentQuest(offer)!, type));
+      expect(next.error).toBeFalsy();
+      expect(next.state.quests!.opportunities).toEqual([2]);
+      expect(next.state.quests!.contracts).toHaveLength(1);
+    }
+  }
+  planningMs.sort((a,b) => a-b);
+  console.log('Guardian planning ms', planningMs.length, planningMs[Math.floor(planningMs.length/2)],
+    planningMs[Math.floor(planningMs.length*0.95)], planningMs.at(-1));
+}, 120000);
 
 test('Chapter 2 teaching and guaranteed Guardian conquest', () => {
   const s = taughtCamp();
@@ -302,7 +350,7 @@ test('guaranteed Escape Rope retry keeps the lesson, equipment and attempt cost'
   expect(guardianLaunch(s).team).toEqual(launch.team);
   expect(guardianLaunch(s).offer.opponent).toEqual(launch.offer.opponent);
 });
-test.each([19,20] as const)('defeat preserves mandatory opponent, next attempt starts with a clean Trial v%i', (rulesRevision) => {
+test.each([19,20,21] as const)('defeat preserves mandatory opponent, next attempt starts with a clean Trial v%i', (rulesRevision) => {
   const s = camp(newRun('castle-87', undefined, { rulesRevision }).state);
   const lives = s.lives,
     launch = guardianLaunch(s);
@@ -317,12 +365,12 @@ test.each([19,20] as const)('defeat preserves mandatory opponent, next attempt s
     retry = dispatch(retry, a).state;
   }
   const second = openEncounter(retry, guardianLaunch(retry)).battle;
-  if(rulesRevision===20)expect(second.events.flatMap(receipt=>receipt.events).some(e=>e.type==='MAP_TRANSITION' && e.toNode==='boss:6')).toBe(false);
+  if (rulesRevision >= 20)expect(second.events.flatMap(receipt=>receipt.events).some(e=>e.type==='MAP_TRANSITION' && e.toNode==='boss:6')).toBe(false);
   expect(second.inspect('human').board.boss).toMatchObject({
     switches: 0,
   });
 });
-test.each([19,20] as const)('conquest returns through the ordinary reward and Inferno path v%i', (rulesRevision) => {
+test.each([19,20,21] as const)('conquest returns through the ordinary reward and Inferno path v%i', (rulesRevision) => {
   let s = camp(newRun('clock-22', undefined, { rulesRevision }).state);
   journey(s);
   const phases = new Set<string>();
@@ -338,7 +386,7 @@ test.each([19,20] as const)('conquest returns through the ordinary reward and In
   expect(phases.has('shop')).toBe(true);
   expect([...phases].some((p) => p.startsWith('inferno'))).toBe(true);
   expect(s.round).toBe(7);
-  if(rulesRevision===20) expect(s.quests?.opportunities).toContain(2);
+  if (rulesRevision >= 20) expect(s.quests?.opportunities).toContain(2);
   expect(s.battleJournal!.receipts).toHaveLength(1);
   expect(s.boss).toBeFalsy();
 });

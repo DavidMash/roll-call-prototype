@@ -1,5 +1,6 @@
 import { validateLesson,type Lesson } from './teaching';
 import { applyNpcInteraction } from './npcProgression';
+import { cartelBehavior, cartelError, cartelQuote, validateCartel, type Contract } from './cartel';
 import { adjustedFavor, favorValue, validFavor, type Favor } from './relationships';
 import { questGreeting } from './encounterDialogue';
 import { ALL_HAND_IDS } from './hands';
@@ -43,7 +44,7 @@ export interface QuestTerms {
 export interface Quest {
   id: string; rewind?: number; character: OrdinaryCharacter; chapter: number; stage: QuestStage;
   terms: QuestTerms; allowance: ItemRewardRequest['allowance']; progress: Record<string, number>;
-  lesson?:Lesson; hunt?: Hunt; collection?: CollectionRequest; delivery?: Delivery; data?: JsonData; failure?: string;
+  cartel?:Contract; lesson?:Lesson; hunt?: Hunt; collection?: CollectionRequest; delivery?: Delivery; data?: JsonData; failure?: string;
   continuation?: ItemRewardRequest['continuation'];
   settlementGold?: number;
   settlement?: { id: string; outcome: QuestOutcome; gold: number };
@@ -55,17 +56,17 @@ export interface QuestJournal {
   excluded: OrdinaryCharacter[];
 }
 export type QuestAction =
-  | { type: 'ACK_LESSON' | 'SHOW_QUEST_OFFER' | 'ACCEPT_QUEST' | 'DECLINE_QUEST' | 'SETTLE_QUEST' | 'REFUSE_QUEST' | 'REVIEW_HANDOVER' | 'REVIEW_REFUSAL' | 'CANCEL_QUEST_DECISION' | 'SELECT_SPECIMEN'; questId: string; rewind?: number; epoch?: number; dieId?: number };
+  | { type: 'ACK_LESSON' | 'SHOW_QUEST_OFFER' | 'ACCEPT_QUEST' | 'DECLINE_QUEST' | 'SETTLE_QUEST' | 'REFUSE_QUEST' | 'REVIEW_HANDOVER' | 'REVIEW_REFUSAL' | 'CANCEL_QUEST_DECISION' | 'SELECT_SPECIMEN'; questId: string; rewind?: number; epoch?: number; all?:true; dieId?: number };
 
 export function questCommand(q: Quest, type: QuestAction['type']): QuestAction {
-  const epoch = q.collection?.review?.epoch ?? q.delivery?.epoch;
+  const epoch = q.cartel?.review?.epoch ?? q.cartel?.epoch ?? q.collection?.review?.epoch ?? q.delivery?.epoch;
   return { type, questId: q.id, ...(q.rewind && {rewind:q.rewind}), ...(epoch !== undefined && {epoch}) };
 }
 
 export interface QuestBehavior {
   eligible?(state: GameState): boolean;
   generate(state: GameState, random: { parameters: RandomSource; difficulty: RandomSource }, favor: number):
-    { terms: QuestTerms; progress?: Quest['progress']; data?: JsonData; lesson?:Lesson; hunt?: Hunt; delivery?: Delivery; collection?: CollectionRequest; allowance?: Quest['allowance'] };
+    { terms: QuestTerms; progress?: Quest['progress']; data?: JsonData; cartel?:Contract; lesson?:Lesson; hunt?: Hunt; delivery?: Delivery; collection?: CollectionRequest; allowance?: Quest['allowance'] };
   /** Pure projection of objectives derived from mutable game state, including the Roster and Storage. */
   measure?(state: Readonly<GameState>, quest: Readonly<Quest>): Quest['progress'];
   observe?(state: GameState, quest: Quest, event: QuestEvent, random: RandomSource): void;
@@ -84,7 +85,7 @@ export type QuestRegistry = Partial<Record<OrdinaryCharacter, QuestBehavior>>
 const emptyRegistry: Readonly<QuestRegistry> = Object.freeze({});
 import {teacher} from './teaching';
 export function liveQuestRegistry(revision: RulesRevision = 1): Readonly<QuestRegistry> {
-  if (revision >= 11) return { ...(revision>=19 && {pilgrim:teacher}), caravan: caravanBehavior, collector: collectorBehavior, hunter: hunterBehavior,
+  if (revision >= 11) return { ...(revision>=21 && {cartel:cartelBehavior}), ...(revision>=19 && {pilgrim:teacher}), caravan: caravanBehavior, collector: collectorBehavior, hunter: hunterBehavior,
     hexer: { eligible: canInflictCurse, resolve: (resolver, chapter) => resolver.openChapterHexer(chapter) } };
   if (revision >= 10) return { caravan: caravanBehavior, collector: collectorBehavior, hunter: hunterBehavior };
   if (revision >= 7) return { caravan: caravanBehavior, collector: collectorBehavior };
@@ -96,6 +97,9 @@ export function currentQuest(state: Pick<GameState, 'quests'>) {
   const last = state.quests?.contracts.at(-1);
   return last && !terminal(last.stage) ? last : undefined;
 }
+// Historical inspection fixtures used the Cartel identity without a shipment.
+export const mandatoryQuest = (q: Quest) =>
+  ordinaryCharacters[q.character].mandatory || (q.character === 'cartel' && !q.cartel);
 export function questComplete(q: Quest) {
   return !q.failure && q.terms.requirements.every(r => (q.progress[r.id] ?? 0) >= r.required);
 }
@@ -184,12 +188,14 @@ export function questActionError(state: GameState, action: QuestAction): string 
   if (state.phase !== 'quest' || !quest || action.rewind !== quest.rewind || action.questId !== quest.id) return 'This Quest decision has expired.';
   if(action.type==='ACK_LESSON'||quest.lesson?.pending)return action.type==='ACK_LESSON'&&quest.lesson?.pending?null:'Lesson is not pending.';
   if(quest.lesson&&action.type==='REFUSE_QUEST')return 'Confirm the lesson outcome.';
+  if (quest.cartel && quest.stage === 'settlement') return cartelError(state, quest, action);
   if (quest.collection && quest.stage === 'settlement') return collectionDecisionError(state, quest, action);
   if (quest.hunt && action.type === 'REFUSE_QUEST') return 'Confirm delivery to finish the Hunt.';
   if (action.type === 'SELECT_SPECIMEN') return 'No collection selection is available.';
   const d = quest.delivery;
-  if (action.epoch !== d?.epoch) return 'This Quest decision has expired.';
-  if (action.type === 'CANCEL_QUEST_DECISION') return d && ((quest.stage === 'offer' && d.room) || (quest.stage === 'settlement' && d.decision)) ? null : 'No decision to cancel.';
+  const shipment=quest.cartel??d;
+  if (action.epoch !== shipment?.epoch) return 'This Quest decision has expired.';
+  if (action.type === 'CANCEL_QUEST_DECISION') return shipment && ((quest.stage === 'offer' && shipment.room) || (quest.stage === 'settlement' && d?.decision)) ? null : 'No decision to cancel.';
   if (action.type === 'REVIEW_HANDOVER' || action.type === 'REVIEW_REFUSAL') {
     if (!d?.quote || quest.stage !== 'settlement' || d.decision || !d.quote.physicalDice) return 'No Cargo decision is available.';
     return null;
@@ -202,13 +208,18 @@ export function questActionError(state: GameState, action: QuestAction): string 
   if (action.type === 'SHOW_QUEST_OFFER') return quest.stage === 'encounter' ? null : 'The encounter has already advanced.';
   if (action.type === 'ACCEPT_QUEST' || action.type === 'DECLINE_QUEST') {
     if (quest.stage !== 'offer') return 'This offer is no longer pending.';
-    if (d?.room && action.type === 'ACCEPT_QUEST' && availableCargoSlots(state.diceInventory) < d.shipment.length) return 'More free Dice slots are required.';
-    return action.type === 'DECLINE_QUEST' && ordinaryCharacters[quest.character].mandatory ? 'This encounter is mandatory.' : null;
+    if (shipment?.room && action.type === 'ACCEPT_QUEST' && availableCargoSlots(state.diceInventory) < shipment.shipment.length) return 'More free Dice slots are required.';
+    return action.type === 'DECLINE_QUEST' && mandatoryQuest(quest) ? 'This encounter is mandatory.' : null;
   }
   return quest.stage === 'settlement' && !quest.settlement ? null : 'This settlement is no longer pending.';
 }
 export function commitQuestSettlement(state: GameState, q: Quest, refuse: boolean) {
   if (q.stage !== 'settlement' || q.settlement) throw new Error('Quest already settled.');
+  if(q.cartel){
+    const quote=cartelQuote(q);
+    q.progress=refuse?{}:quote.levels;
+    q.settlementGold=refuse?0:quote.gold;
+  }
   const collection = q.collection && collectionQuote(q);
   const success = collection ? collection.complete : questComplete(q);
   if (collection) {
@@ -296,6 +307,7 @@ export function assertQuestJournal(state: GameState) {
       || !stages.includes(q.stage) || ![1, 2, 3].includes(q.allowance)
       || (q !== j.contracts.at(-1) && !terminal(q.stage))) throw new Error('Invalid saved Quest identity or stage.');
     validateContract(q);
+    validateCartel(state,q);
     if (q.lesson?.assistance && state.npcProgression.education?.[q.lesson.hand]?.chapter !== q.chapter)
       throw Error('Missing learned Hand.');
   }

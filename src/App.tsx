@@ -12,6 +12,7 @@ import { FlameSelectionScreen } from './components/FlameSelectionScreen';
 import { HelpModal } from './components/HelpModal';
 import { RoundScreen } from './components/RoundScreen';
 import { RestoreLivesModal } from './components/RestoreLivesModal';
+import {Police,Risk} from './components/characters/Cartel';
 import { ShopScreen } from './components/ShopScreen';
 import { TopHud } from './components/TopHud';
 import { PeltDecision } from './components/characters/Hunt';
@@ -474,7 +475,11 @@ export default function App() {
     </Container>{canPlay && <PlayerProfileModal controller={playerProfiles} account={cloudAccount} />}
     {welcome.needed && welcomeReady && <PlaytestWelcome key={cloudAccount.user?.id} onDismiss={welcome.dismiss} />}
     {canPlay && !welcome.needed && <AchievementNotification controller={playerProfiles} />}</>;
-  if (import.meta.env.DEV && KingTrial && runMode === 'normal' && (enterKing || state.battleJournal?.pending?.source.startsWith('king:')
+  const stop = state.routing?.gate?.stop;
+  const street = (state.rulesRevision??1)>=21 && (stop?.at==='patrol'||stop?.source==='cartel-debt');
+  const receiptSource=state.battleJournal?.awaiting && state.battleJournal.receipts.at(-1)?.source;
+  if (import.meta.env.DEV && street && !busy && !stop?.initiative) return <Police state={state} submit={submit}/>;
+  if (import.meta.env.DEV && KingTrial && runMode === 'normal' && (enterKing || (street && stop?.initiative && (!busy || state.battleJournal?.pending)) || receiptSource==='police'||receiptSource==='cartel-debt'|| state.battleJournal?.pending?.source.startsWith('king:')
       || (state.battleJournal?.awaiting && state.battleJournal.receipts.at(-1)?.source.startsWith('king:')))) {
     return <Suspense fallback={<p>Entering the Final Trial…</p>}>
       <KingTrial run={state} saving={game.busy} instant={speed === 'instant'} commit={next => {
@@ -506,6 +511,7 @@ export default function App() {
       quest={!showingMap && (board.phase === 'round' || board.phase === 'shop') && quest && ['active', 'failed'].includes(quest.stage) ? quest : undefined}
       onQuestOpenChange={setQuestOpen} onItemInventoryOpenChange={setItemInventoryOpen} busy={busy} submit={submit} returnToTitle={returnToTitle}
       tipsEnabled={tipsEnabled} setTipsEnabled={tips.toggle} />}
+    {!busy && board.phase==='shop' && <Risk state={state}/>}
     {!busy && !showingMap && quest?.hunt?.pendingRound !== undefined && <PeltDecision state={state} quest={quest} submit={submit}/>}
     {game.error && <Alert color="orange" withCloseButton onClose={game.clearError} my="xs" py={5} title="Action unavailable">{game.error}</Alert>}
     {game.persistenceStatus.kind === 'unsaved' && <Alert color="red" my="xs" py={5} title="Run is not saved">

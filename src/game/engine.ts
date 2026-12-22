@@ -1,3 +1,4 @@
+import {policeDecision} from './patrol';
 import {validateRoute,mapStop,openingStop,parkInteraction,resumeParent,routeError,type Stop} from './encounterRoutes';
 import { initialProgression, normalizeProgression } from './npcProgression';
 import { reachedRoundGoal } from './participantScope';
@@ -858,7 +859,7 @@ export function validateAction(state: Board | GameState, action: Action): string
   if (action.type === 'SELL_DIE') {
     if (state.phase === 'quest' || action.questId !== undefined) {
       const q = 'quests' in state ? currentQuest(state) : undefined;
-      if (state.phase !== 'quest' || q?.stage !== 'offer' || !q.delivery?.room || q.id !== action.questId || q.delivery.epoch !== action.epoch) return 'The Cargo inventory decision has expired.';
+      if (state.phase !== 'quest' || q?.stage !== 'offer' || !(q.delivery??q.cartel)?.room || q.id !== action.questId || (q.delivery??q.cartel)?.epoch !== action.epoch) return 'The Cargo inventory decision has expired.';
     } else if (state.phase !== 'shop' || state.shop?.stage !== 'shop') return 'Dice can only be sold at Camp.';
     return saleError(state, action);
   }
@@ -1459,6 +1460,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
     if (action.adoptItemOffers && (next.rulesRevision ?? 1) < 3) next.adoptedItemOffers = true;
     next.actionJournal.push(structuredClone(action));
     next.nextActionId++;
+    if(action.type==='POLICE'){policeDecision(resolver,action);return}
     if(action.type==='RETURN_FROM_BATTLE'){resumeParent(resolver);return}
     if((action.type==='NEXT_ROUND'||action.type==='RETRY_ROUND')&&mapStop(resolver))return
     if (!applyBoardCommand(resolver, action)) switch (action.type) {
@@ -1564,7 +1566,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
       case 'SELL_DIE': {
         const die = collectibleDieById(next, action.expectedDieId)!;
         const deliveryFails = saleFailsDelivery(next.diceInventory, die.id, currentQuest(next));
-        const room = currentQuest(next)?.delivery;
+        const room = currentQuest(next)?.delivery ?? currentQuest(next)?.cartel;
         if (room?.room) room.epoch = next.nextActionId;
         const sale = dieSellBreakdown(die, next.rulesRevision ?? 1);
         const valuation = dieValuationBreakdown(die, next.rulesRevision ?? 1);
@@ -1769,7 +1771,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
   const chapterRewind = action.type === 'ACTIVATE_ITEM' && (state.rulesRevision ?? 1) >= 18
     && state.itemInventory.slots.some(item=>item?.type==='timeMachine' && item.id===action.itemId);
   if (result.state.phase === 'error' && itemSellingEnabled(state)
-    && (chapterRewind || currentQuest(state)?.lesson || state.infernoVisit || failedHuntTransaction || action.type === 'MERCHANT' || action.type === 'SELL_ITEM' || action.type === 'RESOLVE_PELT' || action.type === 'CONFIRM_ITEM_REPLACEMENT')) {
+    && (chapterRewind || action.type==='POLICE' || currentQuest(state)?.cartel || currentQuest(state)?.lesson || state.infernoVisit || failedHuntTransaction || action.type === 'MERCHANT' || action.type === 'SELL_ITEM' || action.type === 'RESOLVE_PELT' || action.type === 'CONFIRM_ITEM_REPLACEMENT')) {
     return { state, session: sessionForState(state), events: [],
       ledgerChunk: chunkForResolution(state, null, null, state.nextHistorySeq),
       error: result.state.stats.resolutionError ?? 'The transaction could not be completed.' };

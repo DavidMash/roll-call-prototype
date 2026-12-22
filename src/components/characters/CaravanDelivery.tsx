@@ -35,9 +35,9 @@ export function CargoDecision({ state, q, submit, busy, act }: {
 }) {
   const [inspect,setInspect] = useState<CollectibleDie>();
   const [selling,setSelling] = useState<CollectibleDie>();
-  const d = q.delivery!;
+  const d = q.cartel ?? q.delivery!;
   const room = !!d.room;
-  const quote = d.quote;
+  const quote = q.delivery?.quote;
   const free = availableCargoSlots(state.diceInventory);
   const need = d.shipment.length;
   const sellAction = (id: number): Extract<Action,{type:'SELL_DIE'}> => ({type:'SELL_DIE',expectedDieId:id,slot:cargoSlot(state,id),questId:q.id,epoch:d.epoch});
@@ -52,16 +52,16 @@ export function CargoDecision({ state, q, submit, busy, act }: {
     <Button color={primary ? 'yellow' : undefined} c={primary ? 'dark.9' : undefined} variant={primary ? 'filled' : 'default'} disabled={busy || disabled} onClick={() => act(type)}>{label}</Button>;
   const cancel = button(room ? 'Back to offer' : 'Cancel','CANCEL_QUEST_DECISION');
   return <div className="quest-contract caravan-decision">
-    <h2>{room ? 'Make room for Cargo' : d.decision === 'keep' ? 'Keep the Cargo?' : d.decision === 'handover' ? 'Confirm handover' : 'Delivery settlement'}</h2>
-    {room ? <><p>The Caravan needs {need} available Dice slots. Confirmed sales are permanent.</p><p>Available space: <b>{free} / {need}</b> · {state.gold} Gold</p>
+    <h2>{room ? q.cartel ? 'Make room for Contraband' : 'Make room for Cargo' : q.delivery?.decision === 'keep' ? 'Keep the Cargo?' : q.delivery?.decision === 'handover' ? 'Confirm handover' : 'Delivery settlement'}</h2>
+    {room ? <><p>{q.cartel?'The Cartel':'The Caravan'} needs {need} available Dice slots. Confirmed sales are permanent.</p><p>Available space: <b>{free} / {need}</b> · {state.gold} Gold</p>
       {!canMakeRoom && <p role="alert">Your collection cannot free enough slots at current removal prices. Return to the offer to decline.</p>}</>
-      : d.decision === 'keep' ? <p>You will keep all Cargo Dice, forfeit your payment and Item rewards, and significantly damage your relationship with The Caravan.</p>
+      : q.delivery?.decision === 'keep' ? <p>You will keep all Cargo Dice, forfeit your payment and Item rewards, and significantly damage your relationship with The Caravan.</p>
       : <><p>{q.failure ? 'Objective failed · ' + q.failure : 'Delivery complete'}</p>
         <p>{q.failure ? 'Partial payment' : 'Payment'}: <b>{q.settlementGold} Gold</b> · {q.failure ? 'Item reward forfeited' : 'Choose ' + q.allowance + ' of 3 Items'}</p>
         {!!quote?.physicalDice && <p>All {quote.physicalDice} Cargo-containing Dice will be surrendered.</p>}
         {quote?.dice.some(die => die.effects.some(e => !['liveCargo','heavyCargo','fragileCargo'].includes(e.type))) &&
           <p role="alert" className="quest-risk">All Dice containing Cargo will be handed over, including their other effects.</p>}</>}
-    {d.decision !== 'keep' && <ul className="caravan-dice">{listed.map(die => {
+    {q.delivery?.decision !== 'keep' && <ul className="caravan-dice">{listed.map(die => {
       const slot = cargoSlot(state,die.id);
       const sale = quoteDieDisposal(die,state.gold,state.rulesRevision ?? 1);
       const error = room && validateAction(state,sellAction(die.id));
@@ -71,7 +71,7 @@ export function CargoDecision({ state, q, submit, busy, act }: {
           {error && <small>{error}</small>}</div>}</li>;
     })}</ul>}
     <Group mt="sm" justify="center">{room ? <>{cancel}{button('Accept shipment','ACCEPT_QUEST',true,free<need)}</>
-      : d.decision ? <>{cancel}{d.decision === 'keep' ? button('Keep Cargo','REFUSE_QUEST',true) : button('Confirm handover','SETTLE_QUEST',true)}</>
+      : q.delivery?.decision ? <>{cancel}{q.delivery?.decision === 'keep' ? button('Keep Cargo','REFUSE_QUEST',true) : button('Confirm handover','SETTLE_QUEST',true)}</>
       : quote?.physicalDice ? <>{button('Keep Cargo','REVIEW_REFUSAL')}{button('Hand over all Cargo','REVIEW_HANDOVER',true)}</>
       : button('Finish delivery','SETTLE_QUEST',true)}</Group>
     {inspect && <CollectibleDetails board={state} die={inspect} displayedFace={inspect.value} animatedDice liveRuntime={false} onClose={() => setInspect(undefined)}/>}

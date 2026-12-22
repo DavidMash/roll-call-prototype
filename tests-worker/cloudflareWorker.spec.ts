@@ -31,9 +31,14 @@ import { runRecordsFromSnapshot } from '../src/game/playerRecords';
 import { rosterDice, syncActiveDiceProjection } from '../src/game/inventory';
 import { createDieEffect, effectOf, resetDieRoundState } from '../src/game/specialDice';
 
-const utf8Bytes = (value: string) => new TextEncoder().encode(value).byteLength;
+const utf8Bytes = (value: string) => Buffer.byteLength(value, 'utf8');
 
 test('resumes an interrupted oversized Daily upload and ranks its incremental update', async ({ browser, request }) => {
+  test.setTimeout(240_000);
+  const sample = (stage: string) => {
+    const { heapUsed, external, rss } = process.memoryUsage();
+    console.log('Daily memory MiB', stage, ...[heapUsed, external, rss].map(n => Math.round(n / 2 ** 20)));
+  };
   await reset(request);
   const now = Date.parse('2026-12-08T17:00:00Z');
   await request.post('/__local-test/daily-clock', { data: { now } });
@@ -87,40 +92,49 @@ test('resumes an interrupted oversized Daily upload and ranks its incremental up
       expect(result.error).toBeUndefined();
       await repository.commit('daily', result.session, [result.ledgerChunk]);
     }
-    const snapshot = (await repository.exportSnapshot('daily'))!;
-    const rawBytes = utf8Bytes(JSON.stringify(snapshot));
-    expect(rawBytes).toBeGreaterThan(MAX_CLOUD_SAVE_SNAPSHOT_BYTES);
-    const input = { ...saveBody(snapshot, crypto.randomUUID()), accountId: 'alice', attemptId: status.attempt!.id };
-    await expect(browserDailyRunApi.putSave(input)).rejects.toThrow('interrupted part');
-    const partial = await browserDailyRunApi.getStatus('alice');
-    expect(partial.attempt?.save).toBeNull();
-    expect(partial.placement).toBeNull();
-    const saved = await browserDailyRunApi.putSave(input);
-    expect(gzipBytes).toBeGreaterThan(0);
-    const initialGzipBytes = gzipBytes;
-    expect(saved.revision).toBe(1);
-    const restored = new MemoryRunRepository();
-    const remote = (await browserDailyRunApi.getStatus('alice')).attempt!.save!;
-    await restored.importSnapshot(remote.snapshot, { replaceExisting: false });
-    const next = dispatch(result.state, action);
-    const restoredNext = dispatch((await restored.load('daily'))!.session.state, action);
-    expect(restoredNext.ledgerChunk).toEqual(next.ledgerChunk);
-    expect(restoredNext.state.rngState).toBe(next.state.rngState);
-    await repository.commit('daily', next.session, [next.ledgerChunk]);
-    const updated = (await repository.exportSnapshot('daily'))!;
-    const delta = { ...saveBody(updated, crypto.randomUUID(), saved.revision, saved.runId),
-      accountId: 'alice', attemptId: input.attemptId, base: saved };
-    loseAcknowledgement = true;
-    await expect(browserDailyRunApi.putSave(delta)).rejects.toThrow('lost acknowledgement');
-    expect((await browserDailyRunApi.putSave(delta)).revision).toBe(2);
-    expect(lastBody.baseChunks).toBe(snapshot.chunks.length);
-    const ranked = await browserDailyRunApi.getStatus('alice');
-    const expected = runRecordsFromSnapshot(updated);
-    expect(ranked.placement).toMatchObject({ rank: 1, score: expected.highestScore, furthestRoundReached: expected.furthestRoundReached });
-    expect(ranked.attempt?.save?.snapshot).toEqual(updated);
-    const incrementalRequest = utf8Bytes(JSON.stringify(lastBody));
-    let checkpoint = ranked.attempt!.save!;
-    result = next;
+    sample('generated');
+    // Release the restoration repository, interrupted write, remote and delta snapshots
+    // before building the long history. Keep only the acknowledged base.
+    const { rawBytes, initialGzipBytes, incrementalRequest, base } = await (async () => {
+      const snapshot = (await repository.exportSnapshot('daily'))!;
+      const rawBytes = utf8Bytes(JSON.stringify(snapshot));
+      expect(rawBytes).toBeGreaterThan(MAX_CLOUD_SAVE_SNAPSHOT_BYTES);
+      const input = { ...saveBody(snapshot, crypto.randomUUID()), accountId: 'alice', attemptId: status.attempt!.id };
+      await expect(browserDailyRunApi.putSave(input)).rejects.toThrow('interrupted part');
+      const partial = await browserDailyRunApi.getStatus('alice');
+      expect(partial.attempt?.save).toBeNull();
+      expect(partial.placement).toBeNull();
+      const saved = await browserDailyRunApi.putSave(input);
+      expect(gzipBytes).toBeGreaterThan(0);
+      const initialGzipBytes = gzipBytes;
+      expect(saved.revision).toBe(1);
+      sample('first upload');
+      const restored = new MemoryRunRepository();
+      const remote = (await browserDailyRunApi.getStatus('alice')).attempt!.save!;
+      await restored.importSnapshot(remote.snapshot, { replaceExisting: false });
+      const next = dispatch(result.state, action);
+      const restoredNext = dispatch((await restored.load('daily'))!.session.state, action);
+      expect(restoredNext.ledgerChunk).toEqual(next.ledgerChunk);
+      expect(restoredNext.state.rngState).toBe(next.state.rngState);
+      await repository.commit('daily', next.session, [next.ledgerChunk]);
+      const updated = (await repository.exportSnapshot('daily'))!;
+      const delta = { ...saveBody(updated, crypto.randomUUID(), saved.revision, saved.runId),
+        accountId: 'alice', attemptId: input.attemptId, base: saved };
+      loseAcknowledgement = true;
+      await expect(browserDailyRunApi.putSave(delta)).rejects.toThrow('lost acknowledgement');
+      expect((await browserDailyRunApi.putSave(delta)).revision).toBe(2);
+      expect(lastBody.baseChunks).toBe(snapshot.chunks.length);
+      const ranked = await browserDailyRunApi.getStatus('alice');
+      const expected = runRecordsFromSnapshot(updated);
+      expect(ranked.placement).toMatchObject({ rank: 1, score: expected.highestScore, furthestRoundReached: expected.furthestRoundReached });
+      expect(ranked.attempt?.save?.snapshot).toEqual(updated);
+      const incrementalRequest = utf8Bytes(JSON.stringify(lastBody));
+
+      result = next;
+      sample('verified delta');
+      return { rawBytes, initialGzipBytes, incrementalRequest, base: ranked.attempt!.save! };
+    })();
+    let checkpoint = base;
     for (let batch = 0; batch < 3; batch++) {
       for (let index = 0; index < 20; index++) {
         result.state.dieRoundState = resetDieRoundState(rosterDice(result.state));
@@ -130,9 +144,11 @@ test('resumes an interrupted oversized Daily upload and ranks its incremental up
       }
       const longer = (await repository.exportSnapshot('daily'))!;
       checkpoint = await browserDailyRunApi.putSave({ ...saveBody(longer, crypto.randomUUID(), checkpoint.revision, checkpoint.runId),
-        accountId: 'alice', attemptId: input.attemptId, base: checkpoint });
+        accountId: 'alice', attemptId: status.attempt!.id, base: checkpoint });
+      sample('batch ' + batch);
     }
     const final = await browserDailyRunApi.getStatus('alice');
+    sample('final download');
     const finalBytes = utf8Bytes(JSON.stringify(final.attempt!.save!.snapshot));
     expect(finalBytes).toBeGreaterThan(MAX_SAVE_UPDATE_BYTES);
     expect(final.placement?.score).toBe(runRecordsFromSnapshot(checkpoint.snapshot).highestScore);

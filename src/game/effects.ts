@@ -98,6 +98,8 @@ import { eligibleFetchTargets, fetchTargetIsEligible, type FetchRetargetReason }
 import { isQuestIssuer } from './characters';
 import { activateHexer, commitChapterHexer, processHexerRound } from './hexer';
 
+import { changeFavor, policy } from './cartel';
+import { patrolStop, debtStop } from './patrol';
 import { assistCollectorShop, collectedLevels, collectionQuote } from './collector';
 import { activeHunt, heldPelts, placePrey, trackPrey } from './hunter';
 import { commitQuestSettlement, currentQuest, failQuestObjective, liveQuestRegistry, observeQuest, selectChapterCharacter, createChapterQuest, questActionError, questComplete,
@@ -665,7 +667,7 @@ export class Resolver {
     this.emit({ type: 'GOLD_ADDED', amount, message, goldSource, ...(itemSale && { itemSale }), dieIds: dieId === undefined ? undefined : [dieId] });
   }
   spendGold(amount: number, message: string, goldSpendSource: GoldSpendSource): void {
-    const roomRemoval = this.state.phase === 'quest' && goldSpendSource === 'diceRemoval' && currentQuest(this.state)?.delivery?.room;
+    const roomRemoval = this.state.phase === 'quest' && goldSpendSource === 'diceRemoval' && (currentQuest(this.state)?.delivery ?? currentQuest(this.state)?.cartel)?.room;
     const merchantSpend = this.state.phase === 'merchant' && (goldSpendSource === 'merchantPurchase' || goldSpendSource === 'merchantRefresh');
     if (this.state.phase !== 'shop' && !roomRemoval && !merchantSpend && !(this.state.infernoVisit?.stage === 'invest' && goldSpendSource === 'flameInvestment')) throw new Error('Gold cannot be spent here.');
     this.state.gold -= amount;
@@ -3444,7 +3446,7 @@ export class Resolver {
     return false;
   }
 
-  private continuePostRoundDestination(): void {
+  continuePostRoundDestination(): void {
     const localRound = chapterRoundForRound(this.state.round);
     const bossReward = this.state.roundSummary?.encounterType === 'boss';
     if ((this.state.rulesRevision ?? 1) >= 15 && localRound === 6) {
@@ -3532,6 +3534,8 @@ export class Resolver {
         collection: { required: q.terms.requirements[0].required,
           owned: q.collection.review.dice.reduce((sum, die) => Math.min(Number.MAX_SAFE_INTEGER, sum + die.level), 0),
           delivered: q.settlement.outcome === 'refused' ? 0 : collectionQuote(q).levels } }),
+      ...(issued && q.cartel?.issued && {issuedDice:[...q.cartel.issued]}),
+      ...(q.cartel?.review && q.settlement && q.stage!=='completed' && {surrenderedDice:q.stage==='refused'?[]:[...q.cartel.review.selected]}),
       ...(issued && q.delivery?.issued && { issuedDice: [...q.delivery.issued] }),
       ...(q.delivery?.quote && q.settlement && q.stage !== 'completed' && { surrenderedDice:
         q.settlement.outcome === 'refused' ? [] : q.delivery.quote.dice.map(d => d.id) }),
@@ -3632,20 +3636,21 @@ export class Resolver {
     const error = questActionError(this.state, action);
     if (error) throw new Error(error);
     const q = currentQuest(this.state)!;
-    const review = q.collection?.review;
+    const shipment = q.cartel ?? q.delivery;
+    const review = q.cartel?.review ?? q.collection?.review;
     if (review && ['SELECT_SPECIMEN','CANCEL_QUEST_DECISION','REVIEW_HANDOVER','REVIEW_REFUSAL'].includes(action.type)) {
       review.epoch = this.state.nextActionId;
       if (action.type === 'SELECT_SPECIMEN') {
         const id = action.dieId!;
-        review.selected = review.selected.includes(id) ? review.selected.filter(selected => selected !== id) : [...review.selected, id];
+        review.selected = q.cartel && action.all ? review.dice.map(d=>d.id) : review.selected.includes(id) ? review.selected.filter(selected => selected !== id) : [...review.selected, id];
       } else if (action.type === 'CANCEL_QUEST_DECISION') delete review.decision;
       else review.decision = action.type === 'REVIEW_HANDOVER' ? 'handover' : 'keep';
       return;
     }
     if (action.type === 'CANCEL_QUEST_DECISION') {
-      q.delivery!.epoch = this.state.nextActionId;
-      delete q.delivery!.decision;
-      delete q.delivery!.room;
+      shipment!.epoch = this.state.nextActionId;
+      if(q.delivery) delete q.delivery.decision;
+      delete shipment!.room;
       return;
     }
     if (action.type === 'REVIEW_HANDOVER' || action.type === 'REVIEW_REFUSAL') {
@@ -3653,9 +3658,9 @@ export class Resolver {
       q.delivery!.decision = action.type === 'REVIEW_HANDOVER' ? 'handover' : 'keep';
       return;
     }
-    if (action.type === 'ACCEPT_QUEST' && q.delivery && availableCargoSlots(this.state.diceInventory) < q.delivery.shipment.length) {
-      q.delivery.epoch = this.state.nextActionId;
-      q.delivery.room = true;
+    if (action.type === 'ACCEPT_QUEST' && shipment && availableCargoSlots(this.state.diceInventory) < shipment.shipment.length) {
+      shipment.epoch = this.state.nextActionId;
+      shipment.room = true;
       return;
     }
     if(action.type==='ACK_LESSON'){
@@ -3669,8 +3674,9 @@ export class Resolver {
       this.recordQuest(q);
     } else if (action.type === 'ACCEPT_QUEST' || action.type === 'DECLINE_QUEST') {
       q.stage = action.type === 'ACCEPT_QUEST' ? 'active' : 'declined';
+      if(q.cartel&&q.stage==='declined')changeFavor(this.state,'cartel',-1);
       if(q.lesson&&q.stage==='declined')lessonChange(this.state,q,-1);
-      if (q.delivery) delete q.delivery.room;
+      if (shipment) delete shipment.room;
       if (q.stage === 'active') this.questRegistry[q.character]?.accepted?.(this.state, q);
       this.recordQuest(q, q.stage === 'active');
       this.startRound();
@@ -3692,7 +3698,10 @@ export class Resolver {
       this.state.phase = continuation === 'postRound' ? 'roundSummary' : 'shop';
       if (q.stage === 'rewards') this.openItemReward({ source: 'quest', heading: 'QUEST REWARDS',
         allowance: q.allowance, continuation, settlementId: receipt.id });
-      else this.continueItemReward(continuation);
+      else {
+        if(q.cartel && continuation==='postRound' && (this.state.quests!.favor.cartel??0)<=policy.retaliation) debtStop(this.state);
+        else this.continueItemReward(continuation);
+      }
     }
   }
   private initializeBoardFlames(): void {
@@ -3762,6 +3771,7 @@ export class Resolver {
     delete this.state.treasury;
     delete this.state.attemptHands;
     delete this.state.prey;
+    if (!retry && patrolStop(this)) return;
     this.state.randomState = { ruleset: RUN_RANDOM_RULESET, roundOrdinals: {} };
     const previousChapter = this.state.chapterLifecycle[chapterNumberForRound(this.state.round) - 1];
     const pendingPurchase = chapterRoundForRound(this.state.round) === 1 && previousChapter?.pendingDiePurchaseForNextRound;
@@ -3855,7 +3865,7 @@ export class Resolver {
     this.captureRoundCheckpoint();
     this.state.shop = null;
     const destination=encounterNode(this.state.round,bossType,this.state.treasury?.id);
-    if ((this.state.rulesRevision ?? 1) >= 20 && retry) this.state.currentNodeId = destination.id;
+    if ((this.state.rulesRevision ?? 1) >= 20 && (retry || ((this.state.rulesRevision??1)>=21 && this.state.currentNodeId===destination.id))) this.state.currentNodeId = destination.id;
     else if ((!this.state.routing && !this.state.participant) || this.state.currentNodeId !== destination.id)
       this.mapTransition(destination, direction);
     this.beginBoardStatistics();

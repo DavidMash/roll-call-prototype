@@ -41,7 +41,7 @@ type CatalogEntry = { rarity: 'common' | 'uncommon' | 'rare' | 'legendary'; chap
 export const ordinaryCharacters: Record<OrdinaryCharacter, CatalogEntry> = {
   caravan: { rarity: 'common', chapter: 2 }, pilgrim: { rarity: 'common', chapter: 2 }, hunter: { rarity: 'common', chapter: 2 },
   collector: { rarity: 'uncommon', chapter: 2 }, gambler: { rarity: 'uncommon', chapter: 3 }, broker: { rarity: 'uncommon', chapter: 4 },
-  cartel: { rarity: 'rare', chapter: 5, mandatory: true }, hitman: { rarity: 'legendary', chapter: 8 },
+  cartel: { rarity: 'rare', chapter: 5 }, hitman: { rarity: 'legendary', chapter: 8 },
 };
 export const chapterCharacters = {
   ...ordinaryCharacters,

@@ -7,23 +7,24 @@ import { cloneGameState } from '../game/ledger';
 import type { GameState, Resolution } from '../game/types';
 import { guardian } from '../game/kingdoms';
 import { AlliedStage } from './AlliedStage';
-import { resumeLesson, saveLessonMove } from './alliedTrial';
+import { streetLaunch,resumeLesson, saveLessonMove } from './alliedTrial';
 import { GuardianIntro } from './Guardian';
 import { guardianLaunch, clockworkLaunch } from './king';
 
 function session(run: GameState) {
   if (run.battleJournal?.awaiting) return null;
+  const street=run.routing?.gate?.stop.at==='patrol'||run.routing?.gate?.stop.source==='cartel-debt';
   const entry = run.battleJournal?.pending
     ? null
     : openEncounter(
         cloneGameState(run),
-        (run.rulesRevision ?? 1) >= 19 ? guardianLaunch(run) : clockworkLaunch(run),
+        (run.rulesRevision ?? 1) >= 19 ? street?streetLaunch(run):guardianLaunch(run) : clockworkLaunch(run),
       );
   const battle = entry?.battle ?? resumeLesson(run);
   const j = (entry?.resolution.state ?? run).battleJournal!;
-  const g = (run.rulesRevision ?? 1) >= 19 ? guardian(run.chapterPlans[j.pending!.chapter]!.kingdom!) : undefined;
+  const g = !street && (run.rulesRevision ?? 1) >= 19 ? guardian(run.chapterPlans[j.pending!.chapter]!.kingdom!) : undefined;
   return {
-    entry: entry?.resolution,
+    street,entry: entry?.resolution,
     battle,
     g,
     flight: j.flight!,
@@ -73,7 +74,8 @@ export default function KingTrial({
       </Container>
     );
   const { battle, flight, g } = initial;
-  if (intro && g)
+  const debt = initial.street && flight.offer.source==='cartel-debt';
+  if (intro && (g || debt))
     return (
       <GuardianIntro
         run={run}
@@ -86,7 +88,8 @@ export default function KingTrial({
     <AlliedStage
       battle={battle}
       guardian={g}
-      legacyKing={!g}
+      introduced={debt}
+      legacyKing={!g&&!initial.street}
       fresh={!!initial.entry}
       instant={instant}
       controller={flight.controller}

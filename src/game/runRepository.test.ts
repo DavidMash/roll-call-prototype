@@ -1,4 +1,4 @@
-import { BALANCE_16_RULESET, CHAPTER_INFERNO_RULESET, TREASURY_RULESET, MERCHANT_RULESET } from './rulesRevision';
+import { CARTEL_RULESET, GUARDIAN_RULESET, WORLD_RULESET, BALANCE_16_RULESET, CHAPTER_INFERNO_RULESET, TREASURY_RULESET, MERCHANT_RULESET } from './rulesRevision';
 import { CONTRABAND_RULESET, KINGDOM_RULESET, HEXER_RULESET, HUNTER_RULESET, ITEM_SALES_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, BALANCE_RULESET, COLLECTOR_RULESET, CARGO_ECONOMY_RULESET, CARAVAN_RULESET, REWARD_SESSIONS_RULESET, CURRENT_RULESET, ITEM_OFFERS_RULESET, LEGACY_RULESET } from './rulesRevision';
 import { describe, expect, it } from 'vitest';
 import { dispatch, newRun } from './engine';
@@ -11,13 +11,24 @@ import type { RunHistoryV2Event } from './runHistoryV2';
 import type { RunLedgerChunk } from './types';
 
 describe('run ledger repository', () => {
-  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] as const)('round-trips revision %i and rejects relabeling an existing run', async revision => {
+  it('keeps exported ledger events detached from the committed snapshot', async () => {
+    const repository = new MemoryRunRepository();
+    const run = newRun('isolated-export', undefined, { rulesRevision: 21 });
+    await repository.commit('normal', run.session, [run.ledgerChunk]);
+    const snapshot = (await repository.exportSnapshot('normal'))!;
+    const original = structuredClone(snapshot);
+    expect(snapshot.chunks[0].events.length).toBeGreaterThan(0);
+    Object.assign(snapshot.chunks[0].events[0] as object, { kind: 'mutated' });
+    expect(await repository.exportSnapshot('normal')).toEqual(original);
+  });
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21] as const)('round-trips revision %i and rejects relabeling an existing run', async revision => {
     const repository = new MemoryRunRepository();
     const initial = newRun('rules-compatibility', undefined, { rulesRevision: revision });
     await repository.commit('normal', initial.session, [initial.ledgerChunk]);
     const snapshot = (await repository.exportSnapshot('normal'))!;
     expect(snapshot.ruleset).toBe([LEGACY_RULESET, BALANCE_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET,
-      CARAVAN_RULESET, CARGO_ECONOMY_RULESET, COLLECTOR_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, ITEM_SALES_RULESET, HUNTER_RULESET, HEXER_RULESET, KINGDOM_RULESET, TREASURY_RULESET, MERCHANT_RULESET, CHAPTER_INFERNO_RULESET, BALANCE_16_RULESET, CONTRABAND_RULESET, CURRENT_RULESET][revision - 1]);
+      CARAVAN_RULESET, CARGO_ECONOMY_RULESET, COLLECTOR_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, ITEM_SALES_RULESET, HUNTER_RULESET, HEXER_RULESET, KINGDOM_RULESET, TREASURY_RULESET, MERCHANT_RULESET, CHAPTER_INFERNO_RULESET, BALANCE_16_RULESET, CONTRABAND_RULESET, CURRENT_RULESET, GUARDIAN_RULESET, WORLD_RULESET, CARTEL_RULESET][revision - 1]);
     const restored = new MemoryRunRepository();
     await restored.importSnapshot(snapshot, { replaceExisting: false });
     const state = (await restored.load('normal'))!.session.state;

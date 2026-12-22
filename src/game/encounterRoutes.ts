@@ -5,13 +5,14 @@ import { encounterNode } from './progression';
 import { chapterRoundForRound } from './chapters';
 
 export type Stop = { initiative?: import('./battleTerms').Initiative; round: number; source: string } & (
+  | { at:'patrol' }
   | { at: 'opening'; occupies?: boolean }
   | { at: 'map'; kind: 'interception' | 'finalTrial' | 'additional' }
   | { at: 'character' | 'review' | 'rewards' | 'conquest' | 'between' | 'ending'; afterClaims?: number }
 );
 type Gate = { stop: Stop; parent: GameState['phase']; stage: 'ready' | 'resume' | 'detour'; token: number };
 export type Routing = { stops: Stop[]; gate?: Gate; preparedFinal?: number; escapedInterception?: number };
-export const kindOf = (stop: Stop) => (stop.at === 'map' ? stop.kind : 'additional');
+export const kindOf = (stop: Stop) => (stop.at==='patrol'?'interception':stop.at === 'map' ? stop.kind : 'additional');
 
 function stopAt(s: GameState, at: Stop['at'], round = s.round) {
   return s.routing?.stops.find(
@@ -26,7 +27,7 @@ function stopAt(s: GameState, at: Stop['at'], round = s.round) {
       ),
   );
 }
-function park(s: GameState, stop: Stop) {
+export function park(s: GameState, stop: Stop) {
   s.routing!.gate = { stop, parent: s.phase, stage: 'ready', token: s.nextActionId };
 }
 export function openingStop(r: Resolver) {
@@ -93,6 +94,7 @@ export function parkInteraction(s: GameState) {
 }
 export function routeError(s: GameState, a: Action): string | null | undefined {
   const gate = s.routing?.gate;
+  if(a.type==='POLICE')return (s.rulesRevision??1)>=21 && gate?.stop.at==='patrol' && !gate.stop.initiative && gate.token===a.token && ['attack','run','surrender'].includes(a.choice)?null:'Expired Police encounter.';
   if (a.type === 'RETURN_FROM_BATTLE') {
     if (!gate || gate.stage === 'ready' || gate.token !== a.token) return 'Expired encounter continuation.';
     return null;
@@ -155,6 +157,7 @@ export function finishRoute(s: GameState, escaped: boolean) {
 
 // A saved route can only restore the destination determined by its initiating transaction.
 const parents: Record<Stop['at'], GameState['phase']> = {
+  patrol:'round',
   opening: 'round',
   map: 'shop',
   character: 'quest',
@@ -170,6 +173,9 @@ export function validateRoute(s: GameState) {
   const { stop, parent, stage, token } = g;
   const receipt = s.battleJournal?.receipts.at(-1);
   if (
+    (stop.at==='patrol' && ((s.rulesRevision??1)<21 || stop.source!=='police' || stage!=='ready' ||
+      !s.npcProgression.patrol?.checked.includes(stop.round) ||
+      (stop.initiative!==undefined && stop.initiative!=='failedEscape' && stop.initiative!=='policeAttack'))) ||
     !Object.hasOwn(parents, stop.at) ||
     parents[stop.at] !== parent ||
     !['ready', 'resume', 'detour'].includes(stage) ||

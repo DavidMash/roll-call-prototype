@@ -53,6 +53,17 @@ export function automaticLaunch(run: GameState, launch: Launch) {
     };
   });
 }
+export function streetLaunch(run:GameState){
+  const stop=run.routing!.gate!.stop;
+  const police=stop.at==='patrol';
+  const opponentName=police?'Police':'Enforcer';
+  const gear=worldGear(run,opponentName,JSON.stringify([run.seed,stop.source,stop.round]));
+  return automaticLaunch(run,{version:controllerVersion,controller:gear.controller,offer:{
+    source:stop.source,kind:police?'interception':'additional',opponentName,
+    opponent:gear.loadout,npcLevel:gear.controller.combat.level,baseAP:gear.settings.baseAP,
+    initiative:stop.initiative
+  }});
+}
 export function resumeLesson(run: GameState) {
   return run.battleJournal?.flight?.team ? restoreTeam(run) : restoreBattle(run);
 }

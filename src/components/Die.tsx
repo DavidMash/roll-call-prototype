@@ -116,7 +116,7 @@ export function Die({ participant, die, animated = false, rosterSlot, display, s
       <div className="die-flight-arc">
       <Text size="xs" c="dimmed" className="die-id">{die.owner === 'boss' ? 'CURSED' : playerLabel}</Text>
       {wardenLocked && <div className="die-lock-overlay" aria-hidden="true"><span>🔒</span><span>{wardenSelectable ? 'SELECT' : 'LOCKED'}</span></div>}
-      {mutation?.kind === 'snakeEyes' && <span className="boss-face-badge" aria-hidden="true" title={revision >= 12 ? 'Transformed face · The First Legion' : 'Snake Eyes'}>{revision >= 12 ? '1' : 'S'}</span>}
+      {mutation?.kind === 'snakeEyes' && <span className="boss-face-badge" aria-hidden="true" title={revision >= 19 ? 'Transformed face · The Snake Eyes' : revision >= 12 ? 'Transformed face · The First Legion' : 'Snake Eyes'}>{revision >= 12 ? '1' : 'S'}</span>}
       {mutation?.kind === 'infected' && <span className="boss-face-badge infected" aria-hidden="true" title="Infected">!</span>}
       {isFetchTarget && <span className="fetch-face-badge" aria-hidden="true" title="Fetch target">FETCH</span>}
       {hotPotato && <span className="hot-potato-badge" aria-hidden="true" title="Hot Potato">HOT</span>}

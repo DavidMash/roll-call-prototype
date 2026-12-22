@@ -1,3 +1,4 @@
+import { RulesRevisionContext } from '../components/RulesRevisionContext';
 import { riveActivePoses } from '../game/riveDicePresentation';
 import { ScorecardRefresh } from '../components/RoundScreen';
 import { LightningStrikeModal } from '../components/LightningStrikeModal';
@@ -1680,7 +1681,7 @@ export function BattlePreview(p: PreviewProps) {
                   stand
                     ? [
                         term('lastStand'),
-                        text(' · Recover before your turn ends to avoid a Knockout. '),
+                        text(team ? ' · Recover before your team’s turn ends to avoid a Knockout. ' : ' · Recover before your turn ends to avoid a Knockout. '),
                         term('adrenaline'),
                         text(' doubles your starting AP.'),
                       ]
@@ -1702,7 +1703,7 @@ export function BattlePreview(p: PreviewProps) {
               )}
               <RichDescription
                 copy={[
-                  text('Finish your turn with a lead at least as large as the '),
+                  text(team ? 'Finish your team’s turn with a lead at least as large as the ' : 'Finish your turn with a lead at least as large as the '),
                   term('endZone'),
                   text(' to force a '),
                   term('lastStand'),
@@ -1861,7 +1862,7 @@ export function BattlePreview(p: PreviewProps) {
     <CurrencyTransferProvider controller={wallet}>
       {transfer.effects}
       <CurrencyTransferLayer />
-      {arena}
+      <RulesRevisionContext.Provider value={player.rulesRevision ?? 1}>{arena}</RulesRevisionContext.Provider>
       {recovery && !result && (
         <div className="recovery-note" role="status" data-side={recovery}>
           {label(recovery)} · RECOVERED
