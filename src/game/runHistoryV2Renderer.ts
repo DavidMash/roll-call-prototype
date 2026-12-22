@@ -1,6 +1,6 @@
 import { decimalPips } from './scoring';
 import { TREASURIES } from './treasuries';
-import { KINGDOMS } from './kingdoms';
+import { kingdomInfo, KINGDOMS } from './kingdoms';
 import { ITEMS } from './items';
 import { FLAMES } from './flames';
 import { HANDS } from './hands';
@@ -128,10 +128,10 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
     case 'merchant_visit': return `MERCHANT · Chapter ${event.chapter} · ${event.operation}${event.price===undefined?'':' · '+event.price+'G'} · ${event.offers.map(o=>ITEMS[o.type].name+' '+o.price+'G'+(o.sold?' SOLD':'')).join(' / ')} · balance ${event.balance}G`;
     case 'run_started': return `RUN · ${event.seed} · schema ${event.schemaVersion} · ${event.ruleset} · starting wallet ${number(event.initialGold)}G / ${number(event.initialTemper ?? 0)}T`
       + (event.runMode === 'scenario' ? ` · SCENARIO ${event.scenarioName ?? event.scenarioId} (${event.scenarioId} v${event.scenarioVersion})` : '');
-    case 'chapter_started': return event.kingdom ? `CHAPTER ${number(event.chapter)} · ${KINGDOMS[event.kingdom].name}${event.treasury ? ' · Treasury: ' + TREASURIES[event.treasury].name : ''} · Final Trial: ${KINGDOMS[event.kingdom].trialName}` : `CHAPTER ${number(event.chapter)} · ${event.miniBoss} / ${event.boss}`;
+    case 'chapter_started': return event.kingdom ? `CHAPTER ${number(event.chapter)} · ${KINGDOMS[event.kingdom].name}${event.treasury ? ' · Treasury: ' + TREASURIES[event.treasury].name : ''} · Final Trial: ${kingdomInfo(event.kingdom,event.guardian?19:18).trialName}` : `CHAPTER ${number(event.chapter)} · ${event.miniBoss} / ${event.boss}`;
     case 'round_attempt_started': {
       const target = event.target as typeof event.target & { final?: number };
-      return `ROUND ${number(event.round)} · Attempt ${number(event.attempt)} · Goal ${number(target.finalGoal ?? target.final ?? 0)}${event.treasury ? ` · TREASURY · ${TREASURIES[event.treasury].name}` : event.kingdom ? ` · FINAL TRIAL · ${KINGDOMS[event.kingdom].trialName}` : event.boss ? ` · ${event.boss}` : ''}`;
+      return `ROUND ${number(event.round)} · Attempt ${number(event.attempt)} · Goal ${number(target.finalGoal ?? target.final ?? 0)}${event.treasury ? ` · TREASURY · ${TREASURIES[event.treasury].name}` : event.kingdom ? ` · FINAL TRIAL · ${kingdomInfo(event.kingdom,event.guardian?19:18).trialName}` : event.boss ? ` · ${event.boss}` : ''}`;
     }
     case 'hand_scored': return renderHandScoredV2(event);
     case 'special_die_activated': return `SPECIAL DIE · ${specialDieLabel(event.dieType)} Lv${number(event.level)} · ${die(event.dieId)} · ${campHistoryText(event.detail)}`;
@@ -239,7 +239,7 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
     case 'inferno_suspension_changed': return `INFERNO · ${event.suspended ? 'SUSPENDED' : 'REACTIVATED'} · ${event.reason}`;
     case 'boss_state_changed': {
       const name = (legacy: string) => event.treasury ? TREASURIES[event.treasury].name : event.kingdom
-        ? `FINAL TRIAL · ${KINGDOMS[event.kingdom].trialName}` : `BOSS · ${legacy}`;
+        ? `FINAL TRIAL · ${kingdomInfo(event.kingdom,event.guardian?19:18).trialName}` : `BOSS · ${legacy}`;
       if (event.boss === 'warden' && event.change === 'warden_release') {
         const die = event.dieIds[0] === undefined ? 'unknown die' : `die ${event.dieIds[0]}`;
         if (event.state === 'initial') return `${name('Warden')} initial ${die} active`;

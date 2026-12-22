@@ -5,6 +5,7 @@ import { hearts } from '../components/BustScreen';
 import { formatExactScore } from '../game/copy';
 import { type BattleResult, type CompetitiveBattle } from '../game/battle';
 import type { Presentation } from './battlePresentation';
+import { Crown,type Guardian } from './Guardian';
 import { battleDetails, compact, impactMs, remark, resultCopy, type Rival } from './battleClimax';
 import './battleFinish.css';
 
@@ -48,6 +49,7 @@ type Props = {
   teaching?: boolean;
   result: BattleResult;
   name: Rival;
+  king?: boolean | Guardian;
   portrait: 'hunter' | 'pilgrim' | 'enforcer' | 'police';
   scene: Presentation;
   instant: boolean;
@@ -63,6 +65,7 @@ export function BattleFinish({
   teaching,
   result: r,
   name,
+  king,
   portrait,
   scene,
   instant,
@@ -80,7 +83,7 @@ export function BattleFinish({
     restored || instant || reduced ? 'results' : 'impact',
   );
   const [stats] = useState(() => battleDetails(battle, !!ally));
-  const [line] = useState(() => remark(battle.configuration.seed, name, r, params.get('line')));
+  const [line] = useState(() => king ? null : remark(battle.configuration.seed, name, r, params.get('line')));
   const reactionMs = escape ? 920 : line ? 1440 : 1150;
   const contactMs = ko ? fractureMs : escape ? 260 : 220;
   const ref = useRef<HTMLDialogElement>(null);
@@ -134,7 +137,7 @@ export function BattleFinish({
   const maxLives = human.infernoRewards.upgrades.maxLives;
   const loss = r.livesBefore - r.livesAfter;
   const over = r.continuation === 'gameOver';
-  const parts = ['THE ' + name.toUpperCase(), ally ? 'YOU & THE ' + ally.toUpperCase() : 'YOU'];
+  const parts = [typeof king==='object'?king.king:king ? 'THE CLOCKWORK KING' : 'THE ' + name.toUpperCase(), ally ? 'YOU & THE ' + ally.toUpperCase() : 'YOU'];
   return (
     <dialog
       ref={ref}
@@ -160,7 +163,7 @@ export function BattleFinish({
       {stage === 'reaction' && (
         <div className="reaction-stage">
           <div className="finish-eyes">
-            <CharacterEyes character={portrait} pose="idle" />
+            {typeof king==='object'?<Crown g={king}/>:king ? <strong>↔ THE PENDULUM</strong> : <CharacterEyes character={portrait} pose="idle" />}
           </div>
           {line && <p>“{line}”</p>}
         </div>
@@ -275,7 +278,7 @@ export function BattleFinish({
                     <thead>
                       <tr>
                         <th></th>
-                        <th>{name}</th>
+                        <th>{typeof king==='object'?king.king:king ? 'Clockwork King' : name}</th>
                         <th>You</th>
                         {ally && <th>{ally}</th>}
                       </tr>

@@ -1,3 +1,4 @@
+import { trialAt } from './kingdoms';
 import { infernoBattleUpgrades } from './infernoRewards';
 import {teacher} from './teaching';
 import {currentQuest} from './quests';
@@ -17,6 +18,8 @@ import type { GameState } from './types';
 
 export type BattleKind = 'finalTrial' | 'interception' | 'additional';
 export interface RunBattleOffer {
+  /** Opt in only when the encounter replaces this scheduled human Final Trial. */
+  humanTrial?: import('./kingdoms').GuardianTrial;
   intervention?: import('./intervention').Intervention;
   npcLevel?: number;
   kind: BattleKind;
@@ -115,7 +118,7 @@ export function constructBattle<T>(run: GameState, request: RunBattleOffer, crea
       ? journal.retry
       : undefined;
   const offer = retry?.offer ?? request;
-  const { kind, source, opponentName } = offer;
+  const { kind, source, opponentName, humanTrial } = offer;
   const additional = kind === 'additional';
   if (!additional || stop?.at === 'map') {
     const error = validateAction(
@@ -126,6 +129,11 @@ export function constructBattle<T>(run: GameState, request: RunBattleOffer, crea
   }
   const {round,chapter,opportunity} = encounterIdentity(run,offer);
   if (stop && stop.round !== round) throw Error('Stale encounter route.');
+  if (humanTrial && (!import.meta.env?.DEV || ((run.rulesRevision ?? 1) < 19 &&
+      !(source === 'king:clockwork' && humanTrial === 'pendulum'))))
+    throw Error('Guardian configuration unavailable for this run.');
+  if (humanTrial && (kind !== 'finalTrial' || run.bossSchedule[round] !== humanTrial || !trialAt(run, round, humanTrial)))
+    throw Error('Battle does not match the scheduled Final Trial.');
   const local = chapterRoundForRound(round);
   if (
     !source ||
@@ -185,7 +193,7 @@ export function constructBattle<T>(run: GameState, request: RunBattleOffer, crea
       temper: state.temper,
       rerolls: state.infernoRewards.upgrades.manualRerolls,
       upgrades: state.battleUpgrades ?? infernoBattleUpgrades(state.infernoRewards),
-      origin: { state, additional, runId: pending.runId },
+      origin: { state, additional, runId: pending.runId, ...(humanTrial && { trial: humanTrial }) },
     },
   },attempt);
   if (choice?.source === 'voluntary')
@@ -356,6 +364,7 @@ export function settleRunBattle(run: GameState, battle: CompetitiveBattle|TeamBa
         ...(intervention && { intervention: structuredClone(intervention) }),
         ...(pending.npcLevel !== undefined && {npcLevel:pending.npcLevel}),
         kind,
+        ...(config.human.origin?.trial && { humanTrial: config.human.origin.trial }),
         source: pending.source,
         opponentName: pending.opponentName,
         first: config.first,

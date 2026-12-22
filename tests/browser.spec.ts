@@ -670,7 +670,7 @@ test('physical dice default to Animated and persist the Classic Pips preference 
 test('successful normal encounter shows a reconciled Round Summary before the Shop map', async ({ page }) => {
   const seed = findShopSeed();
   let game = newRun(seed).state;
-  await page.goto(`/?seed=${seed}&speed=instant`);
+  await page.goto(`/?seed=${seed}&speed=instant&legacyCampaign=19`);
   await matchBoard(page, game);
   while (game.phase === 'round') game = await playBest(page, game);
   expect(game.phase).toBe('roundSummary');

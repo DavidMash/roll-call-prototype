@@ -18,7 +18,7 @@ test('Chapter splash leads into one complete current-Chapter map without reveali
   await page.setViewportSize({ width: 390, height: 844 });
   const seed = 'chapter-presentation';
   const expected = newRun(seed).state.chapterPlans[1]!;
-  await page.goto(`/?seed=${seed}&speed=sequenced`);
+  await page.goto(`/?seed=${seed}&speed=sequenced&legacyCampaign=19`);
   await enterRun(page);
 
   const splash = page.getByTestId('chapter-splash');
@@ -159,7 +159,7 @@ test('Chapter splash leads into one complete current-Chapter map without reveali
 
 test('desktop Chapter map stays centered and compact instead of stretching into a timeline', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/?seed=chapter-map-desktop&speed=sequenced');
+  await page.goto('/?seed=chapter-map-desktop&speed=sequenced&legacyCampaign=19');
   await enterRun(page);
 
   const map = page.getByTestId('run-map-transition');

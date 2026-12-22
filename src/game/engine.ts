@@ -1327,6 +1327,7 @@ export interface NewRunOptions { battleStops?:Stop[]; rulesRevision?: Board['rul
 export function createInitialState(seed: string, options?: NewRunOptions): GameState {
   const diceInventory = createDiceInventory();
   const revision = options?.rulesRevision ?? options?.scenario?.rulesRevision ?? CURRENT_RULES_REVISION;
+  if (revision >= 19) snapshotRuleset(revision);
   const state: GameState = {
     ...(revision === 1 ? {} : { rulesRevision: revision }),
     phase: 'round', runMode: options?.runMode ?? 'normal', scenario: null,
@@ -1356,7 +1357,7 @@ export function createInitialState(seed: string, options?: NewRunOptions): GameS
     handLevels: initialHandLevels(), handPlayCounts: initialHandPlayCounts(), targetPracticeHand: null,
     scoreByHand: {}, effectScore: 0n, lastRoundPayout: null, roundSummary: null, flameSelection: null, specialOffer: null,
     manualRerollsRemaining: CONFIG.manualRerollsPerRound, manualRerollsUsedThisRound: 0, specialOfferEffects: initialSpecialOfferEffects(),
-    infernoRewards: initialInfernoRewardState(),
+    infernoRewards: {...initialInfernoRewardState(), ...(revision>=19 && {competitivePowers:true})},
     nextOfferId: 0, nextPlaybackEventId: 0, nextActionId: 0, nextHistorySeq: 0,
     stats: createStats(seed), actionJournal: [], history: [], historyV2: [], historyV2TimelineId: 0,
     historyV2Coverage: { complete: true, firstRound: 1, firstActionId: 0, firstSeq: 0 },
@@ -1383,6 +1384,7 @@ export function newRun(seed: string, random?: RandomSource, options?: NewRunOpti
 export function applyBoardCommand(resolver: Resolver, action: Action): boolean {
   const next = resolver.state;
   switch (action.type) {
+    case 'UNLOCK_WARDEN_DIE': resolver.unlockWardenDie(action.dieId); break;
     case 'ACCEPT_DOUBLE_OR_NOTHING': resolver.acceptDoubleOrNothing(); break;
     case 'DECLINE_DOUBLE_OR_NOTHING': resolver.declineDoubleOrNothing(action.reason); break;
     case 'TOGGLE_ALL_IN': resolver.toggleAllIn(); break;
@@ -1436,6 +1438,7 @@ export function applyBoardCommand(resolver: Resolver, action: Action): boolean {
 
 export function finishPlayerAction(resolver: Resolver): void {
   const next = resolver.state;
+  resolver.settleDecree();
   if (next.prey || next.quests?.contracts.at(-1)?.hunt) resolver.collectPeltIfSpaceOpened();
   if (next.prey) trackPrey(next, false);
   if (next.quests) resolver.refreshQuestProgress();
@@ -1443,7 +1446,9 @@ export function finishPlayerAction(resolver: Resolver): void {
 
 export function dispatch(state: GameState, action: Action, random?: RandomSource, options?: ResolverOptions): Resolution {
   const normalized = normalizeGameState(state);
-  const error = validateAction(normalized, action);
+  const error = (normalized.rulesRevision ?? 1) >= 19 && (action.type==='NEXT_ROUND'||action.type==='RETRY_ROUND')
+    && trialAt(normalized,normalized.round+Number(!normalized.bust))
+    ? 'Enter the scheduled Guardian battle.' : validateAction(normalized, action);
   if (error) {
     const rejected = rejectedActionHasLegacyMigration(state, normalized) ? normalized : state;
     return { state: rejected, session: sessionForState(rejected), events: [],
@@ -1465,7 +1470,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
       case 'SELECT_SPECIMEN': case 'CANCEL_QUEST_DECISION': case 'REVIEW_HANDOVER': case 'REVIEW_REFUSAL':
         resolver.questDecision(action); break;
       case 'RETREAT': resolver.retreat(); break;
-      case 'UNLOCK_WARDEN_DIE': resolver.unlockWardenDie(action.dieId); break;
+
       case 'BUY_DIE': {
         const offer = next.shop!.offers.find(item => item.id === action.offerId)!;
         const freePurchase = dicePurchaseIsFree(next.shop!);

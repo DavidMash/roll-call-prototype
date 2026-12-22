@@ -96,7 +96,8 @@ test('fresh Chapter one through the Inferno into a restored, playable Hunter Que
   const id = (n: string) => page.getByTestId(n);
   const button = (n: string | RegExp) => page.getByRole('button', { name: n, exact: typeof n === 'string' });
 
-  await page.goto('/?seed=' + trace.seed + '&speed=instant');
+  // This recorded trace plays the ordinary Pendulum at Round 6.
+  await page.goto('/?seed=' + trace.seed + '&speed=instant&legacyCampaign=18');
   await button('FREE PLAY').click();
   await page.addLocatorHandler(id('chapter-splash'), async () => {
     await id('chapter-splash').click();

@@ -48,7 +48,24 @@ export const KINGDOMS = {
   trial: string; trialName: string; mechanic: BossType; chapter: number; rule: string }>;
 
 export type KingdomId = keyof typeof KINGDOMS;
-export type Kingdom = typeof KINGDOMS[KingdomId];
+export type Kingdom = Omit<typeof KINGDOMS[KingdomId], 'trialName'|'rule'> & {trialName:string;rule:string};
+export type GuardianTrial = Kingdom['mechanic'];
+export const guardians = {
+ draconian:['SEVERUS','Dungeon',"Your very presence here is a crime.",'Choose one starting Die. Each manual Hand releases another locked Die.'],
+ clockwork:['HORATIO','Pendulum',"You're late.",'Play the requested side to switch between Left and Right Hands. Wrong-side Plays score ×0.5.'],
+ hypnotized:['FELIX','Grand Illusion','You seem unhappy. We can fix that.',KINGDOMS.hypnotized.rule],
+ corrupted:['MOLDER','Blight',"There's nothing wrong with the water.",'Scoring infects the exposed faces of your scoring Dice. Infected faces lose 3 Pips and suppress special effects.'],
+ vassalized:['BENEDICT','Royal Decree',"I'm afraid these orders come from above.",'Play the demanded Hand within three manual Plays or lose half your accumulated Score. Reaching the opposing End Zone avoids the penalty.'],
+ feudal:['REGINALD',"King's Share","Surely you weren't planning on keeping all of that?",'The King claims 10% of every Hand you score.'],
+ militant:['MAGNUS','Snake Eyes','There is only one acceptable outcome.','Each face you score becomes a One for the remainder of the battle.'],
+} as const satisfies Record<KingdomId,readonly [string,string,string,string]>;
+export function guardian(id:KingdomId) {
+ const [king,trial,line,rule]=guardians[id];
+ return {...KINGDOMS[id],id,king:'KING '+king,trialName:'The '+trial,subtitle:'and the '+trial,line,rule};
+}
+export function kingdomInfo(id:KingdomId,revision=1):Kingdom {
+ return revision>=19?guardian(id):KINGDOMS[id];
+}
 export const KINGDOM_IDS = Object.keys(KINGDOMS) as KingdomId[];
 export const HARVEST_GOAL_MULTIPLIER = 1.25;
 
@@ -57,8 +74,8 @@ export function kingdomForChapter(seed: string, chapter: number): KingdomId {
     n => addressedRng(seed, 'kingdom.selection', n));
 }
 
-export function trialAt(board: Pick<Board, 'chapterPlans'>, round: number, mechanic?: BossType | null) {
+export function trialAt(board: Pick<Board, 'chapterPlans'|'rulesRevision'>, round: number, mechanic?: BossType | null) {
   const id = round > 0 && round % 6 === 0 ? board.chapterPlans[Math.ceil(round / 6)]?.kingdom : undefined;
-  const kingdom = id && KINGDOMS[id];
+  const kingdom = id && kingdomInfo(id,board.rulesRevision);
   return kingdom && (!mechanic || kingdom.mechanic === mechanic) ? kingdom : undefined;
 }

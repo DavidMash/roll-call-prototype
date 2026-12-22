@@ -1049,3 +1049,18 @@
   font-size: clamp(11px, 3vw, 15px);
   padding: 4px 2px;
 }
+
+.duel .king-pendulum {
+  background: var(--screen-secondary);
+  color: white;
+  border-top: 2px solid var(--screen-primary);
+  border-radius: 6px;
+  font-size: clamp(10px, 2.8cqw, 13px);
+  text-align: center;
+  font-weight: 800;
+}
+.duel .king-pendulum + .duel-names .opponent {
+  color: var(--screen-primary);
+  font-size: clamp(11px, 3cqw, 14px);
+  padding-inline: 4px;
+}

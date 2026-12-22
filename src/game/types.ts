@@ -150,6 +150,7 @@ export interface RunNode {
   boss?: BossType;
 }
 export interface CallerBossState {
+  penaltyDue?: boolean;
   type: 'caller';
   calledHand: HandId;
   playsRemaining: number;
@@ -167,7 +168,7 @@ export interface WardenBossState {
   activeDieIds: number[];
   startingDieId: number | null;
 }
-export interface MarathonBossState { type: 'marathon'; cooldowns: Partial<Record<HandId, number>> }
+export interface MarathonBossState { share?: boolean; type: 'marathon'; cooldowns: Partial<Record<HandId, number>> }
 export interface QuickdrawBossState { type: 'quickdraw'; rightShotUsed: boolean; playedRightHand: HandId | null }
 export interface PendulumBossState { type: 'pendulum'; requestedSection: HandSection; switches: number }
 export interface FlyBossState { type: 'fly'; flyHand: HandId | null; caught: boolean; moves: number; mercyActive?: boolean }
@@ -290,6 +291,7 @@ export interface ScorePackageContribution {
 
 /** Canonical Score lineage for one root Play and every directly generated scoring descendant. */
 export interface ScorePackage {
+  tribute?: bigint;
   id: string;
   rootPlayId: string;
   initiatingHand: HandId;
@@ -393,7 +395,7 @@ export interface ResolvedDiePips {
 
 export type BossFaceMutation =
   | { kind: 'snakeEyes'; originalRank: Rank }
-  | { kind: 'infected' };
+  | { kind: 'infected'; blight?: boolean };
 
 export interface PhysicalFace {
   rank: Rank;
@@ -1221,6 +1223,7 @@ export type EventType =
   | 'ITEM_ACQUIRED' | 'ITEM_REPLACED' | 'ITEM_CAPACITY_INCREASED'
   | 'ITEM_ACTIVATED' | 'ITEM_RESOLVED' | 'ITEM_EXPIRED' | 'ITEM_SCORE_AWARDED' | 'ROUND_RETREATED';
 export interface EventRecord {
+  tributeTransfer?: ExactScore;
   wagerRemoval?: { before: ExactScore; after: ExactScore };
   participant?: import('./participantScope').ParticipantScope;
   id: number;

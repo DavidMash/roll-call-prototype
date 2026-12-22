@@ -184,12 +184,12 @@ export class CompetitiveBattle {
     if (this.settled || this.actor !== 'human' || !this.availability.human.wager) return;
     const offer = this.inspect('human').board.scoreWagers.pendingDoubleOrNothing;
     if (!offer) return;
-    const lead = this.difference - offer.packageScore;
+    const after = this.participants.projectAcceptance();
+    const lead = after.board.score - this.score('opponent') - after.tributeDelta;
     const danger = this.lastStand && recoveryNeeded(lead, this.endZone) > 0n;
     let blocked = danger && !this.points.remaining;
     // Reopening a spent row does not guarantee a legal combination on the new roll.
     if (!blocked && lead < 0n) {
-      const after = this.participants.projectAcceptance();
       blocked = boardAvailability(after.board, false, after.recovery).stage === 'finished';
     }
     return { offer, danger, blocked };
@@ -272,8 +272,8 @@ export class CompetitiveBattle {
       peer = this.score(other(id));
     return {
       ...preview,
-      projectsFlurry: id === 'human' && this.flurryAvailable && qualifiesForFlurry(preview.score, this.endZone),
-      projectedLeadChange: preview.wager?.meetsTarget !== false && score <= peer && score + preview.score > peer,
+      projectsFlurry: id === 'human' && this.flurryAvailable && qualifiesForFlurry(preview.grossScore, this.endZone),
+      projectedLeadChange: score <= peer && score + preview.movement > peer,
     };
   }
   private check(id: ParticipantId, events: readonly GameEvent[] = []) {
@@ -359,7 +359,7 @@ export class CompetitiveBattle {
         if (action.type === 'ACCEPT_DOUBLE_OR_NOTHING' && wager.blocked)
           return wager.danger ? 'Accepting would cause immediate Knockout. No recovery action remains.'
             : 'Accepting would leave you behind with no legal action.';
-      } else if (action.type !== 'RESOLVE_PELT') return status.reason;
+      } else if (action.type !== (status.dungeon?'UNLOCK_WARDEN_DIE':'RESOLVE_PELT')) return status.reason;
     }
     if (status.stage === 'finished') return status.reason;
     if (status.stage === 'recovery' && !status.recoveries.some((r) => matchesRecovery(r, action)))

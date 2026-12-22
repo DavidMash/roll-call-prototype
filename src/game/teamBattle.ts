@@ -154,9 +154,9 @@ export class TeamBattle {
   get wagerDecision() {
     if (this.active !== 'human' || !this.availability.human.wager) return;
     const offer = this.inspect('human').board.scoreWagers.pendingDoubleOrNothing!;
-    const lead = this.position('home').lead - offer.packageScore;
-    const danger = this.stand && lead <= -this.zone;
     const after = this.boards.projectAcceptance();
+    const lead = after.board.score - this.boards.peerThreshold('human') - after.tributeDelta;
+    const danger = this.stand && lead <= -this.zone;
     const done = boardAvailability(after.board, false, after.recovery).stage === 'finished';
     const blocked =
       lead < 0n &&
@@ -287,14 +287,14 @@ export class TeamBattle {
       play.dieIds.map((dieId) => ({ ...scope, dieId })),
       play.qualificationClaims,
     );
-    const change = p.wager?.meetsTarget === false && !p.wager.uncertain ? 0n : p.score;
+    const change = p.movement;
     return {
       ...p,
       projectsFlurry:
         id === 'human' &&
         !!this.config.human.upgrades?.flurry &&
         !this.refunded &&
-        qualifiesForFlurry(p.score, this.zone),
+        qualifiesForFlurry(p.grossScore, this.zone),
       difference: this.position('home').lead + (membership[id].team === 'home' ? change : -change),
     };
   }
@@ -401,7 +401,7 @@ export class TeamBattle {
       status.stage === 'decision' &&
       !(status.wager
         ? ['ACCEPT_DOUBLE_OR_NOTHING', 'DECLINE_DOUBLE_OR_NOTHING'].includes(action.type)
-        : action.type === 'RESOLVE_PELT')
+        : action.type === (status.dungeon?'UNLOCK_WARDEN_DIE':'RESOLVE_PELT'))
     )
       throw Error(status.reason);
     if (

@@ -18,6 +18,9 @@ import './battleLab.css';
 type Props = Pick<PreviewProps, 'receipt' | 'continueRun' | 'restart'> & {
   battle: TeamBattle | CompetitiveBattle;
   fresh: boolean;
+  legacyKing?:boolean;
+  guardian?:import('./Guardian').Guardian;
+  instant?:boolean;
   busy?: boolean;
   controller?: ControllerConfig;
   commit: (owner: TeamBattle | CompetitiveBattle) => void;
@@ -48,7 +51,7 @@ export function AlliedStage(p: Props) {
               : 'I’m coming with you.'
         : 'We stand together.';
   const [speed, changeSpeed] = useState<PreviewProps['speed']>(() =>
-    options.has('instant') ? 'Instant' : options.has('fast') ? 'Accelerated' : 'Standard',
+    p.instant || options.has('instant') ? 'Instant' : options.has('fast') ? 'Accelerated' : 'Standard',
   );
   const [numbers, setNumbers] = useState<PreviewProps['numbers']>('pips');
   const [viewLock, setViewLock] = useState(false);
@@ -78,6 +81,7 @@ export function AlliedStage(p: Props) {
     locked,
     !!team,
     b,
+    !!p.guardian,
   );
   const file = useSharedRiveDiceFile();
   const boards = useMemo(
@@ -252,6 +256,8 @@ export function AlliedStage(p: Props) {
         locked,
         frame,
       }}
+      king={p.guardian??p.legacyKing}
+      futureTribute={launching?0n:frames.slice(1).reduce((n,e)=>n+(e.tributeTransfer??0n),0n)}
       restoredSession={!p.fresh}
       saving={p.busy}
       teaching={teaching}

@@ -1,0 +1,122 @@
+.royal-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 5000;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100dvh;
+  background: #030406;
+  color: var(--royal);
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  animation: royal-black 0.24s ease-out;
+}
+.royal-intro > div {
+  width: min(92vw, 680px);
+  animation: royal-arrival 0.5s ease-out both;
+  text-align: center;
+}
+.royal-intro q,
+.royal-intro strong,
+.royal-intro em {
+  display: block;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .royal-intro strong { animation: royal-arrival .28s .12s both; }
+  .royal-intro em { animation: royal-arrival .28s .24s both; }
+}
+.royal-intro q {
+  font-size: clamp(24px, 4vw, 41px);
+  font-weight: 600;
+}
+.royal-intro strong {
+  font-size: clamp(31px, 7vw, 68px);
+  letter-spacing: 0.055em;
+  text-shadow: 0 0 22px color-mix(in srgb, currentColor 38%, transparent);
+}
+.royal-intro em {
+  font:
+    italic clamp(21px, 4vw, 34px) Georgia,
+    serif;
+  margin-top: 8px;
+  color: #fff;
+}
+.royal-intro small {
+  position: absolute;
+  bottom: 7%;
+  letter-spacing: 0.24em;
+  font-weight: 800;
+  color: #d6d6da;
+}
+.royal-eyes {
+  display: grid;
+  justify-items: center;
+  width: min(95%, 460px);
+  margin: auto;
+}
+.royal-eyes .royal-crown {
+  width: 33%;
+  filter: drop-shadow(0 0 6px currentColor);
+}
+.royal-eyes .character-art,
+.royal-intro .character-art {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 480/174;
+  max-height: 28dvh;
+  margin: auto;
+}
+.turn-band .royal-eyes,
+.duel .royal-eyes {
+  width: 150px;
+}
+.duel .royal-eyes .character-art {
+  width: 100%;
+  height: 54px;
+}
+.dungeon-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: center;
+  padding: 4px;
+}
+.dungeon-choice button {
+  border: 1px solid currentColor;
+  color: white;
+  background: #111a24;
+  border-radius: 6px;
+  padding: 7px;
+  cursor: pointer;
+}
+.duel .king-pendulum {
+  text-transform: none;
+  background: color-mix(in srgb, var(--screen-secondary) 44%, #111821);
+  padding: 3px;
+  line-height: 1.25;
+}
+@keyframes royal-black {
+  from {
+    background: #000;
+  }
+}
+@keyframes royal-arrival {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .royal-intro,
+  .royal-intro > div {
+    animation: none;
+  }
+}

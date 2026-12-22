@@ -53,8 +53,8 @@ import './battleLab.css';
 import { reduced, cinematic, usePresentation } from './battlePresentation';
 import { BattlePreview, previewStart } from './BattlePreview';
 const integrated = location.pathname.startsWith('/battle-integration');
-const reviewing = integrated || location.pathname.replace(/\/$/, '') === '/battle-preview';
-const key = integrated ? 'roll-call.dev.battle-integration' : reviewing ? 'roll-call.dev.battle-preview.v1' : 'roll-call.dev.battle-lab.v1';
+const previewRoute = integrated || location.pathname.replace(/\/$/, '') === '/battle-preview';
+const key = integrated ? 'roll-call.dev.battle-integration' : previewRoute ? 'roll-call.dev.battle-preview.v1' : 'roll-call.dev.battle-lab.v1';
 function load() {
   const params = new URLSearchParams(location.search);
   const name =
@@ -80,7 +80,7 @@ function load() {
     // A damaged local lab replay does not affect ordinary saves.
   }
   const character = (params.get('character') ||
-    (reviewing && !params.has('preset') && !params.has('build') ? 'Hunter' : '')) as Profile;
+    (previewRoute && !params.has('preset') && !params.has('build') ? 'Hunter' : '')) as Profile;
   const level = Number(params.get('level') || 10);
   const education=character==='Wanderer'&&params.has('education')&&Number.isSafeInteger(level)&&level>0?
     reviewEducation(params.get('education'),authoredBattle(character,level,'review').opponent.dice.length):undefined;
@@ -88,22 +88,22 @@ function load() {
     Object.hasOwn(combatProfiles, character) && Number.isSafeInteger(level) && level > 0
       ? authoredBattle(character, level, params.get('gear') || 'standard',education)
       : fixtureSettings(name);
-  if (reviewing && fallback.combat?.character === 'Enforcer' && level >= 10 && params.has('formation')) {
+  if (previewRoute && fallback.combat?.character === 'Enforcer' && level >= 10 && params.has('formation')) {
     prepareFormation(fallback, params.get('formation')!);
   }
   const tour = params.get('tour');
-  if (reviewing && tour && Object.hasOwn(tours, tour)) playtestBuild(fallback, tour as keyof typeof tours);
+  if (previewRoute && tour && Object.hasOwn(tours, tour)) playtestBuild(fallback, tour as keyof typeof tours);
   else equipHuman(fallback, params.get('build') ?? 'basic');
-  if (reviewing) finishFixture(fallback, params.get('finish'));
+  if (previewRoute) finishFixture(fallback, params.get('finish'));
   const sample = params.get('flame');
-  if (reviewing && sample && Object.hasOwn(FLAMES, sample))
+  if (previewRoute && sample && Object.hasOwn(FLAMES, sample))
     fallback.flames = [{ type: sample as keyof typeof FLAMES, investment: 50 }];
   fallback.upgrades = { quicken: Number(params.get('q') ?? fallback.upgrades.quicken),
     flurry: params.has('flurry') ? params.get('flurry') === '1' : fallback.upgrades.flurry };
   const strategy = strategies.find((s) => s === params.get('strategy'));
   if (fallback.combat && strategy) fallback.combat.strategy = strategy;
   if (params.has('seed')) fallback.seed = params.get('seed')!;
-  if (reviewing && params.has('rivalScore')) fallback.opponent.score = params.get('rivalScore')!;
+  if (previewRoute && params.has('rivalScore')) fallback.opponent.score = params.get('rivalScore')!;
   if (params.has('lead')) fallback.human.score = params.get('lead')!;
   if (params.get('first') === 'opponent') fallback.first = 'opponent';
   for (const id of battleActors)
@@ -116,7 +116,7 @@ function load() {
   try {
     const settings: FixtureSettings = params.has('config') ? JSON.parse(params.get('config')!) : fallback;
     const battle = new CompetitiveBattle(configuredBattle(settings));
-    if (reviewing && previewStart(battle, params)) return { settings, battle, opening: [] as GameEvent[] };
+    if (previewRoute && previewStart(battle, params)) return { settings, battle, opening: [] as GameEvent[] };
     return { settings, battle, opening: battle.events.flatMap((r) => r.events) };
   } catch {
     const clean: FixtureSettings = fixtureSettings(name);
@@ -129,12 +129,16 @@ function load() {
 }
 export default function BattleLab({integration}: {integration?: {
   cinematic?: boolean;
+  king?: boolean;
+  saving?: boolean;
+  instant?: boolean;
   session: ReturnType<typeof load>;
   receipt: () => import('../game/runBattle').BattleReceipt | undefined;
   controller: import('../game/npcController').ControllerConfig;
   commit: (command: BattleCommand) => void;
   continueRun: () => void;
 }} = {}) {
+  const reviewing = !!integration || previewRoute;
   const [session, setSession] = useState(() => integration?.session ?? load());
   const { battle, settings } = session;
   const [version, render] = useState(0),
@@ -147,7 +151,7 @@ export default function BattleLab({integration}: {integration?: {
   const showOpening = reviewing && (cinematic || !!integration?.cinematic);
   const [instant, setInstant] = useState(
     () =>
-      (!showOpening && matchMedia('(prefers-reduced-motion: reduce)').matches) ||
+      integration?.instant || (!showOpening && matchMedia('(prefers-reduced-motion: reduce)').matches) ||
       (reviewing && new URLSearchParams(location.search).get('speed') === 'Instant'),
   );
   const [mode, setMode] = useState<Mode>(() =>
@@ -161,7 +165,7 @@ export default function BattleLab({integration}: {integration?: {
         : (settings.combat?.tier ?? initialTier(initialMode())),
     );
   const [speed, setSpeed] = useState<Speed>(() =>
-    (!showOpening && matchMedia('(prefers-reduced-motion: reduce)').matches) ||
+    integration?.instant || (!showOpening && matchMedia('(prefers-reduced-motion: reduce)').matches) ||
     (reviewing && new URLSearchParams(location.search).get('speed') === 'Instant')
       ? 'Instant'
       : reviewing && new URLSearchParams(location.search).get('speed') === 'Accelerated'
@@ -273,7 +277,7 @@ export default function BattleLab({integration}: {integration?: {
     commit({ ...token, action });
   }
   function commit(command: BattleCommand) {
-    if (locked || scene.busy) return 'Playback is resolving.';
+    if (integration?.saving || locked || scene.busy) return 'Playback is resolving.';
     const reply = battle.submit(command);
     const loss = reply.events.find(e => e.wagerRemoval);
     setNotice(reply.error ?? (loss?.wagerRemoval ? loss.message + ' · −' +
@@ -571,7 +575,7 @@ export default function BattleLab({integration}: {integration?: {
         tier={tier}
         speed={speed}
         choreography={reviewing}
-        locked={locked || (reviewing && (viewLock || scene.busy || scene.hidden))}
+        locked={!!integration?.saving || locked || (reviewing && (viewLock || scene.busy || scene.hidden))}
         change={changeController}
         setSpeed={(s) => {
           setSpeed(s);
@@ -794,6 +798,8 @@ export default function BattleLab({integration}: {integration?: {
   if (reviewing)
     return (
       <BattlePreview
+        king={integration?.king}
+        saving={integration?.saving}
         receipt={integration?.receipt()}
         continueRun={integration?.continueRun}
         scene={scene}

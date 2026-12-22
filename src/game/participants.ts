@@ -1,3 +1,4 @@
+import { cleanupTemporaryBossFaces } from './bosses';
 import { recalculateMaxCharge } from './flames';
 import { livesAfterLoss } from './config';
 import { clearBootlegCopies } from './contraband';
@@ -26,7 +27,7 @@ export interface ParticipantLoadout {
 }
 export interface HumanLoadout extends ParticipantLoadout {
   /** Immutable replay origin. Only the participant transaction may edit the working run. */
-  origin?: { runId: string; state: GameState; additional: boolean };
+  origin?: { runId: string; state: GameState; additional: boolean; trial?: import('./kingdoms').GuardianTrial };
   precedingShopDiePurchase?: boolean;
   upgrades?: import('./battleUpgrades').BattleUpgrades;
   lives?: number;
@@ -36,6 +37,7 @@ export interface HumanLoadout extends ParticipantLoadout {
 }
 
 const participantCommands = [
+  'UNLOCK_WARDEN_DIE',
   'PLAY', 'MANUAL_REROLL', 'DEPLOY_TANK', 'FEED_FURNACE',
   'INVOKE_CHAMELEON', 'ACTIVATE_ITEM', 'TOGGLE_CHARGE',
   'TOGGLE_ALL_IN', 'ACCEPT_DOUBLE_OR_NOTHING', 'DECLINE_DOUBLE_OR_NOTHING',
@@ -70,7 +72,7 @@ function openBoard(seed: string, round: number, sequence: number, scope: Partici
         stage: state.shop.stage!, progression: state.bust ? 'retry_round' : 'next_round' });
     }
     state.round = round;
-    resolver.startRound(!!state.bust);
+    resolver.startRound(!!state.bust, 'forward', human.origin.trial);
     return { state, events: resolver.events };
   }
   const state = createInitialState(seed);
@@ -136,6 +138,9 @@ export class ParticipantEncounter {
     };
     this.boards = {human: open('human', human), opponent: open('opponent', opponent),
       ...(ally && { ally: open('ally', ally) })};
+    // Opening rolls can already contain genuine Free Plays.
+    for(const pkg of this.boards.human.scoreWagers.packages)
+      if(pkg.tribute) this.boards.opponent.score+=pkg.tribute;
   }
 
   // The local score which ties the other team. May be negative.
@@ -160,7 +165,7 @@ export class ParticipantEncounter {
   get nextSequence() { return this.sequence; }
   setHumanPressure(pressure: NonNullable<ParticipantBoardScope['pressure']>) {
     const state = this.boards.human;
-    if (state.flameSlots.some(f => f && ['allIn','doubleOrNothing','fullOfGrace'].includes(f.type)))
+    if (state.boss?.type==='caller' || state.boss?.type==='marathon' || state.flameSlots.some(f => f && ['allIn','doubleOrNothing','fullOfGrace'].includes(f.type)))
       state.participant = { ...state.participant!, pressure };
   }
 
@@ -169,7 +174,7 @@ export class ParticipantEncounter {
     const resolver = new Resolver(copy);
     resolver.acceptDoubleOrNothing();
     finishPlayerAction(resolver);
-    return {board:boardSnapshot(copy), recovery:(id:number)=>this.afterItem(copy,id)};
+    return {tributeDelta:resolver.tributeDelta,board:boardSnapshot(copy), recovery:(id:number)=>this.afterItem(copy,id)};
   }
   get journal(): readonly ParticipantReceipt[] { return structuredClone(this.receipts); }
 
@@ -209,6 +214,10 @@ export class ParticipantEncounter {
     if (!this.closed || !this.integrated) throw Error('No completed run battle.');
     const state = structuredClone(this.boards.human);
     state.historyV2 = structuredClone(this.receipts.filter(r => r.participantId === 'human').flatMap(r => r.history));
+    if(state.boss?.type==='snakeEyes'||state.boss?.type==='infected'){
+      cleanupTemporaryBossFaces(state.dice);
+      cleanupTemporaryBossFaces(Object.values(state.diceInventory.instances));
+    }
     delete state.participant;
     if (state.roundCheckpoint) delete state.roundCheckpoint.board.participant;
     return state;
@@ -248,14 +257,21 @@ export class ParticipantEncounter {
     if (error) throw Error(error);
     const preview = canonicalPlayPreview(board, hand, dieIds, 0, qualificationClaims);
     const pressure = board.participant?.pressure;
+    const tribute=board.boss?.type==='marathon' && board.boss.share && !board.bossSilenced ? preview.score/10n : 0n;
+    const grossScore=preview.score;
+    const net=grossScore-tribute;
     const wager = board.scoreWagers.allInArmed && pressure ? {
       needed: pressure.target > board.score ? pressure.target - board.score : 0n,
-      meetsTarget: board.score + preview.score >= pressure.target,
+      meetsTarget: board.score + net - tribute >= pressure.target,
       // The normal preview excludes downstream Free Plays and unresolved rolls.
       uncertain: board.dice.some(d => d.owner !== 'player' || d.effects.some(e => e.type !== 'basic')) ||
         board.flameSlots.some(f => f && f.type !== 'allIn') || board.itemInventory.slots.some(Boolean),
     } : undefined;
-    return { ...preview, wager };
+    const caller=board.boss?.type==='caller' && !board.bossSilenced ? board.boss : undefined;
+    const provisional=wager?.meetsTarget===false && !wager.uncertain ? 0n : net;
+    const total=board.score+provisional;
+    const penalty=caller && caller.playsRemaining<=1 && caller.calledHand!==hand && pressure && total<pressure.target ? total/2n : 0n;
+    return { ...preview, score:net, grossScore, tribute, penalty, movement:provisional-(provisional?tribute:0n)-penalty, wager };
   }
 
   /** Only deterministic recovery Items are projected. This copy never enters the journal. */
@@ -309,6 +325,7 @@ export class ParticipantEncounter {
       const receipt = {encounterId: this.id, participantId: actor, ...(this.attempt && {attempt:this.attempt}), sequence: this.sequence,
         action, events: resolver.events, history: next.historyV2.splice(0)};
 
+      if (actor==='human' && resolver.tributeDelta) this.boards.opponent.score += resolver.tributeDelta;
       this.boards[actor] = next;
       this.selections[actor] = emptySelection();
       this.receipts.push(receipt);

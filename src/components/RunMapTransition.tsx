@@ -1,5 +1,10 @@
+import { WorldMap } from './WorldMap';
+import { geography } from '../game/worldMap';
+import { chapterDamage } from '../game/engulfment';
+import type { GameState } from '../game/types';
+import { useMemo } from 'react';
 import { TREASURIES } from '../game/treasuries';
-import { KINGDOMS, type Kingdom } from '../game/kingdoms';
+import { kingdomInfo, type Kingdom } from '../game/kingdoms';
 import { Button, Modal, Paper, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { useEffect, useRef, useState } from 'react';
@@ -102,7 +107,7 @@ function accessibleNodeLabel(node: RunNode, chapterNumber: number, state: MapNod
   return `${nodeLabel(node)}, ${stateLabel}`;
 }
 
-export function RunMapTransition({ seed, event, onContinue }: { seed: string; event: GameEvent; onContinue: () => void }) {
+export function RunMapTransition({ seed, event, onContinue, run, instant }: { run?:GameState; instant?:boolean; seed: string; event: GameEvent; onContinue: () => void }) {
   const [countdown, setCountdown] = useState(MAP_AUTO_CONTINUE_SECONDS);
   const [inspecting, setInspecting] = useState<'trial' | 'treasury' | null>(null);
   const [exiting, setExiting] = useState(false);
@@ -155,12 +160,23 @@ export function RunMapTransition({ seed, event, onContinue }: { seed: string; ev
     ? Math.min(fromIndex, currentIndex) : -1;
   const treasury = plan?.treasury && TREASURIES[plan.treasury];
   const miniBossColor = (treasury ? treasury.primary : undefined) ?? SCREEN_THEMES[plan?.miniBoss ?? 'round'].accent;
-  const kingdom = plan?.kingdom && KINGDOMS[plan.kingdom];
+  const kingdom = plan?.kingdom && kingdomInfo(plan.kingdom,event.board.rulesRevision);
   const trialNode = nodes.find(node => node.type === (inspecting === 'treasury' ? 'treasury_round' : 'boss_round'));
   const inspected = trialNode?.boss && encounterInfo(event.board, trialNode.round, trialNode.boss);
   const bossColor = kingdom?.primary ?? SCREEN_THEMES[plan?.boss ?? 'round'].accent;
 
-  return <Paper className={`run-map-transition ${event.boss ? 'boss-reveal' : ''} ${exiting ? 'map-exiting' : ''}`}
+  const id=plan?.kingdom;
+  const world=useMemo(()=>id && (event.board.rulesRevision??1)>=20 ? geography(seed,chapterNumber,id):undefined,[id,event.board.rulesRevision,seed,chapterNumber]);
+  const damage=useMemo(()=>world && run ? chapterDamage(run,chapterNumber):[],[run,world,chapterNumber]);
+  const stops=nodes.filter(n=>n.type!=='shop');
+  const step=stops.findIndex(n=>n.id===destination);
+  const goal=step<0?null:encounterTarget(stops[step],r=>event.board.bossSchedule[r]??null,
+    startingTargetForScenario(event.board.scenario),event.board.bossSilenced && !event.board.silencerUsed,event.board.rulesRevision);
+  function inspect(what:'trial'|'treasury'){
+    if(!exitingRef.current&&!continued.current)setInspecting(what);
+  }
+
+  return <Paper className={`run-map-transition ${world?'world-travel':''} ${event.boss ? 'boss-reveal' : ''} ${exiting ? 'map-exiting' : ''}`}
     data-kingdom={plan?.kingdom} data-direction={event.direction ?? 'forward'}
     data-testid="run-map-transition" data-destination={destination} role="status" aria-live="polite"
     style={{ '--map-exit-duration': `${MAP_EXIT_MS}ms`, '--chapter-mini': miniBossColor,
@@ -177,7 +193,22 @@ export function RunMapTransition({ seed, event, onContinue }: { seed: string; ev
       </div></div></RunActionPortal>
     </div>
 
-    <div className="run-map-track" aria-label={`Chapter ${chapterNumber} route`} data-testid="run-map-track" data-chapter={chapterNumber}
+    {world && id && step>=0 && kingdom && treasury ? <>
+      <div className="travel-position"><strong>ROUND {step+1} / 6</strong>
+        {plan.merchantRound && <span>{event.board.merchant?.chapter===chapterNumber && event.board.merchant.complete?'✓':'M'} Merchant · {chapterRoundForRound(plan.merchantRound)}</span>}
+        {goal!==null&&<span data-testid="current-round-target">{step===5?'END ZONE':'TARGET'} {formatExactScore(goal)}</span>}
+      </div>
+      <div className="travel-space">
+        <WorldMap map={world} id={id} chapter={chapterNumber} step={step} damage={damage} instant={instant}
+          merchant={plan.merchantRound ? chapterRoundForRound(plan.merchantRound)-1:undefined}
+          visited={event.board.merchant?.chapter===chapterNumber && event.board.merchant.complete}
+          inspect={inspect} treasury={treasury.name}/>
+      </div>
+      <div className="travel-inspect">
+        <button onClick={()=>inspect('treasury')} aria-haspopup="dialog"><small>03 · TREASURY</small>{treasury.name}</button>
+        <button onClick={()=>inspect('trial')} aria-haspopup="dialog"><small>06 · CASTLE</small>{kingdom.trialName}</button>
+      </div>
+    </> : <div className="run-map-track" aria-label={`Chapter ${chapterNumber} route`} data-testid="run-map-track" data-chapter={chapterNumber}
       data-tutorial="chapter-map" data-current-node={nodes[currentIndex]?.id} data-slot-count={CHAPTER_MAP_SLOTS.length}>
       <svg className="chapter-map-route" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         {ROUTE_SEGMENTS.map((path, index) => {
@@ -240,12 +271,12 @@ export function RunMapTransition({ seed, event, onContinue }: { seed: string; ev
           </div>;
         })}
       </div>
-    </div>
+    </div>}
     {inspected && trialNode && <Modal opened={!!inspecting} onClose={() => setInspecting(null)} centered
       title={`${inspected.tier} · ${inspected.name}`}>
       <Stack gap="sm">
         <EncounterRule encounter={inspected}/>
-        <Text>Goal · {formatExactScore(encounterTarget(trialNode, r => event.board.bossSchedule[r],
+        <Text>{world && inspecting==='trial'?'End Zone':'Goal'} · {formatExactScore(encounterTarget(trialNode, r => event.board.bossSchedule[r],
           startingTargetForScenario(event.board.scenario), false, event.board.rulesRevision)!)}</Text>
         <EncounterBonus treasuryPaid={inspected?.treasuryPaid} treasury={!!inspected?.treasury} miniBoss={inspected.mini}/>
         <Button variant="default" onClick={() => setInspecting(null)}>Close</Button>

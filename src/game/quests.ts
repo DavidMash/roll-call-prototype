@@ -82,8 +82,9 @@ export type QuestRegistry = Partial<Record<OrdinaryCharacter, QuestBehavior>>
   & Partial<Record<Exclude<ChapterCharacter, OrdinaryCharacter>, ImmediateEncounterBehavior>>;
 // Register only finished, versioned gameplay here. The development harness supplies its own registry.
 const emptyRegistry: Readonly<QuestRegistry> = Object.freeze({});
+import {teacher} from './teaching';
 export function liveQuestRegistry(revision: RulesRevision = 1): Readonly<QuestRegistry> {
-  if (revision >= 11) return { caravan: caravanBehavior, collector: collectorBehavior, hunter: hunterBehavior,
+  if (revision >= 11) return { ...(revision>=19 && {pilgrim:teacher}), caravan: caravanBehavior, collector: collectorBehavior, hunter: hunterBehavior,
     hexer: { eligible: canInflictCurse, resolve: (resolver, chapter) => resolver.openChapterHexer(chapter) } };
   if (revision >= 10) return { caravan: caravanBehavior, collector: collectorBehavior, hunter: hunterBehavior };
   if (revision >= 7) return { caravan: caravanBehavior, collector: collectorBehavior };
@@ -127,7 +128,7 @@ export function selectChapterCharacter(state: GameState, chapter: number, regist
   if (!pool.length) return;
   const journal = state.quests ??= emptyQuestJournal();
   journal.opportunities.push(chapter);
-  if (!probabilityCheck(questRandom(state.seed, chapter, 'opportunity'), encounterChance(chapter))) return;
+  if (revision < 20 && !probabilityCheck(questRandom(state.seed, chapter, 'opportunity'), encounterChance(chapter))) return;
   return chooseCharacter(pool, questRandom(state.seed, chapter, 'character'), revision);
 }
 

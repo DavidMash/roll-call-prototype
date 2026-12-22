@@ -32,6 +32,8 @@ import {
   type Presentation,
 } from './battlePresentation';
 import { availableHandIds } from '../game/hands';
+import { Crown,TrialStatus,type Guardian } from './Guardian';
+import {KINGDOMS} from '../game/kingdoms';
 import { CharacterEyes } from '../components/characters/CharacterEyes';
 import { HandScorecard } from '../components/HandList';
 import { CollectibleDetails } from '../components/FaceDetailsModal';
@@ -124,6 +126,8 @@ export type PreviewProps = {
   ally?: keyof typeof lines;
   joining?: string;
   reaction?: string;
+  futureTribute?:bigint;
+  king?: boolean | Guardian;
   saving?: boolean;
   restoredSession?: boolean;
   teaching?: boolean;
@@ -234,6 +238,7 @@ function orderedHands(ids: readonly HandId[]) {
 }
 function TurnBanner({
   scene,
+  king,
   name,
   portrait,
   mood,
@@ -241,7 +246,9 @@ function TurnBanner({
 }: {
   caption?: string;
   scene: Presentation;
-  name: keyof typeof lines;
+  name: string;
+  futureTribute?:bigint;
+  king?: boolean | Guardian;
   portrait: (typeof portraits)[Mode];
   mood: ReturnType<typeof expression>;
 }) {
@@ -251,8 +258,8 @@ function TurnBanner({
   return (
     <div className="turn-shade" role="status">
       <div className="turn-band" data-mood={face} data-side={scene.call.side}>
-        {enemy && <CharacterEyes character={portrait} pose={face === 'relieved' ? 'pleased' : 'idle'} />}
-        <strong>{enemy ? 'THE ' + name.toUpperCase() + '’S TURN' : 'YOUR TURN'}</strong>
+        {enemy && typeof king==='object' ? <Crown g={king}/> : enemy && king ? <span>↔</span> : enemy && <CharacterEyes character={portrait} pose={face === 'relieved' ? 'pleased' : 'idle'} />}
+        <strong>{enemy ? (name.startsWith('KING ')?'':'THE ') + name.toUpperCase() + '’S TURN' : 'YOUR TURN'}</strong>
         {caption && <span data-danger={scene.call.stand}>{caption}</span>}
         {!caption && scene.call.stand && (
           <span aria-hidden={!stressed} style={{ visibility: stressed ? 'visible' : 'hidden' }}>
@@ -363,7 +370,9 @@ export function BattlePreview(p: PreviewProps) {
   }, [selection, b.sequence]);
   const [claim, setClaim] = useState(0);
   const portrait = portraits[mode];
-  const name = mode === 'Manual' ? 'Hunter' : mode;
+  const rival = mode === 'Manual' ? 'Hunter' : mode;
+  const g=typeof p.king==='object'?p.king:undefined;
+  const name = g ? g.king : p.king ? 'Clockwork King' : rival;
   // The coordinator may have moved to the next turn before the visible Hand
   // finishes. Keep the previous budget and threat until its last frame lands.
   const last = useRef({
@@ -385,10 +394,11 @@ export function BattlePreview(p: PreviewProps) {
         turn: b.turn,
       };
   const { actor, ap, stand, required } = now;
+  const actorTitle = name;
   const actorName = actor === 'ally' ? p.ally! : name;
   const speaker = scene.call.side === 'ally' ? p.ally! : name;
   const label = (id: Side) =>
-    id === 'human' ? 'YOU' : 'THE ' + (id === 'ally' ? p.ally! : name).toUpperCase();
+    id === 'human' ? 'YOU' : id==='opponent'&&g?g.king:'THE ' + (id === 'ally' ? p.ally! : name).toUpperCase();
   const energy = useEnergy(p, actor, apSources(ap, now.bonus), reduced);
   const result = locked ? null : b.result;
   const [restored] = useState(() => !!b.result);
@@ -573,15 +583,16 @@ export function BattlePreview(p: PreviewProps) {
     [player],
   );
   const allyScore = team ? visible('ally').score : 0n;
+  const opponentScore=visible('opponent').score-(p.futureTribute??0n);
   const peer =
     side === 'opponent'
       ? player.score + allyScore
-      : visible('opponent').score - (side === 'ally' ? player.score : allyScore);
+      : opponentScore - (side === 'ally' ? player.score : allyScore);
   const transfer = useBattleTransfer(frame, peer, b.endZone, scene.rate, reduced);
   const personal = (side === 'human' ? transfer.score : undefined) ?? player.score;
   const friendly = (side === 'ally' ? transfer.score : undefined) ?? allyScore;
   const human = personal + friendly,
-    opp = (side === 'opponent' ? transfer.score : undefined) ?? visible('opponent').score;
+    opp = (side === 'opponent' ? transfer.score : undefined) ?? (opponentScore-transfer.pendingTribute);
   const [wallet] = useState(() => new CurrencyTransferController(player.gold, player.temper));
   useLayoutEffect(() => {
     if (side === 'human' && frame && !reduced)
@@ -610,7 +621,7 @@ export function BattlePreview(p: PreviewProps) {
         human,
         opp,
         b.endZone,
-        wager && !wager.meetsTarget ? 0n : selected.score,
+        selected.movement,
       )
     : null;
   const prior = useRef<typeof projected>(null);
@@ -619,7 +630,7 @@ export function BattlePreview(p: PreviewProps) {
   });
   const target = locked && p.playingHand ? prior.current : projected;
   const pending =
-    target && (actor !== 'opponent' ? target.difference > lead : target.difference < lead) ? target : null;
+    target && ((target.side === 'human') === (target.contribution > 0n) ? target.difference > lead : target.difference < lead) ? target : null;
   const hint = frame?.wagerRemoval
     ? '−' + compact(frame.wagerRemoval.before - frame.wagerRemoval.after) + ' SCORE'
     : wager
@@ -722,7 +733,7 @@ export function BattlePreview(p: PreviewProps) {
     : scene.stage === 'banner' && scene.call.preview
       ? scene.call.side === 'human'
         ? 'YOUR TURN'
-        : 'THE ' + name.toUpperCase() + '’S TURN'
+        : (name.startsWith('KING ')?'':'THE ') + name.toUpperCase() + '’S TURN'
       : scene.opening && scene.stage !== 'banner'
         ? 'OPENING ROLL'
         : result
@@ -805,10 +816,11 @@ export function BattlePreview(p: PreviewProps) {
       aria-busy={blocking || moving}
       style={
         {
-          '--screen-primary': '#359ffc',
+          '--screen-primary': p.king ? (g??KINGDOMS.clockwork).primary : '#359ffc',
+          ...(p.king && {'--screen-secondary':(g??KINGDOMS.clockwork).secondary}),
           '--beat': scene.rate,
           '--banner-ms': scene.bannerMs + 'ms',
-          '--rival': colors[portrait],
+          '--rival': p.king ? (g??KINGDOMS.clockwork).primary : colors[portrait],
           '--travel': duration + 'ms',
           '--needle': pos + '%',
         } as CSSProperties
@@ -838,9 +850,9 @@ export function BattlePreview(p: PreviewProps) {
             </button>
           ) : (
             <button disabled={scene.stage !== 'dialogue'} onClick={scene.advance}>
-              <CharacterEyes character={portrait} pose={reduced ? 'idle' : 'entrance'} />
+              {p.king ? <strong>↔ THE PENDULUM</strong> : <CharacterEyes character={portrait} pose={reduced ? 'idle' : 'entrance'} />}
               <strong>THE {name.toUpperCase()}</strong>
-              <span>{lines[name]}</span>
+              <span>{p.king ? (boards.human.board.bossSilenced ? 'The Pendulum is silenced.' : KINGDOMS.clockwork.rule) : lines[rival]}</span>
               <small>CONTINUE</small>
             </button>
           )}
@@ -855,7 +867,8 @@ export function BattlePreview(p: PreviewProps) {
         <TurnBanner
           scene={scene}
           name={speaker}
-          portrait={portraits[speaker]}
+          king={scene.call.side==='opponent'?p.king:undefined}
+          portrait={portraits[scene.call.side === 'ally' ? p.ally! : rival]}
           mood={mood}
           caption={
             team
@@ -1163,6 +1176,11 @@ export function BattlePreview(p: PreviewProps) {
         </button>
       )}
       <header className="duel-head" data-danger={pos <= 12 ? 'human' : pos >= 88 ? 'opponent' : ''}>
+        {g && <TrialStatus g={g} board={player} enabled={interactive} choose={dieId=>p.send({type:'UNLOCK_WARDEN_DIE',dieId})}/>}
+        {p.king && !g && <div role="status" className="king-pendulum">
+          ↔ THE PENDULUM · {player.bossSilenced ? 'SILENCED' : player.boss?.type==='pendulum' &&
+            player.boss.requestedSection.toUpperCase()+' REQUESTED · OTHER SIDE ×0.5'}
+        </div>}
         <div className="duel-names" role="group" aria-label="View participant board">
           <div className="view-rim" ref={rim} aria-hidden="true" />
           <button
@@ -1242,7 +1260,7 @@ export function BattlePreview(p: PreviewProps) {
               <span
                 aria-hidden="true"
                 className="pressure-projection"
-                data-side={pending.side}
+                data-side={pending.contribution < 0n ? 'opponent' : pending.side}
                 data-difference={String(pending.difference)}
                 style={{
                   left: Math.min(pos, pending.position) + '%',
@@ -1297,7 +1315,7 @@ export function BattlePreview(p: PreviewProps) {
         }}
       >
         {sides.map((id) => {
-          const name = id === 'ally' ? p.ally! : mode === 'Manual' ? 'Hunter' : mode;
+          const name = id === 'ally' ? p.ally! : actorTitle;
           const intent = id === actor && !locked && !instant ? p.npcPlay : undefined;
           const humanSide = id === 'human',
             board = visible(id),
@@ -1390,7 +1408,7 @@ export function BattlePreview(p: PreviewProps) {
                     )}
                   </>
                 ) : scene.opening && scene.stage !== 'banner' ? (
-                  <b>{humanSide ? 'YOU' : 'THE ' + name.toUpperCase()}</b>
+                  <b>{humanSide ? 'YOU' : (name.startsWith('KING ')?'':'THE ') + name.toUpperCase()}</b>
                 ) : !humanSide && intent && selected ? (
                   <b>
                     {HANDS[intent.hand].name} · {compact(selected.score)} PTS
@@ -1404,7 +1422,7 @@ export function BattlePreview(p: PreviewProps) {
                       forecast.ordinaryScore !== undefined &&
                       !leftHand(action.hand) &&
                       compact(forecast.ordinaryScore) + ' ÷ ' + 2 ** settings.upgrades.quicken + ' → '}
-                    {compact(forecast.score)} PTS {forecast.projectsFlurry ? ' · Flurry +1?' : ''}
+                    {compact(forecast.score)} PTS {forecast.tribute>0n && ' · King +'+compact(forecast.tribute)}{forecast.penalty>0n && ' · Decree −'+compact(forecast.penalty)} {forecast.projectsFlurry ? ' · Flurry +1?' : ''}
                   </>
                 ) : b.status(id).stage === 'finished' ? (
                   'FINISHED'
@@ -1419,7 +1437,7 @@ export function BattlePreview(p: PreviewProps) {
                     'Select a Hand or Dice'
                   )
                 ) : current ? (
-                  'THE ' + name.toUpperCase()
+                  (name.startsWith('KING ')?'':'THE ') + name.toUpperCase()
                 ) : (
                   'Viewing The ' + name + '’s board · Read only'
                 )}
@@ -1440,7 +1458,8 @@ export function BattlePreview(p: PreviewProps) {
                 <Paper className="dice-dock gameplay-dock" p="xs">
                   <DiceRow
                     participant={b.scope(id)}
-                    dice={board.dice}
+                    dice={board.dice.filter(d=>board.bossSilenced||board.boss?.type!=='magician'||board.boss.returned||d.id!==board.boss.missingDieId)}
+                    wardenLockedIds={!board.bossSilenced&&board.boss?.type==='warden'&&!scene.busy?board.boss.encounterDieIds.filter(id=>board.boss?.type==='warden'&&!board.boss.activeDieIds.includes(id)):[]}
                     rosterSlotById={Object.fromEntries(board.dice.map((d, i) => [d.id, i]))}
                     event={event?.scoreAward?.roll ?? event}
                     animated
@@ -1491,7 +1510,7 @@ export function BattlePreview(p: PreviewProps) {
                       ALL IN ×{allInMultiplier(allIn.investedGold)} ·{' '}
                       {board.scoreWagers.allInUsedThisRound
                         ? 'USED'
-                        : (board.scoreWagers.allInArmed ? 'ARMED · ' : '') + compact(needed) + ' NEEDED'}
+                        : (board.scoreWagers.allInArmed ? 'ARMED · ' : '') + compact(needed) + (g?.id==='feudal'&&!board.bossSilenced?' NET NEEDED':' NEEDED')}
                     </button>
                   )}
                   {board.scoreWagers.doubleOrNothing && (
@@ -1584,7 +1603,7 @@ export function BattlePreview(p: PreviewProps) {
                           <span className="reroll-action-resource">{board.manualRerollsRemaining} LEFT</span>
                         </span>
                       </Button>
-                      {allow && ['decision', 'recovery'].includes(b.status(id).stage) ? (
+                      {allow && !b.status(id).dungeon && ['decision', 'recovery'].includes(b.status(id).stage) ? (
                         <Button className="go" onClick={() => open('actions')}>
                           {b.status(id).stage === 'decision' ? 'DECIDE' : 'RECOVERY'}
                         </Button>
@@ -1607,7 +1626,7 @@ export function BattlePreview(p: PreviewProps) {
                     </div>
                     {scene.busy ? (
                       <strong>
-                        {scene.stage === 'banner' ? 'THE ' + name.toUpperCase() : 'OPENING ROLL'}
+                        {scene.stage === 'banner' ? (name.startsWith('KING ')?'':'THE ') + name.toUpperCase() : 'OPENING ROLL'}
                       </strong>
                     ) : !current && !result ? (
                       <Button variant="default" className="return-board" onClick={() => navigate('human')}>
@@ -1703,7 +1722,7 @@ export function BattlePreview(p: PreviewProps) {
           {panel === 'score' && (
             <>
               <p>
-                THE {name.toUpperCase()} · {formatExactScore(opp)}
+                {label('opponent')} · {formatExactScore(opp)}
               </p>
               <p>YOU · {formatExactScore(personal)}</p>
               {team && (
@@ -1856,7 +1875,8 @@ export function BattlePreview(p: PreviewProps) {
           teaching={p.teaching}
           result={p.receipt?.result ?? result}
           receipt={p.receipt}
-          name={name}
+          name={rival}
+          king={p.king}
           portrait={portrait}
           restored={restored}
           continueRun={p.continueRun}

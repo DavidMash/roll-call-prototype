@@ -137,7 +137,7 @@ export function encounterInfo(board: Pick<Board, 'chapterPlans' | 'rulesRevision
   const treasury = id && TREASURIES[id].mechanic === type ? TREASURIES[id] : undefined;
   const treasuryPaid = !!treasury && !!board.chapterLifecycle?.[Math.ceil(round / 6)]?.treasuryPaid;
   return { ...definition, mini, kingdom, treasury, treasuryPaid, ...(treasury && { ...treasury, shortRule: treasuryRule(id!,board.rulesRevision ?? 1) }), tier: treasury ? 'TREASURY' : mini ? 'MINI-BOSS' : kingdom ? 'FINAL TRIAL' : 'BOSS',
-    ...(kingdom && { name: kingdom.trialName, shortRule: kingdom.trial === 'endlessHarvest' && (board.rulesRevision ?? 1) >= 16
+    ...(kingdom && { name: kingdom.trialName, shortRule: kingdom.trial === 'endlessHarvest' && (board.rulesRevision ?? 1) < 19 && (board.rulesRevision ?? 1) >= 16
       ? `Goal ×${HARVEST_GOAL_MULTIPLIER}. Each manual Hand returns after six other manual Hands.` : kingdom.rule, primary: kingdom.primary, secondary: kingdom.secondary }) };
 }
 
@@ -196,7 +196,7 @@ export function flyHandForRound(seed: string, round: number, dieCount: number = 
 export function bossGoalModifier(type: BossType, revision = 1): number {
   if (revision >= 13 && type === 'quickdraw') return BANK_GOAL;
   if (revision >= 13 && type === 'tightrope') return VAULT_GOAL;
-  return type === 'marathon' ? (revision >= 16 ? HARVEST_GOAL_MULTIPLIER : revision >= 12 ? 1.5 : 3)
+  return type === 'marathon' && revision>=19 ? 1 : type === 'marathon' ? (revision >= 16 ? HARVEST_GOAL_MULTIPLIER : revision >= 12 ? 1.5 : 3)
     : type === 'quickdraw' ? 1 / 3
       : type === 'tightrope' ? 0.5
         : 1;
@@ -348,7 +348,7 @@ export function wouldCompleteScorecardCycle(
   hand: HandId,
   consumesHand: boolean,
 ): boolean {
-  if (!consumesHand || (!state.silencerUsed && state.boss?.type === 'marathon')) return false;
+  if (!consumesHand || (!state.silencerUsed && state.boss?.type === 'marathon' && !state.boss.share)) return false;
   const cycle = new Set(state.scorecardCycleConsumed);
   cycle.add(hand);
   // The sixth Neglected Play restores its locked Hands before the post-Play refresh check.

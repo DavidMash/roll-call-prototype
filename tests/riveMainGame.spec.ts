@@ -84,6 +84,8 @@ function cursedEightDiceState() {
 }
 
 test('main round defaults to direct animated dice and preserves the Classic fallback', async ({ page }, testInfo) => {
+  // Vite's module requests can fill Chrome's 250-entry buffer before the first Die mounts.
+  await page.addInitScript(() => performance.setResourceTimingBufferSize(1000));
   const state = animatedState();
   await installRunState(page, state, 'instant');
   await enterRun(page);

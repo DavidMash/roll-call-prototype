@@ -77,6 +77,7 @@ export function usePresentation(
   resolving: boolean,
   allied = false,
   identity: object = b,
+  introduced = false,
 ) {
   const instant = speed === 'Instant';
   const [hidden, hide] = useState(document.hidden);
@@ -88,6 +89,7 @@ export function usePresentation(
   const [paused, pause] = useState(enabled && !instant && !!opening.length && params.has('freeze'));
   const [stage, set] = useState<Stage>(() => {
     if (!enabled || instant || !opening.length) return 'live';
+    if (introduced) return 'opponent';
     if (params.has('banner')) return 'banner';
     switch (params.get('intro')) {
       case 'human':

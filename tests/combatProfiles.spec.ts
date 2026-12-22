@@ -134,7 +134,8 @@ test('Hunter level and seeded equipment comparison, restored Adrenaline turn', a
   for (const [level, gear] of [
     [1, 'a'],
     [10, 'a'],
-    [30, 'a'],
+    // The stable level-10 forge namespace maps a and b to the same Basic component.
+    [30, 'd'],
     [30, 'b'],
   ]) {
     await page.goto('/battle-lab?character=Hunter&seed=lab0&zone=1&level=' + level + '&gear=' + gear);

@@ -256,19 +256,7 @@ export function infernoEvidenceInsights(
   return selected.slice(0, INFERNO_INSIGHT_LIMIT);
 }
 
-/**
- * Authoritative realized-score evaluator: six latest qualifying clears,
- * score-weighted inside each Round and equal-weighted between Rounds. Score
- * packages later removed by a wager and score destroyed by Burn It Down are
- * excluded because they did not survive into the cleared Round score.
- */
-export function evaluateEngulfmentOffering(
-  state: InfernoHistory,
-  assets: readonly EngulfmentAssetRef[],
-): EngulfmentOfferingEvaluation {
-  const canonical = infernoHistoryEvents(state);
-  const clears = chapterEvidenceClears(state, canonical.filter((event): event is RoundAttemptFinishedEvent => event.kind === 'round_attempt_finished' && event.outcome === 'cleared'));
-  const selectedInstanceIds = new Set(assets.map(asset => asset.instanceId));
+function realizedHands(canonical: RunHistoryV2Event[], clears: RoundAttemptFinishedEvent[]) {
   const handsByAttempt = new Map<string, HandScoredEvent[]>();
   const removedPackagesByAttempt = new Map<string, Set<string>>();
   const lastBurnByAttempt = new Map<string, number>();
@@ -285,11 +273,57 @@ export function evaluateEngulfmentOffering(
   } else if (event.kind === 'flame_action' && event.action.type === 'burn_it_down') {
     lastBurnByAttempt.set(attemptKey(event), event.seq);
   }
-  const evidenceRounds = clears.map(clear => {
+  return clears.map(clear => {
     const key = attemptKey(clear);
     const removed = removedPackagesByAttempt.get(key) ?? new Set<string>();
     const lastBurn = lastBurnByAttempt.get(key) ?? -1;
     const hands = (handsByAttempt.get(key) ?? []).filter(hand => hand.seq > lastBurn && !removed.has(hand.scorePackageId));
+    return {clear,hands};
+  });
+}
+
+export const damageThresholds = [2, ENGULFMENT_REQUIRED_MULTIPLIER] as const;
+export function chapterDamage(state: InfernoHistory, chapter: number) {
+  const damage = [0,0,0,0,0,0];
+  if(chapter<2) return damage;
+  const events = infernoHistoryEvents(state).filter(e => chapterNumberForRound(e.round)===chapter &&
+    (!e.participant || e.participant.participantId==='human'));
+  const clears=events.filter((e): e is RoundAttemptFinishedEvent=>e.kind==='round_attempt_finished' && e.outcome==='cleared');
+  for(const {clear,hands} of realizedHands(events,clears)){
+    // Use the sources at scoring time, including Flames subsequently sold or snuffed.
+    const observations=hands.filter(h=>h.score.awarded>0n).map(h=>{
+      const ids=new Set<number>();
+      for(const x of h.xMultContributions){
+        if(x.sourceInstanceId!==undefined)ids.add(x.sourceInstanceId);
+        x.chargeReplay?.flames.forEach(f=>ids.add(f.instanceId));
+        x.chargeSources?.forEach(f=>{if(f.instanceId!==undefined)ids.add(f.instanceId)});
+      }
+      const {factor,weight}=offeringHandObservation(h,ids);
+      const inferno=h.score.infernoMultiplier??1n;
+      // Cap only the display factor at the top band, before converting a huge integer.
+      const displayFactor=inferno>=BigInt(damageThresholds[1])?damageThresholds[1]:Number(inferno);
+      return {factor:factor*displayFactor,weight};
+    });
+    const power=scoreWeightedMultiplier(observations);
+    damage[(clear.round-1)%6]=power>=damageThresholds[1]?3:power>=damageThresholds[0]?2:power>1?1:0;
+  }
+  return damage;
+}
+
+/**
+ * Authoritative realized-score evaluator: six latest qualifying clears,
+ * score-weighted inside each Round and equal-weighted between Rounds. Score
+ * packages later removed by a wager and score destroyed by Burn It Down are
+ * excluded because they did not survive into the cleared Round score.
+ */
+export function evaluateEngulfmentOffering(
+  state: InfernoHistory,
+  assets: readonly EngulfmentAssetRef[],
+): EngulfmentOfferingEvaluation {
+  const canonical = infernoHistoryEvents(state);
+  const clears = chapterEvidenceClears(state, canonical.filter((event): event is RoundAttemptFinishedEvent => event.kind === 'round_attempt_finished' && event.outcome === 'cleared'));
+  const selectedInstanceIds = new Set(assets.map(asset => asset.instanceId));
+  const evidenceRounds = realizedHands(canonical, clears).map(({clear,hands}) => {
     const multiplier = scoreWeightedMultiplier(hands.map(hand => offeringHandObservation(hand, selectedInstanceIds)));
     return { round: clear.round, attempt: clear.attempt, timelineId: clear.timelineId,
       handCount: hands.length, multiplier: Number(multiplier.toFixed(12)) };

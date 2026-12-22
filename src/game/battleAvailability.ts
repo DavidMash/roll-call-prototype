@@ -156,6 +156,7 @@ export function recoveryRoll(board: Board, witness?: (dieId: number, rank?: Rank
 
 export interface BattleAvailability {
   wager?: boolean;
+  dungeon?: boolean;
   stage: 'play' | 'reroll' | 'decision' | 'recovery' | 'finished';
   reason: string;
   recoveries: ParticipantAction[];
@@ -194,6 +195,8 @@ export function boardAvailability(
     reason: string,
     recoveries: ParticipantAction[] = [],
   ): BattleAvailability => ({ stage, reason, recoveries });
+  if (!board.bossSilenced && board.boss?.type==='warden' && board.boss.startingDieId===null)
+    return {...status('decision','Choose one starting Die.'),dungeon:true};
   if (pending) return status('decision', 'Resolve the captured Pelt.');
   if (board.scoreWagers.pendingDoubleOrNothing)
     return { ...status('decision', 'Resolve Double or Nothing.'), wager:true };

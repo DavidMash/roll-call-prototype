@@ -49,6 +49,12 @@ if (import.meta.env.DEV && route === '/npc-progression') {
 } else if (import.meta.env.DEV && route === '/merchant-preview') {
   const MerchantPreview = React.lazy(() => import('./dev/merchant/MerchantPreview'));
   root.render(provider(<React.Suspense fallback={null}><MerchantPreview /></React.Suspense>));
+} else if (import.meta.env.DEV && route === '/map-lab') {
+  const Lab = React.lazy(() => import('./dev/WorldMapLab'));
+  root.render(provider(<React.Suspense fallback={null}><Lab /></React.Suspense>));
+} else if (import.meta.env.DEV && route === '/guardian') {
+  const Review = React.lazy(() => import('./dev/GuardianReview'));
+  root.render(provider(<React.Suspense fallback={null}><Review /></React.Suspense>));
 } else if (import.meta.env.DEV && route === '/kingdom-lab') {
   const KingdomLab = React.lazy(() => import('./dev/kingdoms/KingdomLab'));
   root.render(provider(<React.Suspense fallback={null}><KingdomLab /></React.Suspense>));

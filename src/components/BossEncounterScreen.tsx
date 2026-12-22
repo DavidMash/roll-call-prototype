@@ -29,7 +29,7 @@ export function BossEncounterScreen({ board, busy, submit }: {
         <Title id="boss-encounter-name" order={1}>{boss.name}</Title>
         <Text className="boss-encounter-rule" ta="center"><EncounterRule encounter={boss}/></Text>
         {boss.treasury && <Text fs="italic" ta="center">{boss.treasury.flavor}</Text>}
-        {(boss.kingdom || boss.treasury) && <Text>Goal · {formatExactScore(targetForRound(intro.round, intro.boss, r => board.bossSchedule[r],
+        {(boss.kingdom || boss.treasury) && <Text>{boss.kingdom && (board.rulesRevision ?? 1) >= 19 ? 'End Zone' : 'Goal'} · {formatExactScore(targetForRound(intro.round, intro.boss, r => board.bossSchedule[r],
           startingTargetForScenario(board.scenario), board.rulesRevision))}</Text>}
         <Text className="boss-encounter-reward" fw={900}><EncounterBonus treasuryPaid={boss?.treasuryPaid} treasury={!!boss?.treasury} miniBoss={miniBoss} /></Text>
       </Stack>

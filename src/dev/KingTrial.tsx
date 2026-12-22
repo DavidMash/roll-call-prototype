@@ -1,0 +1,100 @@
+import { Container } from '@mantine/core';
+import { RunMapTransition } from '../components/RunMapTransition';
+import { isChapterMapTransition } from '../game/playback';
+import { useEffect, useState } from 'react';
+import { acknowledgeBattle, openEncounter } from '../game/battlePersistence';
+import { cloneGameState } from '../game/ledger';
+import type { GameState, Resolution } from '../game/types';
+import { guardian } from '../game/kingdoms';
+import { AlliedStage } from './AlliedStage';
+import { resumeLesson, saveLessonMove } from './alliedTrial';
+import { GuardianIntro } from './Guardian';
+import { guardianLaunch, clockworkLaunch } from './king';
+
+function session(run: GameState) {
+  if (run.battleJournal?.awaiting) return null;
+  const entry = run.battleJournal?.pending
+    ? null
+    : openEncounter(
+        cloneGameState(run),
+        (run.rulesRevision ?? 1) >= 19 ? guardianLaunch(run) : clockworkLaunch(run),
+      );
+  const battle = entry?.battle ?? resumeLesson(run);
+  const j = (entry?.resolution.state ?? run).battleJournal!;
+  const g = (run.rulesRevision ?? 1) >= 19 ? guardian(run.chapterPlans[j.pending!.chapter]!.kingdom!) : undefined;
+  return {
+    entry: entry?.resolution,
+    battle,
+    g,
+    flight: j.flight!,
+    map: entry && !((run.rulesRevision ?? 1) >= 20 && run.battleJournal?.retry) ? battle.events.flatMap((r) => r.events).find(isChapterMapTransition) : undefined,
+  };
+}
+export default function KingTrial({
+  run,
+  commit,
+  saving,
+  instant,
+}: {
+  run: GameState;
+  commit: (next: Resolution) => void;
+  saving: boolean;
+  instant: boolean;
+}) {
+  const [initial] = useState(() => session(run));
+  const [map, setMap] = useState(initial?.map);
+  const [intro, setIntro] = useState(!!initial?.entry && !instant);
+  useEffect(() => {
+    if (initial?.entry) commit(initial.entry);
+  }, [initial]);
+  const receipt = run.battleJournal?.awaiting ? run.battleJournal.receipts.at(-1) : undefined;
+  function finish() {
+    if (!saving && run.battleJournal?.awaiting)
+      commit(acknowledgeBattle(cloneGameState(run), run.battleJournal.awaiting));
+  }
+  if (map)
+    return (
+      <Container size={1180} py={8} style={(run.rulesRevision??1)>=20?{height:'100dvh'}:undefined}>
+        <RunMapTransition run={run} instant={instant} seed={run.seed} event={map} onContinue={() => setMap(undefined)} />
+      </Container>
+    );
+  if (!initial)
+    return (
+      <Container py="xl">
+        <h2>
+          {receipt?.opponentName.toUpperCase()} · {receipt?.result.outcome.toUpperCase()}
+        </h2>
+        <p>
+          {receipt?.result.reason} · {run.lives} Hearts remaining
+        </p>
+        <button disabled={saving} onClick={finish}>
+          Continue
+        </button>
+      </Container>
+    );
+  const { battle, flight, g } = initial;
+  if (intro && g)
+    return (
+      <GuardianIntro
+        run={run}
+        g={g}
+        ally={flight.offer.intervention?.selected}
+        done={() => setIntro(false)}
+      />
+    );
+  return (
+    <AlliedStage
+      battle={battle}
+      guardian={g}
+      legacyKing={!g}
+      fresh={!!initial.entry}
+      instant={instant}
+      controller={flight.controller}
+      busy={saving || (!run.battleJournal?.pending && !receipt)}
+      receipt={receipt}
+      continueRun={finish}
+      restart={finish}
+      commit={(owner) => commit(saveLessonMove(run, owner))}
+    />
+  );
+}

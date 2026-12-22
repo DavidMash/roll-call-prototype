@@ -45,6 +45,8 @@ async function applied(visual: Locator) {
 
 test('the actual export exposes the six Cursed contracts and renders restored persistent state', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
+  // Vite's module requests can fill Chrome's 250-entry buffer before the first Die mounts.
+  await page.addInitScript(() => performance.setResourceTimingBufferSize(1000));
   await installRunState(page, cursesPhase4Fixture('visual-roster'), 'instant');
   await enterRun(page);
   await expect(page.locator('[data-rive-contract="ready"]')).toHaveCount(7);

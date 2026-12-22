@@ -101,7 +101,9 @@ test('a complete Chapter through the ordinary game shell', async ({page}, info) 
   const seen = TIP_CATALOG.flatMap(entry => seenKeysForTopic(entry.id));
   await page.addInitScript(keys => localStorage.setItem('roll-call:tips-progress', JSON.stringify({version:2,seen:keys})), seen);
   const {seed} = kingdomFixture('clockwork','quiet',false).state;
-  const state = newRun(seed).state;
+  // Exercise the ordinary Clockwork route on an existing pre-King save.
+  // Current dev Free Play enters the competitive Trial in clockworkKing.spec.ts.
+  const state = newRun(seed, undefined, { rulesRevision: 17 }).state;
   state.infernoMultiplier = 10000n;
   state.round = 6;
   new Resolver(state).openShop();

@@ -3,7 +3,7 @@ import { createCollectibleDie } from './dice';
 import { dispatch, newRun, normalizeGameState } from './engine';
 import { Resolver } from './effects';
 import {
-  ENGULFMENT_EVIDENCE_ROUNDS, ENGULFMENT_MIN_EVIDENCE_ROUNDS, createInfernoEvaluation,
+  chapterDamage, ENGULFMENT_EVIDENCE_ROUNDS, ENGULFMENT_MIN_EVIDENCE_ROUNDS, createInfernoEvaluation,
   evaluateEngulfmentOffering, flameInterest, infernoDieEligible, infernoTier, infernoTierFactor,
   infernoTierRewardClaims, intrinsicDiePower,
   ownedEngulfmentAssets, perceivedFlamePower, rankInfernoDice, recentDieRelevance,
@@ -220,4 +220,17 @@ describe('frozen lifecycle, sacrifice, Forge lineage, and migration', () => {
     const secondResult = second.diceInventory.roster[0]!;
     expect(second.diceInventory.instances[secondResult].lineage).toEqual([0, firstResult, secondResult]);
   });
+});
+
+it('maps surviving human contributions only at cleared sites, never in Chapter one',()=>{
+  const s=newRun('embers',constant,{rulesRevision:20}).state;
+  [20,1,1.5,2,15,50,50].forEach((factor,i)=>{
+    appendEvidenceRound(s,i===0?1:i+6,[{instanceId:33,factor}]);
+    const h=s.historyV2.at(-2)!;
+    if(h.kind!=='hand_scored') throw Error('Expected a scored hand');
+    if(i===5)h.participant={participantId:'ally',encounterId:'guard'};
+    if(i===6)s.historyV2.push({...h,kind:'score_package_removed',seq:s.nextHistorySeq++,packageId:h.scorePackageId} as unknown as RunHistoryV2Event);
+  });
+  expect(chapterDamage(s,1)).toEqual([0,0,0,0,0,0]);
+  expect(chapterDamage(s,2)).toEqual([0,1,2,3,0,0]);
 });

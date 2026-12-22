@@ -403,7 +403,8 @@ function itemActivationBaseError(state: GameState, itemId: number, target?: Item
   if (item.state !== 'held') return 'That item is already active.';
   const definition = ITEMS[item.type];
   if (state.participant) {
-    const ordinaryOnly = ['lifeInsurance', 'silencer', 'infernoLure', 'hexerLure'].includes(item.type);
+    const ordinaryOnly = ['lifeInsurance', 'infernoLure', 'hexerLure'].includes(item.type)
+      || (item.type === 'silencer' && !state.boss);
     const requiresOutcome = ['escapeRope', 'cherryBomb', 'hotIron'].includes(item.type);
     if (ordinaryOnly || (requiresOutcome && !state.participant.referenceGoal))
       return 'This Item needs an ordinary Round or an encounter outcome.';

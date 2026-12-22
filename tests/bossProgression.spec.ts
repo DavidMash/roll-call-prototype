@@ -92,7 +92,7 @@ async function expectBossReminder(page: Page, boss: BigBossType) {
 }
 
 test('local route transition auto-continues after its visible themed three-second countdown and honors reduced motion', async ({ page }) => {
-  await page.goto('/?seed=map-browser&speed=sequenced');
+  await page.goto('/?seed=map-browser&speed=sequenced&legacyCampaign=19');
   await enterRun(page);
   const map = page.getByTestId('run-map-transition');
   await page.getByTestId('chapter-splash').click();
@@ -134,7 +134,7 @@ test('local route transition auto-continues after its visible themed three-secon
   await expect(map).toHaveCount(0, { timeout: 2000 });
   await expect(page.getByTestId('stat-round')).toContainText('1');
 
-  await page.goto('/?seed=map-manual&speed=sequenced');
+  await page.goto('/?seed=map-manual&speed=sequenced&legacyCampaign=19');
   await enterRun(page);
   const manualMap = page.getByTestId('run-map-transition');
   await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
@@ -146,7 +146,7 @@ test('local route transition auto-continues after its visible themed three-secon
   await expect(page.getByTestId('stat-round')).toContainText('1');
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/?seed=map-reduced&speed=sequenced');
+  await page.goto('/?seed=map-reduced&speed=sequenced&legacyCampaign=19');
   await enterRun(page);
   const reducedMap = page.getByTestId('run-map-transition');
   const reducedContinue = page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true });

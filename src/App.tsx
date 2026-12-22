@@ -3,7 +3,7 @@ import { ChapterInferno } from './components/ChapterInferno';
 import { MerchantScreen } from './components/merchant/MerchantScreen';
 import { RulesRevisionContext } from './components/RulesRevisionContext';
 import { Alert, Button, Container, Group, Paper, Stack, Text, Title } from '@mantine/core';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { RunInfoModal } from './components/DebugPanel';
 import { DiceDock } from './components/DiceDock';
 import { RoundScoreTransfer } from './components/RoundScoreTransfer';
@@ -50,7 +50,8 @@ import { ScenarioCompleteScreen } from './components/ScenarioCompleteScreen';
 import { HexerEncounterScreen } from './components/HexerEncounterScreen';
 import { BossEncounterScreen } from './components/BossEncounterScreen';
 import { SCENARIOS, scenarioById, type ScenarioDefinition } from './game/scenarios';
-import { newRun } from './game/engine';
+import { trialAt } from './game/kingdoms';
+import { newRun, validateAction } from './game/engine';
 import { DecisionTimer } from './game/decisionTimer';
 import { CurrencyTransferController, CurrencyTransferLayer, CurrencyTransferProvider } from './components/CurrencyTransfers';
 import { inspectRiveDiceContract, RiveDiceProvider, useSharedRiveDiceFile } from './RiveDice';
@@ -79,7 +80,10 @@ const initialSeed = requestedSeed ?? freshSeed();
 const requestedSpeed = query.get('speed');
 const initialDebugTraceMode = query.get('debugTrace') === 'full' ? 'full' as const : 'bounded' as const;
 
+const KingTrial = import.meta.env.DEV ? lazy(() => import('./dev/KingTrial')) : null;
+
 export default function App() {
+  const [enterKing, setEnterKing] = useState(false);
   const [merchantFarewell,setMerchantFarewell]=useState<boolean|null>(null);
   useEffect(()=>{
     if(merchantFarewell===null)return;
@@ -251,6 +255,17 @@ export default function App() {
   }, [dailyGame.busy, dailyGame.persistenceStatus.kind, dailyGame.state.phase, dailyRun.finish, runMode]);
   function submit(action: Action): boolean {
     if (busy) return false;
+    if (import.meta.env.DEV && runMode === 'normal' && (state.rulesRevision ?? 1) >= 18 &&
+        (action.type === 'NEXT_ROUND' || action.type === 'RETRY_ROUND')) {
+      const round = state.round + Number(!state.bust);
+      if (trialAt(state, round) && ((state.rulesRevision ?? 1) >= 19 || (new URLSearchParams(location.search).has('legacyClockwork') && trialAt(state,round,'pendulum')) || state.battleJournal?.retry?.offer.source==='king:clockwork')) {
+        // Retry validation is owned by enterRunBattle once a mandatory attempt exists.
+        if (validateAction({ ...state, battleJournal: undefined }, action)) return false;
+        setSelection(emptySelection());
+        setEnterKing(true);
+        return true;
+      }
+    }
     const before = state;
     if (state.infernoVisit) action = { ...action, infernoActionId: state.nextActionId };
     const activation = currencyTransfers.consumeActivation();
@@ -459,6 +474,14 @@ export default function App() {
     </Container>{canPlay && <PlayerProfileModal controller={playerProfiles} account={cloudAccount} />}
     {welcome.needed && welcomeReady && <PlaytestWelcome key={cloudAccount.user?.id} onDismiss={welcome.dismiss} />}
     {canPlay && !welcome.needed && <AchievementNotification controller={playerProfiles} />}</>;
+  if (import.meta.env.DEV && KingTrial && runMode === 'normal' && (enterKing || state.battleJournal?.pending?.source.startsWith('king:')
+      || (state.battleJournal?.awaiting && state.battleJournal.receipts.at(-1)?.source.startsWith('king:')))) {
+    return <Suspense fallback={<p>Entering the Final Trial…</p>}>
+      <KingTrial run={state} saving={game.busy} instant={speed === 'instant'} commit={next => {
+        if (game.commitBattle?.(next) && !next.state.battleJournal?.awaiting && !next.state.battleJournal?.pending) setEnterKing(false);
+      }}/>
+    </Suspense>;
+  }
   return <RulesRevisionContext.Provider value={board.rulesRevision ?? 1}><PlayerProfileModal controller={playerProfiles} account={modeAccount} />
     <AchievementNotification controller={playerProfiles} /><RiveDiceProvider riveFile={riveEnabled ? riveFile.riveFile : null}
     status={riveUnavailable ? 'failed' : riveFile.status} activePoses={activeRivePoses}
@@ -502,7 +525,7 @@ export default function App() {
       {busy && !showingMap && event?.type !== 'ROUND_BUST' && event?.type !== 'CHAPTER_STARTED'
         && <span className="visually-hidden">EVENT {progress.current} / {progress.total}</span>}
       {event?.type === 'CHAPTER_STARTED' ? <ChapterSplash key={event.id} event={event} onComplete={game.continuePlayback} />
-        : showingMap ? <RunMapTransition key={event!.id} seed={state.seed} event={event!} onContinue={game.continuePlayback} />
+        : showingMap ? <RunMapTransition run={state} instant={speed==='instant'} key={event!.id} seed={state.seed} event={event!} onContinue={game.continuePlayback} />
         : board.phase === 'quest' && quest ? <QuestEncounter state={state} key={quest.id} quest={quest} round={state.round} submit={submit} busy={busy}/>
         : showingBossIntro ? <BossEncounterScreen board={state} busy={busy} submit={submit} />
         : board.phase === 'roundSummary' && board.roundSummary ? <RoundSummaryScreen discoveredTemper={state.stats.temperEarned > 0 || tipProgress.seen.has('first-temper@1')} board={board} busy={busy} submit={submit} />

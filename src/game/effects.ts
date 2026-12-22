@@ -174,6 +174,28 @@ export function selectFlameRewardTypes(pool: readonly Flame[], rng: RandomSource
 export class Resolver {
   /** Opposing score stays fixed throughout one committed competitive command. */
   opposingScore?: bigint;
+  // Published to the opposing accumulator only with the accepted participant transaction.
+  tributeDelta=0n;
+  private transferTribute(amount:bigint) {
+    this.tributeDelta+=amount;
+    if(this.opposingScore!==undefined)this.opposingScore+=amount;
+    const pressure=this.state.participant?.pressure;
+    if(pressure){
+      pressure.target+=amount;
+      if(pressure.recoveryFloor!==undefined) pressure.recoveryFloor+=amount;
+    }
+  }
+  settleDecree(){
+    const boss=this.state.boss;
+    if(boss?.type!=='caller'||!boss.penaltyDue||this.state.scoreWagers.pendingDoubleOrNothing)return;
+    delete boss.penaltyDue;
+    const before=this.state.score;
+    if(before<(this.state.participant?.pressure?.target??this.state.target)){
+      const after=roundPositiveScoreHalf(before);
+      this.addScore(after-before,'boss',`The Royal Decree · ${before} → ${after}`,[]);
+    }
+    this.issueCallerCall(boss.calledHand);
+  }
   readonly events: GameEvent[] = [];
   readonly snapshotCounts = { constructed: 0, reused: 0 };
   rngStateAfterResolution: number | null = null;
@@ -271,7 +293,7 @@ export class Resolver {
       && input.boss && trialAt(this.state, this.state.round, input.boss);
     const treasury = (input.kind === 'round_attempt_started' || input.kind === 'round_attempt_finished' || input.kind === 'boss_state_changed')
       && treasuryAt(this.state, this.state.round);
-    const event = { ...payload, ...(this.state.participant && {participant: this.state.participant}), ...(treasury && { treasury }), ...(trial && { kingdom: this.state.chapterPlans[chapterNumberForRound(this.state.round)]!.kingdom }),
+    const event = { ...payload, ...((this.state.rulesRevision ?? 1) >= 19 && (trial || input.kind==='chapter_started') && {guardian:true}), ...(this.state.participant && {participant: this.state.participant}), ...(treasury && { treasury }), ...(trial && { kingdom: this.state.chapterPlans[chapterNumberForRound(this.state.round)]!.kingdom }),
       seq: this.state.nextHistorySeq++, round: this.state.round,
       attempt: this.state.roundAttemptNumber, actionId: this.state.nextActionId,
       timelineId: this.state.historyV2TimelineId, ...(parentSeq === undefined ? {} : { parentSeq }) } as RunHistoryV2Event;
@@ -574,6 +596,7 @@ export class Resolver {
     this.state.currentNodeId = node.id;
     this.state.stats.mapTransitions.push({ fromNode, toNode: node.id, nodeType: node.type,
       round: node.round, boss: node.boss, direction });
+    if ((this.state.rulesRevision ?? 1) >= 20 && node.type === 'shop') return;
     this.emit({ type: 'MAP_TRANSITION', fromNode, toNode: node.id, nodeType: node.type,
       boss: node.boss, direction, message: `${fromNode ?? 'Run start'} → ${node.id}` });
   }
@@ -705,7 +728,7 @@ export class Resolver {
     this.state.stats.goldSpentBySource[goldSpendSource] += amount;
     this.emit({ type: 'GOLD_SPENT', amount, message, goldSpendSource });
   }
-  addScore(amount: ExactScore, source: Exclude<ScoreSource, 'hitchhiker'>, message: string, dieIds: number[], hand?: HandId): void {
+  addScore(amount: ExactScore, source: Exclude<ScoreSource, 'hitchhiker'>, message: string, dieIds: number[], hand?: HandId, tribute?: bigint): void {
     this.state.score += amount;
     if (amount > 0n && this.activeScorePackage) {
       this.activeScorePackage.score += amount;
@@ -723,7 +746,7 @@ export class Resolver {
     const round = this.state.stats.rounds.at(-1)!;
     if (round.firstCrossedScore === null && reachedRoundGoal(this.state)) round.firstCrossedScore = this.state.score;
     round.finalScore = this.state.score;
-    this.emit({ type: 'SCORE_ADDED', amount, source, hand, dieIds, message });
+    this.emit({ type: 'SCORE_ADDED', amount, source, hand, dieIds, message,...(tribute && {tributeTransfer:tribute}) });
   }
 
   private emitItem(item: ItemInstance, type: 'ITEM_ACTIVATED' | 'ITEM_RESOLVED' | 'ITEM_EXPIRED',
@@ -1865,7 +1888,7 @@ export class Resolver {
   private issueCallerCall(previous?: HandId): void {
     if (this.state.bossSilenced) return;
     const boss = this.state.boss;
-    if (boss?.type !== 'caller') return;
+    if (boss?.type !== 'caller' || boss.penaltyDue) return;
     boss.manualHandsPlayed ??= Math.max(0, 3 - boss.playsRemaining);
     boss.callDeadline ??= boss.manualHandsPlayed + boss.playsRemaining;
     const available = new Set(availableHandIds(this.state));
@@ -1885,6 +1908,12 @@ export class Resolver {
     if (this.state.bossSilenced) return;
     const boss = this.state.boss;
     if (boss?.type !== 'caller') return;
+    // A genuine follow-up in the deadline package can still answer the demand.
+    if (boss.penaltyDue) {
+      if (source === 'manual' || hand !== boss.calledHand) return;
+      delete boss.penaltyDue;
+      boss.callsMissed = Math.max(0,(boss.callsMissed ?? 0)-1);
+    }
     boss.manualHandsPlayed ??= Math.max(0, 3 - boss.playsRemaining);
     boss.callDeadline ??= boss.manualHandsPlayed + boss.playsRemaining;
     const previous = boss.calledHand;
@@ -1911,6 +1940,10 @@ export class Resolver {
       message: `${HANDS[hand].name} did not answer ${HANDS[boss.calledHand].name} · ${this.format(Math.max(0, boss.playsRemaining))} plays remain` });
     if (!expired) return;
     boss.callsMissed = (boss.callsMissed ?? 0) + 1;
+    if(this.state.participant){
+      boss.penaltyDue=true;
+      return;
+    }
     if (reachedRoundGoal(this.state)) {
       this.emit({ type: 'CALLER_CHANGED', boss: 'caller', amount: 0,
         message: `${this.challengeName('The Caller')} missed call, but the scored hand cleared the encounter before the penalty.` });
@@ -1927,7 +1960,7 @@ export class Resolver {
   private advanceMarathon(hand: HandId, source: HandPlaySource): void {
     if (this.state.bossSilenced) return;
     const boss = this.state.boss;
-    if (boss?.type !== 'marathon' || source !== 'manual') return;
+    if (boss?.type !== 'marathon' || boss.share || source !== 'manual') return;
     const reusedHands: HandId[] = [];
     for (const id of availableHandIds(this.state)) {
       const remaining = boss.cooldowns[id];
@@ -1943,7 +1976,7 @@ export class Resolver {
 
   private refreshScorecardIfFilled(): boolean {
     // Marathon owns hand availability through cooldowns, not ordinary Used state.
-    if (!this.state.silencerUsed && this.state.boss?.type === 'marathon') return false;
+    if (!this.state.silencerUsed && this.state.boss?.type === 'marathon' && !this.state.boss.share) return false;
     const cycle = new Set(this.state.scorecardCycleConsumed);
     const relevantHands = scorecardCycleRelevantHands(this.state);
     if (!relevantHands.length || !relevantHands.every(hand => cycle.has(hand))) return false;
@@ -2334,7 +2367,7 @@ export class Resolver {
     for (const die of [...new Set(scoringIds)].map(id => this.state.dice.find(item => item.id === id)!)
       .filter(item => item.owner === 'player' && activeFace(item).bossMutation?.kind !== 'infected')) {
       const physicalFace = die.value;
-      activeFace(die).bossMutation = { kind: 'infected' };
+      activeFace(die).bossMutation = { kind: 'infected', ...(this.state.participant && {blight:true}) };
       boss.infectedFaces.push({ dieId: die.id, physicalFace });
       this.emit({ type: 'BOSS_FACE_CHANGED', boss: 'infected', dieIds: [die.id], face: activeFace(die).rank,
         message: `${this.dieLabel(die.id)} face ${physicalFace} became infected after scoring` });
@@ -2405,6 +2438,7 @@ export class Resolver {
     const roundScoreBefore = this.state.score;
     const removed = scorePackage.score > roundScoreBefore ? roundScoreBefore : scorePackage.score;
     this.state.score = roundScoreBefore - removed;
+    if(scorePackage.tribute) this.transferTribute(-scorePackage.tribute);
     for (const contribution of scorePackage.contributions) {
       if (contribution.hand) {
         this.state.scoreByHand[contribution.hand] = (this.state.scoreByHand[contribution.hand] ?? 0n) - contribution.amount;
@@ -2427,6 +2461,7 @@ export class Resolver {
       roundScoreBefore, roundScoreAfter: this.state.score });
     if (this.state.participant?.pressure && removed > 0n)
       this.emit({ type:'ABILITY_EVALUATED', flame: reason === 'all_in_failure' ? 'allIn' : 'doubleOrNothing',
+        ...(scorePackage.tribute && {tributeTransfer:-scorePackage.tribute}),
         wagerRemoval: { before: roundScoreBefore, after: this.state.score },
         message: reason === 'all_in_failure' ? 'ALL IN FAILED' : 'DOUBLE OR NOTHING' });
     return removed;
@@ -2565,7 +2600,7 @@ export class Resolver {
       }
     }
     const hotPotatoBefore = this.ensureHotPotatoTarget();
-    const wouldConsumeHand = !freePlay && (this.state.bossSilenced || this.state.boss?.type !== 'marathon');
+    const wouldConsumeHand = !freePlay && (this.state.bossSilenced || this.state.boss?.type !== 'marathon' || !!this.state.boss.share);
     const consumesHand = wouldConsumeHand;
     const handLevel = intent.virtualRankHand ? 1 : this.state.handLevels[hand] ?? 1;
     const currentInfernoMultiplier = this.state.infernoMultiplier;
@@ -2698,8 +2733,13 @@ export class Resolver {
     this.emitWithPreviousBoard({ type: 'HAND_SCORE_FINALIZED', hand, dieIds: scoringIds, pips, multiplier, xMult, rawScore, amount: score,
       resolvedDicePips: structuredClone(resolution.resolvedDicePips),
       source: scoreSource, playSource, handConsumed: resolution.consumesHand, message: `Final awarded hand score: ${this.format(score)}` });
-    this.addScore(score, scoreSource, `${freePlay ? 'Free play: ' : ''}${HANDS[hand].name}: round score +${this.format(score)}`,
-      scoringIds, intent.virtualRankHand ? undefined : hand);
+    const tribute=this.state.boss?.type==='marathon' && this.state.boss.share && !this.state.bossSilenced ? score/10n : 0n;
+    if(tribute && this.activeScorePackage){
+      this.activeScorePackage.tribute=(this.activeScorePackage.tribute??0n)+tribute;
+      this.transferTribute(tribute);
+    }
+    this.addScore(score-tribute, scoreSource, `${freePlay ? 'Free play: ' : ''}${HANDS[hand].name}: round score +${this.format(score-tribute)}${tribute?' · King’s Share +'+this.format(tribute):''}`,
+      scoringIds, intent.virtualRankHand ? undefined : hand,tribute);
     if (this.state.attemptHands && !intent.virtualRankHand && !this.state.attemptHands.includes(hand))
       this.state.attemptHands.push(hand);
     if (this.state.treasury) {
@@ -3025,7 +3065,7 @@ export class Resolver {
     if (!scorePackage) throw new Error('Double or Nothing score package is unavailable.');
     const removed = this.removeScorePackage(scorePackage, 'double_or_nothing');
     const consumedBefore = this.state.consumed.includes(offer.hand) || this.state.scorecardCycleConsumed.includes(offer.hand);
-    if (this.state.bossSilenced || this.state.boss?.type !== 'marathon') {
+    if (this.state.bossSilenced || this.state.boss?.type !== 'marathon' || !!this.state.boss.share) {
       this.state.consumed = this.state.consumed.filter(hand => hand !== offer.hand);
       this.state.scorecardCycleConsumed = this.state.scorecardCycleConsumed.filter(hand => hand !== offer.hand);
     }
@@ -3034,7 +3074,7 @@ export class Resolver {
     this.state.scoreWagers.pendingDoubleOrNothing = null;
     this.emitV2({ kind: 'double_or_nothing', phase: 'accepted', packageId: offer.packageId, hand: offer.hand,
       packageScore: offer.packageScore, factor: offer.factor, roundScore: this.state.score, target: offer.target,
-      handReopened: consumedBefore && (this.state.bossSilenced || this.state.boss?.type !== 'marathon'),
+      handReopened: consumedBefore && (this.state.bossSilenced || this.state.boss?.type !== 'marathon' || !!this.state.boss.share),
       scoreRemoved: removed });
     this.state.decisionId++;
     if (this.state.phase === 'round') this.evaluate();
@@ -3714,7 +3754,7 @@ export class Resolver {
     this.state.decisionId++;
   }
 
-  startRound(retry = false, direction: 'forward' | 'backward' = 'forward'): void {
+  startRound(retry = false, direction: 'forward' | 'backward' = 'forward', trial?: import('./kingdoms').GuardianTrial): void {
     if (retry) {
       const priorBust = this.state.stats.busts.at(-1);
       if (priorBust?.round === this.state.round && !priorBust.retryStarted) priorBust.retryStarted = true;
@@ -3781,13 +3821,16 @@ export class Resolver {
         this.state.treasury = beginTreasury(id, eligible, !!lifecycle?.treasuryPaid, attemptKey);
       }
     }
-    this.state.boss = !this.state.participant && bossType ? createBossRuntime(this.state.seed, this.state.round, bossType, {
+    const ownsTrial = !this.state.participant || (this.state.participant.participantId === 'human'
+      && trial !== undefined && bossType === trial);
+    this.state.boss = ownsTrial && bossType ? createBossRuntime(this.state.seed, this.state.round, bossType, {
       handPlayCounts: this.state.handPlayCounts,
       playerDieIds: rosterDice(this.state).map(die => die.id),
       eligibleHands: availableHandIds(this.state).filter(hand => HANDS[hand].rank !== undefined || HANDS[hand].size! <= rosterDice(this.state).length),
     }) : null;
     delete this.state.silencerUsed;
-    this.state.bossSilenced = !this.state.participant && bossSilenced;
+    if (trial==='marathon' && this.state.boss?.type==='marathon') this.state.boss.share=true;
+    this.state.bossSilenced = ownsTrial && bossSilenced;
     if (this.state.bossSilenced) this.state.specialOfferEffects.silence = false;
     if (!this.state.bossSilenced && this.state.boss?.type === 'neglected')
       this.state.consumed.push(...this.state.boss.neglectedHands);
@@ -3812,7 +3855,9 @@ export class Resolver {
     this.captureRoundCheckpoint();
     this.state.shop = null;
     const destination=encounterNode(this.state.round,bossType,this.state.treasury?.id);
-    if((!this.state.routing&&!this.state.participant)||this.state.currentNodeId!==destination.id)this.mapTransition(destination,direction);
+    if ((this.state.rulesRevision ?? 1) >= 20 && retry) this.state.currentNodeId = destination.id;
+    else if ((!this.state.routing && !this.state.participant) || this.state.currentNodeId !== destination.id)
+      this.mapTransition(destination, direction);
     this.beginBoardStatistics();
     const v2RoundStarted = this.emitV2({ kind: 'round_attempt_started', chapter: scenarioChapter,
       chapterRound: scenarioChapterRound, retry, target: computedHistoryTargetBreakdown,

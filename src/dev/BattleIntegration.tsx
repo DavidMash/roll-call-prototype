@@ -73,6 +73,8 @@ export default function BattleIntegration() {
         zIndex: 500,
         background: '#17181b',
         maxWidth: '90vw',
+        maxHeight: '85dvh',
+        overflowY: 'auto',
         overflowWrap: 'anywhere',
       }}
     >

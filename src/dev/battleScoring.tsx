@@ -32,7 +32,7 @@ export function useBattleTransfer(
 ) {
   const side = e?.participant?.participantId;
   const award = e?.scoreAward ?? e?.wagerRemoval;
-  const [tick, show] = useState<{ event: GameEvent; value: bigint; burst?: Burst }>();
+  const [tick, show] = useState<{ event: GameEvent; value: bigint; tribute?:Burst; burst?: Burst }>();
   useLayoutEffect(() => {
     if (!e || !award || !side || reduced) return;
     let raf = 0;
@@ -56,12 +56,15 @@ export function useBattleTransfer(
                 barColor: side !== 'opponent' ? '#44cc82' : '#ed606c',
               }
             : undefined;
+        const king=e.tributeTransfer && document.querySelector('.duel-names .opponent')?.getBoundingClientRect();
+        const tribute=burst&&king?{...burst,to:{x:king.left+king.width/2,y:king.top+king.height/2},color:'#DBB15E',barColor:'#DBB15E'}:undefined;
         const start = performance.now();
         const advance = (now: number) => {
           const t = Math.max(0, Math.min(1, (now - start) / duration));
           show({
             event: e,
             value: award.before + ((award.after - award.before) * BigInt(Math.floor(t * 10000))) / 10000n,
+            tribute:t<1?tribute:undefined,
             burst: t < 1 ? burst : undefined,
           });
           if (t < 1) raf = requestAnimationFrame(advance);
@@ -77,6 +80,7 @@ export function useBattleTransfer(
   }, [e, other, zone, rate, reduced, award, side]);
   const current = tick?.event === e ? tick : undefined;
   return {
+    pendingTribute:reduced||!award||current?.value===award.after?0n:e?.tributeTransfer??0n,
     landed: !!award && current?.value === award.after && !current.burst,
     score: reduced ? award?.after : (current?.value ?? award?.before),
     effects:
@@ -84,6 +88,7 @@ export function useBattleTransfer(
         ? createPortal(
             <>
               <ScoreContributionFlight scope={scope(side)} event={e} animatedDice rate={rate} />
+              {current?.tribute && <><ScoreBurst burst={current.tribute}/><strong className="royal-tribute" style={{position:'fixed',zIndex:7000,left:current.tribute.to.x,top:current.tribute.to.y+16,color:'#DBB15E',background:'#111',pointerEvents:'none'}}>+{String(e.tributeTransfer)}</strong></>}
               {current?.burst && <ScoreBurst burst={current.burst} />}
             </>,
             document.body,

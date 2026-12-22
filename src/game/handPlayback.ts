@@ -77,7 +77,7 @@ export function projectHandEvents(input: readonly GameEvent[], submitted: Action
         board = raw[++i].board;
         while (raw[i + 1]?.type === 'DIE_ROLLED') board = raw[++i].board;
       }
-      event = { ...event, board, scoreAward: award };
+      event = { ...event, board, scoreAward: award,...(next.tributeTransfer && {tributeTransfer:next.tributeTransfer}) };
     } else if (event.type === 'HAND_CONSUMED') {
       // A real effect between award and consumption keeps its place. The next board carries the Used mark.
       continue;

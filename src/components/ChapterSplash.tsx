@@ -46,8 +46,8 @@ export function ChapterSplash({ event, onComplete }: { event: GameEvent; onCompl
     <div className="chapter-splash-light" aria-hidden="true" />
     <div className="chapter-splash-title">
       <Text className="chapter-splash-kicker">{kingdom ? `CHAPTER ${chapterNumber}` : 'ROLL CALL'}</Text>
-      <Title order={1}>{kingdom ? kingdom.name : `CHAPTER ${chapterNumber}`}</Title>
       {kingdom && <Text className="kingdom-flavor">{kingdom.flavor}</Text>}
+      <Title order={1}>{kingdom ? kingdom.name : `CHAPTER ${chapterNumber}`}</Title>
     </div>
   </Paper>;
 }

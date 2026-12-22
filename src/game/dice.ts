@@ -38,7 +38,8 @@ export const oppositeFace = (rank: Rank): Rank => {
   return (7 - rank) as Rank;
 };
 export const baseScoringPips = (face: Face) => face.rank;
-export const scoringPips = (face: Face) => face.rank;
+export const scoringPips = (face: Face) => face.bossMutation?.kind === 'infected' && face.bossMutation.blight
+  ? Math.max(0,face.rank-3) : face.rank;
 export function createCollectibleDie(id: number, type: DieType = 'normal', level = 1): CollectibleDie {
   if (!Number.isSafeInteger(level) || level < 1 || (type === 'normal' && level !== 1))
     throw new Error('Collectible die level must be a positive integer; Normal dice remain level 1.');

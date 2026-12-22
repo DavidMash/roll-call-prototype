@@ -8,7 +8,7 @@ export function battleProjection(
   zone: bigint,
   contribution: bigint,
 ) {
-  if (contribution <= 0n) return null;
+  if (contribution === 0n) return null;
   const ours = side === 'human';
   const afterHuman = human + (ours ? contribution : 0n);
   const afterOpponent = opponent + (ours ? 0n : contribution);

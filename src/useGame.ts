@@ -32,7 +32,12 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
   rivePresentation = false, onCommitted?: () => void) {
   const reducedMotion = useReducedMotion();
   const [repository] = useState(() => suppliedRepository ?? browserRunRepository());
-  const [initial] = useState(() => newRun(requestedSeed ?? fallbackSeed, undefined, { debugTraceMode }));
+  // Keep recorded pre-Guardian journeys playable from the development title screen.
+  const legacy = import.meta.env.DEV && new URLSearchParams(location.search).get('legacyCampaign');
+  const campaignRevision = import.meta.env.DEV && slot === 'normal' && legacy !== '18'
+    ? legacy === '19' ? 19 as const : 20 as const
+    : undefined;
+  const [initial] = useState(() => newRun(requestedSeed ?? fallbackSeed, undefined, { debugTraceMode, ...(campaignRevision && { rulesRevision: campaignRevision }) }));
   const [result, setResult] = useState<Resolution>(() => projectHandPlayback(initial, rivePresentation));
   const speed = usesSequencedPlayback(result.ledgerChunk.action) ? 'sequenced' : preferredSpeed;
   const [hasStoredRun, setHasStoredRun] = useState(false);
@@ -238,6 +243,12 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     unlockingShopExit: result.ledgerChunk.action?.type === 'UNLOCK_SHOP_EXIT',
     hasStoredRun, persistenceStatus, retryPersistence, repository, session: result.session, runSession: result.session,
     progress: { current: Math.min(index + 1, result.events.length), total: result.events.length },
+    commitBattle: import.meta.env.DEV ? (next: Resolution) => {
+      if (resultRef.current.state !== result.state || busy || submitting.current) return false;
+      submitting.current = true;
+      commit(next);
+      return true;
+    } : undefined,
     submit: (action: Action, onAccepted?: (resolution: Resolution) => void) => {
       if (resultRef.current.state !== result.state || busy || submitting.current) return false;
       submitting.current = true;
@@ -256,7 +267,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
       if (busy || submitting.current) return false;
       submitting.current = true;
       pendingChunks.current = [];
-      commit(newRun(nextSeed, undefined, { debugTraceMode }));
+      commit(newRun(nextSeed, undefined, { debugTraceMode, ...(campaignRevision && { rulesRevision: campaignRevision }) }));
       return true;
     },
     restartResolution: (next: Resolution) => {

@@ -49,7 +49,7 @@ function Eye({ shape, right, id }: { shape: EyeShape; right: boolean; id: string
   </g>;
 }
 
-export function CharacterEyes({ character, pose = 'idle' }: { character: Character; pose?: Pose }) {
+export function CharacterEyes({ character, pose = 'idle', royal }: { character: Character; pose?: Pose; royal?:{shape:EyeShape;color:string} }) {
   const uid = useId();
   const root = useRef<HTMLDivElement>(null);
   // Offscreen cards and background tabs keep their pose without spending animation frames.
@@ -69,15 +69,15 @@ export function CharacterEyes({ character, pose = 'idle' }: { character: Charact
       : <svg viewBox="0 0 480 174" className="portrait-canvas">
         {ensembles[character].map((member, index, members) => {
           const id = uid + '-' + index;
-          const color = member.color ?? characters[character][2];
+          const color = royal?.color ?? member.color ?? characters[character][2];
           const style = { color, '--arrival-delay': (member.delay ?? .05) + 's', '--phase': (-index * 2.17) + 's',
             '--drift': member.x > 250 ? '-6px' : '6px', '--period-offset': (index * .63) + 's' } as CSSProperties;
           const lead = index === members.length - 1;
           return <g key={index} style={style} data-lead={lead}
             transform={'translate(' + member.x + ' ' + member.y + ') rotate(' + (member.tilt ?? 0) + ') scale(' + member.scale + ')'}>
             <g className="eye-arrival"><g className="eye-idle"><g className="eye-speech">
-              <Eye shape={member.shape} right={false} id={id}/><Eye shape={member.shape} right id={id}/>
-              {lead && <Accessory character={character}/>}
+              <Eye shape={royal?.shape ?? member.shape} right={false} id={id}/><Eye shape={royal?.shape ?? member.shape} right id={id}/>
+              {lead && !royal && <Accessory character={character}/>}
             </g></g></g>
           </g>;
         })}

@@ -60,12 +60,12 @@ export function screenThemeId(board: Pick<Board, 'phase' | 'boss' | 'roundSummar
   if (board.phase === 'round' && board.boss) return board.boss.type;
   return 'round';
 }
-export function screenTheme(board: Pick<Board, 'phase' | 'boss' | 'roundSummary' | 'shop'> & Partial<Pick<Board, 'round' | 'chapterPlans'>>) {
+export function screenTheme(board: Pick<Board, 'phase' | 'boss' | 'roundSummary' | 'shop'> & Partial<Pick<Board, 'round' | 'chapterPlans' | 'rulesRevision'>>) {
   const id = screenThemeId(board);
   const base = SCREEN_THEMES[id];
   const intro = board.phase === 'shop' && board.shop?.encounterIntro;
   const round = intro && !intro.acknowledged ? intro.round : board.round;
-  const kingdom = board.chapterPlans && round && trialAt({ chapterPlans: board.chapterPlans }, round);
+  const kingdom = board.chapterPlans && round && trialAt({ chapterPlans: board.chapterPlans, rulesRevision:board.rulesRevision }, round);
   const tid = board.chapterPlans && round ? treasuryAt({ chapterPlans: board.chapterPlans }, round) : undefined;
   if (tid && TREASURIES[tid].mechanic === id) {
     const t = TREASURIES[tid]; return theme(id, t.name, base.icon, t.primary, t.secondary);
