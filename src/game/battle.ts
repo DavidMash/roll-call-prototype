@@ -198,6 +198,10 @@ export class CompetitiveBattle {
   get active() {
     return this.actor;
   }
+  // Derived from accepted commands, including after restoration. Ignore extra AP on this turn.
+  get recurringTurn() {
+    return this.accepted.some(c => c.participantId === this.active && c.turn < this.turn);
+  }
   get turn() {
     return this.ordinal;
   }

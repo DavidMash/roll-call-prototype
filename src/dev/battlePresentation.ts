@@ -47,6 +47,8 @@ type Stage =
 export function bannerDuration(call: Call, speed: Speed) {
   const normal = call.counter
     ? 2000
+    : call.recurring && !call.stand && !call.adrenaline
+      ? (call.side === 'human' ? 600 : 750)
     : call.side === 'human'
       ? call.stand
         ? 1750
@@ -62,6 +64,7 @@ export type Call = {
   stand: boolean;
   adrenaline?: boolean;
   counter?: boolean;
+  recurring?: boolean;
   preview?: boolean;
 };
 export const params = new URLSearchParams(import.meta.env?.DEV ? globalThis.location?.search : '');
@@ -71,7 +74,7 @@ const hold = Math.max(0, Math.min(4000, Number(params.get('hold') ?? 750) || 0))
 
 // One cursor over immutable opening events. Never submit, seek or repeat an engine action here.
 export function usePresentation(
-  b: Pick<CompetitiveBattle, 'sequence' | 'lastStand' | 'result' | 'required'> & { active: ParticipantId },
+  b: Pick<CompetitiveBattle, 'sequence' | 'recurringTurn' | 'lastStand' | 'result' | 'required'> & { active: ParticipantId },
   opening: readonly GameEvent[],
   enabled: boolean,
   speed: Speed,
@@ -106,6 +109,7 @@ export function usePresentation(
   const [call, announce] = useState<Call>(() => ({
     side: params.has('banner') ? (params.get('banner') === 'human' ? 'human' : 'opponent') : b.active,
     stand: params.has('stand') || !!b.lastStand,
+    recurring: b.recurringTurn,
     preview: params.has('banner'),
   }));
   const [index, seek] = useState(0);
@@ -169,6 +173,7 @@ export function usePresentation(
     if (!instant && !b.result && previous.current.side !== b.active) {
       announce({
         side: b.active,
+        recurring: b.recurringTurn,
         stand: !!b.lastStand && (!allied || b.required > 0n),
         adrenaline: !!b.lastStand,
         counter:
@@ -204,7 +209,7 @@ export function usePresentation(
     else if (stage === 'toAlly') after(reduced() ? 0 : 360, advance);
     else if (stage === 'banner') {
       after(100, () => shift(true));
-      after(235, () => react(true));
+      after(call.recurring && !call.stand && !call.adrenaline ? 125 : 235, () => react(true));
       after(bannerDuration(call, speed) / rate, advance);
     } else if (event) {
       // DiceRow normally advances this via its last flight. Keep a failsafe for lost canvases.

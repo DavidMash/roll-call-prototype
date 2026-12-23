@@ -1,0 +1,7 @@
+# Turn announcements
+
+Duel and allied boards derive recurrence from an earlier accepted turn for this participant in the encounter journal. Same-turn commands, inspection and restoration create no new announcement. Stand, counterattack and Adrenaline take priority. Recurring ordinary calls use 600/750 ms after the first human/NPC 1250/1500 ms. NPC includes allies. Accelerated uses 40%, Instant zero. No change to Skip, reduced motion, AP, planning or score flights. The 150 ms rise finishes well before the repeated NPC banner fades at 77%. Ordinary expressions already use the current mood. Stand expression changes retain their original beat.
+
+Both recorded histories contain eleven human and eleven opposing turns, all ordinary. Each saves 14.0 s of the original 30.25 s budget (46.3%). New Standard 16.25 s, Accelerated 6.5 s. After the decisive Full House, Horatio has 15 turns left and Magnus 17. Remaining Standard banner budgets fall from 20.75 to 10.2 and 23.5 to 11.55 s respectively. A two-turn duel stays at 2.75 s. The first human/ally/enemy trio stays at 4.25 s, subsequent trios take 2.1 s. A pair of counterattacks still takes 4 s. Additional AP adds no banners.
+
+The optional pacing.spec.ts reads the local archive and drives the existing human handler as soon as available, checking all 22 actions including autonomous choices. Previous mode disables recurring timing in the served test module only. See verification for wall times.

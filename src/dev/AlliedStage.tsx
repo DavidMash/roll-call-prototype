@@ -77,7 +77,7 @@ export function AlliedStage(p: Props) {
   const locked = !!frames.length || launching || !!(p.busy && b.result);
   const [opening] = useState(() => (p.fresh && !seq && !b.result ? b.events.flatMap((r) => r.events) : []));
   const scene = usePresentation(
-    { active: actor, sequence: seq, result: b.result ?? null, lastStand: b.lastStand, required: b.required },
+    { active: actor, recurringTurn: b.recurringTurn, sequence: seq, result: b.result ?? null, lastStand: b.lastStand, required: b.required },
     opening,
     true,
     speed,
