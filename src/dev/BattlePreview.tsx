@@ -36,7 +36,7 @@ import {
 } from './battlePresentation';
 import { availableHandIds } from '../game/hands';
 import { Crown,TrialStatus,type Guardian } from './Guardian';
-import {KINGDOMS} from '../game/kingdoms';
+import {guardian, KINGDOMS} from '../game/kingdoms';
 import { CharacterEyes } from '../components/characters/CharacterEyes';
 import { HandScorecard } from '../components/HandList';
 import { CollectibleDetails } from '../components/FaceDetailsModal';
@@ -277,6 +277,12 @@ function TurnBanner({
 export function BattlePreview(p: PreviewProps) {
   const query = new URLSearchParams(import.meta.env.DEV ? location.search : '');
   const { battle: engine, boards, settings, instant, mode, numbers, file, scene } = p;
+  const signature = useMemo(() => {
+    const entry = engine.configuration.opponent.signature;
+    if (!entry) return;
+    const king = guardian(entry.kingdom);
+    return { hand: entry.hand, color: king.primary, label: king.king + "'s signature Hand." };
+  }, [engine]);
   const team = engine instanceof TeamBattle ? engine : null;
   const sides = team ? trio : pair;
   const active = engine.active ?? 'human';
@@ -1351,6 +1357,7 @@ export function BattlePreview(p: PreviewProps) {
               >
                 {event?.type === 'SCORECARD_REFRESHED' && <ScorecardRefresh />}
                 <HandScorecard
+                  signature={id === 'opponent' ? signature : undefined}
                   board={humanSide ? scorecard : board}
                   freezeAvailability={!!event && locked && event.type !== 'SCORECARD_REFRESHED'}
                   resolvingHand={event?.scorecardHand}
@@ -1769,6 +1776,7 @@ export function BattlePreview(p: PreviewProps) {
           )}
           {panel && typeof panel === 'object' && 'hand' in panel && (
             <>
+              {panel.side === 'opponent' && signature?.hand === panel.hand && <p>{signature.label}</p>}
               <RichDescription
                 copy={[
                   term(leftHand(panel.hand) ? 'leftHand' : 'rightHand'),

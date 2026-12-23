@@ -1,12 +1,14 @@
 import { placeFlameInstance } from '../game/flames';
 import { unlockFixtureShop } from './kingdoms/fixtures';
+import { availableRanks } from '../game/dice';
+import { HANDS, handMultiplier } from '../game/hands';
 import { specialize } from './signatureReview';
 import { canonicalPlayPreview } from '../game/playPreview';
 import { test, expect } from 'vitest';
 import fs from 'node:fs';
 import { archive, recordedBefore } from '../../tests/playtestReplay';
 import { guardCamp, taughtCamp } from './guardianFixture';
-import { guardianLaunch } from './king';
+import { graduatedKing, guardianLaunch, signatureFloors } from './king';
 import { guardian, KINGDOM_IDS, type KingdomId } from '../game/kingdoms';
 import { TeamBattle } from '../game/teamBattle';
 import { openEncounter, type Launch } from '../game/battlePersistence';
@@ -47,7 +49,11 @@ function play(
   model: string,
   pct: number,
 ) {
-  const spec = study ? specialize(launch, id as KingdomId, model) : undefined;
+  const gear = launch.offer.opponent;
+  const hand = study ? signatureFloors[id as KingdomId][0] : undefined;
+  const spec = model === 'mixed' && hand
+    ? {hand, available: gear.hands.includes(hand), level: gear.levels?.[hand] ?? 1, marked: !!gear.signature}
+    : study ? specialize(launch, id as KingdomId, model) : undefined;
   const stats: unknown[][] = [];
   const goal = spec ? undefined : pressureLaunch(s, launch, model, pct);
   const b = openEncounter(s, launch).battle;
@@ -290,7 +296,7 @@ test.skipIf(!mode)(
             : guardCamp(
                 id,
                 index,
-                build === 'hunter'
+                mode === 'teamReply' ? 'Wanderer' : build === 'hunter'
                   ? 'Hunter'
                   : ['aided', 'student', 'graduated', 'teamTraining'].includes(build)
                     ? 'Wanderer'
@@ -300,6 +306,12 @@ test.skipIf(!mode)(
       equipReview(s, ch, build);
       const launch = guardianLaunch(s);
       const actual = s.chapterPlans[ch]!.kingdom!;
+      if (study === 'mixed') {
+        play(s,launch,actual,ch,build,index,'mixed',33);
+        return;
+      }
+      // Reproduce the earlier studies from their original graduated baseline.
+      launch.offer.opponent = graduatedKing(s.seed,ch).opponent;
       if (study) {
         if (study === 'first') launch.offer.first = 'opponent';
         for (const model of study === 'first' ? ['A'] : mode === 'rescue' ? ['C','D'] : ['A','B','C','D'])
@@ -324,6 +336,11 @@ test.skipIf(!mode)(
           play(cloneGameState(s), structuredClone(launch), actual, ch, build, index, model, pct);
         }
       }
+    }
+    if (mode === 'teamReply') {
+      for (const id of ['draconian', 'vassalized'] as const)
+        for (let i = 0; i < 20; i++) match(id, 2, 'grace', i);
+      return;
     }
     if (mode === 'rescue') {
       for (let i=0; i<10; i++) match('militant', 2, 'teamTraining', i);
@@ -477,9 +494,24 @@ test('a seeded King can force a human response and win through accepted actions'
 });
 
 test.each(KINGDOM_IDS)('specialization is local, deterministic and size legal for %s', id => {
-  for (const ch of [guardian(id).chapter, 3, 5, 16, 100]) {
+  for (const ch of [1, 2, 3, 4, 5, 6, 10, 16, 100, 250].filter(n => n >= guardian(id).chapter)) {
     const s = equipReview(guardCamp(id,0,undefined,ch), ch, 'starter');
-    const baseline = guardianLaunch(s);
+    const adopted = guardianLaunch(s);
+    const baseline = structuredClone(adopted);
+    baseline.offer.opponent = graduatedKing(s.seed,ch).opponent;
+    const expected = structuredClone(baseline);
+    if (ch >= 2) {
+      const model = ['hypnotized','corrupted','militant'].includes(id) ? 'C' : 'D';
+      const {hand,level} = specialize(expected,id,model);
+      const gear = adopted.offer.opponent;
+      expected.offer.opponent.signature = {kingdom:id, hand};
+      expect(gear.hands).toContain(hand);
+      expect(handMultiplier(hand,gear.levels![hand]!)).toBe(handMultiplier(hand,level));
+      expect(gear.inventory.roster.length).toBeGreaterThanOrEqual(HANDS[hand].size ?? 1);
+      for (const die of Object.values(gear.inventory.instances))
+        expect(availableRanks(die)).toEqual(expect.arrayContaining([1,2,3,4,5,6]));
+    }
+    expect(adopted).toEqual(expected);
     const budget = (l: Launch) => l.offer.opponent.hands.reduce((n,h) => n+(l.offer.opponent.levels?.[h]??1)-1,0);
     for (const model of ['A','B','C','D']) {
       const l = structuredClone(baseline);
@@ -491,7 +523,7 @@ test.each(KINGDOM_IDS)('specialization is local, deterministic and size legal fo
       expect(l.offer.opponent.inventory).toEqual(baseline.offer.opponent.inventory);
       expect(l.controller).toEqual(baseline.controller);
     }
-    expect(guardianLaunch(s)).toEqual(baseline);
+    expect(guardianLaunch(s)).toEqual(adopted);
   }
 });
 

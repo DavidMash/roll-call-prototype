@@ -8,7 +8,7 @@ import { createDieEffect } from '../game/specialDice';
 import { HAND_IDS, leftHand } from '../game/hands';
 import { placeFlameInstance, recalculateMaxCharge } from '../game/flames';
 import { reviewEducation } from './educationFixtures';
-import { kingProfile } from './king';
+import { graduatedKing, kingProfile } from './king';
 import { reviewModel } from './guardianModels';
 import { unlockFixtureShop } from './kingdoms/fixtures';
 
@@ -24,6 +24,8 @@ export function pressureLaunch(s: GameState, launch: Launch, model: string | nul
     launch.offer.opponent = kingProfile(s.seed, chapter).opponent;
     reviewModel(launch, model, s.chapterPlans[chapter]!.kingdom!);
   }
+  if (model === 'G' && launch.offer.kind === 'finalTrial')
+    launch.offer.opponent = graduatedKing(s.seed,chapter).opponent;
   // Explicit stress demonstration, never used by the comparison matrix.
   if (model === 'spar') {
     for (const d of Object.values(launch.offer.opponent.inventory.instances))

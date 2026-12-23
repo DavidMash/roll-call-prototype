@@ -5,7 +5,7 @@ import KingTrial from './KingTrial';
 import { pressureLaunch, zones } from './pressureReview';
 import { guardian } from '../game/kingdoms';
 import { specialize } from './signatureReview';
-import { guardianLaunch } from './king';
+import { graduatedKing, guardianLaunch } from './king';
 import { streetLaunch } from './alliedTrial';
 import { reviewCamp } from './guardianFixture';
 import { fixtureAction } from './characters/questFixtures';
@@ -21,13 +21,15 @@ export default function GuardianReview() {
       const signature = options.get('signature');
       if (signature && !street) {
         const id = state.chapterPlans[Math.ceil((state.round + 1) / 6)]!.kingdom!;
+        launch.offer.opponent = graduatedKing(state.seed,launch.offer.npcLevel!).opponent;
         const {hand, available} = specialize(launch, id, signature);
         const mark = options.has('mark') && available ?
           `.duel-board.opponent [data-testid="scorecard-row-${hand}"] {box-shadow: inset 3px 0 ${guardian(id).primary}}` : '';
         return { state, launch, street, mark };
       }
       const pct = Number(options.get('zone'));
-      pressureLaunch(state, launch, options.get('model'), zones.includes(pct) ? pct : street || (state.rulesRevision ?? 1) < 23 ? 100 : 33);
+      if (options.has("model") || zones.includes(pct))
+        pressureLaunch(state, launch, options.get('model'), zones.includes(pct) ? pct : street || (state.rulesRevision ?? 1) < 23 ? 100 : 33);
       return { state, launch, street };
     } catch (error) {
       return String(error);

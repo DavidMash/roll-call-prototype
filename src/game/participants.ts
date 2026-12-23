@@ -15,6 +15,8 @@ import type { Action, DiceInventory, FlameSlots, GameEvent, GameState, HandId, H
 import type { RunHistoryV2Event } from './runHistoryV2';
 
 export interface ParticipantLoadout {
+  /** Presentation metadata captured with the opponent. Scoring uses levels alone. */
+  signature?: { kingdom: import('./kingdoms').KingdomId; hand: HandId };
   inventory: DiceInventory;
   hands: readonly HandId[];
   levels?: Partial<HandLevels>;

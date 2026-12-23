@@ -340,8 +340,9 @@ test('Double or Nothing returns the exact tribute once', () => {
   expect(b.inspect('human').board.score).toBe(0n);
 });
 
-test('guaranteed Escape Rope retry keeps the lesson, equipment and attempt cost', () => {
+test.each([19,23] as const)('guaranteed Escape Rope retry keeps the lesson, equipment and attempt cost v%i', revision => {
   const s = taughtCamp();
+  s.rulesRevision = revision;
   const rope = grantItem(s, 'escapeRope');
   const lives = s.lives,
     launch = guardianLaunch(s);
@@ -464,14 +465,32 @@ test('revision 23 graduates through the matched models without changing initiati
     expect(current.controller).toEqual(original.controller);
     expect(current.offer.baseAP).toEqual(original.offer.baseAP);
     expect(current.offer.initiative).toBe(original.offer.initiative);
-    expect(current.offer.opponent).toEqual(graduatedKing(camp.seed,ch).opponent);
+    const baseline = graduatedKing(camp.seed,ch).opponent;
+    const expected = structuredClone(baseline);
+    if (ch >= 2) {
+      expected.signature = {kingdom:'clockwork',hand:'smallStraight'};
+      expected.levels!.smallStraight = Math.max(expected.levels!.smallStraight!, [7,9,11,13][Math.min(ch,5)-2]);
+    }
+    expect(current.offer.opponent).toEqual(expected);
     if (ch <= 15) {
       reviewModel(original, ch === 1 ? 'A' : ch === 2 ? 'B' : 'D', 'clockwork');
-      expect(current.offer.opponent).toEqual(original.offer.opponent);
+      expect(baseline).toEqual(original.offer.opponent);
     }
     const gear = current.offer.opponent;
     const dice = Object.values(gear.inventory.instances).map(d=>d.effects.map(e=>e.type+e.level).join('+'));
     console.log('G2GEAR',ch,dice.join(' '),JSON.stringify(gear.levels));
     expect(guardianLaunch(camp)).toEqual(current);
   }
+});
+
+test.each([false, true])('restores the captured v23 opponent with signature present = %s', present => {
+  const s = guardCamp('clockwork', 0, undefined, 2);
+  s.rulesRevision = 23;
+  const launch = guardianLaunch(s);
+  if (!present) launch.offer.opponent = graduatedKing(s.seed, 2).opponent;
+  const captured = structuredClone(launch.offer.opponent);
+  openBattle(s, launch);
+  const restored = restoreBattle(cloneGameState(s));
+  expect(restored.configuration.opponent).toEqual(captured);
+  expect(!!restored.configuration.opponent.signature).toBe(present);
 });

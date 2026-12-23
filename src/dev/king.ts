@@ -1,5 +1,5 @@
 import { chapterNumberForRound } from '../game/chapters';
-import { trialAt, guardian } from '../game/kingdoms';
+import { trialAt, guardian, type KingdomId } from '../game/kingdoms';
 import { controllerVersion } from '../game/npcController';
 import type { Launch } from '../game/battlePersistence';
 import { authoredBattle, configuredBattle } from './battleFixtures';
@@ -96,6 +96,31 @@ export function graduatedKing(seed: string, chapter: number) {
   return profile;
 }
 
+// Frozen outputs of the reviewed C/D profiles for Chapters 2 through 5.
+// Retain higher authored Training and never modify a captured retry.
+export const signatureFloors = {
+  draconian: ['fourKind', 6, 8, 10, 11],
+  clockwork: ['smallStraight', 7, 9, 11, 13],
+  hypnotized: ['twoPair', 6, 8, 10, 12],
+  corrupted: ['threeKind', 6, 8, 10, 12],
+  vassalized: ['fullHouse', 6, 8, 9, 11],
+  feudal: ['largeStraight', null, 6, 8, 10],
+  militant: ['ones', 22, 27, 32, 36],
+} as const satisfies Record<KingdomId, readonly [HandId, number | null, number, number, number]>;
+
+export function signatureKing(seed: string, chapter: number, kingdom: KingdomId) {
+  const profile = graduatedKing(seed, chapter);
+  if (chapter < Math.max(2, guardian(kingdom).chapter)) return profile;
+  const [hand, ...floors] = signatureFloors[kingdom];
+  const floor = floors[Math.min(chapter, 5) - 2];
+  const gear = profile.opponent;
+  if (!floor || !gear.hands.includes(hand)) throw Error('Unavailable Guardian signature Hand');
+  const levels = gear.levels ??= {};
+  levels[hand] = Math.max(levels[hand] ?? 1, floor);
+  gear.signature = { kingdom, hand };
+  return profile;
+}
+
 export function guardianLaunch(run: GameState): Launch {
   const round = run.round + Number(!run.bust),
     chapter = chapterNumberForRound(round);
@@ -103,7 +128,8 @@ export function guardianLaunch(run: GameState): Launch {
   if ((run.rulesRevision ?? 1) < 19 || !id || !trialAt(run, round, run.bossSchedule[round]))
     throw Error('Expected a Guardian Trial');
   const g = guardian(id);
-  const { opponent, controller, ap } = ((run.rulesRevision ?? 1) >= 23 ? graduatedKing : kingProfile)(run.seed, chapter);
+  const { opponent, controller, ap } = (run.rulesRevision ?? 1) >= 23
+    ? signatureKing(run.seed, chapter, id) : kingProfile(run.seed, chapter);
   return automaticLaunch(run, {
     version: controllerVersion,
     controller,
