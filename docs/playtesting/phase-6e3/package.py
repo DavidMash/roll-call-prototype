@@ -1,4 +1,5 @@
 """Assemble local evidence from unmodified browser captures. Run from project root."""
+import json
 import re
 from pathlib import Path
 from shutil import copyfile
@@ -9,7 +10,14 @@ from reportlab.pdfgen.canvas import Canvas
 base = Path('artifacts/phase-6e3')
 for folder in ['sheets', 'recordings']:
     (base / folder).mkdir(exist_ok=True)
-groups = 'seen diag movies finish retry more boards scenes film'.split()
+groups = 'seen freshBoards freshScenes freshFilm'.split()
+# Never substitute a stale gameplay capture for a missing post-restart frame.
+last_edit = max(Path('src', f).stat().st_mtime for f in ('styles.css', 'RiveDice.tsx'))
+with (base/'server-private.jsonl').open() as samples:
+    identities = {(pid, created) for _, pid, created, _ in map(json.loads, samples)}
+(_, server_start), = identities
+assert server_start > last_edit, 'Restart the watch-free review server after editing the application.'
+historical = {'diag/*/start', 'retry/*/camp', 'boards/*/roster844'}
 
 
 def resolve(key):
@@ -28,6 +36,8 @@ for row in Path(__file__).with_name('sheets.txt').read_text('utf-8-sig').splitli
     for frame in frames:
         key, caption = frame.split(' ', 1)
         path = resolve(key)
+        if path and key not in historical and not key.startswith('../'):
+            assert path.stat().st_mtime > server_start, path
         print(code, key, path)
         sources.append((path, caption))
     pages.append((code, title, sources))
@@ -80,10 +90,11 @@ with ZipFile(images, 'w') as archive:
         book.drawImage(str(output),0,0,w*.75,h*.75)
         book.showPage()
 book.save()
-for name, pattern in [('01-opening','movies/capture-opening'), ('02-treasury','travel/*Archive*'),
-                      ('03-allied','movies/capture-arrival'), ('04-delivery','film/*Magnus*'),
-                      ('05-investment','film/*Box-Set*'), ('06-exhaustion','movies/capture-movie-Horatio')]:
+for name, pattern in [('01-opening','freshFilm/capture-opening'), ('02-treasury','freshFilm/*Archive*'),
+                      ('03-allied','freshFilm/capture-arrival'), ('04-delivery','freshFilm/*Magnus*'),
+                      ('05-investment','freshFilm/*Box-Set*'), ('06-exhaustion','freshFilm/capture-movie-Horatio')]:
     source, = base.glob(pattern+'/video.webm')
+    assert source.stat().st_mtime > server_start, source
     copyfile(source, base/'recordings'/(name+'.webm'))
 assert len(re.findall(rb'/Type\s*/Page\b', pdf.read_bytes())) == len(pages)
 with ZipFile(images) as check:

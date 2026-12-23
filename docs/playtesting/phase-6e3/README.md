@@ -88,6 +88,20 @@ Packaging uses Pillow 13 and ReportLab 5.2 in the ignored lib directory and Sego
 - TypeScript --noEmit, production Vite build and scripts/build-server.mjs passed. Vite emitted its configuration and chunk-size warnings. Focused Vitest with one worker passed 27/27 across RiveDice, cursedRiveIntegration and diceInteractionRedesign.
 - Capture batches used one Chrome worker. Six post-fix density, Camp, scroll and fresh-entry probes passed. The permanent fresh-entry case also passed separately. Three campaign/input checks, Flame touch, refusal reveal and Archive recording passed. Earlier capture retries corrected fixture state, mobile selectors, ordinal 264, animation waits and video configuration. These are targeted journeys, not full suite results. Full application and Worker suites remain deferred.
 - Verified PDF page count and ZIP CRC, reviewed assembled sheets, checked Git whitespace and ran scripts/repo-size.py. No duplicate binaries or staged large files. Generated material and private data excluded.
-- Sampled private peak 1,532 MiB for a monitored process tree, Chrome subtotal peak 1,070 MiB. Minimum free physical memory 9,989 MiB, peak system commit 39,207 of 81,904 MiB. System high TCP ports peaked at 323. Original Vite sampled around 239–242 MiB. The watch-free server was restarted for source changes, replacement PID 29356 sampled at 232 MiB with one listener. No sustained multi-GiB growth or port exhaustion observed in this window. Samples across restarts cannot establish long-session stability.
+- Sampled private peak 1,578 MiB for a monitored process tree, Chrome subtotal peak 1,088 MiB. Minimum free physical memory 9,989 MiB, peak system commit 39,761 of 81,904 MiB. System high TCP ports peaked at 398. Original Vite sampled around 239–242 MiB. The watch-free server was restarted for source changes, replacement PID 29356 had one listener. No sustained multi-GiB growth or port exhaustion observed in this window. Samples across restarts cannot establish long-session stability.
 
 Changes limited to the tray, stylesheet, fresh-entry regression and this directory's report, capture source, Playwright configuration, adapter, sheet manifest and packager. No Phase 6F work.
+
+## Port 5174 verification addendum
+
+On December 23, 2026 (Eastern time), styles.css changed at 14:22:55 and RiveDice.tsx at 14:25:37. The replacement node.exe running Vite on 127.0.0.1:5174, PID 29356, started at **14:25:43.511 EST** with watch and HMR disabled. Verified the listening socket, process creation time and both live HTTP module responses (bufferObserver and the 260px landscape minimum) before refreshing the remaining earlier examples.
+
+| Independent server measurement | Private MiB | Time EST |
+|---|---:|---|
+| Initial | 233.34 | 14:36:57.890 |
+| Sampled peak | 371.91 | 14:40:52.371 |
+| Final | 294.52 | 14:41:36.645 |
+
+782 samples at a nominal 350 ms interval using psutil on the same PID and creation time, independently of the monitored Playwright process trees. These are window measurements, not startup or lifetime figures. The sampler ended with the browser workload. No long-session conclusion. Ignored local server-private.jsonl rows contain sample epoch, PID, creation epoch and private MiB.
+
+Sequential freshFilm (10), freshScenes (11) and freshBoards (21) all passed. All six clips were refreshed. Retained post-restart density, glossary and refusal evidence. The packager checks the server identity in the local sample log, requires its creation after the edited sources and rejects earlier current captures. Only explicitly historical images and J1–J3 before frames are exempt. Rebuilt and checked the PDF and ZIP, then spot-reviewed A1, D1, E2, F3, G2, G3, H2 and J1.
