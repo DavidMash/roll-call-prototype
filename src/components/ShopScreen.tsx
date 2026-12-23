@@ -17,7 +17,7 @@ import { createCollectibleDie } from '../game/dice';
 import { quoteDieDisposal } from '../game/dieManagement';
 import { firstPurchaseSlot, slotValue } from '../game/diceEconomy';
 import { availableShopStages, validateAction } from '../game/engine';
-import { chameleonTieDetail, CURSED_ROSTER_RESTRICTION_SENTENCE } from '../game/effectDescriptions';
+import { dieSummary, forgedSummary, chameleonTieDetail, CURSED_ROSTER_RESTRICTION_SENTENCE } from '../game/effectDescriptions';
 import { FlameInvestment } from './FlameInvestment';
 import { dieForgeRating, dieSellBreakdown, forgeCompatibilityError, formatForgeValue, hollowDiscountLabel, previewForge } from '../game/forge';
 import { isCollectibleCursed, SPECIAL_DICE } from '../game/specialDice';
@@ -72,6 +72,7 @@ function CollectionDieCard({ die, slot, selected, dragging, dropTarget, invalidD
         presentationId={`collection-${slot.area}-${slot.index}-${die.id}`} />
         <CursedRosterLock die={die} compact />
         {!!die.effects.length && <Text className="collection-die-name" fw={850}><DieEffectsLabel effects={die.effects} compact /></Text>}
+        {die.effects.filter(e=>e.type==='fragileCargo').map(e=><span key={e.id} className="cargo-risk">{Math.min(100,5*e.level)}% permanent break on Left Hand Play</span>)}
         <Text size="xs" className="collection-die-meta">{disposal!.actionLabel === 'SELL' ? 'Sell' : 'Remove'}{' '}
           {disposal!.kind === 'remove-free' ? 'free' : <CurrencyAmount currency="gold" value={Math.abs(disposal!.value)} />}</Text>
         {disposal!.shortage > 0 && <Text size="xs" className="collection-disposal-shortage" role="status">Need <CurrencyAmount currency="gold" value={disposal!.shortage} /> more</Text>}</>
@@ -93,12 +94,13 @@ function EffectDetails({ die, inventory }: { die: CollectibleDie; inventory: Dic
   const revision = useRulesRevision();
   const bootleg = die.effects.some(effect => effect.type === 'bootleg');
   const copy = bootleg ? openingCopies(inventory).get(die.id) : undefined;
-  return <Stack gap="sm">{bootleg && <Text size="sm">{copy
+  return <Stack gap="sm">{forgedSummary(die.effects)}{bootleg && <Text size="sm">{copy
     ? `Next Round · Die #${copy.sourceId}: ${copy.effects.map(effect => SPECIAL_DICE[effect.type].name + ' +' + effect.level).join(', ')}`
     : 'No eligible effects to the right.'}</Text>}{die.effects.map(effect => <Paper key={effect.id} withBorder p="sm" className="forge-effect-summary">
     <Group justify="space-between"><Text fw={900}><DieTypeLabel type={effect.type} level={effect.level} /></Text>
       <RarityBadge rarity={SPECIAL_DICE[effect.type].rarity} compact /></Group>
-    <RichDescription copy={SPECIAL_DICE[effect.type].verboseDescription(effect.level, revision)} />
+    <Text size="sm">{dieSummary(effect.type,effect.level,revision)}</Text>
+    <details><summary>How it works</summary><RichDescription copy={SPECIAL_DICE[effect.type].verboseDescription(effect.level, revision)} /></details>
     {effect.type === 'chameleon' && <RichDescription copy={chameleonTieDetail} size="xs" />}
     {effect.type === 'vintage' && <><Text size="xs">Appreciation: <CurrencyAmount currency="gold" value={effect.persistent.vintageAppreciation + (die.copiedVintageAppreciation ?? 0)} sign="+" /></Text>
       {(effect.persistent.greedyVintageInvestment + (die.copiedVintageInvestment ?? 0)) > 0 && <Text size="xs">Greedy-funded value: <CurrencyAmount currency="gold" value={effect.persistent.greedyVintageInvestment + (die.copiedVintageInvestment ?? 0)} sign="+" /></Text>}</>}
@@ -340,6 +342,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
             aria-label={`View ${SPECIAL_DICE[offer.dieType].name} details`} onClick={() => setDetailDie(offerDie)}>ⓘ</ActionIcon></div>
           <div className="dice-offer-die-stage"><CollectibleDieVisual die={offerDie} animated={animatedDice} preview variant="card"
             presentationId={`shop-offer-${offer.id}`} riveSize={ATTACHMENT_SAFE_PREVIEW_RIVE_SIZE} /></div>
+          <Text size="xs">{dieSummary(offer.dieType,1,board.rulesRevision??1)}</Text>
           <CurrencySpendButton targetId={currencySpendTarget.buyDie(offer.id)} data-testid={`buy-die-${offer.id}`}
             className="dice-offer-buy" data-unaffordable={available && !affordable || undefined} size="compact-xs" fullWidth disabled={actionBusy || !available || !affordable || collectionFull}
             aria-label={offer.purchased ? 'Purchased' : collectionFull ? 'Collection full' : free ? 'Buy die for free'
@@ -544,7 +547,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
         <Text fw={900} size="lg">{detailDie.effects.length ? <DieEffectsLabel effects={detailDie.effects} /> : 'Normal'}</Text>
         <Stack className="shop-die-valuation" gap={4} align="flex-end"><Text size="sm" c="dimmed">Current {dieSellBreakdown(detailDie, board.rulesRevision ?? 1).total > 0 ? 'sell' : 'removal'} value: <CurrencyAmount currency="gold" value={dieSellBreakdown(detailDie, board.rulesRevision ?? 1).total} /></Text>
           <CursedRosterLock die={detailDie} />
-          {!!detailDie.effects.length && <Text size="sm" c="dimmed">Rating {formatForgeValue(dieForgeRating(detailDie))}</Text>}</Stack></Group><EffectDetails die={detailDie} inventory={inventory} />
+          {!!detailDie.effects.length && <Text size="sm" c="dimmed">Rating {formatForgeValue(dieForgeRating(detailDie))}</Text>}</Stack></Group>{quest?.character==='caravan' && quest.stage==='active' && detailDie.effects.some(e=>e.type==='fragileCargo') && <Text c="orange">Breaking Fragile Cargo fails your Caravan Quest.</Text>}<EffectDetails die={detailDie} inventory={inventory} />
       <DieRankPool die={detailDie} fetchTarget={board.fetchTarget} />
       <DieValuationBreakdown revision={board.rulesRevision ?? 1} die={detailDie} />
       {!detailDie.effects.length && <Text c="dimmed">Normal dice have no special effects.</Text>}<Button variant="default" onClick={() => setDetailDie(null)}>CLOSE</Button></Stack>}</Modal>

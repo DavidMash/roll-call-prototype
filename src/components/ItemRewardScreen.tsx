@@ -13,7 +13,7 @@ import { RichDescription } from './RichDescription';
 import { specialOfferCopy } from '../game/effectDescriptions';
 import { HANDS } from '../game/hands';
 import { useCurrencyPlaybackActive } from './CurrencyTransfers';
-import { ITEMS, itemUseInstruction, fullActiveInventoryReason, itemAcquisitionPossible, itemSellValue, itemSellingEnabled } from '../game/items';
+import { ITEMS, fullActiveInventoryReason, itemAcquisitionPossible, itemSellValue, itemSellingEnabled } from '../game/items';
 import { itemRewardScope, rewardSelectionInstruction } from '../game/itemRewards';
 import { ItemDescription } from './ItemDescription';
 import { CurrencyAmount } from './CurrencyAmount';
@@ -64,7 +64,6 @@ export function ItemRewardScreen({ board, state, busy, submit }: {
           <Text size="xs" fw={850} tt="uppercase" c="teal">New item</Text>
           <Title order={3}><ItemIcon type={pendingItemOffer.itemType} size={23} className="item-offer-inline-icon" /> {specialOfferName(pendingItemOffer)}</Title>
           <RarityBadge rarity={specialOfferRarity(pendingItemOffer)} compact />
-          <Text size="sm">{itemUseInstruction(pendingItemOffer.itemType, board.rulesRevision ?? 1)}</Text>
           <ItemDescription type={pendingItemOffer.itemType} board={board} />
         </Paper>
         <Text fw={700}>{selling ? `Sell one held Item to make room for ${incomingName}.` : 'Choose one held item to permanently replace. Active items cannot be replaced, and no compensation is awarded.'}</Text>
@@ -102,7 +101,6 @@ export function ItemRewardScreen({ board, state, busy, submit }: {
           <Stack gap="sm" h="100%">
             <Title order={3}>{offer.type === 'item' && <><ItemIcon type={offer.itemType} size={23} className="item-offer-inline-icon" /> </>}{specialOfferName(offer)}</Title>
             <RarityBadge rarity={rarity} compact />
-            {offer.type === 'item' && <Text size="sm">{itemUseInstruction(offer.itemType, board.rulesRevision ?? 1)}</Text>}
             <div style={{ flex: 1 }}>{offer.type === 'item' ? <ItemDescription type={offer.itemType} board={board} />
               : <RichDescription copy={specialOfferCopy(offer,
                 offer.type === 'focus' && offer.hand ? HANDS[offer.hand].name : undefined, board.rulesRevision ?? 1)} />}</div>

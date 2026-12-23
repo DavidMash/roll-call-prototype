@@ -272,3 +272,55 @@ export const plainDescription = (copy: RichText): string => richTextToPlain(copy
 
 export const specialOfferCopy = (offer: Extract<SpecialOffer, { type: SpecialOfferType }>, handName?: string, revision: RulesRevision = 2): RichText =>
   specialOfferVerboseDescription(offer.type, handName, revision);
+
+// Keep the first line independent of temporary uses and copied abilities.
+export function dieSummary(type: SpecialDieType, n: number, revision: RulesRevision): string {
+  const uses = ' ' + n + (n===1?' use':' uses') + ' per Round.';
+  const {guaranteed,chance} = doubleTimeScores(n,revision);
+  const copy: Record<SpecialDieType,string> = {
+    basic: n===1?'Scores its face in PIPS.':'Face PIPS ×'+n+'.',
+    bonus: '+'+CONFIG.bonusPips*n+' PIPS when scoring.',
+    workout: 'Gains +'+CONFIG.workoutPipsPerScore*n+' PIPS after each Score this Round.',
+    vintage: 'Gains '+n+' Gold in sale value per Score. Up to +'+90*n+' Gold.',
+    golden: 'Earn 1 Gold whenever this Die scores. Up to '+3*n+' per Round.',
+    weighted: 'Favors higher ranks. Stronger at higher levels.',
+    clockwork: 'After the first roll, the next '+3*n+' rolls follow face order each Round.',
+    teamPlayer: 'Other Dice played with this Die score ×'+(n+1)+' PIPS.',
+    loneWolf: 'Scores '+(n+1)+' times when played alone.',
+    hitchhiker: 'Scores even when left out of a Hand.'+uses,
+    magnetic: 'The next other Die rolled matches this face.'+uses,
+    jackpot: 'Earn '+3*n+' Gold if this Die scores as you reach the Goal or take the battle lead.',
+    freePlay: 'Before a Manual Reroll, Free Play this rank at ×'+n+' Die PIPS.',
+    chameleon: 'Permanently change this face to match the most common other face.'+uses,
+    flywheel: 'Covers its own Manual Reroll cost. Battles still cost 1 AP per action.'+uses,
+    tank: 'Deploy to hold this face. +'+CONFIG.tankScoringPips*n+' PIPS whenever this deployed Die scores.',
+    mirror: 'Counts as any rank for matching Hands.'+uses,
+    missingLink: 'Fills a gap in Mini, Small, Large or XL Straights.'+uses,
+    doubleTime: (guaranteed?'Scores '+(1+guaranteed)+' times. ':'')+(chance?formatPlayerNumber(chance*100)+'% chance to score once more.':''),
+    jumpingBean: 'Roll its lowest rank to Free Play it and roll again. '+3*n+' uses per Round.',
+    furnace: 'Feed up to '+CONFIG.furnaceMaxGoldPerRound+' Gold each Round for +'+CONFIG.furnacePipsPerGoldPerLevel*n+' PIPS each. Loses 1 per Play.',
+    sustainable: 'Play and score this Die to keep the Hand available.'+uses,
+    magic: 'Choose its face on a Manual Reroll.'+uses,
+    conjoined: 'Counts as two Dice showing this face.'+uses,
+    jealous: 'Required in every manual Hand while available. Scores '+(n+1)+' times.',
+    brittle: 'Bonus PIPS ×'+(n+1)+'. Breaks for this Round after one Play.',
+    greedy: 'Consumes up to '+n+' Gold each time you play it.',
+    hollow: 'No face PIPS. Forge cost ÷'+(n<53?2**n:'2^'+n)+', rounded up to at least 1 Temper.',
+    pandora: 'Expands the rank pool to 1–'+(6+n)+'.',
+    diminished: 'Keeps only the highest '+(6-n)+' ranks.',
+    liveCargo: 'Automatically rerolls after each of the first '+3*n+' Hands each Round.',
+    heavyCargo: 'Spend '+n+' Manual Reroll'+(n===1?'':'s')+' to unlock rerolling this Die each Round.',
+    fragileCargo: Math.min(100,n*5)+'% chance for Fragile Cargo to permanently become Basic when played in a Left Hand. Right Hands are safe.',
+    blackMarket: 'Gains '+10*n+' Gold in sale value per Play. Up to +'+100*n+' Gold.',
+    bootleg: 'Copies the Die to its right for the Round at ×'+n+' effect levels.',
+    kingpin: 'Adds '+n+' × current PIPS when scoring, including its own.',
+  };
+  return copy[type].trim();
+}
+
+export function forgedSummary(effects: readonly DieEffectInstance[]) {
+  const basic = effects.find(e=>e.type==='basic');
+  const bonus = effects.find(e=>e.type==='bonus');
+  return effects.length===2 && basic && bonus
+    ? 'Face PIPS ×'+basic.level+', then +'+CONFIG.bonusPips*bonus.level+' PIPS.' : null;
+}

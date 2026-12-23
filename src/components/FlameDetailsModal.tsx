@@ -1,3 +1,4 @@
+import { flameBenefit, triggers } from './flameCopy';
 import { Badge, Button, Group, Modal, Progress, Stack, Text } from '@mantine/core';
 import { BRIBERY_ROUND_GOLD_CAP, briberyFactor, briberyXMultPerGold, flameDetailsPresentation, flameInstanceById, FLAMES } from '../game/flames';
 import type { Action, Board, DiceInventory, Flame, FlameInstanceId, FlameStage } from '../game/types';
@@ -52,6 +53,7 @@ export function FlameDetailsModal({ board, inventory: _inventory, target, busy: 
         {details.maxChargeContribution !== null && <Text size="sm"><strong>Solo Max Charge:</strong> ×{formatPlayerNumber(details.maxChargeContribution)} <span>(multiple Charge Flames add pair synergy)</span></Text>}
         <Text size="sm"><strong>{details.currentLabel}:</strong> {details.currentValue}</Text>
       </div>
+      <Text size="sm">{triggers[flameId]} <strong>{flameBenefit(flameId,invested)}</strong></Text>
       <RichDescription copy={linkTerms(description, ['gold', 'capacity', 'charge'])} />
       {bonfirePreview}
       {flameId === 'fetch' && <Text size="sm" fw={700} c="orange">FETCH Face: {board.fetchTarget ? `${activeDieLabel(board, board.fetchTarget.dieId)} face ${board.fetchTarget.physicalFace}` : 'Not set'}</Text>}

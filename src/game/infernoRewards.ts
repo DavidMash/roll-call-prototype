@@ -18,7 +18,7 @@ const offer = (id: InfernoRewardOfferId, name: string, category: InfernoRewardOf
 export const quickenOffers = ['quicken', 'quicken2', 'quicken3', 'quicken4', 'quicken5'] as const;
 function quickenOffer(tier: 1 | 2 | 3 | 4 | 5, rarity: InfernoRewardRarity) {
   return offer(quickenOffers[tier - 1], `Quicken ${quickenRanks[tier]}`, 'upgrade', rarity,
-    `Gain 1 more AP each battle turn (${tier + 1} total). Halve Right Hand Score in battle (${quickenFactor(tier)} normal Score).`);
+    'Battle AP each turn '+tier+' → '+(tier+1)+'. Right Hand Score '+quickenFactor(tier-1)+' → '+quickenFactor(tier)+'.');
 }
 
 export const INFERNO_REWARD_OFFERS: Record<InfernoRewardOfferId, InfernoRewardOffer> = {

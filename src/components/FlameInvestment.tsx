@@ -56,6 +56,7 @@ function InvestmentCard({board,busy,submit,openFlameDetails,flame}:Props & {flam
       <div data-currency-spend-target={target} className="stoke-compare" data-testid={'flame-effect-'+instanceId}>
         <div>Invested · {current}G / 100G<strong>{flameBenefit(type,current)}</strong></div>
         {amount>0 && <div>After +{preview}G · {after}G<strong>{flameBenefit(type,after)}</strong></div>}
+      {after<100 && <div>Bonfire · 100G<strong>{flameBenefit(type,100)}</strong></div>}
       </div>
       {isChargeFlame(type) && <Text size="sm">Max Charge · ×{chargeCap(current)}{amount>0 && ' → ×'+chargeCap(after)} · Arm before Playing.</Text>}
       <Progress.Root size="sm" my={7}>

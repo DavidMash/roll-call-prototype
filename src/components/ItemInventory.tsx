@@ -5,7 +5,7 @@ import { FLAMES, flameInstances } from '../game/flames';
 import { handStats, HANDS } from '../game/hands';
 import { collectibleDieById, ownedDice } from '../game/inventory';
 import {
-  clonePlacement, itemActivationAvailability, itemActivationError, ITEMS, itemUseInstruction, itemSaleError, itemSellingEnabled, itemSellValue,
+  clonePlacement, itemActivationAvailability, itemActivationError, ITEMS, itemSaleError, itemSellingEnabled, itemSellValue,
 } from '../game/items';
 import { diceRarityClassName, diceRarityLabel } from '../game/rarity';
 import { effectMaximumLevel, SPECIAL_DICE } from '../game/specialDice';
@@ -309,7 +309,6 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange, battle
                       <div><Text fw={900}>{definition.name}</Text>{item.type === 'pelt' ? <Badge color="yellow" size="xs">Quest Item</Badge> : <RarityBadge rarity={definition.rarity} compact />}</div></Group>
                     {item.state === 'active' && <Badge color="orange" variant="light">ACTIVE</Badge>}
                   </Group>
-                  <Text size="xs" c="dimmed">{itemUseInstruction(item.type, state.rulesRevision ?? 1)}</Text>
                   <ItemDescription type={item.type} board={board} showPrerequisite={board.phase !== 'round'} />
                   <div className="item-availability" role="status">
                     {activeStatus ? <Text size="sm" c="orange" fw={750}>{activeStatus}{!battleError && itemSellingEnabled(state) && ' Active Items cannot be sold.'}</Text>

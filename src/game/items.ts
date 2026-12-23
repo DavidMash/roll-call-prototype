@@ -38,7 +38,7 @@ export const ITEMS: Record<ItemType, ItemDefinition> = {
   whistle: definition('whistle', 'Whistle',
     'Permanently raise your six lowest-level Hands by 1 level each. Single use.', 'uncommon', ['round', 'shop'], null, 'specialOffer'),
   fairyInABottle: definition('fairyInABottle', 'Fairy in a Bottle',
-    'Restore all missing Lives. Single use.', 'uncommon', ['round', 'shop'], null, 'specialOffer'),
+    'Restore all Hearts. Single use.', 'uncommon', ['round', 'shop'], null, 'specialOffer'),
   taxEvasion: definition('taxEvasion', 'Tax Evasion',
     'Double your Interest and Interest cap for the next 4 Rounds. Single use.', 'uncommon', ['shop'], null, 'specialOffer'),
   silencer: definition('silencer', 'Silencer',
@@ -532,4 +532,34 @@ export function consumeItemInCheckpoint(state: GameState, itemId: number): void 
   const slot = checkpoint.slots.findIndex(item => item?.id === itemId);
   if (slot >= 0) checkpoint.slots[slot] = null;
   checkpoint.nextItemId = Math.max(checkpoint.nextItemId, state.itemInventory.nextItemId);
+}
+
+export function itemEffect(type: ItemType, board: Board): string {
+  const revision=board.rulesRevision??1;
+  const short: Record<ItemType,string> = {
+    playbook:'Your next manual Hand gains 3 permanent levels.',
+    whistle:'Train your 6 lowest-level Hands once.',
+    fairyInABottle:'Restore all Hearts.',
+    taxEvasion:revision<16?'Double Interest for 2 payouts.':'Double Interest and its cap for 4 Rounds.'+(revision>=21?' Police detection +25 percentage points.':''),
+    silencer:revision>=13?'Suppress the harmful Treasury or Final Trial rule this Round.':'Disable the Boss effect this Round.',
+    timeMachine:revision>=18?'Restart this Chapter. All progress this Chapter will be lost.':'Restart this Chapter with your build and resources.',
+    littleInferno:'Give one Hand ×5 XMULT this Round.',
+    batteryPack:'Triple stored Charge, up to Max Charge.',
+    emergencyPack:'+5 Manual Rerolls this Round.',
+    refreshment:'Restore all spent Hands.',
+    rewinder:'Restore all limited Die effect uses.',
+    escapeRope:'Retreat without losing a Heart.',
+    cherryBomb:board.participant?itemDescription(type,board):'Gain 40% of the Goal as Score.',
+    lifeInsurance:'On a Bust this Round, earn 10 Gold per Hand played, up to 100.',
+    hotIron:board.participant?itemDescription(type,board):'Earn 25 Temper if your next Hand wins this Round.',
+    discountCard:'Half-price Dice this Camp.',
+    growthHormone:'Raise each uncapped effect on a Die by 1 level.',
+    cloneMachine:'Duplicate one Die.',
+    andresHammer:'Your next Forge costs no Temper.',
+    infernoLure:'×1.65 perceived power for this Round’s evaluation.',
+    hexerLure:'Bring the Hexer 5 Rounds closer.',
+    firewood:'Add 30 Stoke to one Ember.',
+    pelt:'Deliver to the Hunter. Selling early reduces your reward.',
+  };
+  return short[type];
 }

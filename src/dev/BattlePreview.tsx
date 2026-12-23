@@ -52,7 +52,7 @@ import { scorePosition, startAP, type BattleAction, type CompetitiveBattle } fro
 import { battleProjection } from './battleProjection';
 import { battlePlays } from '../game/battleAvailability';
 import { formatExactScore } from '../game/copy';
-import { HANDS, handStats, leftHand } from '../game/hands';
+import { HANDS, handStats, handRequirement, leftHand } from '../game/hands';
 import { selectBoardHand, toggleBoardDie, emptySelection, type Selection } from '../game/selection';
 import { isRoundOpeningRoll, createOpeningThrowPresentation } from '../game/openingThrow';
 import type { GameEvent, HandId } from '../game/types';
@@ -62,10 +62,10 @@ import type { FixtureSettings } from './battleFixtures';
 import type { Mode } from './NpcControls';
 import { FLAMES, hasOwnedChargeFlame } from '../game/flames';
 import { allInMultiplier } from '../game/flameScaling';
-import { ITEMS } from '../game/items';
+import { ITEMS, itemEffect } from '../game/items';
 import './battlePreview.css';
 
-import { flurryRange } from '../game/battleUpgrades';
+import { quickenFactor, quickenRanks, flurryRange } from '../game/battleUpgrades';
 import { TeamBattle } from '../game/teamBattle';
 const pair: Side[] = ['opponent', 'human'],
   trio: Side[] = ['opponent', 'human', 'ally'];
@@ -1723,6 +1723,7 @@ export function BattlePreview(p: PreviewProps) {
                   text(' doubles starting AP in '),
                   term('lastStand'),
                   text('. Free Plays cost no AP.'),
+                  text(h.participant?.quicken ? ' Quicken '+quickenRanks[h.participant.quicken]+' · '+(1+h.participant.quicken)+' AP each turn. Right Hands score '+quickenFactor(h.participant.quicken)+'.' : ''),
                   text(engine.hasFlurry ? ' Flurry · once per turn. ' + flurryRange(b.endZone)
                     + (b.active === 'human' && engine.flurryTriggered ? ' Already used this turn.' : '') : ''),
                 ]}
@@ -1747,7 +1748,7 @@ export function BattlePreview(p: PreviewProps) {
                 (i) =>
                   i?.state === 'held' && (
                     <p key={i.id}>
-                      {ITEMS[i.type].name} · {ITEMS[i.type].description}
+                      {ITEMS[i.type].name} · {itemEffect(i.type,h)}
                     </p>
                   ),
               )}
@@ -1771,6 +1772,7 @@ export function BattlePreview(p: PreviewProps) {
               <RichDescription
                 copy={[
                   term(leftHand(panel.hand) ? 'leftHand' : 'rightHand'),
+                  text(' · '+handRequirement(panel.hand)),
                   text(
                     ' · Level ' +
                       boards[panel.side]!.board.handLevels[panel.hand] +

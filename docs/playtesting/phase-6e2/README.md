@@ -7,3 +7,11 @@ Chapter badges require conquest. The server reads victorious Final Trial receipt
 Corrected Left Hands, Straight rules, capped growth, Scenario expectations, team pressure, lead effects, AP, Police risk, Roster size and revealed Deal evidence. Flurry inspection uses the strict integer limit after modifiers. Inline explanations use underlined text, first occurrence per passage and focus return. The mobile test caught Escape closing Help as well as the popover. After correcting event handling both touch/keyboard and mouse drill-down passed.
 
 Monitored TypeScript passed after a view field correction. Focused Vitest passed 193 with 2 skipped across achievement evidence, battle, Guardians, Items, Tips and rewards. See [inline example](../../../artifacts/phase-6e2/A2/) and earlier [inline badges](../../../artifacts/phase-6c/cArrive/phase6c-Treasury-inspection-at-Camp-and-arrival/inspection.png). No account data accessed.
+
+## B · Effects at the point of choice
+
+All 36 Die types share a level-aware summary. For example, Golden II earns 1 Gold per Score up to 6 per Round. Basic II with Bonus I shows “Face PIPS ×2, then +4 PIPS.” More complex combinations retain individual rules and live counters. Storage flags permanent Fragile risk on Left Hand Play. Camp inspection separately warns about active Caravan failure. Hand requirements follow unlocked lists and distinguish fixed odd/even Straights from consecutive ranks.
+
+All 23 Item types lead with effects, including narrow Merchant shelves which formerly hid the effect. Whistle now says “Train your 6 lowest-level Hands once.” Info keeps timing and conditions, while targeting and disabled reasons remain at use. Tax Evasion shows the risk before purchase. The 47 Flame triggers and calculated Bonfire examples from 6D remain the acquisition copy. Investment adds a 100G comparison, inspection keeps scaling and exceptions. Third Rail at 100G gives ×1.25 Charge per 3. Conditional or accumulating factors are examples per trigger, never a total ceiling. Quicken previews compare AP and Right Hand Score before and after.
+
+TypeScript, 181 focused unit checks and three browser journeys passed (Merchant purchase and exit, shared investment, developed offers). [Browser captures](../../../artifacts/phase-6e2/B/).

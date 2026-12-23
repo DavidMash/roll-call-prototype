@@ -139,7 +139,7 @@ export function MerchantScreen({
                     {offer.discount && <strong className="merch-special">Merchant’s Special</strong>}
                   </div>
                   <div className="merch-body">
-                    <ItemDescription board={state} type={offer.type} />
+                    <ItemDescription board={state} mode="short" type={offer.type} />
                   </div>
                   <button
                     className="merch-info"
@@ -148,8 +148,6 @@ export function MerchantScreen({
                   >
                     Details
                   </button>
-                  <small className="merch-window">{itemUseInstruction(offer.type)}
-                    {offer.type === 'taxEvasion' && (state.rulesRevision ?? 1) >= 21 && ' · Police detection +25 percentage points'}</small>
                   <Button
                     className="merch-buy"
                     color="yellow"
@@ -210,9 +208,9 @@ export function MerchantScreen({
           <Stack>
             <ItemIcon type={detail.type} size={44} />
             <RarityBadge rarity={detail.rarity} />
-            <ItemDescription board={state} type={detail.type} />
+            <ItemDescription board={state} mode="full" type={detail.type} />
             <Text size="sm">
-              {itemUseInstruction(detail.type)} · {detailOffer && gold(price(detailOffer))}
+              {itemUseInstruction(detail.type,state.rulesRevision??1)} · {detailOffer && gold(price(detailOffer))}
             </Text>
           </Stack>
         )}
@@ -225,7 +223,7 @@ export function MerchantScreen({
                   <div>
                     <strong>{ITEMS[c.type].name}</strong>
                     <ItemDescription board={state} type={c.type} />
-                    <small>{itemUseInstruction(c.type)}</small>
+
                   </div>
                   {c.active ? (
                     <Badge>Active</Badge>

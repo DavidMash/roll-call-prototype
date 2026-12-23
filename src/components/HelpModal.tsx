@@ -4,9 +4,9 @@ import { useRulesRevision } from './RulesRevisionContext';
 import { Modal, SimpleGrid, Stack, Tabs, Text, Title } from '@mantine/core';
 import { CONFIG } from '../game/config';
 import { FLAMES, FLAME_IDS } from '../game/flames';
-import { HANDS, RIGHT_HAND_IDS, LEFT_HAND_IDS } from '../game/hands';
+import { HANDS, availableRightHandIds, availableLeftHandIds, handRequirement } from '../game/hands';
 import { BOSSES, BOSS_TYPES, MINI_BOSS_TYPES } from '../game/bosses';
-import type { Board, HandId } from '../game/types';
+import type { Board } from '../game/types';
 import { ITEMS, ordinaryItemsForRevision, itemDescription, itemUseInstruction } from '../game/items';
 import { SPECIAL_DICE, SPECIAL_DIE_TYPES } from '../game/specialDice';
 import { flameVerboseDescription, completeDieEffectDescription } from '../game/effectDescriptions';
@@ -15,19 +15,7 @@ import { DieTypeLabel } from './DieTypeLabel';
 import { RichDescription } from './RichDescription';
 import { ENGULFMENT_EVIDENCE_ROUNDS, ENGULFMENT_REQUIRED_MULTIPLIER } from '../game/engulfment';
 
-const RIGHT_HAND_RULES: Partial<Record<HandId, string>> = {
-  pair: 'Two matching Faces.',
-  twoPair: 'Two different pairs.',
-  threeKind: 'Three matching Faces.',
-  smallStraight: 'Four consecutive Faces.',
-  fullHouse: 'Three of one Face and two of another.',
-  fourKind: 'Four matching Faces.',
-  largeStraight: 'Five consecutive Faces.',
-  fiveKind: 'Five matching Faces.',
-};
-const LEFT_HAND_RULES: Partial<Record<HandId, string>> = {
-  chance: 'Scores every active Roster die.',
-};
+
 
 function RuleSection({ title, children }: { title: string; children: React.ReactNode }) {
   return <div className="help-item"><Title order={4}>{title}</Title><Text size="sm" mt={3}>{children}</Text></div>;
@@ -56,9 +44,9 @@ export function HelpModal({ opened, onClose, board }: { opened: boolean; onClose
       </Stack></Tabs.Panel>
       <Tabs.Panel value="hands" pt="md"><Stack gap="md">
         <div><Title order={4}>LEFT HANDS</Title><Text size="sm">Number hands score any number of matching Faces. Chance scores the whole active Roster.</Text>
-          <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xs" mt="xs">{LEFT_HAND_IDS.map(hand => <div key={hand} className="help-item"><Text size="sm" fw={700}>{HANDS[hand].name}</Text>{LEFT_HAND_RULES[hand] && <Text size="xs" c="dimmed">{LEFT_HAND_RULES[hand]}</Text>}</div>)}</SimpleGrid></div>
-        <div><Title order={4}>RIGHT HANDS</Title><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" mt="xs">{RIGHT_HAND_IDS.map(hand => <div key={hand} className="help-item">
-          <Text size="sm" fw={700}>{HANDS[hand].name}</Text><Text size="xs" c="dimmed">{RIGHT_HAND_RULES[hand]}</Text>
+          <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="xs" mt="xs">{availableLeftHandIds(board??{}).map(hand => <div key={hand} className="help-item"><Text size="sm" fw={700}>{HANDS[hand].name}</Text>{<Text size="xs" c="dimmed">{handRequirement(hand)}</Text>}</div>)}</SimpleGrid></div>
+        <div><Title order={4}>RIGHT HANDS</Title><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" mt="xs">{availableRightHandIds(board??{}).map(hand => <div key={hand} className="help-item">
+          <Text size="sm" fw={700}>{HANDS[hand].name}</Text><Text size="xs" c="dimmed">{handRequirement(hand)}</Text>
         </div>)}</SimpleGrid></div>
       </Stack></Tabs.Panel>
       <Tabs.Panel value="dice" pt="md"><Stack gap="sm"><Text size="sm">Your collection begins with five Roster slots and five Storage slots. Rewards can expand the active Roster to six or seven; Storage dice stay out of the Round. Each special effect has a unique rule plus a consistent color and icon identity.</Text><Text size="sm">The Forge appears once you have Temper and at least two special dice. Choose two unordered dice to combine: shared effects gain levels, while different effects are carried into the forged result. After the Forge is revealed, Normal dice can contribute Basic levels.</Text><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">{SPECIAL_DIE_TYPES.map(id => <div key={id} className="help-item" data-testid={`help-die-${id}`}>

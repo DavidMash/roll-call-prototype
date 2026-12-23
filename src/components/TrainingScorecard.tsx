@@ -1,3 +1,4 @@
+import {handRequirement} from '../game/hands';
 import { Badge, Button, Group, Text } from '@mantine/core';
 import { availableRightHandIds, availableLeftHandIds, handStats, HANDS, relativeHandStrengthTiers } from '../game/hands';
 import { createTrainingSession, quoteTraining } from '../game/training';
@@ -37,7 +38,7 @@ function TrainingSection({ title, hands, levels, shop, gold, busy, onTrain }: {
         return <div key={hand} className="training-scorecard-row" data-testid={`training-offer-${hand}`}
           data-tutorial={`training-${hand}`} data-strength-tier={strength}>
           <div className={`training-hand-summary strength-${strength}`}>
-            <span className="scorecard-hand-name"><span className="hand-name-full">{HANDS[hand].name}</span>
+            <span className="scorecard-hand-name" title={handRequirement(hand)}><span className="hand-name-full">{HANDS[hand].name}</span>
               <span className="hand-name-compact">{COMPACT_HAND_NAMES[hand] ?? HANDS[hand].name}</span>
               <span className="hand-level" data-testid={`training-stats-${hand}`}>
                 <span className="hand-level-value">Lv. {formatPlayerNumber(stats.level)}</span>
