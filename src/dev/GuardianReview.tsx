@@ -17,7 +17,7 @@ export default function GuardianReview() {
       const street = !!options.get('street');
       const launch = street ? streetLaunch(state) : guardianLaunch(state);
       const pct = Number(options.get('zone'));
-      pressureLaunch(state, launch, options.get('model'), zones.includes(pct) ? pct : 100);
+      pressureLaunch(state, launch, options.get('model'), zones.includes(pct) ? pct : street || (state.rulesRevision ?? 1) < 23 ? 100 : 33);
       return { state, launch, street };
     } catch (error) {
       return String(error);

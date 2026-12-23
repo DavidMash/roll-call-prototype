@@ -1,3 +1,4 @@
+import { scheduledStake } from '../game/battleTerms';
 import { SpecialDetails } from './EncounterDetails';
 import { landscape } from './mapLandscape';
 import { WorldMap } from './WorldMap';
@@ -205,7 +206,7 @@ export function RunMapTransition({ seed, event, onContinue, run, instant }: { ru
     {world && id && step>=0 && kingdom && treasury ? <>
       <div className="travel-position"><strong>ROUND {step+1} / 6</strong>
         {plan.merchantRound && <span>{event.board.merchant?.chapter===chapterNumber && event.board.merchant.complete?'✓':'M'} Merchant · {chapterRoundForRound(plan.merchantRound)}</span>}
-        {goal!==null&&<span data-testid="current-round-target">{step===5?'END ZONE':'TARGET'} {formatExactScore(goal)}</span>}
+        {goal!==null&&<span data-testid="current-round-target">{step===5?'END ZONE':'TARGET'} {formatExactScore(scheduledStake(event.board,stops[step].round,goal))}</span>}
       </div>
       <div className="travel-space">
         <WorldMap map={world.map} scales={world.scales} treasuryColor={treasury.primary} id={id} chapter={chapterNumber} step={step} damage={damage} instant={instant}
@@ -285,8 +286,8 @@ export function RunMapTransition({ seed, event, onContinue, run, instant }: { ru
       title={`${inspected.tier} · ${inspected.name}`}>
       <Stack gap="sm">
         <EncounterRule encounter={inspected}/>
-        <Text>{world && inspecting==='trial'?'End Zone':'Goal'} · {formatExactScore(encounterTarget(trialNode, r => event.board.bossSchedule[r],
-          startingTargetForScenario(event.board.scenario), false, event.board.rulesRevision)!)}</Text>
+        <Text>{world && inspecting==='trial'?'End Zone':'Goal'} · {formatExactScore(scheduledStake(event.board,trialNode.round,encounterTarget(trialNode, r => event.board.bossSchedule[r],
+          startingTargetForScenario(event.board.scenario), false, event.board.rulesRevision)!))}</Text>
         <EncounterBonus treasuryPaid={inspected?.treasuryPaid} treasury={!!inspected?.treasury} miniBoss={inspected.mini}/>
         <Button variant="default" onClick={() => setInspecting(null)}>Close</Button>
       </Stack>

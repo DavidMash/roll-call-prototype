@@ -39,6 +39,7 @@ export function SpecialDetails({info,goal,revision,intervention,silenced,preview
       {trial && !preview && <><div>Opponent <b>{info.kingdom && 'king' in info.kingdom ? String(info.kingdom.king) : ''}</b></div>
         {intervention?.selected && <div>Ally <b>THE {intervention.selected.toUpperCase()}</b></div>}</>}
       <div><RichDescription copy={[term(trial?'endZone':'roundTarget',trial?'End Zone':'Goal')]}/><b>{formatExactScore(goal)}</b></div>
+      {trial && revision>=23 && <p>Finish your team’s turn ahead by at least {formatExactScore(goal)} points to force an active opponent into Last Stand.</p>}
       {trial ? <p>Defeat costs {intervention?.source==='quest'?'2 Hearts in total':'1 Heart'} before protection.</p>
         : info.treasuryPaid ? <p>Treasury reward already collected.</p> : <>
           <p>On completion · +{TREASURY_GOLD} Gold · +{TREASURY_TEMPER} Temper</p>

@@ -1,3 +1,4 @@
+import { scheduledStake } from '../game/battleTerms';
 import {SpecialDetails} from './EncounterDetails';
 import { openingCopies } from '../game/contraband';
 import { EncounterRule } from './EncounterRule';
@@ -467,7 +468,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
       data-testid="shop-encounter-modal">
       {upcomingBoss && upcoming && (upcoming.treasury || (upcoming.kingdom && (board.rulesRevision??1)>=19)) ?
         <SpecialDetails preview info={upcoming} revision={board.rulesRevision??1} silenced={board.specialOfferEffects.silence}
-          goal={getEncounterGoalBreakdown(preparationRound,upcomingBoss,board.specialOfferEffects.silence,r=>board.bossSchedule[r],startingTargetForScenario(board.scenario),board.rulesRevision).finalGoal}
+          goal={scheduledStake(board,preparationRound,getEncounterGoalBreakdown(preparationRound,upcomingBoss,board.specialOfferEffects.silence,r=>board.bossSchedule[r],startingTargetForScenario(board.scenario),board.rulesRevision).finalGoal)}
           proceed={()=>setBossDetailsOpen(false)}/> : upcomingBoss && <Stack gap="sm">
         <Text size="xs" fw={900} tt="uppercase" c="dimmed">Incoming · {chapterLabel(preparationRound)}</Text>
         <Text>{upcoming && <EncounterRule encounter={upcoming}/>}</Text>
