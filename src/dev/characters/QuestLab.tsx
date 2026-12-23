@@ -10,8 +10,8 @@ import { ItemRewardScreen } from '../../components/ItemRewardScreen';
 import { RunMapTransition } from '../../components/RunMapTransition';
 import { QuestButton, QuestEncounter } from '../../components/characters/QuestEncounter';
 import { chapterPosition } from '../../game/chapters';
-import { dispatch } from '../../game/engine';
-import { currentQuest } from '../../game/quests';
+import { dispatch, newRun } from '../../game/engine';
+import { currentQuest, liveQuestRegistry, createChapterQuest, selectChapterCharacter } from '../../game/quests';
 import { IndexedDbRunRepository } from '../../game/runRepository';
 import type { Action, GameEvent, GameState, Resolution } from '../../game/types';
 import { CargoManifest, type CargoManifestRow } from '../../components/characters/CargoManifest';
@@ -40,7 +40,32 @@ import './questLab.css';
 const requested=new URLSearchParams(location.search).get('lesson');
 const presetLesson=requested?.startsWith('lesson')&&Object.hasOwn(fixtures,requested)?requested as Fixture:undefined;
 const storage = new IndexedDbRunRepository('roll-call-development-quest-lab'+(presetLesson?'-'+presetLesson:''));
+function RotationReview() {
+  const [seed, setSeed] = useState('rotation-0');
+  function draw(revision: 22 | 23) {
+    const s = newRun(seed, undefined, {rulesRevision:revision}).state;
+    const registry = liveQuestRegistry(revision);
+    return Array.from({length:8}, (_, i) => {
+      const chapter = i + 2;
+      s.round = (chapter - 1) * 6 + 1;
+      const id = selectChapterCharacter(s,chapter,registry);
+      if (id && id !== 'hexer') createChapterQuest(s,chapter,id,registry).stage='declined';
+      return id === 'pilgrim' ? 'Wanderer' : id;
+    });
+  }
+  const next = draw(23);
+  return <Stack p="xl">
+    <h2>Opening presenters · fixed starter inventory and neutral Favor</h2>
+    <label>Seed <input value={seed} onChange={e=>setSeed(e.target.value)}/></label>
+    <table><thead><tr><th>Chapter</th><th>Revision 22</th><th>Revision 23</th></tr></thead>
+      <tbody>{draw(22).map((id,i)=><tr key={i}><th>{i+2}</th><td>{id}</td><td>{next[i]}</td></tr>)}</tbody>
+    </table>
+  </Stack>;
+}
 export default function QuestLab() {
+  return new URLSearchParams(location.search).has('rotation') ? <RotationReview/> : <InteractiveQuestLab/>;
+}
+function InteractiveQuestLab() {
   const [fixture, setFixture] = useState<Fixture>('standard');
   const [state, setState] = useState<GameState>();
   const [busy, setBusy] = useState(true);

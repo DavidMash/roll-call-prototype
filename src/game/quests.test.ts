@@ -6,7 +6,7 @@ import { Resolver } from './effects';
 import { itemRewardScope } from './itemRewards';
 import { grantItem } from './items';
 import { loadPersistedRun, savePersistedRun } from './persistence';
-import { currentQuest, emptyQuestJournal, encounterChance, offerChapterQuest, questAllowance, questRandom, relationship, type QuestAction, type QuestRegistry } from './quests';
+import { liveQuestRegistry, selectChapterCharacter, createChapterQuest, currentQuest, emptyQuestJournal, encounterChance, offerChapterQuest, questAllowance, questRandom, relationship, type QuestAction, type QuestRegistry } from './quests';
 import { MemoryRunRepository } from './runRepository';
 import { classifyRunHistoryV2Timelines } from './runHistoryV2Timeline';
 import type { Action, GameState } from './types';
@@ -238,4 +238,53 @@ describe('ordinary Quest foundations', () => {
     expect(dispatch(restored,{type:'SETTLE_QUEST',questId:id}).error).toBeTruthy();
     const bad=structuredClone(restored);bad.specialOffer!.reward!.settlementId='old';expect(()=>normalizeGameState(bad)).toThrow(/Quest/);
   });
+});
+
+describe('presenter rotation', () => {
+  it.each(['completed','declined','unsuccessful'] as const)('uses only the preceding Chapter after %s', stage => {
+    const s = newRun('rotation',undefined,{rulesRevision:23}).state;
+    const only = {caravan:fixtureRegistry('standard').caravan};
+    const previous = offerChapterQuest(s,2,only)!;
+    previous.stage = stage;
+    const other = {...only, hunter:only.caravan};
+    expect(selectChapterCharacter(structuredClone(s),3,only)).toBe('caravan');
+    expect(selectChapterCharacter(structuredClone(s),3,other)).toBe('hunter');
+    expect(selectChapterCharacter(structuredClone(s),4,only)).toBe('caravan');
+    expect(selectChapterCharacter(s,3,other)).toBe('hunter');
+    expect(selectChapterCharacter(s,3,other)).toBeUndefined();
+  });
+
+  it('preserves mandatory selections and never repeats with the full early roster', () => {
+    for (const rulesRevision of [22,23] as const) {
+      const counts:Record<string,number> = {};
+      let diversity=0, repeats=0, early=0;
+      const registry = liveQuestRegistry(rulesRevision);
+      for (let i=0;i<100;i++) {
+        const s = newRun('rotation-'+i,undefined,{rulesRevision}).state;
+        const seen = new Set<string>();
+        for (let chapter=2;chapter<=9;chapter++) {
+          s.round=(chapter-1)*6+1;
+          const old = structuredClone(s);
+          old.rulesRevision = 22;
+          const original = selectChapterCharacter(old,chapter,registry);
+          const id = selectChapterCharacter(s,chapter,registry)!;
+          expect(id==='hexer').toBe(original==='hexer');
+          expect(id).toBeTruthy();
+          counts[id]=(counts[id]??0)+1;
+          if(id==='hexer') continue;
+          seen.add(id);
+          const prev = s.quests?.contracts.at(-1);
+          if(prev?.chapter===chapter-1 && prev.character===id) {
+            repeats++;
+            if(chapter===3) early++;
+          }
+          createChapterQuest(s,chapter,id,registry).stage='declined';
+        }
+        diversity+=seen.size;
+      }
+      console.log('Rotation',rulesRevision,JSON.stringify({counts,diversity,repeats,early}));
+      if(rulesRevision===23) expect(repeats).toBe(0);
+      else expect(repeats).toBeGreaterThan(0);
+    }
+  },30000);
 });

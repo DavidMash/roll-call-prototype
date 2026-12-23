@@ -22,7 +22,7 @@ import { cloneGameState } from './ledger';
 import { unlockFixtureShop } from '../dev/kingdoms/fixtures';
 import { grantItem } from './items';
 import { dailyChallengeAt, replayDailyActions, type DailySetupFactory } from '../../server/dailyRunVerifier';
-import { CARTEL_RULESET, GUARDIAN_RULESET, WORLD_RULESET } from './rulesRevision';
+import { snapshotRuleset } from './rulesRevision';
 import { activeEncounterDice } from './bosses';
 import type { BattleAction } from './battle';
 import type { GameState } from './types';
@@ -158,11 +158,11 @@ function journey(s: GameState, size?: number, planningMs?: number[]) {
     opening,
   ];
 }
-test.each([19,20,21] as const)('authoritative local Daily replay of a natural Chapter through settlement v%i', (rulesRevision) => {
+test.each([19,20,21,22,23] as const)('authoritative local Daily replay of a natural Chapter through settlement v%i', (rulesRevision) => {
   const seed = 'clock-22';
   const start = newRun(seed, undefined, { rulesRevision });
   const setup: DailySetupFactory = () => ({ ...start, state: cloneGameState(start.state) });
-  const challenge = { ...dailyChallengeAt(Date.now(), rulesRevision === 21 ? CARTEL_RULESET : rulesRevision === 20 ? WORLD_RULESET : GUARDIAN_RULESET), seed };
+  const challenge = { ...dailyChallengeAt(Date.now(), snapshotRuleset(rulesRevision)), seed };
   const s = camp(setup(challenge).state);
   setup.encounter = (_, run) =>
     run.round === 5 && fixtureAction(run)?.type === 'NEXT_ROUND' ? guardianLaunch(run) : undefined;
@@ -176,7 +176,7 @@ test.each([19,20,21] as const)('authoritative local Daily replay of a natural Ch
   expect(restored.battleJournal).toEqual(s.battleJournal);
   expect(restored.lives).toBe(s.lives);
 });
-test.each([19, 20, 21] as const)('Time Machine recreates the Guardian opportunity and initial boards v%i', (rulesRevision) => {
+test.each([19, 20, 21, 22, 23] as const)('Time Machine recreates the Guardian opportunity and initial boards v%i', (rulesRevision) => {
   const s = camp(newRun('clock-22', undefined, { rulesRevision }).state);
 
   const launch = guardianLaunch(s);
@@ -354,7 +354,7 @@ test('guaranteed Escape Rope retry keeps the lesson, equipment and attempt cost'
   expect(guardianLaunch(s).team).toEqual(launch.team);
   expect(guardianLaunch(s).offer.opponent).toEqual(launch.offer.opponent);
 });
-test.each([19,20,21] as const)('defeat preserves mandatory opponent, next attempt starts with a clean Trial v%i', (rulesRevision) => {
+test.each([19,20,21,22,23] as const)('defeat preserves mandatory opponent, next attempt starts with a clean Trial v%i', (rulesRevision) => {
   const s = camp(newRun('castle-87', undefined, { rulesRevision }).state);
   const lives = s.lives,
     launch = guardianLaunch(s);
@@ -374,7 +374,7 @@ test.each([19,20,21] as const)('defeat preserves mandatory opponent, next attemp
     switches: 0,
   });
 });
-test.each([19,20,21] as const)('conquest returns through the ordinary reward and Inferno path v%i', (rulesRevision) => {
+test.each([19,20,21,22,23] as const)('conquest returns through the ordinary reward and Inferno path v%i', (rulesRevision) => {
   let s = camp(newRun('clock-22', undefined, { rulesRevision }).state);
   journey(s);
   const phases = new Set<string>();
