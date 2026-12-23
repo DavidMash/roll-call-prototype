@@ -355,23 +355,5 @@ body:has(.merchant-page, .merchant-compare),
   color: #bbb8af;
 }
 
-.app-container .live-merchant {
-  position: fixed;
-  inset: 0;
-  z-index: 95;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  height: 100dvh;
-}
-.merchant-farewell {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  pointer-events: none;
-  display: grid;
-  place-content: center;
-  text-align: center;
-  background: #050605;
-  color: #edd08e;
-}
-.merchant-farewell .merchant-art { width: min(340px,80vw); }
+.app-container .live-merchant { min-height: 0; padding: 8px; }
+.live-merchant h1 { text-align: center; color: var(--brass); letter-spacing: .08em; font-size: 1.35rem; margin: 8px 0 16px; }

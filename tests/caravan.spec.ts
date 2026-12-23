@@ -20,7 +20,7 @@ async function capture(p:Page,name:string) {
   }
   await p.screenshot({path:test.info().outputPath(name+'.png'),animations:'disabled'});
 }
-test.use({reducedMotion:'reduce',hasTouch:true});
+test.use({reducedMotion:'reduce',hasTouch:true,video:process.env.ROLL_CALL_REVIEW==='1'?'on':'off'});
 test('a seeded Chapter opens, plays, settles, grants Items, and returns to its prepared Shop',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await select(page,'first meeting');
@@ -39,10 +39,10 @@ test('a seeded Chapter opens, plays, settles, grants Items, and returns to its p
   await button(page,'Close').click();
   await page.getByRole('button',{name:/^Play (?!to|next)/}).first().click();
   await button(page,'Play to settlement').click();
-  await button(page,'Skip dialogue').click();
+  await expect(page.getByRole('heading',{name:'Delivery',exact:true})).toBeVisible();
   await button(page,'Hand over all Cargo').click();
   await expect(page.getByRole('heading',{name:'Confirm handover'})).toBeVisible();
-  await expect(page.getByText(/^Payment:/)).toContainText('60 Gold');
+  await expect(page.getByText('Gold payment').locator('..')).toContainText('60 Gold');
   await capture(page,'successful-handover');
   await page.reload();
   await button(page,'Confirm handover').click();
@@ -64,13 +64,13 @@ test('make room persists confirmed sales and never grants a partial shipment',as
   await button(page,'Decline').click();
   await expect(page.getByTestId('run-map-transition')).toBeVisible();
 });
-test('settlement shows all Forged effects and Cursed dialogue, supports review and refusal recovery',async({page})=>{
+test('settlement shows all Forged effects and Cursed warning, supports review and refusal recovery',async({page})=>{
   await page.setViewportSize({width:768,height:900});
   await select(page,'Cursed delivery');
-  await button(page,'Skip dialogue').click();
-  await expect(page.locator('.encounter-line')).toContainText(/crate/i);
+  await expect(page.getByRole('heading',{name:'Delivery',exact:true})).toBeVisible();
+  await expect(page.getByRole('alert').filter({hasText:/crate/i})).toContainText('Curse');
   await capture(page,'cursed-dialogue');
-  await expect(page.getByRole('alert')).toContainText('including their other effects');
+  await expect(page.getByRole('alert').filter({hasText:'including their other effects'})).toBeVisible();
   await button(page,'Hand over all Cargo').click();
   await capture(page,'forged-warning');
   await page.locator('.caravan-dice li button').first().click();
@@ -93,8 +93,8 @@ test('committed failure shows partial compensation and forfeits Items',async({pa
   await capture(page,'failed-quest');
   await button(page,'Close').click();
   await button(page,'Play to settlement').click();
-  await button(page,'Skip dialogue').click();
-  await expect(page.getByText(/Partial payment:/)).toContainText('20 Gold');
+  await expect(page.getByRole('heading',{name:'Delivery',exact:true})).toBeVisible();
+  await expect(page.getByText('Partial payment').locator('..')).toContainText('20 Gold');
   await capture(page,'partial-payment');
   await button(page,'Hand over all Cargo').click();
   await button(page,'Confirm handover').click();
@@ -104,7 +104,8 @@ test('live offer uses inspectable Cargo at all review widths and restores to the
   const game=caravanStart('caravanFive').state;
   await installRunState(page,game); await enterRun(page);
   await button(page,'NEXT CHAPTER').click();
-  await button(page,'Skip dialogue').click();
+  await page.getByTestId('chapter-splash').click();
+  await expect(button(page,'Accept Quest')).toBeVisible();
   for(const width of [320,390,430,768,1280]) {
     await page.setViewportSize({width,height:width<400?700:870});
     const dialog=page.getByRole('dialog',{name:/Caravan Quest/i});

@@ -43,27 +43,20 @@ test('Hexer dialogue advances sequentially and refresh resumes the committed Man
   await page.setViewportSize({ width: 1440, height: 1000 });
   const state = committedFixture('manifest-open-roster', 'jealous');
   const inflictedId = state.hexer.pendingEncounter!.dieId;
-  await installRunState(page, state);
+  await installRunState(page, state, 'sequenced');
   await enterRun(page);
 
   const screen = page.getByTestId('hexer-encounter');
-  await expect(screen).toBeVisible();
-  await screen.click();
-  await expect(page.getByTestId('hexer-dialogue-first'))
-    .toHaveText('I have been sent to stop you from going further.');
-  const speaker = screen.getByRole('heading', { name: 'THE HEXER' });
-  await expect(speaker).toBeVisible();
-  await expect(screen.locator('.hexer-eyes')).toBeVisible();
-  await page.waitForTimeout(700);
-  await page.screenshot({ path: path.join(SCREENSHOT_DIR, '01-first-dialogue-desktop.png'), fullPage: true });
-
-  await screen.click();
-  await expect(page.getByTestId('hexer-dialogue-second')).toHaveText("Here's a little gift...");
-  await expect(speaker).toBeVisible();
-  await expect(screen.locator('.hexer-eyes svg')).toHaveCSS('animation-name', 'hexer-chuckle');
-  await page.waitForTimeout(700);
-  await page.screenshot({ path: path.join(SCREENSHOT_DIR, '02-second-dialogue-desktop.png'), fullPage: true });
-  await screen.click();
+  const intro = page.locator('.encounter-intro');
+  await expect(intro.locator('q')).toHaveText('I have been sent to stop you from going further.');
+  await expect(intro.locator('.hexer-eyes,strong')).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('first.png') });
+  const speaker = intro.locator('strong');
+  await expect(speaker).toHaveText('THE HEXER');
+  await expect(intro.locator('.hexer-eyes')).toBeVisible();
+  await expect(intro.locator('.hexer-eyes svg')).toHaveCSS('animation-name', 'hexer-chuckle');
+  await page.screenshot({ path: test.info().outputPath('identity.png') });
+  await intro.click();
   await expect(page.getByTestId('hexer-reveal')).toBeVisible();
   await expect(speaker).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Jealous I' })).toBeVisible();
@@ -90,19 +83,18 @@ test('Hexer dialogue advances sequentially and refresh resumes the committed Man
 test('the Hexer accompanies alternate dialogue and respects reduced motion and keyboard advance', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await installRunState(page, committedFixture('affliction', 'brittle'));
+  await installRunState(page, committedFixture('affliction', 'brittle'), 'sequenced');
   await page.clock.install();
   await page.clock.pauseAt(new Date(Date.now() + 60_000));
   await enterRun(page);
   const eyes = page.locator('.hexer-eyes');
   await expect(eyes).toHaveCount(0);
-  await page.clock.runFor(100);
+  await page.clock.runFor(2350);
   await expect(eyes).toBeInViewport();
   await expect(eyes).toHaveCSS('animation-name', 'none');
-  await page.keyboard.press('Enter');
-  await expect(page.getByTestId('hexer-dialogue-second')).toBeVisible();
+  await expect(page.locator('.encounter-intro q')).toBeVisible();
   await expect(eyes.locator('svg')).toHaveCSS('animation-name', 'none');
-  await expect(page.getByRole('heading', { name: 'THE HEXER' })).toBeInViewport();
+  await expect(page.locator('.encounter-intro strong')).toBeInViewport();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('hexer-reveal')).toBeVisible();
   await expect(eyes).toHaveCount(0);
@@ -113,7 +105,7 @@ test('Hexer Affliction reveal is responsive, identifies the level increase, and 
   const state = committedFixture('affliction', 'brittle');
   await installRunState(page, state);
   await enterRun(page);
-  await page.getByRole('button', { name: 'SKIP' }).click();
+  await expect(page.locator('.encounter-intro')).toHaveCount(0);
   const reveal = page.getByTestId('hexer-reveal');
   await expect(reveal).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Brittle increased to II' })).toBeVisible();

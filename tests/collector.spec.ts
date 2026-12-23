@@ -25,7 +25,7 @@ for (const width of [320,390,430,768,1280]) {
     await page.keyboard.press('Escape');
     await installRunState(page,collectorScenario('collectorForged').at(-1)!.state);
     await enterRun(page);
-    await button(page,'Skip dialogue').tap();
+    await expect(button(page,'Skip dialogue')).toHaveCount(0);
     await expect(button(page,'Hand Over Selected')).toBeDisabled();
     expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
     if(width===320) await capture(page,'selection');

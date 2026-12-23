@@ -75,10 +75,11 @@ export default function KingTrial({
     );
   const { battle, flight, g } = initial;
   const debt = initial.street && flight.offer.source==='cartel-debt';
-  if (intro && (g || debt))
+  if (intro && (g || debt || flight.offer.intervention?.selected))
     return (
       <GuardianIntro
         run={run}
+        allyOnly={!!initial.street && !debt}
         g={g}
         ally={flight.offer.intervention?.selected}
         done={() => setIntro(false)}
@@ -88,7 +89,7 @@ export default function KingTrial({
     <AlliedStage
       battle={battle}
       guardian={g}
-      introduced={debt}
+      introduced={!!initial.street}
       legacyKing={!g&&!initial.street}
       fresh={!!initial.entry}
       instant={instant}

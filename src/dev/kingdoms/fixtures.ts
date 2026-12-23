@@ -90,6 +90,8 @@ export function kingdomFixture(id: KingdomId, scene: KingdomScene, developed: bo
   if (scene==='treasury-preparation' || scene==='preparation' || scene==='rewind') {
     ensureChapterPlan(state, chapter);
     engine.openShop();
+    if (immediate && state.shop?.encounterIntro && !state.shop.encounterIntro.acknowledged)
+      return dispatch(state,{type:'CONTINUE_BOSS_INTRO'});
     if (scene==='rewind') grantItem(state, 'timeMachine');
     return {state,events:engine.events};
   }

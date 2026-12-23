@@ -29,9 +29,9 @@ test('the delivery survives reload from encounter through partial Item collectio
   await page.emulateMedia({reducedMotion:'reduce'});
   await start(page, 'High Risk delivery');
   await page.reload();
-  await button(page, 'Next line').focus();
+  await button(page, 'Skip dialogue').focus();
   await page.keyboard.press('Enter');
-  await button(page, 'Skip dialogue').click();
+  await expect(button(page,'Skip dialogue')).toHaveCount(0);
   await expect(button(page, 'Accept Quest')).toBeVisible();
   await page.reload();
   await expect(button(page, 'Accept Quest')).toBeVisible();
@@ -52,9 +52,9 @@ test('the delivery survives reload from encounter through partial Item collectio
   await button(page, 'Play to next Camp').click();
   await expect(page.getByRole('heading',{name:/Chapter 2 · Camp/})).toBeVisible();
   await button(page, 'Play to settlement').click();
-  await expect(button(page, 'Skip dialogue')).toBeVisible();
+  await expect(button(page, 'Settle Quest')).toBeVisible();
   await page.reload();
-  await button(page, 'Skip dialogue').click();
+  await expect(button(page, 'Settle Quest')).toBeVisible();
   await expect(page.getByText('35 Gold', {exact:true})).toBeVisible();
   await capture(page, 'settlement-390');
   await button(page, 'Settle Quest').click();
@@ -106,7 +106,7 @@ test('a restored encounter in the game opens the first Round once after a declin
     {questRegistry:fixtureRegistry(preset)}).state;
   await installRunState(page,pending);
   await enterRun(page);
-  await button(page,'Skip dialogue').click();
+  await expect(button(page,'Skip dialogue')).toHaveCount(0);
   await expect(button(page,'Accept Quest')).toBeVisible();
   await button(page,'Decline').click();
   await expect.poll(async () => (await readRunState(page))?.phase).toBe('round');

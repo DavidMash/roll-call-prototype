@@ -47,7 +47,9 @@ async function performAction(page: Page, action: Action) {
         .click();
       break;
     case 'CONTINUE_BOSS_INTRO':
-      await id('boss-encounter-continue').click();
+      if (((await readRunState(page))?.rulesRevision ?? 1) >= 13)
+        await expect.poll(async () => (await readRunState(page))?.shop?.encounterIntro?.acknowledged).toBe(true);
+      else await id('boss-encounter-continue').click();
       break;
     case 'SET_SHOP_STAGE':
       await id('shop-stage-' + action.stage).click();
@@ -117,7 +119,7 @@ test('fresh Chapter one through the Inferno into a restored, playable Hunter Que
   });
 
   for (const action of trace.trace as Action[]) await performAction(page, action);
-  await button('Skip dialogue').click();
+  await expect(button('Skip dialogue')).toHaveCount(0);
   const accept = button('Accept Quest');
   await expect(accept).toBeVisible();
   await page.screenshot({ path: info.outputPath('hunter-offer.png') });
@@ -165,9 +167,7 @@ for (const scenario of [
       const q = currentQuest(state);
       if (state.phase === 'quest' && q) {
         if (q.stage === 'encounter')
-          await button(/^(Skip dialogue|View offer)$/)
-            .first()
-            .click();
+          await expect(button('Accept Quest')).toBeVisible();
         else if (q.stage === 'offer') {
           expect(q.character).toBe(state.round === 7 ? scenario.opening : scenario.next);
           await button(state.round === 7 ? 'Accept Quest' : 'Decline').click();
@@ -185,7 +185,7 @@ for (const scenario of [
       } else if (state.phase === 'hexer') {
         expect(scenario.next).toBe('hexer');
         expect(state.round).toBe(13);
-        await id('hexer-encounter').getByRole('button', { name: 'SKIP' }).click();
+        await expect(id('hexer-reveal')).toBeVisible();
         await id('hexer-continue').click();
         curses++;
       } else {

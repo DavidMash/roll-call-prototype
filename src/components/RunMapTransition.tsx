@@ -3,7 +3,7 @@ import { geography } from '../game/worldMap';
 import { chapterDamage } from '../game/engulfment';
 import type { GameState } from '../game/types';
 import { useMemo } from 'react';
-import { TREASURIES } from '../game/treasuries';
+import { TREASURIES, treasuryRule, TREASURY_GOLD, TREASURY_TEMPER } from '../game/treasuries';
 import { kingdomInfo, type Kingdom } from '../game/kingdoms';
 import { Button, Modal, Paper, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
@@ -108,6 +108,7 @@ function accessibleNodeLabel(node: RunNode, chapterNumber: number, state: MapNod
 }
 
 export function RunMapTransition({ seed, event, onContinue, run, instant }: { run?:GameState; instant?:boolean; seed: string; event: GameEvent; onContinue: () => void }) {
+  const [arrival, setArrival] = useState(false);
   const [countdown, setCountdown] = useState(MAP_AUTO_CONTINUE_SECONDS);
   const [inspecting, setInspecting] = useState<'trial' | 'treasury' | null>(null);
   const [exiting, setExiting] = useState(false);
@@ -122,7 +123,9 @@ export function RunMapTransition({ seed, event, onContinue, run, instant }: { ru
   const continueOnce = () => {
     if (continued.current) return;
     continued.current = true;
-    onContinueRef.current();
+    if (treasury && stops[step]?.type === 'treasury_round' && !instant && event.direction !== 'backward'
+        && (run?.roundAttemptNumber ?? 1) <= 1) setArrival(true);
+    else onContinueRef.current();
   };
   const beginContinue = () => {
     if (continued.current || exitingRef.current) return;
@@ -175,6 +178,17 @@ export function RunMapTransition({ seed, event, onContinue, run, instant }: { ru
   function inspect(what:'trial'|'treasury'){
     if(!exitingRef.current&&!continued.current)setInspecting(what);
   }
+
+  if (arrival && treasury && plan?.treasury) return <section className="treasury-arrival" data-testid="treasury-arrival"
+    style={{'--accent': treasury.primary} as React.CSSProperties}>
+    <span aria-hidden="true">◆</span>
+    <h1>{treasury.name}</h1>
+    <p>{treasury.mechanic === 'juggler' ? 'Manually Play a Left Hand to roll an extra available Die and earn up to 25 Gold.'
+      : treasuryRule(plan.treasury,event.board.rulesRevision ?? 1)}</p>
+    <strong>{run?.treasury?.settledPreviously ? 'Treasury reward already collected' :
+      'On completion · +' + TREASURY_GOLD + ' Gold · +' + TREASURY_TEMPER + ' Temper'}</strong>
+    <Button autoFocus variant="default" onClick={() => onContinueRef.current()}>Begin Treasury</Button>
+  </section>;
 
   return <Paper className={`run-map-transition ${world?'world-travel':''} ${event.boss ? 'boss-reveal' : ''} ${exiting ? 'map-exiting' : ''}`}
     data-kingdom={plan?.kingdom} data-direction={event.direction ?? 'forward'}

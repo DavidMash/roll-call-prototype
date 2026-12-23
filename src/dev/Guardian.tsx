@@ -1,4 +1,5 @@
-import { useState, type CSSProperties } from 'react';
+import { EncounterIntro } from '../components/characters/EncounterIntro';
+import { useState } from 'react';
 import { CharacterEyes } from '../components/characters/CharacterEyes';
 import { characters } from '../game/characters';
 import { guardian } from '../game/kingdoms';
@@ -73,39 +74,25 @@ export function GuardianIntro({
   g,
   run,
   ally,
+  allyOnly,
   done,
 }: {
   g?: Guardian;
   run: GameState;
   ally?: Volunteer;
+  allyOnly?: boolean;
   done: () => void;
 }) {
-  const [beat, next] = useState(0);
-  const guest = beat >= 2 && ally;
+  const [beat, next] = useState(allyOnly ? 1 : 0);
+  const guest = beat === 1 && ally;
   const eyes = guest === 'Hunter' ? 'hunter' : 'pilgrim';
   const [line, subtitle] = guest ? interjection(run, guest) : g ? [g.line, g.subtitle] : ['We had an agreement.', 'comes to collect.'];
   const color = guest ? characters[eyes][2] : g?.primary ?? characters.enforcer[2];
-  return (
-    <button
-      autoFocus
-      className="royal-intro"
-      style={{ '--royal': color } as CSSProperties}
-      onClick={() => (beat === (ally ? 3 : 1) ? done() : next(beat + 1))}
-    >
-      <div key={beat} aria-live="polite">
-        {beat % 2 === 0 ? (
-          <q>{line}</q>
-        ) : (
-          <>
-            {guest ? <CharacterEyes character={eyes} /> : g ? <Crown g={g} /> : <CharacterEyes character="enforcer"/>}
-            <strong>{guest ? 'THE ' + guest.toUpperCase() : g?.king ?? 'THE ENFORCER'}</strong>
-            <em>{subtitle}</em>
-          </>
-        )}
-      </div>
-      <small>CONTINUE</small>
-    </button>
-  );
+  return <EncounterIntro key={beat} accent={color} line={line}
+    artwork={guest ? <CharacterEyes character={eyes}/> : g ? <Crown g={g}/> : <CharacterEyes character="enforcer"/>}
+    name={guest ? 'THE ' + guest : g?.king ?? 'THE ENFORCER'}
+    subtitle={subtitle.replace(/^and the /, 'and The ')}
+    done={() => ally && !guest ? next(1) : done()}/>;
 }
 export function TrialStatus({
   g,

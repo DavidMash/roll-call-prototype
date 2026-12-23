@@ -1,4 +1,6 @@
 import { Button, Group, FocusTrap, Stack } from '@mantine/core';
+import { createCollectibleDie } from '../../game/dice';
+import { CollectibleDieVisual } from '../CollectibleDieVisual';
 import { CollectibleDetails } from '../FaceDetailsModal';
 import { DieEffectsLabel } from '../DieTypeLabel';
 import { useState } from 'react';
@@ -9,6 +11,22 @@ import { SPECIAL_DICE, contrabandTypes } from '../../game/specialDice';
 import type { GameState, Action } from '../../game/types';
 import { CharacterStage } from './CharacterStage';
 import './questEncounter.css';
+
+export function ContrabandShipment({state,q}:{state:GameState;q:Quest}) {
+  const shipment = q.cartel!.shipment;
+  const [inspected,inspect] = useState<ReturnType<typeof createCollectibleDie>>();
+  return <>
+    {Array.from(new Set(shipment)).map((type,i) => {
+      const sample = createCollectibleDie(-1-i,type,1);
+      return <button className="collector-sample" key={type} onClick={() => inspect(sample)}>
+        <CollectibleDieVisual die={sample} animated presentationId={'shipment-'+type}/>
+        {shipment.filter(t=>t===type).length} × {SPECIAL_DICE[type].name}
+      </button>;
+    })}
+    {inspected && <CollectibleDetails board={state} die={inspected} displayedFace={inspected.value}
+      animatedDice liveRuntime={false} onClose={() => inspect(undefined)}/>}
+  </>;
+}
 
 function label(d: ReturnType<typeof manifest>[number]) {
   return (
@@ -176,7 +194,7 @@ export function Police({ state: s, submit }: { state: GameState; submit: (a: Act
   return (
     <FocusTrap active>
       <section className="quest-encounter" role="dialog" aria-label="Police interception" aria-modal="true">
-        <CharacterStage id="police" pose="speaking" line="Mind showing us what you're carrying?">
+        <CharacterStage id="police" pose="idle">
           <Stack className="quest-contract" gap="xs">
             <h2>{review ? 'Confirm surrender' : 'Police interception'}</h2>
             {!review && (

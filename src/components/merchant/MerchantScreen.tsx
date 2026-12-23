@@ -1,6 +1,9 @@
-import { merchantGreeting, merchantReactions } from '../../game/encounterDialogue';
+import { EncounterIntro } from '../characters/EncounterIntro';
+import { merchantGreeting } from '../../game/encounterDialogue';
+import { MerchantEyes } from './MerchantEyes';
+import { useCurrencyPlaybackActive } from '../CurrencyTransfers';
 import { Badge, Button, Group, Modal, Stack, Text } from '@mantine/core';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ItemDescription } from '../../components/ItemDescription';
 import { ItemIcon } from '../../components/ItemIcon';
 import { CurrencyAmount } from '../../components/CurrencyAmount';
@@ -8,7 +11,6 @@ import { RarityBadge } from '../../components/RarityBadge';
 import { ItemSaleReview } from '../../components/ItemSaleReview';
 import { ITEMS, itemUseInstruction, itemSellValue } from '../../game/items';
 import type { ItemType } from '../../game/types';
-import { MerchantEyes, type MerchantPose } from './MerchantEyes';
 import {
   merchantError,
   merchantPrice as price,
@@ -20,6 +22,12 @@ import {
 import { hunterSaleWarning } from '../../game/hunter';
 import type { Action, GameState } from '../../game/types';
 import './merchant.css';
+export function MerchantIntro({state,done}:{state:GameState;done:()=>void}) {
+  const greeting = merchantGreeting(state);
+  return <EncounterIntro accent="#edd08e" name="The Merchant" artwork={<MerchantEyes pose="entrance"/>}
+    line={state.merchant!.benefits ? greeting[1] : greeting[0]} done={done}/>;
+}
+
 const gold = (value: number) => <CurrencyAmount currency="gold" value={value} />;
 
 type Dialog =
@@ -31,15 +39,15 @@ export function MerchantScreen({
   state,
   busy,
   submit,
-  arriving = false,
-  onDepart,
+  campaign = false,
 }: {
   state: GameState;
   busy: boolean;
   submit: (action: Action) => void;
-  arriving?: boolean;
-  onDepart?: (purchased: boolean) => void;
+  campaign?: boolean;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { heading.current?.focus(); }, []);
   const visit = state.merchant!;
   const slots = state.itemInventory.slots;
   const refreshPrice = merchantRefreshPrice(visit);
@@ -55,58 +63,18 @@ export function MerchantScreen({
       : '';
   }
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [pose, setPose] = useState<MerchantPose>(arriving ? 'entrance' : 'idle');
-  const [beat, setBeat] = useState(0);
-  const [line, setLine] = useState(0);
-  const [reaction, setReaction] = useState('');
-  const wallet = useRef<HTMLElement>(null);
-  const flightId = useRef(0);
-  const [flight, setFlight] = useState<{ id: number; style: CSSProperties } | null>(null);
-  function animateGold(element: HTMLElement, gain: boolean) {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !wallet.current) return;
-    const origin = (gain ? element : wallet.current).getBoundingClientRect();
-    const target = (gain ? wallet.current : element).getBoundingClientRect();
-    const style = {
-      '--currency-from-x': origin.x + origin.width / 2 + 'px',
-      '--currency-from-y': origin.y + origin.height / 2 + 'px',
-      '--currency-to-x': target.x + target.width / 2 + 'px',
-      '--currency-to-y': target.y + target.height / 2 + 'px',
-      '--particle-scale': 1,
-      '--currency-duration': '480ms',
-    } as CSSProperties;
-    setFlight({ id: ++flightId.current, style });
-  }
-  const intro = merchantGreeting(state);
-  useEffect(() => {
-    const resting =
-      pose === 'purchase' || pose === 'high-value'
-        ? 'pleased'
-        : ['entrance', 'speaking', 'refresh', 'departure'].includes(pose)
-          ? 'idle'
-          : undefined;
-    if (!resting) return;
-    const timer = window.setTimeout(() => setPose(resting), pose === 'entrance' ? 1050 : 850);
-    return () => window.clearTimeout(timer);
-  }, [pose, beat]);
-  function perform(next: MerchantPose) {
-    setPose(next);
-    setBeat((n) => n + 1);
-  }
+  const transferring = useCurrencyPlaybackActive();
   function commit(
     action:
       | { type: 'buy'; offerId: number; outgoing?: number }
       | { type: 'refresh'; generation: number }
       | { type: 'leave' }
       | { type: 'sell'; id: number },
-    element?: HTMLElement,
   ) {
     if (busy) return;
-    let delta = 0;
-    if (action.type === 'leave') onDepart?.(visit.purchases > 0);
     if (action.type === 'sell') {
       const held = slots.find((copy) => copy?.id === action.id);
       if (!held || held.state !== 'held') return;
-      delta = proceeds(held);
       submit({ type: 'SELL_ITEM', itemId: action.id, expectedActionId: state.nextActionId });
     } else {
       const decision: MerchantDecision =
@@ -114,12 +82,6 @@ export function MerchantScreen({
           ? { kind: 'buy', offerId: action.offerId, outgoing: action.outgoing }
           : { kind: action.type };
       if (merchantError(state, decision)) return;
-      if (decision.kind === 'refresh') delta = -merchantRefreshPrice(visit);
-      if (decision.kind === 'buy') {
-        const outgoing = slots.find((copy) => copy?.id === decision.outgoing);
-        delta =
-          (outgoing ? proceeds(outgoing) : 0) - price(visit.offers.find((o) => o.id === decision.offerId)!);
-      }
       submit({
         type: 'MERCHANT',
         decision,
@@ -128,29 +90,11 @@ export function MerchantScreen({
         expectedActionId: state.nextActionId,
       });
     }
-    if (element && delta !== 0) animateGold(element, delta > 0);
-    if (action.type === 'buy') {
-      const expensive = regularPrice(visit.offers.find((o) => o.id === action.offerId)!) >= 60;
-      setReaction(
-        expensive
-          ? merchantReactions.expensive
-          : visit.purchases
-            ? merchantReactions.additional
-            : merchantReactions.purchase,
-      );
-      perform(expensive ? 'high-value' : 'purchase');
-    } else if (action.type === 'refresh') {
-      setReaction(merchantReactions.refresh);
-      perform('refresh');
-    } else if (action.type === 'leave') {
-      setReaction(visit.purchases ? merchantReactions.farewell : merchantReactions.browsing);
-      perform(visit.purchases ? 'exit' : 'departure');
-    }
     setDialog(action.type === 'sell' ? { kind: 'inventory' } : null);
   }
-  function buy(offer: Offer, element: HTMLElement) {
+  function buy(offer: Offer) {
     if (blocked(offer)) return;
-    if (slots.includes(null)) commit({ type: 'buy', offerId: offer.id }, element);
+    if (slots.includes(null)) commit({ type: 'buy', offerId: offer.id });
     else setDialog({ kind: 'replace', offer });
   }
   const outgoing = dialog?.kind === 'replace' ? slots.find((c) => c?.id === dialog.outgoing) : undefined;
@@ -168,37 +112,12 @@ export function MerchantScreen({
   return (
     <section className="merchant-page live-merchant">
       <section className="merchant-encounter" aria-label="Merchant encounter">
-        <div className="merchant-speaker">
-          <MerchantEyes key={beat} pose={pose} />
-          <h1>THE MERCHANT</h1>
-          <p className="merchant-line" aria-live="polite">
-            “{reaction || intro[line]}”
-          </p>
-          {!reaction && line < intro.length - 1 && (
-            <button
-              className="line-next"
-              aria-label="Next line"
-              onClick={() => {
-                setLine(line + 1);
-                perform('speaking');
-              }}
-            >
-              ›
-            </button>
-          )}
-        </div>
         <>
-          <div className="merchant-wallet">
-            <div>
-              <span>GOLD</span>
-              <strong ref={wallet} aria-live="polite" key={state.gold} data-testid="merchant-gold">
-                {gold(state.gold)}
-              </strong>
-            </div>
-            <Button variant="subtle" color="gray" onClick={() => setDialog({ kind: 'inventory' })}>
-              Inventory · {slots.filter(Boolean).length}/{slots.length}
-            </Button>
-          </div>
+          <h1 tabIndex={-1} ref={heading}>THE MERCHANT</h1>
+          {!campaign && <div className="merchant-wallet">
+            <strong data-testid="merchant-gold">{gold(state.gold)}</strong>
+            <Button variant="subtle" onClick={() => setDialog({ kind: 'inventory' })}>Inventory · {slots.filter(Boolean).length}/{slots.length}</Button>
+          </div>}
           <div className="merchant-shelf">
             {visit.offers.map((offer) => {
               const def = ITEMS[offer.type],
@@ -238,7 +157,7 @@ export function MerchantScreen({
                     aria-label={
                       offer.sold ? def.name + ' sold' : 'Buy ' + def.name + ' for ' + price(offer) + ' Gold'
                     }
-                    onClick={(e) => buy(offer, e.currentTarget)}
+                    onClick={() => buy(offer)}
                   >
                     {offer.sold ? (
                       'SOLD'
@@ -268,26 +187,16 @@ export function MerchantScreen({
               variant="light"
               color="yellow"
               disabled={busy || state.gold < refreshPrice}
-              onClick={(e) => commit({ type: 'refresh', generation: visit.generation }, e.currentTarget)}
+              onClick={() => commit({ type: 'refresh', generation: visit.generation })}
             >
               Refresh · {refreshPrice ? gold(refreshPrice) : 'Free'}
             </Button>
-            <Button variant="default" disabled={busy} onClick={() => commit({ type: 'leave' })}>
+            <Button variant="default" disabled={busy || transferring} onClick={() => commit({ type: 'leave' })}>
               CONTINUE TO CAMP →
             </Button>
           </div>
         </>
       </section>
-      {flight && (
-        <div className="currency-transfer-layer" aria-hidden="true">
-          <span
-            key={flight.id}
-            className="currency-particle currency-particle-gold"
-            style={flight.style}
-            onAnimationEnd={() => setFlight(null)}
-          />
-        </div>
-      )}
       <Modal
         className="merchant-dialog"
         opened={!!dialog}
@@ -347,7 +256,7 @@ export function MerchantScreen({
                 className="merchant-confirm"
                 color="yellow"
                 disabled={busy}
-                onClick={(e) => commit({ type: 'sell', id: selling.id }, e.currentTarget)}
+                onClick={() => commit({ type: 'sell', id: selling.id })}
               >
                 Sell for {gold(proceeds(selling))}
               </Button>
@@ -390,8 +299,8 @@ export function MerchantScreen({
                 className="merchant-confirm"
                 color="yellow"
                 disabled={busy || !outgoing || state.gold + proceeds(outgoing) < price(dialog.offer)}
-                onClick={(e) =>
-                  commit({ type: 'buy', offerId: dialog.offer.id, outgoing: outgoing?.id }, e.currentTarget)
+                onClick={() =>
+                  commit({ type: 'buy', offerId: dialog.offer.id, outgoing: outgoing?.id })
                 }
               >
                 Sell &amp; Buy

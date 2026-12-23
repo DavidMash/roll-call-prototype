@@ -27,8 +27,7 @@ for (const [scenario, width] of [
     if (scenario === 'lessonGraduate')
       await expect(page.getByText('THE WANDERER HAS LEARNED EVERY HAND')).toBeVisible();
     await shot('learned');
-    for (let i = 0; i < (scenario === 'lessonGraduate' ? 3 : 2); i++)
-      await button('Next line').press('Enter');
+    await expect(button('Next line')).toHaveCount(0);
     await button('Continue').click();
     await button('Play to settlement').click();
 

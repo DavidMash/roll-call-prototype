@@ -1,6 +1,10 @@
-import { MerchantEyes } from './components/merchant/MerchantEyes';
+import { EncounterIntro } from './components/characters/EncounterIntro';
+import { CharacterEyes } from './components/characters/CharacterEyes';
+import { characters } from './game/characters';
 import { ChapterInferno } from './components/ChapterInferno';
-import { MerchantScreen } from './components/merchant/MerchantScreen';
+import { caravanLine } from './game/caravan';
+import { collectorReply } from './game/collector';
+import { MerchantIntro, MerchantScreen } from './components/merchant/MerchantScreen';
 import { RulesRevisionContext } from './components/RulesRevisionContext';
 import { Alert, Button, Container, Group, Paper, Stack, Text, Title } from '@mantine/core';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -86,12 +90,7 @@ const KingTrial = lazy(() => import('./dev/KingTrial'));
 
 export default function App() {
   const [enterKing, setEnterKing] = useState(false);
-  const [merchantFarewell,setMerchantFarewell]=useState<boolean|null>(null);
-  useEffect(()=>{
-    if(merchantFarewell===null)return;
-    const timer=window.setTimeout(()=>setMerchantFarewell(null),750);
-    return ()=>window.clearTimeout(timer);
-  },[merchantFarewell]);
+  const [arrival, setArrival] = useState<'merchant' | 'police' | 'receipt'>();
   const [runMode, setRunMode] = useState<'normal' | 'scenario' | 'daily' | null>(null);
   const [scenarioView, setScenarioView] = useState<'browser' | 'details' | 'playing'>('browser');
   const [selectedScenario, setSelectedScenario] = useState<ScenarioDefinition>(SCENARIOS[0]);
@@ -178,6 +177,11 @@ export default function App() {
   // The gate belongs to committed Shop state, never a historical playback snapshot.
   const showingBossIntro = event === null && state.phase === 'shop' && !state.bust && !!state.shop?.encounterIntro
     && !state.shop.encounterIntro.acknowledged;
+  const prepareAtCamp = showingBossIntro && (state.rulesRevision ?? 1) >= 13;
+  // Preserve the journal command, including for a save suspended at the old gate.
+  useEffect(() => {
+    if (runMode && prepareAtCamp && !busy) submit({ type: 'CONTINUE_BOSS_INTRO' });
+  }, [runMode, prepareAtCamp, busy, state]);
   const theme = screenTheme(showingBossIntro ? state : board);
   const diceBoard = board.bustPresentationDice ? { ...board, dice: board.bustPresentationDice } : board;
   const activeRivePoses = useMemo(() => riveActivePoses(diceBoard, selection), [diceBoard, selection]);
@@ -200,7 +204,7 @@ export default function App() {
     state,
     event,
     events,
-    suspended: (busy && !game.unlockingShopExit) || showingChapterSplash || showingMap || showingBossIntro || anyDialogOpen,
+    suspended: !!arrival || (busy && !game.unlockingShopExit) || showingChapterSplash || showingMap || showingBossIntro || anyDialogOpen,
   });
   const guidance = <TipCard tip={tips.tip} enabled={tipsEnabled} onEnabledChange={tips.toggle} onAcknowledge={tips.acknowledge} />;
   const visibleCurrencyScene = `${runMode ?? 'landing'}:${scenarioView}:${board.phase}:${board.shop?.stage ?? ''}`;
@@ -276,6 +280,16 @@ export default function App() {
     if (state.infernoVisit) action = { ...action, infernoActionId: state.nextActionId };
     const activation = currencyTransfers.consumeActivation();
     if (!game.submit(action, resolution => {
+      const next = resolution.state;
+      if (speed !== 'instant') {
+        if (next.phase === 'merchant' && before.phase !== 'merchant') setArrival('merchant');
+        const gate = next.routing?.gate;
+        if (gate?.stop.at === 'patrol' && !gate.stop.initiative && gate.token !== before.routing?.gate?.token)
+          setArrival('police');
+        const last = next.quests?.contracts.at(-1);
+        if (last?.settlement && last.stage !== 'rewards' && (action.type === 'SETTLE_QUEST' || action.type === 'REFUSE_QUEST')
+          && gate?.stop.source !== 'cartel-debt') setArrival('receipt');
+      }
       tips.advance(action);
       currencyTransfers.prepareResolution(before, resolution.state, action, resolution.events, activation, speed === 'instant');
       if (action.type === 'UNLOCK_WARDEN_DIE') {
@@ -289,6 +303,7 @@ export default function App() {
     return true;
   }
   function restart(seed: string) {
+    setArrival(undefined);
     setEnterKing(false);
     setFreshRunEntry(true);
     if (runMode === 'scenario') {
@@ -500,6 +515,27 @@ export default function App() {
       onClose={() => setPlaytestNoteContext(null)} />}
   </>;
   const receiptSource=state.battleJournal?.awaiting && state.battleJournal.receipts.at(-1)?.source;
+  const dismiss = () => setArrival(undefined);
+  if (arrival === 'merchant' && state.phase === 'merchant' && state.merchant) {
+    return <MerchantIntro state={state} done={dismiss}/>;
+  }
+  if (!busy && street && arrival === 'police' && !stop?.initiative)
+    return <EncounterIntro accent={characters.police[2]} name="The Police" artwork={<CharacterEyes character="police"/>}
+      line="Mind showing us what you’re carrying?" done={dismiss}/>;
+  const lastQuest = state.quests?.contracts.at(-1);
+  if (!busy && arrival === 'receipt' && lastQuest?.settlement) {
+    const { outcome, gold } = lastQuest.settlement;
+    const [name,,accent] = characters[lastQuest.character];
+    const success = outcome === 'completed';
+    const refused = outcome === 'refused';
+    const line = lastQuest.delivery ? caravanLine(refused ? 'keep' : success ? 'success' : 'partial',lastQuest.delivery.dialogueIndex)
+      : lastQuest.collection ? collectorReply(lastQuest,refused ? 'keep' : gold ? 'partial' : 'empty')
+      : lastQuest.hunt ? lastQuest.terms.settlementDialogue?.[0] : undefined;
+    return <EncounterIntro accent={accent} name={name} done={dismiss}
+      artwork={<CharacterEyes character={lastQuest.character} pose={success ? 'pleased' : 'displeased'}/>}
+      line={line ?? (success ? 'You kept your word.' : refused ? 'So that’s your answer.' : 'That isn’t what we agreed.')}
+      subtitle={(success ? 'Quest complete' : refused ? 'Delivery refused' : 'Quest incomplete') + ' · +' + gold + ' Gold · No Items'}/>;
+  }
   if (street && !busy && !stop?.initiative) return <Police state={state} submit={submit}/>;
   if ((runMode === 'normal' || runMode === 'daily') && (enterKing || (street && stop?.initiative && (!busy || state.battleJournal?.pending)) || receiptSource==='police'||receiptSource==='cartel-debt'|| state.battleJournal?.pending?.source.startsWith('king:')
       || (state.battleJournal?.awaiting && state.battleJournal.receipts.at(-1)?.source.startsWith('king:')))) {
@@ -532,7 +568,7 @@ export default function App() {
     style={{ '--screen-primary': theme.accent, '--screen-secondary': theme.accentStrong } as React.CSSProperties}>
     <RoundScoreTransfer board={board} event={event} speed={game.playbackSpeed} animatedDice={riveEnabled} reducedMotion={game.reducedMotion}
       skipping={game.skipping} finishOutcome={game.finishOutcome}>
-    {!showingChapterSplash && !showingBossIntro && board.phase !== 'merchant' && <TopHud board={board} state={state} event={event} flamePresentation={board.phase === 'round' ? flamePresentation : []} decisionTimer={decisionTimer} speed={speed}
+    {!showingChapterSplash && (!showingBossIntro || prepareAtCamp) && <TopHud board={board} state={state} event={event} flamePresentation={board.phase === 'round' ? flamePresentation : []} decisionTimer={decisionTimer} speed={speed}
       setSpeed={value => { setSpeedOverride(null); changePreference({ speed: value }); }}
       diceDisplay={diceDisplay} setDiceDisplay={value => changePreference({ diceDisplay: value })}
       diceRenderer={diceRenderer} setDiceRenderer={value => changePreference({ diceRenderer: value })} rendererSwitchDisabled={busy}
@@ -559,15 +595,14 @@ export default function App() {
       && <Alert color="orange" my="xs" py={5} title="Run history is partial">
         <Text size="sm">Saving has recovered, but the oldest diagnostic history was discarded while storage was unavailable. Gameplay remains saved and exports identify the missing interval.</Text>
       </Alert>}
-    {merchantFarewell!==null && <div className="merchant-farewell" aria-live="polite"><MerchantEyes pose={merchantFarewell?'exit':'departure'}/><p>{merchantFarewell?'Until we meet again!':'Just browsing, were we?'}</p></div>}
     <main className="main-content">
       {board.phase !== 'shop' && board.phase !== 'round' && guidance}
       {busy && !showingMap && event?.type !== 'ROUND_BUST' && event?.type !== 'CHAPTER_STARTED'
         && <span className="visually-hidden">EVENT {progress.current} / {progress.total}</span>}
       {event?.type === 'CHAPTER_STARTED' ? <ChapterSplash key={event.id} event={event} onComplete={game.continuePlayback} />
         : showingMap ? <RunMapTransition run={state} instant={speed==='instant'} key={event!.id} seed={state.seed} event={event!} onContinue={game.continuePlayback} />
-        : board.phase === 'quest' && quest ? <QuestEncounter state={state} key={quest.id} quest={quest} round={state.round} submit={submit} busy={busy}/>
-        : showingBossIntro ? <BossEncounterScreen board={state} busy={busy} submit={submit} />
+        : board.phase === 'quest' && quest ? <QuestEncounter state={state} key={quest.id} quest={quest} round={state.round} submit={submit} busy={busy} instant={speed === 'instant'}/>
+        : showingBossIntro && !prepareAtCamp ? <BossEncounterScreen board={state} busy={busy} submit={submit} />
         : board.phase === 'roundSummary' && board.roundSummary ? <RoundSummaryScreen discoveredTemper={state.stats.temperEarned > 0 || tipProgress.seen.has('first-temper@1')} board={board} busy={busy} submit={submit} />
         : board.phase === 'infernoVisit' && board.infernoVisit ? <ChapterInferno key={board.infernoVisit.chapter} board={board} busy={busy} submit={submit}/>
         : board.phase === 'infernoMeter' && board.infernoMeter.current ? <InfernoMeterScreen board={board}
@@ -575,7 +610,7 @@ export default function App() {
         : board.phase === 'inferno' && board.infernoEvaluation ? <InfernoEvaluationScreen board={board} inventory={state.diceInventory} submit={submit} />
         : board.phase === 'infernoReward' && board.infernoRewards.pending ? <InfernoRewardScreen board={board}
           inventory={state.diceInventory} busy={busy} animatedDice={animatedDiceRequested} submit={submit} />
-        : board.phase === 'hexer' && state.hexer.pendingEncounter ? <HexerEncounterScreen state={state}
+        : board.phase === 'hexer' && state.hexer.pendingEncounter ? <HexerEncounterScreen instant={speed === 'instant'} state={state}
           animatedDice={animatedDiceRequested} submit={submit} />
         : board.phase === 'scenarioComplete' && board.scenario ? <ScenarioCompleteScreen board={board}
           onScenarios={() => continueScenarioCompletion('scenarios')}
@@ -583,7 +618,7 @@ export default function App() {
         : board.phase === 'flameSelection' && board.flameSelection ? <FlameSelectionScreen board={board} event={event} busy={busy}
         selectedOffer={selectedFlameOffer} setSelectedOffer={setSelectedFlameOffer} submit={submit} skip={game.skip} openFlameDetails={openFlameDetails} />
         : board.phase === 'specialOffer' && board.specialOffer ? <ItemRewardScreen state={state} board={board} busy={busy} submit={submit} />
-        : board.phase === 'merchant' && state.merchant ? <MerchantScreen key={state.merchant.chapter} onDepart={setMerchantFarewell} arriving={event?.message==='The Merchant has arrived.'} state={state} busy={busy} submit={submit}/>
+        : board.phase === 'merchant' && state.merchant ? <MerchantScreen key={state.merchant.chapter} campaign state={state} busy={busy} submit={submit}/>
         : board.phase === 'shop' && board.shop ? <ShopScreen quest={quest} guidance={guidance} board={board} inventory={state.diceInventory} event={event} busy={busy}
         animatedDice={animatedDiceRequested}
         submit={submit} openFlameDetails={openFlameDetails} />

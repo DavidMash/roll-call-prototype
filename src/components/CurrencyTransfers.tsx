@@ -84,7 +84,7 @@ function delayedSpendTarget(action: Action, before: GameState): DelayedSpendTarg
 }
 
 const GOLD_SOURCES: GoldSource[] = ['golden', 'jackpot', 'diceSale', 'itemSale', 'roundBase', 'unusedRerolls', 'interest', 'bossReward', 'specialOffer', 'infernoReward', 'lifeInsurance', 'quest', 'treasury'];
-const GOLD_SPEND_SOURCES: GoldSpendSource[] = ['dicePurchase', 'diceOfferReroll', 'handTraining', 'flameInvestment', 'lifeRestore', 'furnace', 'greaseTheEngine', 'bribery', 'diceRemoval'];
+const GOLD_SPEND_SOURCES: GoldSpendSource[] = ['merchantPurchase', 'merchantRefresh', 'dicePurchase', 'diceOfferReroll', 'handTraining', 'flameInvestment', 'lifeRestore', 'furnace', 'greaseTheEngine', 'bribery', 'diceRemoval'];
 const TEMPER_SOURCES: TemperSource[] = ['overkill', 'boardRefresh', 'miniBoss', 'boss', 'bonfire', 'engulfment', 'infernoReward', 'hotIron', 'treasury'];
 const TEMPER_SPEND_SOURCES: TemperSpendSource[] = ['fusion', 'forge'];
 

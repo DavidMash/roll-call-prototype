@@ -38,3 +38,25 @@
 .specimen-levels { text-align: center; color: #f3d3a4; font-size: .75rem; }
 .specimen-review { margin: 6px 0; padding: 0; list-style-type: none; }
 .specimen-review button { border: 0; background: transparent; color: #f1e8d8; font: inherit; font-size: .85rem; cursor: pointer; }
+
+.caravan-decision .quest-requirements > div { gap: 16px; flex-wrap: wrap; }
+.caravan-decision .quest-requirements dd { margin-left: auto; }
+.caravan-dice .collectible-die-visual { grid-row: span 2; width: 50px; height: 50px; }
+.caravan-dice li > button:has(.collectible-die-visual) { grid-template-columns: 74px minmax(0,1fr); row-gap: 0; align-items: center; }
+.quest-receipt { display: grid; text-align: center; gap: 4px; color: #ffdc8d; }
+.quest-receipt q { color: #eee; font-style: italic; }
+.quest-encounter .encounter-copy { min-width: 0; }
+.quest-encounter .encounter-copy h1 { margin-bottom: .5rem; }
+@media (max-height: 690px) {
+  .quest-encounter .character-art { max-width: 185px; }
+  .quest-encounter .encounter-stage { padding: 8px 12px; }
+  .quest-encounter .encounter-copy h1 { font-size: 1.4rem; }
+  .quest-encounter .quest-contract { padding: 10px; }
+}
+.quest-encounter .encounter-stage { grid-template-columns: minmax(0,1fr); }
+.quest-contract { overflow-wrap: anywhere; }
+.treasury-arrival { grid-template-columns: minmax(0,1fr); position: fixed; inset: 0; z-index: 200; background: black; color: var(--accent);
+  display: grid; justify-items: center; align-content: safe center; text-align: center; padding: 16px; gap: 14px; overflow-y: auto; }
+.treasury-arrival span[aria-hidden] { font-size: 2rem; }
+.treasury-arrival p { color: white; font-size: clamp(1rem,3vw,1.35rem); max-width: 38ch; margin: 0; }
+.treasury-arrival h1 { margin: 0; font-size: clamp(1.4rem,6vw,2.25rem); }

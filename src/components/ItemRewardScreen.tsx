@@ -1,3 +1,5 @@
+import { currentQuest } from '../game/quests';
+import { collectorReply } from '../game/collector';
 import { IconCheck } from '@tabler/icons-react';
 import { Badge, Button, Group, Modal, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { specialOfferName, specialOfferRarity } from '../game/specialOffers';
@@ -26,6 +28,8 @@ export function ItemRewardScreen({ board, state, busy, submit }: {
   submit: (action: Action) => void;
 }) {
   const selection = board.specialOffer!;
+  const q = state && currentQuest(state);
+  const receipt = q?.stage === 'rewards' && q.settlement?.id === selection.reward?.settlementId ? q.settlement : undefined;
   const reward = selection.reward;
   const scope = reward ? { scope: itemRewardScope(selection) } : {};
   const partial = !!reward?.claimedOfferIds.length;
@@ -47,6 +51,12 @@ export function ItemRewardScreen({ board, state, busy, submit }: {
   const incomingName = pendingItemOffer?.type === 'item' ? ITEMS[pendingItemOffer.itemType].name : '';
   const canTake = itemAcquisitionPossible(board);
   return <Stack gap="md" className="special-offer-screen">
+    {receipt && q && <section className="quest-receipt" role="status">
+      <strong>{q.delivery ? 'Delivery complete' : 'Quest complete'}</strong>
+      <span>{q.delivery ? q.delivery.quote!.physicalDice + (q.delivery.quote!.physicalDice === 1 ? ' Cargo Die delivered · ' : ' Cargo Dice delivered · ') : ''}+{receipt.gold} Gold</span>
+      <q>{q.delivery?.quote?.dice.some(die => die.cursed) ? 'Even the Cursed crate made it. Thank you.' : q.delivery ? 'All accounted for. You have our thanks.' : q.collection ? collectorReply(q,'complete')
+        : q.hunt ? q.terms.settlementDialogue?.[0] ?? 'A fine hunt.' : q.cartel ? 'Pleasure doing business.' : 'We did it!'}</q>
+    </section>}
     <Modal opened={!!pendingItemOffer} onClose={() => submit({ type: 'CANCEL_ITEM_REPLACEMENT', ...scope })}
       title={selling ? `Make room for ${incomingName}` : 'Replace a held item'} centered size="lg" data-testid="item-replacement-modal">
       {pendingItemOffer?.type === 'item' && <Stack gap="md">

@@ -3,15 +3,9 @@ import { installRunState, enterRun, openGameMenu, readRunState } from './uiHelpe
 import { atInferno } from '../src/dev/inferno/fixture';
 import { kingdomFixture } from '../src/dev/kingdoms/fixtures';
 import { TIP_CATALOG, seenKeysForTopic } from '../src/tips/catalog';
-import { newRun, dispatch } from '../src/game/engine';
-import { cloneGameState, ledgerForState } from '../src/game/ledger';
-import { replayBattleStep, type BattleStep } from '../src/game/battlePersistence';
-import { guardianLaunch } from '../src/dev/king';
-import { decodePortableJson } from '../src/game/portableJson';
-import type { Action } from '../src/game/types';
+import { dispatch } from '../src/game/engine';
 import fs from 'node:fs';
-
-const archive = 'artifacts/phase-6a/archive.json';
+import { archive, recordedBefore } from './playtestReplay';
 const baseline = process.env.ROLL_CALL_BEFORE === '1';
 test.beforeEach(async ({page}) => {
   await page.addInitScript(keys => localStorage.setItem('roll-call:tips-progress',JSON.stringify({version:2,seen:keys})), TIP_CATALOG.flatMap(t=>seenKeysForTopic(t.id)));
@@ -71,18 +65,6 @@ test('ordinary selection and menu on mobile',async ({page},info)=>{
   await page.screenshot({path:info.outputPath('menu.png')});
 });
 
-// Optional local reproduction. Never check in the private archive or the resulting session.
-function recordedBefore(ordinal: number, rulesRevision: 21 | 22 = 21) {
-  const a=JSON.parse(fs.readFileSync(archive,'utf8'));
-  let state=newRun(a.session.state.seed,undefined,{rulesRevision}).state;
-  ledgerForState(state).runId=a.runId;
-  for (const chunk of a.chunks) {
-    if (chunk.ordinal>=ordinal) break;
-    const x=decodePortableJson(chunk.action) as Action | BattleStep | null;
-    if (x) state=x.type==='BATTLE' ? replayBattleStep(cloneGameState(state),x,x.op==='enter'?guardianLaunch(state):undefined).state : dispatch(state,x).state;
-  }
-  return state;
-}
 test('recorded King Horatio exhaustion and campaign menu',async ({page},info)=>{
   test.skip(!fs.existsSync(archive),'Requires the private Phase 6A archive');
   const state=recordedBefore(106);

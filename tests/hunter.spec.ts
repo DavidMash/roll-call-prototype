@@ -62,8 +62,9 @@ test('a seeded Chapter introduction leads to a Hunt, a capture, settlement and t
   await page.getByRole('combobox',{name:'Fixture'}).click();
   await page.getByRole('option',{name:'Hunter · Chapter introduction',exact:true}).click();
   await button(page,'Enter next Chapter').click();
-  await expect(page.getByRole('dialog',{name:'The Hunter Quest'})).toBeVisible({timeout:15000});
+  await expect(button(page,'Skip dialogue')).toBeVisible({timeout:15000});
   await shot(page,'intro');await button(page,'Skip dialogue').click();
+  await expect(page.getByRole('dialog',{name:'The Hunter Quest'})).toBeVisible();
   await page.getByText('View rewards',{exact:true}).click();await shot(page,'offer');await button(page,'Accept Quest').click();
   await expect(page.getByTestId('run-map-transition')).toBeVisible();
   await button(page,'Continue').click();
@@ -76,11 +77,11 @@ test('a seeded Chapter introduction leads to a Hunt, a capture, settlement and t
   // The lab stops its play-through for each full-inventory capture.
   for(let round=0;round<6;round++) {
     const sell=button(page,'Sell incoming Pelt · 10G');
-    await sell.or(button(page,'Skip dialogue')).first().waitFor();
+    await sell.or(button(page,'Settle Quest')).first().waitFor();
     if(!await sell.isVisible())break;
     await sell.click();await button(page,'Play to settlement').click();
   }
-  await button(page,'Skip dialogue').click();
+  await expect(button(page,'Settle Quest')).toBeVisible();
   const dialog=page.getByRole('dialog',{name:'The Hunter Quest'});
   await expect(dialog).toContainText(/Choose [123] of 3 Items/);await shot(page,'settlement');
   await button(page,'Settle Quest').click();await button(page,'TAKE').first().click();
