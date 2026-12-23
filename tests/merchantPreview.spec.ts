@@ -113,7 +113,7 @@ test('review portraits and specialty, refresh, and insufficient funds', async ({
   await page.setViewportSize({ width: 390, height: 740 });
   await page.goto('/merchant-preview?fixture=poor');
   await expect(page.getByRole('button', { name: /Refresh ·/ })).toBeDisabled();
-  await expect(page.getByText(/Insufficient Gold for the remaining/)).toBeVisible();
+  await expect(page.getByText(/Not enough Gold for the remaining/)).toBeVisible();
   await page.screenshot({ path: info.outputPath('insufficient.png') });
 });
 

@@ -43,7 +43,7 @@ function TrainingSection({ title, hands, levels, shop, gold, busy, onTrain }: {
               <span className="hand-level" data-testid={`training-stats-${hand}`}>
                 <span className="hand-level-value">Lv. {formatPlayerNumber(stats.level)}</span>
                 <span className="hand-stat hand-mult-stat"><strong>×{formatPlayerNumber(stats.handMultiplier)}</strong><small>MULT</small></span>
-                <span className="training-next-mult" aria-label={`Next level ${formatPlayerNumber(nextStats.handMultiplier)} Mult`}>→ ×{formatPlayerNumber(nextStats.handMultiplier)}</span>
+                <span className="training-next-mult" aria-label={`Next level ×${formatPlayerNumber(nextStats.handMultiplier)} MULT`}>→ ×{formatPlayerNumber(nextStats.handMultiplier)}</span>
               </span></span>
             {quote.purchaseCount > 0 && <Badge size="xs" color="teal" variant="light">TRAINED ×{quote.purchaseCount}</Badge>}
           </div>

@@ -48,7 +48,7 @@ export function MagicRerollModal({ board, dieIds, display, opened, selections, o
     title={<Stack gap={0}><Text fw={900}>Magic</Text><Text size="sm" c="dimmed">Choose optional Manual Reroll outcomes</Text></Stack>}
     closeButtonProps={{ 'aria-label': 'Cancel Magic Manual Reroll' }}>
     <Stack gap="md">
-      <Text size="sm">Choose an outcome for each Magic die, or leave it on Normal Roll to preserve its Uses.</Text>
+      <Text size="sm">Choose each Magic Die’s result. Normal Roll saves its uses.</Text>
       <div className="magic-dice-list" data-testid="magic-dice-list">
         {dice.map(die => {
           const effect = effectOf(die, 'magic')!;

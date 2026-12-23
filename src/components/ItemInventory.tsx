@@ -32,7 +32,7 @@ export function activeItemStatus(board: Board, item: ItemInstance): string | nul
     case 'lifeInsurance': return `Active policy · ${Math.min(100, board.roundPlayCount * 10)} Gold if you Bust now.`;
     case 'playbook': return 'Armed · your next manually played Hand gains 3 levels before scoring.';
     case 'taxEvasion': return `Double Interest and cap · ${item.active.roundsRemaining} Round payout${item.active.roundsRemaining === 1 ? '' : 's'} remaining.`;
-    case 'hotIron': return board.participant ? 'Next Hand · +25 Temper for taking the lead.' : 'Waiting for the next played Hand · awards 25 Temper if that Hand wins the Round.';
+    case 'hotIron': return board.participant ? 'Next Hand · +25 Temper for taking the lead.' : 'Next Hand · +25 Temper if it wins the Round.';
     case 'discountCard': return 'Active for this Camp visit · Dice purchases cost 50% less.';
     case 'andresHammer': return "Ready · the next successful Forge costs no Temper.";
     case 'infernoLure': return `Active for this Round's Inferno evaluation · perceived power ×${item.active.factor}.`;
@@ -48,7 +48,7 @@ export const HeaderInventory = memo(function HeaderInventory({ board, open }: { 
   const mobileSlots: Array<ItemInstance | null> = occupiedItems.slice(0, hasMobileOverflow ? 2 : 3);
   while (mobileSlots.length < (hasMobileOverflow ? 2 : 3)) mobileSlots.push(null);
   return <div className="header-item-inventory" data-testid="header-item-inventory"
-    aria-label={`${held + active} of ${board.itemInventory.capacity} item slots occupied; ${active} active`}>
+    aria-label={`${held + active} of ${board.itemInventory.capacity} Item slots occupied · ${active} active`}>
     <div className="header-item-slots">
       {board.itemInventory.slots.map((item, index) => {
         const definition = item ? ITEMS[item.type] : null;
@@ -68,7 +68,7 @@ export const HeaderInventory = memo(function HeaderInventory({ board, open }: { 
     </div>
     <UnstyledButton className={`header-item-mobile${active ? ' has-active' : ''}`}
       data-testid="item-inventory-mobile"
-      aria-label={`Open item inventory. ${held + active} of ${board.itemInventory.capacity} slots occupied; ${active} active`}
+      aria-label={`Open item inventory. ${held + active} of ${board.itemInventory.capacity} slots occupied · ${active} active`}
       onClick={() => open(null)}>
       {mobileSlots.map((item, index) => {
         const definition = item ? ITEMS[item.type] : null;
@@ -123,8 +123,8 @@ function TargetPreview({ state, item, target }: { state: GameState; item: ItemIn
     const after = Math.min(100, flame.investedGold + 30);
     return <Paper withBorder p="sm" className="item-target-preview" data-testid="item-target-preview">
       <Text fw={850}>{FLAMES[flame.type].name}</Text>
-      <Text size="sm">Stoke {flame.investedGold} → {after}</Text>
-      <Progress value={after} color="orange" mt={5} aria-label={`${FLAMES[flame.type].name} preview ${after} of 100 Stoke`} />
+      <Text size="sm">Investment · {flame.investedGold} → {after} of 100</Text>
+      <Progress value={after} color="orange" mt={5} aria-label={`${FLAMES[flame.type].name} · ${after} of 100 invested after use`} />
       {after >= 100 && <Text size="sm" c="orange" fw={800} mt={5}>Becomes a Bonfire · <CurrencyAmount currency="temper" value={10} sign="+" /></Text>}
     </Paper>;
   }
@@ -183,10 +183,10 @@ function TargetSelection({ state, board, item, busy, committing, selected, setSe
         }
         const flame = flameInstances(state).find(candidate => candidate.instanceId === target.flameInstanceId)!;
         return <UnstyledButton key={flame.instanceId} className={`item-target-card flame-target${chosen ? ' selected' : ''}`}
-          aria-label={`${FLAMES[flame.type].name}, ${flame.stage}, ${flame.investedGold} of 100 Stoke${error ? `, unavailable: ${error}` : ''}`}
+          aria-label={`${FLAMES[flame.type].name}, ${flame.stage}, ${flame.investedGold} of 100 invested${error ? `, unavailable: ${error}` : ''}`}
           aria-pressed={chosen} disabled={!!error || busy} data-testid={`item-target-ember-${flame.instanceId}`}
           onClick={() => setSelected(target)}>
-          <IconCampfire aria-hidden="true" /><span><strong>{FLAMES[flame.type].name}</strong><small>{flame.stage === 'ember' ? `${flame.investedGold}/100 Stoke` : 'Bonfire complete'}</small>
+          <IconCampfire aria-hidden="true" /><span><strong>{FLAMES[flame.type].name}</strong><small>{flame.stage === 'ember' ? `${flame.investedGold}/100 invested` : 'Bonfire complete'}</small>
             <Progress value={flame.investedGold} color="orange" size="sm" />{error && <em>{error}</em>}</span>
         </UnstyledButton>;
       })}
@@ -309,7 +309,9 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange, battle
                       <div><Text fw={900}>{definition.name}</Text>{item.type === 'pelt' ? <Badge color="yellow" size="xs">Quest Item</Badge> : <RarityBadge rarity={definition.rarity} compact />}</div></Group>
                     {item.state === 'active' && <Badge color="orange" variant="light">ACTIVE</Badge>}
                   </Group>
-                  <ItemDescription type={item.type} board={board} showPrerequisite={board.phase !== 'round'} />
+                  <ItemDescription type={item.type} board={board} showPrerequisite={board.phase !== 'round'}
+                    status={activeStatus || (availability?.error ? 'Unavailable: ' + availability.error
+                      : battleError ? 'Available now · 1 AP' : 'Available now.')} />
                   <div className="item-availability" role="status">
                     {activeStatus ? <Text size="sm" c="orange" fw={750}>{activeStatus}{!battleError && itemSellingEnabled(state) && ' Active Items cannot be sold.'}</Text>
                       : availability?.error ? <Text size="sm" c="dimmed">Unavailable: {availability.error}</Text>

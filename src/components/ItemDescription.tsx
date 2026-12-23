@@ -6,8 +6,8 @@ import { text } from '../game/richText';
 import type { Board, ItemType } from '../game/types';
 import { RichDescription } from './RichDescription';
 
-export function ItemDescription({ type, board, mode="card", showPrerequisite = true }: {
-  type: ItemType; mode?: 'card'|'short'|'full'; board?: Board; showPrerequisite?: boolean;
+export function ItemDescription({ type, board, mode="card", status, showPrerequisite = true }: {
+  type: ItemType; status?: string; mode?: 'card'|'short'|'full'; board?: Board; showPrerequisite?: boolean;
 }) {
   const [open,setOpen]=useState(false);
   if(board && mode!=='full') return <div className="item-canonical-description">
@@ -16,6 +16,7 @@ export function ItemDescription({ type, board, mode="card", showPrerequisite = t
       <Modal opened={open} onClose={()=>setOpen(false)} title={ITEMS[type].name} centered>
         <ItemDescription type={type} board={board} mode="full" showPrerequisite={showPrerequisite}/>
         <Text size="sm" mt="xs">{itemUseInstruction(type,board.rulesRevision??1)}</Text>
+        {status && <Text size="sm" fw={700}>{status}</Text>}
       </Modal></>}
   </div>;
   const condition = board && type === 'batteryPack' && showPrerequisite ? batteryPackRestriction(board) : null;

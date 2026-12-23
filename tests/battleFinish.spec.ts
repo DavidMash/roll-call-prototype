@@ -28,7 +28,7 @@ test('forced zero loop explains defeat and restores a single Life loss', async (
     await expect(card.locator('.finish-kicker')).toHaveText('STALEMATE');
     await expect(card.locator('h1')).toHaveText('DEFEAT');
     await expect(card).toContainText('only remaining Hand always scores zero');
-    await expect(card).toContainText('1 Life lost');
+    await expect(card).toContainText('1 Heart lost');
     await expect(card).toContainText('2 remaining');
   }
 });
@@ -107,7 +107,7 @@ test('Escape pays once and leads only to simulated Camp', async ({ page: p }) =>
   await p.locator('[data-testid=header-item-inventory] button:visible').first().click();
   await p.getByRole('button', { name: /^Escape Rope/ }).click();
   await expect(result(p)).toContainText('ESCAPED');
-  await expect(result(p)).not.toContainText(/VICTORY|DEFEAT|Life|KNOCKOUT/);
+  await expect(result(p)).not.toContainText(/VICTORY|DEFEAT|Life|Heart|KNOCKOUT/);
   const saved = await journal(p);
   expect(saved.commands).toHaveLength(1);
   await p.reload();
@@ -134,11 +134,11 @@ test('exact scores, protected and terminal consequences fit touch and reduced mo
       await p.setViewportSize({ width, height });
       const [kind, copy] =
         width === 360
-          ? ['protected', 'Life protected']
+          ? ['protected', 'Heart protected']
           : width === 390
             ? ['terminal', 'GAME OVER']
             : width === 430
-              ? ['loss', '1 Life lost']
+              ? ['loss', '1 Heart lost']
               : ['huge', 'Won by 1 point'];
       await open(p, kind + '&character=Hunter&width=' + width);
       await play(p);

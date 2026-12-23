@@ -161,12 +161,14 @@ export function GameplayHeader({ board, seed, event, flamePresentation = [], dec
       return () => window.clearTimeout(end);
     }
   }, [board.lives, seed]);
-  const lifeLabel = `${lastHeart ? 'Last Heart. ' : ''}${board.lives} of ${maxLives} lives`;
+  const lifeLabel = `${lastHeart ? 'Last Heart. ' : ''}${board.lives} of ${maxLives} Hearts`;
   const specialOfferStatuses: { type: string; label: string; description: string }[] = activeSpecialOfferStatusItems(board.specialOfferEffects);
   const tax = activeItems(board, 'taxEvasion')[0]?.active;
   if (tax?.kind === 'taxEvasion') specialOfferStatuses.push({
     type: 'taxEvasion', label: `Tax Evasion · ${tax.roundsRemaining} Round${tax.roundsRemaining === 1 ? '' : 's'}`,
-    description: itemDescription('taxEvasion', board),
+    description: (board.rulesRevision??1)>=16 ?
+      'Double Interest and cap · '+tax.roundsRemaining+(tax.roundsRemaining===1?' payout':' payouts')+' left.'+
+      ((board.rulesRevision??1)>=21?' Police detection +25 percentage points.':'') : itemDescription('taxEvasion',board),
   });
   const books = activeItems(board, 'playbook').length;
   if (books) specialOfferStatuses.push({ type: 'playbook', label: `Playbook · +${PLAYBOOK_LEVELS * books} levels`,
@@ -204,9 +206,9 @@ export function GameplayHeader({ board, seed, event, flamePresentation = [], dec
           <span className="sr-only" role="status">{lastHeart ? 'Last Heart remaining' : ''}</span>
           <div className="hud-heart-indicator" data-pulse={pulse || undefined}>
             {board.phase === 'shop' && openRestoreLives
-              ? <Tooltip label="Restore lost lives" withArrow><UnstyledButton className="hud-lives interactive" data-testid="stat-lives"
+              ? <Tooltip label="Restore lost Hearts" withArrow><UnstyledButton className="hud-lives interactive" data-testid="stat-lives"
                 data-tutorial="lives" data-last-heart={lastHeart || undefined} data-expanded={maxLives > 3 || undefined}
-                aria-label={`${lifeLabel}; restore lives`} onClick={openRestoreLives}>
+                aria-label={`${lifeLabel}; restore Hearts`} onClick={openRestoreLives}>
                   <span className="hud-lives-full" aria-hidden="true">{hearts}</span>
                   <span className="hud-lives-overflow" aria-hidden="true">{board.lives}/{maxLives}</span>
                 </UnstyledButton></Tooltip>

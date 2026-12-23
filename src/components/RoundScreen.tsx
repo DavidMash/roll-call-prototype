@@ -99,7 +99,7 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
     && encounterHandIds(board).filter(hand => hasLegalCombination(board, hand, effectiveSelection.dieIds)).length > 1;
   const playTitle = preview && effectiveSelection.hand
     ? `${playActionLabel(preview.danger, preview.guaranteedWin)} ${HANDS[effectiveSelection.hand].name}`
-    : ambiguousSelection ? 'Choose a hand on the scorecard' : 'PLAY';
+    : ambiguousSelection ? 'Choose a Hand on the Scorecard' : 'PLAY';
   const equation = preview && formatScoreEquation(preview.exactPips ?? preview.pips, preview.multiplier, preview.effectiveXMult,
     preview.score, preview.infernoMultiplier);
   const flameCandidateKey = roundBusy ? null : flameCandidatePresentationKey(board);
@@ -205,12 +205,12 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
     {!roundBusy && !awaitingWardenChoice && deadBoard && <Alert className="round-status retreat-status" color="orange" py={5}
       title="NO PLAYABLE HANDS" role="status" data-testid="retreat-panel">
       <Group justify="space-between" align="center" gap="xs">
-        <Text size="sm">{board.lives > 1 ? 'Lose 1 Life and return to the previous Camp.'
-          : 'Retreating costs 1 Life. You only have 1 Life remaining.'}</Text>
+        <Text size="sm">{board.lives > 1 ? 'Lose 1 Heart and return to the previous Camp.'
+          : 'Retreating costs 1 Heart. You only have 1 Heart remaining.'}</Text>
         <Button size="compact-sm" color="orange" disabled={board.lives <= 1}
           onClick={() => submit({ type: 'RETREAT' })} data-testid="retreat-action">RETREAT</Button>
       </Group>
-      {manualRerolls > 0 && <Text size="xs" c="dimmed" mt={3}>Use a Reroll.</Text>}
+      {manualRerolls > 0 && <Text size="xs" c="dimmed" mt={3}>Try a Manual Reroll.</Text>}
     </Alert>}
     {(board.hotStreakGoal || board.targetPracticeHand || hasOwnedFlame(board, 'topDown') || hasOwnedFlame(board, 'countDown')) && <Paper p="xs" className="flame-goals"><Group gap="lg">
       {board.hotStreakGoal && <Text size="xs"><strong>🔥 HOT STREAK → {HANDS[board.hotStreakGoal].name}</strong></Text>}
@@ -246,7 +246,7 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
         <div className="gameplay-actions">
     {board.treasury?.id === 'vault' && <Button variant="light" size="compact-sm" disabled={roundBusy || board.treasury.bonus < TREASURY_STEP}
       onClick={() => submit({ type: 'BUY_VAULT_REROLL', attemptKey: board.treasury!.attemptKey!, purchases: board.treasury!.progress })}>
-      Buy Reroll · {TREASURY_STEP}G from Treasury
+      Buy Reroll · {TREASURY_STEP}G from reserve
     </Button>}
           {event?.effectCause === 'cargo_release' ? <Text size="xs" role="status">{event.message}</Text>
             : heldCargo.length > 0 && <Text size="xs" role="status">Heavy Cargo holds its face on this reroll. {heldCargo.map(({ id, remaining }) =>
@@ -267,9 +267,9 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
                 {(allIn || bribery) && <div className="play-flame-controls" aria-label="Play modifiers">
                   {allIn && <div className="play-flame-control">
                     <Button size="compact-xs" color="red" variant={board.scoreWagers.allInArmed ? 'filled' : 'light'}
-                      disabled={roundBusy || allInReason !== null} title={allInReason ?? 'The Play package must clear the Round or its Score is lost.'}
+                      disabled={roundBusy || allInReason !== null} title={allInReason ?? 'Clear with this Play or lose its Score, including its Free Plays.'}
                       aria-pressed={board.scoreWagers.allInArmed} data-testid="all-in-toggle"
-                      aria-label={`${board.scoreWagers.allInArmed ? 'Disarm' : 'Arm'} All In ×${formatPlayerNumber(allInFactor)}${allInReason ? `. Unavailable: ${allInReason}` : '. The Play package must clear the Round or its Score is lost.'}`}
+                      aria-label={`${board.scoreWagers.allInArmed ? 'Disarm' : 'Arm'} All In ×${formatPlayerNumber(allInFactor)}${allInReason ? `. Unavailable: ${allInReason}` : '. Clear with this Play or lose its Score, including its Free Plays.'}`}
                       onClick={() => submit(allInAction)}>{board.scoreWagers.allInArmed ? `ALL IN ARMED · ×${formatPlayerNumber(allInFactor)}` : `ALL IN · ×${formatPlayerNumber(allInFactor)}`}</Button>
                     {allInReason && <DisabledActionReason action="All In" reason={allInReason} testId="all-in-unavailable-reason" />}
                   </div>}
@@ -289,7 +289,7 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
         </div>
     </Paper></RunActionPortal>
     <Modal opened={dareDevilOpen} onClose={() => setDareDevilOpen(false)} centered className="dare-devil-modal"
-      title={<Stack gap={0}><Text fw={900}>Dare Devil</Text><Text size="sm" c="dimmed">Up the ante by rerolling all dice?</Text></Stack>}
+      title={<Stack gap={0}><Text fw={900}>Dare Devil</Text><Text size="sm" c="dimmed">Up the ante by rerolling all Dice?</Text></Stack>}
       closeButtonProps={{ 'aria-label': 'Close Dare Devil choice' }}>
       <Stack gap="sm">
         <Group grow><Paper withBorder p="sm"><Text size="xs" c="dimmed">CURRENT STORED</Text>
@@ -304,7 +304,7 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
       </Stack>
     </Modal>
     <Modal opened={qualificationChoiceOpen} onClose={() => setQualificationChoiceOpen(false)}
-      title="HOW SHOULD THIS HAND QUALIFY?" centered>
+      title="WHICH EFFECT WILL YOU USE?" centered>
       <Stack gap="xs">{qualification?.claimOptions.map((option, index) => <Button key={index} variant="default" fullWidth
         onClick={() => commitPlay(option.map(claim => ({ dieId: claim.dieId, effect: claim.effect, effectInstanceId: claim.effectInstanceId })))}>
         {option.map((claim, claimIndex) => {

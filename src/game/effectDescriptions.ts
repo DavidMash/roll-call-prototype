@@ -20,8 +20,8 @@ export function specialDieVerboseDescription(type: SpecialDieType, level: number
   const { guaranteed: guaranteedAdditionalScores, chance } = doubleTimeScores(count, revision);
   const additionalScoreChance = chance * 100;
   const doubleTimeCopy: RichText = guaranteedAdditionalScores === 0
-    ? [text('Each time this die '), term('score', 'Scores'), text(`, there is a ${additionalScoreChance}% chance that it will Score a second time.`)]
-    : [text('Each time this die '), term('score', 'Scores'),
+    ? [text('Each time this Die '), term('score', 'Scores'), text(`, there is a ${additionalScoreChance}% chance that it will Score a second time.`)]
+    : [text('Each time this Die '), term('score', 'Scores'),
       text(`, it will Score ${guaranteedAdditionalScores} additional ${guaranteedAdditionalScores === 1 ? 'time' : 'times'}`),
       ...(additionalScoreChance ? [text(`, with a ${additionalScoreChance}% chance to Score one more time`)] : []), text('.')];
   const descriptions: Record<SpecialDieType, RichText> = {
@@ -29,52 +29,52 @@ export function specialDieVerboseDescription(type: SpecialDieType, level: number
     heavyCargo: cargoDescription('Heavy', count),
     blackMarket: [text(`Gain ${10 * count}G in `), term('sellValue'), text(' whenever this Die is '), term('play', 'played'), text(`, up to ${100 * count}G in appreciation.`)],
     bootleg: [text(`At Round start, copy the effects of the Die immediately to the right at ×${count} their levels for this Round.`)],
-    kingpin: [text('When this Die '), term('score', 'Scores'), text(`, add ${count} × the current `), term('pips'), text(', including this Die’s own Pips. Later Dice benefit from earlier Scores.')],
+    kingpin: [text('When this Die '), term('score', 'Scores'), text(`, add ${count} × the current `), term('pips'), text(', including this Die’s own PIPS. Later Dice benefit from earlier Scores.')],
     fragileCargo: cargoDescription('Fragile', count),
-    basic: [text(`This die's raw `), term('exposedFace'), text(` Pips are multiplied by ${count}. Other Pips bonuses are added afterward.`)],
-    bonus: [text('Whenever this die '), term('score', 'Scores'), text(`, it adds +${CONFIG.bonusPips * count} `), term('pips'), text(' to its contribution.')],
-    workout: [text('Each time this die '), term('score', 'Scores'), text(`, it gains +${CONFIG.workoutPipsPerScore * count} `), term('pips'), text(' for the rest of the current '), term('round'), text('.')],
-    vintage: [text('Each time this die '), term('score', 'Scores'), text(`, its `), term('sellValue'), text(` increases by ${count} Gold. Its Sell Value can increase by up to ${90 * count} Gold this way.`)],
-    golden: [text('Each time this die '), term('score', 'Scores'), text(`, you earn 1 Gold. This die can earn up to ${3 * count} Gold each `), term('round'), text('.')],
-    weighted: [text('When this die '), term('roll', 'Rolls'), text(', higher-ranked faces are more likely to land face-up. Each level increases the bias toward higher ranks.')],
-    clockwork: [text('After this die is '), term('roll', 'Rolled'), text(` for the first time in a `), term('round'), text(`, its next ${3 * count} Rolls show the next face in sequence instead of being randomized normally.`)],
+    basic: [text(`This die's raw `), term('exposedFace'), text(` PIPS are multiplied by ${count}. Other PIPS bonuses are added afterward.`)],
+    bonus: [text('Whenever this Die '), term('score', 'Scores'), text(`, it adds +${CONFIG.bonusPips * count} `), term('pips'), text(' to its contribution.')],
+    workout: [text('Each time this Die '), term('score', 'Scores'), text(`, it gains +${CONFIG.workoutPipsPerScore * count} `), term('pips'), text(' for the rest of the current '), term('round'), text('.')],
+    vintage: [text('Each time this Die '), term('score', 'Scores'), text(`, its `), term('sellValue'), text(` increases by ${count} Gold. Its Sell Value can increase by up to ${90 * count} Gold this way.`)],
+    golden: [text('Each time this Die '), term('score', 'Scores'), text(`, you earn 1 Gold. This die can earn up to ${3 * count} Gold each `), term('round'), text('.')],
+    weighted: [text('When this Die '), term('roll', 'Rolls'), text(', higher-ranked faces are more likely to land face-up. Each level increases the bias toward higher ranks.')],
+    clockwork: [text('After this Die is '), term('roll', 'Rolled'), text(` for the first time in a `), term('round'), text(`, its next ${3 * count} Rolls show the next face in sequence instead of being randomized normally.`)],
     teamPlayer: [text(`When you `), term('play'), text(` this die together with other dice, each of those other dice contributes ${count + 1} times as many `), term('pips'), text(' when it '), term('score', 'Scores'), text('. Levels from multiple Team Players add together.')],
     loneWolf: [text('When you '), term('play'), text(` this die by itself, it Scores ${count + 1} times instead of once.`)],
-    hitchhiker: sentenceWithUses([text('This die automatically '), term('score', 'Scores'), text(' as part of another '), term('hand'), text(' even when you did not select it for that '), term('play'), text('.')], count),
-    magnetic: sentenceWithUses([text('The next other die to be '), term('roll', 'Rolled'), text(' while this power is available will show the same '), term('exposedFace'), text(' as this die instead of being randomized.')], count),
+    hitchhiker: sentenceWithUses([text('This Die automatically '), term('score', 'Scores'), text(' as part of another '), term('hand'), text(' even when you did not select it for that '), term('play'), text('.')], count),
+    magnetic: sentenceWithUses([text('The next other Die to be '), term('roll', 'Rolled'), text(' while this power is available will show the same '), term('exposedFace'), text(' as this Die instead of being randomized.')], count),
     jackpot: [text(`If this die `), term('score', 'Scores'), text(` in the `), term('play'), text(` that reaches the `), term('roundTarget'), text(`, you earn ${3 * count} Gold. In battle, score with it to take the lead from tied or behind instead.`)],
-    freePlay: [text('Before you '), term('manualReroll', 'Manually Reroll'), text(' this die, it '), term('freePlay'), text('s the '),
-      term('leftHand'), text(' matching its current '), term('exposedFace'), text('. During that Free Play, this die\'s '),
+    freePlay: [text('Before you '), term('manualReroll', 'Manually Reroll'), text(' this Die, it '), term('freePlay'), text('s the '),
+      term('leftHand'), text(' matching its current '), term('exposedFace'), text('. During that Free Play, this Die\'s '),
       term('pips'), text(' are multiplied by its Curtain Call level. Ranks without a Scorecard Left Hand use an unmodified virtual rank Hand without creating or consuming a Scorecard entry.')],
-    chameleon: sentenceWithUses([term('onCommand'), text(', permanently change this die\'s '), term('exposedFace'), text(' to match the face currently shown by most of your other dice.')], count),
-    flywheel: sentenceWithUses([text('When selected for a '), term('manualReroll'), text(', this die covers only its own one-die Reroll cost. Every uncovered selected die still costs one Manual Reroll. In battle the action still costs 1 AP.')], count),
-    tank: [term('onCommand'), text(', deploy this die on its current '), term('exposedFace'),
-      text('. Before deployment it Rolls normally and receives no Tank bonus. Once deployed, it holds its current face on ordinary Roll and Reroll attempts. Magic, Magnetic, Clockwork, and boss-controlled overrides can still change its face; Tank then holds the new face. When this deployed die contributes to a scored '),
+    chameleon: sentenceWithUses([term('onCommand'), text(', permanently change this Die\'s '), term('exposedFace'), text(' to match the face currently shown by most of your other Dice.')], count),
+    flywheel: sentenceWithUses([text('When selected for a '), term('manualReroll'), text(', this Die covers only its own one-Die Reroll cost. Every uncovered selected Die still costs one Manual Reroll. In battle the action still costs 1 AP.')], count),
+    tank: [term('onCommand'), text(', deploy this Die on its current '), term('exposedFace'),
+      text('. Before deployment it Rolls normally and receives no Tank bonus. Once deployed, it holds its current face on ordinary Roll and Reroll attempts. Magic, Magnetic, Clockwork, and boss-controlled overrides can still change its face; Tank then holds the new face. When this deployed Die contributes to a scored '),
       term('hand'), text(`, it adds +${CONFIG.tankScoringPips * count} `), term('pips'),
       text(` before multipliers (+${CONFIG.tankScoringPips} per Tank level).`)],
-    mirror: sentenceWithUses([text('During '), term('handQualification'), text(' for a matching '), term('hand'), text(', this die can act as any face value you need. Its actual '), term('exposedFace'), text(' does not change.')], count),
+    mirror: sentenceWithUses([text('During '), term('handQualification'), text(' for a matching '), term('hand'), text(', this Die can act as any face value you need. Its actual '), term('exposedFace'), text(' does not change.')], count),
     missingLink: sentenceWithUses([text('During '), term('handQualification'), text(' for a Mini, Small, Large or XL Straight, this Die can act as any face value you need. Its actual '), term('exposedFace'), text(' does not change.')], count),
     doubleTime: doubleTimeCopy,
-    jumpingBean: sentenceWithUses([text('Whenever this die '), term('roll', 'Rolls'), text(' the lowest rank currently available on this die, it automatically '), term('freePlay'), text(' the matching '), term('leftHand'), text(', then Rolls again. Ranks without a Scorecard Left Hand use an unmodified virtual rank Hand without creating or consuming a Scorecard entry.')], count * 3),
+    jumpingBean: sentenceWithUses([text('Whenever this Die '), term('roll', 'Rolls'), text(' the lowest rank currently available on this Die, it automatically '), term('freePlay'), text(' the matching '), term('leftHand'), text(', then Rolls again. Ranks without a Scorecard Left Hand use an unmodified virtual rank Hand without creating or consuming a Scorecard entry.')], count * 3),
     furnace: [text(`Feed Furnace up to ${CONFIG.furnaceMaxGoldPerRound} Gold each Round. Each Gold adds `),
-      text(`${CONFIG.furnacePipsPerGoldPerLevel * count} `), term('pips'), text(' to its reserve. The reserve is added whenever this die '),
+      text(`${CONFIG.furnacePipsPerGoldPerLevel * count} `), term('pips'), text(' to its reserve. The reserve is added whenever this Die '),
       term('score', 'Scores'), text(' and loses 1 Pip after every Play.')],
-    sustainable: sentenceWithUses([text('When you select this die for a '), term('play'), text(' and it '),
+    sustainable: sentenceWithUses([text('When you select this Die for a '), term('play'), text(' and it '),
       term('score', 'Scores'), text(', that Hand remains available and can be Played again later in the '), term('round'), text('.')], count),
-    magic: sentenceWithUses([text('Before a player-initiated '), term('manualReroll', 'Manual Reroll'), text(', you may choose which available outcome this die will show. Skipping Magic does not spend a Use.')], count),
-    conjoined: sentenceWithUses([text('This die acts like two dice showing the same face. For example, this die can be '), term('play', 'Played'), text(' by itself as a Pair, or '), term('score'), text(' in an '), term('leftHand'), text(' as if two dice were Played.')], count),
+    magic: sentenceWithUses([text('Before a player-initiated '), term('manualReroll', 'Manual Reroll'), text(', you may choose which available outcome this Die will show. Skipping Magic does not spend a Use.')], count),
+    conjoined: sentenceWithUses([text('This Die acts like two Dice showing the same face. For example, this Die can be '), term('play', 'Played'), text(' by itself as a Pair, or '), term('score'), text(' in an '), term('leftHand'), text(' as if two Dice were Played.')], count),
     jealous: [text(count === 1
       ? 'While available, must be included in every player-selected Hand. Automatic single-die Free Plays are exempt. Scores twice.'
       : `While available, must be included in every player-selected Hand. Automatic single-die Free Plays are exempt. Scores ${count + 1} times.`)],
     brittle: [text(count === 1
       ? 'Breaks after being played once, rendering it unusable until the end of the Round. Doubles its bonus scoring pips.'
-      : `Breaks after being played once, rendering it unusable until the end of the Round. Multiplies its bonus scoring Pips by ${count + 1}.`)],
+      : `Breaks after being played once, rendering it unusable until the end of the Round. Multiplies its bonus scoring PIPS by ${count + 1}.`)],
     greedy: [text(count === 1
       ? 'Consumes 1 Gold whenever played, if available. This Gold feeds Grease the Engine, Furnace, deliberately pending Bribery, and other relevant Gold-based effects, as well as Vintage Sell Value.'
       : `Consumes up to ${count} Gold whenever played, if available. This Gold feeds Grease the Engine, Furnace, deliberately pending Bribery, and other relevant Gold-based effects, as well as Vintage Sell Value.`)],
     hollow: [text(count === 1
       ? 'Contributes no natural scoring pips. Halves the Temper cost of any Forge operation involving this Die, to a minimum of 1 Temper.'
-      : `Contributes no natural scoring Pips. Divides the Temper cost of any Forge operation involving this die by ${count < 53 ? 2 ** count : `2^${count}`}, rounding up, to a minimum of 1 Temper.`)],
+      : `Contributes no natural scoring PIPS. Divides the Temper cost of any Forge operation involving this die by ${count < 53 ? 2 ** count : `2^${count}`}, rounding up, to a minimum of 1 Temper.`)],
     pandora: [text(`Expands the available rank pool to include ranks 1 through ${6 + count}. When combined with Diminished, the highest available ranks are retained.`)],
     diminished: [text(count === 1
       ? "Reduces the number of available ranks to five. When combined with Pandora's, retains the highest available ranks."
@@ -138,9 +138,9 @@ function flameTriggerDescription(id: Flame, gold: number, revision: RulesRevisio
       ...xMult(scaling.standardFlameMultiplier(gold)), text('.')];
     case 'momentum': return [text('Each '), term('play'), text(' multiplies your current '), term('charge'),
       text(` by ${factor(scaling.momentumChargeGain(gold))}.`)];
-    case 'thirdRail': return [text('Each die '), term('roll', 'Rolled'), text(' to a 3 multiplies your current '), term('charge'),
+    case 'thirdRail': return [text('Each Die '), term('roll', 'Rolled'), text(' to a 3 multiplies your current '), term('charge'),
       text(` by ${factor(scaling.thirdRailChargeGain(gold))}.`)];
-    case 'jumpStart': return [text('Each die in a '), term('manualReroll'), text(' multiplies your current '), term('charge'),
+    case 'jumpStart': return [text('Each Die in a '), term('manualReroll'), text(' multiplies your current '), term('charge'),
       text(` by ${factor(scaling.jumpStartChargeGain(gold))}, including dice covered by Flywheel.`)];
     case 'powerSurge': return [text('Playing your highest-level '), term('hand'), text(' multiplies your current '), term('charge'),
       text(` by ${factor(scaling.powerSurgeChargeMultiplier(gold))}. ${highestHandTieRule}`)];
@@ -149,15 +149,15 @@ function flameTriggerDescription(id: Flame, gold: number, revision: RulesRevisio
     case 'sixPack': return [text('Each '), term('round'), text(' starts at '), ...xMult(scaling.sixPackStartingMultiplier(gold)),
       text(`. Each Left Hand uses the current multiplier, then reduces it by ${formatPlayerNumber(scaling.FLAME_SCALING.sixPack.leftDecay * scaling.flameProgress(gold))}, down to ×1. Right Hands preserve it.`)];
     case 'fluxCapacitor': return [text('When '), effect({ kind: 'die', id: 'magnetic' }, 'Magnetic'),
-      text(' pulls dice in a Roll, multiply '), term('charge'),
+      text(' pulls Dice in a Roll, multiply '), term('charge'),
       text(` once by 1 + ${formatPlayerNumber(scaling.fluxCapacitorChargeMultiplier(gold, 1) - 1)} per die pulled (${factor(scaling.fluxCapacitorChargeMultiplier(gold, 2))} for two).`)];
-    case 'fatCat': return [text('For each Played die with an active '), effect({ kind: 'die', id: 'golden' }, 'Golden'), text(' or '),
+    case 'fatCat': return [text('For each Played Die with an active '), effect({ kind: 'die', id: 'golden' }, 'Golden'), text(' or '),
       effect({ kind: 'die', id: 'jackpot' }, 'Jackpot'), text(' effect, '), ...perDieXMult(scaling.fatCatMultiplier, gold)];
-    case 'vineyard': return [text('For each Played die with an active '), effect({ kind: 'die', id: 'vintage' }, 'Vintage'),
+    case 'vineyard': return [text('For each Played Die with an active '), effect({ kind: 'die', id: 'vintage' }, 'Vintage'),
       text(' effect, '), ...perDieXMult(scaling.vineyardMultiplier, gold)];
-    case 'assemblyLine': return [text('For each Played die with an active '), effect({ kind: 'die', id: 'clockwork' }, 'Clockwork'),
+    case 'assemblyLine': return [text('For each Played Die with an active '), effect({ kind: 'die', id: 'clockwork' }, 'Clockwork'),
       text(' effect, '), ...perDieXMult(scaling.assemblyLineMultiplier, gold)];
-    case 'gymBros': return [text('For each Played die with an active '), effect({ kind: 'die', id: 'workout' }, 'Workout'),
+    case 'gymBros': return [text('For each Played Die with an active '), effect({ kind: 'die', id: 'workout' }, 'Workout'),
       text(' effect, '), ...perDieXMult(scaling.gymBrosMultiplier, gold)];
     case 'fetch': return [text('When the exact face marked FETCH '), term('score', 'Scores'), text(', the Hand gains '),
       ...xMult(scaling.standardFlameMultiplier(gold)), text(' and FETCH moves to another face.')];
@@ -166,7 +166,7 @@ function flameTriggerDescription(id: Flame, gold: number, revision: RulesRevisio
     case 'hotStreak': return [text('Play '), term('rightSectionHand', 'Right Section Hands'),
       text(' in order from top to bottom. The first grants '), ...xMult(scaling.hotStreakMultiplier(gold, 1)),
       text(`, increasing by ${formatPlayerNumber(scaling.flameProgress(gold))} each step to ${factor(scaling.hotStreakMultiplier(gold, scaling.HOT_STREAK_SEQUENCE.length))}.`)];
-    case 'lowball': return [text('When the majority of your Played dice show 1, 2, or 3, the Hand gains '),
+    case 'lowball': return [text('When the majority of your Played Dice show 1, 2, or 3, the Hand gains '),
       ...xMult(scaling.lowballMultiplier(gold)), text('.')];
     case 'straightShooter': return [text('Play a Small Straight to set up Large Straight. The following Large Straight gains '),
       ...xMult(scaling.handFamilyFlameMultiplier(id, gold)), text('.')];
@@ -180,16 +180,16 @@ function flameTriggerDescription(id: Flame, gold: number, revision: RulesRevisio
     case 'oneShort': return [text('Small Straight and Four of a Kind each gain '), ...xMult(scaling.oneShortMultiplier(gold)), text('.')];
     case 'potentialEnergy': return [text('While your Ultimate Hand is playable, manually Playing a different Hand grants '),
       ...charge(scaling.potentialEnergyChargeGain(gold)), text('.')];
-    case 'allHandsOnDeck': return [text('Play every available die in one Hand to multiply '), term('charge'),
+    case 'allHandsOnDeck': return [text('Play every available Die in one Hand to multiply '), term('charge'),
       text(` by 1 + ${formatPlayerNumber(scaling.allHandsOnDeckChargeGain(gold, 1) - 1)} per die (${factor(scaling.allHandsOnDeckChargeGain(gold, 5))} with five dice).`)];
     case 'casual': return [text('Your three highest-ranked Hands gain '), ...xMult(scaling.casualMultiplier(gold)),
       text(' until you use a '), term('manualReroll'), text(` this Round. ${highestHandTieRule}`)];
     case 'freeRealEstate': return [term('freePlay', 'Free Plays'), text(' gain '), ...xMult(scaling.freeRealEstateMultiplier(gold)), text('.')];
-    case 'heavyHitters': return [text('If your Played dice contribute more scoring '), term('pips'),
+    case 'heavyHitters': return [text('If your Played Dice contribute more scoring '), term('pips'),
       text(' than their visible face values, the Hand gains '), ...xMult(scaling.heavyHittersMultiplier(gold)), text('.')];
-    case 'frankenstein': return [text('If the scoring dice have more than twice as many enhancements as the number of dice you Played, the Hand gains '),
+    case 'frankenstein': return [text('If the scoring Dice have more than twice as many enhancements as the number of Dice you Played, the Hand gains '),
       ...xMult(scaling.frankensteinMultiplier(gold)), text('.')];
-    case 'highRoller': return [text('When the majority of your Played dice show 4, 5, or 6, the Hand gains '),
+    case 'highRoller': return [text('When the majority of your Played Dice show 4, 5, or 6, the Hand gains '),
       ...xMult(scaling.highRollerMultiplier(gold)), text('.')];
     case 'cleanSweep': return [text('The final '), term('possibleHand'), text(' needed to complete the scorecard gains '),
       ...xMult(scaling.cleanSweepMultiplier(gold)), text('.')];
@@ -197,7 +197,7 @@ function flameTriggerDescription(id: Flame, gold: number, revision: RulesRevisio
       ...xMult(scaling.benchWarmerMultiplier(gold)), text(revision >= 2 ? `. ${lowestHandTieRule}` : '.')];
     case 'epinephrine': return [text('If you start the Round with exactly 1 Life, your first Play gains '),
       ...xMult(scaling.epinephrineMultiplier(gold)), text('.')];
-    case 'punchCard': return [text('If you bought a die at the previous Camp, your first Play gains '),
+    case 'punchCard': return [text('If you bought a Die at the previous Camp, your first Play gains '),
       ...xMult(scaling.punchCardMultiplier(gold)), text('.')];
     case 'blackHole': return [text((revision >= 2 ? 'On every Hand Play, ' : 'On your first Play, ') + 'each die short of a five-die Roster at Round start adds '),
       text(`+${formatPlayerNumber(scaling.blackHoleMultiplier(gold, 1) - 1)} to this Flame’s `), term('xMult'),
@@ -210,16 +210,16 @@ function flameTriggerDescription(id: Flame, gold: number, revision: RulesRevisio
         text(`+${formatPlayerNumber(scaling.greaseTheEngineTotalChargeFactor(gold, 1) - 1)} to this Flame’s cumulative `), term('charge'),
         text(` multiplier for the Round, starting at ×1. The ${spent ? 'next' : 'first'} Gold multiplies current Charge by ${factor(scaling.greaseTheEngineChargeGain(gold, spent))}. Gold consumed by Greedy also feeds this Flame.`)];
     }
-    case 'lightningStrike': return [text('Predict every die in your next '), term('manualReroll'),
+    case 'lightningStrike': return [text('Predict every Die in your next '), term('manualReroll'),
       text('. Each correct prediction independently grants '), ...charge(scaling.lightningStrikeChargeGain(gold)),
       text('. Predictions use the Manual Reroll outcome before any automatic follow-up Rolls.')];
     case 'hotPotatoClock': {
       const streak = board?.interactiveFlames.hotPotatoStreak ?? 0;
-      return [text('Avoid Playing the Hot Potato die to multiply '), term('charge'),
+      return [text('Avoid Playing the Hot Potato Die to multiply '), term('charge'),
         text(` by ${factor(scaling.hotPotatoClockChargeGain(gold, 1))} on the first avoidance, ${factor(scaling.hotPotatoClockChargeGain(gold, 2))} on the second, and ${formatPlayerNumber(scaling.hotPotatoClockChargeGain(gold, 1) - 1)} more each time. Playing it resets the streak. The Hot Potato moves after every Play.`),
         ...(streak ? [text(` The next avoidance grants ${factor(scaling.hotPotatoClockChargeGain(gold, streak + 1))} Charge.`)] : [])];
     }
-    case 'dareDevil': return [text('When your Ultimate Hand is playable, Dare to Roll all available player dice. Each Dare adds '),
+    case 'dareDevil': return [text('When your Ultimate Hand is playable, Dare to Roll all available player Dice. Each Dare adds '),
       text(`+${formatPlayerNumber(scaling.dareDevilMultiplier(gold, 1) - 1)} to this Flame’s `), term('xMult'),
       text(` for your next Ultimate Hand, starting at ×1 and reaching ${factor(scaling.dareDevilMultiplier(gold, 4))} after four Dares.`)];
     case 'doubleOrNothing': return [text('After manually Playing one of your three highest-level '), term('possibleHand', 'Possible Hands'),
@@ -250,17 +250,17 @@ function perDieXMult(multiplier: (gold: number, dice: number) => number, gold: n
 
 export function specialOfferVerboseDescription(type: SpecialOfferType, handName?: string, revision: RulesRevision = 2): RichText {
   const descriptions: Record<SpecialOfferType, RichText> = {
-    onTheHouse: [text('At the next Camp, the first die you purchase and the first individual '), term('training'), text(' you purchase will both be free.')],
-    greatFairy: [text('Restore all of your missing '), term('life', 'Lives'), text('. If you already have the maximum number of Lives, gain 15 Gold instead.')],
-    focus: [term('training', 'Train'), text(` ${handName ?? '[HAND]'} four times without spending any Gold.`)],
+    onTheHouse: [text('Next Camp · first Die and first individual '), term('training'), text(' are free.')],
+    greatFairy: [text('Restore all '), term('life', 'Hearts'), text('. At full Hearts, gain 15 Gold instead.')],
+    focus: [term('training', 'Train'), text(` ${handName ?? '[HAND]'} 4 times for free.`)],
     timeTravel: [text('Return to Round 1 of the current Chapter while keeping your current '), term('build'), text(revision >= 2 ? '. The Inferno remembers earlier clears. Clearing a Round again counts as another clear.' : '.')],
-    carePackage: [text('Gain 3 additional '), term('manualReroll', 'Manual Rerolls'), text('. Unlike your normal Rerolls, any of these that you do not use will carry over into later '), term('round', 'Rounds'), text('.')],
+    carePackage: [text('Gain 3 '), term('manualReroll', 'Manual Rerolls'), text('. Unused extras carry over to later '), term('round', 'Rounds'), text('.')],
     silence: [text('The next '), term('bossEffect'), text(' that would affect your run will be disabled.')],
     taxEvasion: [text('For the next 3 '), term('round', 'Rounds'), text(', the amount of '), term('interest'), text(' you earn will be doubled.')],
-    fireKeeper: [text('A random '), term('ember'), text(' you currently hold moves halfway from its current investment toward '), term('bonfire'), text('. If the halfway point is not a whole number, it rounds up.')],
-    bottledFairy: [text('For the next 3 '), term('round', 'Rounds'), text(', if you would '), term('bust'), text(', your '), term('manualReroll', 'Manual Rerolls'), text(' will refill once during that Round.')],
-    badDream: [text('For the next 3 '), term('round', 'Rounds'), text(', if your run ends, you will return to Camp after Round 3 with your current '), term('build'), text(' and 1 '), term('life'), text('.')],
-    teamTraining: [text('Increase the level of every '), term('hand'), text(' by 1 for the rest of the run.')],
+    fireKeeper: [text('A random '), term('ember'), text(' moves halfway to '), term('bonfire'), text('. Round up to the next whole Gold.')],
+    bottledFairy: [text('For the next 3 '), term('round', 'Rounds'), text(', if you would '), term('bust'), text(', your '), term('manualReroll', 'Manual Rerolls'), text(' refill once per Round.')],
+    badDream: [text('For the next 3 '), term('round', 'Rounds'), text(', a fatal loss returns you to Camp after Round 3 with your current '), term('build'), text(' and 1 '), term('life'), text('.')],
+    teamTraining: [text('Train every '), term('hand'), text(' once for free.')],
   };
   return linkTerms(descriptions[type], ['gold', 'shop', 'flame', 'scorecard']);
 }

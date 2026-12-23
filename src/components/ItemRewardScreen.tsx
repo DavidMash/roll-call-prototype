@@ -14,7 +14,7 @@ import { specialOfferCopy } from '../game/effectDescriptions';
 import { HANDS } from '../game/hands';
 import { useCurrencyPlaybackActive } from './CurrencyTransfers';
 import { ITEMS, fullActiveInventoryReason, itemAcquisitionPossible, itemSellValue, itemSellingEnabled } from '../game/items';
-import { itemRewardScope, rewardSelectionInstruction } from '../game/itemRewards';
+import { itemRewardScope, remainingItemSelections, rewardSelectionInstruction } from '../game/itemRewards';
 import { ItemDescription } from './ItemDescription';
 import { CurrencyAmount } from './CurrencyAmount';
 import { ItemSaleOptions } from './ItemSaleOptions';
@@ -66,7 +66,7 @@ export function ItemRewardScreen({ board, state, busy, submit }: {
           <RarityBadge rarity={specialOfferRarity(pendingItemOffer)} compact />
           <ItemDescription type={pendingItemOffer.itemType} board={board} />
         </Paper>
-        <Text fw={700}>{selling ? `Sell one held Item to make room for ${incomingName}.` : 'Choose one held item to permanently replace. Active items cannot be replaced, and no compensation is awarded.'}</Text>
+        <Text fw={700}>{selling ? `Sell one held Item to make room for ${incomingName}.` : 'Permanently replace a held Item for no payment. Active Items cannot be replaced.'}</Text>
         <ItemSaleOptions {...{board,selling,busy,replacementItemId,setReplacementItemId}}/>
         <Stack gap="xs" className={selling ? 'item-sale-confirmation' : undefined}>
           {selling && outgoing && <ItemSaleReview item={outgoing} state={state} />}
@@ -88,7 +88,8 @@ export function ItemRewardScreen({ board, state, busy, submit }: {
         <div>{(!reward || reward.source === 'specialOffer') && <Text size="xs" fw={850} tt="uppercase" lts=".14em" c="teal">Mini-Boss Reward</Text>}
           <Title order={2}>{reward?.heading ?? 'SPECIAL OFFER'}</Title></div>
         <Badge color="teal" variant="light" aria-live="polite">{reward || selection.offers.every(offer => offer.type === 'item')
-          ? rewardSelectionInstruction(selection) : 'Choose 1'}</Badge>
+          ? receipt && !partial ? `Choose ${remainingItemSelections(selection)} of ${selection.offers.length} Items`
+            : rewardSelectionInstruction(selection) : 'Choose 1'}</Badge>
       </Group>
     </Paper>
     {!canTake && selection.offers.some(offer => offer.type === 'item') && <Text>{fullActiveInventoryReason(board)}</Text>}

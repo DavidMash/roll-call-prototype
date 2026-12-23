@@ -94,9 +94,9 @@ for (const speed of ['normal', 'fast', 'instant']) test(`first decision in a fre
   if (speed === 'normal') await capture(page, 'first-hand');
   expect((await readRunState(page))?.nextActionId).toBe(0);
   await play.click();
-  await expect(card).toContainText('3 Pips × 3 Hand Mult', { timeout: 15000 });
-  await expect(card).toContainText('now used');
-  await expect(card).toContainText('press Reroll');
+  await expect(card).toContainText('3 PIPS × 3 MULT', { timeout: 15000 });
+  await expect(card).toContainText('used until the next refresh or Round');
+  await expect(card).toContainText('press REROLL');
   await expect(page.getByTestId('round-score-progress')).toHaveText('9 / 100');
   if (speed === 'normal') await capture(page, 'first-score');
   await card.getByRole('button', { name: 'GOT IT' }).click();

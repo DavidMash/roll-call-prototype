@@ -23,7 +23,7 @@ export function ShipmentManifest({ q, state }: { q: Quest; state: GameState }) {
     current: q.stage === 'offer' ? undefined : cargo.levels[id],
   })).filter(row => row.count || row.current);
   return <><CargoManifest shipment={rows}/>
-    {active && <p>{q.failure ? 'Remaining Cargo can still be returned for partial payment.' : 'Surplus Cargo earns additional Gold.'} Current handover value: <b>{estimate} Gold</b>.</p>}</>;
+    {active && <p>{q.failure ? 'Return remaining Cargo for partial payment.' : 'Extra Cargo earns more Gold.'} Current handover value: <b>{estimate} Gold</b>.</p>}</>;
 }
 
 function cargoSlot(s: GameState, id: number) {
@@ -69,7 +69,7 @@ export function CargoDecision({ state, q, submit, busy, act }: {
           <p role="alert">Extra Cargo is included in the payment and will also leave your inventory.</p>}
         {quote?.dice.some(die => die.cursed) && <p role="alert">A crate carries a Curse. Returning it removes the entire Die.</p>}
         {quote?.dice.some(die => die.effects.some(e => !['liveCargo','heavyCargo','fragileCargo'].includes(e.type))) &&
-          <p role="alert" className="quest-risk">All Dice containing Cargo will be handed over, including their other effects.</p>}
+          <p role="alert" className="quest-risk">You give up entire Cargo Dice, including their other effects.</p>}
         {q.delivery?.decision === 'handover' && <p role="alert">Permanently return every Die shown, including stored copies, Forged effects and Curses.</p>}
         </>}
     {q.delivery?.decision !== 'keep' && <ul className="caravan-dice">{listed.map(die => {

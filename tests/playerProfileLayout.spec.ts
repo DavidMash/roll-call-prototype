@@ -39,12 +39,12 @@ for (const width of [1024, 320]) {
       if (mobile) await badge.tap();
       else {
         await badge.hover();
-        await expect(tooltip).toContainText('Score 1 thousand');
+        await expect(tooltip).toContainText('Score 1,000');
         await dialog.getByRole('tab', { name: 'Badges', exact: true }).hover();
         await expect(tooltip).toHaveCount(0);
         await badge.focus();
       }
-      await expect(tooltip).toContainText('Score 1 thousand');
+      await expect(tooltip).toContainText('Score 1,000');
       const achievements = dialog.getByRole('tab', { name: 'Achievements' });
       const footer = dialog.locator('footer');
       const identity = dialog.getByRole('heading', { name: 'Taylor' });
@@ -73,7 +73,7 @@ for (const width of [1024, 320]) {
       pendingSecret = true;
       await page.reload();
       await page.getByRole('button', { name: /View achievement/ }).click();
-      await expect(row('its-alive')).toContainText('Forge a die with 6 different effects.');
+      await expect(row('its-alive')).toContainText('Forge a Die with 6 different effects.');
       await expect(row('its-alive')).toBeInViewport({ ratio: 0.95 });
       await expect(footer).toBeInViewport();
       await expect(secrets).toHaveCount(1);

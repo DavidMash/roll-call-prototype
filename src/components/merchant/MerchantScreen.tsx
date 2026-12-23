@@ -175,7 +175,7 @@ export function MerchantScreen({
           ) : (
             visit.offers.filter((o) => !o.sold).length > 0 &&
             visit.offers.filter((o) => !o.sold).every((o) => blocked(o)) && (
-              <p className="visit-status">Insufficient Gold for the remaining stock.</p>
+              <p className="visit-status">Not enough Gold for the remaining stock.</p>
             )
           )}
           {visit.offers.some((o) => o.discount && !o.sold) && (

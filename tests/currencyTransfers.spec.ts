@@ -234,7 +234,7 @@ test('a portal confirmation uses its clicked control as the Gold destination', a
   state.shop = { visitId: 1, stage: 'shop', offers: [], offerRerolls: 0, lifeRestores: 0 };
   await installRunState(page, state); await enterRun(page); await installTrace(page);
   await page.getByTestId('stat-lives').click();
-  const restore = page.getByRole('button', { name: /Restore life for \d+ Gold/ });
+  const restore = page.getByRole('button', { name: /Restore 1 Heart for \d+ Gold/ });
   const label = await restore.getAttribute('aria-label') ?? await restore.locator('[aria-label]').getAttribute('aria-label');
   const cost = Number(label?.match(/(\d+) Gold/)?.[1]);
   await restore.click();
@@ -251,7 +251,7 @@ test('life restoration stays visually pending and closing its modal snaps to the
   await installRunState(page, state); await enterRun(page); await installTrace(page);
   const livesBefore = await page.getByTestId('stat-lives').getAttribute('aria-label');
   await page.getByTestId('stat-lives').click();
-  const modal = page.getByRole('dialog', { name: 'RESTORE LIVES' });
+  const modal = page.getByRole('dialog', { name: 'RESTORE HEARTS' });
   const restore = page.getByTestId('restore-life');
   const nextPriceBefore = await modal.getByText(/Next restore:/).textContent();
   await restore.click();
@@ -265,7 +265,7 @@ test('life restoration stays visually pending and closing its modal snaps to the
   await expect(modal).toBeHidden();
   await expect(page.getByTestId('currency-particle')).toHaveCount(0);
   await expect(page.getByTestId('stat-lives')).toHaveAttribute('aria-label',
-    `${state.infernoRewards.upgrades.maxLives} of ${state.infernoRewards.upgrades.maxLives} lives; restore lives`);
+    `${state.infernoRewards.upgrades.maxLives} of ${state.infernoRewards.upgrades.maxLives} Hearts; restore Hearts`);
 });
 
 test('shop-tab cancellation clears queued spend particles and prevents delayed ticks', async ({ page }) => {

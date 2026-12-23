@@ -151,7 +151,7 @@ export function flameEffectText(id: Flame, investedGold: number, board: Board): 
 }
 
 export interface FlameDetailsPresentation {
-  currentLabel: 'Current XMult' | 'Current Effect';
+  currentLabel: 'Current XMULT' | 'Current Effect';
   currentValue: string;
   maxChargeContribution: number | null;
 }
@@ -176,14 +176,14 @@ export function flameDetailsPresentation(id: Flame, investedGold: number, board:
       maxChargeContribution: maxChargeContribution(investment) };
   }
   if (id === 'hotStreak') {
-    return { currentLabel: 'Current XMult',
+    return { currentLabel: 'Current XMULT',
       currentValue: board.hotStreakGoal ? `×${formatPlayerNumber(hotStreakMultiplier(investment, board.hotStreakCharges + 1))} on ${HANDS[board.hotStreakGoal].name}` : 'No target Hand',
       maxChargeContribution: null };
   }
   if (id === 'topDown' || id === 'countDown') {
     const sequence = PROGRESSIVE_FLAME_SEQUENCES[id];
     const progress = Math.max(0, Math.min(sequence.hands.length, board.progressiveFlames[id] ?? 0));
-    return { currentLabel: 'Current XMult',
+    return { currentLabel: 'Current XMULT',
       currentValue: progress >= sequence.hands.length
         ? `Complete · ${progress}/${sequence.hands.length}`
         : `Next: ${HANDS[sequence.hands[progress]].name} · ${progress}/${sequence.hands.length} · ×${formatPlayerNumber(progressiveSequenceMultiplier(id, investment, progress))}`,
@@ -192,7 +192,7 @@ export function flameDetailsPresentation(id: Flame, investedGold: number, board:
   if (id === 'bribery') {
     const pending = board.interactiveFlames.briberyPendingGold;
     const factor = briberyFactor(investment, pending);
-    return { currentLabel: 'Current XMult',
+    return { currentLabel: 'Current XMULT',
       currentValue: pending > 0
         ? `×${formatPlayerNumber(factor)} armed · ${pending} Gold pending`
         : `+${formatPlayerNumber(briberyXMultPerGold(investment))} per Gold · ${BRIBERY_ROUND_GOLD_CAP} Gold Round cap`,
@@ -201,7 +201,7 @@ export function flameDetailsPresentation(id: Flame, investedGold: number, board:
   const multiplier = flameBaseMultiplier(id, investment);
   const strength = `×${formatPlayerNumber(multiplier)}`;
   const perMatchingDie = id === 'fatCat' || id === 'vineyard' || id === 'assemblyLine' || id === 'gymBros';
-  return { currentLabel: 'Current XMult', currentValue: perMatchingDie ? `${strength} with five matching dice` : `up to ${strength}`,
+  return { currentLabel: 'Current XMULT', currentValue: perMatchingDie ? `${strength} with five matching dice` : `up to ${strength}`,
     maxChargeContribution: null };
 }
 

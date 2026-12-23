@@ -27,8 +27,14 @@ for (const width of [320, 390, 1280]) test(`take, replace, reload, and use Fairy
   const cards = page.locator('.special-offer-card');
   await expect(cards).toHaveCount(3);
   await expect(cards.getByRole('heading')).toHaveText(['Fairy in a Bottle', 'Whistle', 'Playbook']);
-  await expect(cards.nth(1)).toContainText(itemDescription('whistle', state));
-  await expect(cards.nth(0)).toContainText('Use during a Round or at Camp');
+  await expect(cards.nth(1)).toContainText('Train your 6 lowest-level Hands once.');
+  await cards.nth(1).getByRole('button', { name: 'Inspect Whistle' }).click();
+  await expect(page.getByRole('dialog', { name: 'Whistle' })).toContainText(itemDescription('whistle', state));
+  await page.keyboard.press('Escape');
+  await expect(cards.nth(0)).toContainText('Restore all Hearts.');
+  await cards.nth(0).getByRole('button', { name: 'Inspect Fairy in a Bottle' }).click();
+  await expect(page.getByRole('dialog', { name: 'Fairy in a Bottle' })).toContainText('Use during a Round or at Camp');
+  await page.keyboard.press('Escape');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await page.screenshot({ path: info.outputPath('take-and-whistle.png'), fullPage: true });
   const take = cards.nth(0).getByRole('button', { name: 'TAKE', exact: true });

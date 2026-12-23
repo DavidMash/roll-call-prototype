@@ -454,7 +454,7 @@ export function itemActivationError(state: GameState, itemId: number, target?: I
       const die = target?.kind === 'die' ? collectibleDieById(state, target.dieId) : null;
       if (!die) return 'Choose an owned Die.';
       return die.effects.some(effect => effectMaximumLevel(effect.type) === null
-        || effect.level < effectMaximumLevel(effect.type)!) ? null : 'That Die has no Effect level that can increase.';
+        || effect.level < effectMaximumLevel(effect.type)!) ? null : 'No effects on this Die can level up.';
     }
     case 'cloneMachine': {
       const die = target?.kind === 'die' ? collectibleDieById(state, target.dieId) : null;

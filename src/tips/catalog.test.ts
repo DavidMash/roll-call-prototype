@@ -45,7 +45,7 @@ describe('tip catalog', () => {
     expect(evaluateTip(opening, new Set())?.topicId).toBe('welcome');
     expect(evaluateTip({ ...opening, openingStage: 'goal' }, new Set(['welcome@1']))).toMatchObject({
       topicId: 'round-goal',
-      message: expect.stringContaining('must reach'),
+      message: expect.stringContaining('Reach the Round Goal to clear the Round.'),
     });
   });
 
@@ -66,7 +66,7 @@ describe('tip catalog', () => {
     const eligible = acknowledgedExcept('read-score', 'used-hands');
     expect(evaluateTip(scoreFacts, eligible)).toMatchObject({
       topicId: 'read-score',
-      message: expect.stringContaining('8 Pips × 2.5 Hand Mult'),
+      message: expect.stringContaining('8 PIPS × 2.5 MULT'),
     });
     eligible.add('read-score@1');
     expect(evaluateTip(scoreFacts, eligible)).toMatchObject({ topicId: 'used-hands' });

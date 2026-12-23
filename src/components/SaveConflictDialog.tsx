@@ -33,7 +33,7 @@ export function SaveConflictDialog({ conflict, date, message, chooseLocal, choos
               <Text size="sm">Chapter {pos.chapterNumber}, Round {pos.chapterRound} · {phase}</Text>
               <Text size="sm">{snap.committedActionId} {snap.committedActionId === 1 ? 'action' : 'actions'}</Text>
               <Button mt="xs" size="compact-sm" disabled={working} aria-label={`Continue with ${location.toLowerCase()} save`}
-                onClick={local ? chooseLocal : chooseCloud}>Continue with this save</Button>
+                onClick={local ? chooseLocal : chooseCloud}>Continue with {local ? 'local' : 'cloud'} save</Button>
             </Stack>
           </Paper>;
         })}

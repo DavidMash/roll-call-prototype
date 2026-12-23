@@ -124,9 +124,9 @@ test('acting before the opening guidance skips ahead to frozen scoring and Used-
 
   const card = page.getByTestId('tip-card');
   await expect(card).toContainText('READ THE SCORE', { timeout: 10_000 });
-  await expect(card).toContainText(/\d+ Pips × [\d.]+ Hand Mult/);
-  await expect(card).toContainText('now used on the Scorecard');
-  await expect(card).toContainText('press Reroll');
+  await expect(card).toContainText(/\d+ PIPS × [\d.]+ MULT/);
+  await expect(card).toContainText('used until the next refresh or Round');
+  await expect(card).toContainText('press REROLL');
   await card.getByRole('button', { name: 'GOT IT', exact: true }).click();
   await expect(card).toHaveCount(0);
 });

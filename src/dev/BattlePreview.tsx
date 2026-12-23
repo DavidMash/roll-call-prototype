@@ -1650,7 +1650,7 @@ export function BattlePreview(p: PreviewProps) {
               />
               <RichDescription
                 copy={[
-                  text('Play every available Hand to refresh your scorecard and earn 2 '),
+                  text('Use every possible Hand this cycle to refresh your Scorecard and earn 2 '),
                   term('temper'),
                   text('.'),
                 ]}

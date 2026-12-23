@@ -203,8 +203,7 @@ export function Police({ state: s, submit }: { state: GameState; submit: (a: Act
                   Run · {policy.escape * 100}% escape. Evading costs trust. On failure the Police act first.
                 </p>
                 <p>
-                  Attack · You act first. Win to clear the Round and stop patrols. Lose a Heart and face
-                  confiscation before the Round.
+                  Attack · Act first. Win to clear this Round and stop patrols this Chapter. Lose and risk 1 Heart and confiscation before the Round.
                 </p>
               </>
             )}

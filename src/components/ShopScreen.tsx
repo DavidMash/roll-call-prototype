@@ -84,7 +84,7 @@ function CollectionDieCard({ die, slot, selected, dragging, dropTarget, invalidD
     {die && <Group gap={2} justify="center" className="collection-slot-actions"><Button size="compact-xs" variant="subtle" onClick={onDetails} disabled={busy}>INFO</Button>
       {allowDispose && disposal && <Button size="compact-xs" variant="subtle" color={disposal.kind === 'sell' ? 'yellow' : 'red'}
         onClick={onDispose} disabled={busy || disposalUnavailable}
-        title={finalRosterDie ? 'The final equipped die cannot be removed.' : disposal.shortage > 0
+        title={finalRosterDie ? 'Keep at least 1 Die in your Roster.' : disposal.shortage > 0
           ? `You need ${disposal.shortage} more Gold to remove this die.` : undefined}
         aria-label={`${disposal.actionLabel}${disposal.kind === 'sell' ? ` for ${disposal.proceeds} Gold` : disposal.kind === 'remove-paid' ? ` for ${disposal.cost} Gold` : ''}${disposalUnavailable ? ', unavailable' : ''}`}>
         {disposal.actionLabel}</Button>}</Group>}
@@ -304,7 +304,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
   return <Stack gap="xs" className="shop-screen">
     {returnedFromBust && <div className="shop-summary phase-sticky-header"><Paper px="sm" py={6} className="bust-shop-banner" data-testid="bust-shop-banner">
       <Group justify="space-between" gap="xs" wrap="wrap"><div><Text size="sm" fw={850} c="red">{chapterLabel(returnedFromBust.round)} {recoveryCopy(returnedFromBust).title}</Text><Text size="xs" c="dimmed">{recoveryCopy(returnedFromBust).result}</Text></div>
-        <Text fw={800} c="red" aria-label={`${board.lives} of ${maxLives} lives`}>{hearts(board.lives, maxLives)}</Text></Group></Paper>
+        <Text fw={800} c="red" aria-label={`${board.lives} of ${maxLives} Hearts`}>{hearts(board.lives, maxLives)}</Text></Group></Paper>
     </div>}
     <Paper p="xs" className="shop-stage-shell" data-testid="shop-stage-indicator"><Group className="shop-stage-row" justify="space-between" gap="xs" wrap="nowrap">
       <Tabs className="shop-stage-tabs" value={stage} onChange={value => { if (value && value !== stage) submit({ type: 'SET_SHOP_STAGE', stage: value as typeof stage }); }}>
@@ -359,7 +359,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
     </Paper>}
 
     {stage === 'forge' && <Paper p="sm" className="shop-section forge-shop-section" data-testid="forge-shop">
-      <Group justify="space-between" className="section-heading"><div><Text fw={800}>FORGE</Text><Text size="xs" c="dimmed">Choose two dice to combine</Text></div>
+      <Group justify="space-between" className="section-heading"><div><Text fw={800}>FORGE</Text><Text size="xs" c="dimmed">Choose two Dice to combine</Text></div>
         {forgePreview && <Button size="compact-xs" variant="subtle" onClick={() => setForgeDetailsOpen(true)}>RESULT DETAILS</Button>}</Group>
       {forgeError && <Text size="sm" c="red" role="alert">{forgeError}</Text>}
       <div className="forge-workspace" data-testid="forge-workspace"><div className="forge-equation"><Card role="button" tabIndex={0} withBorder p="xs" className="forge-socket" data-testid="forge-socket-a"
@@ -370,7 +370,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
           <CursedRosterLock die={dieA} compact />
           <Text size="xs" fw={850}>{dieA.effects.length ? <DieEffectsLabel effects={dieA.effects} compact /> : 'Normal'}</Text>
           <Button size="compact-xs" variant="subtle" disabled={actionBusy} onClick={event => { event.stopPropagation(); submit({ type: 'SET_FORGE_INGREDIENT', socket: 'A', dieId: null }); }}>REMOVE</Button></>
-          : <Text size="xs" c="dimmed">Select or drag a die here</Text>}</Card>
+          : <Text size="xs" c="dimmed">Select or drag a Die here</Text>}</Card>
         <Text fw={900} aria-hidden="true">+</Text>
         <Card role="button" tabIndex={0} withBorder p="xs" className="forge-socket" data-testid="forge-socket-b"
           onClick={() => stageSelected('B')} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') stageSelected('B'); }}
@@ -380,7 +380,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
           <CursedRosterLock die={dieB} compact />
           <Text size="xs" fw={850}>{dieB.effects.length ? <DieEffectsLabel effects={dieB.effects} compact /> : 'Normal'}</Text>
           <Button size="compact-xs" variant="subtle" disabled={actionBusy} onClick={event => { event.stopPropagation(); submit({ type: 'SET_FORGE_INGREDIENT', socket: 'B', dieId: null }); }}>REMOVE</Button></>
-          : <Text size="xs" c="dimmed">Select or drag a die here</Text>}</Card>
+          : <Text size="xs" c="dimmed">Select or drag a Die here</Text>}</Card>
         <Text fw={900} aria-hidden="true">→</Text>
         {forgeResult ? <Card component="div" role="button" tabIndex={forgeAffordable && !actionBusy ? 0 : -1} withBorder p="xs"
           className={`forge-result die-selection-target${resultPlacementArmed ? ' selected is-die-selected' : ''}`}
@@ -429,7 +429,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
           <Text size="xs" c="dimmed">Rating {formatForgeValue(forgePreview!.rating)} · Value <CurrencyAmount currency="gold" value={forgePreview!.sellValue} /></Text>
         </Card> : <Card withBorder p="xs" className="forge-result empty" data-testid="forge-result-placeholder"><Text size="xs" c="dimmed">Result</Text></Card>}</div>
       {forgePreview && <div className="forge-commit" data-testid="forge-preview">
-        {resultPlacementArmed && <Text size="xs" c="teal">Choose an empty or ingredient slot for the result.</Text>}
+        {resultPlacementArmed && <Text size="xs" c="teal">Place the result in an empty slot or replace an ingredient.</Text>}
         <CurrencySpendButton targetId={currencySpendTarget.forge} data-testid="forge-confirm" fullWidth color="orange"
           disabled={actionBusy || !forgeAffordable} onClick={() => { setResultPlacementArmed(false); submit({ type: 'CONFIRM_FORGE' }); }}>
           <span aria-label={`Forge for ${forgeCost} Temper${forgeAffordable ? '' : ', unavailable'}`}>FORGE <CurrencyAmount currency="temper" value={forgeCost} accessible={false} /></span>
@@ -449,7 +449,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
 
     {stage === 'flames' && <FlameInvestment board={board} busy={actionBusy} submit={submit} openFlameDetails={openFlameDetails}/>}
     {nextChapter && departure === 'VISIT CAMPFIRE' && stage === availableShopStages(board).at(-1) &&
-      <Text ta="center" size="xs" c="dimmed">Finish preparing here. Your next kingdom begins after this visit.</Text>}
+      <Text ta="center" size="xs" c="dimmed">The next Kingdom begins after this visit.</Text>}
     <RunActionPortal><RunActionLayout className="shop-action-dock"
       left={navigationHistory.length > 1 ? <Button size="sm" variant="default" disabled={busy} data-testid="shop-back"
         onClick={() => submit({ type: 'SHOP_BACK' })}>BACK</Button> : undefined}
@@ -457,7 +457,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
       ? <Button size="sm" disabled={busy} data-testid="shop-stage-continue" onClick={() => submit({ type: 'SET_SHOP_STAGE', stage: forwardStage })}>{forwardLabel}</Button>
       : <Button size="sm" disabled={busy || shop.exitUnlocked === false || rosterCount === 0}
         aria-label={returnedFromBust ? `RETRY ROUND ${formatPlayerNumber(retryRound)}` : nextChapter ? departure : 'NEXT ROUND'}
-        title={nextChapter && departure === 'VISIT CAMPFIRE' ? 'Finish preparing here. The next kingdom begins immediately after your visit.' : undefined}
+        title={nextChapter && departure === 'VISIT CAMPFIRE' ? 'The next Kingdom begins after this visit.' : undefined}
         data-testid="shop-progression-action"
         color={returnedFromBust ? 'red' : undefined} onClick={requestProgression}>
         {returnedFromBust ? `RETRY ROUND ${formatPlayerNumber(retryRound)}` : nextChapter ? departure : 'NEXT ROUND'} →</Button>} /></RunActionPortal>
@@ -528,7 +528,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
             {!quote.affordable && <Text size="sm" c="red" role="status">You need {quote.shortage} more Gold to remove this die.</Text>}
           </Paper>}
           {quote.actionLabel === 'REMOVE' && <Text size="sm" fw={700} c="red">The die and all of its Effects will be permanently lost.</Text>}
-          {finalRosterDie && <Text size="sm" c="red" role="status">The final equipped die cannot be removed.</Text>}
+          {finalRosterDie && <Text size="sm" c="red" role="status">Keep at least 1 Die in your Roster.</Text>}
           <Group justify="flex-end"><Button variant="default" onClick={() => setSaleSlot(null)}>CANCEL</Button>
             <CurrencySpendButton targetId={currencySpendTarget.disposeDie} color={quote.kind === 'sell' ? 'yellow' : 'red'}
               data-testid="confirm-die-disposal" disabled={unavailable}
@@ -554,9 +554,9 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
           {!!detailDie.effects.length && <Text size="sm" c="dimmed">Rating {formatForgeValue(dieForgeRating(detailDie))}</Text>}</Stack></Group>{quest?.character==='caravan' && quest.stage==='active' && detailDie.effects.some(e=>e.type==='fragileCargo') && <Text c="orange">Breaking Fragile Cargo fails your Caravan Quest.</Text>}<EffectDetails die={detailDie} inventory={inventory} />
       <DieRankPool die={detailDie} fetchTarget={board.fetchTarget} />
       <DieValuationBreakdown revision={board.rulesRevision ?? 1} die={detailDie} />
-      {!detailDie.effects.length && <Text c="dimmed">Normal dice have no special effects.</Text>}<Button variant="default" onClick={() => setDetailDie(null)}>CLOSE</Button></Stack>}</Modal>
+      {!detailDie.effects.length && <Text c="dimmed">Basic Dice have no special effects.</Text>}<Button variant="default" onClick={() => setDetailDie(null)}>CLOSE</Button></Stack>}</Modal>
 
-    <Modal opened={startWarning} onClose={() => setStartWarning(false)} title={`ONLY ${rosterCount} OF ${inventory.roster.length} DICE EQUIPPED`} centered><Text>Some hands may be impossible to Play with this Roster.</Text>
+    <Modal opened={startWarning} onClose={() => setStartWarning(false)} title={`ONLY ${rosterCount} OF ${inventory.roster.length} DICE EQUIPPED`} centered><Text>Some Hands may be impossible with this Roster.</Text>
       <Group justify="flex-end" mt="lg"><Button variant="default" onClick={() => setStartWarning(false)}>GO BACK</Button><Button disabled={rosterCount === 0} onClick={() => { setStartWarning(false); submit(progressionAction); }}>START ROUND</Button></Group></Modal>
   </Stack>;
 }

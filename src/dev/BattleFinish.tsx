@@ -186,7 +186,7 @@ export function BattleFinish({
             <p>Camp preview · Your battle has ended.</p>
           ) : (
             <>
-              {r.reason === 'comparison' && <p>Both sides ran out of moves. Final scores decide the battle.</p>}
+              {r.reason === 'comparison' && <p>Both sides ran out of moves. {total === r.opponentScore ? 'You win the tie.' : 'Final Scores decide the battle.'}</p>}
               {r.reason === 'exhaustion' && <p>{r.outcome === 'victory' ? 'Your opponent ran out of moves.' :
                 ally ? 'Your team ran out of moves.' : 'You ran out of moves.'}</p>}
               <p className="outcome-margin">{resultCopy(r)}</p>
@@ -226,13 +226,13 @@ export function BattleFinish({
                         <div aria-hidden>
                           {hearts(r.livesBefore, maxLives)} <span>→</span> {hearts(r.livesAfter, maxLives)}
                         </div>
-                        {loss} {ally ? 'HEART' + (loss === 1 ? '' : 'S') : 'Life'} lost ·{' '}
+                        {loss} {ally ? 'HEART' + (loss === 1 ? '' : 'S') : 'Heart'} lost ·{' '}
                         {over ? 'GAME OVER' : r.livesAfter + ' remaining'}
                       </>
                     ) : receipt && r.livesBefore === 1 && r.continuation === 'camp' ? (
-                      'Bad Dream · 1 Life remaining'
+                      'Bad Dream · 1 Heart remaining'
                     ) : (
-                      'Life protected · No Lives lost'
+                      'Heart protected · No Hearts lost'
                     )}
                   </div>
                 )}

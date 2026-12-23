@@ -72,7 +72,7 @@ export function CollectionSelection({state,q,busy,submit,act}: {state:GameState;
       <><p aria-live="polite">Selected: <b>{quote.levels}/{required}</b> · Payment: <b>{quote.gold} Gold</b></p>
         <p>{quote.complete ? 'Complete collection · Choose '+q.allowance+' of 3 Items' :
           quote.levels ? 'Partial collection · Gold only' : 'No specimens selected'}</p>
-        {selected.some(d => d.effects.length > 1) && <p role="alert" className="quest-risk">Handing over these Dice will also surrender their other effects.</p>}</>}
+        {selected.some(d => d.effects.length > 1) && <p role="alert" className="quest-risk">You give up these Dice and their other effects.</p>}</>}
     <Group justify="center" mt="xs">
       {review.decision ? <><Button variant="default" disabled={busy} onClick={() => act('CANCEL_QUEST_DECISION')}>Cancel</Button>
         <Button disabled={busy} color="yellow" c="dark.9" onClick={() => act(keeping ? 'REFUSE_QUEST':'SETTLE_QUEST')}>{keeping ? 'Confirm keeping Dice':'Confirm handover'}</Button></> :

@@ -8,7 +8,7 @@ const board = () => newRun('flame-details', { next: () => 0 }).state;
 describe('shared Flame numeric details', () => {
   it('reports authoritative conditional XMult scaling at Ember and Bonfire strength', () => {
     expect(flameDetailsPresentation('doubleDown', 35, board())).toMatchObject({
-      currentLabel: 'Current XMult', currentValue: 'up to ×3.1', maxChargeContribution: null,
+      currentLabel: 'Current XMULT', currentValue: 'up to ×3.1', maxChargeContribution: null,
     });
     expect(flameDetailsPresentation('doubleDown', 100, board()).currentValue).toBe('up to ×7');
   });

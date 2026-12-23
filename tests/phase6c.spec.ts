@@ -128,6 +128,7 @@ test('Standard Magnus through delivery and final Camp',async ({page})=>{
   const state=(await readRunState(page))!;
   const q=state.quests!.contracts.at(-1)!;
   await expect(receipt).toContainText(q.delivery!.quote!.physicalDice+' Cargo Dice delivered · +'+q.settlement!.gold+' Gold');
+  await expect(page.getByText('Choose 1 of 3 Items', {exact:true})).toBeVisible();
   await capture(page,'receipt');
   await button(page,'TAKE').first().click();
   await expect(page.getByTestId('shop-stage-indicator')).toBeVisible();

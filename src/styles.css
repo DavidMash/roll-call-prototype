@@ -662,7 +662,7 @@ button { font: inherit; }
 
 .modal-stat, .help-item { padding: 8px 10px; border-radius: 7px; background: var(--mantine-color-dark-7); }
 .modal-stat { min-width: 0; }
-.modal-stat .mantine-Text-root:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal-stat:not(.flame-current-effect) .mantine-Text-root:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .help-item { box-shadow: inset 0 0 0 1px rgba(255,255,255,.035); }
 .event-log { padding: 8px; border-radius: 6px; background: var(--mantine-color-dark-8); box-shadow: inset 0 0 0 1px rgba(255,255,255,.045); }
 .log-entry { font-family: ui-monospace, Consolas, monospace; padding: 3px 0; }
