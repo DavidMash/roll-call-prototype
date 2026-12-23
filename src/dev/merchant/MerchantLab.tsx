@@ -8,7 +8,7 @@ export default function MerchantLab() {
   const round = Number(params.get('round') ?? 3),
     fixture = params.get('fixture') ?? 'normal';
   const [state, setState] = useState(() =>
-    liveMerchantFixture([3, 4, 5].includes(round) ? round : 3, fixture),
+    liveMerchantFixture([3, 4, 5].includes(round) ? round : 3, fixture, params.has('balance') ? 23 : undefined),
   );
   if (intro && state.merchant) return <MerchantIntro state={state} done={() => setIntro(false)}/>;
   return (

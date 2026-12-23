@@ -5,7 +5,7 @@ import { availableHandIds } from './hands';
 import { Resolver } from './effects';
 import { ensureChapterPlan } from './chapters';
 import { grantItem, eligibleItemTypes, ITEMS, itemSellValue } from './items';
-import { merchantPrice, merchantRefreshPrice, type MerchantDecision } from './merchant';
+import { stockMerchant, merchantPrice, merchantRefreshPrice, type MerchantDecision } from './merchant';
 import { loadPersistedRun, savePersistedRun } from './persistence';
 import type { GameState } from './types';
 const command = (s: GameState, decision: MerchantDecision) => ({
@@ -21,6 +21,30 @@ function act(s: GameState, d: MerchantDecision) {
   return r.state;
 }
 describe('traveling Merchant', () => {
+  it('prices the same shelves by revision and spends exactly the displayed amount', () => {
+    const state = liveMerchantFixture(3, 'normal', 23);
+    const v = state.merchant!;
+    const counts = [0, 0, 0, 0];
+    for (let i = 0; i < 100; i++) {
+      state.seed = 'shelf-' + i;
+      stockMerchant(state, v);
+      for (const offer of v.offers) {
+        const tier = ['common','uncommon','rare','legendary'].indexOf(ITEMS[offer.type].rarity);
+        counts[tier]++;
+        expect(merchantPrice(offer, 22)).toBe([15,30,45,60][tier]);
+        expect(merchantPrice(offer, 23)).toBe([10,20,35,50][tier]);
+        expect(merchantPrice({...offer, discount:true}, 23)).toBe([10,20,30,40][tier]);
+      }
+    }
+    console.log('100 shelves', counts);
+    for (const offer of v.offers) {
+      state.gold = merchantPrice(offer, 23) - 1;
+      const buy = {kind:'buy', offerId:offer.id} as const;
+      expect(dispatch(state, command(state, buy)).error).toBeTruthy();
+      state.gold++;
+      expect(act(state, buy).gold).toBe(0);
+    }
+  });
   it('plans independently at all three stops and preserves historical schedules', () => {
     const s = newRun('merchant-location').state,
       stops = new Set<number>();

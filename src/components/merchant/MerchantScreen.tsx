@@ -13,9 +13,9 @@ import { ITEMS, itemUseInstruction, itemSellValue } from '../../game/items';
 import type { ItemType } from '../../game/types';
 import {
   merchantError,
-  merchantPrice as price,
+  merchantPrice,
   merchantRefreshPrice,
-  merchantRegularPrices,
+  regularPricesFor,
   type MerchantOffer as Offer,
   type MerchantDecision,
 } from '../../game/merchant';
@@ -52,7 +52,8 @@ export function MerchantScreen({
   const slots = state.itemInventory.slots;
   const refreshPrice = merchantRefreshPrice(visit);
   const proceeds = (item: { type: ItemType }) => itemSellValue(ITEMS[item.type]);
-  const regularPrice = (offer: Offer) => merchantRegularPrices[ITEMS[offer.type].rarity];
+  const price = (offer: Offer) => merchantPrice(offer, state.rulesRevision);
+  const regularPrice = (offer: Offer) => regularPricesFor(state.rulesRevision)[ITEMS[offer.type].rarity];
   function blocked(offer: Offer) {
     if (busy || offer.sold) return 'Unavailable';
     const full = !slots.includes(null),
@@ -162,7 +163,7 @@ export function MerchantScreen({
                       'SOLD'
                     ) : (
                       <>
-                        Buy · {offer.discount && <del>{regularPrice(offer)}G</del>} {gold(price(offer))}
+                        Buy · {price(offer) < regularPrice(offer) && <del>{regularPrice(offer)}G</del>} {gold(price(offer))}
                       </>
                     )}
                   </Button>

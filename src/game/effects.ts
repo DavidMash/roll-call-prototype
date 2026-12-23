@@ -3366,7 +3366,7 @@ export class Resolver {
       generation: visit.generation,
       offers: visit.offers.map((o) => ({
         type: o.type,
-        price: merchantPrice(o),
+        price: merchantPrice(o, this.state.rulesRevision),
         sold: o.sold,
         specialty: o.discount,
       })),
@@ -3403,7 +3403,7 @@ export class Resolver {
     const result = acquireItem(this.state, offer.type, decision.outgoing);
     if (result.replaced) this.creditItemSale(result.replaced, result.item);
     this.spendGold(
-      merchantPrice(offer),
+      merchantPrice(offer, this.state.rulesRevision),
       'Bought ' + ITEMS[offer.type].name + ' from the Merchant',
       'merchantPurchase',
     );
@@ -3417,7 +3417,7 @@ export class Resolver {
       itemId: result.item.id,
       outgoingId: result.replaced?.id,
       offerId: offer.id,
-      price: merchantPrice(offer),
+      price: merchantPrice(offer, this.state.rulesRevision),
     });
     this.emitItemAcquisition(result, 'merchant');
   }
