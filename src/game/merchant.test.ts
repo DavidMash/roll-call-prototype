@@ -36,7 +36,7 @@ describe('traveling Merchant', () => {
         expect(merchantPrice({...offer, discount:true}, 23)).toBe([10,20,30,40][tier]);
       }
     }
-    console.log('100 shelves', counts);
+    expect(counts).toEqual([132,111,47,10]);
     for (const offer of v.offers) {
       state.gold = merchantPrice(offer, 23) - 1;
       const buy = {kind:'buy', offerId:offer.id} as const;

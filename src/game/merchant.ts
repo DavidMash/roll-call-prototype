@@ -31,8 +31,9 @@ export type MerchantDecision =
   | { kind: 'leave' };
 export const merchantRegularPrices = { common: 15, uncommon: 30, rare: 45, legendary: 60 };
 export const merchantSpecialPrices = { common: 10, uncommon: 20, rare: 30, legendary: 40 };
+const revisedPrices = { common: 10, uncommon: 20, rare: 35, legendary: 50 };
 export const regularPricesFor = (revision = 1) =>
-  revision >= 23 ? { common: 10, uncommon: 20, rare: 35, legendary: 50 } : merchantRegularPrices;
+  revision >= 23 ? revisedPrices : merchantRegularPrices;
 export const merchantPrice = (offer: MerchantOffer, revision = 1) =>
   (offer.discount ? merchantSpecialPrices : regularPricesFor(revision))[ITEMS[offer.type].rarity];
 export const merchantRefreshPrice = (v: MerchantVisit) =>

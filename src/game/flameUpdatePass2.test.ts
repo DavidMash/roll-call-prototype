@@ -495,3 +495,21 @@ it.each([0,25,50,75,100])('checks live Hearts and previous purchase once per Han
     expect(flameFactor(state,'punchCard')).toBe(g && i ? 1+g/200 : undefined);
   }
 });
+
+it('applies both sustained effects once across a retrigger and again after refresh',()=>{
+  const s=game();
+  s.rulesRevision=23;
+  effects(s,0,[['vintage',1],['jealous',1]]);
+  own(s,'epinephrine');
+  own(s,'punchCard');
+  s.lives=1;
+  s.precedingShopDiePurchase=true;
+  s.consumed=scorecardCycleRelevantHands(s).filter(h=>h!=='ones');
+  s.scorecardCycleConsumed=[...s.consumed];
+  for(const n of [1,2]){
+    s.dice[0].value=1;
+    new Resolver(s,constant()).play('ones',[0]);
+    expect(s.stats.handScores.at(-1)?.xMultFactors.map(x=>x.value)).toEqual([2,1.5]);
+    if(n===1)expect(s.scorecardCycleConsumed).toEqual([]);
+  }
+});

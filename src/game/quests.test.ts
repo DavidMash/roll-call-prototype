@@ -247,7 +247,11 @@ describe('presenter rotation', () => {
     const previous = offerChapterQuest(s,2,only)!;
     previous.stage = stage;
     const other = {...only, hunter:only.caravan};
-    expect(selectChapterCharacter(structuredClone(s),3,only)).toBe('caravan');
+    const clone = structuredClone(s);
+    expect(selectChapterCharacter(clone,3,only)).toBe('caravan');
+    const restricted = structuredClone(s);
+    restricted.quests!.excluded.push('hunter');
+    expect(selectChapterCharacter(restricted,3,other)).toBe('caravan');
     expect(selectChapterCharacter(structuredClone(s),3,other)).toBe('hunter');
     expect(selectChapterCharacter(structuredClone(s),4,only)).toBe('caravan');
     expect(selectChapterCharacter(s,3,other)).toBe('hunter');

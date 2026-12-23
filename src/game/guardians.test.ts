@@ -13,6 +13,7 @@ import { TeamBattle } from './teamBattle';
 import { battlePlays } from './battleAvailability';
 import { resumeLesson, saveLessonMove } from '../dev/alliedTrial';
 import { activeFace, scoringPips } from './dice';
+import { placeFlameInstance } from './flames';
 import { rosterDice } from './inventory';
 import { planNpc } from './npcController';
 import { observeBattle } from './npcObservation';
@@ -429,4 +430,19 @@ test('a known Free Play participates in the new Pendulum schedule', () => {
     r.events.filter((e) => e.type === 'HAND_SCORE_FINALIZED' && e.playSource === 'freePlay'),
   ).toHaveLength(1);
   expect(b.inspect('human').board.boss).toMatchObject({ switches: 1, requestedSection: 'right' });
+});
+
+test('the real Curtain Call chain contributes each sustained factor exactly once',()=>{
+  const s=camp(newRun('clock-5',undefined,{rulesRevision:23}).state);
+  s.lives=1;
+  s.shop!.diePurchased=true;
+  rosterDice(s)[0].effects=[createDieEffect(0,'freePlay')];
+  placeFlameInstance(s,'epinephrine',100);
+  placeFlameInstance(s,'punchCard',100);
+  unlockFixtureShop(s);
+  const b=openBattle(s,guardianLaunch(s)).battle;
+  const r=b.submit(b.command({type:'MANUAL_REROLL',dieIds:[0]}));
+  expect(r.error).toBeFalsy();
+  expect(r.events.filter(e=>e.type==='HAND_SCORE_FINALIZED'&&e.playSource==='freePlay')).toHaveLength(1);
+  expect(r.events.filter(e=>e.type==='HAND_XMULT_CHANGED').map(e=>e.flame)).toEqual(['epinephrine','punchCard']);
 });

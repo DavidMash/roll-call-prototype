@@ -100,9 +100,9 @@ describe('cloud save coordinator', () => {
     expect((await repo.exportSnapshot('normal'))!.committedActionId).toBe(1);
   });
 
-  it('keeps a guest growth receipt through account binding and a fresh device import',async()=>{
+  it.each([21,22,23] as const)('keeps a guest growth receipt through account binding and a fresh device import v%i',async(rulesRevision)=>{
     const local=new MemoryRunRepository();
-    const r=newRun('guest-npc');
+    const r=newRun('guest-npc',undefined,{rulesRevision});
     r.state.npcProgression.education={pair:{baseline:5,chapter:1,level:1}};
     const receipt={sequence:1,chapter:1,source:'fixture',target:'Hunter',growth:1,favor:-1} as const;
     expect(applyNpcInteraction(r.state,receipt,'Hunter')).toBe(true);
@@ -118,6 +118,7 @@ describe('cloud save coordinator', () => {
     const second=new CloudSaveCoordinator(remote,api,()=>undefined);
     await second.bindAccount('alice');
     const copy=(await remote.load('normal'))!.session.state;
+    expect(copy.rulesRevision).toBe(rulesRevision);
     expect(copy.npcProgression).toEqual(r.state.npcProgression);
     expect(copy.quests?.favor.hunter).toBe(-1);
     expect(copy.quests?.favor.cartel).toBe(1);
