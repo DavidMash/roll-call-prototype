@@ -1,5 +1,7 @@
 import { placeFlameInstance } from '../game/flames';
 import { unlockFixtureShop } from './kingdoms/fixtures';
+import { specialize } from './signatureReview';
+import { canonicalPlayPreview } from '../game/playPreview';
 import { test, expect } from 'vitest';
 import fs from 'node:fs';
 import { archive, recordedBefore } from '../../tests/playtestReplay';
@@ -45,10 +47,13 @@ function play(
   model: string,
   pct: number,
 ) {
-  const goal = pressureLaunch(s, launch, model, pct);
+  const spec = study ? specialize(launch, id as KingdomId, model) : undefined;
+  const stats: unknown[][] = [];
+  const goal = spec ? undefined : pressureLaunch(s, launch, model, pct);
   const b = openEncounter(s, launch).battle;
   const team = b instanceof TeamBattle;
   const zone = team ? b.zone : b.endZone;
+  if (spec) expect(zone).toBe((s.battleJournal!.pending!.terms!.referenceGoal*33n+99n)/100n);
   const lead = () => (team ? b.position('home').lead : b.difference);
   let turns = 0,
     actions = 0,
@@ -107,6 +112,8 @@ function play(
       if (team && actor === 'ally' && b.status('human').stage === 'finished') continued++;
     }
     const before = lead();
+    let selected: BattleAction | undefined;
+    let best = 0n, possible = 0n, offered = false;
     let isPlay = false,
       bet = false;
     if (actor === 'human') {
@@ -136,7 +143,7 @@ function play(
         }));
         options.sort((a, b) => Number(b.v - a.v));
         if (options.length) {
-          action = options[0].p;
+          action = options[study === 'casual' && options.length > 1 && plays % 2 === 0 ? 1 : 0].p;
           isPlay = true;
           plays++;
           bet = h.scoreWagers.allInArmed;
@@ -146,7 +153,8 @@ function play(
           action = { type: 'MANUAL_REROLL', dieIds };
         }
       }
-      if (mode === 'clips' || mode === 'spar') moves[b.sequence] = action;
+      selected = action;
+      if (spec || mode === 'clips' || mode === 'spar') moves[b.sequence] = action;
       if (team) b.human(b.ticket(), action);
       else {
         const result = b.submit(b.command(action));
@@ -159,12 +167,31 @@ function play(
       if (isPlay || action.type === 'MANUAL_REROLL') actors.add('home');
     } else {
       actors.add(home ? 'home' : 'away');
-      if (team) b.step();
-      else expect(b.submit(b.command(planNpc(observeBattle(b), launch.controller).action)).error).toBeFalsy();
+      if (spec && actor === 'opponent' && b.status(actor).stage === 'play') {
+        const board = b.inspect(actor).board;
+        for (const p of battlePlays(board)) {
+          const value = canonicalPlayPreview(board,p.hand,p.dieIds,0,p.qualificationClaims).score;
+          if (value > best) best = value;
+          if (p.hand === spec.hand) {
+            offered = true;
+            if (value > possible) possible = value;
+          }
+        }
+      }
+      if (team) {
+        const r = b.request();
+        const decision = planNpc(r.observation, r.config);
+        selected = decision.action;
+        b.accept({request:r.request,decision});
+      } else {
+        selected = planNpc(observeBattle(b), launch.controller).action;
+        expect(b.submit(b.command(selected)).error).toBeFalsy();
+      }
     }
     const delta = lead(),
       attack = (delta - before) * (home ? 1n : -1n),
       total = (delta - start) * (home ? 1n : -1n);
+    if (spec) stats.push([actor, turns, selected.type === 'PLAY' ? selected.hand : selected.type, attack, delta, best, offered, possible, stand]);
     if (bet) {
       wager = attack;
       if (attack > 0n) won++;
@@ -204,7 +231,9 @@ function play(
           model,
           pct,
           seed: s.seed,
-          goal,
+          goal: goal ?? s.battleJournal!.pending!.terms!.referenceGoal, spec, stats, study,
+          hands: spec && b.events.flatMap(row => row.events.filter(e => e.type === 'HAND_SCORE_FINALIZED')
+            .map(e => [row.participantId, e.hand, e.amount])),
           zone,
           turns,
           actions,
@@ -247,6 +276,7 @@ function play(
   );
 }
 
+const study = process.env.G3_STUDY;
 const mode = process.env.G2_STUDY;
 test.skipIf(!mode)(
   'matched pressure study',
@@ -262,7 +292,7 @@ test.skipIf(!mode)(
                 index,
                 build === 'hunter'
                   ? 'Hunter'
-                  : ['aided', 'student', 'graduated'].includes(build)
+                  : ['aided', 'student', 'graduated', 'teamTraining'].includes(build)
                     ? 'Wanderer'
                     : undefined,
                 ch,
@@ -270,6 +300,12 @@ test.skipIf(!mode)(
       equipReview(s, ch, build);
       const launch = guardianLaunch(s);
       const actual = s.chapterPlans[ch]!.kingdom!;
+      if (study) {
+        if (study === 'first') launch.offer.first = 'opponent';
+        for (const model of study === 'first' ? ['A'] : mode === 'rescue' ? ['C','D'] : ['A','B','C','D'])
+          play(cloneGameState(s),structuredClone(launch),actual,ch,build,index,model,33);
+        return;
+      }
       if (mode === 'spar' || mode === 'clips') {
         play(
           cloneGameState(s),
@@ -288,6 +324,15 @@ test.skipIf(!mode)(
           play(cloneGameState(s), structuredClone(launch), actual, ch, build, index, model, pct);
         }
       }
+    }
+    if (mode === 'rescue') {
+      for (let i=0; i<10; i++) match('militant', 2, 'teamTraining', i);
+      return;
+    }
+    if (mode === 'sensitivity') {
+      for (const id of ['clockwork','militant','hypnotized'] as const)
+        for (let i=0;i<10;i++) match(id,1,i%2?'starter':'training',i);
+      return;
     }
     if (mode === 'spar') {
       for (let i = 0; i < 25; i++) match('militant', 1, 'spar', i);
@@ -349,7 +394,7 @@ test.skipIf(!mode)(
       }
     }
     if (mode === 'late') {
-      for (const ch of [6, 10, 15, 16, 20, 25, 30, 50]) {
+      for (const ch of study ? [6, 10, 16] : [6, 10, 15, 16, 20, 25, 30, 50]) {
         for (const [i, build] of ['left', 'right', 'seven', 'extreme', 'heart'].entries())
           match(KINGDOM_IDS[(ch + i) % 7], ch, build, i);
       }
@@ -409,3 +454,68 @@ test.skipIf(mode !== 'defense')('matched controlled recovery mechanics', () => {
         play(cloneGameState(s), guardianLaunch(s), 'militant', 1, build, i, 'spar', pct);
     }
 }, 90000);
+
+test('a seeded King can force a human response and win through accepted actions', () => {
+  const s = equipReview(guardCamp('clockwork', 7), 1, 'starter');
+  const l = guardianLaunch(s);
+  const untouched = cloneGameState(s);
+  specialize(l, 'clockwork', 'D');
+  const b = openEncounter(s, l).battle;
+  if (b instanceof TeamBattle) throw Error('Expected a solo battle');
+  const submit = (a: BattleAction) => expect(b.submit(b.command(a)).error).toBeFalsy();
+  submit({type:'PLAY', hand:'chance', dieIds:[0,1,2,3,4]});
+  const action = planNpc(observeBattle(b),l.controller).action;
+  expect(action).toMatchObject({type:'PLAY',hand:'smallStraight'});
+  submit(action);
+  expect(b.difference).toBe(-286n);
+  expect(b.active).toBe('human');
+  expect(b.lastStand).toBe(true);
+  submit({type:'PLAY', hand:'threeKind', dieIds:[0,1,4]});
+  submit({type:'PLAY', hand:'fives', dieIds:[0,1]});
+  expect(b.result).toMatchObject({outcome:'defeat',reason:'knockout'});
+  expect(guardianLaunch(untouched).offer.opponent.levels?.smallStraight).toBe(1);
+});
+
+test.each(KINGDOM_IDS)('specialization is local, deterministic and size legal for %s', id => {
+  for (const ch of [guardian(id).chapter, 3, 5, 16, 100]) {
+    const s = equipReview(guardCamp(id,0,undefined,ch), ch, 'starter');
+    const baseline = guardianLaunch(s);
+    const budget = (l: Launch) => l.offer.opponent.hands.reduce((n,h) => n+(l.offer.opponent.levels?.[h]??1)-1,0);
+    for (const model of ['A','B','C','D']) {
+      const l = structuredClone(baseline);
+      const info = specialize(l,id,model);
+      expect(specialize(structuredClone(baseline),id,model)).toEqual(info);
+      if (model === 'A') expect(l).toEqual(baseline);
+      else expect(info.available).toBe(true);
+      if (model === 'B') expect(budget(l)).toBe(budget(baseline));
+      expect(l.offer.opponent.inventory).toEqual(baseline.offer.opponent.inventory);
+      expect(l.controller).toEqual(baseline.controller);
+    }
+    expect(guardianLaunch(s)).toEqual(baseline);
+  }
+});
+
+test('unmodified graduated King can win a controlled low-scoring response', () => {
+  const s = equipReview(guardCamp('hypnotized',4),1,'starter');
+  const launch = guardianLaunch(s);
+  const b = openEncounter(s,launch).battle;
+  if (b instanceof TeamBattle) throw Error('Expected solo');
+  let threatened = false;
+  for(let n=0;n<50 && !b.result;n++){
+    let a: BattleAction;
+    if(b.active==='human'){
+      threatened ||= b.lastStand;
+      const h = b.inspect('human').board;
+      const choices = battlePlays(h).map(p=>({p,score:b.preview('human',p.hand,p.dieIds,p.qualificationClaims).movement}));
+      choices.sort((x,y)=>Number(x.score-y.score));
+      const dieIds:number[]=[];
+      if (!choices.length) recoveryRoll(h,i=>dieIds.push(i));
+      a = b.status('human').stage==='recovery' ? {type:'DECLINE_RECOVERY'} :
+        choices[0]?.p ?? {type:'MANUAL_REROLL',dieIds};
+    } else a=planNpc(observeBattle(b),launch.controller).action;
+    expect(b.submit(b.command(a)).error).toBeFalsy();
+  }
+  expect([b.endZone, b.result?.humanScore, b.result?.opponentScore]).toEqual([132n, 47n, 181n]);
+  expect(threatened).toBe(true);
+  expect(b.result).toMatchObject({outcome:'defeat',reason:'knockout'});
+});

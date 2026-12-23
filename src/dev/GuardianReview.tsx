@@ -3,6 +3,8 @@ import type { Launch } from '../game/battlePersistence';
 import { useState } from 'react';
 import KingTrial from './KingTrial';
 import { pressureLaunch, zones } from './pressureReview';
+import { guardian } from '../game/kingdoms';
+import { specialize } from './signatureReview';
 import { guardianLaunch } from './king';
 import { streetLaunch } from './alliedTrial';
 import { reviewCamp } from './guardianFixture';
@@ -16,6 +18,14 @@ export default function GuardianReview() {
       const state = reviewCamp(options);
       const street = !!options.get('street');
       const launch = street ? streetLaunch(state) : guardianLaunch(state);
+      const signature = options.get('signature');
+      if (signature && !street) {
+        const id = state.chapterPlans[Math.ceil((state.round + 1) / 6)]!.kingdom!;
+        const {hand, available} = specialize(launch, id, signature);
+        const mark = options.has('mark') && available ?
+          `.duel-board.opponent [data-testid="scorecard-row-${hand}"] {box-shadow: inset 3px 0 ${guardian(id).primary}}` : '';
+        return { state, launch, street, mark };
+      }
       const pct = Number(options.get('zone'));
       pressureLaunch(state, launch, options.get('model'), zones.includes(pct) ? pct : street || (state.rulesRevision ?? 1) < 23 ? 100 : 33);
       return { state, launch, street };
@@ -26,7 +36,7 @@ export default function GuardianReview() {
   return typeof initial === 'string' ? (
     <p>{initial} Check seed, Chapter, Kingdom and ally eligibility.</p>
   ) : (
-    <Review {...initial} />
+    <>{initial.mark && <style>{initial.mark}</style>}<Review {...initial} /></>
   );
 }
 function Review({

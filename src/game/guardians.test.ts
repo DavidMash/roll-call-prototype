@@ -200,6 +200,8 @@ test.each([19, 20, 21, 22, 23] as const)('Time Machine recreates the Guardian op
   expect(guardianLaunch(again)).toEqual(launch);
   const repeat = openBattle(again, guardianLaunch(again)).battle;
   expect(again.battleJournal!.pending!.opportunity).toBe(opportunity);
+  expect(repeat.endZone).toBe(b.endZone);
+  expect(before.endZone).toBe(b.endZone);
   expect(repeat.inspect('human').board.boss).toEqual(b.inspect('human').board.boss);
   expect(repeat.inspect('opponent').board.dice).toEqual(b.inspect('opponent').board.dice);
 });
@@ -369,7 +371,10 @@ test.each([19,20,21,22,23] as const)('defeat preserves mandatory opponent, next 
     if (a.type === 'RETRY_ROUND') break;
     retry = dispatch(retry, a).state;
   }
+  const frozen = retry.battleJournal!.retry!.terms!;
   const second = openEncounter(retry, guardianLaunch(retry)).battle;
+  expect(second instanceof TeamBattle ? second.zone : second.endZone).toBe(frozen.endZone);
+  expect(retry.battleJournal!.pending!.terms).toEqual(frozen);
   if (rulesRevision >= 20)expect(second.events.flatMap(receipt=>receipt.events).some(e=>e.type==='MAP_TRANSITION' && e.toNode==='boss:6')).toBe(false);
   expect(second.inspect('human').board.boss).toMatchObject({
     switches: 0,

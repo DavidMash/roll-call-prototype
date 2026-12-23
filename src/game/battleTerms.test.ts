@@ -142,7 +142,7 @@ import { guardianZone, scheduledStake } from './battleTerms';
 import { guardCamp } from '../dev/guardianFixture';
 import { guardianLaunch } from '../dev/king';
 import { KINGDOM_IDS } from './kingdoms';
-import { openEncounter } from './battlePersistence';
+import { openEncounter, restoreTeam } from './battlePersistence';
 import { TeamBattle } from './teamBattle';
 
 it('rounds exactly 33 percent up without floating point conversion', () => {
@@ -170,6 +170,26 @@ it.each(KINGDOM_IDS)('only the scheduled %s King gets the shorter boundary', id 
     const b = openEncounter(s, launch).battle;
     expect(b instanceof TeamBattle ? b.zone : b.endZone).toBe(terms.endZone);
     expect(s.battleJournal?.flight?.terms).toEqual(terms);
-    if (!(b instanceof TeamBattle)) expect(restoreBattle(s).serialize()).toEqual(b.serialize());
+    expect((b instanceof TeamBattle ? restoreTeam(s) : restoreBattle(s)).serialize()).toEqual(b.serialize());
   }
 });
+
+it('retains a full-width captured development flight independently of new defaults', () => {
+  const s = guardCamp('clockwork');
+  s.rulesRevision = 23;
+  const launch = guardianLaunch(s);
+  launch.offer.endZone = 400n;
+  openBattle(s, launch);
+  expect(restoreBattle(s).endZone).toBe(400n);
+});
+
+it.each(['friendly','attack','failedRun','challenge','ambush','debt','guardian','routeIntercept','treasury','settle','closing'] as const)(
+  '%s keeps full distance outside scheduled King launches at revision 23', name => {
+    const s = parked(name);
+    const {offer} = campaignLaunch(s)!;
+    const stop = s.routing!.gate!.stop;
+    s.rulesRevision = 23;
+    const t = battleTerms(s, stop.round, {...offer,endZone: undefined}, stop);
+    expect(t.endZone).toEqual(t.referenceGoal);
+  },
+);

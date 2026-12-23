@@ -59,7 +59,7 @@ export function reviewCamp(p: URLSearchParams) {
     : guardCamp(
         id, index, a === 'Hunter' || a === 'Wanderer' ? a : undefined, ch, seed || undefined,
       );
-  if (p.has('build') || p.has('zone') || p.get('model') === 'G')
+  if (p.has('signature') || p.has('build') || p.has('zone') || p.get('model') === 'G')
     equipReview(s, Math.ceil((s.round+1)/6), p.get('build') || 'starter');
   if (p.has('sustained') && !p.has('lesson')) {
     s.rulesRevision = 23;

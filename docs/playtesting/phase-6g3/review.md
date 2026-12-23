@@ -1,0 +1,38 @@
+# Playable comparisons
+
+Use the same starter board within each row. A is graduated, B redistributed, C modest and D strong. Standard speed by default. Append &instant or &fast for quicker review. The signature parameter selects an isolated development launch at the approved distance. It takes precedence over the previous study's model and zone switches.
+
+King | Hand | Chapter | Baseline | Redistributed | Modest | Strong
+---|---|---|---|---|---|---
+|Severus | Four of a Kind | 2 | [A](http://127.0.0.1:5174/guardian?kingdom=draconian&chapter=2&build=starter&index=7&signature=A) | [B](http://127.0.0.1:5174/guardian?kingdom=draconian&chapter=2&build=starter&index=7&signature=B) | [C](http://127.0.0.1:5174/guardian?kingdom=draconian&chapter=2&build=starter&index=7&signature=C) | [D](http://127.0.0.1:5174/guardian?kingdom=draconian&chapter=2&build=starter&index=7&signature=D) |
+|Horatio | Small Straight | 1 | [A](http://127.0.0.1:5174/guardian?kingdom=clockwork&chapter=1&build=starter&index=7&signature=A) | [B](http://127.0.0.1:5174/guardian?kingdom=clockwork&chapter=1&build=starter&index=7&signature=B) | [C](http://127.0.0.1:5174/guardian?kingdom=clockwork&chapter=1&build=starter&index=7&signature=C) | [D](http://127.0.0.1:5174/guardian?kingdom=clockwork&chapter=1&build=starter&index=7&signature=D) |
+|Felix | Two Pair | 1 | [A](http://127.0.0.1:5174/guardian?kingdom=hypnotized&chapter=1&build=starter&index=7&signature=A) | [B](http://127.0.0.1:5174/guardian?kingdom=hypnotized&chapter=1&build=starter&index=7&signature=B) | [C](http://127.0.0.1:5174/guardian?kingdom=hypnotized&chapter=1&build=starter&index=7&signature=C) | [D](http://127.0.0.1:5174/guardian?kingdom=hypnotized&chapter=1&build=starter&index=7&signature=D) |
+|Molder | Three of a Kind | 2 | [A](http://127.0.0.1:5174/guardian?kingdom=corrupted&chapter=2&build=starter&index=7&signature=A) | [B](http://127.0.0.1:5174/guardian?kingdom=corrupted&chapter=2&build=starter&index=7&signature=B) | [C](http://127.0.0.1:5174/guardian?kingdom=corrupted&chapter=2&build=starter&index=7&signature=C) | [D](http://127.0.0.1:5174/guardian?kingdom=corrupted&chapter=2&build=starter&index=7&signature=D) |
+|Benedict | Full House | 2 | [A](http://127.0.0.1:5174/guardian?kingdom=vassalized&chapter=2&build=starter&index=7&signature=A) | [B](http://127.0.0.1:5174/guardian?kingdom=vassalized&chapter=2&build=starter&index=7&signature=B) | [C](http://127.0.0.1:5174/guardian?kingdom=vassalized&chapter=2&build=starter&index=7&signature=C) | [D](http://127.0.0.1:5174/guardian?kingdom=vassalized&chapter=2&build=starter&index=7&signature=D) |
+|Reginald | Large Straight | 3 | [A](http://127.0.0.1:5174/guardian?kingdom=feudal&chapter=3&build=starter&index=7&signature=A) | [B](http://127.0.0.1:5174/guardian?kingdom=feudal&chapter=3&build=starter&index=7&signature=B) | [C](http://127.0.0.1:5174/guardian?kingdom=feudal&chapter=3&build=starter&index=7&signature=C) | [D](http://127.0.0.1:5174/guardian?kingdom=feudal&chapter=3&build=starter&index=7&signature=D) |
+|Magnus | Ones | 1 | [A](http://127.0.0.1:5174/guardian?kingdom=militant&chapter=1&build=starter&index=7&signature=A) | [B](http://127.0.0.1:5174/guardian?kingdom=militant&chapter=1&build=starter&index=7&signature=B) | [C](http://127.0.0.1:5174/guardian?kingdom=militant&chapter=1&build=starter&index=7&signature=C) | [D](http://127.0.0.1:5174/guardian?kingdom=militant&chapter=1&build=starter&index=7&signature=D) |
+
+Inspect the opponent by selecting the King in the differential header. Compare [ordinary Training](http://127.0.0.1:5174/guardian?kingdom=clockwork&signature=D&index=7) and [the colored edge](http://127.0.0.1:5174/guardian?kingdom=clockwork&signature=D&index=7&mark). The accent occupies no extra text width. Use the Hand inspection for full values.
+
+## Reproducing decisions
+
+Human choices are live. Outcomes below use the study policy. Die indices in command traces start at zero. The optional private recordings use accepted human commands with autonomous NPC decisions, Standard presentation and no manually skipped scoring.
+
+* [clockwork 1 starter 7 D](http://127.0.0.1:5174/guardian?kingdom=clockwork&chapter=1&build=starter&index=7&signature=D) – 3 turns, defeat by knockout. chance 0,1,2,3,4 / threeKind 0,1,4 / fives 0,1.
+* [militant 1 starter 9 D](http://127.0.0.1:5174/guardian?kingdom=militant&chapter=1&build=starter&index=9&signature=D) – 7 turns, defeat by knockout. chance 0,1,2,3,4 / pair 1,2 / sixes 1,3 / fourKind 1,2,3,4 / threes 0 / fives 0.
+* [militant 2 double 2 D](http://127.0.0.1:5174/guardian?kingdom=militant&chapter=2&build=double&index=2&signature=D) – 10 turns, victory by knockout. chance 0,1,2,3,4 / smallStraight 0,1,2,4 / pair 2,3 / sixes 2 / fullHouse 0,1,2,3,4 / fiveKind 0,1,2,3,4 / ACCEPT_DOUBLE_OR_NOTHING / fives 0,4 / fiveKind 0,1,2,3,4.
+* [hypnotized 1 training 10 D](http://127.0.0.1:5174/guardian?kingdom=hypnotized&chapter=1&build=training&index=10&signature=D) – 21 turns, victory by exhaustion. smallStraight 0,2,3,4 / chance 0,2,3,4 / pair 0,3 / sixes 3,4 / fours 0,2 / threeKind 0,3,4 / threes 4 / twos 0 / ones 3 / MANUAL_REROLL 0 / MANUAL_REROLL 0 / MANUAL_REROLL 0 / MANUAL_REROLL 0 / MANUAL_REROLL 0 / largeStraight 0,1,2,3,4.
+* [militant 3 allIn 2 D](http://127.0.0.1:5174/guardian?kingdom=militant&chapter=3&build=allIn&index=2&signature=D) – 18 turns, victory by knockout. TOGGLE_ALL_IN / threeKind 0,1,3 / smallStraight 1,2,3,4 / chance 0,1,2,3,4 / fourKind 0,1,2,4 / pair 3,4 / ones 1,2,4 / fullHouse 0,1,2,3,4 / threes 2 / fiveKind 0,1,2,3,4.
+* [militant 2 aided 0 D](http://127.0.0.1:5174/guardian?kingdom=militant&chapter=2&build=aided&index=0&signature=D&ally=Wanderer) – 5 turns, defeat by knockout. pair 1,2 / chance 0,1,2,3,4 / threeKind 0,3,4.
+* [militant 2 allIn 3 A](http://127.0.0.1:5174/guardian?kingdom=militant&chapter=2&build=allIn&index=3&signature=A) – 2 turns, victory by knockout. TOGGLE_ALL_IN / threeKind 1,3,4.
+* [Additional assisted probe](http://127.0.0.1:5174/guardian?kingdom=militant&chapter=2&build=teamTraining&index=0&ally=Wanderer&signature=D) – controlled Chapter 2 Training with a voluntary Wanderer. Pair 1,2 / Chance 0,1,2,3,4 / Three of a Kind 0,3,4 / Fives 2 / Four of a Kind 0,2,3,4 / Twos 2,3,4 / Fours 1 / Ones 0,1,4 / Threes 2. Three shared recoveries before defeat. The human cleared the first deficit from −645 to −496 and the ally extended it to −494 against 528. The ally did not supply the deciding point. One of 20 extra C/D starts recovered. Excluded from main counts.
+
+In the first example Horatio takes his made sequence immediately. Magnus at index 9 shows an initial successful defense followed by failure. Chapter 2 index 2 shows the human counterattack. Chapter 3 index 2 shows the repeatedly delayed Ones opportunity. The final All In example shows a dominant player opening.
+
+## Standard-speed recordings
+
+* [Horatio's opening attack and failed human recovery](../../../artifacts/phase-6g3/videos/review-clockwork-1-starter-7-D/video.webm)
+* [Magnus, Double or Nothing and a human counterattack](../../../artifacts/phase-6g3/videos/review-militant-2-double-2-D/video.webm)
+* [Additional Wanderer recovery probe](../../../artifacts/phase-6g3/videos/review-militant-2-teamTraining-0-D/video.webm)
+
+The ordinary read-only opponent Scorecard already exposes the elevated level and MULT. At 320 × 568 the Small Straight row was visible with Lv. 5 and ×21.5. The optional edge was present without changing the row width. It may help scanning, but one inspection check cannot establish whether new players notice a threat. Compare unaided recognition before adding a permanent indicator.
