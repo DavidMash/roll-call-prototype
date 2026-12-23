@@ -2,7 +2,7 @@ import { test, expect } from 'vitest';
 import fs from 'node:fs';
 import { recordedBefore, archive } from '../../tests/playtestReplay';
 import { guardCamp } from './guardianFixture';
-import { guardianLaunch } from './king';
+import { guardianLaunch, kingProfile } from './king';
 import { reviewModel } from './guardianModels';
 import { KINGDOM_IDS, guardian, type KingdomId } from '../game/kingdoms';
 import { TeamBattle } from '../game/teamBattle';
@@ -56,7 +56,9 @@ function buildCamp(id: KingdomId, ch: number, build: string, index: number) {
 }
 
 function play(s: GameState, id: KingdomId, ch: number, build: string, model: string) {
-  const launch = reviewModel(guardianLaunch(s), model, id);
+  const launch = guardianLaunch(s);
+  launch.offer.opponent = kingProfile(s.seed, ch).opponent;
+  reviewModel(launch, model, id);
   const b = openEncounter(s, launch).battle;
   const team = b instanceof TeamBattle;
   const zone = team ? b.zone : b.endZone;

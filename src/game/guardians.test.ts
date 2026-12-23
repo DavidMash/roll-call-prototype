@@ -446,3 +446,27 @@ test('the real Curtain Call chain contributes each sustained factor exactly once
   expect(r.events.filter(e=>e.type==='HAND_SCORE_FINALIZED'&&e.playSource==='freePlay')).toHaveLength(1);
   expect(r.events.filter(e=>e.type==='HAND_XMULT_CHANGED').map(e=>e.flame)).toEqual(['epinephrine','punchCard']);
 });
+
+import { graduatedKing } from '../dev/king';
+import { reviewModel } from '../dev/guardianModels';
+
+test('revision 23 graduates through the matched models without changing initiative or planning', () => {
+  for (const ch of [1,2,3,5,10,15,16,20,25,30,50,100,250,300]) {
+    const camp = guardCamp('clockwork', 0, undefined, ch);
+    const original = guardianLaunch(camp);
+    camp.rulesRevision = 23;
+    const current = guardianLaunch(camp);
+    expect(current.controller).toEqual(original.controller);
+    expect(current.offer.baseAP).toEqual(original.offer.baseAP);
+    expect(current.offer.initiative).toBe(original.offer.initiative);
+    expect(current.offer.opponent).toEqual(graduatedKing(camp.seed,ch).opponent);
+    if (ch <= 15) {
+      reviewModel(original, ch === 1 ? 'A' : ch === 2 ? 'B' : 'D', 'clockwork');
+      expect(current.offer.opponent).toEqual(original.offer.opponent);
+    }
+    const gear = current.offer.opponent;
+    const dice = Object.values(gear.inventory.instances).map(d=>d.effects.map(e=>e.type+e.level).join('+'));
+    console.log('G2GEAR',ch,dice.join(' '),JSON.stringify(gear.levels));
+    expect(guardianLaunch(camp)).toEqual(current);
+  }
+});

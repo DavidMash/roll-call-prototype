@@ -6,7 +6,8 @@ import { authoredBattle, configuredBattle } from './battleFixtures';
 import type { GameState, HandId } from '../game/types';
 import { automaticLaunch } from './alliedTrial';
 import { HANDS } from '../game/hands';
-import type { Tier } from '../game/combatProfiles';
+import { createDieEffect } from '../game/specialDice';
+import { maxNpcTraining, type Tier } from '../game/combatProfiles';
 
 // Same Beginner baseline as the Guardian placeholder, keyed to Chapter, never to a relationship.
 function legacyKingProfile(seed: string, chapter: number) {
@@ -73,6 +74,28 @@ export function kingProfile(seed: string, chapter: number, countOverride?: numbe
     ap: 1,
   };
 }
+// Freeze the extra Chapter-15 increments. The underlying Soldier curve continues.
+export function graduatedKing(seed: string, chapter: number) {
+  const profile = kingProfile(seed, chapter);
+  if (chapter === 1) return profile;
+  const gear = profile.opponent;
+  const focus: HandId[] = ['pair', 'threeKind', 'fullHouse', 'fourKind', 'twoPair', 'smallStraight'];
+  const additions: HandId[] = ['fourKind', 'twoPair', 'fullHouse'];
+  gear.hands = [...new Set([...gear.hands, ...additions])];
+  const levels = (gear.levels ??= {});
+  for (const hand of focus) {
+    levels[hand] = Math.min(maxNpcTraining, (levels[hand] ?? 1) + Math.min(8, Math.ceil(chapter / 2)));
+  }
+  if (chapter >= 3) {
+    const extra = Math.min(5, Math.ceil(chapter / 3));
+    for (const die of Object.values(gear.inventory.instances)) {
+      die.effects = die.effects.map(e => e.type === 'basic'
+        ? createDieEffect(die.id, 'basic', Math.min(80, e.level + extra)) : e);
+    }
+  }
+  return profile;
+}
+
 export function guardianLaunch(run: GameState): Launch {
   const round = run.round + Number(!run.bust),
     chapter = chapterNumberForRound(round);
@@ -80,7 +103,7 @@ export function guardianLaunch(run: GameState): Launch {
   if ((run.rulesRevision ?? 1) < 19 || !id || !trialAt(run, round, run.bossSchedule[round]))
     throw Error('Expected a Guardian Trial');
   const g = guardian(id);
-  const { opponent, controller, ap } = kingProfile(run.seed, chapter);
+  const { opponent, controller, ap } = ((run.rulesRevision ?? 1) >= 23 ? graduatedKing : kingProfile)(run.seed, chapter);
   return automaticLaunch(run, {
     version: controllerVersion,
     controller,
