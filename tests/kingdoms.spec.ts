@@ -128,7 +128,7 @@ test('a complete Chapter through the ordinary game shell', async ({page}, info) 
         await page.screenshot({path:info.outputPath('final-trial-map.png')});
       }
       await page.getByRole('button',{name:'Continue',exact:true}).click();
-      if(local===3) await page.getByRole('button',{name:'Begin Treasury'}).click();
+      if(local===3) await page.getByRole('button',{name:'Begin Round'}).click();
       if(local===6) {
         await expect(page.getByTestId('boss-status-pendulum')).toContainText('requested');
         await page.screenshot({path:info.outputPath('pendulum-round.png')});

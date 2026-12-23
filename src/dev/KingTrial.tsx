@@ -2,7 +2,7 @@ import { Container } from '@mantine/core';
 import { RunMapTransition } from '../components/RunMapTransition';
 import { isChapterMapTransition } from '../game/playback';
 import { useEffect, useState } from 'react';
-import { acknowledgeBattle, openEncounter } from '../game/battlePersistence';
+import { acknowledgeBattle, openEncounter, type Launch } from '../game/battlePersistence';
 import { cloneGameState } from '../game/ledger';
 import type { GameState, Resolution } from '../game/types';
 import { guardian } from '../game/kingdoms';
@@ -11,14 +11,14 @@ import { streetLaunch,resumeLesson, saveLessonMove } from './alliedTrial';
 import { GuardianIntro } from './Guardian';
 import { guardianLaunch, clockworkLaunch } from './king';
 
-function session(run: GameState) {
+function session(run: GameState, prepared?:Launch) {
   if (run.battleJournal?.awaiting) return null;
   const street=run.routing?.gate?.stop.at==='patrol'||run.routing?.gate?.stop.source==='cartel-debt';
   const entry = run.battleJournal?.pending
     ? null
     : openEncounter(
         cloneGameState(run),
-        (run.rulesRevision ?? 1) >= 19 ? street?streetLaunch(run):guardianLaunch(run) : clockworkLaunch(run),
+        prepared ?? ((run.rulesRevision ?? 1) >= 19 ? street?streetLaunch(run):guardianLaunch(run) : clockworkLaunch(run)),
       );
   const battle = entry?.battle ?? resumeLesson(run);
   const j = (entry?.resolution.state ?? run).battleJournal!;
@@ -35,16 +35,17 @@ export default function KingTrial({
   run,
   commit,
   saving,
-  instant,
+  instant, prepared,
 }: {
+  prepared?:Launch;
   run: GameState;
   commit: (next: Resolution) => void;
   saving: boolean;
   instant: boolean;
 }) {
-  const [initial] = useState(() => session(run));
-  const [map, setMap] = useState(initial?.map);
-  const [intro, setIntro] = useState(!!initial?.entry && !instant);
+  const [initial] = useState(() => session(run,prepared));
+  const [map, setMap] = useState(prepared?undefined:initial?.map);
+  const [intro, setIntro] = useState(!prepared && !!initial?.entry && !instant);
   useEffect(() => {
     if (initial?.entry) commit(initial.entry);
   }, [initial]);

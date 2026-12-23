@@ -1,3 +1,5 @@
+import {EncounterArrival} from '../components/EncounterArrival';
+import type {Launch} from '../game/battlePersistence';
 import { useState } from 'react';
 import KingTrial from './KingTrial';
 import { reviewCamp } from './guardianFixture';
@@ -8,6 +10,7 @@ const options = new URLSearchParams(location.search);
 export default function GuardianReview() {
   const [run, set] = useState(() => reviewCamp(options));
   const [finished, finish] = useState(false);
+  const [prepared,begin]=useState<Launch>();
   if (finished)
     return (
       <main>
@@ -26,7 +29,7 @@ export default function GuardianReview() {
                 next = dispatch(next, action).state;
               }
               set(next);
-              finish(false);
+              begin(undefined); finish(false);
             }}
           >
             Retry Trial
@@ -35,8 +38,9 @@ export default function GuardianReview() {
         <button onClick={() => location.reload()}>Restart fixture</button>
       </main>
     );
+  if(!prepared&&!run.battleJournal?.pending&&!run.battleJournal?.awaiting) return <EncounterArrival run={run} instant={options.has('instant')} begin={begin}/>;
   return (
-    <KingTrial
+    <KingTrial prepared={prepared}
       run={run}
       instant={options.has('instant')}
       saving={false}

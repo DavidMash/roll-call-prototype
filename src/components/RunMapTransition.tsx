@@ -1,9 +1,10 @@
+import { SpecialDetails } from './EncounterDetails';
 import { WorldMap } from './WorldMap';
 import { geography } from '../game/worldMap';
 import { chapterDamage } from '../game/engulfment';
 import type { GameState } from '../game/types';
 import { useMemo } from 'react';
-import { TREASURIES, treasuryRule, TREASURY_GOLD, TREASURY_TEMPER } from '../game/treasuries';
+import { TREASURIES } from '../game/treasuries';
 import { kingdomInfo, type Kingdom } from '../game/kingdoms';
 import { Button, Modal, Paper, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
@@ -108,7 +109,8 @@ function accessibleNodeLabel(node: RunNode, chapterNumber: number, state: MapNod
 }
 
 export function RunMapTransition({ seed, event, onContinue, run, instant }: { run?:GameState; instant?:boolean; seed: string; event: GameEvent; onContinue: () => void }) {
-  const [arrival, setArrival] = useState(false);
+
+  const [arrival,arrive]=useState(false);
   const [countdown, setCountdown] = useState(MAP_AUTO_CONTINUE_SECONDS);
   const [inspecting, setInspecting] = useState<'trial' | 'treasury' | null>(null);
   const [exiting, setExiting] = useState(false);
@@ -123,8 +125,7 @@ export function RunMapTransition({ seed, event, onContinue, run, instant }: { ru
   const continueOnce = () => {
     if (continued.current) return;
     continued.current = true;
-    if (treasury && stops[step]?.type === 'treasury_round' && !instant && event.direction !== 'backward'
-        && (run?.roundAttemptNumber ?? 1) <= 1) setArrival(true);
+    if(!run && stops[step]?.type==='treasury_round' && event.direction!=='backward') arrive(true);
     else onContinueRef.current();
   };
   const beginContinue = () => {
@@ -164,7 +165,7 @@ export function RunMapTransition({ seed, event, onContinue, run, instant }: { ru
   const treasury = plan?.treasury && TREASURIES[plan.treasury];
   const miniBossColor = (treasury ? treasury.primary : undefined) ?? SCREEN_THEMES[plan?.miniBoss ?? 'round'].accent;
   const kingdom = plan?.kingdom && kingdomInfo(plan.kingdom,event.board.rulesRevision);
-  const trialNode = nodes.find(node => node.type === (inspecting === 'treasury' ? 'treasury_round' : 'boss_round'));
+  const trialNode = nodes.find(node => node.type === ((arrival || inspecting === 'treasury') ? 'treasury_round' : 'boss_round'));
   const inspected = trialNode?.boss && encounterInfo(event.board, trialNode.round, trialNode.boss);
   const bossColor = kingdom?.primary ?? SCREEN_THEMES[plan?.boss ?? 'round'].accent;
 
@@ -179,17 +180,10 @@ export function RunMapTransition({ seed, event, onContinue, run, instant }: { ru
     if(!exitingRef.current&&!continued.current)setInspecting(what);
   }
 
-  if (arrival && treasury && plan?.treasury) return <section className="treasury-arrival" data-testid="treasury-arrival"
-    style={{'--accent': treasury.primary} as React.CSSProperties}>
-    <span aria-hidden="true">◆</span>
-    <h1>{treasury.name}</h1>
-    <p>{treasury.mechanic === 'juggler' ? 'Manually Play a Left Hand to roll an extra available Die and earn up to 25 Gold.'
-      : treasuryRule(plan.treasury,event.board.rulesRevision ?? 1)}</p>
-    <strong>{run?.treasury?.settledPreviously ? 'Treasury reward already collected' :
-      'On completion · +' + TREASURY_GOLD + ' Gold · +' + TREASURY_TEMPER + ' Temper'}</strong>
-    <Button autoFocus variant="default" onClick={() => onContinueRef.current()}>Begin Treasury</Button>
-  </section>;
 
+
+  if(arrival && goal && trialNode?.boss) return <SpecialDetails info={encounterInfo(event.board,trialNode.round,trialNode.boss)}
+    goal={goal} revision={event.board.rulesRevision??1} proceed={onContinue}/>;
   return <Paper className={`run-map-transition ${world?'world-travel':''} ${event.boss ? 'boss-reveal' : ''} ${exiting ? 'map-exiting' : ''}`}
     data-kingdom={plan?.kingdom} data-direction={event.direction ?? 'forward'}
     data-testid="run-map-transition" data-destination={destination} role="status" aria-live="polite"

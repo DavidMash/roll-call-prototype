@@ -2447,3 +2447,16 @@ button.run-map-node:focus-visible { outline: 2px solid white; outline-offset: 3p
 .item-read-more { background: none; border: 0; padding: 3px; color: inherit; text-decoration: underline; cursor: pointer; }
 .collection-slot .cargo-risk { display:block; font-size:.75rem; line-height:1.3; color:#ffbc72; overflow-wrap:anywhere; }
 .collection-slot:has(.cargo-risk), .collection-slot-main:has(.cargo-risk) { height:auto; }
+
+.encounter-details { width:min(100%, 34rem); margin:clamp(8px,4vh,36px) auto; padding: 0 8px 16px; text-align:center; overflow-wrap:anywhere; }
+.encounter-details h1 { font-size:clamp(1.25rem,5vw,1.8rem); line-height:1.15; margin:8px 0 16px; }
+.encounter-details h1:focus { outline:none; }
+.encounter-details .quest-contract { width:100%; }
+.encounter-details summary { cursor:pointer; text-decoration:underline; }
+.encounter-stakes { margin:1rem auto; border-block:1px solid #444337; padding:10px 0; }
+.encounter-stakes > div, .encounter-details footer { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.encounter-stakes p { margin:6px 0; font-size:.92rem; }
+.encounter-details footer { justify-content:center; margin-top:16px; }
+.encounter-details footer button { min-height:44px; }
+
+.app-container:has(.encounter-details) .run-action-row:empty { display:none; }

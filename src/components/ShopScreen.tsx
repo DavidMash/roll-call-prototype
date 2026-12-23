@@ -1,3 +1,4 @@
+import {SpecialDetails} from './EncounterDetails';
 import { openingCopies } from '../game/contraband';
 import { EncounterRule } from './EncounterRule';
 import type { RulesRevision } from '../game/rulesRevision';
@@ -12,7 +13,7 @@ import { encounterInfo } from '../game/bosses';
 import { awaitsChapterInferno, chapterLabel, chapterRoundForRound } from '../game/chapters';
 import { offerRerollCost } from '../game/config';
 import { formatExactScore, formatPlayerNumber } from '../game/copy';
-import { startingTargetForScenario, targetForRound } from '../game/goals';
+import { getEncounterGoalBreakdown, startingTargetForScenario, targetForRound } from '../game/goals';
 import { createCollectibleDie } from '../game/dice';
 import { quoteDieDisposal } from '../game/dieManagement';
 import { firstPurchaseSlot, slotValue } from '../game/diceEconomy';
@@ -462,9 +463,12 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
         {returnedFromBust ? `RETRY ROUND ${formatPlayerNumber(retryRound)}` : nextChapter ? departure : 'NEXT ROUND'} →</Button>} /></RunActionPortal>
 
     <Modal opened={bossDetailsOpen && !!upcomingBoss} onClose={() => setBossDetailsOpen(false)} centered
-      title={upcoming ? `${upcoming.tier} · ${upcoming.name}` : 'ENCOUNTER DETAILS'}
+      title={upcoming?.treasury || (upcoming?.kingdom && (board.rulesRevision??1)>=19) ? chapterLabel(preparationRound) : upcoming ? `${upcoming.tier} · ${upcoming.name}` : 'ENCOUNTER DETAILS'}
       data-testid="shop-encounter-modal">
-      {upcomingBoss && <Stack gap="sm">
+      {upcomingBoss && upcoming && (upcoming.treasury || (upcoming.kingdom && (board.rulesRevision??1)>=19)) ?
+        <SpecialDetails preview info={upcoming} revision={board.rulesRevision??1} silenced={board.specialOfferEffects.silence}
+          goal={getEncounterGoalBreakdown(preparationRound,upcomingBoss,board.specialOfferEffects.silence,r=>board.bossSchedule[r],startingTargetForScenario(board.scenario),board.rulesRevision).finalGoal}
+          proceed={()=>setBossDetailsOpen(false)}/> : upcomingBoss && <Stack gap="sm">
         <Text size="xs" fw={900} tt="uppercase" c="dimmed">Incoming · {chapterLabel(preparationRound)}</Text>
         <Text>{upcoming && <EncounterRule encounter={upcoming}/>}</Text>
         {upcoming && <Text size="sm">{upcoming.kingdom && (board.rulesRevision ?? 1) >= 19 ? "End Zone" : "Goal"} · {formatExactScore(targetForRound(preparationRound, upcomingBoss,

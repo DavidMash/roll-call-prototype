@@ -106,7 +106,7 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
   animatedDiceUnavailable?: boolean;
   openRunInfo: () => void;
   openHelp: () => void;
-  openRestoreLives: () => void;
+  openRestoreLives?: () => void;
   openFlameDetails: (target: FlameDetailsTarget) => void;
   openPlaytestNote?: () => void;
   accountControl?: ReactNode;
@@ -203,7 +203,7 @@ export function GameplayHeader({ board, seed, event, flamePresentation = [], dec
           <CurrencyHudStat currency="temper" label="Temper" committed={board.temper} />
           <span className="sr-only" role="status">{lastHeart ? 'Last Heart remaining' : ''}</span>
           <div className="hud-heart-indicator" data-pulse={pulse || undefined}>
-            {board.phase === 'shop'
+            {board.phase === 'shop' && openRestoreLives
               ? <Tooltip label="Restore lost lives" withArrow><UnstyledButton className="hud-lives interactive" data-testid="stat-lives"
                 data-tutorial="lives" data-last-heart={lastHeart || undefined} data-expanded={maxLives > 3 || undefined}
                 aria-label={`${lifeLabel}; restore lives`} onClick={openRestoreLives}>

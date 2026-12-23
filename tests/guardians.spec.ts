@@ -25,6 +25,8 @@ for (const id of KINGDOM_IDS)
       await expect(beat.locator('q')).toBeVisible();
       await shot('intervention');
     }
+    await expect(page.getByTestId('trial-arrival')).toContainText(g.trialName);
+    await page.getByRole('button',{name:'Begin Battle'}).click();
     await expect(page.locator('.king-pendulum')).toContainText(g.trialName);
     await expect(page.locator('.duel-names')).toContainText(g.king);
     if (id === 'draconian') {
@@ -69,7 +71,7 @@ for (const [seed, outcome] of [
     await enterRun(page);
     const lives = (await readRunState(page))!.lives;
     await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
-    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await page.getByRole('button',{name:'Begin Battle'}).click();
     await expect(page.locator('.duel-names')).toContainText('KING HORATIO');
     for (let i = 0; i < 26; i++) {
       const end = page.locator('.outcome-continue');
@@ -127,6 +129,7 @@ for (const id of ['feudal', 'clockwork'] as const)
       await expect(intro).toContainText(guardian(id).king);
       if (id === 'clockwork') await expect(intro).toContainText('THE WANDERER', { timeout: 8500 });
       await expect(intro).toHaveCount(0, { timeout: 8500 });
+      await page.getByRole('button',{name:'Begin Battle'}).click();
       await page.locator('.human [data-testid=scorecard-row-chance]').click();
       await page.locator('.human .play-action').click();
       if (id === 'feudal') {

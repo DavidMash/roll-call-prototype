@@ -28,6 +28,9 @@ test('Standard King followed by allied intervention', async ({page})=>{
   await capture(page,'guardian');
   await expect(intro.locator('strong')).toHaveText('THE WANDERER',{timeout:7000});
   await capture(page,'ally');
+  await expect(page.getByTestId('trial-arrival')).toContainText('THE WANDERER');
+  await capture(page,'allied-details');
+  await button(page,'Begin Battle').click();
   await expect(page.locator('.duel-names')).toContainText(/WANDERER/i,{timeout:15000});
 });
 test('review routes expose a skippable Merchant and optional preparation',async ({page})=>{
@@ -59,6 +62,11 @@ test('Merchant arrival and direct exit',async ({page})=>{
   await expect(page.getByTestId('stat-gold')).toHaveAccessibleName('Gold 38');
   await expect(page.locator('.merchant-art,.merchant-wallet')).toHaveCount(0);
   await capture(page,'shelf');
+  await button(page,'Inspect Whistle').click();
+  await expect(page.getByRole('dialog')).toContainText('Single use');
+  await expect(page.getByRole('dialog')).toHaveCSS('opacity','1');
+  await capture(page,'item-info');
+  await page.keyboard.press('Escape');
   await page.getByRole('button',{name:/Buy Whistle/}).click();
   await expect(page.getByTestId('currency-particle').first()).toBeVisible();
   await expect(page.getByTestId('stat-gold')).toHaveAccessibleName('Gold 8');
@@ -87,11 +95,19 @@ test(kind+' inspection at Camp and arrival',async ({page})=>{
   if (kind==='Treasury') {
     await expect(page.getByTestId('treasury-arrival')).toContainText('On completion');
     await capture(page,'treasury');
-    await button(page,'Begin Treasury').click();
+    await page.reload(); await enterRun(page);
+    await expect(page.getByTestId('treasury-arrival')).toContainText('On completion');
+    await button(page,'Begin Round').click();
     await expect(page.getByTestId('boss-panel')).toBeVisible();
   } else {
     await expect(page.locator('.encounter-intro strong')).toContainText('KING HORATIO');
     await capture(page,'king');
+    await expect(page.getByTestId('trial-arrival')).toContainText('KING HORATIO');
+    await expect(page.locator('.duel')).toHaveCount(0);
+    await capture(page,'trial');
+    await page.reload(); await enterRun(page);
+    await expect(page.getByTestId('trial-arrival')).toContainText('End Zone');
+    await button(page,'Begin Battle').press('Enter');
     await expect(page.locator('.duel-names')).toContainText('KING HORATIO',{timeout:15000});
   }
 });

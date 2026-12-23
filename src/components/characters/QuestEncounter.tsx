@@ -1,3 +1,7 @@
+import { linkTerms } from '../../game/linkedCopy';
+import { text } from '../../game/richText';
+import { RichDescription } from '../RichDescription';
+import { EncounterDetails } from '../EncounterDetails';
 import type { GameState, Action } from '../../game/types';
 import { availableCargoSlots } from '../../game/caravan';
 import { EncounterIntro } from './EncounterIntro';
@@ -22,11 +26,11 @@ function ContractDetails({ q, round, content, state }: { state?: GameState; q: Q
   if(q.lesson){
     const r=q.terms.requirements[0];
     return <div className="quest-contract">
-      <h2>A HELPING HAND</h2>
+      {q.stage!=='offer' && <h2>A HELPING HAND</h2>}
       <p>Play {r.label} {r.required===1?'once':r.required+' times'} before the Final Trial.</p>
       {q.stage!=='offer'&&<p>{r.label} · {q.progress[r.id]} / {r.required}</p>}
       {q.stage==='settlement'?<p>{q.failure??'You won together! Collect your Quest reward.'}</p>:<>
-      <p>Complete the lesson and the Wanderer joins you in the Final Trial.</p>
+      <RichDescription copy={linkTerms([text('Complete the lesson and the Wanderer joins you in the Final Trial.')],['finalTrial'])}/>
       <p className="quest-risk"><b>Losing together costs two Hearts in total.</b></p>
       <p>Win together for {q.allowance} Item {q.allowance===1?'selection':'selections'}.</p></>}
     </div>;
@@ -36,7 +40,7 @@ function ContractDetails({ q, round, content, state }: { state?: GameState; q: Q
   const remaining = Math.max(0, q.chapter * ROUNDS_PER_CHAPTER - round);
   const paymentLabel = q.settlementGold !== undefined ? 'Settlement payment' : q.failure ? 'Original payment offer' : 'Expected payment';
   return <div className="quest-contract">
-    <h2>{q.delivery ? 'Deliver the Cargo' : q.terms.objective}</h2>
+    {(!offered || q.cartel) && <h2>{q.delivery ? 'Deliver the Cargo' : q.terms.objective}</h2>}
     {q.cartel && state && <><Risk state={state}/>{offered && <p>Level I · Storage first. Declining costs trust.{availableCargoSlots(state.diceInventory)<q.cartel.shipment.length?' Make room before accepting.':''}</p>}</>}
     <p>{q.stage === 'settlement' || q.stage === 'rewards' ? 'Chapter ' + q.chapter + ' settlement'
       : 'Due at the end of Chapter ' + q.chapter + (offered ? '' : ' · Round ' + chapterRoundForRound(round) + ' of ' + ROUNDS_PER_CHAPTER + ' · ' + remaining + (remaining === 1 ? ' Round left' : ' Rounds left') + ' after this one')}</p>
@@ -89,6 +93,18 @@ export function QuestEncounter({ quest: q, round, state, submit, content, instan
     return <EncounterIntro name={name} accent={accent} instant={instant}
       line={greeting} artwork={<CharacterEyes character={q.character} pose="entrance"/>}
       done={() => act('SHOW_QUEST_OFFER')}/>;
+  }
+  if(q.stage==='offer' && !shipment?.room){
+    return <EncounterDetails category={'Quest · '+name.toUpperCase()} color={accent}
+      title={q.lesson?'A Helping Hand':q.cartel?'Special Delivery':q.delivery?'Deliver the Cargo':q.terms.objective}
+      actions={<>
+        {!mandatoryQuest(q) && <Button variant="default" disabled={busy} onClick={()=>act('DECLINE_QUEST')}>Decline</Button>}
+        <Button color="yellow" c="dark.9" disabled={busy} onClick={()=>act('ACCEPT_QUEST')}>
+          {q.cartel && availableCargoSlots(state.diceInventory)<q.cartel.shipment.length?'Make room':'Accept Quest'}</Button>
+      </>}>
+      <ContractDetails q={q} state={state} round={round} content={q.cartel?<ContrabandShipment state={state} q={q}/>:
+        q.collection?<CollectionManifest state={state} q={q}/>:q.delivery?<ShipmentManifest state={state} q={q}/>:content}/>
+    </EncounterDetails>;
   }
   if(q.lesson?.pending){
     const final=graduated(state);

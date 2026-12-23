@@ -42,7 +42,7 @@ for (const character of ['Caravan','Collector','Hunter'] as const) test('plays a
       await page.getByTestId('run-action-row').getByRole('button',{name:'Continue',exact:true}).click();
       await expect(page.getByTestId('run-map-transition')).toHaveCount(0);continue;
     }
-    if(await button('Begin Treasury').isVisible()){await button('Begin Treasury').click();continue;}
+    if(await button('Begin Round').isVisible()){await button('Begin Round').click();continue;}
     if(await button('GOT IT').isVisible()){await button('GOT IT').click();continue;}
     if(await page.getByTestId('boss-encounter-continue').isVisible()){await page.getByTestId('boss-encounter-continue').click();await expect(page.getByTestId('boss-encounter-screen')).toHaveCount(0);continue;}
     const state=(await readRunState(page))!;
