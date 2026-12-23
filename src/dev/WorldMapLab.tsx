@@ -1,121 +1,254 @@
-import { useState } from 'react';
+import { useState, useLayoutEffect, useRef } from 'react';
 import { WorldMap } from '../components/WorldMap';
-import { geography, outskirts, validRoute, terrainFits, type Outskirts } from '../game/worldMap';
-import { KINGDOM_IDS, guardian, type KingdomId } from '../game/kingdoms';
-import { TREASURIES, treasuryForChapter } from '../game/treasuries';
-const query = new URLSearchParams(location.search);
-function param(key: string, max: number, initial: number) {
-  const n = Number(query.get(key) ?? initial);
-  return Number.isInteger(n) && n >= 1 && n <= max ? n : initial;
+import { geography, outskirts, validRoute } from '../game/worldMap';
+import { KINGDOM_IDS, guardian } from '../game/kingdoms';
+import { TREASURIES, TREASURY_IDS, treasuryForChapter } from '../game/treasuries';
+import { compose, presets, type Density } from './mapStudies';
+import './mapStudies.css';
+
+const lights = { off: 0, reduced: 0.6, historical: 1, increased: 1.5 };
+const variants = Object.keys(presets) as Density[];
+function bounded(value: string | null, min: number, max: number, defaultValue: number) {
+  const n = Number(value ?? defaultValue);
+  return Number.isInteger(n) && n >= min && n <= max ? n : defaultValue;
 }
+
 export default function WorldMapLab() {
-  const [seed, setSeed] = useState(query.get('seed') || 'road-1');
-  const [id, setId] = useState<KingdomId>(KINGDOM_IDS.find((x) => x === query.get('kingdom')) ?? 'clockwork');
-  const [chapter, setChapter] = useState(param('chapter', 10000, 2));
-  const [step, setStep] = useState(param('round', 6, 4) - 1);
-  const [biome, setBiome] = useState(outskirts.find((o) => o === query.get('edge')));
-  const [fire, setFire] = useState(query.get('damage') ?? 'mix');
-  const [grid, setGrid] = useState(false),
-    [future, setFuture] = useState(false),
-    [take, replay] = useState(0);
-  const map = geography(seed, chapter, id, biome);
-  const valid = validRoute(map.path) && map.scenery.every((l) => terrainFits(map.path, l.at));
-  const damage = Array.from({ length: 6 }, (_, i) =>
-    chapter === 1 ? 0 : ['0', '1', '2', '3'].includes(fire) ? Number(fire) : i % 4,
-  );
+  const [q, set] = useState(() => new URLSearchParams(location.search));
+  const [take, replay] = useState(0);
+  const root = useRef<HTMLElement>(null);
+  function update(changes: Record<string, string | number>) {
+    const next = new URLSearchParams(q);
+    for (const [k, v] of Object.entries(changes))
+      if (v === '') next.delete(k);
+      else next.set(k, String(v));
+    history.replaceState(history.state, '', '?' + next);
+    set(next);
+  }
+  const seed = q.get('seed') || 'roll-1ulvv9w-1gxjgop';
+  const id = KINGDOM_IDS.find((k) => k === q.get('kingdom')) ?? 'militant';
+  const chapter = bounded(q.get('chapter'), 1, 10000, 2);
+  const step = bounded(q.get('round'), 1, 6, 4) - 1;
+  const biome = outskirts.find((x) => x === q.get('edge'));
+  const treasury = TREASURY_IDS.find((k) => k === q.get('treasury'));
+  const bank = TREASURIES[treasury ?? treasuryForChapter(seed, chapter)];
+  const light =
+    (Object.keys(lights) as (keyof typeof lights)[]).find((k) => q.get('light') === k) ?? 'historical';
+  const fire = q.get('damage') ?? 'mix';
+  const density = variants.find((x) => q.get('density') === x) ?? 'A';
+  const scale = bounded(q.get('scale'), 80, 200, presets[density][1]);
+  const progress = bounded(q.get('progress'), 0, 100, -1);
+  const flag = (k: string) => q.get(k) === '1';
+  const compare = flag('compare'),
+    clean = flag('clean');
+  const base = geography(seed, chapter, id, biome);
+  const views = (compare ? variants : [density]).map((v) => ({
+    v,
+    ...compose(base, v, compare ? presets[v][1] : scale),
+  }));
+  const valid = validRoute(base.path) && views.every((v) => v.clear);
+  const damage = base.path.map((_, i) => (chapter === 1 ? 0 : bounded(fire, 0, 3, i % 4)));
+  const intensity = lights[light];
+  const background = intensity
+    ? `radial-gradient(circle at 24% 74%, color-mix(in srgb, ${bank.primary} ${13 * intensity}%, transparent), transparent 43%), radial-gradient(circle at 78% 22%, color-mix(in srgb, ${guardian(id).primary} ${14 * intensity}%, transparent), transparent 42%), #090d10`
+    : undefined;
+  // Only touch the lab's own SVGs. Scale around each local origin, compensating pen width.
+  useLayoutEffect(() => {
+    root.current?.querySelectorAll<HTMLElement>('.atlas').forEach((el, i) => {
+      el.style.background = background ?? '';
+      el.querySelectorAll<SVGElement>('.terrain').forEach((node, j) => {
+        const size = views[i].scales[j];
+        node.style.strokeWidth = String(1.7 / size);
+        node.querySelectorAll('path').forEach((p) => p.setAttribute('transform', 'scale(' + size + ')'));
+      });
+      for (const anim of el.getAnimations({ subtree: true })) {
+        if (anim instanceof CSSAnimation && anim.animationName !== 'mapFlicker' && progress >= 0) {
+          anim.pause();
+          anim.currentTime = 14 * progress;
+        }
+      }
+    });
+  });
+  useLayoutEffect(() => { if (clean) root.current?.focus() }, [clean]);
+  function toggle(key: string, label: string) {
+    return (
+      <label>
+        <input type="checkbox" checked={flag(key)} onChange={() => update({ [key]: flag(key) ? '' : 1 })} />{' '}
+        {label}
+      </label>
+    );
+  }
+  function travel(round: number) {
+    update({ round, progress: '' });
+    replay((t) => t + 1);
+  }
   return (
     <main
-      style={{
-        maxHeight: '100dvh',
-        overflowY: 'auto',
-        maxWidth: 1000,
-        margin: 'auto',
-        padding: 12,
-        display: 'flex',
-        gap: 14,
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        fontFamily: 'monospace',
+      ref={root}
+      className={'map-study' + (compare ? ' compare' : '') + (clean ? ' clean' : '')}
+      data-valid={valid}
+      data-route={JSON.stringify(base.path)}
+      data-edge={base.edge}
+      data-bank={bank.name}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') update({ clean: '' });
       }}
+      tabIndex={-1}
     >
-      <section style={{ flex: '2 1 410px', maxWidth: 'min(100%, 680px)', minWidth: 0, textAlign: 'center' }}>
-        <h2 style={{ fontSize: 17, color: guardian(id).primary }}>{guardian(id).name}</h2>
-        <WorldMap
-          key={[seed, id, chapter, step, take].join('/')}
-          map={map}
-          id={id}
-          chapter={chapter}
-          step={step}
-          grid={grid}
-          future={future}
-          damage={damage}
-          treasury={TREASURIES[treasuryForChapter(seed, chapter)].name}
-        />
-        <p>
-          CHAPTER {chapter} · ROUND {step + 1} · {map.edge}
-        </p>
-      </section>
-      <section style={{ flex: '1 1 250px', display: 'grid', gap: 10, minWidth: 0 }}>
+      <div className="maps">
+        {views.map(({ v, map }) => (
+          <section key={v}>
+            {!clean && (
+              <strong style={{ color: guardian(id).primary }}>
+                {compare ? v + ' · ' : ''}
+                {guardian(id).name}
+              </strong>
+            )}
+            <WorldMap
+              key={[seed, id, chapter, step, take].join('/')}
+              map={map}
+              id={id}
+              chapter={chapter}
+              step={step}
+              grid={flag('grid')}
+              future={flag('future')}
+              damage={damage}
+              treasury={bank.name}
+            />
+            {!clean && (
+              <small>
+                CH {chapter} · R{step + 1} · {map.edge} · {map.scenery.length} groups
+              </small>
+            )}
+          </section>
+        ))}
+      </div>
+      <aside hidden={clean}>
         <strong>MAP LAB · DEVELOPMENT</strong>
-        <select aria-label="Kingdom" value={id} onChange={(e) => setId(e.target.value as KingdomId)}>
-          {KINGDOM_IDS.map((k) => (
-            <option value={k} key={k}>
-              {guardian(k).name}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Outskirts"
-          value={biome ?? ''}
-          onChange={(e) => setBiome((e.target.value as Outskirts) || undefined)}
+        <label>
+          Seed <input value={q.get('seed') ?? seed} onChange={(e) => update({ seed: e.target.value })} />
+        </label>
+        <button
+          onClick={() =>
+            update({ seed: seed.replace(/(-\d+)?$/, (s) => '-' + (Number(s.slice(1) || 0) + 1)) })
+          }
         >
-          <option value="">Seeded outskirts</option>
-          {outskirts.map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
-        <input aria-label="Seed" value={seed} onChange={(e) => setSeed(e.target.value)} />
-        <button onClick={() => setSeed(seed.replace(/(-\d+)?$/, (s) => '-' + (Number(s.slice(1) || 0) + 1)))}>
           Another seed
         </button>
         <label>
           Chapter{' '}
           <input
             type="number"
-            min="1"
-            max="10000"
-            value={chapter}
-            onChange={(e) => setChapter(Math.max(1, Math.min(10000, Math.floor(+e.target.value))))}
+            min={1}
+            max={10000}
+            value={q.get('chapter') ?? chapter}
+            onChange={(e) => update({ chapter: e.target.value })}
           />
         </label>
         <label>
-          Round {step + 1}{' '}
-          <input type="range" min="0" max="5" value={step} onChange={(e) => setStep(+e.target.value)} />
-        </label>
-        <button onClick={() => setStep((step + 1) % 6)}>Next destination</button>
-        <button onClick={() => replay(take + 1)}>Replay travel</button>
-        <label>
-          Damage{' '}
-          <select disabled={chapter === 1} value={fire} onChange={(e) => setFire(e.target.value)}>
-            {['None', 'Low', 'Moderate', 'High', 'Mixed'].map((v, i) => (
-              <option key={v} value={i === 4 ? 'mix' : i}>
-                {v}
+          Kingdom{' '}
+          <select value={id} onChange={(e) => update({ kingdom: e.target.value })}>
+            {KINGDOM_IDS.map((k) => (
+              <option key={k} value={k}>
+                {guardian(k).name}
               </option>
             ))}
           </select>
         </label>
         <label>
-          <input type="checkbox" checked={grid} onChange={() => setGrid(!grid)} /> Show grid
+          Treasury{' '}
+          <select value={treasury ?? ''} onChange={(e) => update({ treasury: e.target.value })}>
+            <option value="">Seeded · {bank.name}</option>
+            {TREASURY_IDS.map((k) => (
+              <option key={k} value={k}>
+                {TREASURIES[k].name}
+              </option>
+            ))}
+          </select>
         </label>
         <label>
-          <input type="checkbox" checked={future} onChange={() => setFuture(!future)} /> Reveal future paths
+          Outskirts{' '}
+          <select value={biome ?? ''} onChange={(e) => update({ edge: e.target.value })}>
+            <option value="">Seeded outskirts</option>
+            {outskirts.map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
         </label>
+        <label>
+          Round {step + 1}
+          <input type="range" min={1} max={6} value={step + 1} onChange={(e) => travel(+e.target.value)} />
+        </label>
+        <button onClick={() => travel(((step + 1) % 6) + 1)}>Next destination</button>
+        <button onClick={() => travel(step + 1)}>Replay travel</button>
+        <label>
+          Travel + arrival {progress < 0 ? 'Auto' : progress + '%'}
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={progress < 0 ? 100 : progress}
+            onChange={(e) => update({ progress: e.target.value })}
+          />
+        </label>
+        <label>
+          Lighting{' '}
+          <select value={light} onChange={(e) => update({ light: e.target.value })}>
+            {Object.keys(lights).map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Density{' '}
+          <select
+            disabled={compare}
+            value={density}
+            onChange={(e) => update({ density: e.target.value, scale: '' })}
+          >
+            {variants.map((k) => (
+              <option key={k} value={k}>
+                {k} · {presets[k][0]} / {presets[k][1]}%
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Scale {compare ? 'presets' : scale + '%'}
+          <input
+            disabled={compare}
+            type="range"
+            min={80}
+            max={200}
+            value={scale}
+            onChange={(e) => update({ scale: e.target.value })}
+          />
+        </label>
+        <label>
+          Damage{' '}
+          <select disabled={chapter === 1} value={fire} onChange={(e) => update({ damage: e.target.value })}>
+            {['None', 'Low', 'Moderate', 'Severe', 'Mixed'].map((x, i) => (
+              <option key={x} value={i === 4 ? 'mix' : i}>
+                {x}
+              </option>
+            ))}
+          </select>
+        </label>
+        {toggle('grid', 'Show grid')}
+        {toggle('future', 'Reveal future paths')}
+        {toggle('compare', 'Compare A / B / C')}
+        <button
+          onClick={() => {
+            update({ clean: 1 });
+            root.current?.focus();
+          }}
+        >
+          Clean view · Esc to return
+        </button>
         <output>
-          {valid ? 'Clearance passed' : 'Invalid'} · {map.scenery.length} features
-          <br />
-          {map.path.map((p) => '(' + p + ')').join(' ')}
+          {valid ? 'Clearance passed' : 'Invalid'} · {base.path.map((p) => '(' + p + ')').join(' ')}
         </output>
-      </section>
+      </aside>
     </main>
   );
 }
