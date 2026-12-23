@@ -2460,3 +2460,14 @@ button.run-map-node:focus-visible { outline: 2px solid white; outline-offset: 3p
 .encounter-details footer button { min-height:44px; }
 
 .app-container:has(.encounter-details) .run-action-row:empty { display:none; }
+
+/* The fixed dock can be taller than the remaining landscape viewport.
+   Keep the scorecard usable and allow travel down to the action row. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .app-container.active-gameplay:has(> .main-content .round-screen) { overflow-y: auto; }
+  .app-container.active-gameplay > .main-content:has(.round-screen) { min-height: 260px; overscroll-behavior-y: auto; }
+}
+
+/* Let the name and level wrap together inside a narrow Storage cell. */
+.storage-grid .collection-die-name .die-effects-label { max-width: 100%; }
+.storage-grid .collection-die-name .die-type-label > span { white-space: normal; overflow-wrap: anywhere; }

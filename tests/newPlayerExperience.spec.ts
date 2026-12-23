@@ -15,6 +15,7 @@ import { DICE_RENDERER_STORAGE_KEY, TIPS_ENABLED_STORAGE_KEY } from '../src/uiSe
 import { TIPS_PROGRESS_STORAGE_KEY } from '../src/tips/persistence';
 import type { Action, GameState } from '../src/game/types';
 import { enterRun, installRunState, openGameMenu, readRunState } from './uiHelpers';
+import { expectPaintedTray } from './helpers/paintedTray';
 
 function replay() {
   let result = newRun(journal.seed, undefined, { rulesRevision: 1 });
@@ -65,6 +66,20 @@ test('the 109 archived actions reproduce the reviewed ledger and economic checkp
   expect(states[56]).toMatchObject({ score: 275n, roundSummary: { totalGoldEarned: 9, temper: { total: 0 } } });
   expect(states[94].bust).toMatchObject({ livesBefore: 3, livesAfter: 2 });
   expect(states[109]).toMatchObject({ round: 7, gold: 17, temper: 5, lives: 2 });
+});
+
+test('Instant entry paints all five physical targets without a resize', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?seed=review&speed=instant');
+  await page.getByRole('button', { name: 'FREE PLAY', exact: true }).click();
+  await page.getByTestId('chapter-splash').click();
+  await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
+  const tip = page.getByTestId('tip-card');
+  await expect(tip).toContainText('WELCOME');
+  await expect(page.locator('.die:visible')).toHaveCount(5);
+  await expectPaintedTray(page);
+  await tip.getByRole('button', { name: 'GOT IT' }).click();
+  await expectPaintedTray(page);
 });
 
 for (const speed of ['normal', 'fast', 'instant']) test(`first decision in a fresh guest profile at ${speed} speed`, async ({ page }) => {

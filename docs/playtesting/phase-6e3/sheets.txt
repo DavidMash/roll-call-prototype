@@ -1,0 +1,57 @@
+A1|The first five Dice|five Ordinary Round|twin Clockwork Guardian|firstTurn With the Wanderer
+A2|A developed build|roster390 Seven Forged Dice and Charge|team390 Team battle and large Scores
+A3|Inspect the other boards|opponent Police|human Your board|seen/capture-team/ally Wanderer
+B1|The same decisions|menu Ordinary menu|battleMenu Battle menu
+B2|Select and reroll|reroll Ordinary selection|battleSelect Battle selection|magic Magic choice
+B3|Inspect a Hand or Die|hand Opponent Hand|roster-0 Starting Die|forge-0 Basic II and Bonus
+B4|Inspect the risk|storage-2 Fragile Cargo|storage-1 Bootleg|roster-4 Hollow
+B5|Complex effects and Items|forge-1 Forged Cargo and Bootleg|items Battle inventory|itemTarget Target preview
+C1|Prepare at Camp|camp Dice offers|storage Stored equipment|training Training
+C2|Two ways to combine|forge Empty Forge|fusion Matching effects|combine Different effects
+C3|The Merchant|scenes/*Merchant*/reveal Introduction|shelf Open shelves|item-info Whistle details
+C4|Irreversible decisions|../phase-6e2/D4/*320px/replacement Replace an Item (6E.2)|warning Confirm surrender
+D1|One design, three decisions|offer-0 Caravan|scenes/*Treasury/mint Royal Mint|clockwork Clockwork
+D2|Opening contracts|wanderer Teaching|offer-1 Collector|offer-2 Hunter
+D3|Shipment risk|offer-0 Caravan|offer-3 Cartel
+D4|Inspect, then arrive|inspection Camp preview|treasury The Archive|vault Royal Vault
+D5|The Final Trial|trialInfo Camp preview|clockwork The Pendulum|draconian The Dungeon
+D6|What changes with an ally?|withAlly Voluntary assistance|teaching Teaching contract|teaching320 Teaching at 320
+E1|From voice to decision|mystery Unknown speaker|eyes The Wanderer|decision Teach Pair
+E2|A King and an ally|film/*King*/guardian King Horatio|film/*King*/ally Wanderer intervention|withAlly Campaign details
+E3|Returning Cargo|return Handover|receipt Payment and choice
+E4|Exceptional returns|exception Forged and Cursed|partial Incomplete shipment
+E5|A broken contract|decline/*/keep Review refusal|decline/*/refused Keep the crates|decline/*/reaction Caravan response
+E6|Confrontation|police Police choices|enforcer The Enforcer
+F1|Recognition|discovery Discovery|scenes/*unused/meter Unrecognized return|scenes/*tier1/reveal Recognition
+F2|What the Inferno offers|scenes/*tier1/meter Evaluation opens|deal The Deal|powers Quicken and Flurry
+F3|From selection to investment|selection Choose a Flame|investment Box Set|bonfireEnd Bonfire receipt
+F4|Momentum|../phase-6e2/Dwrap/*/owned-390 Low investment (6E.2)|developedFlame Developed Ember
+F5|The same Third Rail investment|campRail Camp|rail After acquisition
+G1|What was awarded?|ordinaryResult Ordinary clear|mintResult Mint clear|chapter Chapter conquest
+G2|During the Royal Mint|scenes/*Mint*/mint Extra roll|mint-D3 Physical ID 8 in slot 3
+G3|Exhaustion and settlement|horatio Out of moves|result Victory|settled Conquest
+G4|Result language|win Comparison win|knockout Knockout|loss Defeat
+G5|Who contributed?|details Comparison details|teamResult Allied win|teamDetails Allied details
+H1|First decisions|welcome Welcome|goal Round Goal|battleTips Battle tips
+H2|Help and glossary|help How to Play|focus Keyboard focus|glossary PIPS definition
+H3|Availability and progress|hands Hand list|disabled Unavailable Item|achievements Test profile
+H4|Definitions inside decisions|card/*/inCard Flame offer at 320|glossary Help at 320
+I1|Dense layouts|roster320 320 x 568|roster375 375 x 667|roster430 430 x 932
+I2|Team battle on phones|team320 320 x 568|team375 375 x 667|team430 430 x 932
+I3|Tablet|team768 768 x 1024
+I4|Desktop|roster1280 1280 x 720
+I5|Desktop team|team1920 1920 x 1080
+I6|Text size|hands Default|larger 125% root size
+J1|Fresh Instant run|diag/*/start Before - stacked|seen/*/start After - separated
+J2|Storage labels|retry/*/camp Before - clipped|seen/*/camp After - wrapped
+J3|Landscape at 844 x 390|boards/*/roster844 Before - inaccessible actions
+J4|Landscape at 844 x 390|seen/*/landTop After - top|seen/*/scroll0 After - scrolled
+K1|The Royal Mint|../phase-6b/b6BeforeUI/*/mint Before 6B|scenes/*Mint*/mint Current
+K2|Competitive controls|../phase-6b/b6BeforeUI/*/battle Before 6B|battleSelect Current
+K3|Shopping|../phase-6c/cEarly/*390/visit-390 Earlier visit|shelf Current visit
+K4|Caravan return|../phase-6c/cFinal/*/return Phase 6C|return Current
+K5|Flame selection|../phase-6d/dBase/*/selection Before 6D|selection Current
+K6|Investing in Box Set|../phase-6d/dBase/*/investment Before 6D|investment Current
+K7|Caravan details|../phase-6c/cFinal/*/offer Phase 6C lab|offer-0 Current campaign
+K8|Treasury briefing|../phase-6c/cFinal/*Treasury*/treasury Phase 6C|treasury Current
+K9|Trial inspection and inline terms|../phase-6c/cFinal/*King-inspection*/inspection Phase 6C|trialInfo Current
