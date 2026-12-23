@@ -1,3 +1,6 @@
+import { placeFlameInstance } from '../game/flames';
+import { rosterDice, syncActiveDiceProjection } from '../game/inventory';
+import { createDieEffect } from '../game/specialDice';
 import { newRun, dispatch } from '../game/engine';
 import { Resolver } from '../game/effects';
 import { KINGDOMS, kingdomForChapter, type KingdomId } from '../game/kingdoms';
@@ -44,6 +47,18 @@ export function reviewCamp(p: URLSearchParams) {
         0,
         a === 'Hunter' || a === 'Wanderer' ? a : undefined,
       );
+  if (p.has('sustained')) {
+    s.rulesRevision = 23;
+    s.lives = p.has('healthy') ? 2 : 1;
+    if (p.has('punch')) s.shop!.diePurchased = true;
+    placeFlameInstance(s, p.has('punch') ? 'punchCard' : 'epinephrine', p.has('half') ? 50 : 100);
+    unlockFixtureShop(s);
+    if (p.has('free')) {
+      const die = rosterDice(s)[0];
+      die.effects = [createDieEffect(die.id, 'freePlay')];
+      syncActiveDiceProjection(s);
+    }
+  }
   if (p.has('rope')) grantItem(s, 'escapeRope');
   if (p.has('silence')) s.specialOfferEffects.silence = true;
   if (p.has('silencer')) grantItem(s, 'silencer');

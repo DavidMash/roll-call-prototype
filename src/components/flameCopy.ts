@@ -52,7 +52,15 @@ export const triggers: Record<Flame,string> = {
 };
 
 const number = (n:number) => String(Number(n.toFixed(4)));
-export function flameBenefit(id: Flame, gold: number): string {
+export function triggerFor(id: Flame, revision = 1, offer = false): string {
+  if (revision >= 23) {
+    if (id === 'epinephrine') return offer ? 'While on your final Heart, gain up to ×2 XMULT.' : 'While on your final Heart.';
+    if (id === 'punchCard') return 'Every Hand after buying a Die at the previous Camp.';
+  }
+  return triggers[id];
+}
+
+export function flameBenefit(id: Flame, gold: number, revision = 1): string {
   if (!gold) return 'Inactive';
   const factor = (n:number) => '×' + number(n);
   const extra = (n:number) => '+' + number(n - 1);
@@ -75,9 +83,9 @@ export function flameBenefit(id: Flame, gold: number): string {
     case 'fatCat': case 'assemblyLine': case 'vineyard': case 'gymBros':
       return extra(power[({fatCat:'fatCatMultiplier',assemblyLine:'assemblyLineMultiplier',vineyard:'vineyardMultiplier',gymBros:'gymBrosMultiplier'} as const)[id]](gold,1)) + ' XMULT per match';
     case 'minigun': return factor(power.minigunMultiplier(gold,1)) + ' to ' + factor(power.minigunMultiplier(gold,6));
-    case 'hotStreak': return factor(power.hotStreakMultiplier(gold,1)) + ' to ' + factor(power.flameBaseMultiplier(id,gold));
-    case 'topDown': case 'countDown': return factor(power.progressiveSequenceMultiplier(id,gold,0)) + ' to ' + factor(power.flameBaseMultiplier(id,gold));
+    case 'hotStreak': return factor(power.hotStreakMultiplier(gold,1)) + ' to ' + factor(power.flameBaseMultiplier(id,gold,revision));
+    case 'topDown': case 'countDown': return factor(power.progressiveSequenceMultiplier(id,gold,0)) + ' to ' + factor(power.flameBaseMultiplier(id,gold,revision));
     case 'sixPack': return factor(power.sixPackStartingMultiplier(gold)) + ' at start';
-    default: return factor(power.flameBaseMultiplier(id,gold)) + ' XMULT';
+    default: return factor(power.flameBaseMultiplier(id,gold,revision)) + ' XMULT';
   }
 }

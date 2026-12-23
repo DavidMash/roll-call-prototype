@@ -195,10 +195,10 @@ function flameTriggerDescription(id: Flame, gold: number, revision: RulesRevisio
       ...xMult(scaling.cleanSweepMultiplier(gold)), text('.')];
     case 'benchWarmer': return [text('Your lowest-level Hand is your Bench Warmer. Playing it grants '),
       ...xMult(scaling.benchWarmerMultiplier(gold)), text(revision >= 2 ? `. ${lowestHandTieRule}` : '.')];
-    case 'epinephrine': return [text('If you start the Round with exactly 1 Life, your first Play gains '),
-      ...xMult(scaling.epinephrineMultiplier(gold)), text('.')];
-    case 'punchCard': return [text('If you bought a Die at the previous Camp, your first Play gains '),
-      ...xMult(scaling.punchCardMultiplier(gold)), text('.')];
+    case 'epinephrine': return [text(revision >= 23 ? 'While on your final Heart, gain ' : 'If you start the Round with exactly 1 Life, your first Play gains '),
+      ...xMult(scaling.epinephrineMultiplier(gold, revision)), text('.')];
+    case 'punchCard': return [text(revision >= 23 ? 'If you bought a Die at the previous Camp, every Hand gains ' : 'If you bought a Die at the previous Camp, your first Play gains '),
+      ...xMult(scaling.punchCardMultiplier(gold, revision)), text('.')];
     case 'blackHole': return [text((revision >= 2 ? 'On every Hand Play, ' : 'On your first Play, ') + 'each die short of a five-die Roster at Round start adds '),
       text(`+${formatPlayerNumber(scaling.blackHoleMultiplier(gold, 1) - 1)} to this Flame’s `), term('xMult'),
       text(`, starting from ×1 (${factor(scaling.blackHoleMultiplier(gold, 4))} with four missing).`)];

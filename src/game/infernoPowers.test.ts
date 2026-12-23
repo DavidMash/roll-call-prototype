@@ -1,3 +1,4 @@
+import { placeFlameInstance } from './flames';
 import { it, expect } from 'vitest';
 import { powerAction, powerFixture, powerCamp, powerBattle } from '../dev/inferno/powers';
 import { configuredBattle, equipHuman, fixtureSettings } from '../dev/battleFixtures';
@@ -223,4 +224,45 @@ it('samples successive one-claim screens with actual deferral and recycling', ()
   console.log('40 runs, up to 16 screens', { reached, withFlurry });
   expect(reached[4]).toBeGreaterThan(0);
   expect(withFlurry).toBeGreaterThan(0);
+});
+
+it.each([false,true])('sustained Flames stay on the human board, Last Stand %s', stand => {
+  const camp = powerCamp(combined());
+  camp.rulesRevision = 23;
+  camp.lives = 1;
+  camp.shop!.diePurchased = true;
+  placeFlameInstance(camp, 'epinephrine', 100);
+  placeFlameInstance(camp, 'punchCard', 100);
+  unlockFixtureShop(camp);
+  const b = powerBattle(camp, stand);
+  if (!(b instanceof TeamBattle)) throw Error();
+  if (stand) b.step();
+  for (const side of ['ally','opponent'] as const)
+    expect(b.inspect(side).board.flameSlots.filter(Boolean)).toHaveLength(0);
+  const play = battlePlays(b.inspect('human').board).find(x => x.hand === 'chance')!;
+  const preview = b.preview('human', play);
+  expect(canonicalPlayPreview(b.inspect('human').board, play.hand, play.dieIds).xMultFactors.map(x => x.value)).toEqual([2,1.5]);
+  b.human(b.ticket(), play);
+  expect(b.position('home').lead).toBe(preview.difference);
+
+});
+
+it('restores and replays the same revision 23 Flame award', () => {
+  const s = newRun('pair-23', {next:()=>0.95}, {rulesRevision:23}).state;
+  s.lives = 1;
+  s.precedingShopDiePurchase = true;
+  placeFlameInstance(s, 'epinephrine', 50);
+  placeFlameInstance(s, 'punchCard', 100);
+  const action = {type:'PLAY',hand:'pair',dieIds:[0,1] as number[]} as const;
+  const expected = canonicalPlayPreview(s,'pair',[0,1]);
+  const next = dispatch(s, action);
+  expect(next.error).toBeFalsy();
+  expect(next.state.score).toBe(expected.score);
+  const replay = replayDailyActions({...dailyChallengeAt(), seed:s.seed},[action],()=>({
+    state:cloneGameState(s),session:sessionForState(s),ledgerChunk:chunkForResolution(s,null,null,0),events:[]
+  }));
+  let json = '';
+  const store = {getItem:()=>json,setItem:(_:string,v:string)=>{json=v;}};
+  expect(savePersistedRun(store,next.state)).toBe(true);
+  expect(loadPersistedRun(store,s.seed)?.score).toBe(replay.state.score);
 });

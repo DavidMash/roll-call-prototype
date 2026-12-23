@@ -446,7 +446,7 @@ const HAND_FAMILY_PAYOFFS: Partial<Record<Flame, HandId>> = {
  * A perfect legal activation for one fully-developed Flame on a given hand.
  * Values come from the same formula functions used by live Flame resolution.
  */
-function maximumFlameFactorOnHand(flame: Flame, hand: HandId): number {
+function maximumFlameFactorOnHand(flame: Flame, hand: HandId, revision = 1): number {
   if (isChargeFlame(flame)) return 1;
   if (flame === 'minigun' && !leftHand(hand)) return 1;
   if (flame === 'hotStreak' && !HOT_STREAK_SEQUENCE.includes(hand)) return 1;
@@ -470,8 +470,8 @@ function maximumFlameFactorOnHand(flame: Flame, hand: HandId): number {
   if (flame === 'highRoller') return highRollerMultiplier(100);
   if (flame === 'cleanSweep') return cleanSweepMultiplier(100);
   if (flame === 'benchWarmer') return benchWarmerMultiplier(100);
-  if (flame === 'epinephrine') return epinephrineMultiplier(100);
-  if (flame === 'punchCard') return punchCardMultiplier(100);
+  if (flame === 'epinephrine') return epinephrineMultiplier(100, revision);
+  if (flame === 'punchCard') return punchCardMultiplier(100, revision);
   if (flame === 'blackHole') return blackHoleMultiplier(100, 4);
   if (flame === 'assemblyLine') return assemblyLineMultiplier(100, 5);
   if (flame === 'gymBros') return gymBrosMultiplier(100, 5);
@@ -494,7 +494,7 @@ function maximumFlameFactorOnHand(flame: Flame, hand: HandId): number {
  * attribution rule. The best legal hand is the collection's ceiling.
  */
 export function maximumPossibleEngulfmentReadiness(
-  state: Pick<Board, 'flameSlots'> & Partial<Pick<Board, 'infernoRewards'>>,
+  state: Pick<Board, 'flameSlots'> & Partial<Pick<Board, 'infernoRewards' | 'rulesRevision'>>,
   assets: readonly EngulfmentAssetRef[] = ownedEngulfmentAssets(state),
 ): number {
   if (!assets.length) return 0;
@@ -505,7 +505,7 @@ export function maximumPossibleEngulfmentReadiness(
   const best = availableHandIds(state).reduce((maximum, hand) => {
     const directFactor = assets.reduce((product, asset) => {
       if (isChargeFlame(asset.flame)) return product;
-      return product * maximumFlameFactorOnHand(asset.flame, hand);
+      return product * maximumFlameFactorOnHand(asset.flame, hand, state.rulesRevision);
     }, 1);
     return Math.max(maximum, directFactor * chargeFactor);
   }, 1);

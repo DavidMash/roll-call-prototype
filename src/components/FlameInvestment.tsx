@@ -5,7 +5,7 @@ import type { Action, Board, FlameInstance } from '../game/types';
 import type { FlameDetailsTarget } from './FlameDetailsModal';
 import { currencySpendTarget, usePendingSpendPresentation } from './CurrencyTransfers';
 import { CurrencyAmount } from './CurrencyAmount';
-import { flameBenefit, triggers } from './flameCopy';
+import { flameBenefit, triggerFor } from './flameCopy';
 import './flameInvestment.css';
 
 type Props = {
@@ -51,12 +51,12 @@ function InvestmentCard({board,busy,submit,openFlameDetails,flame}:Props & {flam
         aria-label={'Info about '+name} onClick={()=>openFlameDetails({flameInstanceId:instanceId,kind:'info'})}>INFO</Button>}
       <Badge color={current===100?'red':'orange'}>{flame.stage.toUpperCase()}</Badge>
     </Group>
-    <Text size="sm" my={6}>{triggers[type]}</Text>
+    <Text size="sm" my={6}>{triggerFor(type, board.rulesRevision)}</Text>
     <div aria-live="polite" aria-atomic="true">
       <div data-currency-spend-target={target} className="stoke-compare" data-testid={'flame-effect-'+instanceId}>
-        <div>Invested · {current}G / 100G<strong>{flameBenefit(type,current)}</strong></div>
-        {amount>0 && <div>After +{preview}G · {after}G<strong>{flameBenefit(type,after)}</strong></div>}
-      {after<100 && <div>Bonfire · 100G<strong>{flameBenefit(type,100)}</strong></div>}
+        <div>Invested · {current}G / 100G<strong>{flameBenefit(type,current, board.rulesRevision)}</strong></div>
+        {amount>0 && <div>After +{preview}G · {after}G<strong>{flameBenefit(type,after, board.rulesRevision)}</strong></div>}
+      {after<100 && <div>Bonfire · 100G<strong>{flameBenefit(type,100, board.rulesRevision)}</strong></div>}
       </div>
       {isChargeFlame(type) && <Text size="sm">Max Charge · ×{chargeCap(current)}{amount>0 && ' → ×'+chargeCap(after)} · Arm before Playing.</Text>}
       <Progress.Root size="sm" my={7}>

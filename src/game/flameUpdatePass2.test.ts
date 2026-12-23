@@ -480,3 +480,18 @@ describe('new density Flames and offer prerequisites', () => {
     expect(flameFactor(suppressed, 'gymBros')).toBeUndefined();
   });
 });
+
+it.each([0,25,50,75,100])('checks live Hearts and previous purchase once per Hand at %iG', g => {
+  const state = game();
+  state.rulesRevision = 23;
+  own(state,'epinephrine',g);
+  own(state,'punchCard',g);
+  for (const [i,hand] of (['ones','twos','threes','fours','fives'] as const).entries()) {
+    state.lives = i === 3 ? 2 : 1;
+    state.precedingShopDiePurchase = i !== 0;
+    state.dice[i].value = (i+1) as Rank;
+    new Resolver(state,constant()).play(hand,[i],i%2 ? 'jumpingBean' : 'manual');
+    expect(flameFactor(state,'epinephrine')).toBe(g && i !== 3 ? 1+g/100 : undefined);
+    expect(flameFactor(state,'punchCard')).toBe(g && i ? 1+g/200 : undefined);
+  }
+});

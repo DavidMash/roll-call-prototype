@@ -1,4 +1,4 @@
-import { flameBenefit, triggers } from './flameCopy';
+import { flameBenefit, triggerFor } from './flameCopy';
 import { Badge, Button, Group, Modal, Progress, Stack, Text } from '@mantine/core';
 import { BRIBERY_ROUND_GOLD_CAP, briberyFactor, briberyXMultPerGold, flameDetailsPresentation, flameInstanceById, FLAMES } from '../game/flames';
 import type { Action, Board, DiceInventory, Flame, FlameInstanceId, FlameStage } from '../game/types';
@@ -53,8 +53,8 @@ export function FlameDetailsModal({ board, inventory: _inventory, target, busy: 
       {isEmber && <Text size="sm" fw={850} c="orange">Complete this Bonfire: <CurrencyAmount currency="temper" value={10} sign="+" /></Text>}
       <div className="modal-stat flame-current-effect" data-testid="flame-current-effect">
         {details.maxChargeContribution !== null && <Text size="sm"><strong>Solo Max Charge:</strong> ×{formatPlayerNumber(details.maxChargeContribution)} <span>(multiple Charge Flames add pair synergy)</span></Text>}
-        <Text size="sm"><strong>{triggers[flameId]}</strong> {invested === 0 ? 'Inactive' : hasLiveValue
-          ? details.currentLabel + ': ' + details.currentValue : flameBenefit(flameId, invested)}</Text>
+        <Text size="sm"><strong>{triggerFor(flameId, board.rulesRevision)}</strong> {invested === 0 ? 'Inactive' : hasLiveValue
+          ? details.currentLabel + ': ' + details.currentValue : flameBenefit(flameId, invested, board.rulesRevision)}</Text>
       </div>
       <RichDescription copy={linkTerms(description, ['gold', 'capacity', 'charge'])} />
       {bonfirePreview}

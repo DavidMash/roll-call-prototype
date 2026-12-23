@@ -147,6 +147,7 @@ const NORMAL_SHOP_SPEND = new Set<GoldSpendSource>([
   'dicePurchase', 'diceOfferReroll', 'handTraining', 'lifeRestore', 'diceRemoval',
 ]);
 export function selectFlameRewardTypes(pool: readonly Flame[], rng: RandomSource): Flame[] {
+  // Freeze the original offer buckets independently of revision 23 scoring curves.
   const low = pool.filter(id => flameBaseMultiplier(id) <= 5);
   const high = pool.filter(id => flameBaseMultiplier(id) >= 5);
   const viableLow = low.filter(lowId => high.some(highId => highId !== lowId));

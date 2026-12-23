@@ -4,7 +4,7 @@ const dir = 'artifacts/phase-6c/cartel/';
 test('free play uses the development campaign', async ({ page }) => {
   await page.goto('/?seed=dispatch-147&speed=instant');
   await enterRun(page);
-  await expect.poll(async () => (await readRunState(page))?.rulesRevision).toBe(22);
+  await expect.poll(async () => (await readRunState(page))?.rulesRevision).toBe(23);
 });
 test('Cartel, patrol and debt review', async ({ browser, baseURL }) => {
   const context = await browser.newContext({

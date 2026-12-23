@@ -1,5 +1,5 @@
 import { Button, Card, Group, Modal, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
-import { flameBenefit, triggers } from './flameCopy';
+import { flameBenefit, triggerFor } from './flameCopy';
 import { useState } from 'react';
 import { FLAMES, isChargeFlame } from '../game/flames';
 import type { Action, Board, FlameSlotIndex, GameEvent } from '../game/types';
@@ -48,8 +48,8 @@ export function FlameSelectionScreen({ board, event, busy, selectedOffer, setSel
             aria-label={`About ${FLAMES[item.flame].name}, ${rarityLabel(FLAMES[item.flame].rarity)} Flame`}
             onClick={() => openFlameDetails({ flame: item.flame, kind: 'offer' })}>ⓘ</Button>
         </Group><Group gap={4} wrap="nowrap"><RarityBadge rarity={FLAMES[item.flame].rarity} compact /></Group></Group>
-        <div className="flame-offer-description"><RichDescription copy={linkTerms([text(triggers[item.flame])], ['gold','manualReroll','hand','scorecard'])} size="sm"/>
-          <strong>Bonfire · {flameBenefit(item.flame,100)}</strong>
+        <div className="flame-offer-description"><RichDescription copy={linkTerms([text(triggerFor(item.flame, board.rulesRevision, true))], ['gold','manualReroll','hand','scorecard'])} size="sm"/>
+          <strong>Bonfire · {flameBenefit(item.flame,100, board.rulesRevision)}</strong>
           {isChargeFlame(item.flame) && <Text size="sm">Arm stored Charge before the manual Play you want to boost.</Text>}</div>
         <Button className="flame-offer-action" size="compact-xs" fullWidth mt="xs" color="orange" disabled={busy || reward.acquired}
           onClick={() => choose(item.id)}>{full ? 'SELECT TO REPLACE' : 'SELECT FLAME'}</Button>

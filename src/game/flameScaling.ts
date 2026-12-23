@@ -111,8 +111,8 @@ export const frankensteinMultiplier = (investedGold: number) => fixedFlameMultip
 export const highRollerMultiplier = (investedGold: number) => fixedFlameMultiplier(investedGold, FLAME_SCALING.highRoller.fullBonus);
 export const cleanSweepMultiplier = (investedGold: number) => fixedFlameMultiplier(investedGold, FLAME_SCALING.cleanSweep.fullBonus);
 export const benchWarmerMultiplier = (investedGold: number) => fixedFlameMultiplier(investedGold, FLAME_SCALING.benchWarmer.fullBonus);
-export const epinephrineMultiplier = (investedGold: number) => fixedFlameMultiplier(investedGold, FLAME_SCALING.epinephrine.fullBonus);
-export const punchCardMultiplier = (investedGold: number) => fixedFlameMultiplier(investedGold, FLAME_SCALING.punchCard.fullBonus);
+export const epinephrineMultiplier = (investedGold: number, revision = 1) => fixedFlameMultiplier(investedGold, revision >= 23 ? 1 : FLAME_SCALING.epinephrine.fullBonus);
+export const punchCardMultiplier = (investedGold: number, revision = 1) => fixedFlameMultiplier(investedGold, revision >= 23 ? 0.5 : FLAME_SCALING.punchCard.fullBonus);
 export const blackHoleMultiplier = (investedGold: number, missingDice: number) =>
   fixedFlameMultiplier(investedGold, Math.max(0, missingDice) * FLAME_SCALING.blackHole.bonusPerMissingDie);
 export const assemblyLineMultiplier = (investedGold: number, matchingPlayedDice: number) =>
