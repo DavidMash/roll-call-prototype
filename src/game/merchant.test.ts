@@ -33,7 +33,17 @@ describe('traveling Merchant', () => {
         counts[tier]++;
         expect(merchantPrice(offer, 22)).toBe([15,30,45,60][tier]);
         expect(merchantPrice(offer, 23)).toBe([10,20,35,50][tier]);
-        expect(merchantPrice({...offer, discount:true}, 23)).toBe([10,20,30,40][tier]);
+        expect(merchantPrice({...offer, discount:true}, 22)).toBe([10,20,30,40][tier]);
+        const special = { ...offer, discount: true };
+        const cost = merchantPrice(special, 23);
+        expect(cost).toBe([8,16,28,40][tier]);
+        if (counts[tier] === 1) {
+          const fixture = structuredClone(state);
+          fixture.merchant!.benefits = 2;
+          fixture.merchant!.offers[offer.id] = special;
+          fixture.gold = cost;
+          expect(act(fixture, { kind: 'buy', offerId: offer.id }).gold).toBe(0);
+        }
       }
     }
     expect(counts).toEqual([132,111,47,10]);

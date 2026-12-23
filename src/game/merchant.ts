@@ -34,8 +34,12 @@ export const merchantSpecialPrices = { common: 10, uncommon: 20, rare: 30, legen
 const revisedPrices = { common: 10, uncommon: 20, rare: 35, legendary: 50 };
 export const regularPricesFor = (revision = 1) =>
   revision >= 23 ? revisedPrices : merchantRegularPrices;
-export const merchantPrice = (offer: MerchantOffer, revision = 1) =>
-  (offer.discount ? merchantSpecialPrices : regularPricesFor(revision))[ITEMS[offer.type].rarity];
+export const merchantPrice = (offer: MerchantOffer, revision = 1) => {
+  const rarity = ITEMS[offer.type].rarity;
+  const regular = regularPricesFor(revision)[rarity];
+  if (!offer.discount) return regular;
+  return revision >= 23 ? (regular * 4) / 5 : merchantSpecialPrices[rarity];
+};
 export const merchantRefreshPrice = (v: MerchantVisit) =>
   v.benefits >= 1 && !v.generation ? 0 : 5 * (1 + v.paid);
 
