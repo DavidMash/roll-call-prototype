@@ -183,5 +183,10 @@ test('restored Chapter two Camp travels with committed local damage', async ({ p
   await page.waitForTimeout(1380);
   expect((await opacity()).every((x) => x === 1)).toBe(true);
   await page.screenshot({ path: shots + 'after-camp.png' });
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(track).toBeInViewport({ ratio: 0.99 });
+  await expect(page.locator('.travel-inspect button').last()).toBeInViewport({ ratio: 0.99 });
+  await expect(page.locator('.map-continue-button')).toBeInViewport();
+  await expect(track.locator('[data-damage="3"]')).toHaveCount(1);
   await expect(track).toHaveCount(0);
 });

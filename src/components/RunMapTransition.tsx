@@ -1,4 +1,5 @@
 import { SpecialDetails } from './EncounterDetails';
+import { landscape } from './mapLandscape';
 import { WorldMap } from './WorldMap';
 import { geography } from '../game/worldMap';
 import { chapterDamage } from '../game/engulfment';
@@ -170,7 +171,7 @@ export function RunMapTransition({ seed, event, onContinue, run, instant }: { ru
   const bossColor = kingdom?.primary ?? SCREEN_THEMES[plan?.boss ?? 'round'].accent;
 
   const id=plan?.kingdom;
-  const world=useMemo(()=>id && (event.board.rulesRevision??1)>=20 ? geography(seed,chapterNumber,id):undefined,[id,event.board.rulesRevision,seed,chapterNumber]);
+  const world=useMemo(()=>id && (event.board.rulesRevision??1)>=20 ? landscape(geography(seed,chapterNumber,id),id):undefined,[id,event.board.rulesRevision,seed,chapterNumber]);
   const damage=useMemo(()=>world && run ? chapterDamage(run,chapterNumber):[],[run,world,chapterNumber]);
   const stops=nodes.filter(n=>n.type!=='shop');
   const step=stops.findIndex(n=>n.id===destination);
@@ -207,7 +208,7 @@ export function RunMapTransition({ seed, event, onContinue, run, instant }: { ru
         {goal!==null&&<span data-testid="current-round-target">{step===5?'END ZONE':'TARGET'} {formatExactScore(goal)}</span>}
       </div>
       <div className="travel-space">
-        <WorldMap map={world} id={id} chapter={chapterNumber} step={step} damage={damage} instant={instant}
+        <WorldMap map={world.map} scales={world.scales} treasuryColor={treasury.primary} id={id} chapter={chapterNumber} step={step} damage={damage} instant={instant}
           merchant={plan.merchantRound ? chapterRoundForRound(plan.merchantRound)-1:undefined}
           visited={event.board.merchant?.chapter===chapterNumber && event.board.merchant.complete}
           inspect={inspect} treasury={treasury.name}/>

@@ -1,4 +1,5 @@
 import { useState, useLayoutEffect, useRef } from 'react';
+import { landscape } from '../components/mapLandscape';
 import { WorldMap } from '../components/WorldMap';
 import { geography, outskirts, validRoute } from '../game/worldMap';
 import { KINGDOM_IDS, guardian } from '../game/kingdoms';
@@ -6,7 +7,7 @@ import { TREASURIES, TREASURY_IDS, treasuryForChapter } from '../game/treasuries
 import { compose, presets, type Density } from './mapStudies';
 import './mapStudies.css';
 
-const lights = { off: 0, reduced: 0.6, historical: 1, increased: 1.5 };
+const lights = { off: 0, reduced: 0.6, historical: 1, approved: 1.2, increased: 1.5 };
 const variants = Object.keys(presets) as Density[];
 function bounded(value: string | null, min: number, max: number, defaultValue: number) {
   const n = Number(value ?? defaultValue);
@@ -33,34 +34,26 @@ export default function WorldMapLab() {
   const treasury = TREASURY_IDS.find((k) => k === q.get('treasury'));
   const bank = TREASURIES[treasury ?? treasuryForChapter(seed, chapter)];
   const light =
-    (Object.keys(lights) as (keyof typeof lights)[]).find((k) => q.get('light') === k) ?? 'historical';
+    (Object.keys(lights) as (keyof typeof lights)[]).find((k) => q.get('light') === k) ??
+    (q.has('density') || q.has('compare') ? 'historical' : 'approved');
   const fire = q.get('damage') ?? 'mix';
-  const density = variants.find((x) => q.get('density') === x) ?? 'A';
+  const density = variants.find((x) => q.get('density') === x) ?? 'B';
   const scale = bounded(q.get('scale'), 80, 200, presets[density][1]);
   const progress = bounded(q.get('progress'), 0, 100, -1);
   const flag = (k: string) => q.get(k) === '1';
   const compare = flag('compare'),
     clean = flag('clean');
+  const classic = compare || q.get('style') === 'classic' || (!q.has('style') && q.has('density'));
   const base = geography(seed, chapter, id, biome);
   const views = (compare ? variants : [density]).map((v) => ({
     v,
-    ...compose(base, v, compare ? presets[v][1] : scale),
+    ...(classic ? compose(base, v, compare ? presets[v][1] : scale) : landscape(base, id, scale)),
   }));
   const valid = validRoute(base.path) && views.every((v) => v.clear);
   const damage = base.path.map((_, i) => (chapter === 1 ? 0 : bounded(fire, 0, 3, i % 4)));
   const intensity = lights[light];
-  const background = intensity
-    ? `radial-gradient(circle at 24% 74%, color-mix(in srgb, ${bank.primary} ${13 * intensity}%, transparent), transparent 43%), radial-gradient(circle at 78% 22%, color-mix(in srgb, ${guardian(id).primary} ${14 * intensity}%, transparent), transparent 42%), #090d10`
-    : undefined;
-  // Only touch the lab's own SVGs. Scale around each local origin, compensating pen width.
   useLayoutEffect(() => {
-    root.current?.querySelectorAll<HTMLElement>('.atlas').forEach((el, i) => {
-      el.style.background = background ?? '';
-      el.querySelectorAll<SVGElement>('.terrain').forEach((node, j) => {
-        const size = views[i].scales[j];
-        node.style.strokeWidth = String(1.7 / size);
-        node.querySelectorAll('path').forEach((p) => p.setAttribute('transform', 'scale(' + size + ')'));
-      });
+    root.current?.querySelectorAll<HTMLElement>('.atlas').forEach((el) => {
       for (const anim of el.getAnimations({ subtree: true })) {
         if (anim instanceof CSSAnimation && anim.animationName !== 'mapFlicker' && progress >= 0) {
           anim.pause();
@@ -69,7 +62,9 @@ export default function WorldMapLab() {
       }
     });
   });
-  useLayoutEffect(() => { if (clean) root.current?.focus() }, [clean]);
+  useLayoutEffect(() => {
+    if (clean) root.current?.focus();
+  }, [clean]);
   function toggle(key: string, label: string) {
     return (
       <label>
@@ -96,7 +91,7 @@ export default function WorldMapLab() {
       tabIndex={-1}
     >
       <div className="maps">
-        {views.map(({ v, map }) => (
+        {views.map(({ v, map, scales }) => (
           <section key={v}>
             {!clean && (
               <strong style={{ color: guardian(id).primary }}>
@@ -107,6 +102,10 @@ export default function WorldMapLab() {
             <WorldMap
               key={[seed, id, chapter, step, take].join('/')}
               map={map}
+              scales={scales}
+              treasuryColor={bank.primary}
+              intensity={intensity}
+              classic={classic}
               id={id}
               chapter={chapter}
               step={step}
@@ -200,9 +199,20 @@ export default function WorldMapLab() {
           </select>
         </label>
         <label>
-          Density{' '}
+          Composition{' '}
           <select
             disabled={compare}
+            value={classic ? 'classic' : 'grouped'}
+            onChange={(e) => update({ style: e.target.value, density: '', scale: '', light: '' })}
+          >
+            <option value="grouped">Campaign · grouped</option>
+            <option value="classic">6F.1 · original</option>
+          </select>
+        </label>
+        <label>
+          Density{' '}
+          <select
+            disabled={compare || !classic}
             value={density}
             onChange={(e) => update({ density: e.target.value, scale: '' })}
           >
