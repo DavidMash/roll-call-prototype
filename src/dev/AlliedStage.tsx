@@ -29,7 +29,9 @@ type Props = Pick<PreviewProps, 'receipt' | 'continueRun' | 'restart'> & {
 };
 type Response = { request: string; decision: NpcDecision; error?: string };
 const options = new URLSearchParams(import.meta.env.DEV ? location.search : '');
+import { useCampaignMenu } from '../components/TopHud';
 export function AlliedStage(p: Props) {
+  const campaign = useCampaignMenu();
   // Retain one coordinator across IndexedDB commits. The parent reloads its parked run after each write.
   const b = p.battle;
   const [c] = useState(() => b.configuration);
@@ -83,6 +85,8 @@ export function AlliedStage(p: Props) {
     !!team,
     b,
     !!p.guardian || !!p.introduced,
+    [...(['human','opponent'] as const).filter(id => b.status(id).stage === 'finished'),
+      ...(b instanceof TeamBattle && b.status('ally').stage === 'finished' ? ['ally' as const] : [])],
   );
   const file = useSharedRiveDiceFile();
   const boards = useMemo(
@@ -249,8 +253,8 @@ export function AlliedStage(p: Props) {
         changeSpeed,
         mode,
         instant,
-        numbers,
-        setNumbers,
+        numbers: campaign?.diceDisplay ?? numbers,
+        setNumbers: campaign?.setDiceDisplay ?? setNumbers,
         file,
         setViewLock,
         launching,

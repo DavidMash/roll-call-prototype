@@ -393,6 +393,11 @@ button { font: inherit; }
 .warden-die-choice { display: inline-flex; align-items: center; gap: 5px; }
 .die.special-die { color: var(--die-pip-color, #000); border-color: color-mix(in srgb, var(--die-accent) 62%, var(--mantine-color-dark-4)); background: var(--die-background); box-shadow: inset 0 0 20px var(--die-tint); }
 .die-selection-target.is-die-selected { z-index: 5; transform: translateY(-4px) scale(1.025); border-color: color-mix(in srgb, var(--mantine-color-cyan-2) 80%, white); outline: 1px solid rgba(255,255,255,.36); outline-offset: 1px; box-shadow: 0 8px 18px rgba(0,0,0,.48), 0 0 0 3px rgba(34,211,238,.18), 0 0 18px rgba(34,211,238,.22), inset 0 0 14px rgba(255,255,255,.035); }
+.dice-dock .die-wrap[data-mint-roll] .die-flight-visual {
+  outline: 2px solid var(--mantine-color-yellow-4);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
 .die.scoring { background: rgba(250, 176, 5, .12); border-color: var(--mantine-color-yellow-6); }
 .die.eligible { border-color: var(--mantine-color-teal-4); box-shadow: 0 0 0 1px var(--mantine-color-teal-6); }
 .die.ineligible { opacity: .42; filter: saturate(.55); cursor: not-allowed; }

@@ -40,7 +40,7 @@ for (const [i, id] of TREASURY_IDS.entries()) {
     await page.getByTestId('play-action').tap();
     const summary = page.getByTestId('round-summary');
     await expect(summary).toContainText('TREASURY CLEARED', { timeout: 25_000 });
-    await expect(summary).toContainText('Guaranteed Treasury Gold');
+    await expect(summary).toContainText('Treasury reward');
     const saved = await readRunState(page);
     expect(saved?.roundSummary?.treasury?.trial.id).toBe(id);
     if (id === 'mint') {

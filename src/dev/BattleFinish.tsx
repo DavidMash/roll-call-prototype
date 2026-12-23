@@ -186,6 +186,9 @@ export function BattleFinish({
             <p>Camp preview · Your battle has ended.</p>
           ) : (
             <>
+              {r.reason === 'comparison' && <p>Both sides ran out of moves. Final scores decide the battle.</p>}
+              {r.reason === 'exhaustion' && <p>{r.outcome === 'victory' ? 'Your opponent ran out of moves.' :
+                ally ? 'Your team ran out of moves.' : 'You ran out of moves.'}</p>}
               <p className="outcome-margin">{resultCopy(r)}</p>
               <div className="final-scores">
                 {parts.map((label, i) => (

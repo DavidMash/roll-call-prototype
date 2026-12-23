@@ -51,7 +51,7 @@ export default function KingdomLab({integrated,initiative,onCommit,onEnter,initi
   const [developed, setDeveloped] = useState(params.has('developed'));
   const [selected,setSelected]=useState<number|null>(null);
   const [target,setTarget]=useState<FlameDetailsTarget|null>(null);
-  const [initial] = useState(() => integrated ? {state:integrated,events:initialEvents} : kingdomFixture(id, scene, developed, treasury, preset));
+  const [initial] = useState(() => integrated ? {state:integrated,events:initialEvents} : kingdomFixture(id, scene, developed, treasury, preset, params.has('immediate')));
   const [state, setState] = useState(initial.state);
   const [events, setEvents] = useState(() => chapterTransitions(initial.events,initial.state));
   const [selection, setSelection] = useState(emptySelection);
@@ -76,7 +76,7 @@ export default function KingdomLab({integrated,initiative,onCommit,onEnter,initi
   function submit(action: Action) { show(dispatch(state, state.infernoVisit ? { ...action, infernoActionId: state.nextActionId } : action)); }
   function loadPreview() {
     setPreviewKey(key => key + 1);
-    show(kingdomFixture(id, scene, developed, treasury, preset));
+    show(kingdomFixture(id, scene, developed, treasury, preset, params.has('immediate')));
   }
   function nextShop() {
     const next = integrated ? cloneGameState(state) : structuredClone(state);

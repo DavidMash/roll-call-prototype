@@ -1,7 +1,9 @@
+import { PlayControl, playShortcut } from '../components/PlayControl';
+import { GameMenu, useCampaignMenu } from '../components/TopHud';
 import { RulesRevisionContext } from '../components/RulesRevisionContext';
 import { riveActivePoses } from '../game/riveDicePresentation';
 import { ScorecardRefresh } from '../components/RoundScreen';
-import { LightningStrikeModal } from '../components/LightningStrikeModal';
+import { RerollControl } from '../components/RerollControl';
 import { useBattleTransfer } from './battleScoring';
 import { ChargeMeter } from '../components/ChargeMeter';
 import { CandidateFlamePresentationPlaybackGate, deriveFlamePresentations } from '../game/flamePresentation';
@@ -21,7 +23,7 @@ import {
 } from 'react';
 import { useReducedMotion } from '@mantine/hooks';
 import { GameplayHeader } from '../components/TopHud';
-import { HeaderInventory } from '../components/ItemInventory';
+import { HeaderInventory, ItemInventory } from '../components/ItemInventory';
 import { FlameDetailsModal, type FlameDetailsTarget } from '../components/FlameDetailsModal';
 import { Button, Container, Modal, Paper } from '@mantine/core';
 import { IconAdjustmentsHorizontal, IconRefresh } from '@tabler/icons-react';
@@ -324,7 +326,11 @@ export function BattlePreview(p: PreviewProps) {
     | { side: Side; hand: HandId }
     | { side: Side; die: number }
   >(null);
-  const [lightning, predict] = useState(false);
+  const campaign = useCampaignMenu();
+  const animated = campaign?.diceRenderer !== 'classic';
+  const [rollingChoice, setRollingChoice] = useState(false);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
+  const menuBlocked = menu || !!campaign?.overlay;
   const [tools, showTools] = useState(false);
   const [paused, pause] = useState(query.has('pause'));
   const [selection, choose] = useState<Selection>(() => {
@@ -434,11 +440,11 @@ export function BattlePreview(p: PreviewProps) {
   const gesture = useRef<number[] | null>(null);
   const canView =
     b.status(b.active).stage !== 'decision' &&
-    !blocking &&
+    !blocking && !rollingChoice && !inventoryOpen &&
     !moving &&
     (actor === 'human' || !!result || (!!team && !p.npcPlay));
   const humanReady = !p.saving && !scene.paused && !result && !blocking && actor === 'human';
-  const interactive = humanReady && view === 'human';
+  const interactive = humanReady && !menuBlocked && view === 'human';
   const duration = reduced || instant ? 0 : manual ? 210 : 350 * scene.rate;
   // Measure both destinations without moving the labels. Only the outline travels.
   useLayoutEffect(() => {
@@ -475,13 +481,13 @@ export function BattlePreview(p: PreviewProps) {
         paused ||
         !!panel ||
         moving ||
-        menu ||
+        inventoryOpen || menuBlocked ||
         !!flame ||
         tools ||
         blocking ||
         scene.paused,
     );
-  }, [view, actor, paused, panel, moving, menu, flame, tools, blocking, scene.paused]);
+  }, [view, actor, paused, panel, moving, inventoryOpen, menuBlocked, flame, tools, blocking, scene.paused]);
   useLayoutEffect(() => {
     if (locked) return;
     // The parent schedules the announcement on the same layout pass that releases playback.
@@ -536,7 +542,7 @@ export function BattlePreview(p: PreviewProps) {
   );
   const reroll: BattleAction = { type: 'MANUAL_REROLL', dieIds: selection.dieIds };
   const perform = (a: BattleAction) => {
-    if (moving || menu || flame || !interactive || check(a)) return;
+    if (moving || menuBlocked || flame || !interactive || check(a)) return;
     p.send(a);
     choose(emptySelection());
     setClaim(0);
@@ -550,20 +556,20 @@ export function BattlePreview(p: PreviewProps) {
     const key = (e: KeyboardEvent) => {
       if (
         !moving &&
-        !menu &&
+        !menuBlocked &&
         !flame &&
-        !e.repeat &&
-        e.key === 'Enter' &&
+        playShortcut(e) &&
         action &&
         interactive &&
         !panel &&
-        !tools &&
-        e.target === document.body
-      )
+        !tools && !rollingChoice && !inventoryOpen && !document.querySelector('[role="dialog"]')
+      ) {
+        e.preventDefault();
         perform(action);
+      }
     };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
   });
   const visible = (id: Side) =>
     frame?.participant?.participantId === id && frame.board ? frame.board : boards[id]!.board;
@@ -729,7 +735,7 @@ export function BattlePreview(p: PreviewProps) {
     window.addEventListener('keydown', handle, true);
     return () => window.removeEventListener('keydown', handle, true);
   }, [scene]);
-  const title = decision
+  const title = scene.stage === 'exhausted' ? 'OUT OF MOVES' : decision
     ? 'DOUBLE OR NOTHING'
     : scene.stage === 'banner' && scene.call.preview
       ? scene.call.side === 'human'
@@ -859,6 +865,15 @@ export function BattlePreview(p: PreviewProps) {
           )}
         </section>
       )}
+      {scene.stage === 'exhausted' && <div className="turn-shade" role="status" aria-atomic="true">
+        <div className="turn-band exhaustion-band" data-side={scene.exhausted[0]}>
+          {scene.exhausted.map(id => <div key={id}>
+            <strong>{label(id).toUpperCase()}</strong>
+            <p>{id === 'human' ? 'have' : 'has'} run out of moves.</p>
+          </div>)}
+          {!result && <small>{label(b.active)} {b.active === 'human' ? 'continue' : 'continues'}.</small>}
+        </div>
+      </div>}
       {team && scene.stage === 'banner' && scene.call.side === 'opponent' && p.reaction && (
         <div className="team-reaction" role="status">
           THE {p.ally?.toUpperCase()} · “{p.reaction}”
@@ -922,19 +937,17 @@ export function BattlePreview(p: PreviewProps) {
         event={frame?.participant?.participantId === 'human' ? frame : null}
         openFlameDetails={inspectFlame}
         openMenu={() => toggleMenu(true)}
-        inventory={<HeaderInventory board={visible('human')} open={() => open('actions')} />}
+        inventory={campaign ? <ItemInventory board={player}
+          state={{...campaign.run, ...h, diceInventory: boards.human.inventory, battleJournal: undefined}}
+          busy={!interactive || moving || !!flame || !!panel}
+          onOpenChange={setInventoryOpen}
+          battleError={(itemId,target) => check({type:'ACTIVATE_ITEM',itemId,target})}
+          submit={a => {
+            if (a.type !== 'ACTIVATE_ITEM' || !interactive || moving || flame || check(a)) return false;
+            perform(a);
+            return true;
+          }} /> : <HeaderInventory board={player} open={() => open('actions')} />}
         progress={null}
-      />
-      <LightningStrikeModal
-        board={h}
-        dieIds={selection.dieIds}
-        display={numbers}
-        opened={lightning}
-        animatedDice
-        onClose={() => predict(false)}
-        submit={(a) => {
-          if (a.type === 'ACTIVATE_LIGHTNING_STRIKE') perform(a);
-        }}
       />
       {decision && (
         <Modal
@@ -1004,56 +1017,15 @@ export function BattlePreview(p: PreviewProps) {
           </>
         )}
       </div>
-      <Modal title="Menu" opened={menu} onClose={() => toggleMenu(false)} centered>
-        <div className="duel-options">
-          <Button
-            variant="default"
-            onClick={() => {
-              toggleMenu(false);
-              open('tips');
-            }}
-          >
-            Battle tips
-          </Button>
-          {p.restoredSession !== undefined && (
-            <label>
-              Playback{' '}
-              <select
-                aria-label="Playback speed"
-                value={p.speed}
-                onChange={(e) => p.changeSpeed(e.target.value as PreviewProps['speed'])}
-              >
-                {['Standard', 'Accelerated', 'Instant'].map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </select>
-            </label>
-          )}
-          {paused && (
-            <Button
-              onClick={() => {
-                toggleMenu(false);
-                pause(false);
-              }}
-            >
-              Resume opponent
-            </Button>
-          )}
-          <Button
-            variant="default"
-            onClick={() => p.setNumbers(numbers === 'numerals' ? 'pips' : 'numerals')}
-          >
-            Dice display · {numbers === 'pips' ? 'Pips' : 'Numerals'}
-          </Button>
-          <Button
-            variant="default"
-            onClick={() => {
-              toggleMenu(false);
-              open('actions');
-            }}
-          >
-            Items and actions
-          </Button>
+      <GameMenu {...campaign} diceDisplay={numbers} setDiceDisplay={p.setNumbers}
+        drawerOpen={menu} setMenu={toggleMenu} rendererSwitchDisabled={blocking}
+        battleSpeed={p.speed} changeBattleSpeed={value => {
+          p.changeSpeed(value as PreviewProps['speed']);
+          campaign?.setSpeed(value === 'Instant' ? 'instant' : 'sequenced');
+        }}>
+        <Button variant="default" onClick={() => { toggleMenu(false); open('tips'); }}>Battle tips</Button>
+        <Button variant="default" onClick={() => { toggleMenu(false); open('actions'); }}>Items and actions</Button>
+        {paused && <Button onClick={() => { toggleMenu(false); pause(false); }}>Resume opponent</Button>}
           {import.meta.env.DEV && !p.continueRun && (
             <>
               <Button variant="default" leftSection={<IconRefresh size={17} />} onClick={p.restart}>
@@ -1073,8 +1045,7 @@ export function BattlePreview(p: PreviewProps) {
               )}
             </>
           )}
-        </div>
-      </Modal>
+      </GameMenu>
       {import.meta.env.DEV && <aside className="battle-lab" hidden={!tools}>
         <Button onClick={() => showTools(false)}>Close review</Button>
         <fieldset>
@@ -1207,12 +1178,12 @@ export function BattlePreview(p: PreviewProps) {
               disabled={!canView && !moving}
               aria-disabled={!canView}
               className={id}
-              data-finished={!!team && !blocking && status(id).stage === 'finished'}
+              data-finished={!blocking && status(id).stage === 'finished'}
               aria-label={
                 'View ' +
                 (id === 'human' ? 'your' : id === 'ally' ? p.ally + ' ally' : name) +
                 ' board' +
-                (team && status(id).stage === 'finished' ? ', exhausted' : '')
+                (status(id).stage === 'finished' ? ', exhausted' : '')
               }
               onKeyDown={(e) => {
                 if (team && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
@@ -1452,7 +1423,7 @@ export function BattlePreview(p: PreviewProps) {
                 )}
                 expandedTray
                 participant={b.scope(id)}
-                riveFile={file.riveFile}
+                riveFile={animated ? file.riveFile : null}
                 status={file.status}
                 showNumbers={numbers === 'numerals'}
               >
@@ -1463,7 +1434,7 @@ export function BattlePreview(p: PreviewProps) {
                     wardenLockedIds={!board.bossSilenced&&board.boss?.type==='warden'&&!scene.busy?board.boss.encounterDieIds.filter(id=>board.boss?.type==='warden'&&!board.boss.activeDieIds.includes(id)):[]}
                     rosterSlotById={Object.fromEntries(board.dice.map((d, i) => [d.id, i]))}
                     event={event?.scoreAward?.roll ?? event}
-                    animated
+                    animated={animated}
                     display={numbers}
                     fetchTarget={board.fetchTarget}
                     hotPotatoDieId={board.interactiveFlames.hotPotatoDieId}
@@ -1492,7 +1463,7 @@ export function BattlePreview(p: PreviewProps) {
                     board={board}
                     die={modalDie}
                     displayedFace={modalDie.value}
-                    animatedDice
+                    animatedDice={animated}
                     liveRuntime
                     onClose={() => open(null)}
                   />
@@ -1519,14 +1490,6 @@ export function BattlePreview(p: PreviewProps) {
                       Replay {HANDS[board.scoreWagers.doubleOrNothing.hand].name} ×
                       {board.scoreWagers.doubleOrNothing.factor}
                     </strong>
-                  )}
-                  {board.flameSlots.some((f) => f?.type === 'lightningStrike') && (
-                    <button
-                      disabled={!allow || !selection.dieIds.length || !!check(reroll)}
-                      onClick={() => predict(true)}
-                    >
-                      Lightning Strike
-                    </button>
                   )}
                   {hasOwnedChargeFlame(board) && (
                     <ChargeMeter board={board} event={event} duration={reduced ? 0 : 600 * scene.rate} />
@@ -1575,48 +1538,22 @@ export function BattlePreview(p: PreviewProps) {
                 />
                 {humanSide ? (
                   result ? (
-                    <strong>{result.outcome.toUpperCase()}</strong>
+                    <strong>{scene.stage === 'exhausted' ? 'FINISHED' : result.outcome.toUpperCase()}</strong>
                   ) : (
                     <>
-                      <Button
-                        className="reroll-action"
-                        variant="default"
-                        title={rerollReason ?? undefined}
-                        aria-description={rerollReason ?? 'Spend one AP to reroll the selected Dice.'}
-                        disabled={!allow || !!rerollReason}
-                        onClick={() => perform(reroll)}
-                      >
-                        <span
-                          className="reroll-resource-fill"
-                          aria-hidden="true"
-                          style={{
-                            transform:
-                              'scaleX(' +
-                              Math.min(
-                                1,
-                                board.manualRerollsRemaining / Math.max(1, settings.human.rerolls),
-                              ) +
-                              ')',
-                          }}
-                        />
-                        <span className="reroll-action-copy">
-                          <span className="reroll-action-main">REROLL</span>
-                          <span className="reroll-action-resource">{board.manualRerollsRemaining} LEFT</span>
-                        </span>
-                      </Button>
+                      <RerollControl onOpenChange={setRollingChoice} board={board} dieIds={selection.dieIds} diceDisplay={numbers} animatedDice={animated}
+                        disabled={!allow} battle={{ reason: rerollReason, maxRerolls: settings.human.rerolls, canPredict: a => !check(a) }}
+                        submit={a => { if (a.type === 'MANUAL_REROLL' || a.type === 'ACTIVATE_LIGHTNING_STRIKE') perform(a); }} />
                       {allow && !b.status(id).dungeon && ['decision', 'recovery'].includes(b.status(id).stage) ? (
                         <Button className="go" onClick={() => open('actions')}>
                           {b.status(id).stage === 'decision' ? 'DECIDE' : 'RECOVERY'}
                         </Button>
                       ) : (
-                        <Button
-                          className="go play-action"
-                          color="teal"
-                          disabled={!allow || !forecast}
-                          onClick={() => perform(action)}
-                        >
-                          PLAY{forecast && <small>{compact(forecast.score)} PTS</small>}
-                        </Button>
+                        <PlayControl battle label={forecast ? 'PLAY ' + HANDS[action.hand].name : 'PLAY'}
+                          description={forecast ? 'PLAY ' + HANDS[action.hand].name + ' · ' + forecast.score + ' points · 1 AP' : 'PLAY · Select a legal Hand on your turn'}
+                          reason={forecast ? 'Spend 1 AP' : 'Select a legal Hand on your turn.'}
+                          equation={forecast ? compact(forecast.score) + ' PTS' : null}
+                          disabled={!allow || !forecast} onPlay={() => perform(action)} />
                       )}
                     </>
                   )
@@ -1627,7 +1564,7 @@ export function BattlePreview(p: PreviewProps) {
                     </div>
                     {scene.busy ? (
                       <strong>
-                        {scene.stage === 'banner' ? (name.startsWith('KING ')?'':'THE ') + name.toUpperCase() : 'OPENING ROLL'}
+                        {scene.stage === 'exhausted' ? 'FINISHED' : scene.stage === 'banner' ? (name.startsWith('KING ')?'':'THE ') + name.toUpperCase() : 'OPENING ROLL'}
                       </strong>
                     ) : !current && !result ? (
                       <Button variant="default" className="return-board" onClick={() => navigate('human')}>

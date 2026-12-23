@@ -131,7 +131,8 @@ function TargetPreview({ state, item, target }: { state: GameState; item: ItemIn
   return null;
 }
 
-function TargetSelection({ state, board, item, busy, committing, selected, setSelected, onBack, onConfirm }: {
+function TargetSelection({ state, board, item, busy, committing, selected, setSelected, onBack, onConfirm, battleError }: {
+  battleError?: (itemId: number, target?: ItemTarget) => string | null;
   state: GameState;
   board: Board;
   item: ItemInstance;
@@ -156,7 +157,7 @@ function TargetSelection({ state, board, item, busy, committing, selected, setSe
     {candidates.length === 0 && <Text role="status" c="orange">{itemActivationAvailability(state, item.id).error}</Text>}
     <SimpleGrid cols={{ base: 1, sm: definition.target === 'hand' ? 2 : 3 }} spacing="sm" className="item-target-grid">
       {candidates.map(target => {
-        const error = itemActivationError(state, item.id, target);
+        const error = itemActivationError(state, item.id, target) ?? battleError?.(item.id,target);
         const chosen = sameTarget(selected, target);
         if (target.kind === 'hand') {
           const stats = handStats(target.hand, board.handLevels[target.hand]);
@@ -197,7 +198,8 @@ function TargetSelection({ state, board, item, busy, committing, selected, setSe
   </Stack>;
 }
 
-export function ItemInventory({ board, state, busy, submit, onOpenChange }: {
+export function ItemInventory({ board, state, busy, submit, onOpenChange, battleError }: {
+  battleError?: (itemId: number, target?: ItemTarget) => string | null;
   board: Board;
   state: GameState;
   busy: boolean;
@@ -272,7 +274,7 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange }: {
               else { setSale(null); setActivationFailure('The inventory changed. Review the Item before selling.'); }
             }}><span className="button-currency-label">Sell for <CurrencyAmount currency="gold" value={itemSellValue(ITEMS[sale.type])} /></span></Button>
         </Group>
-      </Stack> : targetItem ? <TargetSelection state={state} board={board} item={targetItem} busy={busy} committing={committing}
+      </Stack> : targetItem ? <TargetSelection battleError={battleError} state={state} board={board} item={targetItem} busy={busy} committing={committing}
         selected={selectedTarget} setSelected={target => { setSelectedTarget(target); setActivationFailure(null); }}
         onBack={() => { setTargetItemId(null); setSelectedTarget(null); setActivationFailure(null); }}
         onConfirm={() => selectedTarget && activate(targetItem, selectedTarget)} />
@@ -292,6 +294,11 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange }: {
                 ? { error: 'Wait for the current action and animation to finish.', targets: [] }
                 : canonicalItem?.state === 'held' ? itemActivationAvailability(state, item.id)
                   : { error: 'This item changed while gameplay was resolving.', targets: [] };
+              if (battleError && availability && !availability.error) {
+                const errors = definition.target ? availability.targets.map(target => battleError(item.id, target))
+                  : [battleError(item.id)];
+                if (errors.length && errors.every(Boolean)) availability.error = errors[0];
+              }
               return <Paper key={item.id} ref={item.id === focusedItemId ? focusedCard : undefined} tabIndex={-1}
                 data-autofocus={item.id === focusedItemId || undefined}
                 withBorder p="md" data-item-id={item.id} data-testid={`inventory-item-${item.type}`}
@@ -305,12 +312,12 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange }: {
                   <Text size="xs" c="dimmed">{itemUseInstruction(item.type, state.rulesRevision ?? 1)}</Text>
                   <ItemDescription type={item.type} board={board} showPrerequisite={board.phase !== 'round'} />
                   <div className="item-availability" role="status">
-                    {activeStatus ? <Text size="sm" c="orange" fw={750}>{activeStatus}{itemSellingEnabled(state) && ' Active Items cannot be sold.'}</Text>
+                    {activeStatus ? <Text size="sm" c="orange" fw={750}>{activeStatus}{!battleError && itemSellingEnabled(state) && ' Active Items cannot be sold.'}</Text>
                       : availability?.error ? <Text size="sm" c="dimmed">Unavailable: {availability.error}</Text>
-                        : <Text size="sm" c="teal" fw={750}>Available now.</Text>}
+                        : <Text size="sm" c="teal" fw={750}>{battleError ? 'Available now · 1 AP' : 'Available now.'}</Text>}
                   </div>
                   {item.state === 'held' && <Group mt="auto" grow>
-                    {itemSellingEnabled(state) && <Button variant="light" color="red" disabled={busy || committing || !!itemSaleError(state, item.id)}
+                    {!battleError && itemSellingEnabled(state) && <Button variant="light" color="red" disabled={busy || committing || !!itemSaleError(state, item.id)}
                       aria-label={`Sell ${definition.name} for ${itemSellValue(definition)} Gold`}
                       onClick={() => setSale(item)}>
                       <span className="button-currency-label">Sell · <CurrencyAmount currency="gold" value={itemSellValue(definition)} /></span>

@@ -11,6 +11,7 @@ import { chunkForResolution, sessionForState } from './ledger';
 import { MemoryRunRepository } from './runRepository';
 import { availableHandIds } from './hands';
 import { currentQuest } from './quests';
+import { grantItem } from './items';
 import { placeFlameInstance } from './flames';
 
 function start(id: TreasuryId, win = false) {
@@ -249,5 +250,107 @@ describe('revision 13 Treasuries',()=>{
     expect(currentQuest(s)?.character).toBe('hunter');
     expect(s.prey?.hand).toBeTruthy();
     expect(s.treasury!.eligible.length).toBeGreaterThan(0);
+  });
+});
+
+describe('revision 22 Treasury credits', () => {
+  function trial(id: TreasuryId, clear = false) {
+    const s = kingdomFixture('clockwork', clear ? 'treasury-payout' : 'treasury', false, id, 'fresh', true).state;
+    s.dice.forEach((die,i) => { die.value = i < 2 ? 6 : 1; });
+    return s;
+  }
+  it.each(TREASURY_IDS)('reconciles %s on the clearing Hand', id => {
+    const s = trial(id,true);
+    const hand = id === 'bank' || id === 'tax' ? 'pair' : 'sixes';
+    const win = dispatch(s,{type:'PLAY',hand,dieIds:legalHandCombinations(s,hand)[0]});
+    expect(win.error).toBeUndefined();
+    const summary = win.state.roundSummary!;
+    expect(summary.treasury?.trial.id).toBe(id);
+    const t = summary.treasury!.trial;
+    const paid = win.events.filter(e => e.treasuryCredit).reduce((n,e)=>n+Number(e.amount),0);
+    expect(paid).toBe(['tax','vault'].includes(id) ? 0 : t.bonus);
+    expect(paid + summary.treasury!.bonusGold + summary.treasury!.bonusTemper).toBe(t.bonus);
+    expect(Object.values(summary.sources).reduce((a,b)=>a+b,0)).toBe(summary.totalGoldEarned);
+    expect(win.state.gold - s.gold).toBe(summary.totalGoldEarned);
+    expect(win.state.temper - s.temper).toBe(summary.temper.total);
+    expect(dispatch(win.state,{type:'PLAY',hand,dieIds:[0,1]}).error).toBeTruthy();
+  });
+  it.each(['mint','mine','archive','foundry','bank'] as const)('credits %s before clear and restores exactly once', async id => {
+    const s = trial(id);
+    if (id === 'bank') s.handLevels.pair = 4;
+    const hand = id === 'bank' ? 'pair' : 'sixes';
+    const r = dispatch(s,{type:'PLAY',hand,dieIds:[0,1]});
+    expect(r.error).toBeUndefined();
+    const t = r.state.treasury!;
+    expect(r.state.phase).toBe('round');
+    expect(t.credited).toBeGreaterThan(0);
+    expect(t.credited).toBe(t.bonus);
+    const currency = id === 'foundry' ? 'temper' : 'gold';
+    expect(r.state[currency] - s[currency]).toBe(t.bonus);
+    const repo = new MemoryRunRepository(), other = new MemoryRunRepository();
+    const {session,chunk}=portable(s);
+    await repo.commit('normal',session,[chunk]);
+    await repo.commit('normal',r.session,[r.ledgerChunk]);
+    await other.importSnapshot((await repo.exportSnapshot('normal'))!,{replaceExisting:false});
+    const restored=(await other.load('normal'))!.session.state;
+    expect(restored.treasury).toEqual(t);
+    new Resolver(restored).evaluate();
+    expect(restored[currency]).toBe(r.state[currency]);
+  });
+  it('rolls back earned and spent Gold on a failed attempt', () => {
+    const s=trial('mine');
+    placeFlameInstance(s,'bribery',50);
+    const opening=s.roundCheckpoint!.board.gold;
+    s.gold=0;
+    const earned=dispatch(s,{type:'PLAY',hand:'sixes',dieIds:[0,1]}).state;
+    expect(earned.gold).toBe(5);
+    const spent=dispatch(earned,{type:'ACTIVATE_BRIBERY'}).state;
+    expect(spent.gold).toBe(4);
+    spent.consumed=availableHandIds(spent);
+    const back=dispatch(spent,{type:'RETREAT'}).state;
+    expect(back.gold).toBe(opening);
+    unlockFixtureShop(back);
+    const retry=dispatch(back,{type:'RETRY_ROUND'});
+    expect(retry.error).toBeUndefined();
+    expect(retry.state.treasury?.credited).toBeUndefined();
+    expect(retry.state.gold).toBe(opening);
+  });
+  it('Escape Rope returns earned credits to the checkpoint without a Heart cost', () => {
+    const s = trial('mine');
+    const rope = grantItem(s,'escapeRope');
+    const earned = dispatch(s,{type:'PLAY',hand:'sixes',dieIds:[0,1]}).state;
+    const escaped = dispatch(earned,{type:'ACTIVATE_ITEM',itemId:rope.id});
+    expect(escaped.error).toBeUndefined();
+    expect(escaped.state.gold).toBe(s.roundCheckpoint!.board.gold);
+    expect(escaped.state.lives).toBe(s.lives);
+    expect(escaped.state.itemInventory.slots.some(slot=>slot?.id===rope.id)).toBe(false);
+  });
+  it('keeps Firewood Temper without carrying Foundry gains through a retry', () => {
+    const s = trial('foundry');
+    const flame = placeFlameInstance(s,'ultimate',80);
+    s.itemDiscovery.chapterOneCompleted = true;
+    const wood = grantItem(s,'firewood');
+    const earned = dispatch(s,{type:'PLAY',hand:'sixes',dieIds:[0,1]}).state;
+    const stoked = dispatch(earned,{type:'ACTIVATE_ITEM',itemId:wood.id,target:{kind:'ember',flameInstanceId:flame.instanceId}});
+    expect(stoked.error).toBeUndefined();
+    expect(stoked.state.temper).toBe(s.temper+11);
+    stoked.state.consumed = availableHandIds(stoked.state);
+    const retreat = dispatch(stoked.state,{type:'RETREAT'});
+    expect(retreat.error).toBeUndefined();
+    expect(retreat.state.temper).toBe(s.temper+10);
+  });
+  it('does not spend provisional Bank proceeds before a wager or sacrifice', () => {
+    for (const flame of ['doubleOrNothing','burnItDown'] as const) {
+      const s=trial('bank');
+      placeFlameInstance(s,flame,50);
+      s.handLevels.pair=4;
+      const r=new Resolver(s), gold=s.gold;
+      r.play('pair',[0,1]); r.evaluate();
+      expect(s.treasury!.bonus).toBeGreaterThan(0);
+      expect(s.gold).toBe(gold);
+      if (flame==='burnItDown') r.burnItDown(); else r.acceptDoubleOrNothing();
+      expect(s.treasury!.bonus).toBe(0);
+      expect(s.gold).toBe(gold);
+    }
   });
 });

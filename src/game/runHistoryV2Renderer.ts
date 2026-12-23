@@ -158,9 +158,11 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
       const transaction = event.transaction;
       if (transaction.type === 'round_payout' && transaction.treasury) {
         const t = transaction.treasury;
-        return TREASURIES[t.trial.id].name + ' · Guaranteed +' + t.guaranteedGold + ' Gold, +' + t.guaranteedTemper +
-          ' Temper · Performance +' + t.bonusGold + ' Gold, +' + t.bonusTemper + ' Temper · Round payout ' + transaction.total + ' Gold';
+        return TREASURIES[t.trial.id].name + ' · On completion +' + t.guaranteedGold + ' Gold, +' + t.guaranteedTemper +
+          ' Temper' + (t.bonusGold || t.bonusTemper ? ' · Bonus +' + t.bonusGold + ' Gold, +' + t.bonusTemper + ' Temper' : '') + ' · Round payout ' + transaction.total + ' Gold';
       }
+      if (transaction.type === 'gold_earned' && transaction.source === 'treasury')
+        return 'Treasury · +' + transaction.amount + ' Gold earned';
       if (transaction.type === 'gold_earned' && transaction.itemSale) {
         const sale = transaction.itemSale;
         const incoming = sale.incoming ? ` · took ${ITEMS[sale.incoming.itemType].name} #${number(sale.incoming.itemId)}` : '';

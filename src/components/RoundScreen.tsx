@@ -9,10 +9,10 @@ import { availableHandIds, encounterHandIds, HANDS, planQualification, ultimateH
 import { decimalPips, finalizeScore } from '../game/scoring';
 import { canPlay, hasLegalCombination, normalizeBoardSelection, selectBoardHand } from '../game/selection';
 import type { Selection } from '../game/selection';
-import type { Action, Board, GameEvent, MagicRerollChoice } from '../game/types';
+import type { Action, Board, GameEvent } from '../game/types';
 import { HandScorecard } from './HandList';
 import { ScoreResolution } from './ScoreResolution';
-import { fitScoreText } from '../game/scoreProjection';
+import { PlayControl, playShortcut } from './PlayControl';
 import { RoundScoreFraction, useGoalProjection } from './RoundScoreTransfer';
 import { CurrencyAmount } from './CurrencyAmount';
 import { activeEncounterDice, currentlyPlayableManualHands, lastPlayDanger, requiredEncounterDieIds, unavailableEncounterHands } from '../game/bosses';
@@ -23,7 +23,6 @@ import { usableManualRerolls } from '../game/specialOffers';
 import { RunActionLayout, RunActionPortal } from './RunActionRow';
 import { effectRuntime } from '../game/specialDice';
 import { DieTypeLabel } from './DieTypeLabel';
-import { LightningStrikeModal } from './LightningStrikeModal';
 import { bankReward, STEP as TREASURY_STEP } from '../game/treasuries';
 import { rightHand as isRightHand } from '../game/hands';
 import { canonicalPlayPreview } from '../game/playPreview';
@@ -31,19 +30,10 @@ import {
   CandidateFlamePresentationPlaybackGate, deriveFlamePresentations, flameCandidatePresentationKey,
   type FlamePresentation,
 } from '../game/flamePresentation';
-import { resolveManualRerollCost } from '../game/manualRerolls';
-import { distinctDieOutcomes } from '../game/dice';
 import { exactRatioNumber } from '../game/scoreMath';
 import type { DiceDisplay } from '../uiSettings';
 import { DisabledActionReason } from './DisabledActionReason';
-import { eligibleMagicDice, MagicRerollModal, type MagicSelectionMap } from './MagicRerollModal';
-
-interface PendingReroll {
-  dieIds: number[];
-  stage: 'magic' | 'lightning';
-  magicSelections: MagicSelectionMap;
-  magicChoices: MagicRerollChoice[];
-}
+import { RerollControl } from './RerollControl';
 
 export function RoundScreen({ guidance, board, event, busy, inputBlocked, openingRollPending = false, selection, setSelection, submit, skip, diceDisplay, animatedDice = false,
   decisionTimer, onFlamePresentationChange }: {
@@ -68,12 +58,11 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
   const roundBusy = busy;
   const speedDemonOwned = hasOwnedFlame(board, 'speedDemon');
   const flameCandidateGate = useRef(new CandidateFlamePresentationPlaybackGate());
-  const rerollButtonRef = useRef<HTMLButtonElement>(null);
   const [timerDecisionId, setTimerDecisionId] = useState(board.decisionId);
   const [qualificationChoiceOpen, setQualificationChoiceOpen] = useState(false);
-  const [pendingReroll, setPendingReroll] = useState<PendingReroll | null>(null);
+  const [rerollOpen, setRerollOpen] = useState(false);
   const [dareDevilOpen, setDareDevilOpen] = useState(false);
-  const blocked = inputBlocked || awaitingWardenChoice || qualificationChoiceOpen || pendingReroll !== null || dareDevilOpen;
+  const blocked = inputBlocked || awaitingWardenChoice || qualificationChoiceOpen || rerollOpen || dareDevilOpen;
   useLayoutEffect(() => {
     const now = performance.now();
     decisionTimer.reset(now, blocked);
@@ -121,34 +110,12 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
   [roundBusy, candidateFlamePresentation, board, preview?.hand, preview?.score, preview?.effectiveXMult,
     effectiveSelection.dieIds.join(',')]);
   useEffect(() => onFlamePresentationChange?.(flamePresentation), [flamePresentation, onFlamePresentationChange]);
-  const manualAction: Action = { type: 'MANUAL_REROLL', dieIds: effectiveSelection.dieIds };
-  const canReroll = validateAction(board, manualAction) === null;
-  const lightning = flameByType(board, 'lightningStrike');
-  const lightningPredictions = effectiveSelection.dieIds.flatMap(dieId => {
-    const die = encounterDice.find(candidate => candidate.id === dieId);
-    const outcome = die ? distinctDieOutcomes(die)[0] : undefined;
-    return outcome ? [{ dieId, outcome }] : [];
-  });
   const heldCargo = encounterDice.flatMap(die => {
     if (die.owner !== 'player' || !effectiveSelection.dieIds.includes(die.id)) return [];
     const remaining = heavyRestraints(board, die);
     return remaining ? [{ id: die.id, remaining }] : [];
   });
-  const lightningAction: Action = { type: 'ACTIVATE_LIGHTNING_STRIKE', predictions: lightningPredictions };
-  const lightningEligible = !!lightning && heldCargo.length < effectiveSelection.dieIds.length && lightningPredictions.length === effectiveSelection.dieIds.length
-    && validateAction(board, lightningAction) === null;
-  const selectedMagicDice = eligibleMagicDice(board, effectiveSelection.dieIds);
-  const selectedRerollDice = effectiveSelection.dieIds.length;
-  const rerollCost = resolveManualRerollCost(board, effectiveSelection.dieIds);
-  const carePackageRerolls = board.specialOfferEffects.carePackageRerolls;
   const manualRerolls = usableManualRerolls(board);
-  const rerollMainText = rerollCost.fullyCoveredByFlywheel ? 'FLYWHEEL' : selectedRerollDice === 0 ? 'REROLL'
-    : `REROLL ${selectedRerollDice} ${selectedRerollDice === 1 ? 'DIE' : 'DICE'}`;
-  const rerollResourceText = `${board.manualRerollsRemaining} REROLL${board.manualRerollsRemaining === 1 ? '' : 'S'} LEFT${carePackageRerolls
-    ? `, PLUS ${carePackageRerolls} CARE PACKAGE REROLL${carePackageRerolls === 1 ? '' : 'S'}` : ''}`;
-  const rerollVisualResourceText = `${board.manualRerollsRemaining} LEFT${carePackageRerolls ? ` + ${carePackageRerolls}` : ''}`;
-  const normalRerollFill = Math.max(0, Math.min(1,
-    board.manualRerollsRemaining / board.infernoRewards.upgrades.manualRerolls));
   const burn = flameByType(board, 'burnItDown');
   const burnAction: Action = { type: 'ACTIVATE_BURN_IT_DOWN' };
   const burnReason = burn ? validateAction(board, burnAction) : null;
@@ -198,28 +165,6 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
     if (interceptDareDevil) { setDareDevilOpen(true); return; }
     continuePlay();
   }
-  function submitReroll() {
-    const dieIds = [...effectiveSelection.dieIds];
-    if (selectedMagicDice.length) {
-      setPendingReroll({ dieIds, stage: 'magic', magicChoices: [],
-        magicSelections: Object.fromEntries(selectedMagicDice.map(die => [die.id, null])) });
-    } else if (lightningEligible) {
-      setPendingReroll({ dieIds, stage: 'lightning', magicChoices: [], magicSelections: {} });
-    } else submit(manualAction);
-  }
-  function continueMagicReroll(magicChoices: MagicRerollChoice[]) {
-    if (!pendingReroll) return;
-    if (lightningEligible) setPendingReroll({ ...pendingReroll, stage: 'lightning', magicChoices });
-    else {
-      submit({ type: 'MANUAL_REROLL', dieIds: pendingReroll.dieIds,
-        ...(magicChoices.length ? { magicChoices } : {}) });
-      setPendingReroll(null);
-    }
-  }
-  function cancelPendingReroll() {
-    setPendingReroll(null);
-    requestAnimationFrame(() => rerollButtonRef.current?.focus());
-  }
   function changeSelection(next: Selection) {
     setSelection(next);
   }
@@ -229,11 +174,7 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
   useEffect(() => {
     if (!valid || roundBusy || awaitingWardenChoice) return;
     function playOnEnter(keyEvent: KeyboardEvent) {
-      if (keyEvent.key !== 'Enter' || keyEvent.repeat || keyEvent.defaultPrevented) return;
-      const target = keyEvent.target instanceof HTMLElement ? keyEvent.target : null;
-      if (target?.closest('[role="dialog"], input, textarea, select, [contenteditable="true"]')) return;
-      const control = target?.closest('button, a, [role="button"]');
-      if (control && !control.closest('.scorecard-row, .die')) return;
+      if (!playShortcut(keyEvent)) return;
       keyEvent.preventDefault();
       submitPlay();
     }
@@ -316,18 +257,8 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
           </Text>}
           <RunActionLayout className={`round-action-layout${allIn || bribery ? ' has-play-modifiers' : ''}`}
             left={!awaitingWardenChoice ? <>
-              <Button ref={rerollButtonRef} className="reroll-action" size="sm" variant="default" disabled={roundBusy || !canReroll} data-tutorial="reroll-button"
-                aria-label={`${rerollMainText}${selectedRerollDice > 0 ? ` · COST ${rerollCost.resourceCost}` : ''} · ${rerollResourceText}${selectedMagicDice.length ? ' · Opens Magic choices' : ''}${lightningEligible ? ' · Opens Lightning Strike prediction' : ''}`} data-testid="manual-reroll"
-                data-normal-fill-percent={Math.round(normalRerollFill * 100)} onClick={submitReroll}>
-                <span className="reroll-resource-fill" style={{ transform: `scaleX(${normalRerollFill})` }} aria-hidden="true" />
-                <span className="reroll-action-copy">
-                  <span className="reroll-action-main">{rerollMainText}</span>
-                  <span className="reroll-action-resource">
-                    {selectedRerollDice > 0 && <span>{rerollCost.fullyCoveredByFlywheel && `${selectedRerollDice} ${selectedRerollDice === 1 ? 'DIE' : 'DICE'} · `}COST {rerollCost.resourceCost}</span>}
-                    <span>{rerollVisualResourceText}{lightningEligible ? ' · STRIKE' : ''}</span>
-                  </span>
-                </span>
-              </Button>
+              <RerollControl board={board} dieIds={effectiveSelection.dieIds} diceDisplay={diceDisplay} animatedDice={animatedDice}
+                disabled={roundBusy} onOpenChange={setRerollOpen} submit={submit} />
             </> : undefined}
             right={awaitingWardenChoice
               ? <Button className="unlock-action" size="sm" color="cyan" disabled={roundBusy || selectedWardenDieId === null}
@@ -350,28 +281,13 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
                     {briberyReason && <DisabledActionReason action="Bribery" reason={briberyReason} testId="bribery-unavailable-reason" />}
                   </div>}
                 </div>}
-                <Button className="play-action" size="sm"
-                  aria-label={`${playTitle}${equation ? `, ${equation}` : ''}${playUnavailableReason ? `. Unavailable: ${playUnavailableReason}` : ''}`}
-                  title={playUnavailableReason ?? undefined} disabled={roundBusy || !valid}
-                  data-testid="play-action" data-tutorial="play-action" onClick={submitPlay}>
-                  <span className="play-action-title">{playTitle}</span>
-                  {(speedEquation || equation) && <span className="play-equation" title={speedEquation ?? equation ?? undefined}>{fitScoreText((speedEquation ?? equation)!)}</span>}
-                </Button>
+                <PlayControl label={playTitle} equation={speedEquation || equation} reason={playUnavailableReason}
+                  description={`${playTitle}${equation ? `, ${equation}` : ''}${playUnavailableReason ? `. Unavailable: ${playUnavailableReason}` : ''}`}
+                  disabled={roundBusy || !valid} onPlay={submitPlay} />
                 {playUnavailableReason && <DisabledActionReason action="Play" reason={playUnavailableReason} testId="play-unavailable-reason" />}
               </div>} />
         </div>
     </Paper></RunActionPortal>
-    <MagicRerollModal board={board} dieIds={pendingReroll?.dieIds ?? []} display={diceDisplay}
-      opened={pendingReroll?.stage === 'magic'} selections={pendingReroll?.magicSelections ?? {}}
-      animatedDice={animatedDice}
-      onSelectionsChange={magicSelections => setPendingReroll(current => current ? { ...current, magicSelections } : current)}
-      onClose={cancelPendingReroll} onContinue={continueMagicReroll} continuesToLightning={lightningEligible} />
-    <LightningStrikeModal board={board} dieIds={pendingReroll?.dieIds ?? []} display={diceDisplay}
-      opened={pendingReroll?.stage === 'lightning'} magicChoices={pendingReroll?.magicChoices ?? []}
-      animatedDice={animatedDice}
-      onBack={pendingReroll && Object.keys(pendingReroll.magicSelections).length
-        ? () => setPendingReroll(current => current ? { ...current, stage: 'magic' } : current) : undefined}
-      onClose={cancelPendingReroll} submit={submit} />
     <Modal opened={dareDevilOpen} onClose={() => setDareDevilOpen(false)} centered className="dare-devil-modal"
       title={<Stack gap={0}><Text fw={900}>Dare Devil</Text><Text size="sm" c="dimmed">Up the ante by rerolling all dice?</Text></Stack>}
       closeButtonProps={{ 'aria-label': 'Close Dare Devil choice' }}>

@@ -43,7 +43,7 @@ function stageTreasury(state: GameState, preset: TreasuryPreset) {
 }
 
 export function kingdomFixture(id: KingdomId, scene: KingdomScene, developed: boolean, treasury?: TreasuryId,
-  preset: TreasuryPreset = 'fresh') {
+  preset: TreasuryPreset = 'fresh', immediate = false) {
   const characterScene = ['quest','hexer','quiet'].includes(scene);
   const chapter = Math.max(KINGDOMS[id].chapter, characterScene || scene === 'treasury-hunt' ? 2 : 1);
   const probe = newRun('kingdom-preview', undefined, { rulesRevision: 18 }).state;
@@ -62,7 +62,7 @@ export function kingdomFixture(id: KingdomId, scene: KingdomScene, developed: bo
   if (!seed) throw new Error('No matching kingdom fixture seed.');
   // Transition fixtures reproduce revision 13. Balance previews use the current rules.
   const liveBalance = id === 'feudal' && ['trial','preparation','conquest'].includes(scene) || treasury === 'mint' && scene.startsWith('treasury') && scene !== 'treasury-hunt';
-  const initial = newRun(seed,undefined,{rulesRevision:liveBalance ? 18 : 13});
+  const initial = newRun(seed,undefined,{rulesRevision:immediate && scene.startsWith('treasury') ? 22 : liveBalance ? 18 : 13});
   let state = initial.state;
   if (scene === 'treasury-hunt') {
     state.round = (chapter-1)*6;

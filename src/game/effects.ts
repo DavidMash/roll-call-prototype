@@ -442,7 +442,7 @@ export class Resolver {
           chapter: record.chapterNumber, ...(this.state.chapterPlans[record.chapterNumber]?.merchantRound && {merchantRound:this.state.chapterPlans[record.chapterNumber]!.merchantRound}), ...(record.treasury && { treasury: record.treasury }), miniBoss: record.chapterMiniBoss, boss: record.chapterBoss, ...(record.kingdom && { kingdom: record.kingdom, finalTrial: KINGDOMS[record.kingdom].trial }) });
         break;
       case 'GOLD_ADDED':
-        if (record.goldSource && ['roundBase', 'unusedRerolls', 'interest', 'bossReward', 'treasury'].includes(record.goldSource)) break;
+        if (!record.treasuryCredit && record.goldSource && ['roundBase', 'unusedRerolls', 'interest', 'bossReward', 'treasury'].includes(record.goldSource)) break;
         if (record.goldSource && typeof record.amount === 'number') this.emitV2({ kind: 'shop_transaction',
           transaction: { type: 'gold_earned', source: record.goldSource, amount: record.amount,
             ...(record.itemSale && { itemSale: record.itemSale }) } });
@@ -660,11 +660,11 @@ export class Resolver {
     if (fetchTargetIsEligible(this.state, this.state.fetchTarget)) return;
     this.setFetchTarget(this.state.fetchTarget, reason);
   }
-  addGold(amount: number, message: string, goldSource: GoldSource, dieId?: number, itemSale?: EventRecord['itemSale']): void {
+  addGold(amount: number, message: string, goldSource: GoldSource, dieId?: number, itemSale?: EventRecord['itemSale'], treasuryCredit = false): void {
     this.state.gold += amount;
     this.state.stats.goldEarned += amount;
     this.state.stats.goldBySource[goldSource] = (this.state.stats.goldBySource[goldSource] ?? 0) + amount;
-    this.emit({ type: 'GOLD_ADDED', amount, message, goldSource, ...(itemSale && { itemSale }), dieIds: dieId === undefined ? undefined : [dieId] });
+    this.emit({ type: 'GOLD_ADDED', amount, message, goldSource, ...(treasuryCredit && { treasuryCredit: 'gold' as const }), ...(itemSale && { itemSale }), dieIds: dieId === undefined ? undefined : [dieId] });
   }
   spendGold(amount: number, message: string, goldSpendSource: GoldSpendSource): void {
     const roomRemoval = this.state.phase === 'quest' && goldSpendSource === 'diceRemoval' && (currentQuest(this.state)?.delivery ?? currentQuest(this.state)?.cartel)?.room;
@@ -679,7 +679,7 @@ export class Resolver {
     }
     this.emit({ type: 'GOLD_SPENT', amount, message, goldSpendSource });
   }
-  addTemper(amount: number, source: TemperSource, message: string): void {
+  addTemper(amount: number, source: TemperSource, message: string, treasuryCredit = false): void {
     if (!Number.isSafeInteger(amount) || amount <= 0) return;
     this.state.temper += amount;
     this.state.forgeUnlocked ||= forgeRevealEligible(this.state.diceInventory, this.state.temper);
@@ -698,7 +698,7 @@ export class Resolver {
     this.emitV2({ kind: 'temper_changed', operation: 'earned', source, amount, balance: this.state.temper,
       shopVisitId: this.state.shop?.visitId ?? null });
     this.emit({ type: 'TEMPER_CHANGED', amount, temperSource: source, temperBalance: this.state.temper,
-      message: `${message} · +${amount} Temper` });
+      ...(treasuryCredit && { treasuryCredit: 'temper' as const }), message: `${message} · +${amount} Temper` });
   }
   private commitRoundTemper(): void {
     for (const source of ['overkill', 'boardRefresh', 'miniBoss', 'boss'] as const) {
@@ -880,8 +880,12 @@ export class Resolver {
     checkpoint.flameSlots = structuredClone(this.state.flameSlots);
     checkpoint.maxCharge = this.state.maxCharge;
     checkpoint.chargeXMult = Math.min(checkpoint.chargeXMult, checkpoint.maxCharge);
-    checkpoint.temper = this.state.temper;
-    checkpoint.forgeUnlocked = this.state.forgeUnlocked;
+    // Firewood survives Bust. A Foundry payment in the same wallet must not.
+    const foundry = this.state.treasury?.id === 'foundry' ? this.state.treasury.credited ?? 0 : 0;
+    checkpoint.temper = this.state.temper - foundry;
+    checkpoint.forgeUnlocked = foundry
+      ? checkpoint.forgeUnlocked || forgeRevealEligible(this.state.diceInventory, checkpoint.temper)
+      : this.state.forgeUnlocked;
     checkpoint.infernoProgress = structuredClone(this.state.infernoProgress);
   }
 
@@ -2267,7 +2271,8 @@ export class Resolver {
       if (this.state.treasury?.id === 'mint' && result && !result.intercepted) {
         recordMintRoll(this.state.treasury, result.dieId, result.afterFace, this.state.rulesRevision ?? 1);
         this.emit({ type: 'BOSS_HAND_CHANGED', boss: 'juggler', dieIds: [result.dieId], amount: this.state.treasury.bonus,
-          message: treasuryStatus(this.state.treasury) });
+          message: treasuryStatus(this.state.treasury, this.dieLabel(result.dieId)) });
+        this.creditTreasury(result.dieId);
       }
     };
     const reason = jugglerExtra !== null ? this.challengeName('The Juggler') + ' post-hand roll' : 'Post-hand reroll';
@@ -2749,6 +2754,7 @@ export class Resolver {
       const before = t.bonus;
       recordTreasuryHand(t, hand, playSource, rightHand(hand), scoringIds, score, this.state.target, intent.scorePackageId, this.state.bossSilenced);
       if (before !== t.bonus) this.emit({ type: 'BOSS_HAND_CHANGED', boss: TREASURIES[t.id].mechanic, hand, amount: t.bonus, message: treasuryStatus(t) });
+      if (t.id !== 'bank') this.creditTreasury();
     }
     // The award is the last beat that presents this hand's score breakdown.
     this.handAccumulator = null;
@@ -4704,8 +4710,23 @@ export class Resolver {
 
   evaluate(): void { this.evaluateClear(false); }
 
+  private creditTreasury(dieId?: number) {
+    const t = this.state.treasury;
+    if (!t || (this.state.rulesRevision ?? 1) < 22 || t.settledPreviously || t.id === 'tax' || t.id === 'vault') return;
+    // The Bank can still lose its first package to a wager or score sacrifice.
+    if (t.id === 'bank' && (this.state.scoreWagers.pendingDoubleOrNothing?.packageId === t.bankPackage
+      || this.chargeFlameSource('burnItDown'))) return;
+    const amount = t.bonus - (t.credited ?? 0);
+    if (amount <= 0) return;
+    t.credited = t.bonus;
+    const name = TREASURIES[t.id].name;
+    if (t.id === 'foundry') this.addTemper(amount, 'treasury', name, true);
+    else this.addGold(amount, name + ' · +' + amount + ' Gold', 'treasury', dieId, undefined, true);
+  }
+
   private evaluateClear(competitive: boolean): void {
     if (this.state.participant || this.state.phase !== 'round') return;
+    if (this.state.treasury?.id === 'bank') this.creditTreasury();
     const current = this.state.stats.rounds.at(-1)!;
     current.finalScore = this.state.score;
     const mandatoryBossSatisfied = this.state.bossSilenced || this.state.boss?.type !== 'warden'
@@ -4752,9 +4773,10 @@ export class Resolver {
         if (this.state.attemptHands) (lifecycle.precedingHands ??= {})[this.state.round] = [...this.state.attemptHands];
         if (trialState) {
           const pays = !lifecycle.treasuryPaid;
+          const outstanding = trialState.bonus - (trialState.credited ?? 0);
           treasury = { trial: structuredClone(trialState), guaranteedGold: pays ? TREASURY_GOLD : 0,
-            guaranteedTemper: pays ? TREASURY_TEMPER : 0, bonusGold: pays && trialState.id !== 'foundry' ? trialState.bonus : 0,
-            bonusTemper: pays && trialState.id === 'foundry' ? trialState.bonus : 0 };
+            guaranteedTemper: pays ? TREASURY_TEMPER : 0, bonusGold: pays && trialState.id !== 'foundry' ? outstanding : 0,
+            bonusTemper: pays && trialState.id === 'foundry' ? outstanding : 0 };
           lifecycle.treasuryPaid = true;
         }
       }
@@ -4783,7 +4805,8 @@ export class Resolver {
       this.commitRoundTemper();
       const goldenGold = this.state.stats.goldBySource.golden - current.goldBySourceBefore.golden;
       const jackpotGold = this.state.stats.goldBySource.jackpot - current.goldBySourceBefore.jackpot;
-      const knownGold = payout.baseGold + payout.unusedRerollGold + payout.interestGold + payout.bossRewardGold + treasuryGold + goldenGold + jackpotGold;
+      const credited = trialState?.credited ?? 0;
+      const knownGold = (trialState?.id === 'foundry' ? 0 : credited) + payout.baseGold + payout.unusedRerollGold + payout.interestGold + payout.bossRewardGold + treasuryGold + goldenGold + jackpotGold;
       const itemSaleGold = (this.state.stats.goldBySource.itemSale ?? 0) - (current.goldBySourceBefore.itemSale ?? 0);
       const totalGoldEarned = Object.entries(this.state.stats.goldBySource)
         .filter(([source]) => source !== 'itemSale')
@@ -4794,10 +4817,11 @@ export class Resolver {
         score: this.state.score, target: this.state.target, goldBefore: current.goldBefore + itemSaleGold, goldAfter: this.state.gold,
         ...(treasury && { treasury }), totalGoldEarned, sources: {
           ...(treasury && { treasuryGold }),
+          ...(credited && trialState?.id !== 'foundry' && { treasuryEarnedGold: credited }),
           baseRewardGold: payout.baseGold, unusedRerollGold: payout.unusedRerollGold, interestGold: payout.interestGold,
           bossRewardGold: payout.bossRewardGold, goldenGold, jackpotGold, otherGold: totalGoldEarned - knownGold,
         },
-        temper: { ...this.state.roundTemper, total: temperTotal + treasuryTemper },
+        temper: { ...this.state.roundTemper, total: temperTotal + treasuryTemper + (trialState?.id === 'foundry' ? credited : 0) },
       };
       if (Object.values(summary.sources).reduce((sum, amount) => sum + amount, 0) !== totalGoldEarned)
         throw new Error('Round Summary Gold sources do not reconcile.');

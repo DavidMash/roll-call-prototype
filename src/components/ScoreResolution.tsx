@@ -49,7 +49,8 @@ export function ScoreResolution({ event, busy, onSkip, idleText, scoreText }: {
       {scoreText && <Text className="round-score-readout" data-testid="round-score-progress" data-tutorial="goal">{scoreText}</Text>}
       {busy && <Button size="compact-xs" variant="subtle" color="gray" onClick={onSkip}>Skip playback</Button>}
     </Group>
-    {score ? <div className="score-resolution-stage" data-testid="hand-accumulator"
+    {event?.treasuryCredit ? <Text fw={800} className="selection-summary" role="status">{event.message}</Text>
+      : score ? <div className="score-resolution-stage" data-testid="hand-accumulator"
       style={{ '--award-color': scoreTint(score.xMult) } as CSSProperties}>
       <div ref={formula} className={`score-formula${merging ? ' is-merging' : ''}${score.showXMult ? ' has-xmult' : ''}${score.showInferno && score.inferno > 1n ? ' has-inferno' : ''}`} aria-hidden="true">
         <ScoreBox label="PIPS" value={score.exactPips ?? score.pips} color="pips" active={score.activeMetric} tutorial="score-pips" />
@@ -74,6 +75,6 @@ export function ScoreResolution({ event, busy, onSkip, idleText, scoreText }: {
         aria-live={score.finalScore !== null ? 'polite' : 'off'} aria-atomic="true">{scoreAnnouncement(score)}</span>
     </div> : null}
     {!event && !busy && idleText && <Text className="selection-summary" fw={700} aria-live="polite">{idleText}</Text>}
-    <span className="visually-hidden" role="status">{!score && busy ? event?.message : ''}</span>
+    <span className="visually-hidden" role="status">{!score && busy && !event?.treasuryCredit ? event?.message : ''}</span>
   </Paper>;
 }

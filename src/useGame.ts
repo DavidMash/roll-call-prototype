@@ -35,7 +35,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
   // Keep recorded pre-Guardian journeys playable from the development title screen.
   const legacy = import.meta.env.DEV && new URLSearchParams(location.search).get('legacyCampaign');
   const campaignRevision = import.meta.env.DEV && slot === 'normal'
-    ? legacy === '18' ? 18 as const : legacy === '19' ? 19 as const : legacy === '20' ? 20 as const : 21 as const
+    ? legacy === '18' ? 18 as const : legacy === '19' ? 19 as const : legacy === '20' ? 20 as const : legacy === '21' ? 21 as const : 22 as const
     : undefined;
   const [initial] = useState(() => newRun(requestedSeed ?? fallbackSeed, undefined, { debugTraceMode, ...(campaignRevision && { rulesRevision: campaignRevision }) }));
   const [result, setResult] = useState<Resolution>(() => projectHandPlayback(initial, rivePresentation));

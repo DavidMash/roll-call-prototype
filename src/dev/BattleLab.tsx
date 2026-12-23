@@ -189,6 +189,8 @@ export default function BattleLab({integration}: {integration?: {
     reviewing,
     speed,
     locked,
+    false, battle, false,
+    (['human', 'opponent'] as const).filter(id => battle.status(id).stage === 'finished'),
   );
   useEffect(() => {
     if (!integration && reviewing && session.opening.length)

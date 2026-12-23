@@ -14,7 +14,7 @@ import { RoundScreen } from './components/RoundScreen';
 import { RestoreLivesModal } from './components/RestoreLivesModal';
 import {Police,Risk} from './components/characters/Cartel';
 import { ShopScreen } from './components/ShopScreen';
-import { TopHud } from './components/TopHud';
+import { CampaignMenu, TopHud } from './components/TopHud';
 import { PeltDecision } from './components/characters/Hunt';
 import { QuestEncounter } from './components/characters/QuestEncounter';
 import { currentQuest } from './game/quests';
@@ -218,6 +218,10 @@ export default function App() {
   useLayoutEffect(() => { currencyTransfers.syncCommitted(state.gold, state.temper); }, [currencyTransfers, state.gold, state.temper]);
   useLayoutEffect(() => {
     const awards = event?.dieGoldAward ? [{ ...event.dieGoldAward, dieId: event.dieIds?.[0] }] : event?.breakdownGold;
+    if (event?.treasuryCredit && busy) {
+      currencyTransfers.presentTreasury(event);
+      return;
+    }
     if (awards?.length) {
       // The dock can reposition when the scoring cue appears. Measure its on-screen die after layout.
       const frame = requestAnimationFrame(() => {
@@ -273,7 +277,7 @@ export default function App() {
     const activation = currencyTransfers.consumeActivation();
     if (!game.submit(action, resolution => {
       tips.advance(action);
-      currencyTransfers.prepareResolution(before, resolution.state, action, resolution.events, activation);
+      currencyTransfers.prepareResolution(before, resolution.state, action, resolution.events, activation, speed === 'instant');
       if (action.type === 'UNLOCK_WARDEN_DIE') {
         setSelection(toggleBoardDie(resolution.state, emptySelection(), action.dieId));
       } else if (action.type === 'DEPLOY_TANK') {
@@ -285,6 +289,7 @@ export default function App() {
     return true;
   }
   function restart(seed: string) {
+    setEnterKing(false);
     setFreshRunEntry(true);
     if (runMode === 'scenario') {
       const definition = scenarioById(state.scenario?.id) ?? selectedScenario;
@@ -333,6 +338,7 @@ export default function App() {
     if (destination === 'home') { setFreshRunEntry(false); setRunMode(null); }
   }
   function returnToTitle() {
+    setEnterKing(false);
     entryRequest.current++;
     setRequestedMode(null);
     setGameMenuOpen(false);
@@ -482,14 +488,37 @@ export default function App() {
     {canPlay && !welcome.needed && <AchievementNotification controller={playerProfiles} />}</>;
   const stop = state.routing?.gate?.stop;
   const street = (state.rulesRevision??1)>=21 && (stop?.at==='patrol'||stop?.source==='cartel-debt');
+  const runDialogs = <>
+    {runInfoOpen && <RunInfoModal state={state} repository={game.repository} runId={game.runSession.ledger.runId}
+      busy={busy} opened onClose={() => setRunInfoOpen(false)}
+      seedInput={seedInput} setSeedInput={setSeedInput} startSeed={() => restart(seedInput.trim())}
+      restartSeed={() => restart(state.seed)} newSeed={() => restart(freshSeed())}
+      hideRunControls={runMode === 'daily'} />}
+    <HelpModal board={board} opened={helpOpen} onClose={() => setHelpOpen(false)} />
+    {cloudAccount.user && <PlaytestNoteDialog opened={playtestNoteOpen} accountId={cloudAccount.user.id}
+      context={playtestNoteContext} ensureArchived={ensureCurrentRunArchived}
+      onClose={() => setPlaytestNoteContext(null)} />}
+  </>;
   const receiptSource=state.battleJournal?.awaiting && state.battleJournal.receipts.at(-1)?.source;
   if (street && !busy && !stop?.initiative) return <Police state={state} submit={submit}/>;
   if ((runMode === 'normal' || runMode === 'daily') && (enterKing || (street && stop?.initiative && (!busy || state.battleJournal?.pending)) || receiptSource==='police'||receiptSource==='cartel-debt'|| state.battleJournal?.pending?.source.startsWith('king:')
       || (state.battleJournal?.awaiting && state.battleJournal.receipts.at(-1)?.source.startsWith('king:')))) {
     return <Suspense fallback={<p>Entering the Final Trial…</p>}>
+      <CampaignMenu.Provider value={{
+        speed, diceDisplay, diceRenderer, tipsEnabled, setTipsEnabled: tips.toggle,
+        run: state, overlay: runInfoOpen || helpOpen || playtestNoteOpen,
+        setSpeed: value => { setSpeedOverride(null); changePreference({ speed: value }); },
+        setDiceDisplay: value => changePreference({ diceDisplay: value }),
+        setDiceRenderer: value => changePreference({ diceRenderer: value }),
+        animatedDiceUnavailable: riveUnavailable, openRunInfo: () => setRunInfoOpen(true),
+        openHelp: () => setHelpOpen(true), openPlaytestNote: cloudAccount.user ? openMidRunNote : undefined,
+        returnToTitle,
+      }}>
+      {runDialogs}
       <KingTrial run={state} saving={game.busy} instant={speed === 'instant'} commit={next => {
         if (game.commitBattle?.(next) && !next.state.battleJournal?.awaiting && !next.state.battleJournal?.pending) setEnterKing(false);
       }}/>
+      </CampaignMenu.Provider>
     </Suspense>;
   }
   return <RulesRevisionContext.Provider value={board.rulesRevision ?? 1}><PlayerProfileModal controller={playerProfiles} account={modeAccount} />
@@ -540,7 +569,7 @@ export default function App() {
         : board.phase === 'quest' && quest ? <QuestEncounter state={state} key={quest.id} quest={quest} round={state.round} submit={submit} busy={busy}/>
         : showingBossIntro ? <BossEncounterScreen board={state} busy={busy} submit={submit} />
         : board.phase === 'roundSummary' && board.roundSummary ? <RoundSummaryScreen discoveredTemper={state.stats.temperEarned > 0 || tipProgress.seen.has('first-temper@1')} board={board} busy={busy} submit={submit} />
-        : board.phase === 'infernoVisit' && board.infernoVisit ? <ChapterInferno key={board.infernoVisit.chapter+'-'+board.infernoVisit.stage} board={board} busy={busy} submit={submit}/>
+        : board.phase === 'infernoVisit' && board.infernoVisit ? <ChapterInferno key={board.infernoVisit.chapter} board={board} busy={busy} submit={submit}/>
         : board.phase === 'infernoMeter' && board.infernoMeter.current ? <InfernoMeterScreen board={board}
           submit={submit} autoContinue={!anyDialogOpen && tips.applicableTopic !== 'inferno'} />
         : board.phase === 'inferno' && board.infernoEvaluation ? <InfernoEvaluationScreen board={board} inventory={state.diceInventory} submit={submit} />
@@ -606,12 +635,7 @@ export default function App() {
       selectedFlameOffer={selectedFlameOffer}
       submit={submit} openFaceDetails={setFaceDetails} openFlameDetails={openFlameDetails} />}
     {board.phase !== 'inferno' && board.phase !== 'infernoReward' && board.phase !== 'merchant' && <RunActionRow setTarget={setActionRowTarget} />}
-    {runInfoOpen && <RunInfoModal state={state} repository={game.repository} runId={game.runSession.ledger.runId}
-      busy={busy} opened onClose={() => setRunInfoOpen(false)}
-      seedInput={seedInput} setSeedInput={setSeedInput} startSeed={() => restart(seedInput.trim())}
-      restartSeed={() => restart(state.seed)} newSeed={() => restart(freshSeed())}
-      hideRunControls={runMode === 'daily'} />}
-    <HelpModal board={board} opened={helpOpen} onClose={() => setHelpOpen(false)} />
+    {runDialogs}
     <RestoreLivesModal board={board} opened={restoreLivesOpen && board.phase === 'shop'} busy={busy}
       onClose={() => setRestoreLivesOpen(false)} submit={submit} />
     <FaceDetailsModal board={board} target={faceDetails} diceDisplay={diceDisplay} animatedDice={animatedDiceRequested}
@@ -619,10 +643,7 @@ export default function App() {
       onClose={() => setFaceDetails(null)} submit={submit} />
     <FlameDetailsModal board={board} inventory={state.diceInventory} target={flameDetails} busy={busy} actionsEnabled={!busy && !showingChapterSplash && !showingMap}
       onClose={closeFlameDetails} submit={submit} />
-    {cloudAccount.user && <PlaytestNoteDialog opened={playtestNoteOpen} accountId={cloudAccount.user.id}
-      context={playtestNoteContext} ensureArchived={ensureCurrentRunArchived}
-      onClose={() => setPlaytestNoteContext(null)} />}
-    <CurrencyTransferLayer />
+        <CurrencyTransferLayer />
     </RoundScoreTransfer>
   </Container></RunActionRowContext.Provider></CurrencyTransferProvider></RiveDiceProvider></RulesRevisionContext.Provider>;
 }

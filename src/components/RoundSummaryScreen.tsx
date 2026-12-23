@@ -26,14 +26,14 @@ export function RoundSummaryScreen({ board, busy, submit, discoveredTemper = fal
     { label: 'Jackpot', amount: summary.sources.jackpotGold },
     { label: 'Other Gold', amount: summary.sources.otherGold },
     ...(summary.treasury ? [
-      { label: 'Guaranteed Treasury Gold', amount: summary.treasury.guaranteedGold },
+      { label: 'Treasury reward', amount: summary.treasury.guaranteedGold },
       { label: 'Treasury bonus Gold', amount: summary.treasury.bonusGold },
     ] : []),
     { label: miniBoss ? 'Mini-Boss Reward' : kingdom ? 'Final Trial Reward' : 'Boss Reward', amount: summary.sources.bossRewardGold },
   ];
   const temperRows = [
     ...(summary.treasury ? [
-      { label: 'Guaranteed Treasury Temper', amount: summary.treasury.guaranteedTemper },
+      { label: 'Treasury reward', amount: summary.treasury.guaranteedTemper },
       { label: 'Foundry bonus Temper', amount: summary.treasury.bonusTemper },
     ] : []),
     { label: 'Overkill', amount: summary.temper.overkill },
@@ -51,13 +51,14 @@ export function RoundSummaryScreen({ board, busy, submit, discoveredTemper = fal
         {summary.encounterType !== 'normal' && <Text fw={850}>{kingdom ? kingdom.name : encounter?.name}</Text>}
         <Text fw={800} size="lg" data-testid="summary-score">{formatScoreProgress(summary.score, summary.target)}</Text>
       </div>
+      {!!summary.treasury?.trial.credited && <Text size="sm">Already earned · {summary.treasury.trial.credited} {summary.treasury.trial.id === 'foundry' ? 'Temper' : 'Gold'} from the Treasury</Text>}
       <Paper className="summary-gold-card" p="md" data-tutorial="payout">
         <Group justify="space-between" align="baseline" data-zero={summary.totalGoldEarned === 0 || undefined}>
           <Text fw={900}><RichDescription copy={[term('gold', 'GOLD')]} /> EARNED</Text>
           <Text data-zero={summary.totalGoldEarned === 0 || undefined} className="summary-total" fw={950} size="xl" data-testid="summary-gold-earned"><CurrencyAmount currency="gold" value={summary.totalGoldEarned} sign={summary.totalGoldEarned ? '+' : ''} /></Text>
         </Group>
         <div className="summary-gold-rows" data-testid="summary-gold-breakdown">
-          {rows.filter((row, index) => row.amount > 0 || index < 3 || !!summary.treasury && labelIsTreasury(row.label)).map(({ label, amount }) => <div className="summary-gold-row" key={label} data-zero={amount === 0 || undefined}
+          {rows.filter((row, index) => row.amount > 0 || index < 3 || !!summary.treasury && labelIsTreasury(row.label) && !summary.treasury.trial.credited).map(({ label, amount }) => <div className="summary-gold-row" key={label} data-zero={amount === 0 || undefined}
             data-tutorial={label === 'Unused Rerolls' ? 'payout-rerolls' : label === 'Interest' ? 'payout-interest' : undefined}>
             <Text size="sm">{label}</Text><Text size="sm" fw={850}><CurrencyAmount currency="gold" value={amount} sign={amount ? '+' : ''} /></Text>
           </div>)}

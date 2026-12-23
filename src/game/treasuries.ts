@@ -22,7 +22,7 @@ interface TreasuryDefinition {
   rule: string;
 }
 function mintRule(rewards: readonly number[]) {
-  return `After a manual Left Hand, roll one extra equipped Die if available. Faces 1–3 earn ${rewards[1]} Gold, 4 earns ${rewards[4]}, 5 earns ${rewards[5]}, 6 earns ${rewards[6]} and 7–9 earn ${rewards[7]}. Maximum ${RESERVE} Gold.`;
+  return `Manually Play a Left Hand to roll an extra available Die and earn Gold. Faces 1–3 earn ${rewards[1]} Gold, 4 earns ${rewards[4]}, 5 earns ${rewards[5]}, 6 earns ${rewards[6]} and 7–9 earn ${rewards[7]}. Maximum ${RESERVE} Gold.`;
 }
 export const TREASURIES = {
   bank: { name: 'THE ROYAL BANK', flavor: 'You get one shot to grab what you can. Make it count.',
@@ -30,7 +30,7 @@ export const TREASURIES = {
     rule: 'Your first Right Hand scores normally. Earn 5, 10, 15 or 25 Gold for reaching 10%, 25%, 50% or 100% of the Goal with it. Later Right Hands score ×0.25.' },
   tax: { name: 'THE TAX OFFICE', flavor: 'The less you spend, the more you steal.',
     primary: '#32B982', secondary: '#98E5B9', mechanic: 'capitalReturn', chapter: 1, currency: 'Gold',
-    rule: 'Start with a 25 Gold Treasury bonus. Each Right Hand reduces it by 5 Gold.' },
+    rule: 'On completion, collect up to 25 bonus Gold. Each Right Hand reduces it by 5 Gold.' },
   mine: { name: 'THE GOLD MINE', flavor: "There's Gold in every roll. Dig deep.",
     primary: '#C87C50', secondary: '#F2BB85', mechanic: 'crawler', chapter: 1, currency: 'Gold',
     rule: 'Only one scoring Die rerolls after a manual Hand. Earn 5 Gold for every two physical Dice that score, up to 25 Gold. Free Plays count.' },
@@ -61,6 +61,7 @@ export function treasuryAt(board: Pick<Board, 'chapterPlans'>, round: number) {
 export interface TreasuryState {
   id: TreasuryId;
   bonus: number;
+  credited?: number;
   progress: number;
   eligible: HandId[];
   rewarded: HandId[];
@@ -108,9 +109,10 @@ export function recordMintRoll(t: TreasuryState, dieId: number, face: number, re
   t.progress++;
   t.mintRoll = { dieId, face, earned };
 }
-export function treasuryStatus(t: TreasuryState) {
+export function treasuryStatus(t: TreasuryState, dieLabel = 'Extra Die') {
   if (t.settledPreviously) return t.id === 'vault' ? 'Reward already collected · ' + t.bonus + ' Gold reroll reserve' : 'Treasury reward already collected this Chapter';
-  const amount = t.id === 'foundry' ? '+' + t.bonus + ' bonus Temper' : 'Treasury bonus: ' + t.bonus + ' / 25 Gold';
+  const amount = t.id === 'foundry' ? (t.credited ? 'Temper earned · ' : 'Bonus Temper · ') + t.bonus
+    : t.credited ? 'Gold earned · ' + t.bonus + ' / 25' : 'Bonus · ' + t.bonus + ' / 25 Gold';
   let progress = '';
   switch (t.id) {
     case 'bank': progress = t.bankPackage ? 'First Right Hand settled' : 'First Right Hand available'; break;
@@ -118,7 +120,7 @@ export function treasuryStatus(t: TreasuryState) {
     case 'archive': case 'foundry': progress = t.rewarded.length + ' distinct Hands'; break;
     case 'vault': progress = t.progress + ' rerolls bought'; break;
     case 'mint':
-      if (t.mintRoll) progress = 'Die #' + t.mintRoll.dieId + ' rolled ' + t.mintRoll.face + ' (+' + t.mintRoll.earned + ' Gold)';
+      if (t.mintRoll) progress = dieLabel + ' rolled ' + t.mintRoll.face + ' (+' + t.mintRoll.earned + ' Gold)';
       break;
   }
   return progress ? amount + ' · ' + progress : amount;
