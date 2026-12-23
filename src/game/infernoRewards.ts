@@ -46,7 +46,7 @@ export const INFERNO_REWARD_OFFERS: Record<InfernoRewardOfferId, InfernoRewardOf
   handWideStraight: offer('handWideStraight', 'New Hand: Wide Straight', 'hand', 'rare', 'Unlock Wide Straight at ×7 Mult: three consecutive pairs.'),
   handDoubleTriple: offer('handDoubleTriple', 'New Hand: Double Triple', 'hand', 'rare', 'Unlock Double Triple at ×7 Mult: two distinct Three-of-a-Kinds.'),
   handFullerHouse: offer('handFullerHouse', 'New Hand: Fuller House', 'hand', 'rare', 'Unlock Fuller House at ×8 Mult: four of one face and two of another.'),
-  handXlStraight: offer('handXlStraight', 'New Hand: XL Straight', 'hand', 'legendary', 'Unlock XL Straight at ×10 Mult: 1, 2, 3, 4, 5, 6.'),
+  handXlStraight: offer('handXlStraight', 'New Hand: XL Straight', 'hand', 'legendary', 'Unlock XL Straight at ×10 Mult: any 6 consecutive ranks.'),
   handSixKind: offer('handSixKind', 'New Hand: Six of a Kind', 'hand', 'legendary', 'Unlock Six of a Kind at ×12 Mult: six matching faces.'),
   dieInvestor: offer('dieInvestor', 'New Die: The Investor', 'die', 'rare', 'Vintage II + Double Time III + Bonus II.'),
   dieMagicMirror: offer('dieMagicMirror', 'New Die: Magic Mirror', 'die', 'rare', 'Magic II + Mirror II + Bonus II.'),

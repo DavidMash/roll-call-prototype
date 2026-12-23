@@ -33,5 +33,11 @@ export function applyQuickenPenalty(score: bigint, level: number) {
   return score > 0n ? (score >> BigInt(level)) || 1n : score;
 }
 export const flurryPercent = 10n;
+export const maximumFlurryScore = (zone: bigint) => (zone * flurryPercent - 1n) / 100n;
+export function flurryRange(zone: bigint) {
+  const max = maximumFlurryScore(zone);
+  return max < 1n ? 'No positive Score qualifies.' :
+    'After modifiers, score ' + (max === 1n ? 'exactly 1' : '1–' + max.toLocaleString('en-US')) + ' with a manual Hand for +1 AP.';
+}
 export const qualifiesForFlurry = (score: bigint, zone: bigint) =>
   score > 0n && score * 100n < zone * flurryPercent;

@@ -699,6 +699,7 @@ export interface InfernoVisitEvent extends RunHistoryV2Envelope {
 }
 export interface CompetitiveSettlementEvent extends RunHistoryV2Envelope {
   kind: 'battle_settled';
+  equippedCurse?: boolean;
   settlement: import('./runBattle').BattleReceipt;
 }
 

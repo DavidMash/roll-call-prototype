@@ -66,7 +66,7 @@ export const ITEMS: Record<ItemType, ItemDefinition> = {
   discountCard: definition('discountCard', 'Discount Card',
     'All Dice purchases cost 50% less during the current Camp visit. Single use.', 'common', ['shop']),
   growthHormone: definition('growthHormone', 'Growth Hormone',
-    'Choose a Die and increase all of its existing Effects by one level. Single use.', 'legendary', ['shop'], 'die'),
+    'Choose a Die and raise each uncapped effect by 1 level. Single use.', 'legendary', ['shop'], 'die'),
   cloneMachine: definition('cloneMachine', 'Clone Machine',
     'Duplicate a Die of your choice. Single use.', 'legendary', ['shop'], 'die'),
   andresHammer: definition('andresHammer', "Andre's Hammer",
@@ -359,6 +359,12 @@ export function itemDescription(type: ItemType, board: Board): string {
   if (type === 'silencer' && (board.rulesRevision ?? 1) >= 13) return 'Suppress the current detrimental Treasury or Final Trial rule. Keep earned bonuses. Single use.';
   if (type === 'silencer' && (board.rulesRevision ?? 1) >= 12) return 'Disable the current Mini-Boss or Final Trial rule for the rest of this Round. Single use.';
   if (type === 'taxEvasion' && (board.rulesRevision ?? 1) < 16) return 'Double Interest for the next two Round payouts. Single use.';
+  if (type === 'taxEvasion' && (board.rulesRevision ?? 1) >= 21)
+    return 'Double Interest and its cap for 4 payouts. Police detection +25 percentage points before adjustments. Single use.';
+  if (type === 'hotIron' && board.participant)
+    return 'Earn 25 Temper if your next Hand puts your team ahead from tied or behind. Free Plays count. Single use.';
+  if (type === 'cherryBomb' && board.participant)
+    return 'Gain 40% of the Reference Goal as Score, rounded up. Single use.';
   if (type !== 'whistle') return ITEMS[type].description;
   return `Permanently raise ${whistleHands(board).map(hand => HANDS[hand].name).join(', ')} by 1 level each. Targets are your six lowest-level Hands. Single use.`;
 }

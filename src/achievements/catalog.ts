@@ -80,8 +80,8 @@ export const BADGE_CATALOG = [
   { key: 'its-alive', name: "It’s Alive!", goal: 'Forge a die with 6 different effects.',
     notification: 'You forged a die with 6 different effects.', icon: 'bolt', accent: 'green',
     metric: 'forgedEffects', target: 6n, secret: true },
-  { key: 'gift-from-the-hexer', name: 'Gift From the Hexer', goal: 'Clear a boss round with a Cursed die in your Roster.',
-    notification: 'You cleared a boss round with a Cursed die in your Roster.', icon: 'gift', accent: 'green',
+  { key: 'gift-from-the-hexer', name: 'Gift From the Hexer', goal: 'Conquer a Kingdom with a Cursed Die in your Roster.',
+    notification: 'You conquered a Kingdom with a Cursed Die in your Roster.', icon: 'gift', accent: 'green',
     metric: 'cursedBossClear', target: 1n, secret: true },
 ] as const satisfies readonly BadgeDefinition[];
 

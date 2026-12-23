@@ -549,7 +549,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
       <DieValuationBreakdown revision={board.rulesRevision ?? 1} die={detailDie} />
       {!detailDie.effects.length && <Text c="dimmed">Normal dice have no special effects.</Text>}<Button variant="default" onClick={() => setDetailDie(null)}>CLOSE</Button></Stack>}</Modal>
 
-    <Modal opened={startWarning} onClose={() => setStartWarning(false)} title={`ONLY ${rosterCount} OF 5 DICE EQUIPPED`} centered><Text>Some hands may be impossible to Play with this Roster.</Text>
+    <Modal opened={startWarning} onClose={() => setStartWarning(false)} title={`ONLY ${rosterCount} OF ${inventory.roster.length} DICE EQUIPPED`} centered><Text>Some hands may be impossible to Play with this Roster.</Text>
       <Group justify="flex-end" mt="lg"><Button variant="default" onClick={() => setStartWarning(false)}>GO BACK</Button><Button disabled={rosterCount === 0} onClick={() => { setStartWarning(false); submit(progressionAction); }}>START ROUND</Button></Group></Modal>
   </Stack>;
 }

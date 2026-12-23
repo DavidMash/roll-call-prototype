@@ -94,6 +94,7 @@ export function resolveActionAP(
 
 export class CompetitiveBattle {
   private readonly participants: ParticipantEncounter;
+  get hasFlurry() { return !!this.config.human.upgrades?.flurry; }
   private readonly config: BattleConfig;
   private readonly accepted: BattleCommand[] = [];
   private actor: ParticipantId;

@@ -54,7 +54,7 @@ export const guardians = {
  draconian:['SEVERUS','Dungeon',"Your very presence here is a crime.",'Choose one starting Die. Each manual Hand releases another locked Die.'],
  clockwork:['HORATIO','Pendulum',"You're late.",'Play the requested side to switch between Left and Right Hands. Wrong-side Plays score ×0.5.'],
  hypnotized:['FELIX','Grand Illusion','You seem unhappy. We can fix that.',KINGDOMS.hypnotized.rule],
- corrupted:['MOLDER','Blight',"There's nothing wrong with the water.",'Scoring infects the exposed faces of your scoring Dice. Infected faces lose 3 Pips and suppress special effects.'],
+ corrupted:['MOLDER','Blight',"There's nothing wrong with the water.",'Scoring infects the exposed faces of your scoring Dice. Infected faces lose 3 PIPS and suppress special effects. Curses still apply.'],
  vassalized:['BENEDICT','Royal Decree',"I'm afraid these orders come from above.",'Play the demanded Hand within three manual Plays or lose half your accumulated Score. Reaching the opposing End Zone avoids the penalty.'],
  feudal:['REGINALD',"King's Share","Surely you weren't planning on keeping all of that?",'The King claims 10% of every Hand you score.'],
  militant:['MAGNUS','Snake Eyes','There is only one acceptable outcome.','Each face you score becomes a One for the remainder of the battle.'],

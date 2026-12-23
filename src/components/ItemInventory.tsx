@@ -32,7 +32,7 @@ export function activeItemStatus(board: Board, item: ItemInstance): string | nul
     case 'lifeInsurance': return `Active policy · ${Math.min(100, board.roundPlayCount * 10)} Gold if you Bust now.`;
     case 'playbook': return 'Armed · your next manually played Hand gains 3 levels before scoring.';
     case 'taxEvasion': return `Double Interest and cap · ${item.active.roundsRemaining} Round payout${item.active.roundsRemaining === 1 ? '' : 's'} remaining.`;
-    case 'hotIron': return 'Waiting for the next played Hand · awards 25 Temper if that Hand wins the Round.';
+    case 'hotIron': return board.participant ? 'Next Hand · +25 Temper for taking the lead.' : 'Waiting for the next played Hand · awards 25 Temper if that Hand wins the Round.';
     case 'discountCard': return 'Active for this Camp visit · Dice purchases cost 50% less.';
     case 'andresHammer': return "Ready · the next successful Forge costs no Temper.";
     case 'infernoLure': return `Active for this Round's Inferno evaluation · perceived power ×${item.active.factor}.`;

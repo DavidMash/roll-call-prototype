@@ -879,6 +879,29 @@ test('Training uses a compact fourteen-hand scorecard on mobile', async ({ page 
   await page.screenshot({ path: test.info().outputPath('shop-mobile.png'), fullPage: true });
 });
 
+test.describe('inline glossary input', () => {
+  test.use({hasTouch:true});
+  test('touch and keyboard explain terms without leaving Help',async({page}, info)=>{
+    await page.setViewportSize({width:320,height:568});
+    await page.goto('/?seed=mobile-glossary&speed=instant');
+    await ready(page);
+    await openMenuItem(page,'How to Play');
+    await page.getByRole('tab',{name:'Dice',exact:true}).click();
+    const link=page.getByTestId('help-die-bonus').getByRole('button',{name:/Explain Pips/i});
+    await link.scrollIntoViewIfNeeded();
+    await expect(link).toHaveCSS('text-decoration-line','underline');
+    await expect(link).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+    await page.screenshot({path:info.outputPath('inline.png')});
+    await link.tap();
+    await expect(page.getByRole('button',{name:'Close definition'})).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(link).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.getByRole('button',{name:'Close definition'}).click();
+    await expect(link).toBeFocused();
+  });
+});
+
 test('glossary drill-down stays tappable, dismissible, and inside a mobile viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/?seed=mobile-glossary&speed=instant');

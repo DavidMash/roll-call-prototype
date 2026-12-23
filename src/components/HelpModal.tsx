@@ -35,14 +35,14 @@ function RuleSection({ title, children }: { title: string; children: React.React
 
 export function HelpModal({ opened, onClose, board }: { opened: boolean; onClose: () => void; board?: Board }) {
   const revision = useRulesRevision();
-  return <Modal opened={opened} onClose={onClose} title="How to Play" size="xl" centered transitionProps={{ duration: 0 }}>
+  return <Modal opened={opened} onClose={() => { if (!document.querySelector('.definition-popup')) onClose(); }} title="How to Play" size="xl" centered transitionProps={{ duration: 0 }}>
     <Tabs defaultValue="play">
       <Tabs.List grow><Tabs.Tab value="play">How to Play</Tabs.Tab><Tabs.Tab value="scoring">Scoring</Tabs.Tab><Tabs.Tab value="hands">Hands</Tabs.Tab><Tabs.Tab value="dice">Dice</Tabs.Tab><Tabs.Tab value="flames">Flames</Tabs.Tab><Tabs.Tab value="offers">Offers</Tabs.Tab><Tabs.Tab value="bosses">{revision >= 12 ? 'Encounters' : 'Bosses'}</Tabs.Tab><Tabs.Tab value="shop">Camp</Tabs.Tab></Tabs.List>
       <Tabs.Panel value="play" pt="md"><Stack gap="xs">
         <RuleSection title="PLAY HANDS">Choose a hand, select the dice that score, and Play.</RuleSection>
         <RuleSection title="PLAY, FREE PLAY, SCORE">A Play commits a hand and rerolls its selected dice afterward. A Free Play does neither. Each die contribution is a Score and may activate its effect.</RuleSection>
         <RuleSection title="CLEAR THE ROUND TARGET">Reach the Round Target before you run out of playable Hands and Manual Rerolls.</RuleSection>
-        <RuleSection title="MANUAL REROLLS">You get {CONFIG.manualRerollsPerRound} Manual Rerolls each Round. Each selected die normally costs one. An available Flywheel use automatically covers only that die's cost.</RuleSection>
+        <RuleSection title="MANUAL REROLLS">Normally you start with {CONFIG.manualRerollsPerRound} Manual Rerolls. Trials, Treasuries and upgrades can change this. Each selected die normally costs one. An available Flywheel use automatically covers only that die's cost.</RuleSection>
         <RuleSection title="LIVES">Busting costs a Life and sends you back to Camp. Fail without any of your {CONFIG.maxLives} Lives remaining and the run ends.</RuleSection>
       </Stack></Tabs.Panel>
       <Tabs.Panel value="offers" pt="md"><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">{ordinaryItemsForRevision(revision).map(id => <div key={id} className="help-item">
@@ -67,7 +67,7 @@ export function HelpModal({ opened, onClose, board }: { opened: boolean; onClose
       <Tabs.Panel value="flames" pt="md"><Stack gap="sm">
         <Text size="sm">You can keep up to five Flames. Feed Gold to an Ember in Fire Keeping to strengthen it; at 100 Gold, it becomes a Bonfire.</Text>
         <Text size="sm"><strong>Charge:</strong> Charge starts at ×1. Charge Flames multiply it in trigger order up to their shared Max Charge. Multiple developed Charge Flames also raise Max Charge through pair synergy. Arm the stored factor for your next manual Play.</Text>
-        {board?.infernoProgress.evaluationIndex ? <Text size="sm"><strong>Inferno Deal:</strong> After at least three clears, the Inferno evaluates realized Flame power across up to your latest {ENGULFMENT_EVIDENCE_ROUNDS} canonical cleared Rounds. Once impressed at ×{ENGULFMENT_REQUIRED_MULTIPLIER}, it names the smallest Flame bundle that supports its best offer and may also request an important die. Declining keeps your build and ends this offer.</Text> : null}
+        {board?.infernoProgress.evaluationIndex ? <Text size="sm"><strong>Inferno Deal:</strong> After at least three clears, the Inferno evaluates realized Flame power across {revision >= 15 ? 'this Chapter’s qualifying clears' : 'up to your latest ' + ENGULFMENT_EVIDENCE_ROUNDS + ' clears'}. Once impressed at ×{ENGULFMENT_REQUIRED_MULTIPLIER}, it names the smallest Flame bundle that supports its best offer and may also request an important die. Declining keeps your build and ends this offer.</Text> : null}
         <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">{FLAME_IDS.map(id => <div key={id} className="help-item" data-testid={`help-flame-${id}`}>
           <Text size="sm" fw={700}>🔥 {FLAMES[id].name} <RarityBadge rarity={FLAMES[id].rarity} compact /></Text><RichDescription copy={flameVerboseDescription(id, revision)} size="xs" />
         </div>)}</SimpleGrid>

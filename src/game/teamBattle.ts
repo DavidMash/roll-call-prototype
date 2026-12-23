@@ -67,6 +67,8 @@ export function teamPosition(home: bigint, away: bigint, zone: bigint, team: Tea
 export class TeamBattle {
   // Cosmetic Worker correlation only. Never serialized or used by the planner.
   private readonly generation = ++planningGeneration;
+  get hasFlurry() { return !!this.config.human.upgrades?.flurry; }
+  get flurryTriggered() { return this.refunded; }
   private readonly config: TeamConfig;
   private readonly boards: ParticipantEncounter;
   private readonly entries: Entry[] = [];

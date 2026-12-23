@@ -148,7 +148,8 @@ export function MerchantScreen({
                   >
                     Details
                   </button>
-                  <small className="merch-window">{itemUseInstruction(offer.type)}</small>
+                  <small className="merch-window">{itemUseInstruction(offer.type)}
+                    {offer.type === 'taxEvasion' && (state.rulesRevision ?? 1) >= 21 && ' · Police detection +25 percentage points'}</small>
                   <Button
                     className="merch-buy"
                     color="yellow"

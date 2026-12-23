@@ -142,7 +142,7 @@ export function effectDetails(die: CollectibleDie, effect: DieEffectInstance,
     }
     case 'magnetic': status.push({ label: 'Matching Face', value: String(activeFace(die).rank) },
       { label: 'Uses Remaining', value: usesRemaining(effect, runtime) }); break;
-    case 'jackpot': status.push({ label: 'Winning-hand reward', value: `+${3 * level} Gold` }); break;
+    case 'jackpot': status.push({ label: 'Clear or battle lead reward', value: `+${3 * level} Gold` }); break;
     case 'teamPlayer': status.push({ label: 'Other played dice', value: `×${level + 1} Pips` }); break;
     case 'loneWolf': status.push({ label: 'Scores when played alone', value: `×${level + 1}` }); break;
     case 'tank': status.push({ label: 'Deployment', value: runtime?.tankDeployed ? 'Deployed' : 'Undeployed' },

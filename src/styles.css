@@ -2155,24 +2155,23 @@ body, #root { overflow: hidden; }
 }
 .glossary-term {
   display: inline;
-  padding: 1px 5px;
-  margin: 0 1px;
-  border: 1px solid color-mix(in srgb, var(--mantine-color-cyan-5) 45%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--mantine-color-cyan-9) 28%, transparent);
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
   color: var(--mantine-color-cyan-2);
   font: inherit;
-  font-weight: 750;
-  line-height: 1.25;
+  line-height: inherit;
+  font-weight: 650;
+  text-decoration: underline 1px;
+  text-underline-offset: .16em;
   cursor: pointer;
   vertical-align: baseline;
 }
-.glossary-term.effect-reference {
-  border-color: color-mix(in srgb, var(--mantine-color-violet-5) 48%, transparent);
-  background: color-mix(in srgb, var(--mantine-color-violet-9) 26%, transparent);
-  color: var(--mantine-color-violet-2);
-}
-.glossary-term:hover, .glossary-term:focus-visible { filter: brightness(1.2); outline: 1px solid currentColor; }
+.glossary-term.effect-reference { color: var(--mantine-color-violet-2); }
+.glossary-term:hover { text-decoration-thickness: 2px; filter: brightness(1.2); }
+.glossary-term:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
 /* Phase 3 Hexer presentation deliberately covers the ordinary game chrome. */
 .hexer-encounter-screen {

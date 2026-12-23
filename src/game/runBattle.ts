@@ -1,3 +1,4 @@
+import { isCollectibleCursed } from './specialDice';
 import { trialAt } from './kingdoms';
 import { infernoBattleUpgrades } from './infernoRewards';
 import {teacher} from './teaching';
@@ -392,7 +393,9 @@ export function settleRunBattle(run: GameState, battle: CompetitiveBattle|TeamBa
       },
     };
   }
-  new Resolver(next).emitV2({ kind: 'battle_settled', settlement: structuredClone(receipt) });
+  new Resolver(next).emitV2({ kind: 'battle_settled', settlement: structuredClone(receipt),
+    // Locked and vanished Dice remain equipped even when absent from the opening roll.
+    ...(mandatory && clear && { equippedCurse: rosterDice(run).some(isCollectibleCursed) }) });
   if (!journal.flight) next.nextActionId++;
   for (const key of Object.keys(run) as (keyof GameState)[])
     if (!(key in next)) Reflect.deleteProperty(run, key);

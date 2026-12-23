@@ -200,7 +200,7 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     id: 'scorecard-refresh', revision: 1, title: 'SCORECARD REFRESH', priority: 770, lifetime: 'event',
     eligibility: facts => facts.state.phase === 'round' && facts.naturalRefreshSeen,
     anchor: '[data-tip-anchor="scorecard"]',
-    variants: [{ id: 'default', message: 'The Scorecard has refreshed, so every hand can be used again! This happens when you have used up every hand.' }],
+    variants: [{ id: 'default', message: 'You used every possible Hand this cycle. Scorecard refreshed · +2 Temper.' }],
   },
   {
     id: 'inferno', revision: 1, title: 'THE INFERNO', priority: 760, lifetime: 'screen',
@@ -242,7 +242,7 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     id: 'reroll-dice', revision: 1, title: 'REROLL DICE', priority: 500, lifetime: 'context',
     eligibility: facts => teachReroll(facts.state),
     anchor: '[data-testid="manual-reroll"]',
-    variants: [{ id: 'default', message: 'Select dice and press Reroll to roll them without scoring. Each die normally costs one.' }],
+    variants: [{ id: 'default', message: 'Select Dice and press REROLL. Each Die normally costs 1 Manual Reroll. Some effects can score.' }],
   },
   {
     id: 'play-hand', revision: 1, title: 'PLAY A HAND', priority: 510, lifetime: 'context',

@@ -65,6 +65,7 @@ import { allInMultiplier } from '../game/flameScaling';
 import { ITEMS } from '../game/items';
 import './battlePreview.css';
 
+import { flurryRange } from '../game/battleUpgrades';
 import { TeamBattle } from '../game/teamBattle';
 const pair: Side[] = ['opponent', 'human'],
   trio: Side[] = ['opponent', 'human', 'ally'];
@@ -1625,7 +1626,7 @@ export function BattlePreview(p: PreviewProps) {
                     : [
                         term('battleAP'),
                         text(
-                          ' · Playing a Hand, rerolling Dice or using an Item costs 1 AP. Plan your turn before spending the last one.',
+                          ' · A manual Hand, Manual Reroll action or Item costs 1 AP. Plan your turn before spending the last one.',
                         ),
                       ]
                 }
@@ -1717,13 +1718,13 @@ export function BattlePreview(p: PreviewProps) {
               <RichDescription
                 copy={[
                   term('battleAP'),
-                  text(' · Playing a Hand, rerolling or using an Item costs 1 AP. '),
+                  text(' · A manual Hand, Manual Reroll action or Item costs 1 AP. '),
                   term('adrenaline'),
                   text(' doubles starting AP in '),
                   term('lastStand'),
-                  text('. Flurry adds one AP once per turn for a positive manual Hand below 10% of the '),
-                  term('endZone'),
-                  text('.'),
+                  text('. Free Plays cost no AP.'),
+                  text(engine.hasFlurry ? ' Flurry · once per turn. ' + flurryRange(b.endZone)
+                    + (b.active === 'human' && engine.flurryTriggered ? ' Already used this turn.' : '') : ''),
                 ]}
               />
             </>

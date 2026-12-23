@@ -53,7 +53,7 @@ export function Risk({ state: s }: { state: GameState }) {
       <p>
         {s.npcProgression.patrol?.suppressed
           ? 'Patrols have stopped for this Chapter.'
-          : 'Each permanent Contraband effect adds 20% at level I and 10% per extra level. Forged effects count separately. Copies do not count. Police relations adjust the total.'}
+          : 'Each permanent Contraband effect adds 20% at level I and 10% per extra level. Forged effects count separately. Temporary copies don’t count. Permanent effects on cloned Dice do. Police relations adjust the total.'}
       </p>
       {manifest(s).map((d) => (
         <div key={d.id}>
