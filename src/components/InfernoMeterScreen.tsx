@@ -3,7 +3,8 @@ import { useReducedMotion } from '@mantine/hooks';
 import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 'react';
 import { INFERNO_TIER_POWER_THRESHOLDS } from '../game/engulfment';
 import { infernoMeterPosition } from '../game/infernoMeter';
-import type { Action, Board } from '../game/types';
+import { recognized } from '../game/infernoStory';
+import type { Action, Board, GameState } from '../game/types';
 import { RunActionPortal } from './RunActionRow';
 import { InfernoEyes, type InfernoEyePose } from './EncounterEyes';
 
@@ -37,12 +38,14 @@ export function infernoHeatColor(power: number): string {
 export const infernoMeterVisualWidth = (checkpointCount: number): number =>
   checkpointCount >= 6 ? 100 : checkpointCount >= 4 ? 86 : 72;
 
-export function InfernoMeterScreen({ board, submit, autoContinue = true }: {
+export function InfernoMeterScreen({ board, run, submit, autoContinue = true }: {
+  run?:GameState;
   board: Board;
   submit: (action: Action) => void;
   autoContinue?: boolean;
 }) {
   const meter = board.infernoMeter.current!;
+  const [known] = useState(()=> !board.infernoVisit || (run ? recognized(run) : meter.actualFlamePower>1));
   const { checkpointCount, scaleMaxPower, startFlamePower, displayedFlamePower, dormant } = meter;
   const hasDie = meter.dieFinalPower !== null;
   const reducedMotion = useReducedMotion(undefined, { getInitialValueInEffect: false });
@@ -141,18 +144,18 @@ export function InfernoMeterScreen({ board, submit, autoContinue = true }: {
     data-actual-power={meter.actualFlamePower} data-checkpoint-count={meter.checkpointCount}
     aria-labelledby="inferno-meter-title" style={style}>
     <Stack align="center" gap="md" className="inferno-meter-content">
-      <InfernoEyes pose={dormant ? 'dormant' : reducedMotion ? (tier ? 'offer' : 'closed') : eyePose} tier={tier} />
+      {known && <InfernoEyes pose={dormant ? 'dormant' : reducedMotion ? (tier ? 'offer' : 'closed') : eyePose} tier={tier} />}
       <div className="inferno-meter-heading">
-        <Title order={1} id="inferno-meter-title">THE INFERNO</Title>
-        <Text>{board.infernoVisit ? 'Flame power across this kingdom' : 'Utilize your Flames to impress The Inferno.'}</Text>
+        <Title order={1} id="inferno-meter-title">{known?'THE INFERNO':'FLAME POWER'}</Title>
+        <Text>{board.infernoVisit ? 'How much your Flames boosted scoring in this Kingdom' : 'Utilize your Flames to impress The Inferno.'}</Text>
       </div>
       <div className="inferno-meter-stage-copy" aria-live="polite">
         {message ? <Text fw={800}>{message}</Text> : <>
           <Text className={`inferno-flame-stage-text ${diceTextVisible ? 'is-fading' : ''}`} aria-hidden={diceTextVisible}>
-            You seem to be getting this much out of your Flames{'\u2026'}
+            {board.infernoVisit ? (tier ? 'Your Flames earned a Deal.' : known ? 'No Deal this time.' : 'Play Hands that put your Flames to use.') : 'Flame power from scoring'}
           </Text>
           {hasDie && <Text className={`inferno-dice-stage-text ${diceTextVisible ? 'is-visible' : ''}`} aria-hidden={!diceTextVisible}>
-            {'\u2026'}and you have a powerful die.
+            A powerful Die increases the offer.
           </Text>}
         </>}
       </div>

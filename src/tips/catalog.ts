@@ -204,7 +204,8 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
   },
   {
     id: 'inferno', revision: 1, title: 'THE INFERNO', priority: 760, lifetime: 'screen',
-    eligibility: facts => facts.state.phase === 'infernoMeter' && !!facts.state.infernoMeter.current,
+    eligibility: facts => facts.state.phase === 'infernoMeter' && !!facts.state.infernoMeter.current
+      && (!facts.state.infernoVisit || facts.state.infernoMeter.current.actualFlamePower > 1),
     anchor: '[data-testid="inferno-meter-shell"]',
     variants: [{ id: 'default', message: 'The Inferno watches how much your Flames help you score. More perceived power can earn an offer.' }],
   },

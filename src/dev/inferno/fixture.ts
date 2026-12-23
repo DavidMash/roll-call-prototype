@@ -1,3 +1,4 @@
+import { freezeInfernoMeter,prepareInfernoMeterPresentation } from '../../game/infernoMeter';
 import { dispatch, newRun, availableShopStages } from '../../game/engine';
 import { Resolver } from '../../game/effects';
 import { placeFlameInstance } from '../../game/flames';
@@ -35,14 +36,14 @@ export function appendClear(state: GameState, round: number): void {
 }
 
 
-export const infernoScenes=['first','weak','tier1','tier2','tier3','tier4','tier5','tier6','partialRewards','rewardPlacement','die','multiple','full','poor','bonfire','finalCamp','collector','rewind','late'] as const;
+export const infernoScenes=['first','unused','return','campRail','rail','noGold','developed','cooldown','weak','tier1','tier2','tier3','tier4','tier5','tier6','partialRewards','rewardPlacement','die','multiple','full','poor','bonfire','finalCamp','collector','rewind','late'] as const;
 export function infernoFixture(scene:string='first', seed = 'inferno-visit-'+scene) {
   const state=newRun(seed,undefined,scene==='rewind'?{rulesRevision:17}:undefined).state;
-  const chapter=scene==='first'?1:scene==='late'?12:2;
+  const chapter=scene==='first'?1:scene==='late'?12:scene==='return'?3:2;
   state.round=chapter*6;
   ensureChapterPlan(state,chapter);
   const tier=scene.startsWith('tier')?Number(scene.slice(4)):1;
-  const power=scene==='weak'?2:scene==='multiple'?4:INFERNO_TIER_POWER_THRESHOLDS[tier-1]+0.01;
+  const power=scene==='unused'||scene==='return'?1:scene==='weak'?2:scene==='multiple'?4:INFERNO_TIER_POWER_THRESHOLDS[tier-1]+0.01;
   const flame=scene==='first'?null:placeFlameInstance(state,'ultimate',30);
   const extra=scene==='multiple'?placeFlameInstance(state,'sixPack',20):null;
   if(scene==='full') for(const type of ['sixPack','fetch','fatCat','vineyard'] as const) placeFlameInstance(state,type,0);
@@ -74,6 +75,39 @@ export function atInferno(scene:string) {
 }
 
 export function openInfernoFixture(scene: string) {
+  if (scene==='return') {
+    const s=atInferno(scene);
+    s.historyV2.push({kind:'chapter_inferno',step:'evaluated',chapter:2,power:2,
+      seq:s.nextHistorySeq++,round:12,actionId:s.nextActionId,timelineId:s.historyV2TimelineId,attempt:1});
+    s.infernoMeter.lastPresentedFlamePower=2;
+    return s;
+  }
+  if (scene==='cooldown') {
+    const s=atInferno('weak');
+    s.infernoMeter=freezeInfernoMeter(s.infernoMeter);
+    s.infernoMeter=prepareInfernoMeterPresentation(s.infernoMeter,{round:s.round,actualFlamePower:2,
+      maximumPotential:2,evaluation:null,cooldownRounds:1});
+    delete s.infernoVisit;
+    s.phase='infernoMeter';
+    return s;
+  }
+  if (scene==='campRail') {
+    const s=infernoFixture('first');
+    placeFlameInstance(s,'thirdRail',0);
+    s.shop!.stage='flames';
+    s.gold=95;
+    return s;
+  }
+  if (['rail','noGold','developed'].includes(scene)) {
+    const start=atInferno(scene==='developed'?'unused':'first');
+    start.gold=scene==='noGold'?0:95;
+    let gift=dispatch(start,{infernoActionId:start.nextActionId,type:'ADVANCE_INFERNO_VISIT',chapter:start.infernoVisit!.chapter,stage:'intro'}).state;
+    if (gift.phase==='infernoMeter') gift=dispatch(gift,{infernoActionId:gift.nextActionId,type:'CONTINUE_INFERNO_METER'}).state;
+    const offer=gift.flameSelection!.offers[0];
+    if (scene==='developed') return gift;
+    offer.flame='thirdRail';
+    return dispatch(gift,{infernoActionId:gift.nextActionId,type:'CHOOSE_FLAME',offerId:offer.id}).state;
+  }
   if (['collector', 'finalCamp', 'rewind'].includes(scene)) return infernoFixture(scene);
   if (scene !== 'partialRewards' && scene !== 'rewardPlacement') return atInferno(scene);
 

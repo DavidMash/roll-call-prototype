@@ -121,7 +121,7 @@ test('fresh clock-22 through Guardian and first Inferno', async ({page}) => {
     } else if (s.phase==='shop' && await page.getByTestId('shop-stage-shop').isVisible()){
       if(s.shop?.exitUnlocked===false)continue;
       await goToShopStage(page,'flames');
-      await page.getByRole('button',{name:/^(NEXT CHAPTER|NEXT ROUND|RETRY ROUND|MEET THE INFERNO)/}).click();
+      await page.getByRole('button',{name:/^(NEXT CHAPTER|NEXT ROUND|RETRY ROUND|VISIT CAMPFIRE)/}).click();
     } else if (s.phase==='merchant') await page.getByRole('button',{name:/CONTINUE TO CAMP/}).click();
     else if(await button('SKIP REWARD').first().isVisible()){
       await button('SKIP REWARD').first().click();

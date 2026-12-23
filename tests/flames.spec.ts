@@ -32,12 +32,14 @@ test('Flame reward fills the first empty global slot without asking for a carrie
   const cards = page.locator('.flame-offer');
   await expect(cards).toHaveCount(3);
   const potato = page.getByTestId('flame-offer-hotPotatoClock');
-  await expect(potato).toContainText('×1.2 on the first avoidance, ×1.4 on the second');
+  await expect(potato).toContainText('Bonfire · ×1.2 Charge first');
   await expect(potato).toContainText('Arm stored Charge');
   await potato.getByRole('button', { name: /^About/ }).click();
   await expect(page.getByRole('dialog')).toContainText('Max Charge');
+  await expect(page.getByRole('dialog')).toContainText('×1.2 on the first avoidance, ×1.4 on the second');
+  await expect(page.getByRole('dialog')).toContainText('100 Gold invested');
   await page.keyboard.press('Escape');
-  await expect(potato).toContainText('100 Gold invested');
+  await expect(page.locator('.flame-choice-intro')).toContainText('100 Gold');
   const boxes = await cards.evaluateAll(elements => elements.map(element => {
     const box = element.getBoundingClientRect();
     return { top: box.top, width: box.width, left: box.left, right: box.right };

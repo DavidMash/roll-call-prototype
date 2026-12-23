@@ -6,7 +6,7 @@ import { saleFailsDelivery } from '../game/cargo';
 import type { Quest } from '../game/quests';
 import { useRulesRevision } from './RulesRevisionContext';
 import { effectiveForgePrice } from '../game/items';
-import { ActionIcon, Badge, Button, Card, Group, Modal, Paper, Progress, ScrollArea, Stack, Tabs, Text, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Badge, Button, Card, Group, Modal, Paper, ScrollArea, Stack, Tabs, Text, UnstyledButton } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
 import { encounterInfo } from '../game/bosses';
 import { awaitsChapterInferno, chapterLabel, chapterRoundForRound } from '../game/chapters';
@@ -18,7 +18,7 @@ import { quoteDieDisposal } from '../game/dieManagement';
 import { firstPurchaseSlot, slotValue } from '../game/diceEconomy';
 import { availableShopStages, validateAction } from '../game/engine';
 import { chameleonTieDetail, CURSED_ROSTER_RESTRICTION_SENTENCE } from '../game/effectDescriptions';
-import { flameEffectText, flameInstances, flameStokeLimits, FLAMES, FLAME_SLOT_COUNT } from '../game/flames';
+import { FlameInvestment } from './FlameInvestment';
 import { dieForgeRating, dieSellBreakdown, forgeCompatibilityError, formatForgeValue, hollowDiscountLabel, previewForge } from '../game/forge';
 import { isCollectibleCursed, SPECIAL_DICE } from '../game/specialDice';
 import { dicePurchaseIsFree } from '../game/specialOffers';
@@ -120,7 +120,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
   const stage = shop.stage ?? 'shop';
   const returnedFromBust = board.bust;
   const nextChapter = !returnedFromBust && shop.kind === 'post_boss';
-  const departure = awaitsChapterInferno(board) ? 'MEET THE INFERNO' : 'NEXT CHAPTER';
+  const departure = awaitsChapterInferno(board) ? 'VISIT CAMPFIRE' : 'NEXT CHAPTER';
   const preparationRound = returnedFromBust ? board.round : board.round + 1;
   const upcomingBoss = board.bossSchedule[preparationRound];
   const upcoming = upcomingBoss && encounterInfo(board, preparationRound, upcomingBoss);
@@ -146,7 +146,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
   const maxLives = board.infernoRewards.upgrades.maxLives;
   const freeOfferReroll = (shop.freeOfferRerollsUsed ?? 0) < board.infernoRewards.upgrades.freeShopRerolls;
   const rerollCost = freeOfferReroll ? 0 : offerRerollCost(shop.offerRerolls);
-  const ownedFlames = flameInstances(board);
+
   const collectionFull = firstPurchaseSlot(inventory) === null;
   const stages = availableShopStages(board);
   const storedNavigationHistory = shop.navigationHistory?.length ? shop.navigationHistory : ['shop'];
@@ -443,44 +443,9 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
         shop={shop} gold={board.gold} busy={actionBusy} onTrain={hand => submit({ type: 'TRAIN_HAND', hand })} />
     </Paper>}
 
-    {stage === 'flames' && <Paper p="xs" className="shop-section fire-keeping-section" data-testid="fire-keeping-shop"><Group justify="space-between" className="section-heading"><div><Text fw={700} size="sm" tt="uppercase" lts=".08em">Flames</Text>
-      <Text size="xs" c="dimmed">Feed Gold to your Flames to make them stronger. At 100 Gold, an Ember becomes a Bonfire.</Text></div><Badge color="orange" variant="light">{ownedFlames.length} / {FLAME_SLOT_COUNT} FLAMES</Badge></Group>
-      <div className="fire-keeping-grid" data-testid="global-flame-slots">{ownedFlames.map(flame => {
-        const definition = FLAMES[flame.type];
-        const stoke = flameStokeLimits(board, flame.instanceId);
-        const rightAmount = Math.min(5, stoke.remainingCapacity);
-        return <Card key={`flame-${flame.instanceId}`} withBorder p="sm" className={`fire-keeping-card ${flame.stage}`} data-testid={`fire-keeping-flame-${flame.instanceId}`}>
-          <Group justify="space-between" align="flex-start" wrap="nowrap"><Group gap={4} wrap="nowrap"><Text fw={850}>{definition.name}</Text>
-            <Button className="fire-keeping-info" size="compact-xs" variant="subtle" disabled={busy}
-              aria-label={`Info about ${definition.name}`}
-              onClick={() => openFlameDetails({ flameInstanceId: flame.instanceId, kind: 'info' })}>INFO</Button></Group>
-            <Badge color={flame.stage === 'bonfire' ? 'red' : 'orange'} variant="light">{flame.stage.toUpperCase()}</Badge></Group>
-          <Text size="xs" c="dimmed" mt={4} data-testid={`flame-effect-${flame.instanceId}`}>{flameEffectText(flame.type, flame.investedGold, board)}</Text>
-          <Group justify="space-between" mt="xs"><Text size="xs">Investment</Text><Text size="xs" fw={800}><CurrencyAmount currency="gold" value={flame.investedGold} /> / <CurrencyAmount currency="gold" value={100} /></Text></Group>
-          <div className="fire-keeping-reward">{flame.stage === 'ember'
-            && <Text size="xs" fw={850} c="orange">Complete this Bonfire: <CurrencyAmount currency="temper" value={10} sign="+" /></Text>}</div>
-          <Progress value={flame.investedGold} color={flame.stage === 'bonfire' ? 'red' : 'orange'} size="sm" mt={4}
-            aria-label={`${definition.name} investment: ${flame.investedGold} of 100 Gold`} />
-          <div className="fire-keeping-stoke-slot">
-            {flame.stage === 'bonfire' ? <Text className="bonfire-complete" fw={900} c="red">BONFIRE COMPLETE</Text>
-              : <div className="fire-keeping-stoke" data-tutorial="stoke">
-                <Text className="fire-keeping-stoke-label" size="xs" fw={900}>STOKE</Text>
-                <div className="fire-keeping-stoke-buttons">
-                  {[1, rightAmount].map((amount, index) => <Button key={index} color="orange" variant="light"
-                    data-testid={index === 0 ? `stoke-flame-${flame.instanceId}-1` : `stoke-flame-${flame.instanceId}-right`}
-                    disabled={actionBusy || board.gold < amount}
-                    aria-label={`Stoke ${definition.name} for ${amount} Gold.`}
-                    onClick={() => submit({ type: 'STOKE_FLAME', flameInstanceId: flame.instanceId, amount })}>
-                    <CurrencyAmount currency="gold" value={amount} accessible={false} />
-                  </Button>)}</div>
-              </div>}
-          </div>
-        </Card>;
-      })}</div>
-    </Paper>}
-
-    {nextChapter && departure === 'MEET THE INFERNO' && stage === availableShopStages(board).at(-1) &&
-      <Text ta="center" size="xs" c="dimmed">Finish preparing here. Your next kingdom begins after the Inferno.</Text>}
+    {stage === 'flames' && <FlameInvestment board={board} busy={actionBusy} submit={submit} openFlameDetails={openFlameDetails}/>}
+    {nextChapter && departure === 'VISIT CAMPFIRE' && stage === availableShopStages(board).at(-1) &&
+      <Text ta="center" size="xs" c="dimmed">Finish preparing here. Your next kingdom begins after this visit.</Text>}
     <RunActionPortal><RunActionLayout className="shop-action-dock"
       left={navigationHistory.length > 1 ? <Button size="sm" variant="default" disabled={busy} data-testid="shop-back"
         onClick={() => submit({ type: 'SHOP_BACK' })}>BACK</Button> : undefined}
@@ -488,7 +453,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
       ? <Button size="sm" disabled={busy} data-testid="shop-stage-continue" onClick={() => submit({ type: 'SET_SHOP_STAGE', stage: forwardStage })}>{forwardLabel}</Button>
       : <Button size="sm" disabled={busy || shop.exitUnlocked === false || rosterCount === 0}
         aria-label={returnedFromBust ? `RETRY ROUND ${formatPlayerNumber(retryRound)}` : nextChapter ? departure : 'NEXT ROUND'}
-        title={nextChapter && departure === 'MEET THE INFERNO' ? 'Finish preparing here. The next kingdom begins immediately after your meeting.' : undefined}
+        title={nextChapter && departure === 'VISIT CAMPFIRE' ? 'Finish preparing here. The next kingdom begins immediately after your visit.' : undefined}
         data-testid="shop-progression-action"
         color={returnedFromBust ? 'red' : undefined} onClick={requestProgression}>
         {returnedFromBust ? `RETRY ROUND ${formatPlayerNumber(retryRound)}` : nextChapter ? departure : 'NEXT ROUND'} →</Button>} /></RunActionPortal>

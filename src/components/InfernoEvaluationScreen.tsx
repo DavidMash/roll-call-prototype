@@ -26,7 +26,7 @@ export function InfernoEvaluationScreen({ board, inventory, submit }: {
       className="snuffed-flame" key={asset.instanceId} color="dark" variant="filled">
       {FLAMES[asset.flame].name} · GIVEN
     </Badge>)}</div>
-    {deal.requestedDieId !== null && <Text fw={800}>Die {deal.requestedDieId} · GIVEN</Text>}
+    {deal.requestedDieId !== null && <Text fw={800}>Requested Die · GIVEN</Text>}
     <Button color="red" variant="white" onClick={() => submit({ type: 'CONTINUE_INFERNO_EVALUATION' })}>CONTINUE</Button>
   </Stack>;
 
@@ -36,7 +36,7 @@ export function InfernoEvaluationScreen({ board, inventory, submit }: {
     <div>
       <Text fw={950} tt="uppercase" lts=".18em" c="orange">THE INFERNO HAS AN OFFER</Text>
       <Title order={1}>TAKE THE DEAL?</Title>
-      <Text c="dimmed" ta="center">{board.infernoVisit ? "I knew you'd find a use for that. Shall we make a Deal?" : 'This offer is frozen. Keep playing and the next one may be different.'}</Text>
+      <Text c="dimmed" ta="center">{board.infernoVisit ? 'Give up the listed assets for a permanent run multiplier and rewards. Decline to keep them and choose a Flame instead.' : 'This offer is frozen. Keep playing and the next one may be different.'}</Text>
     </div>
     <Paper className="inferno-ready-consequences" p="md" withBorder w="100%" maw={720}>
       <Text size="xs" fw={900} tt="uppercase" c="red">The Inferno wants</Text>
@@ -50,7 +50,9 @@ export function InfernoEvaluationScreen({ board, inventory, submit }: {
       </SimpleGrid>
       {requestedDie && <Paper withBorder p="sm" mt="sm" data-testid={`requested-die-${requestedDie.id}`}>
         <Text size="xs" fw={900} tt="uppercase" c="red">And this die</Text>
-        <Text fw={900}>Die {requestedDie.id}</Text>
+        <Text fw={900}>{inventory.roster.includes(requestedDie.id)
+          ? 'Roster · Die '+(inventory.roster.indexOf(requestedDie.id)+1)
+          : 'Storage · Slot '+(inventory.storage.indexOf(requestedDie.id)+1)}</Text>
         <Text size="sm">{requestedDie.effects.length ? requestedDie.effects.map(effect =>
           `${SPECIAL_DICE[effect.type].name} ${formatEffectLevel(effect.level)}`).join(' + ') : 'Basic I'}</Text>
       </Paper>}

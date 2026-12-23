@@ -64,7 +64,7 @@ async function performAction(page: Page, action: Action) {
       await button(/^RETRY ROUND/).click();
       break;
     case 'NEXT_CHAPTER':
-      await button('MEET THE INFERNO').click();
+      await button('VISIT CAMPFIRE').click();
       break;
     case 'UNLOCK_SHOP_EXIT':
       break; // Camp unlocks after its entrance settles.
@@ -72,9 +72,9 @@ async function performAction(page: Page, action: Action) {
       await button(/Continue to Camp/i).click();
       break;
     case 'ADVANCE_INFERNO_VISIT':
-      await button(
-        action.stage === 'intro' ? 'Skip dialogue' : action.stage === 'invest' ? 'Not now' : 'Next Chapter',
-      ).click();
+      if (action.stage === 'intro') {
+        await expect.poll(async () => (await readRunState(page))?.infernoVisit?.stage).not.toBe('intro');
+      } else await button(action.stage === 'invest' ? 'Not now' : 'Next Chapter').click();
       break;
     case 'CHOOSE_FLAME':
       await button('SELECT FLAME').first().click();

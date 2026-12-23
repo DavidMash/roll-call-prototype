@@ -604,8 +604,8 @@ export default function App() {
         : board.phase === 'quest' && quest ? <QuestEncounter state={state} key={quest.id} quest={quest} round={state.round} submit={submit} busy={busy} instant={speed === 'instant'}/>
         : showingBossIntro && !prepareAtCamp ? <BossEncounterScreen board={state} busy={busy} submit={submit} />
         : board.phase === 'roundSummary' && board.roundSummary ? <RoundSummaryScreen discoveredTemper={state.stats.temperEarned > 0 || tipProgress.seen.has('first-temper@1')} board={board} busy={busy} submit={submit} />
-        : board.phase === 'infernoVisit' && board.infernoVisit ? <ChapterInferno key={board.infernoVisit.chapter} board={board} busy={busy} submit={submit}/>
-        : board.phase === 'infernoMeter' && board.infernoMeter.current ? <InfernoMeterScreen board={board}
+        : board.phase === 'infernoVisit' && state.infernoVisit ? <ChapterInferno key={state.infernoVisit.chapter} board={state} instant={speed==='instant'} openFlameDetails={openFlameDetails} busy={busy} submit={submit}/>
+        : board.phase === 'infernoMeter' && board.infernoMeter.current ? <InfernoMeterScreen board={board} run={state}
           submit={submit} autoContinue={!anyDialogOpen && tips.applicableTopic !== 'inferno'} />
         : board.phase === 'inferno' && board.infernoEvaluation ? <InfernoEvaluationScreen board={board} inventory={state.diceInventory} submit={submit} />
         : board.phase === 'infernoReward' && board.infernoRewards.pending ? <InfernoRewardScreen board={board}

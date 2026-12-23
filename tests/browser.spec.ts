@@ -108,7 +108,7 @@ async function matchBoard(page: Page, game: GameState) {
   if (game.phase === 'shop' || game.phase === 'flameSelection') {
     if (game.phase === 'shop' && game.bust) await expect(page.getByTestId('bust-shop-banner')).toBeVisible();
     else if (game.phase === 'shop') await expect(page.getByTestId('shop-stage-shop')).toBeVisible();
-    else await expect(page.getByRole('main').getByText('FLAME SELECTION', { exact: true })).toBeVisible();
+    else await expect(page.getByRole('main').getByText('Choose a Flame', { exact: true })).toBeVisible();
     await expect(page.getByTestId('manual-reroll')).toHaveCount(0);
   } else if (game.phase === 'round') {
     await expect(page.getByTestId('round-score-progress')).toHaveText(

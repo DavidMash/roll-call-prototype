@@ -148,7 +148,7 @@ test('a complete Chapter through the ordinary game shell', async ({page}, info) 
       if (local===2 || local===5) await expect(page.getByTestId('shop-encounter-badge')).toBeVisible();
       await expect(page.getByTestId('shop-stage-indicator')).toBeVisible({timeout:12000});
       await goToShopStage(page,'flames');
-      await page.getByRole('button',{name:local===6?'MEET THE INFERNO':'NEXT ROUND',exact:true}).click();
+      await page.getByRole('button',{name:local===6?'VISIT CAMPFIRE':'NEXT ROUND',exact:true}).click();
     });
   }
   await page.getByRole('button',{name:'Skip dialogue'}).click();

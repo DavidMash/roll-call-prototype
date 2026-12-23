@@ -68,7 +68,7 @@ test('Flame replacement finishes its confirmation before automatic progression',
   const replacement = page.getByRole('dialog', { name: 'REPLACE A FLAME?' });
   await expect(replacement).toContainText('Double Down');
   await replacement.getByRole('button', { name: 'CANCEL', exact: true }).click();
-  await expect(page.getByRole('main').getByText('FLAME SELECTION', { exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByText('Choose a Flame', { exact: true })).toBeVisible();
 
   await page.getByTestId('flame-replacement-picker').getByRole('button', { name: /Double Down/ }).click();
   await replacement.getByRole('button', { name: 'REPLACE', exact: true }).evaluate(element => {
@@ -97,7 +97,7 @@ test('reward skipping is keyboard-safe, cancelable, and single-submit on both re
   await skip.click();
   await page.keyboard.press('Escape');
   await expect(confirmation).toHaveCount(0);
-  await expect(page.getByRole('main').getByText('FLAME SELECTION', { exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByText('Choose a Flame', { exact: true })).toBeVisible();
 
   await skip.click();
   confirmation = page.getByRole('dialog', { name: 'Skip this reward?' });

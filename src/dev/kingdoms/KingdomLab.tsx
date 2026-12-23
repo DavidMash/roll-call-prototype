@@ -138,8 +138,8 @@ export default function KingdomLab({integrated,initiative,onCommit,onEnter,initi
       (onEnter||params.has('immediate'))&&state.phase==='shop'&&state.shop?<ShopScreen board={state} inventory={state.diceInventory} event={null} busy={false} submit={submit} openFlameDetails={setTarget}/>:
       state.phase === 'shop' ? <Group><Text>Camp · Round {state.round}</Text><Button onClick={nextShop}>Leave Camp</Button>
         {machine && <Button onClick={() => submit({type:'ACTIVATE_ITEM',itemId:machine.id})}>Use Time Machine</Button>}</Group> :
-      state.phase === 'infernoVisit' ? <ChapterInferno key={state.infernoVisit!.stage} board={state} busy={false} submit={submit}/> :
-      integrated && state.phase==='infernoMeter' ? <InfernoMeterScreen board={state} submit={submit}/> :
+      state.phase === 'infernoVisit' ? <ChapterInferno key={state.infernoVisit!.stage} board={state} openFlameDetails={setTarget} busy={false} submit={submit}/> :
+      integrated && state.phase==='infernoMeter' ? <InfernoMeterScreen board={state} run={state} submit={submit}/> :
       integrated && state.phase==='inferno' ? <InfernoEvaluationScreen board={state} inventory={state.diceInventory} submit={submit}/> :
       integrated && state.phase==='infernoReward' ? <InfernoRewardScreen board={state} inventory={state.diceInventory} busy={false} submit={submit}/> :
       integrated && state.phase==='flameSelection' ? <FlameSelectionScreen board={state} event={null} busy={false} selectedOffer={selected} setSelectedOffer={setSelected} submit={submit} skip={()=>{}} openFlameDetails={setTarget}/> :

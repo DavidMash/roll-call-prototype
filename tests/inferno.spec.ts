@@ -107,7 +107,7 @@ test('the Inferno tip pauses auto-continue until it is dismissed', async ({ page
   await page.clock.fastForward(10_000);
   await expect(meter).toBeVisible();
   await expect(meter.locator('.inferno-eyes')).toHaveAttribute('data-pose', 'watching');
-  await expect(meter.getByText(/getting this much out of your Flames/)).toHaveCSS('opacity', '1');
+  await expect(meter.getByText(/Flame power from scoring/)).toHaveCSS('opacity', '1');
 
   await tip.getByRole('button', { name: 'GOT IT', exact: true }).click();
   await expect(page.getByTestId('inferno-meter-countdown')).toHaveText('5');
@@ -123,8 +123,8 @@ test('Inferno keeps the Flame message until the powerful die message appears', a
   await page.clock.install();
   await page.clock.pauseAt(new Date(Date.now() + 60_000));
   await enterRun(page);
-  const flameMessage = page.getByText(/getting this much out of your Flames/);
-  const dieMessage = page.getByText(/and you have a powerful die/);
+  const flameMessage = page.getByText(/Flame power from scoring/);
+  const dieMessage = page.getByText(/A powerful Die increases the offer/);
   await page.clock.runFor(1_300);
   await expect(flameMessage).toHaveCSS('opacity', '1');
   await expect(dieMessage).toHaveCSS('opacity', '0');

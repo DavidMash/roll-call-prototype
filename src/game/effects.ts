@@ -4052,7 +4052,7 @@ export class Resolver {
     this.emitV2({kind:'chapter_inferno',chapter,step:'arrived'});
     this.state.phase = 'infernoVisit';
     this.state.itemDiscovery.infernoEncountered = true;
-    this.emit({ type: 'SPECIAL_EFFECT_TRIGGERED', message: 'The Inferno awaits after Camp.' });
+    this.emit({ type: 'SPECIAL_EFFECT_TRIGGERED', message: 'You approach the campfire.' });
   }
 
   advanceChapterInferno(): void {

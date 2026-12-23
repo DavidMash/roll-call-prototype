@@ -162,7 +162,8 @@ for (const mode of ['instant','skip','reduce']) test('Inferno transaction '+mode
   if(mode==='reduce') await page.emulateMedia({reducedMotion:'reduce'});
   await installRunState(page,atInferno('first'),mode==='instant'?'instant':'sequenced');
   await enterRun(page);
-  await page.getByRole('button',{name:'Skip dialogue'}).click();
+  // Skip away from the choice underneath. A same-position second click is intentionally swallowed.
+  if (mode!=='instant') await page.getByRole('button',{name:'Skip dialogue'}).click({position:{x:20,y:20}});
   await page.getByRole('button',{name:'SELECT FLAME',exact:true}).first().click();
   await page.getByRole('button',{name:/Stoke Flame · 1G/}).dblclick();
   if (mode==='skip') await page.getByRole('button',{name:'Skip',exact:true}).click();

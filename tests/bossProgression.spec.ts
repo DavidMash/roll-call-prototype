@@ -496,5 +496,5 @@ test('Boss clear shows its Boss Reward summary and transitions directly to Flame
   await setPlaybackSpeed(page, 'SEQUENCED');
   await page.getByRole('button', { name: 'CONTINUE', exact: false }).click();
   await expect(page.getByTestId('run-map-transition')).toHaveCount(0);
-  await expect(page.getByRole('main').getByText('FLAME SELECTION', { exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByText('Choose a Flame', { exact: true })).toBeVisible();
 });

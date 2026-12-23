@@ -36,11 +36,10 @@ test('Inferno preface leads into the natural introduction', async ({ page }) => 
   if (record) await page.waitForTimeout(1000);
   await page.getByText('Use Time Machine', { exact: true }).click();
   await page.getByText('Review Chapter ending').click();
-  await expect(page.getByText(/Messing with time/)).toBeVisible();
+  await expect(page.locator('.encounter-intro p').filter({hasText:/Messing with time/})).toBeVisible();
   if (record) await page.waitForTimeout(1400);
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.getByText(/powerful those flames/)).toBeVisible();
-  if (record) await page.waitForTimeout(1400);
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.getByText(/powerful those flames/)).toHaveCount(0);
+  const reply = page.locator('.encounter-intro p').filter({hasText:/powerful those flames/});
+  await expect(reply).toBeVisible();
+  await page.getByRole('button',{name:'Skip dialogue'}).click();
+  await expect(reply).toHaveCount(0);
 });

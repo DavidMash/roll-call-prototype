@@ -126,7 +126,7 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
         result.humanScore+' vs '+result.opponentScore,result.livesBefore+' → '+result.livesAfter+' Lives',
         goldChange+'G',temperChange+'T',destination].join(' · ');
     }
-    case 'chapter_inferno': return `THE INFERNO · Chapter ${event.chapter} · ${event.step}${event.power === undefined ? '' : ' · ×'+event.power.toFixed(2)}`;
+    case 'chapter_inferno': return `Campfire · Chapter ${event.chapter} · ${event.step}${event.power === undefined ? '' : ' · ×'+event.power.toFixed(2)}`;
     case 'merchant_visit': return `MERCHANT · Chapter ${event.chapter} · ${event.operation}${event.price===undefined?'':' · '+event.price+'G'} · ${event.offers.map(o=>ITEMS[o.type].name+' '+o.price+'G'+(o.sold?' SOLD':'')).join(' / ')} · balance ${event.balance}G`;
     case 'run_started': return `RUN · ${event.seed} · schema ${event.schemaVersion} · ${event.ruleset} · starting wallet ${number(event.initialGold)}G / ${number(event.initialTemper ?? 0)}T`
       + (event.runMode === 'scenario' ? ` · SCENARIO ${event.scenarioName ?? event.scenarioId} (${event.scenarioId} v${event.scenarioVersion})` : '');
