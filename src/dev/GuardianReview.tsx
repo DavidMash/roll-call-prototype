@@ -2,6 +2,7 @@ import {EncounterArrival} from '../components/EncounterArrival';
 import type {Launch} from '../game/battlePersistence';
 import { useState } from 'react';
 import KingTrial from './KingTrial';
+import { reviewModel } from './guardianModels';
 import { reviewCamp } from './guardianFixture';
 import { fixtureAction } from './characters/questFixtures';
 import { dispatch } from '../game/engine';
@@ -38,7 +39,9 @@ export default function GuardianReview() {
         <button onClick={() => location.reload()}>Restart fixture</button>
       </main>
     );
-  if(!prepared&&!run.battleJournal?.pending&&!run.battleJournal?.awaiting) return <EncounterArrival run={run} instant={options.has('instant')} begin={begin}/>;
+  if(!prepared&&!run.battleJournal?.pending&&!run.battleJournal?.awaiting) return <EncounterArrival run={run} instant={options.has('instant')} begin={launch => begin(launch && !run.battleJournal?.retry
+    ? reviewModel(launch, options.get('model'), run.chapterPlans[Math.ceil((run.round + 1) / 6)]!.kingdom!)
+    : launch)}/>;
   return (
     <KingTrial prepared={prepared}
       run={run}

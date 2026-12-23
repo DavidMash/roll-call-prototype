@@ -47,7 +47,7 @@ export function reviewCamp(p: URLSearchParams) {
         0,
         a === 'Hunter' || a === 'Wanderer' ? a : undefined,
       );
-  if (p.has('sustained')) {
+  if (p.has('sustained') && !p.has('lesson')) {
     s.rulesRevision = 23;
     s.lives = p.has('healthy') ? 2 : 1;
     if (p.has('punch')) s.shop!.diePurchased = true;
