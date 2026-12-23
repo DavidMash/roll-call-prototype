@@ -1,17 +1,46 @@
-import {EncounterArrival} from '../components/EncounterArrival';
-import type {Launch} from '../game/battlePersistence';
+import { EncounterArrival } from '../components/EncounterArrival';
+import type { Launch } from '../game/battlePersistence';
 import { useState } from 'react';
 import KingTrial from './KingTrial';
-import { reviewModel } from './guardianModels';
+import { pressureLaunch, zones } from './pressureReview';
+import { guardianLaunch } from './king';
+import { streetLaunch } from './alliedTrial';
 import { reviewCamp } from './guardianFixture';
 import { fixtureAction } from './characters/questFixtures';
 import { dispatch } from '../game/engine';
 const options = new URLSearchParams(location.search);
 // Isolated from the normal run slot. A refresh restarts this seeded review.
 export default function GuardianReview() {
-  const [run, set] = useState(() => reviewCamp(options));
+  const [initial] = useState(() => {
+    try {
+      const state = reviewCamp(options);
+      const street = !!options.get('street');
+      const launch = street ? streetLaunch(state) : guardianLaunch(state);
+      const pct = Number(options.get('zone'));
+      pressureLaunch(state, launch, options.get('model'), zones.includes(pct) ? pct : 100);
+      return { state, launch, street };
+    } catch (error) {
+      return String(error);
+    }
+  });
+  return typeof initial === 'string' ? (
+    <p>{initial} Check seed, Chapter, Kingdom and ally eligibility.</p>
+  ) : (
+    <Review {...initial} />
+  );
+}
+function Review({
+  state,
+  launch,
+  street,
+}: {
+  state: ReturnType<typeof reviewCamp>;
+  launch: Launch;
+  street: boolean;
+}) {
+  const [run, set] = useState(state);
   const [finished, finish] = useState(false);
-  const [prepared,begin]=useState<Launch>();
+  const [prepared, begin] = useState<Launch | undefined>(street ? launch : undefined);
   if (finished)
     return (
       <main>
@@ -30,7 +59,8 @@ export default function GuardianReview() {
                 next = dispatch(next, action).state;
               }
               set(next);
-              begin(undefined); finish(false);
+              begin(undefined);
+              finish(false);
             }}
           >
             Retry Trial
@@ -39,11 +69,18 @@ export default function GuardianReview() {
         <button onClick={() => location.reload()}>Restart fixture</button>
       </main>
     );
-  if(!prepared&&!run.battleJournal?.pending&&!run.battleJournal?.awaiting) return <EncounterArrival run={run} instant={options.has('instant')} begin={launch => begin(launch && !run.battleJournal?.retry
-    ? reviewModel(launch, options.get('model'), run.chapterPlans[Math.ceil((run.round + 1) / 6)]!.kingdom!)
-    : launch)}/>;
+  if (!prepared && !run.battleJournal?.pending && !run.battleJournal?.awaiting)
+    return (
+      <EncounterArrival
+        run={run}
+        instant={options.has('instant')}
+        prepared={run.battleJournal?.retry ? undefined : launch}
+        begin={begin}
+      />
+    );
   return (
-    <KingTrial prepared={prepared}
+    <KingTrial
+      prepared={prepared}
       run={run}
       instant={options.has('instant')}
       saving={false}

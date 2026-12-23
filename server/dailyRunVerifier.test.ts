@@ -2,6 +2,8 @@ import { treasuryForChapter } from '../src/game/treasuries';
 import { Resolver } from '../src/game/effects';
 import { questRandom } from '../src/game/quests';
 import { hexerChapterStart } from '../src/dev/characters/hexerChapterFixtures';
+import { emptyQuestJournal } from '../src/game/quests';
+import { merchantPrice } from '../src/game/merchant';
 import { SUSTAINED_RULESET, IMMEDIATE_TREASURY_RULESET, rulesRevision, MERCHANT_RULESET, KINGDOM_RULESET, HEXER_RULESET, CURRENT_RULESET, HUNTER_RULESET, ITEM_SALES_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, COLLECTOR_RULESET, CARGO_ECONOMY_RULESET, CARAVAN_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET } from '../src/game/rulesRevision';
 import { standardDailySetup } from './dailyRunVerifier';
 import { grantItem } from '../src/game/items';
@@ -38,6 +40,29 @@ it('verifies the Chapter-end gift, stoke and transition under the issued Inferno
   act({type:'ADVANCE_INFERNO_VISIT',chapter:1,stage:'closing'});
   const replay=replayDailyActions(daily,actions,setup).state;
   expect(replay.flameSlots).toEqual(s.flameSlots);expect(replay.round).toBe(7);expect(replay.temper).toBe(s.temper);
+});
+
+it('replays a revision 23 premium specialty at its committed discount', () => {
+  const definition = challenge({ ruleset: SUSTAINED_RULESET });
+  const setup = fixedSetup(s => {
+    s.round = s.chapterPlans[1]!.merchantRound!;
+    s.gold = 50;
+    s.quests = emptyQuestJournal();
+    s.quests.favor.merchant = 3;
+    new Resolver(s).openScheduledMerchant();
+  });
+  const state = setup(definition).state;
+  const offer = state.merchant!.offers.find(o => o.discount)!;
+  const price = merchantPrice(offer, state.rulesRevision);
+  expect([28, 40]).toContain(price);
+  const action: Action = {
+    type: 'MERCHANT', chapter: 1, generation: 0, expectedActionId: state.nextActionId,
+    decision: { kind: 'buy', offerId: offer.id },
+  };
+  const replay = replayDailyActions(definition, [action], setup).state;
+  expect(replay.gold).toBe(50 - price);
+  expect(replay.stats.goldSpentBySource.merchantPurchase).toBe(price);
+  expect(replay.merchant!.offers[offer.id].sold).toBe(true);
 });
 
 it('replays paid Merchant transactions and departure under revision 14', () => {

@@ -41,8 +41,19 @@ describe('traveling Merchant', () => {
           const fixture = structuredClone(state);
           fixture.merchant!.benefits = 2;
           fixture.merchant!.offers[offer.id] = special;
-          fixture.gold = cost;
-          expect(act(fixture, { kind: 'buy', offerId: offer.id }).gold).toBe(0);
+          const buy = { kind: 'buy', offerId: offer.id } as const;
+          fixture.gold = cost - 1;
+          expect(dispatch(fixture, command(fixture, buy)).error).toBe('Insufficient Gold.');
+          fixture.gold++;
+          const paid = act(fixture, buy);
+          expect(paid.gold).toBe(0);
+          expect(paid.stats.goldSpentBySource.merchantPurchase).toBe(cost);
+          let json = '';
+          const storage = { getItem: () => json, setItem: (_: string, v: string) => { json = v; } };
+          expect(savePersistedRun(storage, paid)).toBe(true);
+          const restored = loadPersistedRun(storage, paid.seed)!;
+          expect(restored.gold).toBe(0);
+          expect(dispatch(restored, command(fixture, buy)).error).toBeTruthy();
         }
       }
     }

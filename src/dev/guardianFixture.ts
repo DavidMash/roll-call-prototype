@@ -1,3 +1,5 @@
+import { equipReview } from './pressureReview';
+import { cartelFixture } from './cartelFixture';
 import { placeFlameInstance } from '../game/flames';
 import { rosterDice, syncActiveDiceProjection } from '../game/inventory';
 import { createDieEffect } from '../game/specialDice';
@@ -19,9 +21,10 @@ export function guardCamp(
   index = 0,
   ally?: Volunteer,
   chapter: number = KINGDOMS[id].chapter,
+  exactSeed?: string,
 ) {
-  for (let n = 0; n < 5000; n++) {
-    const seed = 'guard-' + index + '-' + n;
+  for (let n = 0; n < (exactSeed ? 1 : 5000); n++) {
+    const seed = exactSeed ?? ('guard-' + index + '-' + n);
     if (kingdomForChapter(seed, chapter) !== id) continue;
     const s = newRun(seed, undefined, { rulesRevision: 19 }).state;
     s.round = chapter * 6 - 1;
@@ -38,15 +41,26 @@ export function guardCamp(
   throw Error('No matching Guardian fixture');
 }
 export function reviewCamp(p: URLSearchParams) {
-  const id = p.get('kingdom') as KingdomId;
+  const street = p.get('street');
+  if (street === 'police' || street === 'failed' || street === 'debt') {
+    const state = cartelFixture(street);
+    if (street === 'debt') return state;
+    return dispatch(state, {type:'POLICE', choice:street==='failed'?'run':'attack',token:state.routing!.gate!.token}).state;
+  }
+  const key = p.get('kingdom') as KingdomId;
+  const id = Object.hasOwn(KINGDOMS,key) ? key : 'clockwork';
+  const chapter = Number(p.get('chapter'));
+  const ch = Number.isInteger(chapter) && chapter >= KINGDOMS[id].chapter && chapter <= 250 ? chapter : KINGDOMS[id].chapter;
+  const seed = p.get('seed');
+  const index = Number(p.get('index')) || 0;
   const a = p.get('ally');
   const s = p.has('lesson')
     ? taughtCamp()
     : guardCamp(
-        Object.hasOwn(KINGDOMS, id) ? id : 'clockwork',
-        0,
-        a === 'Hunter' || a === 'Wanderer' ? a : undefined,
+        id, index, a === 'Hunter' || a === 'Wanderer' ? a : undefined, ch, seed || undefined,
       );
+  if (p.has('build') || p.has('zone') || p.get('model') === 'G')
+    equipReview(s, Math.ceil((s.round+1)/6), p.get('build') || 'starter');
   if (p.has('sustained') && !p.has('lesson')) {
     s.rulesRevision = 23;
     s.lives = p.has('healthy') ? 2 : 1;

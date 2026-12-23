@@ -14,12 +14,12 @@ import { SpecialDetails } from './EncounterDetails';
 
 // Preview the same immutable launch that Begin Battle will consume. No engine
 // entry, opening rolls, action clocks or NPC controllers exist on this screen.
-export function EncounterArrival({run,instant,resumed,begin}:{
-  run:GameState; instant:boolean; resumed?:boolean; begin:(launch?:Launch)=>void;
+export function EncounterArrival({run,instant,resumed,begin,prepared}:{
+  run:GameState; prepared?:Launch; instant:boolean; resumed?:boolean; begin:(launch?:Launch)=>void;
 }) {
   const round=run.round+Number(!run.bust);
   const treasury=treasuryAt(run,round);
-  const [launch]=useState(()=>treasury?undefined:guardianLaunch(run));
+  const [launch]=useState(()=>treasury?undefined:prepared??guardianLaunch(run));
   const [map,travel]=useState(!instant&&!resumed&&!run.bust&&!run.battleJournal?.retry);
   const [intro,reveal]=useState(!instant&&!resumed&&!!launch);
   const boss=run.bossSchedule[round]!;
