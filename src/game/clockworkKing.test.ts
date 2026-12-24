@@ -31,7 +31,7 @@ function camp(s: ReturnType<typeof newRun>['state']) {
   throw Error('Did not reach the last Camp of Chapter 1');
 }
 // Drive the ordinary Chapter with legal choices, including the seeded Treasury.
-const start = camp(newRun('clock-22').state);
+const start = camp(newRun('clock-22', undefined, { rulesRevision: 21 }).state);
 const right = { type: 'pendulum', requestedSection: 'right', switches: 0 };
 const left = { type: 'pendulum', requestedSection: 'left', switches: 1 };
 test('seeded Free Play to Chapter 1 Trial, human-only scoring, King turn, settlement and rewind', () => {

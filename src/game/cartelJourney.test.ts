@@ -41,8 +41,11 @@ function step(s: GameState): Action | undefined {
         })),
       )
       .sort((a, b) => Number(b.score - a.score));
-    const best = opts[0];
+    const best = opts.find(p => !validateAction(s, { type:'PLAY', hand:p.hand, dieIds:p.dieIds, decisionMs:600 }));
     if (best) return { type: 'PLAY', hand: best.hand, dieIds: best.dieIds, decisionMs: 600 };
+    // A spent qualification Die can no longer complete the apparent formation.
+    const reroll: Action = { type:'MANUAL_REROLL', dieIds:[activeEncounterDice(s)[0].id] };
+    if (!validateAction(s, reroll)) return reroll;
   }
   if (s.phase === 'quest' && q)
     return questCommand(q, q.stage === 'encounter' ? 'SHOW_QUEST_OFFER' : 'DECLINE_QUEST');
@@ -194,6 +197,28 @@ function travel(s: GameState, delivery = false) {
   }
   return s;
 }
+test.each(['dispatch-147', 'clock-22', 'castle-87', 'castle-44', 'roll-1ulvv9w-1gxjgop'])('release campaign replays from the issued revision 23 start for %s', async seed => {
+  const result = travel(newRun(seed).state);
+  expect(result.rulesRevision).toBe(23);
+  if (seed === 'dispatch-147') expect([result.round, result.phase]).toEqual([9, 'lost']);
+  else if (seed === 'roll-1ulvv9w-1gxjgop') expect([result.round, result.phase]).toEqual([8, 'lost']);
+  else expect(result.round).toBe(25);
+  const daily = { ...dailyChallengeAt(), seed };
+  const replay = replayDailyActions(daily, result.actionJournal);
+  expect(replay.state.quests).toEqual(result.quests);
+  expect(replay.state.npcProgression).toEqual(result.npcProgression);
+  expect([replay.state.round, replay.state.phase, replay.state.gold, replay.state.lives])
+    .toEqual([result.round, result.phase, result.gold, result.lives]);
+  const runId = sessionForState(replay.state).ledger.runId;
+  expect(replay.state.battleJournal).toEqual({
+    ...result.battleJournal, receipts: result.battleJournal!.receipts.map(r => ({ ...r, runId })),
+  });
+  const repo = new MemoryRunRepository();
+  await repo.commit('daily', sessionForState(replay.state), replay.chunks);
+  await verifyDailySave(daily, (await repo.exportSnapshot('daily'))!);
+  console.log('release campaign', result.round, result.phase, result.actionJournal.length);
+}, 60000);
+
 test('fresh campaign through four Guardians, shipment, local Daily and portable replay', async () => {
   const seed = 'dispatch-147';
   const initial = newRun(seed, undefined, { rulesRevision: 21 });
@@ -243,7 +268,7 @@ test.skipIf(!process.env.GUARDIAN_STUDY)('follow the natural shipment through th
     actions:[...new Set(result.actionJournal.map(a=>a.type))]
   }));
   expect(result.round).toBe(31);
-  const checked = replayDailyActions({ ...dailyChallengeAt(), seed:result.seed }, result.actionJournal);
+  const checked = replayDailyActions({ ...dailyChallengeAt(Date.now(), CARTEL_RULESET), seed:result.seed }, result.actionJournal);
   // A new replay allocates a fresh repository identity. Compare every receipt with that identity.
   const runId = sessionForState(checked.state).ledger.runId;
   expect(checked.state.battleJournal).toEqual({
@@ -251,7 +276,7 @@ test.skipIf(!process.env.GUARDIAN_STUDY)('follow the natural shipment through th
   });
   const repo = new MemoryRunRepository();
   await repo.commit('daily',sessionForState(checked.state),checked.chunks);
-  await verifyDailySave({...dailyChallengeAt(),seed:result.seed},(await repo.exportSnapshot('daily'))!);
+  await verifyDailySave({...dailyChallengeAt(Date.now(), CARTEL_RULESET),seed:result.seed},(await repo.exportSnapshot('daily'))!);
   expect(checked.state.npcProgression).toEqual(result.npcProgression);
   expect(result.battleJournal?.receipts.slice(-3).map(r => [r.source,r.result.outcome])).toEqual([
     ['police','victory'], ['king:feudal','victory'], ['cartel-debt','victory'],

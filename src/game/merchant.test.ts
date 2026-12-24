@@ -79,7 +79,7 @@ describe('traveling Merchant', () => {
     expect(stops).toEqual(new Set([3, 4, 5]));
   });
   it('funds a purchase from a held Whistle, rejects duplicates and resumes Camp once', () => {
-    const s = liveMerchantFixture(4, 'full'),
+    const s = liveMerchantFixture(4, 'full', 21),
       o = s.merchant!.offers.find((x) => x.type === 'playbook')!;
     const action = command(s, { kind: 'buy', offerId: o.id, outgoing: s.itemInventory.slots[0]!.id });
     const res = dispatch(s, action);
@@ -94,45 +94,47 @@ describe('traveling Merchant', () => {
     expect(camp.phase).toBe('shop');
     expect(new Resolver(camp).openScheduledMerchant()).toBe(false);
   });
-  it.each(['normal', 'friendly', 'special', 'premium'])('freezes benefits and stock for %s', (fixture) => {
-    let s = liveMerchantFixture(3, fixture);
-    const initial = s.merchant!,
-      allowed = eligibleItemTypes(s, true);
-    expect(initial.offers).toHaveLength(3);
-    expect(
-      initial.offers.every(
-        (o) => allowed.includes(o.type) && merchantPrice(o) > itemSellValue(ITEMS[o.type]),
-      ),
-    ).toBe(true);
-    const special = initial.offers.filter((o) => o.discount);
-    expect(special.length).toBe(Number(initial.benefits >= 2));
-    if (initial.benefits === 3) expect(['rare', 'legendary']).toContain(ITEMS[special[0].type].rarity);
-    const start = s.gold;
-    for (const o of initial.offers) s = act(s, { kind: 'buy', offerId: o.id });
-    expect(s.gold).toBe(start - initial.offers.reduce((n, o) => n + merchantPrice(o), 0));
-    expect(s.quests!.favor.merchant).toBe(Math.min(3, initial.benefits + 1));
-    const oldGold = s.gold;
-    s = act(s, { kind: 'refresh' });
-    expect(s.gold).toBe(oldGold - (initial.benefits ? 0 : 5));
-    expect(merchantRefreshPrice(s.merchant!)).toBe(initial.benefits ? 5 : 10);
-    expect(
-      s.merchant!.offers.every(
-        (o) => !o.discount && !o.sold && !initial.offers.some((old) => old.type === o.type),
-      ),
-    ).toBe(true);
-    let raw = '';
-    savePersistedRun(
-      {
-        setItem: (_, v) => {
-          raw = v;
+  describe.each([21, 23] as const)('revision %i', revision => {
+    it.each(['normal', 'friendly', 'special', 'premium'])('freezes benefits and stock for %s', (fixture) => {
+      let s = liveMerchantFixture(3, fixture, revision);
+      const initial = s.merchant!,
+        allowed = eligibleItemTypes(s, true);
+      expect(initial.offers).toHaveLength(3);
+      expect(
+        initial.offers.every(
+          (o) => allowed.includes(o.type) && merchantPrice(o, revision) > itemSellValue(ITEMS[o.type]),
+        ),
+      ).toBe(true);
+      const special = initial.offers.filter((o) => o.discount);
+      expect(special.length).toBe(Number(initial.benefits >= 2));
+      if (initial.benefits === 3) expect(['rare', 'legendary']).toContain(ITEMS[special[0].type].rarity);
+      const start = s.gold;
+      for (const o of initial.offers) s = act(s, { kind: 'buy', offerId: o.id });
+      expect(s.gold).toBe(start - initial.offers.reduce((n, o) => n + merchantPrice(o, revision), 0));
+      expect(s.quests!.favor.merchant).toBe(Math.min(3, initial.benefits + 1));
+      const oldGold = s.gold;
+      s = act(s, { kind: 'refresh' });
+      expect(s.gold).toBe(oldGold - (initial.benefits ? 0 : 5));
+      expect(merchantRefreshPrice(s.merchant!)).toBe(initial.benefits ? 5 : 10);
+      expect(
+        s.merchant!.offers.every(
+          (o) => !o.discount && !o.sold && !initial.offers.some((old) => old.type === o.type),
+        ),
+      ).toBe(true);
+      let raw = '';
+      savePersistedRun(
+        {
+          setItem: (_, v) => {
+            raw = v;
+          },
+          getItem: () => raw,
         },
-        getItem: () => raw,
-      },
-      s,
-    );
-    const restored = loadPersistedRun({ getItem: () => raw, setItem: () => {} }, s.seed)!;
-    expect(restored.merchant).toEqual(s.merchant);
-    expect(restored.gold).toBe(s.gold);
+        s,
+      );
+      const restored = loadPersistedRun({ getItem: () => raw, setItem: () => {} }, s.seed)!;
+      expect(restored.merchant).toEqual(s.merchant);
+      expect(restored.gold).toBe(s.gold);
+    });
   });
   it('protects active slots and enforces the buying window', () => {
     const s = liveMerchantFixture(5, 'active');

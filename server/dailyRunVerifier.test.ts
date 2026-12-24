@@ -4,7 +4,7 @@ import { questRandom } from '../src/game/quests';
 import { hexerChapterStart } from '../src/dev/characters/hexerChapterFixtures';
 import { emptyQuestJournal } from '../src/game/quests';
 import { merchantPrice } from '../src/game/merchant';
-import { SUSTAINED_RULESET, IMMEDIATE_TREASURY_RULESET, rulesRevision, MERCHANT_RULESET, KINGDOM_RULESET, HEXER_RULESET, CURRENT_RULESET, HUNTER_RULESET, ITEM_SALES_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, COLLECTOR_RULESET, CARGO_ECONOMY_RULESET, CARAVAN_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET } from '../src/game/rulesRevision';
+import { CARTEL_RULESET, SUSTAINED_RULESET, IMMEDIATE_TREASURY_RULESET, rulesRevision, MERCHANT_RULESET, KINGDOM_RULESET, HEXER_RULESET, CURRENT_RULESET, HUNTER_RULESET, ITEM_SALES_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, COLLECTOR_RULESET, CARGO_ECONOMY_RULESET, CARAVAN_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET } from '../src/game/rulesRevision';
 import { standardDailySetup } from './dailyRunVerifier';
 import { grantItem } from '../src/game/items';
 import { itemRewardScope } from '../src/game/itemRewards';
@@ -426,7 +426,7 @@ describe('Daily Run authoritative replay', () => {
 });
 
 it('pins immediate Treasury earnings to the issued Daily ruleset', () => {
-  for (const ruleset of [CURRENT_RULESET, IMMEDIATE_TREASURY_RULESET, SUSTAINED_RULESET]) {
+  for (const ruleset of [CARTEL_RULESET, IMMEDIATE_TREASURY_RULESET, SUSTAINED_RULESET]) {
     const seed = Array.from({length:128},(_,i) => 'daily-mine-'+i).find(key => treasuryForChapter(key,1)==='mine')!;
     const daily = challenge({ruleset,seed});
     const setup = fixedSetup(s => {

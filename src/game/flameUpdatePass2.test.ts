@@ -22,7 +22,7 @@ const PASS_2_FLAMES = ['potentialEnergy', 'allHandsOnDeck', 'casual', 'freeRealE
   'assemblyLine', 'gymBros'] as const;
 
 function game(values: Rank[] = [1, 2, 3, 4, 5]): GameState {
-  const state = newRun('flame-update-pass-2', constant()).state;
+  const state = newRun('flame-update-pass-2', constant(), { rulesRevision: 21 }).state;
   state.target = 1_000_000n;
   state.stats.rounds.at(-1)!.target = state.target;
   values.forEach((value, index) => { state.dice[index].value = value; });
