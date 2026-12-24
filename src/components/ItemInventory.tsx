@@ -213,6 +213,7 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange, battle
   const [sale, setSale] = useState<ItemInstance | null>(null);
   const [committing, setCommitting] = useState(false);
   const [activationFailure, setActivationFailure] = useState<string | null>(null);
+  const [inspecting, setInspecting] = useState(false);
   const focusedCard = useRef<HTMLDivElement | null>(null);
   const displayItems = board.itemInventory.slots.filter((item): item is ItemInstance => item !== null);
   const targetItem = targetItemId === null ? null : displayItems.find(item => item.id === targetItemId) ?? null;
@@ -261,7 +262,7 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange, battle
 
   return <>
     <HeaderInventory board={board} open={itemId => setModal(true, itemId)} />
-    <Modal opened={opened} onClose={() => setModal(false)} title={modalTitle} centered size="xl"
+    <Modal opened={opened} closeOnEscape={!inspecting} onClose={() => setModal(false)} title={modalTitle} centered size="xl"
       transitionProps={{ duration: 0 }} returnFocus trapFocus data-testid="item-inventory-modal"
       scrollAreaComponent={ScrollArea.Autosize} closeButtonProps={{ 'aria-label': 'Close item inventory' }}>
       {opened && (sale ? <Stack gap="md">
@@ -309,7 +310,7 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange, battle
                       <div><Text fw={900}>{definition.name}</Text>{item.type === 'pelt' ? <Badge color="yellow" size="xs">Quest Item</Badge> : <RarityBadge rarity={definition.rarity} compact />}</div></Group>
                     {item.state === 'active' && <Badge color="orange" variant="light">ACTIVE</Badge>}
                   </Group>
-                  <ItemDescription type={item.type} board={board} showPrerequisite={board.phase !== 'round'}
+                  <ItemDescription type={item.type} board={board} onInspectChange={setInspecting} showPrerequisite={board.phase !== 'round'}
                     status={activeStatus || (availability?.error ? 'Unavailable: ' + availability.error
                       : battleError ? 'Available now · 1 AP' : 'Available now.')} />
                   <div className="item-availability" role="status">

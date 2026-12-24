@@ -3,7 +3,7 @@ import { createCollectibleDie, reconcileDieRankPool } from '../src/game/dice';
 import { newRun } from '../src/game/engine';
 import { Resolver } from '../src/game/effects';
 import { placeFlameInstance } from '../src/game/flames';
-import { grantItem, increaseItemCapacity, ITEMS, ITEM_TYPES } from '../src/game/items';
+import { grantItem, increaseItemCapacity, itemEffect, itemDescription, ITEMS, ITEM_TYPES } from '../src/game/items';
 import { rosterDice, syncActiveDiceProjection } from '../src/game/inventory';
 import { createDieEffect, resetDieRoundState } from '../src/game/specialDice';
 import type { GameState, ItemInstance, ItemType, RandomSource } from '../src/game/types';
@@ -66,7 +66,7 @@ test('Tax Evasion describes four settlements at Camp and restores the active cou
   await installRunState(page,state);
   await enterRun(page);
   const modal = await openFirstItem(page);
-  await expect(modal).toContainText('Double your Interest and Interest cap for the next 4 Rounds.');
+  await expect(modal).toContainText('Double Interest and its cap for 4 Rounds.');
   await modal.getByRole('button',{name:'Use Tax Evasion'}).click();
   await waitForItemState(page,item.id,'active');
   await page.reload(); await enterRun(page);
@@ -85,7 +85,12 @@ for (const type of [
     const modal = await openFirstItem(page);
     const card = modal.getByTestId(`inventory-item-${type}`);
     await expect(card.locator(`[data-item-icon="${type}"]`)).toBeVisible();
-    await expect(card.getByText(ITEMS[type].description, { exact: true })).toBeVisible();
+    await expect(card).toContainText(itemEffect(type, state));
+    await card.getByRole('button', { name: 'Inspect ' + ITEMS[type].name }).click();
+    const info = page.getByRole('dialog', { name: ITEMS[type].name, exact: true });
+    await expect(info).toContainText(itemDescription(type, state));
+    await page.keyboard.press('Escape');
+    await expect(info).toBeHidden();
     await expect(card.getByRole('button', { name: `Use ${ITEMS[type].name}` })).toBeEnabled();
     await card.getByRole('button', { name: `Use ${ITEMS[type].name}` }).click();
     await expect(modal).toBeHidden();
@@ -101,7 +106,12 @@ for (const type of ['littleInferno', 'growthHormone', 'cloneMachine', 'firewood'
     await load(page, state);
     const modal = await openFirstItem(page);
     const card = modal.getByTestId(`inventory-item-${type}`);
-    await expect(card.getByText(ITEMS[type].description, { exact: true })).toBeVisible();
+    await expect(card).toContainText(itemEffect(type, state));
+    await card.getByRole('button', { name: 'Inspect ' + ITEMS[type].name }).click();
+    const info = page.getByRole('dialog', { name: ITEMS[type].name, exact: true });
+    await expect(info).toContainText(itemDescription(type, state));
+    await page.keyboard.press('Escape');
+    await expect(info).toBeHidden();
     await card.getByRole('button', { name: `Use ${ITEMS[type].name}` }).click();
     const selection = page.getByTestId(`item-target-selection-${type}`);
     await expect(selection).toBeVisible();
@@ -117,7 +127,7 @@ for (const type of ['littleInferno', 'growthHormone', 'cloneMachine', 'firewood'
       await page.screenshot({ path: 'artifacts/consumables/screenshots/phase-3/growth-hormone-target-preview-desktop.png', fullPage: true });
     }
     if (type === 'cloneMachine') await expect(selection.getByTestId('item-target-preview')).toContainText('Storage slot 1');
-    if (type === 'firewood') await expect(selection.getByTestId('item-target-preview')).toContainText('Stoke 80 → 100');
+    if (type === 'firewood') await expect(selection.getByTestId('item-target-preview')).toContainText('Investment · 80 → 100 of 100');
     await selection.getByRole('button', { name: 'BACK TO ITEMS' }).click();
     await expect(modal.getByTestId(`inventory-item-${type}`)).toBeVisible();
     expect((await readRunState(page))!.itemInventory.slots.some(candidate => candidate?.id === item.id)).toBe(true);
@@ -277,7 +287,7 @@ test('stressed header and modal remain usable at 320/375/430/768/1440 widths', a
     await load(page, state);
     await expect(page.getByTestId('stat-gold')).toContainText('987,654,321');
     await expect(page.getByTestId('stat-temper')).toContainText('123,456,789');
-    await expect(page.getByTestId('stat-lives')).toHaveAttribute('aria-label', '5 of 5 lives');
+    await expect(page.getByTestId('stat-lives')).toHaveAttribute('aria-label', '5 of 5 Hearts');
     await expect(page.getByTestId('item-inventory-compact')).toHaveCount(0);
     await expect(page.locator('.header-item-slot')).toHaveCount(5);
     const headerLayout = await page.locator('.top-hud').evaluate(header => {

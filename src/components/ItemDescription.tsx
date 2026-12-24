@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal, Text } from '@mantine/core';
 import { ITEMS, itemEffect, itemUseInstruction, itemDescription, batteryPackRestriction } from '../game/items';
 import { linkTerms } from '../game/linkedCopy';
@@ -6,10 +6,15 @@ import { text } from '../game/richText';
 import type { Board, ItemType } from '../game/types';
 import { RichDescription } from './RichDescription';
 
-export function ItemDescription({ type, board, mode="card", status, showPrerequisite = true }: {
-  type: ItemType; status?: string; mode?: 'card'|'short'|'full'; board?: Board; showPrerequisite?: boolean;
+export function ItemDescription({ type, board, mode="card", status, onInspectChange, showPrerequisite = true }: {
+  type: ItemType; onInspectChange?: (open: boolean) => void; status?: string; mode?: 'card'|'short'|'full'; board?: Board; showPrerequisite?: boolean;
 }) {
   const [open,setOpen]=useState(false);
+  useEffect(() => {
+    if (!open || !onInspectChange) return;
+    onInspectChange(true);
+    return () => onInspectChange(false);
+  }, [open, onInspectChange]);
   if(board && mode!=='full') return <div className="item-canonical-description">
     {itemEffect(type,board)}
     {mode==='card' && <> <button type="button" className="item-read-more" aria-label={'Inspect '+ITEMS[type].name} onClick={()=>setOpen(true)}>Info</button>

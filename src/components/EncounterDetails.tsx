@@ -15,7 +15,7 @@ export function EncounterDetails({category,title,color,children,actions}:{
   useEffect(()=>{heading.current?.focus({preventScroll:true});},[]);
   return <section className="encounter-details" aria-label={category} data-testid="encounter-details">
     <strong style={{color}}>{category}</strong>
-    <h1 ref={heading} tabIndex={-1}>{title}</h1>
+    <h1 data-autofocus ref={heading} tabIndex={-1}>{title}</h1>
     {children}
     <footer>{actions}</footer>
   </section>;
