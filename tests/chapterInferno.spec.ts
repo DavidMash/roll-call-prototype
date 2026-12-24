@@ -60,7 +60,7 @@ test.describe('Deal recording',()=>{
   await page.getByRole('button',{name:'SELECT FLAME',exact:true}).first().click();
   await page.getByRole('button',{name:/Stoke Flame ·/}).click();
   await page.getByRole('button',{name:'Next Chapter'}).click();
-  const caravan = page.getByRole('dialog',{name:'The Caravan Quest'});
+  const caravan = page.getByRole('region',{name:'Quest · THE CARAVAN'});
   await page.getByRole('button',{name:'Skip dialogue'}).click();
   await expect(caravan).toBeVisible();
   await caravan.getByRole('button',{name:'Accept Quest'}).click();

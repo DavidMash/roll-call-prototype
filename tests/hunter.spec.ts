@@ -64,7 +64,7 @@ test('a seeded Chapter introduction leads to a Hunt, a capture, settlement and t
   await button(page,'Enter next Chapter').click();
   await expect(button(page,'Skip dialogue')).toBeVisible({timeout:15000});
   await shot(page,'intro');await button(page,'Skip dialogue').click();
-  await expect(page.getByRole('dialog',{name:'The Hunter Quest'})).toBeVisible();
+  await expect(page.getByRole('region',{name:/Quest .*THE HUNTER/})).toBeVisible();
   await page.getByText('View rewards',{exact:true}).click();await shot(page,'offer');await button(page,'Accept Quest').click();
   await expect(page.getByTestId('run-map-transition')).toBeVisible();
   await button(page,'Continue').click();

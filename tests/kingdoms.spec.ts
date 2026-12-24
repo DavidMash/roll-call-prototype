@@ -71,7 +71,7 @@ for (const scene of ['quest','hexer','quiet'] as const) {
     await page.goto('/kingdom-lab?kingdom=clockwork&scene='+scene);
     await page.getByTestId('chapter-splash').click();
     if (scene === 'quest') {
-      const encounter = page.getByRole('dialog', {name:/CARAVAN/i});
+      const encounter = page.getByRole('region', {name:/Quest .*CARAVAN/i});
       await expect(page.getByTestId('run-map-transition')).toHaveCount(0);
       await page.getByRole('button', {name:'Skip dialogue'}).click();
       await encounter.getByRole('button', {name:'Decline'}).click();
@@ -97,6 +97,7 @@ test('instant playback keeps the new kingdom introduction available to read', as
 
 test('a complete Chapter through the ordinary game shell', async ({page}, info) => {
   test.setTimeout(180000);
+  page.setDefaultTimeout(12000);
   await page.emulateMedia({reducedMotion:'reduce'});
   const seen = TIP_CATALOG.flatMap(entry => seenKeysForTopic(entry.id));
   await page.addInitScript(keys => localStorage.setItem('roll-call:tips-progress', JSON.stringify({version:2,seen:keys})), seen);
@@ -128,7 +129,7 @@ test('a complete Chapter through the ordinary game shell', async ({page}, info) 
         await page.screenshot({path:info.outputPath('final-trial-map.png')});
       }
       await page.getByRole('button',{name:'Continue',exact:true}).click();
-      if(local===3) await page.getByRole('button',{name:'Begin Round'}).click();
+      // Revision 17 predates the competitive encounter preparation gate.
       if(local===6) {
         await expect(page.getByTestId('boss-status-pendulum')).toContainText('requested');
         await page.screenshot({path:info.outputPath('pendulum-round.png')});
@@ -151,7 +152,8 @@ test('a complete Chapter through the ordinary game shell', async ({page}, info) 
       await page.getByRole('button',{name:local===6?'VISIT CAMPFIRE':'NEXT ROUND',exact:true}).click();
     });
   }
-  await page.getByRole('button',{name:'Skip dialogue'}).click();
+  // Keep the selection distinct from the cinematic double-tap guard.
+  await page.getByRole('button',{name:'Skip dialogue'}).press('Enter');
   await page.getByRole('button',{name:'SELECT FLAME',exact:true}).first().click();
   await page.getByRole('button',{name:/Stoke Flame ·/}).click();
   await page.getByRole('button',{name:'Next Chapter',exact:true}).click();

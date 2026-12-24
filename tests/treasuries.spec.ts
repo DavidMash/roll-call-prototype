@@ -27,7 +27,7 @@ for (const [i, id] of TREASURY_IDS.entries()) {
     if (id === 'mint') await page.getByRole('dialog').screenshot({ path: info.outputPath('mint-table.png') });
     await page.keyboard.press('Escape');
     if (id === 'vault') {
-      const buy = page.getByRole('button',{ name:'Buy Reroll · 5G from Treasury' });
+      const buy = page.getByRole('button',{ name:'Buy Reroll · 5G from reserve' });
       await buy.tap();
       await expect(panel).toContainText('20 / 25 Gold');
       await page.reload(); await enterRun(page);

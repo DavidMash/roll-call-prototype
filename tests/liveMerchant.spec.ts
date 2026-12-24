@@ -6,7 +6,7 @@ for (const width of [320, 390, 430, 768, 1280])
   test('real Merchant restores purchases at ' + width, async ({ page }, info) => {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 850 });
     await page.emulateMedia({ reducedMotion: width === 390 ? 'no-preference' : 'reduce' });
-    const start = liveMerchantFixture(4, width === 390 ? 'full' : 'premium');
+    const start = liveMerchantFixture(4, width === 390 ? 'full' : 'premium', width === 390 ? 21 : undefined);
     await installRunState(page, start);
     await enterRun(page);
     const wallet = page.getByTestId('stat-gold');

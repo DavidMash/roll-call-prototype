@@ -22,11 +22,12 @@ export function guardCamp(
   ally?: Volunteer,
   chapter: number = KINGDOMS[id].chapter,
   exactSeed?: string,
+  rulesRevision: 19 | 23 = 19,
 ) {
   for (let n = 0; n < (exactSeed ? 1 : 5000); n++) {
     const seed = exactSeed ?? ('guard-' + index + '-' + n);
     if (kingdomForChapter(seed, chapter) !== id) continue;
-    const s = newRun(seed, undefined, { rulesRevision: 19 }).state;
+    const s = newRun(seed, undefined, { rulesRevision }).state;
     s.round = chapter * 6 - 1;
     ensureChapterPlan(s, chapter);
     s.quests = emptyQuestJournal();

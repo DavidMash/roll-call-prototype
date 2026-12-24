@@ -26,7 +26,7 @@ for (const [seed, name] of [['castle-3','HYPNOTIZED'], ['castle-44','MILITANT'],
     await expect(play).toBeVisible();
     const first = Date.now() - started;
     const state = (await readRunState(page))!;
-    expect(state.rulesRevision).toBe(21);
+    expect(state.rulesRevision).toBe(23);
     expect(state.dice).toHaveLength(5);
     if (name === 'CLOCKWORK') for (const [width,height] of sizes) {
       await page.setViewportSize({width,height});
@@ -73,6 +73,10 @@ test('fresh clock-22 through Guardian and first Inferno', async ({page}) => {
       await button('Skip playback').click();
       continue;
     }
+    const begin = page.getByRole('button',{name:/^Begin (Round|Battle)$/});
+    if (await begin.isVisible()) { await begin.click(); continue; }
+    const select = page.getByText('SELECT FLAME',{exact:true}).first();
+    if (await select.isVisible()) { await select.click(); continue; }
     const intro = page.getByTestId('boss-encounter-continue');
     if (await intro.isVisible()) { await intro.click(); continue; }
     if (await page.locator('.outcome-continue').isVisible()) {

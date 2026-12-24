@@ -14,7 +14,13 @@ for (const name of ['fresh', 'review', 'preEscape'])
     for (let i = 0; i < 180; i++) {
       const splash = id('chapter-splash'),
         map = id('run-map-transition');
-      await step.or(map).or(splash).first().waitFor({ timeout: 10000 });
+      const begin = btn('Begin Round');
+      await step.or(map).or(splash).or(begin).first().waitFor({ timeout: 10000 });
+      if (await begin.isVisible()) {
+        await expect(id('encounter-details')).toContainText('Treasury');
+        await begin.tap();
+        continue;
+      }
       if (await splash.isVisible()) {
         await splash.click({ timeout: 4000 });
         await splash.waitFor({ state: 'hidden', timeout: 4000 });

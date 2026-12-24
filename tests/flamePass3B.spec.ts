@@ -70,11 +70,11 @@ test('All In is an adjacent Play toggle with inactive, armed, and disarmed state
   await expect(page.getByTestId('flame-actions-trigger')).toHaveCount(0);
   const toggle = page.getByTestId('all-in-toggle');
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
-  await expect(toggle).toHaveAccessibleName(/Arm All In ×12.*must clear the Round/i);
+  await expect(toggle).toHaveAccessibleName(/Arm All In ×12.*Clear with this Play or lose its Score/i);
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(toggle).toContainText('ALL IN ARMED · ×12');
-  await expect(toggle).toHaveAccessibleName(/must clear the Round/i);
+  await expect(toggle).toHaveAccessibleName(/Clear with this Play or lose its Score/i);
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByTestId('score-wager-status')).toHaveCount(0);

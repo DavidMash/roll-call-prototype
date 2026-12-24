@@ -10,7 +10,7 @@ test('Camp Item restores Chapter one once across reload', async ({ page }) => {
   await installRunState(page, s);
   await enterRun(page);
   await page.getByTestId('item-inventory-mobile').click();
-  await expect(page.getByText(/All progress made during this Chapter/).first()).toBeVisible();
+  await expect(page.getByText(/All progress this Chapter will be lost/).first()).toBeVisible();
   if (record) await page.waitForTimeout(1200);
   await page.getByRole('button', { name: 'Use Time Machine' }).click();
   await expect.poll(async () => (await readRunState(page))?.chapterOpening?.rewinds).toBe(1);
@@ -28,7 +28,7 @@ test('lesson is offered again', async ({ page }) => {
   if (record) await page.waitForTimeout(1000);
   await page.getByText('Use Time Machine', { exact: true }).click();
   await expect(page.getByText(/Pair unknown/)).toBeVisible();
-  await expect(page.getByText(/headed for the castle/i)).toBeVisible();
+  await expect(page.getByRole('region',{name:'Quest · THE WANDERER'})).toContainText('A Helping Hand');
   if (record) await page.waitForTimeout(1500);
 });
 test('Inferno preface leads into the natural introduction', async ({ page }) => {

@@ -60,7 +60,7 @@ test('Flywheel makes a fully covered Manual Reroll visibly free and has no comma
   await expect(page.getByTestId('manual-reroll')).toBeEnabled();
   await page.getByRole('button', { name: 'View details for Flywheel' }).click();
   await expect(page.getByRole('button', { name: 'USE FLYWHEEL' })).toHaveCount(0);
-  await expect(page.getByTestId('die-details-modal')).toContainText('covers only its own one-die Reroll cost');
+  await expect(page.getByTestId('die-details-modal')).toContainText('covers only its own one-Die Reroll cost');
   await page.getByTestId('die-details-modal').getByRole('button', { name: 'CLOSE' }).click();
   await page.getByTestId('manual-reroll').click();
   await expect.poll(async () => (await readRunState(page))?.manualRerollsRemaining).toBe(0);

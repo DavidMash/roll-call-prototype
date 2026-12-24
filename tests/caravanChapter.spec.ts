@@ -54,9 +54,9 @@ for (const character of ['Caravan','Collector','Hunter'] as const) test('plays a
         const card=page.getByRole('article').first();
         await card.getByRole('button',{name:/^Buy /}).click();
         await expect(card).toContainText('SOLD');
-        await page.getByRole('button',{name:/Inventory ·/}).click();
+        await page.getByRole('button',{name:/Open item inventory/i}).first().click();
         const modal=page.getByRole('dialog');
-        await modal.getByRole('button',{name:/Sell ·/}).first().click();
+        await modal.getByRole('button',{name:/^Sell .+ for \d+ Gold$/}).first().click();
         await modal.getByRole('button',{name:/Sell for/}).click();
         await page.keyboard.press('Escape');
         await page.getByRole('button',{name:/Refresh · 5/}).click();

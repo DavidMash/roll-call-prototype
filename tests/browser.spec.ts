@@ -91,7 +91,10 @@ async function clickSelectedPlay(page: Page) {
 async function matchBoard(page: Page, game: GameState) {
   await ready(page);
   if (game.phase === 'shop' && !game.bust && game.shop?.encounterIntro && !game.shop.encounterIntro.acknowledged) {
-    await expect(page.getByTestId('boss-encounter-screen')).toBeVisible();
+    if ((game.rulesRevision ?? 1) >= 13) {
+      await expect(page.getByTestId('shop-encounter-badge')).toBeVisible();
+      await expect.poll(async () => (await readRunState(page))?.shop?.encounterIntro?.acknowledged).toBe(true);
+    } else await expect(page.getByTestId('boss-encounter-screen')).toBeVisible();
     return;
   }
   await expect(page.getByTestId('stat-round')).toContainText(chapterLabel(game.round));
@@ -168,7 +171,7 @@ async function playBest(page: Page, game: GameState): Promise<GameState> {
   if (!choice) {
     const vault = game.treasury;
     if (vault?.id === 'vault' && game.manualRerollsRemaining === 0 && vault.bonus >= 5) {
-      await page.getByRole('button',{name:'Buy Reroll · 5G from Treasury'}).click();
+      await page.getByRole('button',{name:'Buy Reroll · 5G from reserve'}).click();
       const bought = dispatch(game,{type:'BUY_VAULT_REROLL',attemptKey:vault.attemptKey,purchases:vault.progress});
       expect(bought.error).toBeUndefined();
       await matchBoard(page,bought.state);
@@ -1038,28 +1041,24 @@ test('mobile staged Shop keeps each section, navigation, and the compact Roster 
   await installRunState(page, game);
   await page.reload();
   await enterRun(page);
-  const encounter = page.getByTestId('boss-encounter-screen');
-  await expect(encounter).toBeVisible();
-  await expect(page.locator('.top-hud')).toHaveCount(0);
-  await expect(encounter).toContainText('TREASURY');
+  // Preparation is optional. The current Camp stays visible across reload.
+  await expect(page.getByTestId('boss-encounter-screen')).toHaveCount(0);
+  await expect(page.locator('.top-hud')).toBeVisible();
+  await page.getByTestId('shop-encounter-badge').click();
+  const encounter = page.getByTestId('shop-encounter-modal').getByRole('dialog');
+  await expect(encounter).toContainText('Treasury');
   await expect(encounter).toContainText('C1 R3');
-  await expect(encounter).toContainText('+15 Gold +2 Temper');
-  await expect(page.getByTestId('boss-encounter-continue')).toBeFocused();
-  await expect(page.getByTestId('boss-encounter-continue')).toBeInViewport();
-  const encounterContinueBounds = await page.getByTestId('boss-encounter-continue').boundingBox();
-  expect(encounterContinueBounds!.y + encounterContinueBounds!.height).toBeLessThanOrEqual(844);
-  await page.waitForTimeout(700);
+  await expect(encounter).toContainText('On completion · +15 Gold · +2 Temper');
+  await expect(encounter.locator('h1')).toBeFocused();
+  const close = encounter.getByRole('button', { name: 'Close', exact:true }).last();
+  await expect(close).toBeInViewport();
+  const bounds = await close.boundingBox();
+  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(844);
   await page.screenshot({ path: test.info().outputPath('boss-encounter-mobile.png'), fullPage: true });
-
-  await page.reload();
-  await enterRun(page);
-  await expect(page.getByTestId('boss-encounter-screen')).toBeVisible();
-  await page.getByTestId('boss-encounter-continue').click();
-  await expect(page.locator('.shop-screen')).toBeVisible();
-
   await page.reload();
   await enterRun(page);
   await expect(page.getByTestId('boss-encounter-screen')).toHaveCount(0);
+  await expect(encounter).toBeHidden();
   await expect(page.locator('.shop-screen')).toBeVisible();
 
   const stage = page.getByTestId('stat-round');
@@ -1094,10 +1093,10 @@ test('mobile staged Shop keeps each section, navigation, and the compact Roster 
   await expect(page.getByTestId('shop-encounter-badge')).toHaveAccessibleName(/View .* encounter details/);
   await expect(page.getByTestId('shop-encounter-badge')).toContainText('NEXT:');
   await page.getByTestId('shop-encounter-badge').click();
-  const bossDetails = page.getByRole('dialog', { name: /TREASURY/ });
+  const bossDetails = page.getByRole('dialog', { name: 'C1 R3' });
   await expect(bossDetails).toBeVisible();
-  await expect(bossDetails).toContainText('+15 Gold +2 Temper');
-  await bossDetails.getByRole('button', { name: 'CLOSE' }).click();
+  await expect(bossDetails).toContainText('On completion · +15 Gold · +2 Temper');
+  await bossDetails.getByTestId('encounter-details').getByRole('button', { name: 'Close' }).click();
   await expect(bossDetails).toBeHidden();
   await expect(page.getByTestId('shop-encounter-badge')).toBeFocused();
   const tabPresentation = await page.getByTestId('shop-stage-shop').evaluate(tab => ({
@@ -1161,7 +1160,7 @@ test('mobile staged Shop keeps each section, navigation, and the compact Roster 
 
 test('Boss encounter reveal fits desktop and 320px reduced-motion layouts', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  const game = newRun('boss-encounter-responsive').state;
+  const game = newRun('boss-encounter-responsive', undefined, {rulesRevision:12}).state;
   game.round = 2;
   new Resolver(game, { next: () => .2 }).openShop();
   await installRunState(page, game);
@@ -1185,6 +1184,7 @@ test('Boss encounter reveal fits desktop and 320px reduced-motion layouts', asyn
 test('full seeded run: select/play, clear, buy a collectible die, next round, lose and export', async ({ page, context }) => {
   // Bad Dream can intentionally replay the second half of a Chapter before this full-run fixture loses.
   test.setTimeout(240_000);
+  page.setDefaultTimeout(12000);
   const errors: string[] = [];
   let submittedFeedback: Record<string, unknown> | null = null;
   await page.route('**/api/account/session', route => route.fulfill({ json: {
@@ -1262,6 +1262,9 @@ test('full seeded run: select/play, clear, buy a collectible die, next round, lo
       await expect(progression).toBeEnabled();
       await progression.evaluate((element: HTMLButtonElement) => element.click());
       game = dispatch(game, action).state;
+      if ((game.rulesRevision ?? 1) >= 18 && game.treasury && game.phase === 'round' && action.type === 'NEXT_ROUND') {
+        await page.getByRole('button',{name:'Begin Round',exact:true}).click();
+      }
       await matchBoard(page, game);
     } else if (game.phase === 'flameSelection') {
       if (game.flameSelection!.acquired) {

@@ -7,7 +7,7 @@ for (const [tier, width, height, label, ap] of [
     await page.setViewportSize({ width, height });
     await page.goto('/inferno-lab?powers=' + tier + '&instant');
     const card = page.locator('.inferno-reward-card').filter({ hasText: 'Quicken ' + label });
-    await expect(card).toContainText(tier + 2 + ' total');
+    await expect(card).toContainText('Battle AP each turn ' + (tier + 1) + ' → ' + (tier + 2));
     await expect(card).toContainText(tier ? '×0.03125' : '×0.5');
     await expect(page.getByText('Flurry', { exact: true })).toBeVisible();
     expect(

@@ -86,7 +86,7 @@ test('the encounter fits the five review widths and dialogue skipping preserves 
   await expect(page.getByText('Choose 3 of 3 Items')).toBeVisible();
   for (const width of [320,390,430,768,1280]) {
     await page.setViewportSize({width,height:width < 400 ? 660 : 800});
-    const dialog = page.getByRole('dialog',{name:'The Caravan Quest'});
+    const dialog = page.getByRole('region',{name:/Quest .*CARAVAN/i});
     expect(await dialog.evaluate(d => d.scrollWidth <= d.clientWidth)).toBe(true);
     const accept = button(page,'Accept Quest');
     await accept.scrollIntoViewIfNeeded();

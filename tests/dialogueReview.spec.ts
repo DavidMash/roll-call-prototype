@@ -38,7 +38,7 @@ test('returning Caravan speaks the saved greeting and still presents its shipmen
   const registry = liveQuestRegistry(21);
   let state = newRun('returning-caravan').state;
   for (let n = 0; n < 300; n++) {
-    state = newRun('returning-caravan-' + n).state;
+    state = newRun('returning-caravan-' + n, undefined, { rulesRevision: 21 }).state;
     if (selectChapterCharacter(structuredClone(state), 3, registry) === 'caravan') break;
   }
   state.quests = emptyQuestJournal();

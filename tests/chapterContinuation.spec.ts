@@ -58,7 +58,14 @@ async function performAction(page: Page, action: Action) {
       await id('train-' + action.hand).click();
       break;
     case 'NEXT_ROUND':
-      await button('NEXT ROUND').click();
+      {
+        const run = (await readRunState(page))!;
+        await button('NEXT ROUND').click();
+        if ((run.rulesRevision ?? 1) >= 18 && run.round % 6 === 2) {
+          await expect(id('treasury-arrival')).toContainText('On completion');
+          await button('Begin Round').click();
+        }
+      }
       break;
     case 'RETRY_ROUND':
       await button(/^RETRY ROUND/).click();

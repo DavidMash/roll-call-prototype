@@ -108,7 +108,7 @@ test('live offer uses inspectable Cargo at all review widths and restores to the
   await expect(button(page,'Accept Quest')).toBeVisible();
   for(const width of [320,390,430,768,1280]) {
     await page.setViewportSize({width,height:width<400?700:870});
-    const dialog=page.getByRole('dialog',{name:/Caravan Quest/i});
+    const dialog=page.getByRole('region',{name:'Quest · THE CARAVAN'});
     await expect(dialog).toContainText('Busting will fail this Quest.');
     await expect(dialog.getByText('100 Gold', {exact:true})).toBeVisible();
     expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
