@@ -12,7 +12,7 @@
 
 Fetched DavidMash/roll-call-prototype over SSH. Both remote tips matched preflight. Pushed dev at cf95f32ba0279ee582f284edc99099ba87acdfaa, merged with both parents preserved on main and pushed main. Remote refs confirmed. The merge tree equals published dev. Its application source matches [verified implementation](../phase-6h1/README.md) 686c497a95557c2d6998a56c016636e99c42a1d3, including unreadable-slot protection a23d816. No conflicts or further application changes.
 
-**Automatic deployment confirmed.** GitHub reported no Actions workflows or repository webhooks. Cloudflare's trigger listing returned 403, but prior GitHub App checks established both integrations. No production switch followed dev. The main push ran Workers Builds for roll-call-staging and Cloudflare Pages. Both reported success. Wrangler was invoked by the build. No second manual deployment. The Worker custom domain is authoritative. Keep this report local on dev until the next synchronization to avoid a documentation-only production build.
+**Automatic deployment confirmed.** GitHub reported no Actions workflows or repository webhooks. Cloudflare's trigger listing returned 403, but prior GitHub App checks established both integrations. No production switch followed dev. The main push ran Workers Builds for roll-call-staging and Cloudflare Pages. Both reported success. Wrangler was invoked by the build. No second manual deployment. The Worker custom domain is authoritative. Keep this report local on main until the next synchronization to avoid a documentation-only production build.
 
 ## Infrastructure and Daily
 
