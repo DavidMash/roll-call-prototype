@@ -107,4 +107,3 @@ git diff --check
 - **6E** — Review player text and terminology throughout. Lead with immediate effects and decisions, retain advanced details through inspection.
 - **6F** — Recover historical corner lighting from Git, Treasury bottom left and King/Trial top right. Preserve atmospheric falloff, animation, local Flame damage, 9×9 generation and six destinations. Compare fewer, larger scenery groups on identical seeds.
 - **6G** — Investigate Item prices, alternatives to sustained final-Heart Epinephrine, Guardian competitiveness, battle announcement frequency and duration, and Quest repetition. Preserve extraordinary builds.
-

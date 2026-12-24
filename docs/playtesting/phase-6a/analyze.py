@@ -289,4 +289,3 @@ assert all('id="'+q+'"' in doc for q in re.findall('href="#([^"]+)"',doc))
 assert 'https://' not in doc and 'http://' not in doc
 (p/'report.html').write_text(doc,encoding='utf8')
 print('validated',len(n),len(items),len(rows),len(battle),len(doc))
-
