@@ -52,7 +52,8 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
   const initialSaveStarted = useRef(false);
   const playbackBusy = index < result.events.length;
   const roundOpeningRollPending = playbackBusy && result.events.some(isRoundOpeningRoll);
-  const busy = persistenceStatus.kind === 'loading' || saving || playbackBusy;
+  const storageReady = persistenceStatus.kind !== 'loading' && persistenceStatus.kind !== 'loadFailed';
+  const busy = !storageReady || saving || playbackBusy;
   const resultRef = useRef(result);
   resultRef.current = result;
   const advancePresentedEvent = useCallback((eventId: number) => {
@@ -77,9 +78,9 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
         setHasStoredRun(true);
       }
       setPersistenceStatus({ kind: 'saved' });
-    }).catch(cause => {
-      if (!cancelled) setPersistenceStatus({ kind: 'unsaved', partialHistory: false,
-        message: cause instanceof Error ? cause.message : 'Run storage is unavailable.' });
+    }).catch(() => {
+      // A failed read has no pending write. Never retry with the placeholder run.
+      if (!cancelled) setPersistenceStatus({ kind: 'loadFailed' });
     });
     return () => { cancelled = true; };
   }, [initial, repository, requestedSeed, slot]);
@@ -216,7 +217,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
   }
 
   function retryPersistence() {
-    if (saving) return;
+    if (saving || persistenceStatus.kind !== 'unsaved') return;
     submitting.current = true;
     setSaving(true);
     void repository.commit(slot, result.session, pendingChunks.current).then(() => {
@@ -231,6 +232,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
       .finally(() => { submitting.current = false; setSaving(false); });
   }
   return {
+    storageReady,
     state: result.state,
     board: playbackBusy
       ? openingPlayback.openingThrow
@@ -272,7 +274,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     },
     restartResolution: (next: Resolution) => {
       // A mode browser may replace a dormant hook whose unplayed placeholder resolution is still queued.
-      if (submitting.current || saving || persistenceStatus.kind === 'loading' || (active && playbackBusy)) return false;
+      if (submitting.current || saving || !storageReady || (active && playbackBusy)) return false;
       submitting.current = true;
       pendingChunks.current = [];
       initialSaveStarted.current = true;

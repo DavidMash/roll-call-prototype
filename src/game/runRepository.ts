@@ -11,6 +11,7 @@ import { CURRENT_RULESET, ITEM_OFFERS_RULESET, snapshotRuleset, supportedRuleset
 export type RunSlot = 'normal' | 'tutorial' | 'scenario' | 'daily';
 export type PersistenceStatus =
   | { kind: 'loading' }
+  | { kind: 'loadFailed' }
   | { kind: 'saved' }
   | { kind: 'unsaved'; message: string; partialHistory: boolean };
 

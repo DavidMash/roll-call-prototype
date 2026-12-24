@@ -13,8 +13,10 @@ const infernoLetters = [...'INFERNO'];
 
 const lifeDisplay = (lives: number) => '♥'.repeat(Math.max(0, lives));
 
-export function LandingScreen({ resumableRun, records, daily, accountId, admin, gate, freePlayChoice, scenarioChoice,
+export function LandingScreen({ unavailable, failedLoads, resumableRun, records, daily, accountId, admin, gate, freePlayChoice, scenarioChoice,
   onDaily, onContinue, onNewRun, onScenarios, onDiceAnimationTester, onOpenPlayer }: {
+  unavailable?: { normal: boolean; daily: boolean; scenario: boolean };
+  failedLoads?: string[];
   resumableRun: GameState | null;
   records: PlayerRecords;
   daily: DailyRunController;
@@ -102,28 +104,32 @@ export function LandingScreen({ resumableRun, records, daily, accountId, admin, 
           {showFurthestRound && <div><Text component="span">Furthest Round Reached</Text>
             <strong data-testid="furthest-round-record">{formatPlayerNumber(records.furthestRoundReached!)}</strong></div>}
         </Paper>}
+        {!!failedLoads?.length && <Alert color="orange" title="Could not open a saved run">
+          {failedLoads.join(', ')} is unavailable. Your saved data has been left in place.
+          <Button size="compact-sm" onClick={() => window.location.reload()}>Reload and retry</Button>
+        </Alert>}
         <div className="landing-primary-action">
           {resumableRun || freePlayChoice ? <Paper component="button" type="button" withBorder className="continue-card"
-            aria-label={freePlayChoice ? 'Free Play, choose a save' : continueLabel} onClick={onContinue}>
+            aria-label={freePlayChoice ? 'Free Play, choose a save' : continueLabel} disabled={unavailable?.normal} onClick={onContinue}>
             <Text className="continue-card-title">CONTINUE FREE PLAY</Text>
             <Text className="continue-card-summary" aria-hidden="true">{freePlayChoice ? 'Choose a save' : summary}</Text>
           </Paper> : <Paper component="button" type="button" withBorder className="free-play-card"
-            onClick={requestNewRun} aria-label="FREE PLAY">
+            disabled={unavailable?.normal} onClick={requestNewRun} aria-label="FREE PLAY">
             <Text className="free-play-card-title">FREE PLAY</Text>
             <Text className="free-play-card-copy">Start a new run.</Text>
           </Paper>}
         </div>
         <div className={`landing-mode-grid${hasSecondaryFreePlay ? ' has-free-play-secondary' : ''}`}>
           {hasSecondaryFreePlay && <UnstyledButton className="landing-mode-card free-play-mode-card"
-            onClick={requestNewRun} aria-label={resumableRun ? 'NEW FREE PLAY' : 'FREE PLAY'}>
+            disabled={unavailable?.normal} onClick={requestNewRun} aria-label={resumableRun ? 'NEW FREE PLAY' : 'FREE PLAY'}>
             <strong>{resumableRun ? 'NEW FREE PLAY' : 'FREE PLAY'}</strong>
             <span>{resumableRun ? 'Replace current run' : 'Start a new run'}</span>
           </UnstyledButton>}
           <UnstyledButton className="landing-mode-card daily-mode-card" data-testid="daily-run-card"
-            onClick={openDaily} aria-label={`Daily Run, ${dailyActionLabel}`}>
+            disabled={unavailable?.daily} onClick={openDaily} aria-label={`Daily Run, ${dailyActionLabel}`}>
             <strong>DAILY RUN</strong><span data-testid="daily-run-status">{dailyActionLabel}</span>
           </UnstyledButton>
-          <UnstyledButton className="landing-mode-card scenarios-mode-card" onClick={onScenarios}
+          <UnstyledButton className="landing-mode-card scenarios-mode-card" disabled={unavailable?.scenario} onClick={onScenarios}
             aria-label={scenarioChoice ? 'Play Scenarios, choose a save' : 'PLAY SCENARIOS'}>
             <strong>PLAY SCENARIOS</strong><span>{scenarioChoice ? 'Choose a save' : 'Challenge runs'}</span>
           </UnstyledButton>

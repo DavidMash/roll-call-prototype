@@ -162,7 +162,7 @@ export default function App() {
   const dailyGame = useGame(null, 'daily-not-started', speed, runMode === 'daily', initialDebugTraceMode,
     undefined, 'daily', riveEnabled, notifyDailyCommit);
   const cloudAccount = useCloudAccount(normalGame.repository,
-    normalGame.persistenceStatus.kind !== 'loading', normalGame.reloadStored);
+    normalGame.storageReady, normalGame.reloadStored);
   const localGuest = import.meta.env.DEV && import.meta.env.VITE_LOCAL_GUEST_PLAY === 'true'
     && cloudAccount.configured === false && !cloudAccount.sessionFailed;
   const canPlay = !!cloudAccount.user || localGuest || guest;
@@ -172,14 +172,14 @@ export default function App() {
   const tipsEnabled = tipProgress.enabled;
   const playerProfiles = usePlayerProfiles(cloudAccount.user?.id ?? null);
   const runArchiveSync = useRunArchiveSync(normalGame.repository, cloudAccount.user?.id ?? null);
-  const dailyRun = useDailyRun(dailyGame.repository, dailyGame.persistenceStatus.kind !== 'loading',
+  const dailyRun = useDailyRun(dailyGame.repository, dailyGame.storageReady,
     cloudAccount.user?.id ?? null, dailyGame.reloadStored, runMode === 'daily');
-  const scenarioSave = useActiveSave('scenario', scenarioGame.repository, scenarioGame.persistenceStatus.kind !== 'loading'
+  const scenarioSave = useActiveSave('scenario', scenarioGame.repository, scenarioGame.storageReady
     && cloudAccount.configured !== null, cloudAccount.user?.id ?? null, scenarioGame.reloadStored);
   scenarioCommitObserver.current = scenarioSave.notifyCommitted;
   const scenarioProgressSync = useScenarioProgressSync(cloudAccount.user?.id ?? null);
   const playerRecordSync = usePlayerRecordSync(normalGame.repository, cloudAccount.user?.id ?? null,
-    normalGame.persistenceStatus.kind !== 'loading' && cloudAccount.configured !== null);
+    normalGame.storageReady && cloudAccount.configured !== null);
   const scenarioProgress = scenarioProgressSync.progress;
   cloudCommitObserver.current = () => { cloudAccount.notifyCommitted(); playerRecordSync.notifyCommitted();
     void playerProfiles.refresh().catch(() => undefined); };
@@ -510,7 +510,11 @@ export default function App() {
     signInPrompt={dailySignInPromptOpen ? 'Sign in to play the Daily Run and to save your progress.' : null}
     onSignInPromptClose={() => setDailySignInPromptOpen(false)} />}
     <Container size={1180} px={{ base: 6, sm: 'sm' }} py={8} className="landing-container" inert={welcome.needed}>
-      <LandingScreen freePlayChoice={!!cloudAccount.sync.conflict} scenarioChoice={!!scenarioSave.sync.conflict} resumableRun={resumableRun} gate={gate}
+      <LandingScreen unavailable={{
+        normal: !normalGame.storageReady, daily: !dailyGame.storageReady, scenario: !scenarioGame.storageReady,
+      }} failedLoads={[normalGame, dailyGame, scenarioGame].flatMap((mode, i) =>
+        mode.persistenceStatus.kind === 'loadFailed' ? [['Free Play','Daily Run','Scenarios'][i]] : [])}
+      freePlayChoice={!!cloudAccount.sync.conflict} scenarioChoice={!!scenarioSave.sync.conflict} resumableRun={resumableRun} gate={gate}
       records={playerRecordSync.records} daily={dailyRun} accountId={cloudAccount.user?.id ?? null}
       admin={cloudAccount.admin}
       onDaily={() => { void startDailyFromLanding(); }}
