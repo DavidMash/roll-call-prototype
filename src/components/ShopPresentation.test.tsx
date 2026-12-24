@@ -205,7 +205,7 @@ describe('responsive Shop-stage presentation', () => {
     state.diceInventory.instances[0].effects = [createDieEffect(0, 'bonus')];
     state.shop!.forgeSelection = { dieAId: 0, dieBId: 1 };
     const html = shopMarkup(state);
-    expect(html).toContain('Choose two dice to combine');
+    expect(html).toContain('Choose two Dice to combine');
     expect(html).not.toContain('INGREDIENT 1');
     expect(html).not.toContain('INGREDIENT 2');
     expect(html).not.toContain('TRUE FORGE');

@@ -393,6 +393,11 @@ button { font: inherit; }
 .warden-die-choice { display: inline-flex; align-items: center; gap: 5px; }
 .die.special-die { color: var(--die-pip-color, #000); border-color: color-mix(in srgb, var(--die-accent) 62%, var(--mantine-color-dark-4)); background: var(--die-background); box-shadow: inset 0 0 20px var(--die-tint); }
 .die-selection-target.is-die-selected { z-index: 5; transform: translateY(-4px) scale(1.025); border-color: color-mix(in srgb, var(--mantine-color-cyan-2) 80%, white); outline: 1px solid rgba(255,255,255,.36); outline-offset: 1px; box-shadow: 0 8px 18px rgba(0,0,0,.48), 0 0 0 3px rgba(34,211,238,.18), 0 0 18px rgba(34,211,238,.22), inset 0 0 14px rgba(255,255,255,.035); }
+.dice-dock .die-wrap[data-mint-roll] .die-flight-visual {
+  outline: 2px solid var(--mantine-color-yellow-4);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
 .die.scoring { background: rgba(250, 176, 5, .12); border-color: var(--mantine-color-yellow-6); }
 .die.eligible { border-color: var(--mantine-color-teal-4); box-shadow: 0 0 0 1px var(--mantine-color-teal-6); }
 .die.ineligible { opacity: .42; filter: saturate(.55); cursor: not-allowed; }
@@ -657,7 +662,7 @@ button { font: inherit; }
 
 .modal-stat, .help-item { padding: 8px 10px; border-radius: 7px; background: var(--mantine-color-dark-7); }
 .modal-stat { min-width: 0; }
-.modal-stat .mantine-Text-root:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal-stat:not(.flame-current-effect) .mantine-Text-root:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .help-item { box-shadow: inset 0 0 0 1px rgba(255,255,255,.035); }
 .event-log { padding: 8px; border-radius: 6px; background: var(--mantine-color-dark-8); box-shadow: inset 0 0 0 1px rgba(255,255,255,.045); }
 .log-entry { font-family: ui-monospace, Consolas, monospace; padding: 3px 0; }
@@ -2150,24 +2155,23 @@ body, #root { overflow: hidden; }
 }
 .glossary-term {
   display: inline;
-  padding: 1px 5px;
-  margin: 0 1px;
-  border: 1px solid color-mix(in srgb, var(--mantine-color-cyan-5) 45%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--mantine-color-cyan-9) 28%, transparent);
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
   color: var(--mantine-color-cyan-2);
   font: inherit;
-  font-weight: 750;
-  line-height: 1.25;
+  line-height: inherit;
+  font-weight: 650;
+  text-decoration: underline 1px;
+  text-underline-offset: .16em;
   cursor: pointer;
   vertical-align: baseline;
 }
-.glossary-term.effect-reference {
-  border-color: color-mix(in srgb, var(--mantine-color-violet-5) 48%, transparent);
-  background: color-mix(in srgb, var(--mantine-color-violet-9) 26%, transparent);
-  color: var(--mantine-color-violet-2);
-}
-.glossary-term:hover, .glossary-term:focus-visible { filter: brightness(1.2); outline: 1px solid currentColor; }
+.glossary-term.effect-reference { color: var(--mantine-color-violet-2); }
+.glossary-term:hover { text-decoration-thickness: 2px; filter: brightness(1.2); }
+.glossary-term:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
 /* Phase 3 Hexer presentation deliberately covers the ordinary game chrome. */
 .hexer-encounter-screen {
@@ -2439,3 +2443,31 @@ button.run-map-node:focus-visible { outline: 2px solid white; outline-offset: 3p
     grid-auto-rows: minmax(42px, 1fr);
   }
 }
+
+.item-read-more { background: none; border: 0; padding: 3px; color: inherit; text-decoration: underline; cursor: pointer; }
+.collection-slot .cargo-risk { display:block; font-size:.75rem; line-height:1.3; color:#ffbc72; overflow-wrap:anywhere; }
+.collection-slot:has(.cargo-risk), .collection-slot-main:has(.cargo-risk) { height:auto; }
+
+.encounter-details { width:min(100%, 34rem); margin:clamp(8px,4vh,36px) auto; padding: 0 8px 16px; text-align:center; overflow-wrap:anywhere; }
+.encounter-details h1 { font-size:clamp(1.25rem,5vw,1.8rem); line-height:1.15; margin:8px 0 16px; }
+.encounter-details h1:focus { outline:none; }
+.encounter-details .quest-contract { width:100%; }
+.encounter-details summary { cursor:pointer; text-decoration:underline; }
+.encounter-stakes { margin:1rem auto; border-block:1px solid #444337; padding:10px 0; }
+.encounter-stakes > div, .encounter-details footer { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.encounter-stakes p { margin:6px 0; font-size:.92rem; }
+.encounter-details footer { justify-content:center; margin-top:16px; }
+.encounter-details footer button { min-height:44px; }
+
+.app-container:has(.encounter-details) .run-action-row:empty { display:none; }
+
+/* The fixed dock can be taller than the remaining landscape viewport.
+   Keep the scorecard usable and allow travel down to the action row. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .app-container.active-gameplay:has(> .main-content .round-screen) { overflow-y: auto; }
+  .app-container.active-gameplay > .main-content:has(.round-screen) { min-height: 260px; overscroll-behavior-y: auto; }
+}
+
+/* Let the name and level wrap together inside a narrow Storage cell. */
+.storage-grid .collection-die-name .die-effects-label { max-width: 100%; }
+.storage-grid .collection-die-name .die-type-label > span { white-space: normal; overflow-wrap: anywhere; }

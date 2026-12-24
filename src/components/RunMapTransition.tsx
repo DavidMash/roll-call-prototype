@@ -1,3 +1,6 @@
+import { scheduledStake } from '../game/battleTerms';
+import { SpecialDetails } from './EncounterDetails';
+import { landscape } from './mapLandscape';
 import { WorldMap } from './WorldMap';
 import { geography } from '../game/worldMap';
 import { chapterDamage } from '../game/engulfment';
@@ -108,6 +111,8 @@ function accessibleNodeLabel(node: RunNode, chapterNumber: number, state: MapNod
 }
 
 export function RunMapTransition({ seed, event, onContinue, run, instant }: { run?:GameState; instant?:boolean; seed: string; event: GameEvent; onContinue: () => void }) {
+
+  const [arrival,arrive]=useState(false);
   const [countdown, setCountdown] = useState(MAP_AUTO_CONTINUE_SECONDS);
   const [inspecting, setInspecting] = useState<'trial' | 'treasury' | null>(null);
   const [exiting, setExiting] = useState(false);
@@ -122,7 +127,8 @@ export function RunMapTransition({ seed, event, onContinue, run, instant }: { ru
   const continueOnce = () => {
     if (continued.current) return;
     continued.current = true;
-    onContinueRef.current();
+    if(!run && stops[step]?.type==='treasury_round' && event.direction!=='backward') arrive(true);
+    else onContinueRef.current();
   };
   const beginContinue = () => {
     if (continued.current || exitingRef.current) return;
@@ -161,12 +167,12 @@ export function RunMapTransition({ seed, event, onContinue, run, instant }: { ru
   const treasury = plan?.treasury && TREASURIES[plan.treasury];
   const miniBossColor = (treasury ? treasury.primary : undefined) ?? SCREEN_THEMES[plan?.miniBoss ?? 'round'].accent;
   const kingdom = plan?.kingdom && kingdomInfo(plan.kingdom,event.board.rulesRevision);
-  const trialNode = nodes.find(node => node.type === (inspecting === 'treasury' ? 'treasury_round' : 'boss_round'));
+  const trialNode = nodes.find(node => node.type === ((arrival || inspecting === 'treasury') ? 'treasury_round' : 'boss_round'));
   const inspected = trialNode?.boss && encounterInfo(event.board, trialNode.round, trialNode.boss);
   const bossColor = kingdom?.primary ?? SCREEN_THEMES[plan?.boss ?? 'round'].accent;
 
   const id=plan?.kingdom;
-  const world=useMemo(()=>id && (event.board.rulesRevision??1)>=20 ? geography(seed,chapterNumber,id):undefined,[id,event.board.rulesRevision,seed,chapterNumber]);
+  const world=useMemo(()=>id && (event.board.rulesRevision??1)>=20 ? landscape(geography(seed,chapterNumber,id),id):undefined,[id,event.board.rulesRevision,seed,chapterNumber]);
   const damage=useMemo(()=>world && run ? chapterDamage(run,chapterNumber):[],[run,world,chapterNumber]);
   const stops=nodes.filter(n=>n.type!=='shop');
   const step=stops.findIndex(n=>n.id===destination);
@@ -176,6 +182,10 @@ export function RunMapTransition({ seed, event, onContinue, run, instant }: { ru
     if(!exitingRef.current&&!continued.current)setInspecting(what);
   }
 
+
+
+  if(arrival && goal && trialNode?.boss) return <SpecialDetails info={encounterInfo(event.board,trialNode.round,trialNode.boss)}
+    goal={goal} revision={event.board.rulesRevision??1} proceed={onContinue}/>;
   return <Paper className={`run-map-transition ${world?'world-travel':''} ${event.boss ? 'boss-reveal' : ''} ${exiting ? 'map-exiting' : ''}`}
     data-kingdom={plan?.kingdom} data-direction={event.direction ?? 'forward'}
     data-testid="run-map-transition" data-destination={destination} role="status" aria-live="polite"
@@ -196,10 +206,10 @@ export function RunMapTransition({ seed, event, onContinue, run, instant }: { ru
     {world && id && step>=0 && kingdom && treasury ? <>
       <div className="travel-position"><strong>ROUND {step+1} / 6</strong>
         {plan.merchantRound && <span>{event.board.merchant?.chapter===chapterNumber && event.board.merchant.complete?'✓':'M'} Merchant · {chapterRoundForRound(plan.merchantRound)}</span>}
-        {goal!==null&&<span data-testid="current-round-target">{step===5?'END ZONE':'TARGET'} {formatExactScore(goal)}</span>}
+        {goal!==null&&<span data-testid="current-round-target">{step===5?'END ZONE':'TARGET'} {formatExactScore(scheduledStake(event.board,stops[step].round,goal))}</span>}
       </div>
       <div className="travel-space">
-        <WorldMap map={world} id={id} chapter={chapterNumber} step={step} damage={damage} instant={instant}
+        <WorldMap map={world.map} scales={world.scales} treasuryColor={treasury.primary} id={id} chapter={chapterNumber} step={step} damage={damage} instant={instant}
           merchant={plan.merchantRound ? chapterRoundForRound(plan.merchantRound)-1:undefined}
           visited={event.board.merchant?.chapter===chapterNumber && event.board.merchant.complete}
           inspect={inspect} treasury={treasury.name}/>
@@ -276,8 +286,8 @@ export function RunMapTransition({ seed, event, onContinue, run, instant }: { ru
       title={`${inspected.tier} · ${inspected.name}`}>
       <Stack gap="sm">
         <EncounterRule encounter={inspected}/>
-        <Text>{world && inspecting==='trial'?'End Zone':'Goal'} · {formatExactScore(encounterTarget(trialNode, r => event.board.bossSchedule[r],
-          startingTargetForScenario(event.board.scenario), false, event.board.rulesRevision)!)}</Text>
+        <Text>{world && inspecting==='trial'?'End Zone':'Goal'} · {formatExactScore(scheduledStake(event.board,trialNode.round,encounterTarget(trialNode, r => event.board.bossSchedule[r],
+          startingTargetForScenario(event.board.scenario), false, event.board.rulesRevision)!))}</Text>
         <EncounterBonus treasuryPaid={inspected?.treasuryPaid} treasury={!!inspected?.treasury} miniBoss={inspected.mini}/>
         <Button variant="default" onClick={() => setInspecting(null)}>Close</Button>
       </Stack>

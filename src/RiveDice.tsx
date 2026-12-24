@@ -681,6 +681,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
 
     let animationFrame = 0;
     let previousGeometry = '';
+    let trayLayout: Layout | undefined;
     const updateSurface = () => {
       const trayBounds = diceTray.getBoundingClientRect();
       const dieBounds = dieButton.getBoundingClientRect();
@@ -716,7 +717,8 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
       const width = Math.floor(bounds.width * dpr), height = Math.floor(bounds.height * dpr);
       if (!width || !height) return;
       const geometry = [width, height, dpr, dieCenterX, artboardRenderSize].join('/');
-      if (geometry === previousGeometry && canvas.width === width && canvas.height === height) return;
+      if (geometry === previousGeometry && canvas.width === width && canvas.height === height
+        && rive.layout === trayLayout) return;
       previousGeometry = geometry;
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
@@ -724,7 +726,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
       const frameSize = artboardRenderSize * dpr;
       const frameCenterX = dieCenterX * dpr;
       const frameCenterY = surfaceHeight / 2 * dpr;
-      rive.layout = new Layout({
+      trayLayout = new Layout({
         fit: Fit.Contain,
         alignment: Alignment.Center,
         minX: frameCenterX - frameSize / 2,
@@ -732,6 +734,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
         maxX: frameCenterX + frameSize / 2,
         maxY: frameCenterY + frameSize / 2,
       });
+      rive.layout = trayLayout;
       rive.drawFrame();
       setTraySurfaceReady(true);
     };
@@ -744,11 +747,19 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
     resizeObserver.observe(diceTray);
     resizeObserver.observe(dieButton);
     resizeObserver.observe(visual);
+    // Rive can restore full-canvas bounds when a hidden tray reappears,
+    // even if the CSS size and buffer dimensions have not changed.
+    const bufferObserver = new MutationObserver(() => {
+      if (rive.layout !== trayLayout) scheduleSurfaceUpdate();
+    });
+    const surface = riveContainer.querySelector('canvas');
+    if (surface) bufferObserver.observe(surface, { attributeFilter: ['width', 'height'] });
     window.addEventListener('resize', scheduleSurfaceUpdate);
     scheduleSurfaceUpdate();
     return () => {
       window.cancelAnimationFrame(animationFrame);
       resizeObserver.disconnect();
+      bufferObserver.disconnect();
       window.removeEventListener('resize', scheduleSurfaceUpdate);
     };
   }, [expandedTray, riveState.container, riveState.rive]);

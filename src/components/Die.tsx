@@ -82,15 +82,18 @@ export function Die({ participant, die, animated = false, rosterSlot, display, s
   const animatedReady = animated && !!riveDice?.riveFile;
 
   return <div className={`die-wrap die-slot${detailsDisabled ? ' details-disabled' : ''}${effectSuppressed ? ' effect-suppressed' : ''}${animatedReady && riveSurface === 'contained' ? ' rive-contained-die' : ''}`} data-die-id={die.id}
+      data-mint-roll={event?.treasuryCredit && event.dieIds?.includes(die.id) ? event.board.treasury?.mintRoll?.face : undefined}
     data-opening-hidden={hiddenUntilOpening || undefined} aria-hidden={hiddenUntilOpening || undefined}
     data-tutorial={die.owner === 'player' ? `die-${(rosterSlot ?? 0) + 1}` : undefined}
     data-testid={die.owner === 'player' ? `flame-die-${die.id}` : 'cursed-die-slot'}>
     <div className="die-direct-action-slot">{directActions}</div>
+    {event?.treasuryCredit && event.dieIds?.includes(die.id) &&
+      <span key={event.id} role="status" className="resolution-pop golden-pop">Rolled {event.board.treasury?.mintRoll?.face} · +{String(event.amount)} Gold</span>}
     {event?.dieGoldAward && event.dieIds?.includes(die.id) && <span key={event.id} className="resolution-pop golden-pop">+{event.dieGoldAward.amount} Gold</span>}
     {pipsPop && pipsPop.amount > 0 && <span key={`${pipsPop.eventId}:${die.id}`} className="resolution-pop die-pips-pop"
       role="status" aria-live="polite">+{formatPlayerNumber(pipsPop.amount)} PIPS</span>}
     <Paper component="button" type="button" withBorder
-      className={`die die-selection-target ${die.owner === 'boss' ? 'cursed-die' : ''}${specialName && activeEffectColor ? ' special-die' : ''} ${mutation?.kind === 'snakeEyes' ? 'snake-eyed-face' : ''} ${mutation?.kind === 'infected' ? 'infected-face' : ''}${selected ? ' selected is-die-selected' : ''} ${highlighted ? 'scoring' : ''} ${rolling ? 'rolling' : ''} ${resolving ? 'resolving' : ''} ${triggered ? 'pulse' : ''} ${eligible ? 'eligible' : ''} ${ineligibleReason ? 'ineligible' : ''} ${lockedReason ? 'locked-selection' : ''} ${wardenLocked ? 'warden-locked' : ''}`}
+      className={`die die-selection-target ${die.owner === 'boss' ? 'cursed-die' : ''}${specialName && activeEffectColor ? ' special-die' : ''} ${mutation?.kind === 'snakeEyes' ? 'snake-eyed-face' : ''} ${mutation?.kind === 'infected' ? 'infected-face' : ''}${selected ? ' selected is-die-selected' : ''} ${highlighted || (event?.treasuryCredit && event.dieIds?.includes(die.id)) ? 'scoring' : ''} ${rolling ? 'rolling' : ''} ${resolving ? 'resolving' : ''} ${triggered ? 'pulse' : ''} ${eligible ? 'eligible' : ''} ${ineligibleReason ? 'ineligible' : ''} ${lockedReason ? 'locked-selection' : ''} ${wardenLocked ? 'warden-locked' : ''}`}
       style={collectible ? diePresentationStyle(collectible, roundRuntime) : undefined} data-effect-count={collectible?.effects.length ?? undefined}
       data-effect-color-active={collectible?.effects.length ? activeEffectColor : undefined}
       disabled={interactionDisabled} aria-disabled={interactionDisabled} aria-pressed={selected}

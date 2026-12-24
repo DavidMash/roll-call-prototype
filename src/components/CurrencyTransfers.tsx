@@ -21,7 +21,7 @@ interface TransferPlan {
 }
 
 export interface PendingSpendPresentation {
-  actionType: 'BUY_DIE' | 'CONFIRM_FORGE' | 'RESTORE_LIFE' | 'SELL_DIE';
+  actionType: 'BUY_DIE' | 'CONFIRM_FORGE' | 'RESTORE_LIFE' | 'SELL_DIE' | 'STOKE_FLAME';
   before: GameState;
   currency: TransferCurrency;
   targetId: string;
@@ -49,6 +49,7 @@ interface CurrencySnapshot {
 }
 
 export const currencySpendTarget = {
+  flame: (id: number | string) => `flame-${id}`,
   buyDie: (offerId: number) => `buy-die-${offerId}`,
   forge: 'forge-confirm',
   restoreLife: 'restore-life',
@@ -67,8 +68,10 @@ interface DelayedSpendTarget {
   selector: string;
 }
 
-function delayedSpendTarget(action: Action): DelayedSpendTarget | null {
-  const target = action.type === 'BUY_DIE'
+function delayedSpendTarget(action: Action, before: GameState): DelayedSpendTarget | null {
+  const target = before.infernoVisit && action.type === 'STOKE_FLAME'
+    ? { actionType: action.type, currency: 'gold' as const, id: currencySpendTarget.flame(action.flameInstanceId) }
+    : action.type === 'BUY_DIE'
     ? { actionType: action.type, currency: 'gold' as const, id: currencySpendTarget.buyDie(action.offerId) }
     : action.type === 'CONFIRM_FORGE'
       ? { actionType: action.type, currency: 'temper' as const, id: currencySpendTarget.forge }
@@ -81,7 +84,7 @@ function delayedSpendTarget(action: Action): DelayedSpendTarget | null {
 }
 
 const GOLD_SOURCES: GoldSource[] = ['golden', 'jackpot', 'diceSale', 'itemSale', 'roundBase', 'unusedRerolls', 'interest', 'bossReward', 'specialOffer', 'infernoReward', 'lifeInsurance', 'quest', 'treasury'];
-const GOLD_SPEND_SOURCES: GoldSpendSource[] = ['dicePurchase', 'diceOfferReroll', 'handTraining', 'flameInvestment', 'lifeRestore', 'furnace', 'greaseTheEngine', 'bribery', 'diceRemoval'];
+const GOLD_SPEND_SOURCES: GoldSpendSource[] = ['merchantPurchase', 'merchantRefresh', 'dicePurchase', 'diceOfferReroll', 'handTraining', 'flameInvestment', 'lifeRestore', 'furnace', 'greaseTheEngine', 'bribery', 'diceRemoval'];
 const TEMPER_SOURCES: TemperSource[] = ['overkill', 'boardRefresh', 'miniBoss', 'boss', 'bonfire', 'engulfment', 'infernoReward', 'hotIron', 'treasury'];
 const TEMPER_SPEND_SOURCES: TemperSpendSource[] = ['fusion', 'forge'];
 
@@ -144,9 +147,9 @@ function sourceAnchor(action: Action, event: GameEvent | undefined, activation: 
   return activation ? { point: activation } : undefined;
 }
 
-function eventPlans(action: Action, events: GameEvent[], activation: Point | null): TransferPlan[] {
+function eventPlans(before: GameState, action: Action, events: GameEvent[], activation: Point | null): TransferPlan[] {
   const plans: TransferPlan[] = [];
-  const delayedTarget = delayedSpendTarget(action);
+  const delayedTarget = delayedSpendTarget(action, before);
   for (const event of events) {
     const amount = typeof event.amount === 'number' ? Math.max(0, Math.floor(event.amount)) : 0;
     if (!amount) continue;
@@ -172,7 +175,7 @@ function eventPlans(action: Action, events: GameEvent[], activation: Point | nul
 
 function statPlans(before: GameState, next: GameState, action: Action, activation: Point | null): TransferPlan[] {
   const plans: TransferPlan[] = [];
-  const delayedTarget = delayedSpendTarget(action);
+  const delayedTarget = delayedSpendTarget(action, before);
   for (const source of GOLD_SPEND_SOURCES) {
     const amount = (next.stats.goldSpentBySource[source] ?? 0) - (before.stats.goldSpentBySource[source] ?? 0);
     if (amount > 0) plans.push({ currency: 'gold', direction: 'spend', amount,
@@ -225,6 +228,8 @@ export class CurrencyTransferController {
   private deferredTemper = 0;
   private activation: { point: Point; at: number } | null = null;
   private pendingSummary: PendingSummary | null = null;
+  // Rive assigns presentation IDs. The monotonically credited total survives that projection.
+  private treasuryCredits = new Map<number, Pick<GameEvent, 'treasuryCredit' | 'amount'>>();
   private pendingDieGold = 0;
   private awaitingBust = false;
   private preserveNextSceneChange = false;
@@ -271,7 +276,7 @@ export class CurrencyTransferController {
   syncCommitted(gold: number, temper: number) {
     this.committed = { gold, temper };
     if (this.pendingSummary || this.awaitingBust) return;
-    this.presentationTarget = { gold: gold - this.pendingDieGold, temper: temper - this.deferredTemper };
+    this.presentationTarget = { gold: gold - this.pendingDieGold - this.pendingTreasury('gold'), temper: temper - this.deferredTemper - this.pendingTreasury('temper') };
     if (this.pendingTicks === 0 && this.snapshot.particles.length === 0 && !this.pendingSummary)
       this.publish(this.presentationTarget);
   }
@@ -282,6 +287,7 @@ export class CurrencyTransferController {
     this.timers.clear();
     this.pendingTicks = 0;
     this.pendingSummary = null;
+    this.treasuryCredits.clear();
     this.pendingDieGold = 0;
     this.awaitingBust = false;
     this.preserveNextSceneChange = false;
@@ -295,11 +301,13 @@ export class CurrencyTransferController {
     this.cancelAndSnap(this.committed.gold, this.committed.temper);
   }
 
-  prepareResolution(before: GameState, next: GameState, action: Action, events: GameEvent[], activation: Point | null) {
+  prepareResolution(before: GameState, next: GameState, action: Action, events: GameEvent[], activation: Point | null, instant = false) {
+    if (instant && before.infernoVisit && action.type === 'STOKE_FLAME') return this.cancelAndSnap(next.gold, next.temper);
+    this.treasuryCredits = new Map(events.filter(e => e.treasuryCredit).map(e => [e.board.treasury!.credited!, { treasuryCredit: e.treasuryCredit, amount: e.amount }]));
     this.committed = { gold: next.gold, temper: next.temper };
     this.pendingDieGold = events.reduce((sum, event) => sum + (event.type === 'GOLD_ADDED' && (event.goldSource === 'golden' || event.goldSource === 'jackpot')
       ? Number(event.amount ?? 0) : 0), 0);
-    if (this.pendingDieGold && events.some(event => event.type === 'ROUND_BUST')) {
+    if ((this.pendingDieGold || this.treasuryCredits.size) && events.some(event => event.type === 'ROUND_BUST')) {
       // Rollback balances belong to the bust screen. Pay the failed hand's Golden cues on its frozen board.
       this.awaitingBust = true;
       return;
@@ -312,7 +320,7 @@ export class CurrencyTransferController {
       this.cancelAndSnap(next.gold, next.temper);
       return;
     }
-    let plans = eventPlans(action, events, activation);
+    let plans = eventPlans(before, action, events, activation);
     if (!plans.length) plans = statPlans(before, next, action, activation);
     const accounted = { gold: 0, temper: 0 };
     for (const plan of plans) accounted[plan.currency] += signedAmount(plan);
@@ -331,8 +339,9 @@ export class CurrencyTransferController {
         return !deferred;
       });
     }
-    const presentationGold = next.gold - this.pendingDieGold;
-    const presentationTemper = next.temper - this.deferredTemper;
+    if (this.treasuryCredits.size) plans = plans.filter(plan => plan.sourceName !== 'treasury');
+    const presentationGold = next.gold - this.pendingDieGold - this.pendingTreasury('gold');
+    const presentationTemper = next.temper - this.deferredTemper - this.pendingTreasury('temper');
     const sceneChanged = before.phase !== next.phase || before.shop?.stage !== next.shop?.stage;
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     if (sceneChanged && (reducedMotion || !plans.some(hasUsableFlight))) {
@@ -342,7 +351,7 @@ export class CurrencyTransferController {
     // Some committed reward actions advance atomically (for example, Special Offers). Keep the
     // captured source point alive for that resulting scene change; any later navigation still cancels.
     this.preserveNextSceneChange = sceneChanged;
-    const delayedTarget = delayedSpendTarget(action);
+    const delayedTarget = delayedSpendTarget(action, before);
     if (delayedTarget) {
       const targetPoint = visiblePointForSelector(delayedTarget.selector);
       if (!targetPoint) {
@@ -390,8 +399,26 @@ export class CurrencyTransferController {
       source: { selector: `[data-die-id="${dieId}"]` } }], this.presentationTarget.gold + credit, this.presentationTarget.temper);
   }
 
+  private pendingTreasury(currency: TransferCurrency) {
+    let amount = 0;
+    for (const event of this.treasuryCredits.values()) if (event.treasuryCredit === currency) amount += Number(event.amount);
+    return amount;
+  }
+
+  presentTreasury(event: GameEvent) {
+    const currency = event.treasuryCredit;
+    if (!currency || !this.treasuryCredits.delete(event.board.treasury!.credited!)) return;
+    const target = { ...this.presentationTarget };
+    const amount = Number(event.amount);
+    target[currency] += amount;
+    const selector = event.dieIds?.length ? `[data-die-id="${event.dieIds[0]}"]` : '.treasury-panel';
+    this.schedule([{ currency, direction: 'gain', amount, sourceName: 'treasury', source: { selector } }],
+      target.gold, target.temper);
+  }
+
   settleSkippedDieGold() {
-    if (!this.pendingDieGold) return;
+    if (!this.pendingDieGold && !this.treasuryCredits.size) return;
+    this.treasuryCredits.clear();
     this.pendingDieGold = 0;
     this.syncCommitted(this.committed.gold, this.committed.temper);
   }
@@ -462,6 +489,10 @@ export class CurrencyTransferController {
           const spendComplete = !!landedSpend && landedSpend.landed >= landedSpend.total;
           this.publish({ particles, active: this.pendingTicks > 0 || particles.length > 0 || spendComplete,
             pendingSpend: landedSpend });
+          if (spendComplete && landedSpend.actionType === 'STOKE_FLAME') {
+            this.publish({ pendingSpend: null, active: this.pendingTicks > 0 || particles.length > 0 });
+            return;
+          }
           if (spendComplete) this.timeout(() => {
             if (generation !== this.generation || this.snapshot.pendingSpend?.targetId !== landedSpend.targetId
               || this.snapshot.pendingSpend.landed < landedSpend.total) return;
@@ -489,6 +520,8 @@ export function CurrencyTransferProvider({ controller, children }: { controller:
 // Reward screens can also render outside the animated run HUD.
 const subscribeWithoutHud = () => () => {};
 const noCurrencySnapshot = () => null;
+export function useCurrencyController() { return useContext(CurrencyTransferContext); }
+
 function useCurrencySnapshot(): CurrencySnapshot | null {
   const controller = useContext(CurrencyTransferContext);
   const snapshot = controller?.getSnapshot ?? noCurrencySnapshot;

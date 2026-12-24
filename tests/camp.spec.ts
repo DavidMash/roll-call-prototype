@@ -22,7 +22,7 @@ test('Camp navigation, linked Tip and Dice offer refresh retain the same run', a
   await expect(tip).toContainText('BUILD YOUR ROSTER');
   await page.screenshot({ path: info.outputPath('camp-tip.png') });
   await tip.getByRole('button', { name: 'Explain Camp' }).click();
-  await expect(page.getByText(/Between Rounds, visit Camp/)).toBeVisible();
+  await expect(page.getByText(/Visit Camp between Rounds/)).toBeVisible();
   await page.screenshot({ path: info.outputPath('camp-glossary.png') });
   await page.keyboard.press('Escape');
   await tip.getByRole('button', { name: 'GOT IT' }).click();
@@ -34,7 +34,10 @@ test('Camp navigation, linked Tip and Dice offer refresh retain the same run', a
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.screenshot({ path: info.outputPath('camp.png') });
   await page.getByTestId('item-slot-1').click();
-  await expect(page.getByTestId('inventory-item-timeMachine')).toContainText('Use at Camp');
+  const machine = page.getByTestId('inventory-item-timeMachine');
+  await expect(machine).toContainText('All progress this Chapter will be lost.');
+  await machine.getByRole('button', { name: 'Inspect Time Machine' }).click();
+  await expect(page.getByRole('dialog', { name: 'Time Machine' })).toContainText('Use at Camp');
   const saved = await readRunState(page);
   expect(saved?.phase).toBe('shop');
   expect(saved?.rulesRevision).toBe(CURRENT_RULES_REVISION);

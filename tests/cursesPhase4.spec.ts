@@ -168,7 +168,7 @@ test('Forge and Hexer previews receive the committed combined Curse identity wit
   manifestation.phase = 'hexer';
   await installRunState(page, manifestation);
   await enterRun(page);
-  await page.getByRole('button', { name: 'SKIP' }).click();
+  await expect(page.getByTestId('hexer-reveal')).toBeVisible();
   const reveal = page.getByTestId('hexer-reveal').locator('.rive-die-visual');
   await expect(reveal).toHaveAttribute('data-rive-initialized', 'true');
   expect(await applied(reveal)).toMatchObject({ jealousLevel: 1, brittleLevel: 0 });
@@ -182,7 +182,7 @@ test('Forge and Hexer previews receive the committed combined Curse identity wit
   affliction.phase = 'hexer';
   await installRunState(page, affliction);
   await enterRun(page);
-  await page.getByRole('button', { name: 'SKIP' }).click();
+  await expect(page.getByTestId('hexer-reveal')).toBeVisible();
   const afflictedReveal = page.getByTestId('hexer-reveal').locator('.rive-die-visual');
   await expect(afflictedReveal).toHaveAttribute('data-rive-initialized', 'true');
   expect(await applied(afflictedReveal)).toMatchObject({ brittleLevel: 2, brittleBroken: false });

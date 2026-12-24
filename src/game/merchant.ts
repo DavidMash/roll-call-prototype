@@ -31,8 +31,15 @@ export type MerchantDecision =
   | { kind: 'leave' };
 export const merchantRegularPrices = { common: 15, uncommon: 30, rare: 45, legendary: 60 };
 export const merchantSpecialPrices = { common: 10, uncommon: 20, rare: 30, legendary: 40 };
-export const merchantPrice = (offer: MerchantOffer) =>
-  (offer.discount ? merchantSpecialPrices : merchantRegularPrices)[ITEMS[offer.type].rarity];
+const revisedPrices = { common: 10, uncommon: 20, rare: 35, legendary: 50 };
+export const regularPricesFor = (revision = 1) =>
+  revision >= 23 ? revisedPrices : merchantRegularPrices;
+export const merchantPrice = (offer: MerchantOffer, revision = 1) => {
+  const rarity = ITEMS[offer.type].rarity;
+  const regular = regularPricesFor(revision)[rarity];
+  if (!offer.discount) return regular;
+  return revision >= 23 ? (regular * 4) / 5 : merchantSpecialPrices[rarity];
+};
 export const merchantRefreshPrice = (v: MerchantVisit) =>
   v.benefits >= 1 && !v.generation ? 0 : 5 * (1 + v.paid);
 
@@ -80,7 +87,7 @@ export function merchantError(state: Board, decision: MerchantDecision) {
   if (decision.outgoing !== undefined && (!outgoing || outgoing.state !== 'held' || slots.includes(null)))
     return 'Choose an eligible held Item.';
   if (!outgoing && !slots.includes(null)) return 'Sell an Item to make room.';
-  return state.gold + (outgoing ? itemSellValue(ITEMS[outgoing.type]) : 0) < merchantPrice(offer)
+  return state.gold + (outgoing ? itemSellValue(ITEMS[outgoing.type]) : 0) < merchantPrice(offer, state.rulesRevision)
     ? 'Insufficient Gold.'
     : null;
 }

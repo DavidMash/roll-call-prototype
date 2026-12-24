@@ -32,12 +32,14 @@ test('Flame reward fills the first empty global slot without asking for a carrie
   const cards = page.locator('.flame-offer');
   await expect(cards).toHaveCount(3);
   const potato = page.getByTestId('flame-offer-hotPotatoClock');
-  await expect(potato).toContainText('×1.2 on the first avoidance, ×1.4 on the second');
+  await expect(potato).toContainText('Bonfire · ×1.2 Charge first');
   await expect(potato).toContainText('Arm stored Charge');
   await potato.getByRole('button', { name: /^About/ }).click();
   await expect(page.getByRole('dialog')).toContainText('Max Charge');
+  await expect(page.getByRole('dialog')).toContainText('×1.2 on the first avoidance, ×1.4 on the second');
+  await expect(page.getByRole('dialog')).toContainText('100 Gold invested');
   await page.keyboard.press('Escape');
-  await expect(potato).toContainText('100 Gold invested');
+  await expect(page.locator('.flame-choice-intro')).toContainText('100 Gold');
   const boxes = await cards.evaluateAll(elements => elements.map(element => {
     const box = element.getBoundingClientRect();
     return { top: box.top, width: box.width, left: box.left, right: box.right };
@@ -244,7 +246,7 @@ test('either 1G control can independently finish a Flame at 99/100', async ({ pa
   }
 });
 
-test('global Flame details remain available during a Round without appearing on a die', async ({ page }) => {
+test('global Flame details remain available during a Round without appearing on a die', async ({ page }, info) => {
   const state = newRun('global-flame-round-details').state;
   placeFlameInstance(state, 'momentum', 25, 4);
   await installRunState(page, state);
@@ -257,6 +259,14 @@ test('global Flame details remain available during a Round without appearing on 
   await expect(dialog.getByLabel('25 Gold')).toBeVisible();
   await expect(dialog).toContainText('Current Effect: ×1.063 Charge per Play');
   await expect(dialog.getByLabel('Stoke amount for Momentum')).toHaveCount(0);
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(dialog).toBeInViewport();
+    expect(await dialog.getByTestId('flame-current-effect').locator('p').evaluateAll(
+      rows => rows.length > 0 && rows.every(row => row.scrollWidth <= row.clientWidth))).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: info.outputPath('owned-' + width + '.png') });
+  }
 });
 
 test('global Flame state survives a responsive reload with exact instance identity and slot', async ({ page }) => {

@@ -1,6 +1,6 @@
 import { formatOpponentStat } from '../game/copy';
 import { RESERVE, STEP } from '../game/treasuries';
-import { IconPaw } from '@tabler/icons-react';
+import { IconCrown, IconPaw } from '@tabler/icons-react';
 import { PreyTracker } from './PreyTracker';
 import { highestHandTieRule, lowestHandTieRule } from '../game/effectDescriptions';
 import { Badge, Button, Text, Tooltip } from '@mantine/core';
@@ -43,8 +43,9 @@ function SendIcon() {
   </svg>;
 }
 
-function ScorecardSection({ title, hands, board, selection, availability, resolvingHand, activeDiceCount, currentlyUnavailable,
+function ScorecardSection({ signature, title, hands, board, selection, availability, resolvingHand, activeDiceCount, currentlyUnavailable,
   inspectOnly, busy, canSubmit, submitPreview, onSelect, onSubmit, onAcceptDoubleOrNothing }: {
+  signature?: HandScorecardProps['signature'];
   inspectOnly?: boolean; title: string; hands: HandId[]; board: Board; selection: Selection; busy: boolean; canSubmit: boolean; submitPreview: HandSubmitPreview | null;
   availability: ScorecardAvailability;
   resolvingHand?: HandId;
@@ -93,6 +94,7 @@ function ScorecardSection({ title, hands, board, selection, availability, resolv
         const state = hand === resolvingHand ? 'resolving' : impossible ? 'impossible' : used ? 'consumed' : selected ? 'selected' : playable ? 'playable' : 'unavailable';
         const strengthTier = strengthTiers[hand] ?? 'normal';
         const opponent = board.participant?.participantId === 'opponent';
+        const crown = opponent && signature?.hand === hand ? signature : undefined;
         const scoreLabel = score === undefined ? EMPTY_TEXT.score : `${formatExactScore(score)} points`;
         const showQuickPlay = selected && canSubmit;
         const wagerOffer = board.scoreWagers.pendingDoubleOrNothing?.hand === hand
@@ -102,10 +104,11 @@ function ScorecardSection({ title, hands, board, selection, availability, resolv
           className={`scorecard-row ${state} ${resolvingHand ? '' : `strength-${strengthTier}`} ${targeted ? 'targeted' : ''} ${!board.bossSilenced && board.boss?.type === 'caller' && board.boss.calledHand === hand ? 'caller-called' : ''} ${!board.bossSilenced && board.boss?.type === 'fly' && board.boss.flyHand === hand ? 'fly-row' : ''}`} data-testid={`scorecard-row-${hand}`} data-state={state} data-strength-tier={strengthTier}
           disabled={busy || (!inspectOnly && (impossible || !playable))} onClick={() => onSelect(hand)} aria-pressed={selected}
           aria-keyshortcuts={selected && canSubmit ? 'Enter' : undefined}
-          aria-label={`${definition.name}${marker ? ' · Treasury ' + marker : ''}${board.prey?.hand === hand ? board.prey.captured ? ' · PREY captured' : ' · PREY' : ''} · Lv. ${formatPlayerNumber(stats.level)} · ×${formatPlayerNumber(stats.handMultiplier)} Mult${handAnnotations.map(annotation => ` · ${annotation.source} ${annotation.label}`).join('')}${magicianCalled ? ` · Magician call ${magicianCompleted ? 'completed' : 'pending'}` : ''} · ${scoreLabel}${impossible ? ' · Impossible' : ''}${used ? ' · Used' : ''}${neglected ? ' · Neglected' : ''}`}>
+          aria-label={`${definition.name}${crown ? ' · ' + crown.label : ''}${marker ? ' · Treasury ' + marker : ''}${board.prey?.hand === hand ? board.prey.captured ? ' · PREY captured' : ' · PREY' : ''} · Lv. ${formatPlayerNumber(stats.level)} · ×${formatPlayerNumber(stats.handMultiplier)} Mult${handAnnotations.map(annotation => ` · ${annotation.source} ${annotation.label}`).join('')}${magicianCalled ? ` · Magician call ${magicianCompleted ? 'completed' : 'pending'}` : ''} · ${scoreLabel}${impossible ? ' · Impossible' : ''}${used ? ' · Used' : ''}${neglected ? ' · Neglected' : ''}`}>
           <span className="scorecard-row-copy">
             <span className="scorecard-hand-name" title={definition.name}>
               <span className="scorecard-name-line">
+                {crown && <IconCrown className="signature-crown" aria-hidden="true" color={crown.color} size="1em" />}
                 {board.prey?.hand === hand && <span className="prey-paw" title={board.prey.captured ? 'PREY captured' : 'PREY'}>
                   <IconPaw size={12}/><span className="wide-label">{board.prey.captured ? 'CAUGHT' : 'PREY'}</span></span>}
                 {inlineAnnotations.map(annotation => <span className="target-marker"
@@ -172,6 +175,7 @@ function ScorecardSection({ title, hands, board, selection, availability, resolv
 }
 
 export interface HandScorecardProps {
+  signature?: { hand: HandId; color: string; label: string };
   inspectOnly?: boolean;
   board: Board; selection: Selection; busy: boolean; canSubmit: boolean; submitPreview: HandSubmitPreview | null;
   onSelect: (hand: HandId) => void; onSubmit: () => void; onAcceptDoubleOrNothing: () => void;
@@ -180,7 +184,7 @@ export interface HandScorecardProps {
   resolvingHand?: HandId;
 }
 
-export function HandScorecardView({ inspectOnly, board, selection, busy, canSubmit, submitPreview, onSelect, onSubmit,
+export function HandScorecardView({ signature, inspectOnly, board, selection, busy, canSubmit, submitPreview, onSelect, onSubmit,
   onAcceptDoubleOrNothing, availability, resolvingHand }: Omit<HandScorecardProps, 'freezeAvailability'> & {
     availability: ScorecardAvailability;
   }) {
@@ -193,8 +197,8 @@ export function HandScorecardView({ inspectOnly, board, selection, busy, canSubm
   return <div ref={card} className="scorecard" data-resolving-hand={resolvingHand} data-tutorial="scorecard" data-tip-anchor="scorecard">
     {board.prey && <PreyTracker prey={board.prey} card={card}/>}
     <div className="scorecard-grid">
-      <ScorecardSection title="Left" hands={leftHands} {...{ inspectOnly, board, selection, availability, resolvingHand, activeDiceCount, currentlyUnavailable, busy, canSubmit, submitPreview, onSelect, onSubmit, onAcceptDoubleOrNothing }} />
-      <ScorecardSection title="Right" hands={rightHands} {...{ inspectOnly, board, selection, availability, resolvingHand, activeDiceCount, currentlyUnavailable, busy, canSubmit, submitPreview, onSelect, onSubmit, onAcceptDoubleOrNothing }} />
+      <ScorecardSection title="Left" hands={leftHands} {...{ signature, inspectOnly, board, selection, availability, resolvingHand, activeDiceCount, currentlyUnavailable, busy, canSubmit, submitPreview, onSelect, onSubmit, onAcceptDoubleOrNothing }} />
+      <ScorecardSection title="Right" hands={rightHands} {...{ signature, inspectOnly, board, selection, availability, resolvingHand, activeDiceCount, currentlyUnavailable, busy, canSubmit, submitPreview, onSelect, onSubmit, onAcceptDoubleOrNothing }} />
     </div>
     {!resolvingHand && selection.intent === 'manual' && selection.dieIds.length > 0 && !availability.hasExactHand && <Text size="xs" c="orange" className="scorecard-hint">
       Selected dice do not form one complete available hand.

@@ -5,7 +5,7 @@ export type GlossaryTermId =
   | 'score' | 'pips' | 'mult' | 'xMult' | 'round' | 'roundTarget' | 'leftHand' | 'rightHand' | 'battleAP' | 'endZone' | 'lastStand' | 'adrenaline'
   | 'rightSectionHand' | 'lastPlay' | 'freePlay' | 'onCommand' | 'wild' | 'charge'
   | 'bust' | 'training' | 'life' | 'interest' | 'ember' | 'bonfire' | 'stoke'
-  | 'build' | 'targetHand' | 'weightedFace' | 'sellValue' | 'bossEffect' | 'treasury' | 'possibleHand'
+  | 'build' | 'targetHand' | 'weightedFace' | 'sellValue' | 'bossEffect' | 'finalTrial' | 'treasury' | 'possibleHand'
   | 'engulfment' | 'gold' | 'temper' | 'flame' | 'capacity' | 'scorecard' | 'roster' | 'storage'
   | 'shop' | 'forge' | 'inferno' | 'diceEffect' | 'overkill';
 

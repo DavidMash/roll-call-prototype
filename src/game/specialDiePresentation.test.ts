@@ -85,7 +85,7 @@ describe('special-die presentation', () => {
     runtime.effects['8:furnace'].furnaceGoldFed = 4;
     runtime.effects['8:furnace'].furnacePips = 36;
     expect(effectDetails(die, die.effects[0], runtime).status).toContainEqual({ label: 'Activation', value: 'Manual Reroll' });
-    expect(effectDetails(die, die.effects[1], runtime).status).toContainEqual({ label: 'Furnace reserve', value: '+36 Pips' });
+    expect(effectDetails(die, die.effects[1], runtime).status).toContainEqual({ label: 'Furnace reserve', value: '+36 PIPS' });
   });
 
   it('reports Curtain Call scaling without old per-face counters and Jumping Bean uses at three per level', () => {
@@ -94,7 +94,7 @@ describe('special-die presentation', () => {
     const runtime = initialDieRoundRuntime(die);
     expect(effectDetails(die, die.effects[0], runtime)).toEqual({
       description: expect.stringContaining('Curtain Call level'),
-      status: [{ label: 'Manual Reroll Free Play', value: '×3 die Pips' }],
+      status: [{ label: 'Manual Reroll Free Play', value: '×3 Die PIPS' }],
     });
     expect(effectDetails(die, die.effects[1], runtime).status).toEqual([
       { label: 'Automatic lowest rank', value: '1' },

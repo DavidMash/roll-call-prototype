@@ -15,7 +15,7 @@ const number = (value: number | bigint) => typeof value === 'bigint' ? formatExa
 const signed = (value: number) => `${value < 0 ? '−' : '+'}${number(Math.abs(value))}`;
 const chance = (basisPoints: number | undefined) => `${number((basisPoints ?? 0) / 100)}%`;
 // A collectible ID is stable identity, not a Roster position.
-const die = (id: number) => `Die #${id}`;
+const die = (id: number) => `Die ID ${id}`;
 const scoredDie = (item: HandScoredEvent['scoringDice'][number]) => item.face === item.pips
   ? `${die(item.dieId)}=${number(item.pips)}`
   : `${die(item.dieId)} face ${number(item.face)} · ${number(item.pips)} Pips`;
@@ -126,7 +126,7 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
         result.humanScore+' vs '+result.opponentScore,result.livesBefore+' → '+result.livesAfter+' Lives',
         goldChange+'G',temperChange+'T',destination].join(' · ');
     }
-    case 'chapter_inferno': return `THE INFERNO · Chapter ${event.chapter} · ${event.step}${event.power === undefined ? '' : ' · ×'+event.power.toFixed(2)}`;
+    case 'chapter_inferno': return `Campfire · Chapter ${event.chapter} · ${event.step}${event.power === undefined ? '' : ' · ×'+event.power.toFixed(2)}`;
     case 'merchant_visit': return `MERCHANT · Chapter ${event.chapter} · ${event.operation}${event.price===undefined?'':' · '+event.price+'G'} · ${event.offers.map(o=>ITEMS[o.type].name+' '+o.price+'G'+(o.sold?' SOLD':'')).join(' / ')} · balance ${event.balance}G`;
     case 'run_started': return `RUN · ${event.seed} · schema ${event.schemaVersion} · ${event.ruleset} · starting wallet ${number(event.initialGold)}G / ${number(event.initialTemper ?? 0)}T`
       + (event.runMode === 'scenario' ? ` · SCENARIO ${event.scenarioName ?? event.scenarioId} (${event.scenarioId} v${event.scenarioVersion})` : '');
@@ -138,9 +138,9 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
     case 'hand_scored': return renderHandScoredV2(event);
     case 'special_die_activated': return `SPECIAL DIE · ${specialDieLabel(event.dieType)} Lv${number(event.level)} · ${die(event.dieId)} · ${campHistoryText(event.detail)}`;
     case 'fetch_target_changed': {
-      const target = event.target ? `Die #${number(event.target.dieId)} · face ${number(event.target.physicalFace)}` : 'no target';
+      const target = event.target ? `Die ID ${number(event.target.dieId)} · face ${number(event.target.physicalFace)}` : 'no target';
       if (!event.previous) return `FETCH TARGET · ${target}`;
-      return `FETCH RETARGET · ${event.reason} · Die #${number(event.previous.dieId)} face ${number(event.previous.physicalFace)} → ${target}`;
+      return `FETCH RETARGET · ${event.reason} · Die ID ${number(event.previous.dieId)} face ${number(event.previous.physicalFace)} → ${target}`;
     }
     case 'inferno_reward_offered': return `INFERNO REWARD · OFFERED · ${event.offers.map(offer => `${offer.id} / ${campHistoryText(offer.name)} / ${offer.category} / ${offer.rarity}${offer.recycled ? ' / recycled' : ''}`).join('; ')}`;
     case 'inferno_reward_claimed': return `INFERNO REWARD · CLAIMED · ${event.offerId} / ${campHistoryText(event.name)} / ${event.category} / ${event.rarity} · ${campHistoryText(event.effect)}${event.recycled ? ' · recycled' : ''}`;
@@ -158,16 +158,18 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
       const transaction = event.transaction;
       if (transaction.type === 'round_payout' && transaction.treasury) {
         const t = transaction.treasury;
-        return TREASURIES[t.trial.id].name + ' · Guaranteed +' + t.guaranteedGold + ' Gold, +' + t.guaranteedTemper +
-          ' Temper · Performance +' + t.bonusGold + ' Gold, +' + t.bonusTemper + ' Temper · Round payout ' + transaction.total + ' Gold';
+        return TREASURIES[t.trial.id].name + ' · On completion +' + t.guaranteedGold + ' Gold, +' + t.guaranteedTemper +
+          ' Temper' + (t.bonusGold || t.bonusTemper ? ' · Bonus +' + t.bonusGold + ' Gold, +' + t.bonusTemper + ' Temper' : '') + ' · Round payout ' + transaction.total + ' Gold';
       }
+      if (transaction.type === 'gold_earned' && transaction.source === 'treasury')
+        return 'Treasury · +' + transaction.amount + ' Gold earned';
       if (transaction.type === 'gold_earned' && transaction.itemSale) {
         const sale = transaction.itemSale;
         const incoming = sale.incoming ? ` · took ${ITEMS[sale.incoming.itemType].name} #${number(sale.incoming.itemId)}` : '';
         return `${sale.soldIncoming ? 'INCOMING PELT SALE' : 'ITEM SALE'} · ${ITEMS[sale.itemType].name} #${number(sale.itemId)} · ${label(sale.rarity)} · +${number(transaction.amount)}G${incoming}`;
       }
       switch (transaction.type) {
-        case 'dice_purchased': return `DICE PURCHASE · offer ${number(transaction.offerId)} · Die #${number(transaction.dieId)} ${specialDieLabel(transaction.dieType)} Lv${number(transaction.level)} · ${number(transaction.pricePaid)}G · ${label(transaction.destination.area)} ${number(transaction.destination.index + 1)}`;
+        case 'dice_purchased': return `DICE PURCHASE · offer ${number(transaction.offerId)} · Die ID ${number(transaction.dieId)} ${specialDieLabel(transaction.dieType)} Lv${number(transaction.level)} · ${number(transaction.pricePaid)}G · ${label(transaction.destination.area)} ${number(transaction.destination.index + 1)}`;
         case 'dice_sold': {
           const liability = transaction.cursedLiability ?? Math.max(0,
             transaction.componentSalvage + transaction.complexityPremium + transaction.vintageAppreciation - transaction.proceeds);
@@ -175,7 +177,7 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
             : transaction.proceeds < 0 ? `paid ${number(-transaction.proceeds)}G` : 'no Gold exchanged';
           const reconciliation = `${signed(transaction.componentSalvage)} components ${signed(transaction.complexityPremium)} complexity `
             + `${signed(transaction.vintageAppreciation)} Vintage ${transaction.blackMarketAppreciation ? signed(transaction.blackMarketAppreciation) + ' Black Market ' : ''}${signed(-liability)} Cursed liability = ${signed(transaction.proceeds)}G`;
-          return `DICE ${transaction.proceeds < 0 ? 'REMOVAL' : 'SALE'} · Die #${number(transaction.dieId)} ${transaction.effects.map(effect => `${specialDieLabel(effect.type)} Lv${number(effect.level)}`).join(' + ') || 'Normal'} · ${disposition} (${reconciliation}) · ${label(transaction.source.area)} ${number(transaction.source.index + 1)}`;
+          return `DICE ${transaction.proceeds < 0 ? 'REMOVAL' : 'SALE'} · Die ID ${number(transaction.dieId)} ${transaction.effects.map(effect => `${specialDieLabel(effect.type)} Lv${number(effect.level)}`).join(' + ') || 'Normal'} · ${disposition} (${reconciliation}) · ${label(transaction.source.area)} ${number(transaction.source.index + 1)}`;
         }
         case 'dice_moved': return `DICE MOVE · ${label(transaction.source.area)} ${number(transaction.source.index + 1)} → ${label(transaction.destination.area)} ${number(transaction.destination.index + 1)} · source #${number(transaction.sourceDieId)}${transaction.destinationDieId === null ? '' : ` · destination #${number(transaction.destinationDieId)}`}`;
         case 'dice_fused': {
@@ -257,7 +259,7 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
         return `${name('Pendulum')} ×0.5 · remained on ${event.state.slice(9).toUpperCase()}`;
       const details = [label(event.change)];
       if (event.kingdom && event.hand) details.push(HANDS[event.hand].name);
-      if (event.kingdom && event.dieIds.length) details.push(event.dieIds.map(id => `Die #${id}`).join(', '));
+      if (event.kingdom && event.dieIds.length) details.push(event.dieIds.map(id => `Die ID ${id}`).join(', '));
       return `${name(label(event.boss))} · ${details.join(' · ')}`;
     }
     case 'ultimate_targets_changed': return `ULTIMATE TARGETS · ${event.targets.map(hand => HANDS[hand].name).join(', ')}`;

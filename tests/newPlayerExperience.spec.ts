@@ -15,6 +15,7 @@ import { DICE_RENDERER_STORAGE_KEY, TIPS_ENABLED_STORAGE_KEY } from '../src/uiSe
 import { TIPS_PROGRESS_STORAGE_KEY } from '../src/tips/persistence';
 import type { Action, GameState } from '../src/game/types';
 import { enterRun, installRunState, openGameMenu, readRunState } from './uiHelpers';
+import { expectPaintedTray } from './helpers/paintedTray';
 
 function replay() {
   let result = newRun(journal.seed, undefined, { rulesRevision: 1 });
@@ -67,6 +68,20 @@ test('the 109 archived actions reproduce the reviewed ledger and economic checkp
   expect(states[109]).toMatchObject({ round: 7, gold: 17, temper: 5, lives: 2 });
 });
 
+test('Instant entry paints all five physical targets without a resize', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?seed=review&speed=instant');
+  await page.getByRole('button', { name: 'FREE PLAY', exact: true }).click();
+  await page.getByTestId('chapter-splash').click();
+  await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
+  const tip = page.getByTestId('tip-card');
+  await expect(tip).toContainText('WELCOME');
+  await expect(page.locator('.die:visible')).toHaveCount(5);
+  await expectPaintedTray(page);
+  await tip.getByRole('button', { name: 'GOT IT' }).click();
+  await expectPaintedTray(page);
+});
+
 for (const speed of ['normal', 'fast', 'instant']) test(`first decision in a fresh guest profile at ${speed} speed`, async ({ page }) => {
   await page.goto('/?seed=' + journal.seed + '&speed=' + speed);
   await page.getByRole('button', { name: 'FREE PLAY', exact: true }).click();
@@ -94,9 +109,9 @@ for (const speed of ['normal', 'fast', 'instant']) test(`first decision in a fre
   if (speed === 'normal') await capture(page, 'first-hand');
   expect((await readRunState(page))?.nextActionId).toBe(0);
   await play.click();
-  await expect(card).toContainText('3 Pips × 3 Hand Mult', { timeout: 15000 });
-  await expect(card).toContainText('now used');
-  await expect(card).toContainText('press Reroll');
+  await expect(card).toContainText('3 PIPS × 3 MULT', { timeout: 15000 });
+  await expect(card).toContainText('used until the next refresh or Round');
+  await expect(card).toContainText('press REROLL');
   await expect(page.getByTestId('round-score-progress')).toHaveText('9 / 100');
   if (speed === 'normal') await capture(page, 'first-score');
   await card.getByRole('button', { name: 'GOT IT' }).click();
@@ -179,10 +194,12 @@ test('touch definitions protect the offer decision and expose Battery Pack inves
     await page.addInitScript(key => localStorage.setItem(key, 'false'), TIPS_ENABLED_STORAGE_KEY);
     await resume(page, replay().states[34]);
     const card = page.locator('.special-offer-card').filter({ hasText: 'Battery Pack' });
-    await expect(card).toContainText('stoking a Flame that builds Charge');
-    await card.scrollIntoViewIfNeeded();
+    await expect(card).toContainText('Triple stored Charge, up to Max Charge.');
+    await card.getByRole('button',{name:'Inspect Battery Pack'}).tap();
+    const details = page.getByRole('dialog',{name:'Battery Pack',exact:true});
+    await expect(details).toContainText('stoking a Flame that builds Charge');
     await capture(page, 'battery-pack-mobile');
-    await card.getByRole('button', { name: 'Explain Charge', exact: true }).first().tap();
+    await details.getByRole('button', { name: 'Explain Charge', exact: true }).first().tap();
     await page.getByRole('dialog', { name: 'Charge definition' }).getByRole('button', { name: 'Explain Max Charge' }).tap();
     await expect(page.getByRole('dialog', { name: 'Max Charge definition' })).toBeVisible();
     await page.getByRole('button', { name: 'Back to previous definition' }).tap();
@@ -190,13 +207,15 @@ test('touch definitions protect the offer decision and expose Battery Pack inves
     await page.getByRole('button', { name: 'Close definition' }).tap();
     expect((await readRunState(page))?.nextActionId).toBe(34);
     const choose = card.getByRole('button', { name: 'TAKE' });
-    await card.getByRole('button', { name: 'Explain Charge', exact: true }).first().tap();
+    await details.getByRole('button', { name: 'Explain Charge', exact: true }).first().tap();
     // Tap a choice outside the open definition to dismiss without making a selection.
     const otherChoice = page.locator('.special-offer-card').filter({ hasText: 'Care Package' }).getByRole('button', { name: 'CHOOSE' });
     const target = (await otherChoice.boundingBox())!;
     await page.touchscreen.tap(target.x + target.width / 2, target.y + target.height / 2);
     await expect(page.getByRole('dialog', { name: 'Charge definition' })).toBeHidden();
     expect((await readRunState(page))?.nextActionId).toBe(34);
+    await page.keyboard.press('Escape');
+    await expect(details).toBeHidden();
     await choose.tap();
     await expect.poll(async () => (await readRunState(page))?.itemInventory.slots[0]?.type).toBe('batteryPack');
   } finally { await context.close(); }
@@ -212,7 +231,7 @@ for (const width of [1280, 390, 320]) test(`painted Conjoined offer and last Hea
   await expect.poll(() => paintedClearance(offer, '.dice-offer-buy')).toBeGreaterThanOrEqual(4);
   await capture(page, 'conjoined-' + width);
   await offer.getByRole('button', { name: /details/ }).click();
-  await expect(page.getByRole('dialog')).toContainText('acts like two dice');
+  await expect(page.getByRole('dialog')).toContainText('acts like two Dice');
   if (width === 390) await capture(page, 'conjoined-detail');
   await page.keyboard.press('Escape');
   const danger = states[93];
@@ -284,7 +303,7 @@ test('Flame selection explains Charge before choosing, even with Tips off', asyn
   const tip = page.getByTestId('tip-card');
   await expect(tip).toContainText('These Flames build Charge');
   await tip.getByRole('button', { name: 'Explain Charge' }).click();
-  await expect(page.getByRole('dialog', { name: 'Charge definition' })).toContainText('Arm it');
+  await expect(page.getByRole('dialog', { name: 'Charge definition' })).toContainText('Arm Charge to multiply your next manual Play');
   await page.getByRole('button', { name: 'Close definition' }).click();
   await expect(page.getByRole('dialog', { name: 'Charge definition' })).toBeHidden();
   await tip.locator('label').filter({ hasText: 'Tips' }).click();
@@ -386,7 +405,8 @@ test('a short landscape definition stays reachable with enlarged text', async ({
   await resume(page, replay().states[34]);
   await page.addStyleTag({ content: 'html {font-size:200% !important}' });
   const offer = page.locator('.special-offer-card').filter({ hasText: 'Battery Pack' });
-  await offer.getByRole('button', { name: 'Explain Charge', exact: true }).first().click();
+  await offer.getByRole('button',{name:'Inspect Battery Pack'}).click();
+  await page.getByRole('dialog',{name:'Battery Pack'}).getByRole('button', { name: 'Explain Charge', exact: true }).first().click();
   const close = page.getByRole('button', { name: 'Close definition' });
   await expect(close).toBeInViewport({ ratio: 1 });
   await close.focus();
@@ -452,7 +472,7 @@ for (const renderer of ['classic', 'animated']) test(renderer + ' Conjoined rema
   await expect(offer.locator('.collectible-die-visual')).toHaveClass(new RegExp(renderer));
   const detail = offer.getByRole('button', { name: /details/ });
   await detail.click();
-  await expect(page.getByRole('dialog')).toContainText('acts like two dice');
+  await expect(page.getByRole('dialog')).toContainText('acts like two Dice');
   await page.keyboard.press('Escape');
   await offer.getByTestId('buy-die-12').click();
   await expect.poll(async () => (await readRunState(page))?.shop?.offers.find(o => o.id === 12)?.purchased).toBe(true);
@@ -471,7 +491,7 @@ test.describe('high-density animated preview', () => {
       await expect.poll(() => paintedClearance(offer, '.dice-offer-buy')).toBeGreaterThanOrEqual(4);
     }
     await offer.getByRole('button', { name: /details/i }).click();
-    await expect(page.getByRole('dialog')).toContainText('acts like two dice');
+    await expect(page.getByRole('dialog')).toContainText('acts like two Dice');
   });
 });
 

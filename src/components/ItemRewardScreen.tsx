@@ -1,3 +1,5 @@
+import { currentQuest } from '../game/quests';
+import { collectorReply } from '../game/collector';
 import { IconCheck } from '@tabler/icons-react';
 import { Badge, Button, Group, Modal, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { specialOfferName, specialOfferRarity } from '../game/specialOffers';
@@ -11,8 +13,8 @@ import { RichDescription } from './RichDescription';
 import { specialOfferCopy } from '../game/effectDescriptions';
 import { HANDS } from '../game/hands';
 import { useCurrencyPlaybackActive } from './CurrencyTransfers';
-import { ITEMS, itemUseInstruction, fullActiveInventoryReason, itemAcquisitionPossible, itemSellValue, itemSellingEnabled } from '../game/items';
-import { itemRewardScope, rewardSelectionInstruction } from '../game/itemRewards';
+import { ITEMS, fullActiveInventoryReason, itemAcquisitionPossible, itemSellValue, itemSellingEnabled } from '../game/items';
+import { itemRewardScope, remainingItemSelections, rewardSelectionInstruction } from '../game/itemRewards';
 import { ItemDescription } from './ItemDescription';
 import { CurrencyAmount } from './CurrencyAmount';
 import { ItemSaleOptions } from './ItemSaleOptions';
@@ -26,6 +28,8 @@ export function ItemRewardScreen({ board, state, busy, submit }: {
   submit: (action: Action) => void;
 }) {
   const selection = board.specialOffer!;
+  const q = state && currentQuest(state);
+  const receipt = q?.stage === 'rewards' && q.settlement?.id === selection.reward?.settlementId ? q.settlement : undefined;
   const reward = selection.reward;
   const scope = reward ? { scope: itemRewardScope(selection) } : {};
   const partial = !!reward?.claimedOfferIds.length;
@@ -47,6 +51,12 @@ export function ItemRewardScreen({ board, state, busy, submit }: {
   const incomingName = pendingItemOffer?.type === 'item' ? ITEMS[pendingItemOffer.itemType].name : '';
   const canTake = itemAcquisitionPossible(board);
   return <Stack gap="md" className="special-offer-screen">
+    {receipt && q && <section className="quest-receipt" role="status">
+      <strong>{q.delivery ? 'Delivery complete' : 'Quest complete'}</strong>
+      <span>{q.delivery ? q.delivery.quote!.physicalDice + (q.delivery.quote!.physicalDice === 1 ? ' Cargo Die delivered · ' : ' Cargo Dice delivered · ') : ''}+{receipt.gold} Gold</span>
+      <q>{q.delivery?.quote?.dice.some(die => die.cursed) ? 'Even the Cursed crate made it. Thank you.' : q.delivery ? 'All accounted for. You have our thanks.' : q.collection ? collectorReply(q,'complete')
+        : q.hunt ? q.terms.settlementDialogue?.[0] ?? 'A fine hunt.' : q.cartel ? 'Pleasure doing business.' : 'We did it!'}</q>
+    </section>}
     <Modal opened={!!pendingItemOffer} onClose={() => submit({ type: 'CANCEL_ITEM_REPLACEMENT', ...scope })}
       title={selling ? `Make room for ${incomingName}` : 'Replace a held item'} centered size="lg" data-testid="item-replacement-modal">
       {pendingItemOffer?.type === 'item' && <Stack gap="md">
@@ -54,10 +64,9 @@ export function ItemRewardScreen({ board, state, busy, submit }: {
           <Text size="xs" fw={850} tt="uppercase" c="teal">New item</Text>
           <Title order={3}><ItemIcon type={pendingItemOffer.itemType} size={23} className="item-offer-inline-icon" /> {specialOfferName(pendingItemOffer)}</Title>
           <RarityBadge rarity={specialOfferRarity(pendingItemOffer)} compact />
-          <Text size="sm">{itemUseInstruction(pendingItemOffer.itemType, board.rulesRevision ?? 1)}</Text>
           <ItemDescription type={pendingItemOffer.itemType} board={board} />
         </Paper>
-        <Text fw={700}>{selling ? `Sell one held Item to make room for ${incomingName}.` : 'Choose one held item to permanently replace. Active items cannot be replaced, and no compensation is awarded.'}</Text>
+        <Text fw={700}>{selling ? `Sell one held Item to make room for ${incomingName}.` : 'Permanently replace a held Item for no payment. Active Items cannot be replaced.'}</Text>
         <ItemSaleOptions {...{board,selling,busy,replacementItemId,setReplacementItemId}}/>
         <Stack gap="xs" className={selling ? 'item-sale-confirmation' : undefined}>
           {selling && outgoing && <ItemSaleReview item={outgoing} state={state} />}
@@ -79,7 +88,8 @@ export function ItemRewardScreen({ board, state, busy, submit }: {
         <div>{(!reward || reward.source === 'specialOffer') && <Text size="xs" fw={850} tt="uppercase" lts=".14em" c="teal">Mini-Boss Reward</Text>}
           <Title order={2}>{reward?.heading ?? 'SPECIAL OFFER'}</Title></div>
         <Badge color="teal" variant="light" aria-live="polite">{reward || selection.offers.every(offer => offer.type === 'item')
-          ? rewardSelectionInstruction(selection) : 'Choose 1'}</Badge>
+          ? receipt && !partial ? `Choose ${remainingItemSelections(selection)} of ${selection.offers.length} Items`
+            : rewardSelectionInstruction(selection) : 'Choose 1'}</Badge>
       </Group>
     </Paper>
     {!canTake && selection.offers.some(offer => offer.type === 'item') && <Text>{fullActiveInventoryReason(board)}</Text>}
@@ -92,7 +102,6 @@ export function ItemRewardScreen({ board, state, busy, submit }: {
           <Stack gap="sm" h="100%">
             <Title order={3}>{offer.type === 'item' && <><ItemIcon type={offer.itemType} size={23} className="item-offer-inline-icon" /> </>}{specialOfferName(offer)}</Title>
             <RarityBadge rarity={rarity} compact />
-            {offer.type === 'item' && <Text size="sm">{itemUseInstruction(offer.itemType, board.rulesRevision ?? 1)}</Text>}
             <div style={{ flex: 1 }}>{offer.type === 'item' ? <ItemDescription type={offer.itemType} board={board} />
               : <RichDescription copy={specialOfferCopy(offer,
                 offer.type === 'focus' && offer.hand ? HANDS[offer.hand].name : undefined, board.rulesRevision ?? 1)} />}</div>

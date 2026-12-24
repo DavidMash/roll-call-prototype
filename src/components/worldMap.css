@@ -277,3 +277,47 @@ button.atlas-stop:before {
     flex-wrap: wrap;
   }
 }
+
+/* Feather the icon backing into both pools of ambient light. */
+.landscape .atlas-stop {
+  background: color-mix(in srgb, #030608 78%, transparent);
+}
+.landscape .atlas-stop:is(.trial, .treasury) {
+  background: radial-gradient(circle, #030608bb 15%, #03060866 46%, transparent 72%);
+  border-radius: 50%;
+}
+.terrain.scorched {
+  stroke: color-mix(in srgb, var(--ink) 45%, #bc7956);
+  opacity: 0.56;
+}
+[data-scar='3'] .terrain {
+  stroke: #ae7962;
+  opacity: 0.48;
+}
+
+/* Short landscape screens have enough width for a second column. Keep the
+   whole journey visible even when the Flame strip occupies a header row. */
+@media (min-width: 540px) and (max-height: 500px) {
+  .run-map-transition.world-travel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: 1fr auto 1fr;
+    gap: 8px;
+  }
+  .world-travel .travel-space {
+    grid-area: 1 / 1 / 4 / 2;
+    min-height: 0;
+  }
+  .world-travel .map-toolbar {
+    align-self: end;
+  }
+  .world-travel .travel-position {
+    flex-wrap: wrap;
+  }
+  .world-travel .travel-inspect {
+    align-self: start;
+  }
+  .world-travel .travel-inspect button {
+    min-height: 40px;
+  }
+}

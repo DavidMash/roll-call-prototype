@@ -45,7 +45,7 @@ describe('player-facing item inventory', () => {
     const cases: Array<[ItemType, ItemActiveState, RegExp]> = [
       ['littleInferno', { kind: 'littleInferno', hand: 'pair', factor: 5 }, /Pair.*×5 XMULT/],
       ['lifeInsurance', { kind: 'lifeInsurance' }, /90 Gold/],
-      ['hotIron', { kind: 'hotIron' }, /next played Hand/],
+      ['hotIron', { kind: 'hotIron' }, /Next Hand · \+25 Temper if it wins the Round/],
       ['discountCard', { kind: 'discountCard', shopVisitId: 1 }, /50% less/],
       ['andresHammer', { kind: 'andresHammer' }, /next successful Forge/],
       ['infernoLure', { kind: 'infernoLure', factor: 1.65 }, /perceived power ×1.65/],

@@ -38,7 +38,7 @@ test('returning Caravan speaks the saved greeting and still presents its shipmen
   const registry = liveQuestRegistry(21);
   let state = newRun('returning-caravan').state;
   for (let n = 0; n < 300; n++) {
-    state = newRun('returning-caravan-' + n).state;
+    state = newRun('returning-caravan-' + n, undefined, { rulesRevision: 21 }).state;
     if (selectChapterCharacter(structuredClone(state), 3, registry) === 'caravan') break;
   }
   state.quests = emptyQuestJournal();
@@ -56,9 +56,9 @@ test('returning Caravan speaks the saved greeting and still presents its shipmen
   expect(quest.character).toBe('caravan');
   await page.setViewportSize({width:390, height:780});
   await page.emulateMedia({reducedMotion:'reduce'});
-  await installRunState(page,next.state);
+  await installRunState(page,next.state,'sequenced');
   await enterRun(page);
-  const greeting = page.getByText(quest.terms.dialogue![0], {exact:true});
+  const greeting = page.locator('.encounter-intro').getByText(quest.terms.dialogue![0], {exact:true});
   await expect(greeting).toBeVisible();
   await page.reload();
   await enterRun(page);

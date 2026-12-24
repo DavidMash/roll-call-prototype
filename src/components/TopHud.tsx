@@ -1,5 +1,5 @@
 import { ActionIcon, Badge, Box, Button, Divider, Drawer, Group, SegmentedControl, Stack, Switch, Text, Tooltip, UnstyledButton } from '@mantine/core';
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { Action, Board, FlameInstance, GameEvent, GameState } from '../game/types';
 import { flameInstances, FLAMES, FLAME_SLOT_COUNT } from '../game/flames';
@@ -106,7 +106,7 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
   animatedDiceUnavailable?: boolean;
   openRunInfo: () => void;
   openHelp: () => void;
-  openRestoreLives: () => void;
+  openRestoreLives?: () => void;
   openFlameDetails: (target: FlameDetailsTarget) => void;
   openPlaytestNote?: () => void;
   accountControl?: ReactNode;
@@ -123,11 +123,6 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
   const pendingSpend = usePendingSpendPresentation();
   const board = pendingSpend?.actionType === 'RESTORE_LIFE' ? pendingSpend.before : resolvedBoard;
   const [drawerOpen, setDrawerOpen] = useState(false);
-  function launch(action: () => void) {
-    setDrawerOpen(false);
-    onMenuOpenChange?.(false);
-    action();
-  }
   function setMenu(opened: boolean) {
     setDrawerOpen(opened);
     onMenuOpenChange?.(opened);
@@ -139,49 +134,7 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
       disabled={busy} stageIndicator={stageIndicator}/> : undefined}
     inventory={<ItemInventory board={board} state={state} busy={busy} submit={submit} onOpenChange={onItemInventoryOpenChange} />}
     progress={board.phase === 'round' && <RoundGoalBar score={board.score} target={board.target} />} />
-  <Drawer opened={drawerOpen} onClose={() => setMenu(false)} position="right" size={320} title="Menu"
-    transitionProps={{ duration: 0 }} classNames={{ content: 'game-menu-drawer', header: 'game-menu-header', body: 'game-menu-body' }}>
-    <Stack gap="md" flex={1}>
-      {openPlaytestNote && <Button variant="light" fullWidth onClick={() => launch(openPlaytestNote)}>Add a playtest note</Button>}
-      <div><Text size="xs" fw={800} tt="uppercase" mb={6}>Game speed</Text>
-        <SegmentedControl fullWidth aria-label="Playback speed" value={speed}
-          onChange={value => setSpeed(value as PlaybackSpeed)}
-          data={PLAYBACK_SPEED_OPTIONS} />
-      </div>
-      <div><Text size="xs" fw={800} tt="uppercase" mb={6}>Dice renderer</Text>
-        <SegmentedControl fullWidth aria-label="Dice renderer" value={diceRenderer} disabled={rendererSwitchDisabled}
-          onChange={value => setDiceRenderer(value as DiceRenderer)}
-          data={[{ label: 'ANIMATED', value: 'animated' }, { label: 'CLASSIC', value: 'classic' }]} />
-        {rendererSwitchDisabled && <Text size="xs" c="dimmed" mt={4}>Renderer can be changed after playback finishes.</Text>}
-        {animatedDiceUnavailable && <Text size="xs" c="orange" mt={4} role="status">
-          Animated dice unavailable; using Classic dice.
-        </Text>}
-      </div>
-      <div><Text size="xs" fw={800} tt="uppercase" mb={6}>Dice face style</Text>
-        <SegmentedControl fullWidth aria-label="Dice display" value={diceDisplay}
-          onChange={value => setDiceDisplay(value as DiceDisplay)}
-          data={[{ label: 'NUMERALS', value: 'numerals' }, { label: 'PIPS', value: 'pips' }]} />
-      </div>
-      <div><Text size="xs" fw={800} tt="uppercase" mb={6}>Tips</Text>
-        <Switch checked={tipsEnabled} onChange={event => setTipsEnabled(event.currentTarget.checked)}
-          label={tipsEnabled ? 'Tips on' : 'Tips off'} aria-label="Tips" />
-      </div>
-      <Divider />
-      <Button variant="subtle" color="gray" fullWidth onClick={() => launch(returnToTitle)}>Return to main menu</Button>
-      <Group justify="center" gap="xs" mt="auto">
-        <Tooltip label="Run Info" withArrow events={{ hover: true, focus: true, touch: false }}>
-          <ActionIcon size={44} variant="subtle" color="gray" aria-label="Run Info" onClick={() => launch(openRunInfo)}>
-            <IconInfoCircle size={19} aria-hidden="true" />
-          </ActionIcon>
-        </Tooltip>
-        <Tooltip label="How to Play" withArrow events={{ hover: true, focus: true, touch: false }}>
-          <ActionIcon size={44} variant="subtle" color="gray" aria-label="How to Play" onClick={() => launch(openHelp)}>
-            <IconHelpCircle size={19} aria-hidden="true" />
-          </ActionIcon>
-        </Tooltip>
-      </Group>
-    </Stack>
-  </Drawer>
+  <GameMenu {...{drawerOpen, setMenu, speed, setSpeed, diceDisplay, setDiceDisplay, diceRenderer, setDiceRenderer, rendererSwitchDisabled, animatedDiceUnavailable, openRunInfo, openHelp, openPlaytestNote, returnToTitle, tipsEnabled, setTipsEnabled}} />
   </>;
 }
 
@@ -208,12 +161,14 @@ export function GameplayHeader({ board, seed, event, flamePresentation = [], dec
       return () => window.clearTimeout(end);
     }
   }, [board.lives, seed]);
-  const lifeLabel = `${lastHeart ? 'Last Heart. ' : ''}${board.lives} of ${maxLives} lives`;
+  const lifeLabel = `${lastHeart ? 'Last Heart. ' : ''}${board.lives} of ${maxLives} Hearts`;
   const specialOfferStatuses: { type: string; label: string; description: string }[] = activeSpecialOfferStatusItems(board.specialOfferEffects);
   const tax = activeItems(board, 'taxEvasion')[0]?.active;
   if (tax?.kind === 'taxEvasion') specialOfferStatuses.push({
     type: 'taxEvasion', label: `Tax Evasion · ${tax.roundsRemaining} Round${tax.roundsRemaining === 1 ? '' : 's'}`,
-    description: itemDescription('taxEvasion', board),
+    description: (board.rulesRevision??1)>=16 ?
+      'Double Interest and cap · '+tax.roundsRemaining+(tax.roundsRemaining===1?' payout':' payouts')+' left.'+
+      ((board.rulesRevision??1)>=21?' Police detection +25 percentage points.':'') : itemDescription('taxEvasion',board),
   });
   const books = activeItems(board, 'playbook').length;
   if (books) specialOfferStatuses.push({ type: 'playbook', label: `Playbook · +${PLAYBOOK_LEVELS * books} levels`,
@@ -250,10 +205,10 @@ export function GameplayHeader({ board, seed, event, flamePresentation = [], dec
           <CurrencyHudStat currency="temper" label="Temper" committed={board.temper} />
           <span className="sr-only" role="status">{lastHeart ? 'Last Heart remaining' : ''}</span>
           <div className="hud-heart-indicator" data-pulse={pulse || undefined}>
-            {board.phase === 'shop'
-              ? <Tooltip label="Restore lost lives" withArrow><UnstyledButton className="hud-lives interactive" data-testid="stat-lives"
+            {board.phase === 'shop' && openRestoreLives
+              ? <Tooltip label="Restore lost Hearts" withArrow><UnstyledButton className="hud-lives interactive" data-testid="stat-lives"
                 data-tutorial="lives" data-last-heart={lastHeart || undefined} data-expanded={maxLives > 3 || undefined}
-                aria-label={`${lifeLabel}; restore lives`} onClick={openRestoreLives}>
+                aria-label={`${lifeLabel}; restore Hearts`} onClick={openRestoreLives}>
                   <span className="hud-lives-full" aria-hidden="true">{hearts}</span>
                   <span className="hud-lives-overflow" aria-hidden="true">{board.lives}/{maxLives}</span>
                 </UnstyledButton></Tooltip>
@@ -318,4 +273,64 @@ export function GameplayHeader({ board, seed, event, flamePresentation = [], dec
       </Tooltip>)}</div>
     </Group>}
   </Box>;
+}
+
+type MenuSettings = Pick<React.ComponentProps<typeof TopHud>, 'speed' | 'setSpeed' | 'diceDisplay' | 'setDiceDisplay' | 'diceRenderer' | 'setDiceRenderer' | 'rendererSwitchDisabled' | 'animatedDiceUnavailable' | 'openRunInfo' | 'openHelp' | 'openPlaytestNote' | 'returnToTitle' | 'tipsEnabled' | 'setTipsEnabled'>;
+export const CampaignMenu = createContext<(MenuSettings & { overlay: boolean; run: GameState }) | null>(null);
+export const useCampaignMenu = () => useContext(CampaignMenu);
+export function GameMenu({ drawerOpen, setMenu, children, battleSpeed, changeBattleSpeed, speed, setSpeed, diceDisplay, setDiceDisplay, diceRenderer, setDiceRenderer, rendererSwitchDisabled, animatedDiceUnavailable, openRunInfo, openHelp, openPlaytestNote, returnToTitle, tipsEnabled, setTipsEnabled }: Partial<MenuSettings> & Pick<MenuSettings, 'diceDisplay' | 'setDiceDisplay'> & {
+  drawerOpen: boolean; setMenu: (open: boolean) => void; children?: ReactNode;
+  battleSpeed?: string; changeBattleSpeed?: (value: string) => void;
+}) {
+  function launch(action: () => void) {
+    setMenu(false);
+    action();
+  }
+  return (
+  <Drawer opened={drawerOpen} onClose={() => setMenu(false)} position="right" size={320} title="Menu"
+    transitionProps={{ duration: 0 }} classNames={{ content: 'game-menu-drawer', header: 'game-menu-header', body: 'game-menu-body' }}>
+    <Stack gap="md" flex={1}>
+      {openPlaytestNote && <Button variant="light" fullWidth onClick={() => launch(openPlaytestNote)}>Add a playtest note</Button>}
+      <div><Text size="xs" fw={800} tt="uppercase" mb={6}>Game speed</Text>
+        <SegmentedControl fullWidth aria-label="Playback speed" value={battleSpeed ?? speed}
+          onChange={value => changeBattleSpeed ? changeBattleSpeed(value) : setSpeed?.(value as PlaybackSpeed)}
+          data={battleSpeed ? ['Standard','Accelerated','Instant'] : PLAYBACK_SPEED_OPTIONS} />
+      </div>
+      {setDiceRenderer && <div><Text size="xs" fw={800} tt="uppercase" mb={6}>Dice renderer</Text>
+        <SegmentedControl fullWidth aria-label="Dice renderer" value={diceRenderer} disabled={rendererSwitchDisabled}
+          onChange={value => setDiceRenderer(value as DiceRenderer)}
+          data={[{ label: 'ANIMATED', value: 'animated' }, { label: 'CLASSIC', value: 'classic' }]} />
+        {rendererSwitchDisabled && <Text size="xs" c="dimmed" mt={4}>Renderer can be changed after playback finishes.</Text>}
+        {animatedDiceUnavailable && <Text size="xs" c="orange" mt={4} role="status">
+          Animated dice unavailable; using Classic dice.
+        </Text>}
+      </div>}
+      <div><Text size="xs" fw={800} tt="uppercase" mb={6}>Dice face style</Text>
+        <SegmentedControl fullWidth aria-label="Dice display" value={diceDisplay}
+          onChange={value => setDiceDisplay(value as DiceDisplay)}
+          data={[{ label: 'NUMERALS', value: 'numerals' }, { label: 'PIPS', value: 'pips' }]} />
+      </div>
+      {setTipsEnabled && <div><Text size="xs" fw={800} tt="uppercase" mb={6}>Tips</Text>
+        <Switch checked={tipsEnabled} onChange={event => setTipsEnabled(event.currentTarget.checked)}
+          label={tipsEnabled ? 'Tips on' : 'Tips off'} aria-label="Tips" />
+      </div>}
+      {children}
+      {returnToTitle && openHelp && openRunInfo && <>
+      <Divider />
+      <Button variant="subtle" color="gray" fullWidth onClick={() => launch(returnToTitle)}>Return to main menu</Button>
+      <Group justify="center" gap="xs" mt="auto">
+        <Tooltip label="Run Info" withArrow events={{ hover: true, focus: true, touch: false }}>
+          <ActionIcon size={44} variant="subtle" color="gray" aria-label="Run Info" onClick={() => launch(openRunInfo)}>
+            <IconInfoCircle size={19} aria-hidden="true" />
+          </ActionIcon>
+        </Tooltip>
+        <Tooltip label="How to Play" withArrow events={{ hover: true, focus: true, touch: false }}>
+          <ActionIcon size={44} variant="subtle" color="gray" aria-label="How to Play" onClick={() => launch(openHelp)}>
+            <IconHelpCircle size={19} aria-hidden="true" />
+          </ActionIcon>
+        </Tooltip>
+      </Group></>}
+    </Stack>
+  </Drawer>
+  );
 }

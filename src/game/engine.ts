@@ -1626,7 +1626,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         const slot = next.flameSlots.findIndex(item => item?.instanceId === flame.instanceId) as FlameSlotIndex;
         const source = next.infernoVisit ? 'flame_selection' as const : 'shop' as const;
         const from = flame.investedGold;
-        resolver.spendGold(action.amount, `Stoked ${FLAMES[id].name}: −${formatPlayerNumber(action.amount)} Gold (${next.infernoVisit ? 'Inferno Gift' : 'Camp'})`, 'flameInvestment');
+        resolver.spendGold(action.amount, `Stoked ${FLAMES[id].name}: −${formatPlayerNumber(action.amount)} Gold (${next.infernoVisit ? 'Campfire Gift' : 'Camp'})`, 'flameInvestment');
         flame.investedGold += action.amount;
         next.infernoProgress.recentAction = 'flame_invested';
         recalculateMaxCharge(next);

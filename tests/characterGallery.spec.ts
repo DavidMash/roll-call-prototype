@@ -146,7 +146,7 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [768, 1024], 
         await expect(dialog).toContainText('Safe to play in Right Hands.');
         await expect(dialog).toContainText('its 2 Fragile Cargo levels into 2 Basic levels');
         await expect(dialog).toContainText('Breaking fails an active Caravan delivery Quest.');
-        for (const [label, definition] of [['Left Hand', 'Left Hand'], ['Right Hands', 'Right Section Hand']]) {
+        for (const [label, definition] of [['Left Hand', 'Left Hand'], ['Right Hands', 'Right Hand']]) {
           await dialog.getByRole('button', { name: 'Explain ' + label, exact: true }).click();
           await expect(page.getByRole('dialog', { name: definition + ' definition', exact: true })).toBeVisible();
           await page.keyboard.press('Escape');

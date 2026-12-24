@@ -14,14 +14,14 @@ for (const width of [320,390,430,768,1280]) test('Chapter-opening Hexer reveals 
   await page.getByRole('button',{name:'NEXT CHAPTER',exact:true}).click();
   await expect(page.getByTestId('chapter-splash')).toBeVisible();
   await page.getByTestId('chapter-splash').tap();
-  const encounter = page.getByTestId('hexer-encounter');
-  await expect(encounter.getByRole('heading',{name:'THE HEXER'})).toBeVisible();
+  const encounter = page.getByRole('dialog',{name:'Introduction'});
+  await expect(encounter.locator('strong')).toHaveText('THE HEXER');
   await expect(encounter.getByRole('button',{name:/Accept|Decline/})).toHaveCount(0);
   if (width === 768) await page.screenshot({path:test.info().outputPath('dialogue.png')});
   if (width === 430) { await page.reload(); await enterRun(page); }
   else if (width === 320) await page.keyboard.press('Escape');
-  else if (width === 390) await encounter.getByRole('button',{name:'SKIP'}).tap();
-  else { await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); }
+  else if (width === 390) await encounter.getByRole('button',{name:'Skip dialogue'}).tap();
+  else await page.keyboard.press('Enter');
   const reveal = page.getByTestId('hexer-reveal');
   await expect(reveal).toBeVisible();
   const saved = (await readRunState(page))!;

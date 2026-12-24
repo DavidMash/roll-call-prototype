@@ -237,7 +237,7 @@ describe('authoritative Fetch targeting', () => {
     expect(loaded.fetchTarget?.dieId).not.toBe(target.dieId);
     const event = [...loaded.historyV2].reverse().find(item => item.kind === 'fetch_target_changed')!;
     expect(event).toMatchObject({ reason: 'load_repair', previous: { dieId: target.dieId } });
-    expect(renderRunHistoryV2Event(event)).toContain(`Die #${target.dieId}`);
+    expect(renderRunHistoryV2Event(event)).toContain(`Die ID ${target.dieId}`);
   });
 
   it('uses a safe no-target state when no roster die is playable', () => {

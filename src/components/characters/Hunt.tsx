@@ -20,7 +20,7 @@ export function HuntDetails({ q, round, state }: { q: Quest; round: number; stat
   const remaining = Array.from({length:ROUNDS_PER_CHAPTER}, (_, i) => (q.chapter - 1) * ROUNDS_PER_CHAPTER + 1 + i)
     .filter(r => r >= firstOpportunity && !hunt.captures[r]).length;
   return <section className="quest-contract hunter-contract">
-    <h2>{q.stage === 'settlement' ? 'Deliver your Pelts' : 'Hunt for Pelts'}</h2>
+    {q.stage!=='offer' && <h2>{q.stage === 'settlement' ? 'Deliver your Pelts' : 'Hunt for Pelts'}</h2>}
     {q.stage === 'settlement' ? <p>The Hunter will collect all your held Pelts.</p> :
       <p>Play the Hand marked PREY to capture it. The tracks move when Dice roll.
         Collect up to one Pelt per Round. Each takes one Item slot. Bring back more Pelts for a larger reward.</p>}

@@ -1,12 +1,13 @@
 import { chapterNumberForRound } from '../game/chapters';
-import { trialAt, guardian } from '../game/kingdoms';
+import { trialAt, guardian, type KingdomId } from '../game/kingdoms';
 import { controllerVersion } from '../game/npcController';
 import type { Launch } from '../game/battlePersistence';
 import { authoredBattle, configuredBattle } from './battleFixtures';
 import type { GameState, HandId } from '../game/types';
 import { automaticLaunch } from './alliedTrial';
 import { HANDS } from '../game/hands';
-import type { Tier } from '../game/combatProfiles';
+import { createDieEffect } from '../game/specialDice';
+import { maxNpcTraining, type Tier } from '../game/combatProfiles';
 
 // Same Beginner baseline as the Guardian placeholder, keyed to Chapter, never to a relationship.
 function legacyKingProfile(seed: string, chapter: number) {
@@ -73,6 +74,53 @@ export function kingProfile(seed: string, chapter: number, countOverride?: numbe
     ap: 1,
   };
 }
+// Freeze the extra Chapter-15 increments. The underlying Soldier curve continues.
+export function graduatedKing(seed: string, chapter: number) {
+  const profile = kingProfile(seed, chapter);
+  if (chapter === 1) return profile;
+  const gear = profile.opponent;
+  const focus: HandId[] = ['pair', 'threeKind', 'fullHouse', 'fourKind', 'twoPair', 'smallStraight'];
+  const additions: HandId[] = ['fourKind', 'twoPair', 'fullHouse'];
+  gear.hands = [...new Set([...gear.hands, ...additions])];
+  const levels = (gear.levels ??= {});
+  for (const hand of focus) {
+    levels[hand] = Math.min(maxNpcTraining, (levels[hand] ?? 1) + Math.min(8, Math.ceil(chapter / 2)));
+  }
+  if (chapter >= 3) {
+    const extra = Math.min(5, Math.ceil(chapter / 3));
+    for (const die of Object.values(gear.inventory.instances)) {
+      die.effects = die.effects.map(e => e.type === 'basic'
+        ? createDieEffect(die.id, 'basic', Math.min(80, e.level + extra)) : e);
+    }
+  }
+  return profile;
+}
+
+// Frozen outputs of the reviewed C/D profiles for Chapters 2 through 5.
+// Retain higher authored Training and never modify a captured retry.
+export const signatureFloors = {
+  draconian: ['fourKind', 6, 8, 10, 11],
+  clockwork: ['smallStraight', 7, 9, 11, 13],
+  hypnotized: ['twoPair', 6, 8, 10, 12],
+  corrupted: ['threeKind', 6, 8, 10, 12],
+  vassalized: ['fullHouse', 6, 8, 9, 11],
+  feudal: ['largeStraight', null, 6, 8, 10],
+  militant: ['ones', 22, 27, 32, 36],
+} as const satisfies Record<KingdomId, readonly [HandId, number | null, number, number, number]>;
+
+export function signatureKing(seed: string, chapter: number, kingdom: KingdomId) {
+  const profile = graduatedKing(seed, chapter);
+  if (chapter < Math.max(2, guardian(kingdom).chapter)) return profile;
+  const [hand, ...floors] = signatureFloors[kingdom];
+  const floor = floors[Math.min(chapter, 5) - 2];
+  const gear = profile.opponent;
+  if (!floor || !gear.hands.includes(hand)) throw Error('Unavailable Guardian signature Hand');
+  const levels = gear.levels ??= {};
+  levels[hand] = Math.max(levels[hand] ?? 1, floor);
+  gear.signature = { kingdom, hand };
+  return profile;
+}
+
 export function guardianLaunch(run: GameState): Launch {
   const round = run.round + Number(!run.bust),
     chapter = chapterNumberForRound(round);
@@ -80,7 +128,8 @@ export function guardianLaunch(run: GameState): Launch {
   if ((run.rulesRevision ?? 1) < 19 || !id || !trialAt(run, round, run.bossSchedule[round]))
     throw Error('Expected a Guardian Trial');
   const g = guardian(id);
-  const { opponent, controller, ap } = kingProfile(run.seed, chapter);
+  const { opponent, controller, ap } = (run.rulesRevision ?? 1) >= 23
+    ? signatureKing(run.seed, chapter, id) : kingProfile(run.seed, chapter);
   return automaticLaunch(run, {
     version: controllerVersion,
     controller,

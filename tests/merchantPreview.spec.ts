@@ -29,7 +29,10 @@ for (const [index, width] of [320, 390, 430, 768, 1280].entries()) {
     await dialog.getByRole('button', { name: 'Explain Charge', exact: true }).click();
     await expect(page.getByText('Charge', { exact: true }).last()).toBeVisible();
     await page.keyboard.press('Escape');
-    if (await dialog.isVisible()) await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', {name:'Charge definition'})).toBeHidden();
+    await expect(dialog).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
     await page.getByRole('button', { name: 'Buy Battery Pack for 30 Gold' }).tap();
     await expect(balance).toHaveText('55G');
     await expect(page.getByRole('button', { name: 'Battery Pack sold' })).toBeDisabled();

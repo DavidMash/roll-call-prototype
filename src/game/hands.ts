@@ -490,3 +490,22 @@ export function planQualification(dice: Die[], hand: HandId, selected: readonly 
   };
 }
 export const handMultiplier = (hand: HandId, level = 1) => handStats(hand, level).handMultiplier;
+
+export function handRequirement(hand: HandId): string {
+  const {rank,size,groups}=HANDS[hand];
+  if(rank) return 'Dice showing '+rank+'.';
+  switch(hand) {
+    case 'odds': return 'All odd Dice, at least 3.';
+    case 'evens': return 'All even Dice, at least 3.';
+    case 'chance': return 'All active Dice.';
+    case 'oddStraight': return 'One each of 1, 3 and 5.';
+    case 'evenStraight': return 'One each of 2, 4 and 6.';
+    case 'wideStraight': return 'Three pairs of consecutive ranks.';
+    case 'fullHouse': return 'Three of one rank and two of another.';
+    case 'fullerHouse': return 'Four of one rank and two of another.';
+    case 'twoPair': return 'Two pairs of different ranks.';
+    case 'threePair': return 'Three pairs of different ranks.';
+    case 'doubleTriple': return 'Two triples of different ranks.';
+    default: return size+(groups?' matching Dice.':' consecutive ranks.');
+  }
+}

@@ -35,7 +35,7 @@ describe('Flame formulas', () => {
   });
   it('derives UI copy from authoritative formulas', () => {
     const state = game();
-    expect(flameEffectText('ultimate', 25, state)).toContain('×2 XMult');
+    expect(flameEffectText('ultimate', 25, state)).toContain('×2 XMULT');
     expect(flameEffectText('momentum', 25, state)).toContain('×1.063');
   });
 });

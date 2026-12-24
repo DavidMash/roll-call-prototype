@@ -10,11 +10,12 @@ for (const width of [320,390,430,768,1280]) {
     await page.setViewportSize({width,height:width<500?800:900});
     await installRunState(page,collectorScenario('collectorCommon').at(-1)!.state);
     await enterRun(page);
+    const offer=page.getByRole('region',{name:'Quest · THE COLLECTOR'});
     const dialog=page.getByRole('dialog',{name:/Collector Quest/i});
-    await expect(dialog).toContainText('25 Gold');
-    await expect(dialog).toContainText('Currently owned: 2/3');
-    await expect(dialog.locator('canvas').first()).toBeVisible();
-    await expect.poll(()=>dialog.locator('canvas').first().evaluate((canvas:HTMLCanvasElement)=>{
+    await expect(offer).toContainText('25 Gold');
+    await expect(offer).toContainText('Currently owned: 2/3');
+    await expect(offer.locator('canvas').first()).toBeVisible();
+    await expect.poll(()=>offer.locator('canvas').first().evaluate((canvas:HTMLCanvasElement)=>{
       const copy=document.createElement('canvas');copy.width=32;copy.height=32;
       const ctx=copy.getContext('2d')!;ctx.drawImage(canvas,0,0,32,32);
       return ctx.getImageData(0,0,32,32).data.some((v,i)=>i%4===3 && v>160);
@@ -25,7 +26,7 @@ for (const width of [320,390,430,768,1280]) {
     await page.keyboard.press('Escape');
     await installRunState(page,collectorScenario('collectorForged').at(-1)!.state);
     await enterRun(page);
-    await button(page,'Skip dialogue').tap();
+    await expect(button(page,'Skip dialogue')).toHaveCount(0);
     await expect(button(page,'Hand Over Selected')).toBeDisabled();
     expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
     if(width===320) await capture(page,'selection');

@@ -112,7 +112,7 @@ export function doubleOrNothingEligibleHands(
   return rankedHands(state.handLevels, possibleHands).slice(0, DOUBLE_OR_NOTHING_HAND_COUNT);
 }
 /** Representative base factor, derived from the same full-strength formulas used by Flame details. */
-export function flameBaseMultiplier(id: Flame, investedGold = 100): number {
+export function flameBaseMultiplier(id: Flame, investedGold = 100, revision = 1): number {
   const investment = Math.max(0, Math.min(100, investedGold));
   if (isChargeFlame(id)) return maxChargeContribution(investment);
   if (id === 'hotStreak') return hotStreakMultiplier(investment, HOT_STREAK_SEQUENCE.length);
@@ -136,8 +136,8 @@ export function flameBaseMultiplier(id: Flame, investedGold = 100): number {
                               : id === 'highRoller' ? highRollerMultiplier(investment)
                                 : id === 'cleanSweep' ? cleanSweepMultiplier(investment)
                                   : id === 'benchWarmer' ? benchWarmerMultiplier(investment)
-                                    : id === 'epinephrine' ? epinephrineMultiplier(investment)
-                                      : id === 'punchCard' ? punchCardMultiplier(investment)
+                                    : id === 'epinephrine' ? epinephrineMultiplier(investment, revision)
+                                      : id === 'punchCard' ? punchCardMultiplier(investment, revision)
                                         : id === 'blackHole' ? blackHoleMultiplier(investment, 4)
                                           : id === 'assemblyLine' ? assemblyLineMultiplier(investment, 5)
                                             : id === 'gymBros' ? gymBrosMultiplier(investment, 5)
@@ -151,7 +151,7 @@ export function flameEffectText(id: Flame, investedGold: number, board: Board): 
 }
 
 export interface FlameDetailsPresentation {
-  currentLabel: 'Current XMult' | 'Current Effect';
+  currentLabel: 'Current XMULT' | 'Current Effect';
   currentValue: string;
   maxChargeContribution: number | null;
 }
@@ -176,14 +176,14 @@ export function flameDetailsPresentation(id: Flame, investedGold: number, board:
       maxChargeContribution: maxChargeContribution(investment) };
   }
   if (id === 'hotStreak') {
-    return { currentLabel: 'Current XMult',
+    return { currentLabel: 'Current XMULT',
       currentValue: board.hotStreakGoal ? `×${formatPlayerNumber(hotStreakMultiplier(investment, board.hotStreakCharges + 1))} on ${HANDS[board.hotStreakGoal].name}` : 'No target Hand',
       maxChargeContribution: null };
   }
   if (id === 'topDown' || id === 'countDown') {
     const sequence = PROGRESSIVE_FLAME_SEQUENCES[id];
     const progress = Math.max(0, Math.min(sequence.hands.length, board.progressiveFlames[id] ?? 0));
-    return { currentLabel: 'Current XMult',
+    return { currentLabel: 'Current XMULT',
       currentValue: progress >= sequence.hands.length
         ? `Complete · ${progress}/${sequence.hands.length}`
         : `Next: ${HANDS[sequence.hands[progress]].name} · ${progress}/${sequence.hands.length} · ×${formatPlayerNumber(progressiveSequenceMultiplier(id, investment, progress))}`,
@@ -192,16 +192,16 @@ export function flameDetailsPresentation(id: Flame, investedGold: number, board:
   if (id === 'bribery') {
     const pending = board.interactiveFlames.briberyPendingGold;
     const factor = briberyFactor(investment, pending);
-    return { currentLabel: 'Current XMult',
+    return { currentLabel: 'Current XMULT',
       currentValue: pending > 0
         ? `×${formatPlayerNumber(factor)} armed · ${pending} Gold pending`
         : `+${formatPlayerNumber(briberyXMultPerGold(investment))} per Gold · ${BRIBERY_ROUND_GOLD_CAP} Gold Round cap`,
       maxChargeContribution: null };
   }
-  const multiplier = flameBaseMultiplier(id, investment);
+  const multiplier = flameBaseMultiplier(id, investment, board.rulesRevision);
   const strength = `×${formatPlayerNumber(multiplier)}`;
   const perMatchingDie = id === 'fatCat' || id === 'vineyard' || id === 'assemblyLine' || id === 'gymBros';
-  return { currentLabel: 'Current XMult', currentValue: perMatchingDie ? `${strength} with five matching dice` : `up to ${strength}`,
+  return { currentLabel: 'Current XMULT', currentValue: perMatchingDie ? `${strength} with five matching dice` : `up to ${strength}`,
     maxChargeContribution: null };
 }
 
@@ -327,6 +327,7 @@ export interface HandStartSnapshot {
   manualRerollsUsed: number;
   playSource: import('./types').HandPlaySource;
   roundPlayCount: number;
+  lives: number;
   roundStartLives: number;
   rulesRevision?: Board['rulesRevision'];
   roundStartRosterSize: number;
@@ -365,7 +366,7 @@ export interface HandStartSnapshot {
     activeEffects: SpecialDieType[]; enhancementCount: number }[];
 }
 
-export function captureHandStart(state: Pick<GameState, 'rulesRevision' | 'score' | 'target' | 'infernoMultiplier' | 'gold' | 'manualRerollsRemaining' | 'manualRerollsUsedThisRound' | 'specialOfferEffects' | 'handPlayCounts' | 'handLevels' | 'targetPracticeHand' | 'hotStreakGoal' | 'hotStreakCharges' | 'handFamilyFlameStages' | 'progressiveFlames' | 'chargeXMult' | 'chargeArmed' | 'sixPackXMult' | 'sixPackLeftHandsPlayed' | 'minigunLeftStreak' | 'flameSlots' | 'dice' | 'dieRoundState' | 'lifetimeNormalShopGoldSpent' | 'boss' | 'bossSilenced' | 'consumed' | 'scorecardCycleConsumed' | 'fetchTarget' | 'roundPlayCount' | 'roundStartLives' | 'roundStartRosterSize' | 'precedingShopDiePurchase' | 'interactiveFlames' | 'infernoRewards'>, hand: HandId, selectedDieIds: number[], speedDemonDecisionMs: number | null = null, playSource: import('./types').HandPlaySource = 'manual', wager: { allIn?: boolean; doubleOrNothingRedemption?: boolean } = {}): HandStartSnapshot {
+export function captureHandStart(state: Pick<GameState, 'rulesRevision' | 'score' | 'target' | 'infernoMultiplier' | 'gold' | 'manualRerollsRemaining' | 'manualRerollsUsedThisRound' | 'specialOfferEffects' | 'handPlayCounts' | 'handLevels' | 'targetPracticeHand' | 'hotStreakGoal' | 'hotStreakCharges' | 'handFamilyFlameStages' | 'progressiveFlames' | 'chargeXMult' | 'chargeArmed' | 'sixPackXMult' | 'sixPackLeftHandsPlayed' | 'minigunLeftStreak' | 'flameSlots' | 'dice' | 'dieRoundState' | 'lifetimeNormalShopGoldSpent' | 'boss' | 'bossSilenced' | 'consumed' | 'scorecardCycleConsumed' | 'fetchTarget' | 'roundPlayCount' | 'lives' | 'roundStartLives' | 'roundStartRosterSize' | 'precedingShopDiePurchase' | 'interactiveFlames' | 'infernoRewards'>, hand: HandId, selectedDieIds: number[], speedDemonDecisionMs: number | null = null, playSource: import('./types').HandPlaySource = 'manual', wager: { allIn?: boolean; doubleOrNothingRedemption?: boolean } = {}): HandStartSnapshot {
   const hands = availableHandIds(state);
   const ultimate = ultimateHands(state.handLevels, hands);
   const availableDice = availablePlayableDice(state);
@@ -378,6 +379,7 @@ export function captureHandStart(state: Pick<GameState, 'rulesRevision' | 'score
     manualRerollsUsed: state.manualRerollsUsedThisRound,
     playSource,
     roundPlayCount: state.roundPlayCount,
+    lives: state.lives,
     roundStartLives: state.roundStartLives,
     rulesRevision: state.rulesRevision,
     roundStartRosterSize: state.roundStartRosterSize,
@@ -484,8 +486,8 @@ const qualifies = (id: Flame, snapshot: HandStartSnapshot, hand: HandId, scoring
     case 'frankenstein': return snapshot.scoringDiceEnhancementCount > 2 * snapshot.selectedDieIds.length;
     case 'cleanSweep': return snapshot.cleanSweepCompletesCycle;
     case 'benchWarmer': return hand === snapshot.benchWarmerHand;
-    case 'epinephrine': return snapshot.roundStartLives === 1 && snapshot.roundPlayCount === 0;
-    case 'punchCard': return snapshot.precedingShopDiePurchase && snapshot.roundPlayCount === 0;
+    case 'epinephrine': return (snapshot.rulesRevision ?? 1) >= 23 ? snapshot.lives === 1 : snapshot.roundStartLives === 1 && snapshot.roundPlayCount === 0;
+    case 'punchCard': return snapshot.precedingShopDiePurchase && ((snapshot.rulesRevision ?? 1) >= 23 || snapshot.roundPlayCount === 0);
     case 'blackHole': return snapshot.roundStartRosterSize < 5 && ((snapshot.rulesRevision ?? 1) >= 2 || snapshot.roundPlayCount === 0);
     case 'assemblyLine': return countPlayedDiceWithActiveEffects(snapshot, ['clockwork']) > 0;
     case 'gymBros': return countPlayedDiceWithActiveEffects(snapshot, ['workout']) > 0;
@@ -526,8 +528,8 @@ function factorValue(id: Flame, investedGold: number, snapshot: HandStartSnapsho
     case 'frankenstein': return frankensteinMultiplier(investedGold);
     case 'cleanSweep': return cleanSweepMultiplier(investedGold);
     case 'benchWarmer': return benchWarmerMultiplier(investedGold);
-    case 'epinephrine': return epinephrineMultiplier(investedGold);
-    case 'punchCard': return punchCardMultiplier(investedGold);
+    case 'epinephrine': return epinephrineMultiplier(investedGold, snapshot.rulesRevision);
+    case 'punchCard': return punchCardMultiplier(investedGold, snapshot.rulesRevision);
     case 'blackHole': return blackHoleMultiplier(investedGold, Math.max(0, 5 - snapshot.roundStartRosterSize));
     case 'assemblyLine': return assemblyLineMultiplier(investedGold, countPlayedDiceWithActiveEffects(snapshot, ['clockwork']));
     case 'gymBros': return gymBrosMultiplier(investedGold, countPlayedDiceWithActiveEffects(snapshot, ['workout']));
@@ -582,6 +584,7 @@ function factorInput(id: Flame, snapshot: HandStartSnapshot, _scoringDieIds: num
     playedDiceCount: snapshot.selectedDieIds.length, enhancementThreshold: 2 * snapshot.selectedDieIds.length } };
   if (id === 'cleanSweep') return { diagnostics: { scorecardCycleCompletion: true } };
   if (id === 'benchWarmer') return { diagnostics: { benchWarmerHand: snapshot.benchWarmerHand } };
+  if (id === 'epinephrine' && (snapshot.rulesRevision ?? 1) >= 23) return { input: snapshot.lives, detail: 'Final Heart' };
   if (id === 'epinephrine') return { diagnostics: { roundStartLives: snapshot.roundStartLives } };
   if (id === 'punchCard') return { diagnostics: { precedingShopDiePurchase: snapshot.precedingShopDiePurchase } };
   if (id === 'blackHole') return { input: Math.max(0, 5 - snapshot.roundStartRosterSize), diagnostics: {

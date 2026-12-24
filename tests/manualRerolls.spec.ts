@@ -60,7 +60,7 @@ test('Flywheel makes a fully covered Manual Reroll visibly free and has no comma
   await expect(page.getByTestId('manual-reroll')).toBeEnabled();
   await page.getByRole('button', { name: 'View details for Flywheel' }).click();
   await expect(page.getByRole('button', { name: 'USE FLYWHEEL' })).toHaveCount(0);
-  await expect(page.getByTestId('die-details-modal')).toContainText('covers only its own one-die Reroll cost');
+  await expect(page.getByTestId('die-details-modal')).toContainText('covers only its own one-Die Reroll cost');
   await page.getByTestId('die-details-modal').getByRole('button', { name: 'CLOSE' }).click();
   await page.getByTestId('manual-reroll').click();
   await expect.poll(async () => (await readRunState(page))?.manualRerollsRemaining).toBe(0);
@@ -172,7 +172,7 @@ async function reachDeadBoard(page: Page, rescue: boolean, rulesRevision: 18 | 2
   await installRun(page, fixture.game);
   await matchRound(page, fixture.game);
   await expect(page.getByRole('heading', { name: 'Run Over' })).toHaveCount(0);
-  await expect(page.getByText('Use a Reroll.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Try a Manual Reroll.', { exact: true })).toBeVisible();
   return fixture.game;
 }
 
@@ -311,7 +311,7 @@ test('dead-board UI and engine stay usable while only Care Package Rerolls remai
   await installRun(page, game);
 
   const button = page.getByTestId('manual-reroll');
-  await expect(page.getByRole('status', { name: 'NO PLAYABLE HANDS' })).toContainText('Use a Reroll.');
+  await expect(page.getByRole('status', { name: 'NO PLAYABLE HANDS' })).toContainText('Try a Manual Reroll.');
   await expect(page.getByTestId('retreat-action')).toBeVisible();
   await expect(button).toHaveAccessibleName('REROLL · 0 REROLLS LEFT, PLUS 3 CARE PACKAGE REROLLS');
   await page.getByRole('button', { name: /^Die 1,/ }).click();
@@ -370,7 +370,7 @@ for (const playbackSpeed of ['sequenced', 'instant'] as const) test(`dead board 
     game = (await reroll(page, game, [0])).state;
     expect(game.manualRerollsRemaining).toBe(remaining);
     await expect(page.getByRole('heading', { name: 'Run Over' })).toHaveCount(0);
-    await expect(page.getByText('Use a Reroll.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Try a Manual Reroll.', { exact: true })).toBeVisible();
   }
   if (playbackSpeed === 'sequenced') await setPlaybackSpeed(page, 'SEQUENCED');
   await page.getByRole('button', { name: /^Die 1,/ }).click();
@@ -420,7 +420,7 @@ for (const playbackSpeed of ['sequenced', 'instant'] as const) test(`dead board 
   await expect(page.getByRole('dialog', { name: 'DIE DETAILS' })).toBeVisible();
   await page.getByRole('dialog', { name: 'DIE DETAILS' }).getByRole('button', { name: 'CLOSE', exact: true }).click();
   await page.getByTestId('stat-lives').click();
-  await expect(page.getByRole('dialog', { name: 'RESTORE LIVES' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'RESTORE HEARTS' })).toBeVisible();
   await page.keyboard.press('Escape');
   await goToShopStage(page, 'flames');
   game = dispatch(game, { type: 'SET_SHOP_STAGE', stage: 'train' }).state;
@@ -436,7 +436,7 @@ test('a manual reroll rescues a dead board and restores legal hand controls', as
   const game = await reachDeadBoard(page, true);
   const result = await reroll(page, game, [0]);
   expect(result.state.stats.deadBoardRescues).toBe(1);
-  await expect(page.getByText('Use a Reroll.', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Try a Manual Reroll.', { exact: true })).toHaveCount(0);
   const option = handOptions(result.state.dice, result.state.consumed).find(hand => !hand.consumed)!;
   await page.getByRole('button', { name: new RegExp(`^${HANDS[option.id].name} `) }).click();
   await expect(page.getByTestId('play-action')).toBeEnabled();

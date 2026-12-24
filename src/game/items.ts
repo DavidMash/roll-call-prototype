@@ -38,7 +38,7 @@ export const ITEMS: Record<ItemType, ItemDefinition> = {
   whistle: definition('whistle', 'Whistle',
     'Permanently raise your six lowest-level Hands by 1 level each. Single use.', 'uncommon', ['round', 'shop'], null, 'specialOffer'),
   fairyInABottle: definition('fairyInABottle', 'Fairy in a Bottle',
-    'Restore all missing Lives. Single use.', 'uncommon', ['round', 'shop'], null, 'specialOffer'),
+    'Restore all Hearts. Single use.', 'uncommon', ['round', 'shop'], null, 'specialOffer'),
   taxEvasion: definition('taxEvasion', 'Tax Evasion',
     'Double your Interest and Interest cap for the next 4 Rounds. Single use.', 'uncommon', ['shop'], null, 'specialOffer'),
   silencer: definition('silencer', 'Silencer',
@@ -66,7 +66,7 @@ export const ITEMS: Record<ItemType, ItemDefinition> = {
   discountCard: definition('discountCard', 'Discount Card',
     'All Dice purchases cost 50% less during the current Camp visit. Single use.', 'common', ['shop']),
   growthHormone: definition('growthHormone', 'Growth Hormone',
-    'Choose a Die and increase all of its existing Effects by one level. Single use.', 'legendary', ['shop'], 'die'),
+    'Choose a Die and raise each uncapped effect by 1 level. Single use.', 'legendary', ['shop'], 'die'),
   cloneMachine: definition('cloneMachine', 'Clone Machine',
     'Duplicate a Die of your choice. Single use.', 'legendary', ['shop'], 'die'),
   andresHammer: definition('andresHammer', "Andre's Hammer",
@@ -359,6 +359,12 @@ export function itemDescription(type: ItemType, board: Board): string {
   if (type === 'silencer' && (board.rulesRevision ?? 1) >= 13) return 'Suppress the current detrimental Treasury or Final Trial rule. Keep earned bonuses. Single use.';
   if (type === 'silencer' && (board.rulesRevision ?? 1) >= 12) return 'Disable the current Mini-Boss or Final Trial rule for the rest of this Round. Single use.';
   if (type === 'taxEvasion' && (board.rulesRevision ?? 1) < 16) return 'Double Interest for the next two Round payouts. Single use.';
+  if (type === 'taxEvasion' && (board.rulesRevision ?? 1) >= 21)
+    return 'Double Interest and its cap for 4 payouts. Police detection +25 percentage points before adjustments. Single use.';
+  if (type === 'hotIron' && board.participant)
+    return 'Earn 25 Temper if your next Hand puts your team ahead from tied or behind. Free Plays count. Single use.';
+  if (type === 'cherryBomb' && board.participant)
+    return 'Gain 40% of the Reference Goal as Score, rounded up. Single use.';
   if (type !== 'whistle') return ITEMS[type].description;
   return `Permanently raise ${whistleHands(board).map(hand => HANDS[hand].name).join(', ')} by 1 level each. Targets are your six lowest-level Hands. Single use.`;
 }
@@ -448,7 +454,7 @@ export function itemActivationError(state: GameState, itemId: number, target?: I
       const die = target?.kind === 'die' ? collectibleDieById(state, target.dieId) : null;
       if (!die) return 'Choose an owned Die.';
       return die.effects.some(effect => effectMaximumLevel(effect.type) === null
-        || effect.level < effectMaximumLevel(effect.type)!) ? null : 'That Die has no Effect level that can increase.';
+        || effect.level < effectMaximumLevel(effect.type)!) ? null : 'No effects on this Die can level up.';
     }
     case 'cloneMachine': {
       const die = target?.kind === 'die' ? collectibleDieById(state, target.dieId) : null;
@@ -526,4 +532,34 @@ export function consumeItemInCheckpoint(state: GameState, itemId: number): void 
   const slot = checkpoint.slots.findIndex(item => item?.id === itemId);
   if (slot >= 0) checkpoint.slots[slot] = null;
   checkpoint.nextItemId = Math.max(checkpoint.nextItemId, state.itemInventory.nextItemId);
+}
+
+export function itemEffect(type: ItemType, board: Board): string {
+  const revision=board.rulesRevision??1;
+  const short: Record<ItemType,string> = {
+    playbook:'Your next manual Hand gains 3 permanent levels.',
+    whistle:'Train your 6 lowest-level Hands once.',
+    fairyInABottle:'Restore all Hearts.',
+    taxEvasion:revision<16?'Double Interest for 2 payouts.':'Double Interest and its cap for 4 Rounds.'+(revision>=21?' Police detection +25 percentage points.':''),
+    silencer:revision>=13?'Suppress the harmful Treasury or Final Trial rule this Round.':'Disable the Boss effect this Round.',
+    timeMachine:revision>=18?'Restart this Chapter. All progress this Chapter will be lost.':'Restart this Chapter with your build and resources.',
+    littleInferno:'Give one Hand ×5 XMULT this Round.',
+    batteryPack:'Triple stored Charge, up to Max Charge.',
+    emergencyPack:'+5 Manual Rerolls this Round.',
+    refreshment:'Restore all spent Hands.',
+    rewinder:'Restore all limited Die effect uses.',
+    escapeRope:'Retreat without losing a Heart.',
+    cherryBomb:board.participant?itemDescription(type,board):'Gain 40% of the Goal as Score.',
+    lifeInsurance:'On a Bust this Round, earn 10 Gold per Hand played, up to 100.',
+    hotIron:board.participant?itemDescription(type,board):'Earn 25 Temper if your next Hand wins this Round.',
+    discountCard:'Half-price Dice this Camp.',
+    growthHormone:'Raise each uncapped effect on a Die by 1 level.',
+    cloneMachine:'Duplicate one Die.',
+    andresHammer:'Your next Forge costs no Temper.',
+    infernoLure:'×1.65 perceived power for this Round’s evaluation.',
+    hexerLure:'Bring the Hexer 5 Rounds closer.',
+    firewood:'Add 30 Stoke to one Ember.',
+    pelt:'Deliver to the Hunter. Selling early reduces your reward.',
+  };
+  return short[type];
 }

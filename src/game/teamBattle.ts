@@ -67,6 +67,8 @@ export function teamPosition(home: bigint, away: bigint, zone: bigint, team: Tea
 export class TeamBattle {
   // Cosmetic Worker correlation only. Never serialized or used by the planner.
   private readonly generation = ++planningGeneration;
+  get hasFlurry() { return !!this.config.human.upgrades?.flurry; }
+  get flurryTriggered() { return this.refunded; }
   private readonly config: TeamConfig;
   private readonly boards: ParticipantEncounter;
   private readonly entries: Entry[] = [];
@@ -132,6 +134,10 @@ export class TeamBattle {
   }
   get lastCommand() {
     return structuredClone(this.entries.at(-1));
+  }
+  // Derived from accepted commands, including after restoration. Ignore extra AP on this turn.
+  get recurringTurn() {
+    return this.entries.some(c => c.participantId === this.active && c.turn < this.turn);
   }
   get turn() {
     return this.index + 1;

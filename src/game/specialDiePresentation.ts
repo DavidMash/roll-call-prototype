@@ -110,10 +110,10 @@ export function effectDetails(die: CollectibleDie, effect: DieEffectInstance,
   const runtime = effectRuntime(dieRuntime, effect);
   const status: DieStatusRow[] = [];
   switch (effect.type) {
-    case 'basic': status.push({ label: 'Raw face Pips', value: `×${level}` }); break;
-    case 'bonus': status.push({ label: 'Current bonus', value: `+${CONFIG.bonusPips * level} Pips` }); break;
-    case 'workout': status.push({ label: 'Current bonus this Round', value: `+${runtime?.temporaryPips ?? 0} Pips` },
-      { label: 'Gains per Score', value: `+${CONFIG.workoutPipsPerScore * level} Pips` }); break;
+    case 'basic': status.push({ label: 'Raw face PIPS', value: `×${level}` }); break;
+    case 'bonus': status.push({ label: 'Current bonus', value: `+${CONFIG.bonusPips * level} PIPS` }); break;
+    case 'workout': status.push({ label: 'Current bonus this Round', value: `+${runtime?.temporaryPips ?? 0} PIPS` },
+      { label: 'Gains per Score', value: `+${CONFIG.workoutPipsPerScore * level} PIPS` }); break;
     case 'blackMarket': status.push({ label: 'Appreciation', value: `${die.blackMarketAppreciation ?? 0} Gold · current cap ${100 * level} Gold` },
       { label: 'Current die value', value: `${dieSellBreakdown(die, revision).total} Gold` }); break;
     case 'vintage': {
@@ -142,20 +142,20 @@ export function effectDetails(die: CollectibleDie, effect: DieEffectInstance,
     }
     case 'magnetic': status.push({ label: 'Matching Face', value: String(activeFace(die).rank) },
       { label: 'Uses Remaining', value: usesRemaining(effect, runtime) }); break;
-    case 'jackpot': status.push({ label: 'Winning-hand reward', value: `+${3 * level} Gold` }); break;
-    case 'teamPlayer': status.push({ label: 'Other played dice', value: `×${level + 1} Pips` }); break;
+    case 'jackpot': status.push({ label: 'Clear or battle lead reward', value: `+${3 * level} Gold` }); break;
+    case 'teamPlayer': status.push({ label: 'Other played dice', value: `×${level + 1} PIPS` }); break;
     case 'loneWolf': status.push({ label: 'Scores when played alone', value: `×${level + 1}` }); break;
     case 'tank': status.push({ label: 'Deployment', value: runtime?.tankDeployed ? 'Deployed' : 'Undeployed' },
-      { label: 'Scoring bonus', value: `+${CONFIG.tankScoringPips * level} Pips` },
+      { label: 'Scoring bonus', value: `+${CONFIG.tankScoringPips * level} PIPS` },
       { label: 'Current face', value: String(activeFace(die).rank) }); break;
-    case 'freePlay': status.push({ label: 'Manual Reroll Free Play', value: `×${level} die Pips` }); break;
+    case 'freePlay': status.push({ label: 'Manual Reroll Free Play', value: `×${level} Die PIPS` }); break;
     case 'doubleTime': status.push({ label: revision >= 2 ? 'Scores per occurrence' : 'Additional Score chance', value: fusionEffectSummary('doubleTime', level, level, revision).before }); break;
     case 'magic': status.push({ label: 'Uses Remaining', value: usesRemaining(effect, runtime) },
       { label: 'Activation', value: 'Manual Reroll' }); break;
     case 'furnace': {
       const goldFed = runtime?.furnaceGoldFed ?? 0;
       status.push({ label: 'Gold fed this Round', value: `${goldFed} / ${CONFIG.furnaceMaxGoldPerRound}` },
-        { label: 'Furnace reserve', value: `+${runtime?.furnacePips ?? 0} Pips` });
+        { label: 'Furnace reserve', value: `+${runtime?.furnacePips ?? 0} PIPS` });
       break;
     }
     case 'liveCargo': status.push({ label: 'Automatic rolls remaining', value: String(runtime?.invocationsRemaining ?? 3 * level) }); break;
@@ -163,9 +163,9 @@ export function effectDetails(die: CollectibleDie, effect: DieEffectInstance,
     case 'fragileCargo': status.push({ label: 'Left Hand break chance', value: `${Math.min(100, 5 * level)}%` }); break;
     case 'jealous': status.push({ label: 'Scores per participation', value: `×${level + 1}` }); break;
     case 'brittle': status.push({ label: 'Availability', value: runtime?.brittleBroken ? 'Broken' : 'Ready' },
-      { label: 'Bonus Pips multiplier', value: `×${level + 1}` }); break;
+      { label: 'Bonus PIPS multiplier', value: `×${level + 1}` }); break;
     case 'greedy': status.push({ label: 'Gold consumed per Hand', value: `Up to ${level}` }); break;
-    case 'hollow': status.push({ label: 'Natural Pips', value: '0' },
+    case 'hollow': status.push({ label: 'Natural PIPS', value: '0' },
       { label: 'Forge divisor', value: level < 53 ? `÷${2 ** level}` : `÷2^${level}` }); break;
   }
   return { description: dieEffectDescription(effect.type, level, revision), status };

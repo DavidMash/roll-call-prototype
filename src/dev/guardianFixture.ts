@@ -1,3 +1,8 @@
+import { equipReview } from './pressureReview';
+import { cartelFixture } from './cartelFixture';
+import { placeFlameInstance } from '../game/flames';
+import { rosterDice, syncActiveDiceProjection } from '../game/inventory';
+import { createDieEffect } from '../game/specialDice';
 import { newRun, dispatch } from '../game/engine';
 import { Resolver } from '../game/effects';
 import { KINGDOMS, kingdomForChapter, type KingdomId } from '../game/kingdoms';
@@ -16,11 +21,13 @@ export function guardCamp(
   index = 0,
   ally?: Volunteer,
   chapter: number = KINGDOMS[id].chapter,
+  exactSeed?: string,
+  rulesRevision: 19 | 23 = 19,
 ) {
-  for (let n = 0; n < 5000; n++) {
-    const seed = 'guard-' + index + '-' + n;
+  for (let n = 0; n < (exactSeed ? 1 : 5000); n++) {
+    const seed = exactSeed ?? ('guard-' + index + '-' + n);
     if (kingdomForChapter(seed, chapter) !== id) continue;
-    const s = newRun(seed, undefined, { rulesRevision: 19 }).state;
+    const s = newRun(seed, undefined, { rulesRevision }).state;
     s.round = chapter * 6 - 1;
     ensureChapterPlan(s, chapter);
     s.quests = emptyQuestJournal();
@@ -35,15 +42,38 @@ export function guardCamp(
   throw Error('No matching Guardian fixture');
 }
 export function reviewCamp(p: URLSearchParams) {
-  const id = p.get('kingdom') as KingdomId;
+  const street = p.get('street');
+  if (street === 'police' || street === 'failed' || street === 'debt') {
+    const state = cartelFixture(street);
+    if (street === 'debt') return state;
+    return dispatch(state, {type:'POLICE', choice:street==='failed'?'run':'attack',token:state.routing!.gate!.token}).state;
+  }
+  const key = p.get('kingdom') as KingdomId;
+  const id = Object.hasOwn(KINGDOMS,key) ? key : 'clockwork';
+  const chapter = Number(p.get('chapter'));
+  const ch = Number.isInteger(chapter) && chapter >= KINGDOMS[id].chapter && chapter <= 250 ? chapter : KINGDOMS[id].chapter;
+  const seed = p.get('seed');
+  const index = Number(p.get('index')) || 0;
   const a = p.get('ally');
   const s = p.has('lesson')
     ? taughtCamp()
     : guardCamp(
-        Object.hasOwn(KINGDOMS, id) ? id : 'clockwork',
-        0,
-        a === 'Hunter' || a === 'Wanderer' ? a : undefined,
+        id, index, a === 'Hunter' || a === 'Wanderer' ? a : undefined, ch, seed || undefined,
       );
+  if (p.has('signature') || p.has('build') || p.has('zone') || p.get('model') === 'G')
+    equipReview(s, Math.ceil((s.round+1)/6), p.get('build') || 'starter');
+  if (p.has('sustained') && !p.has('lesson')) {
+    s.rulesRevision = 23;
+    s.lives = p.has('healthy') ? 2 : 1;
+    if (p.has('punch')) s.shop!.diePurchased = true;
+    placeFlameInstance(s, p.has('punch') ? 'punchCard' : 'epinephrine', p.has('half') ? 50 : 100);
+    unlockFixtureShop(s);
+    if (p.has('free')) {
+      const die = rosterDice(s)[0];
+      die.effects = [createDieEffect(die.id, 'freePlay')];
+      syncActiveDiceProjection(s);
+    }
+  }
   if (p.has('rope')) grantItem(s, 'escapeRope');
   if (p.has('silence')) s.specialOfferEffects.silence = true;
   if (p.has('silencer')) grantItem(s, 'silencer');

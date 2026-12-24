@@ -91,7 +91,10 @@ async function clickSelectedPlay(page: Page) {
 async function matchBoard(page: Page, game: GameState) {
   await ready(page);
   if (game.phase === 'shop' && !game.bust && game.shop?.encounterIntro && !game.shop.encounterIntro.acknowledged) {
-    await expect(page.getByTestId('boss-encounter-screen')).toBeVisible();
+    if ((game.rulesRevision ?? 1) >= 13) {
+      await expect(page.getByTestId('shop-encounter-badge')).toBeVisible();
+      await expect.poll(async () => (await readRunState(page))?.shop?.encounterIntro?.acknowledged).toBe(true);
+    } else await expect(page.getByTestId('boss-encounter-screen')).toBeVisible();
     return;
   }
   await expect(page.getByTestId('stat-round')).toContainText(chapterLabel(game.round));
@@ -108,7 +111,7 @@ async function matchBoard(page: Page, game: GameState) {
   if (game.phase === 'shop' || game.phase === 'flameSelection') {
     if (game.phase === 'shop' && game.bust) await expect(page.getByTestId('bust-shop-banner')).toBeVisible();
     else if (game.phase === 'shop') await expect(page.getByTestId('shop-stage-shop')).toBeVisible();
-    else await expect(page.getByRole('main').getByText('FLAME SELECTION', { exact: true })).toBeVisible();
+    else await expect(page.getByRole('main').getByText('Choose a Flame', { exact: true })).toBeVisible();
     await expect(page.getByTestId('manual-reroll')).toHaveCount(0);
   } else if (game.phase === 'round') {
     await expect(page.getByTestId('round-score-progress')).toHaveText(
@@ -168,7 +171,7 @@ async function playBest(page: Page, game: GameState): Promise<GameState> {
   if (!choice) {
     const vault = game.treasury;
     if (vault?.id === 'vault' && game.manualRerollsRemaining === 0 && vault.bonus >= 5) {
-      await page.getByRole('button',{name:'Buy Reroll · 5G from Treasury'}).click();
+      await page.getByRole('button',{name:'Buy Reroll · 5G from reserve'}).click();
       const bought = dispatch(game,{type:'BUY_VAULT_REROLL',attemptKey:vault.attemptKey,purchases:vault.progress});
       expect(bought.error).toBeUndefined();
       await matchBoard(page,bought.state);
@@ -546,17 +549,17 @@ test('compact HUD, Run Info and Help keep secondary information off the gameplay
   await openMenuItem(page, 'How to Play');
   const help = page.getByRole('dialog', { name: 'How to Play' });
   await expect(help).toBeVisible();
-  await expect(help).toContainText('Reach the Round Target before you run out of playable Hands and Manual Rerolls.');
-  await expect(help).toContainText('Pips × Mult × XMult = Score');
+  await expect(help).toContainText('Reach the Goal before you run out of playable Hands and Manual Rerolls.');
+  await expect(help).toContainText('PIPS × MULT × XMULT = Score');
   await expect(help).not.toContainText('pre-attempt');
   await expect(help).not.toContainText('interpolation');
   await help.getByRole('tab', { name: 'Dice' }).click();
   await expect(help.getByTestId('help-die-jackpot')).toContainText('you earn 3 Gold');
   await expect(help.getByTestId('help-die-golden')).toContainText('up to 3 Gold each Round');
   await expect(help.getByTestId('help-die-magic')).toContainText('Legendary');
-  await help.getByTestId('help-die-bonus').getByRole('button', { name: 'Explain Pips' }).click();
-  const pipsDefinition = page.getByRole('dialog', { name: 'Pips definition' });
-  await expect(pipsDefinition).toContainText('points contributed by scoring dice');
+  await help.getByTestId('help-die-bonus').getByRole('button', { name: 'Explain PIPS' }).click();
+  const pipsDefinition = page.getByRole('dialog', { name: 'PIPS definition' });
+  await expect(pipsDefinition).toContainText('points contributed by scoring Dice');
   await pipsDefinition.getByRole('button', { name: 'Close definition' }).click();
   await help.getByTestId('help-die-hitchhiker').getByRole('button', { name: 'Explain Hand' }).click();
   const handDefinition = page.getByRole('dialog', { name: 'Hand definition' });
@@ -571,7 +574,7 @@ test('compact HUD, Run Info and Help keep secondary information off the gameplay
   await help.getByRole('tab', { name: 'Flames' }).click();
   await help.getByTestId('help-flame-fluxCapacitor').getByRole('button', { name: 'Explain Magnetic' }).click();
   const magneticDefinition = page.getByRole('dialog', { name: 'Magnetic definition' });
-  await expect(magneticDefinition).toContainText('next other die to be Rolled while this power is available');
+  await expect(magneticDefinition).toContainText('next other Die to be Rolled while this power is available');
   await magneticDefinition.getByRole('button', { name: 'Close definition' }).click();
   await expect(help.getByText('Boomerang', { exact: true })).toHaveCount(0);
   await expect(help.getByText('Personal Trainer', { exact: true })).toHaveCount(0);
@@ -755,17 +758,17 @@ test('live scoring panel updates inside the fixed mobile gameplay viewport', asy
 test('HUD hearts are interactive only in Shop and the restore modal enforces the three-life maximum', async ({ page }) => {
   await page.goto('/?seed=life-modal&speed=instant');
   await ready(page);
-  await expect(page.getByTestId('stat-lives')).toHaveAccessibleName('3 of 3 lives');
+  await expect(page.getByTestId('stat-lives')).toHaveAccessibleName('3 of 3 Hearts');
   await expect(page.getByTestId('stat-lives')).not.toHaveAttribute('role', 'button');
   const game = await reachShop(page, findShopSeed());
   expect(game.lives).toBe(3);
-  await expect(page.getByTestId('stat-lives')).toHaveAccessibleName('3 of 3 lives; restore lives');
+  await expect(page.getByTestId('stat-lives')).toHaveAccessibleName('3 of 3 Hearts; restore Hearts');
   await page.getByTestId('stat-lives').click();
-  const modal = page.getByRole('dialog', { name: 'RESTORE LIVES' });
-  await expect(modal).toContainText('All lives restored.');
+  const modal = page.getByRole('dialog', { name: 'RESTORE HEARTS' });
+  await expect(modal).toContainText('All Hearts restored.');
   await expect(modal).toContainText('Next restore: 25G');
   await expect(modal.getByLabel('25 Gold')).toBeVisible();
-  await expect(modal.getByRole('button', { name: 'ALL LIVES RESTORED', exact: true })).toBeDisabled();
+  await expect(modal.getByRole('button', { name: 'ALL HEARTS RESTORED', exact: true })).toBeDisabled();
 });
 
 test('round payout UI displays interest above five', async ({ page }) => {
@@ -879,6 +882,29 @@ test('Training uses a compact fourteen-hand scorecard on mobile', async ({ page 
   await page.screenshot({ path: test.info().outputPath('shop-mobile.png'), fullPage: true });
 });
 
+test.describe('inline glossary input', () => {
+  test.use({hasTouch:true});
+  test('touch and keyboard explain terms without leaving Help',async({page}, info)=>{
+    await page.setViewportSize({width:320,height:568});
+    await page.goto('/?seed=mobile-glossary&speed=instant');
+    await ready(page);
+    await openMenuItem(page,'How to Play');
+    await page.getByRole('tab',{name:'Dice',exact:true}).click();
+    const link=page.getByTestId('help-die-bonus').getByRole('button',{name:/Explain PIPS/i});
+    await link.scrollIntoViewIfNeeded();
+    await expect(link).toHaveCSS('text-decoration-line','underline');
+    await expect(link).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+    await page.screenshot({path:info.outputPath('inline.png')});
+    await link.tap();
+    await expect(page.getByRole('button',{name:'Close definition'})).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(link).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.getByRole('button',{name:'Close definition'}).click();
+    await expect(link).toBeFocused();
+  });
+});
+
 test('glossary drill-down stays tappable, dismissible, and inside a mobile viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/?seed=mobile-glossary&speed=instant');
@@ -888,19 +914,19 @@ test('glossary drill-down stays tappable, dismissible, and inside a mobile viewp
   await help.getByRole('tab', { name: 'Dice' }).click();
   const bonus = help.getByTestId('help-die-bonus');
   await bonus.scrollIntoViewIfNeeded();
-  await bonus.getByRole('button', { name: 'Explain Pips' }).click();
-  let definition = page.getByRole('dialog', { name: 'Pips definition' });
+  await bonus.getByRole('button', { name: 'Explain PIPS' }).click();
+  let definition = page.getByRole('dialog', { name: 'PIPS definition' });
   const box = await definition.boundingBox();
   expect(box).not.toBeNull();
   expect(box!.x).toBeGreaterThanOrEqual(0);
   expect(box!.x + box!.width).toBeLessThanOrEqual(390);
-  await definition.getByRole('button', { name: 'Explain Mult' }).click();
-  definition = page.getByRole('dialog', { name: 'Mult definition' });
+  await definition.getByRole('button', { name: 'Explain MULT' }).click();
+  definition = page.getByRole('dialog', { name: 'MULT definition' });
   await expect(definition.getByRole('button', { name: 'Back to previous definition' })).toBeVisible();
   await page.waitForTimeout(250);
   await page.screenshot({ path: test.info().outputPath('mobile-nested-glossary.png'), fullPage: true });
   await definition.getByRole('button', { name: 'Close definition' }).click();
-  await expect(page.getByRole('dialog', { name: 'Mult definition' })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'MULT definition' })).toHaveCount(0);
 });
 
 test('Round Dice leave Normal dice unlabeled and identify special dice without D6', async ({ page }) => {
@@ -922,7 +948,7 @@ test('Round Dice leave Normal dice unlabeled and identify special dice without D
   await page.screenshot({ path: test.info().outputPath('round-dice-labels-mobile.png'), fullPage: true });
   await golden.locator('.die-face-details').click();
   const details = page.getByRole('dialog', { name: 'GOLDEN' });
-  await expect(details).toContainText('Each time this die Scores, you earn 1 Gold');
+  await expect(details).toContainText('Each time this Die Scores, you earn 1 Gold');
   await expect(details).toContainText(/Gold earned this Round\s*0 \/ 3/);
   await expect(details).not.toContainText('D6');
   await expect(details).not.toContainText('PHYSICAL FACES');
@@ -990,7 +1016,7 @@ for (const revision of [18,21] as const) test('whole-die details show live statu
   await expect(workout.getByRole('button', { name: /View details for Workout/ })).toContainText('Workout');
   await workout.getByRole('button', { name: /View details for Workout/ }).click();
   let details = page.getByRole('dialog', { name: 'WORKOUT' });
-  await expect(details).toContainText(/Current bonus this Round\s*\+6 Pips/);
+  await expect(details).toContainText(/Current bonus this Round\s*\+6 PIPS/);
   await expect(details).toContainText('INFECTED FACE');
   await expect(details).toContainText("This die's effects are suppressed");
   await expect(details).not.toContainText('physical face');
@@ -1015,28 +1041,24 @@ test('mobile staged Shop keeps each section, navigation, and the compact Roster 
   await installRunState(page, game);
   await page.reload();
   await enterRun(page);
-  const encounter = page.getByTestId('boss-encounter-screen');
-  await expect(encounter).toBeVisible();
-  await expect(page.locator('.top-hud')).toHaveCount(0);
-  await expect(encounter).toContainText('TREASURY');
+  // Preparation is optional. The current Camp stays visible across reload.
+  await expect(page.getByTestId('boss-encounter-screen')).toHaveCount(0);
+  await expect(page.locator('.top-hud')).toBeVisible();
+  await page.getByTestId('shop-encounter-badge').click();
+  const encounter = page.getByTestId('shop-encounter-modal').getByRole('dialog');
+  await expect(encounter).toContainText('Treasury');
   await expect(encounter).toContainText('C1 R3');
-  await expect(encounter).toContainText('+15 Gold +2 Temper');
-  await expect(page.getByTestId('boss-encounter-continue')).toBeFocused();
-  await expect(page.getByTestId('boss-encounter-continue')).toBeInViewport();
-  const encounterContinueBounds = await page.getByTestId('boss-encounter-continue').boundingBox();
-  expect(encounterContinueBounds!.y + encounterContinueBounds!.height).toBeLessThanOrEqual(844);
-  await page.waitForTimeout(700);
+  await expect(encounter).toContainText('On completion · +15 Gold · +2 Temper');
+  await expect(encounter.locator('h1')).toBeFocused();
+  const close = encounter.getByRole('button', { name: 'Close', exact:true }).last();
+  await expect(close).toBeInViewport();
+  const bounds = await close.boundingBox();
+  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(844);
   await page.screenshot({ path: test.info().outputPath('boss-encounter-mobile.png'), fullPage: true });
-
-  await page.reload();
-  await enterRun(page);
-  await expect(page.getByTestId('boss-encounter-screen')).toBeVisible();
-  await page.getByTestId('boss-encounter-continue').click();
-  await expect(page.locator('.shop-screen')).toBeVisible();
-
   await page.reload();
   await enterRun(page);
   await expect(page.getByTestId('boss-encounter-screen')).toHaveCount(0);
+  await expect(encounter).toBeHidden();
   await expect(page.locator('.shop-screen')).toBeVisible();
 
   const stage = page.getByTestId('stat-round');
@@ -1071,10 +1093,10 @@ test('mobile staged Shop keeps each section, navigation, and the compact Roster 
   await expect(page.getByTestId('shop-encounter-badge')).toHaveAccessibleName(/View .* encounter details/);
   await expect(page.getByTestId('shop-encounter-badge')).toContainText('NEXT:');
   await page.getByTestId('shop-encounter-badge').click();
-  const bossDetails = page.getByRole('dialog', { name: /TREASURY/ });
+  const bossDetails = page.getByRole('dialog', { name: 'C1 R3' });
   await expect(bossDetails).toBeVisible();
-  await expect(bossDetails).toContainText('+15 Gold +2 Temper');
-  await bossDetails.getByRole('button', { name: 'CLOSE' }).click();
+  await expect(bossDetails).toContainText('On completion · +15 Gold · +2 Temper');
+  await bossDetails.getByTestId('encounter-details').getByRole('button', { name: 'Close' }).click();
   await expect(bossDetails).toBeHidden();
   await expect(page.getByTestId('shop-encounter-badge')).toBeFocused();
   const tabPresentation = await page.getByTestId('shop-stage-shop').evaluate(tab => ({
@@ -1138,7 +1160,7 @@ test('mobile staged Shop keeps each section, navigation, and the compact Roster 
 
 test('Boss encounter reveal fits desktop and 320px reduced-motion layouts', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  const game = newRun('boss-encounter-responsive').state;
+  const game = newRun('boss-encounter-responsive', undefined, {rulesRevision:12}).state;
   game.round = 2;
   new Resolver(game, { next: () => .2 }).openShop();
   await installRunState(page, game);
@@ -1162,6 +1184,7 @@ test('Boss encounter reveal fits desktop and 320px reduced-motion layouts', asyn
 test('full seeded run: select/play, clear, buy a collectible die, next round, lose and export', async ({ page, context }) => {
   // Bad Dream can intentionally replay the second half of a Chapter before this full-run fixture loses.
   test.setTimeout(240_000);
+  page.setDefaultTimeout(12000);
   const errors: string[] = [];
   let submittedFeedback: Record<string, unknown> | null = null;
   await page.route('**/api/account/session', route => route.fulfill({ json: {
@@ -1239,6 +1262,9 @@ test('full seeded run: select/play, clear, buy a collectible die, next round, lo
       await expect(progression).toBeEnabled();
       await progression.evaluate((element: HTMLButtonElement) => element.click());
       game = dispatch(game, action).state;
+      if ((game.rulesRevision ?? 1) >= 18 && game.treasury && game.phase === 'round' && action.type === 'NEXT_ROUND') {
+        await page.getByRole('button',{name:'Begin Round',exact:true}).click();
+      }
       await matchBoard(page, game);
     } else if (game.phase === 'flameSelection') {
       if (game.flameSelection!.acquired) {

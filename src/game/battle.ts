@@ -94,6 +94,7 @@ export function resolveActionAP(
 
 export class CompetitiveBattle {
   private readonly participants: ParticipantEncounter;
+  get hasFlurry() { return !!this.config.human.upgrades?.flurry; }
   private readonly config: BattleConfig;
   private readonly accepted: BattleCommand[] = [];
   private actor: ParticipantId;
@@ -196,6 +197,10 @@ export class CompetitiveBattle {
   }
   get active() {
     return this.actor;
+  }
+  // Derived from accepted commands, including after restoration. Ignore extra AP on this turn.
+  get recurringTurn() {
+    return this.accepted.some(c => c.participantId === this.active && c.turn < this.turn);
   }
   get turn() {
     return this.ordinal;

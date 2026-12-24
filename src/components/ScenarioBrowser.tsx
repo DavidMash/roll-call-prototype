@@ -48,7 +48,7 @@ export function ScenarioBrowser({ progress, activeScenario, animatedDice = false
   return <main className="scenario-browser" aria-labelledby="scenario-browser-title">
     <Group justify="space-between" mb="md"><div><Text className="landing-kicker">CURATED CHALLENGES</Text>
       <Title id="scenario-browser-title">SCENARIOS</Title></div><Button variant="subtle" color="gray" onClick={onBack}>BACK HOME</Button></Group>
-    <Text c="dimmed" mb="lg">Start from a curated build, then use every normal Roll Call system to reach Engulfment.</Text>
+    <Text c="dimmed" mb="lg">Reach Engulfment with a curated build and preset rules.</Text>
     {activeScenario && onResume && <Paper withBorder p="sm" mb="md" className="scenario-resume-card">
       <Group justify="space-between"><div><Text size="xs" fw={900} tt="uppercase" c="orange">Active Scenario</Text>
         <Text fw={850}>{activeScenario.name} · Scenario Round {activeScenario.round}</Text></div>

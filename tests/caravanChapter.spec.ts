@@ -42,6 +42,7 @@ for (const character of ['Caravan','Collector','Hunter'] as const) test('plays a
       await page.getByTestId('run-action-row').getByRole('button',{name:'Continue',exact:true}).click();
       await expect(page.getByTestId('run-map-transition')).toHaveCount(0);continue;
     }
+    if(await button('Begin Round').isVisible()){await button('Begin Round').click();continue;}
     if(await button('GOT IT').isVisible()){await button('GOT IT').click();continue;}
     if(await page.getByTestId('boss-encounter-continue').isVisible()){await page.getByTestId('boss-encounter-continue').click();await expect(page.getByTestId('boss-encounter-screen')).toHaveCount(0);continue;}
     const state=(await readRunState(page))!;
@@ -53,9 +54,9 @@ for (const character of ['Caravan','Collector','Hunter'] as const) test('plays a
         const card=page.getByRole('article').first();
         await card.getByRole('button',{name:/^Buy /}).click();
         await expect(card).toContainText('SOLD');
-        await page.getByRole('button',{name:/Inventory ·/}).click();
+        await page.getByRole('button',{name:/Open item inventory/i}).first().click();
         const modal=page.getByRole('dialog');
-        await modal.getByRole('button',{name:/Sell ·/}).first().click();
+        await modal.getByRole('button',{name:/^Sell .+ for \d+ Gold$/}).first().click();
         await modal.getByRole('button',{name:/Sell for/}).click();
         await page.keyboard.press('Escape');
         await page.getByRole('button',{name:/Refresh · 5/}).click();

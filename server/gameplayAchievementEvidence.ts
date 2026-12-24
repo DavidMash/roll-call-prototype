@@ -21,7 +21,7 @@ export function gameplayAchievementEvidence(snapshot: PortableRunSnapshot): {
   const state = object(decodePortableJson(snapshot.session.state));
   const decoded = snapshot.chunks.flatMap(chunk => chunk.events.filter(value => {
     const event = object(value);
-    return event?.finalHandLevels !== undefined || event?.kind === 'round_attempt_started'
+    return event?.finalHandLevels !== undefined || event?.kind === 'round_attempt_started' || event?.kind === 'battle_settled'
       || event?.kind === 'round_attempt_finished' || event?.kind === 'engulfment_attempted' || event?.kind === 'shop_transaction';
   }).map(decodePortableJson));
   const history = Array.isArray(state?.historyV2) ? state.historyV2 : [];
@@ -36,14 +36,28 @@ export function gameplayAchievementEvidence(snapshot: PortableRunSnapshot): {
   const attemptKey = (event: Record<string, unknown>) => `${event.timelineId ?? ''}:${event.round ?? ''}:${event.attempt ?? ''}`;
   for (const event of events) {
     highestHandLevel = Math.max(highestHandLevel, ...values(event.finalHandLevels));
+    if (event.kind === 'battle_settled') {
+      const receipt = object(event.settlement);
+      const round = Number(receipt?.round);
+      if (receipt?.kind === 'finalTrial' && object(receipt.result)?.outcome === 'victory'
+          && Number.isSafeInteger(round) && round > 0 && round % 6 === 0) {
+        highestChapterCleared = Math.max(highestChapterCleared, round / 6);
+        cursedBossClear ||= event.equippedCurse === true;
+      }
+    }
     if (event.kind === 'round_attempt_started') {
+      const owner = object(event.participant)?.participantId;
+      if (event.nonQualifyingBattle || (owner && owner !== 'human')) continue;
       if (cursedEffects(event.dice)) cursedAttempts.add(attemptKey(event));
+      else cursedAttempts.delete(attemptKey(event));
       if (Array.isArray(event.flames)) maxSimultaneousBonfires = Math.max(maxSimultaneousBonfires,
         event.flames.filter(value => object(value)?.stage === 'bonfire').length);
     }
-    if (event.kind === 'round_attempt_finished' && event.outcome === 'cleared' && event.boss !== null) {
-      const chapter = Number.isSafeInteger(event.chapter) ? Number(event.chapter)
-        : Number.isSafeInteger(event.round) ? Math.ceil(Number(event.round) / 6) : 0;
+    if (event.kind === 'round_attempt_finished' && event.outcome === 'cleared' && !event.nonQualifyingBattle
+        && !event.treasury && Number.isSafeInteger(event.round) && Number(event.round) > 0
+        && Number(event.round) % 6 === 0 && (event.guardian === true || !!event.kingdom || !!event.boss)) {
+      // Historical conquests have only the final Round and its Boss, without Guardian metadata.
+      const chapter = Number(event.round) / 6;
       highestChapterCleared = Math.max(highestChapterCleared, chapter);
       if (cursedAttempts.has(attemptKey(event))) cursedBossClear = true;
     }

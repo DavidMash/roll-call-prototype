@@ -172,7 +172,7 @@ test('Dare Devil intercepts an eligible Ultimate and supports PLAY NOW and RISK 
   await page.getByTestId('scorecard-row-fiveKind').click();
   await page.getByTestId('play-action').click();
   const dialog = page.getByRole('dialog', { name: /Dare Devil/ });
-  await expect(dialog).toContainText('Up the ante by rerolling all dice?');
+  await expect(dialog).toContainText('Up the ante by rerolling all Dice?');
   await expect(dialog).toContainText('DARE 0/4');
   await page.getByTestId('dare-devil-play-now').click();
   await expect.poll(async () => (await readRunState(page))?.roundPlayCount).toBe(1);

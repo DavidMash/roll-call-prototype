@@ -1,5 +1,5 @@
-import { Badge, Button, Card, Group, Modal, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
-import { InfernoEyes } from './EncounterEyes';
+import { Button, Card, Group, Modal, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
+import { flameBenefit, triggerFor } from './flameCopy';
 import { useState } from 'react';
 import { FLAMES, isChargeFlame } from '../game/flames';
 import type { Action, Board, FlameSlotIndex, GameEvent } from '../game/types';
@@ -11,7 +11,7 @@ import { RarityBadge } from './RarityBadge';
 import { RewardSkipConfirmation } from './RewardSkipConfirmation';
 import { linkTerms } from '../game/linkedCopy';
 import { term, text } from '../game/richText';
-import { flameOfferTrigger } from '../game/effectDescriptions';
+
 import { RichDescription } from './RichDescription';
 import { CurrencyAmount } from './CurrencyAmount';
 
@@ -34,16 +34,11 @@ export function FlameSelectionScreen({ board, event, busy, selectedOffer, setSel
     setReplacement(null); setSelectedOffer(null);
   }
   return <Stack gap="xs" className="flame-selection-screen">
-    <Group justify="space-between" className="shop-summary flame-selection-header phase-sticky-header">
-      <Text fw={800}>{board.infernoVisit ? 'A GIFT FROM THE INFERNO' : 'FLAME SELECTION'}</Text>
-      {board.infernoVisit && <Text>{board.infernoVisit.declined ? 'Still attached to those, are we? Very well. Perhaps next time.' : board.infernoVisit.chapter===1 ? 'A gift. Go on. Take one.' : 'Here. Try this.'}</Text>}
-    </Group>
-    {board.infernoVisit && <div className="inferno-gift-eyes"><InfernoEyes pose="watching"/></div>}
+    <h1 className="flame-selection-header">Choose a Flame</h1>
     {busy && <ScoreResolution event={event} busy={busy} onSkip={skip} />}
     <Paper p="xs" className="shop-section flame-offers-section" data-tip-anchor="flame-offers">
-      <Group justify="space-between" className="section-heading"><Text fw={700} size="sm" tt="uppercase">Flame Offers</Text></Group>
       {reward.offers.length === 0 && <Text ta="center" fw={900} py="md" data-testid="all-flames-collected">ALL FLAMES COLLECTED</Text>}
-      {reward.offers.length > 0 && <div className="flame-choice-intro"><RichDescription copy={[text('Choose an '), term('ember'), text('. '), term('stoke', 'Stoke'), text(' it with '), term('gold'), text(board.infernoVisit ? ' now or at Camp to grow its power.' : ' at Camp to grow its power.')]} /></div>}
+      {reward.offers.length > 0 && <div className="flame-choice-intro"><RichDescription copy={[term('ember','Embers'), text(' start inactive. '), term('stoke','Stoke'), text(' with '), term('gold'), text(' to grow. 100 Gold makes a '), term('bonfire'), text('.')]} /></div>}
       <div className="shop-grid flame-offers">{reward.offers.map(item => <Card key={item.id} p="sm"
         className={`flame-offer ${rarityClassName(FLAMES[item.flame].rarity)} ${selectedOffer === item.id ? 'selected' : ''}`}
         aria-label={`${FLAMES[item.flame].name}, ${rarityLabel(FLAMES[item.flame].rarity)} Flame`} data-testid={`flame-offer-${item.flame}`}>
@@ -52,9 +47,10 @@ export function FlameSelectionScreen({ board, event, busy, selectedOffer, setSel
           <Button className="flame-offer-info" size="compact-xs" variant="subtle" color="gray"
             aria-label={`About ${FLAMES[item.flame].name}, ${rarityLabel(FLAMES[item.flame].rarity)} Flame`}
             onClick={() => openFlameDetails({ flame: item.flame, kind: 'offer' })}>ⓘ</Button>
-        </Group><Group gap={4} wrap="nowrap"><RarityBadge rarity={FLAMES[item.flame].rarity} compact /><Badge size="xs" color="teal">FREE</Badge></Group></Group>
-        <div className="flame-offer-description"><RichDescription copy={linkTerms(flameOfferTrigger(item.flame, board.rulesRevision ?? 1), ['gold', 'capacity', 'manualReroll', 'hand', 'scorecard'])} size="xs" />
-          {isChargeFlame(item.flame) && <Text size="xs" mt={4}>Arm stored Charge before the hand you want to multiply.</Text>}</div>
+        </Group><Group gap={4} wrap="nowrap"><RarityBadge rarity={FLAMES[item.flame].rarity} compact /></Group></Group>
+        <div className="flame-offer-description"><RichDescription copy={linkTerms([text(triggerFor(item.flame, board.rulesRevision, true))], ['gold','manualReroll','hand','scorecard'])} size="sm"/>
+          <strong>Bonfire · {flameBenefit(item.flame,100, board.rulesRevision)}</strong>
+          {isChargeFlame(item.flame) && <Text size="sm">Arm stored Charge before the manual Play you want to boost.</Text>}</div>
         <Button className="flame-offer-action" size="compact-xs" fullWidth mt="xs" color="orange" disabled={busy || reward.acquired}
           onClick={() => choose(item.id)}>{full ? 'SELECT TO REPLACE' : 'SELECT FLAME'}</Button>
       </Card>)}</div>

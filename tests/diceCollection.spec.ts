@@ -67,7 +67,7 @@ for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: '
       }).toBeGreaterThanOrEqual(4);
     }
     await socketA.getByRole('button', { name: 'REMOVE' }).click();
-    await expect(socketA).toContainText('Select or drag a die here');
+    await expect(socketA).toContainText('Select or drag a Die here');
     expect((await socketB.boundingBox())!.height).toBe(goldenOnlyHeight);
   });
 
@@ -205,7 +205,7 @@ test('Forge uses the compact equation and click-placement without committing inv
   await page.getByTestId('collection-slot-roster-1').locator('.collection-slot-main').click();
   await page.getByTestId('forge-socket-b').click();
   await expect(page.locator('.forge-staged')).toHaveCount(2);
-  await expect(page.getByTestId('forge-shop')).toContainText('Choose two dice to combine');
+  await expect(page.getByTestId('forge-shop')).toContainText('Choose two Dice to combine');
   await expect(page.getByTestId('forge-shop')).not.toContainText('INGREDIENT 1');
   await expect(page.getByTestId('forge-shop')).not.toContainText('TRUE FORGE');
   await expect(page.getByTestId('forge-result-preview')).toBeVisible();

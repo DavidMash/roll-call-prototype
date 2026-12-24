@@ -13,21 +13,20 @@ for (const id of KINGDOM_IDS)
     const beat = page.locator('.royal-intro');
     await expect(beat).toContainText(g.line);
     await expect(beat).not.toContainText(g.king);
-    await beat.press('Enter');
-    await expect(beat).toContainText(g.subtitle);
+    await expect(beat.locator('q')).toBeVisible();
+    await expect(beat).toContainText(g.subtitle.replace(/^and the /,'and The '));
     await expect(beat).toContainText(g.king);
     const shot = async (name: string) => {
-      await page.waitForTimeout(570);
-      await page.screenshot({ path: 'artifacts/phase-5c/screenshots/' + name + '.png' });
+      await page.screenshot({ path: test.info().outputPath(name + '.png') });
     };
     await shot(id);
-    await beat.click();
     if (ally) {
-      await beat.click();
       await expect(beat).toContainText('THE WANDERER');
+      await expect(beat.locator('q')).toBeVisible();
       await shot('intervention');
-      await beat.click();
     }
+    await expect(page.getByTestId('trial-arrival')).toContainText(g.trialName);
+    await page.getByRole('button',{name:'Begin Battle'}).click();
     await expect(page.locator('.king-pendulum')).toContainText(g.trialName);
     await expect(page.locator('.duel-names')).toContainText(g.king);
     if (id === 'draconian') {
@@ -72,7 +71,7 @@ for (const [seed, outcome] of [
     await enterRun(page);
     const lives = (await readRunState(page))!.lives;
     await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
-    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await page.getByRole('button',{name:'Begin Battle'}).click();
     await expect(page.locator('.duel-names')).toContainText('KING HORATIO');
     for (let i = 0; i < 26; i++) {
       const end = page.locator('.outcome-continue');
@@ -114,7 +113,7 @@ for (const [seed, outcome] of [
     }
   });
 
-for (const id of ['feudal', 'clockwork'])
+for (const id of ['feudal', 'clockwork'] as const)
   test('Standard scoring ' + id, async ({ browser, baseURL }) => {
     const dir = 'artifacts/phase-5c/recordings';
     const context = await browser.newContext({
@@ -127,10 +126,10 @@ for (const id of ['feudal', 'clockwork'])
       await page.goto('/guardian?kingdom=' + id + (id === 'clockwork' ? '&ally=Wanderer' : ''));
       await page.getByRole('button', { name: 'Continue', exact: true }).click();
       const intro = page.locator('.royal-intro');
-      for (let i = 0; i < (id === 'clockwork' ? 4 : 2); i++) {
-        await page.waitForTimeout(1350);
-        await intro.click();
-      }
+      await expect(intro).toContainText(guardian(id).king);
+      if (id === 'clockwork') await expect(intro).toContainText('THE WANDERER', { timeout: 8500 });
+      await expect(intro).toHaveCount(0, { timeout: 8500 });
+      await page.getByRole('button',{name:'Begin Battle'}).click();
       await page.locator('.human [data-testid=scorecard-row-chance]').click();
       await page.locator('.human .play-action').click();
       if (id === 'feudal') {

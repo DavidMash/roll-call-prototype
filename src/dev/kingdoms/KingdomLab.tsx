@@ -51,7 +51,7 @@ export default function KingdomLab({integrated,initiative,onCommit,onEnter,initi
   const [developed, setDeveloped] = useState(params.has('developed'));
   const [selected,setSelected]=useState<number|null>(null);
   const [target,setTarget]=useState<FlameDetailsTarget|null>(null);
-  const [initial] = useState(() => integrated ? {state:integrated,events:initialEvents} : kingdomFixture(id, scene, developed, treasury, preset));
+  const [initial] = useState(() => integrated ? {state:integrated,events:initialEvents} : kingdomFixture(id, scene, developed, treasury, preset, params.has('immediate')));
   const [state, setState] = useState(initial.state);
   const [events, setEvents] = useState(() => chapterTransitions(initial.events,initial.state));
   const [selection, setSelection] = useState(emptySelection);
@@ -76,7 +76,7 @@ export default function KingdomLab({integrated,initiative,onCommit,onEnter,initi
   function submit(action: Action) { show(dispatch(state, state.infernoVisit ? { ...action, infernoActionId: state.nextActionId } : action)); }
   function loadPreview() {
     setPreviewKey(key => key + 1);
-    show(kingdomFixture(id, scene, developed, treasury, preset));
+    show(kingdomFixture(id, scene, developed, treasury, preset, params.has('immediate')));
   }
   function nextShop() {
     const next = integrated ? cloneGameState(state) : structuredClone(state);
@@ -127,7 +127,7 @@ export default function KingdomLab({integrated,initiative,onCommit,onEnter,initi
       event ? <RunMapTransition key={event.id} seed={state.seed} event={event} onContinue={advance}/> :
       gate&&gate.stage!=='detour'?<Group justify="center" mt="xl"><Text>Round {gate.stop.round} · {gate.stop.at}</Text>{initiative && <Text>{initiative}</Text>}
        <Button onClick={()=>gate.stage==='ready'?onEnter?.():submit(suggested(state))}>{gate.stage==='ready'?'Enter battle':'Resume journey'}</Button></Group> :
-      onEnter&&state.phase==='merchant'&&state.merchant?<MerchantScreen arriving state={state} busy={false} submit={submit} onDepart={()=>{}}/>:
+      onEnter&&state.phase==='merchant'&&state.merchant?<MerchantScreen state={state} busy={false} submit={submit}/>:
       state.phase === 'merchant' && state.merchant ? <Button onClick={() => submit({type:'MERCHANT',chapter:state.merchant!.chapter,generation:state.merchant!.generation,expectedActionId:state.nextActionId,decision:{kind:'leave'}})}>Leave Merchant</Button> :
       state.phase === 'hexer' ? <HexerEncounterScreen state={state} animatedDice submit={submit}/> :
       state.phase === 'quest' && quest ? <QuestEncounter key={quest.id} state={state} quest={quest} round={state.round} submit={submit}/> :
@@ -135,11 +135,11 @@ export default function KingdomLab({integrated,initiative,onCommit,onEnter,initi
       state.phase === 'specialOffer' ? <ItemRewardScreen board={state} state={state} busy={false} submit={submit}/> :
       state.phase === 'shop' && state.shop?.encounterIntro && !state.shop.encounterIntro.acknowledged ?
         <BossEncounterScreen board={state} busy={false} submit={submit}/> :
-      onEnter&&state.phase==='shop'&&state.shop?<ShopScreen board={state} inventory={state.diceInventory} event={null} busy={false} submit={submit} openFlameDetails={setTarget}/>:
+      (onEnter||params.has('immediate'))&&state.phase==='shop'&&state.shop?<ShopScreen board={state} inventory={state.diceInventory} event={null} busy={false} submit={submit} openFlameDetails={setTarget}/>:
       state.phase === 'shop' ? <Group><Text>Camp · Round {state.round}</Text><Button onClick={nextShop}>Leave Camp</Button>
         {machine && <Button onClick={() => submit({type:'ACTIVATE_ITEM',itemId:machine.id})}>Use Time Machine</Button>}</Group> :
-      state.phase === 'infernoVisit' ? <ChapterInferno key={state.infernoVisit!.stage} board={state} busy={false} submit={submit}/> :
-      integrated && state.phase==='infernoMeter' ? <InfernoMeterScreen board={state} submit={submit}/> :
+      state.phase === 'infernoVisit' ? <ChapterInferno key={state.infernoVisit!.stage} board={state} openFlameDetails={setTarget} busy={false} submit={submit}/> :
+      integrated && state.phase==='infernoMeter' ? <InfernoMeterScreen board={state} run={state} submit={submit}/> :
       integrated && state.phase==='inferno' ? <InfernoEvaluationScreen board={state} inventory={state.diceInventory} submit={submit}/> :
       integrated && state.phase==='infernoReward' ? <InfernoRewardScreen board={state} inventory={state.diceInventory} busy={false} submit={submit}/> :
       integrated && state.phase==='flameSelection' ? <FlameSelectionScreen board={state} event={null} busy={false} selectedOffer={selected} setSelectedOffer={setSelected} submit={submit} skip={()=>{}} openFlameDetails={setTarget}/> :

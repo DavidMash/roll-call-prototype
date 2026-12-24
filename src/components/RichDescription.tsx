@@ -17,18 +17,20 @@ const effectCopy = (reference: EffectReference, revision: ReturnType<typeof useR
   ? specialDieVerboseDescription(reference.id, 1, revision)
   : reference.kind === 'flame' ? flameVerboseDescription(reference.id, revision) : specialOfferVerboseDescription(reference.id, undefined, revision);
 
-function RichTokens({ copy, open }: { copy: RichText; open: (reference: Reference, trigger: HTMLElement) => void }) {
-  return <>{copy.map((token, index) => token.kind === 'text' ? <span key={index}>{token.value}</span>
-    : token.kind === 'term' ? <button key={index} type="button" className="glossary-term" aria-haspopup="dialog"
-      aria-label={`Explain ${token.label ?? GLOSSARY[token.id].label}`}
-      onClick={event => { event.stopPropagation(); open({ kind: 'term', id: token.id }, event.currentTarget); }}>
-      {token.label ?? GLOSSARY[token.id].label}
-    </button>
-      : <button key={index} type="button" className="glossary-term effect-reference" aria-haspopup="dialog"
-        aria-label={`Explain ${token.label ?? effectName(token.effect)}`}
-        onClick={event => { event.stopPropagation(); open({ kind: 'effect', effect: token.effect }, event.currentTarget); }}>
-        {token.label ?? effectName(token.effect)}
-      </button>)}</>;
+function RichTokens({ copy, open, definitionOpen }: { copy: RichText; definitionOpen: boolean; open: (reference: Reference, trigger: HTMLElement) => void }) {
+  const seen = new Set<string>();
+  return <>{copy.map((token, index) => {
+    if (token.kind === 'text') return <span key={index}>{token.value}</span>;
+    const id = token.kind === 'term' ? token.id : token.effect.kind + '/' + token.effect.id;
+    const label = token.label ?? (token.kind === 'term' ? GLOSSARY[token.id].label : effectName(token.effect));
+    if (seen.has(id)) return <span key={index}>{label}</span>;
+    seen.add(id);
+    return <button key={index} type="button" className={token.kind === 'term' ? 'glossary-term' : 'glossary-term effect-reference'}
+      data-mantine-stop-propagation={definitionOpen || undefined} aria-haspopup="dialog" aria-label={'Explain ' + label}
+      onPointerDown={event => event.stopPropagation()}
+      onKeyDown={event => event.stopPropagation()}
+      onClick={event => { event.stopPropagation(); open(token, event.currentTarget); }}>{label}</button>;
+  })}</>;
 }
 
 export function RichDescription({ copy, size = 'sm', className, tipOwned = false }: {
@@ -85,21 +87,21 @@ export function RichDescription({ copy, size = 'sm', className, tipOwned = false
     withOverlay overlayProps={{ backgroundOpacity: 0, onClick: close }} transitionProps={{ duration: 0 }} clickOutsideEvents={['click']}>
     <Popover.Target>
       <Text component="span" size={size} className={`rich-description ${className ?? ''}`}>
-        <RichTokens copy={copy} open={open} />
+        <RichTokens copy={copy} open={open} definitionOpen={opened} />
       </Text>
     </Popover.Target>
     {current && <Popover.Dropdown ref={dropdown} className="definition-popup" style={{ maxHeight: 'min(60dvh, 420px)', overflowY: 'auto' }}>
       <Stack gap="xs" role="dialog" data-tip-definition={tipOwned || undefined} aria-label={`${title} definition`}>
         <Group justify="space-between" wrap="nowrap">
           <Group gap="xs" wrap="nowrap">
-            {stack.length > 1 && <ActionIcon variant="subtle" size="sm" aria-label="Back to previous definition"
+            {stack.length > 1 && <ActionIcon data-mantine-stop-propagation="true" variant="subtle" size="sm" aria-label="Back to previous definition"
               onClick={back}><IconArrowLeft size={16} /></ActionIcon>}
             <Text fw={800}>{title}</Text>
           </Group>
-          <ActionIcon data-autofocus variant="subtle" size="sm" aria-label="Close definition" onClick={close}><IconX size={16} /></ActionIcon>
+          <ActionIcon data-mantine-stop-propagation="true" data-autofocus variant="subtle" size="sm" aria-label="Close definition" onClick={close}><IconX size={16} /></ActionIcon>
         </Group>
-        <Text component="div" size="sm"><RichTokens copy={detail} open={open} /></Text>
-        {stack.length > 1 && <Button variant="subtle" size="compact-xs" onClick={back}>BACK</Button>}
+        <Text component="div" size="sm"><RichTokens copy={detail} open={open} definitionOpen /></Text>
+        {stack.length > 1 && <Button data-mantine-stop-propagation="true" variant="subtle" size="compact-xs" onClick={back}>BACK</Button>}
       </Stack>
     </Popover.Dropdown>}
   </Popover>;

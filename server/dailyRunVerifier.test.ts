@@ -1,7 +1,10 @@
+import { treasuryForChapter } from '../src/game/treasuries';
 import { Resolver } from '../src/game/effects';
 import { questRandom } from '../src/game/quests';
 import { hexerChapterStart } from '../src/dev/characters/hexerChapterFixtures';
-import { rulesRevision, MERCHANT_RULESET, KINGDOM_RULESET, HEXER_RULESET, CURRENT_RULESET, HUNTER_RULESET, ITEM_SALES_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, COLLECTOR_RULESET, CARGO_ECONOMY_RULESET, CARAVAN_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET } from '../src/game/rulesRevision';
+import { emptyQuestJournal } from '../src/game/quests';
+import { merchantPrice } from '../src/game/merchant';
+import { CARTEL_RULESET, SUSTAINED_RULESET, IMMEDIATE_TREASURY_RULESET, rulesRevision, MERCHANT_RULESET, KINGDOM_RULESET, HEXER_RULESET, CURRENT_RULESET, HUNTER_RULESET, ITEM_SALES_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, COLLECTOR_RULESET, CARGO_ECONOMY_RULESET, CARAVAN_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET } from '../src/game/rulesRevision';
 import { standardDailySetup } from './dailyRunVerifier';
 import { grantItem } from '../src/game/items';
 import { itemRewardScope } from '../src/game/itemRewards';
@@ -37,6 +40,29 @@ it('verifies the Chapter-end gift, stoke and transition under the issued Inferno
   act({type:'ADVANCE_INFERNO_VISIT',chapter:1,stage:'closing'});
   const replay=replayDailyActions(daily,actions,setup).state;
   expect(replay.flameSlots).toEqual(s.flameSlots);expect(replay.round).toBe(7);expect(replay.temper).toBe(s.temper);
+});
+
+it('replays a revision 23 premium specialty at its committed discount', () => {
+  const definition = challenge({ ruleset: SUSTAINED_RULESET });
+  const setup = fixedSetup(s => {
+    s.round = s.chapterPlans[1]!.merchantRound!;
+    s.gold = 50;
+    s.quests = emptyQuestJournal();
+    s.quests.favor.merchant = 3;
+    new Resolver(s).openScheduledMerchant();
+  });
+  const state = setup(definition).state;
+  const offer = state.merchant!.offers.find(o => o.discount)!;
+  const price = merchantPrice(offer, state.rulesRevision);
+  expect([28, 40]).toContain(price);
+  const action: Action = {
+    type: 'MERCHANT', chapter: 1, generation: 0, expectedActionId: state.nextActionId,
+    decision: { kind: 'buy', offerId: offer.id },
+  };
+  const replay = replayDailyActions(definition, [action], setup).state;
+  expect(replay.gold).toBe(50 - price);
+  expect(replay.stats.goldSpentBySource.merchantPurchase).toBe(price);
+  expect(replay.merchant!.offers[offer.id].sold).toBe(true);
 });
 
 it('replays paid Merchant transactions and departure under revision 14', () => {
@@ -397,4 +423,20 @@ describe('Daily Run authoritative replay', () => {
     expect(result.state.phase).toBe('shop');
     expect(() => replayDailyActions(daily, [command, command], setup)).toThrow(/rejected/i);
   });
+});
+
+it('pins immediate Treasury earnings to the issued Daily ruleset', () => {
+  for (const ruleset of [CARTEL_RULESET, IMMEDIATE_TREASURY_RULESET, SUSTAINED_RULESET]) {
+    const seed = Array.from({length:128},(_,i) => 'daily-mine-'+i).find(key => treasuryForChapter(key,1)==='mine')!;
+    const daily = challenge({ruleset,seed});
+    const setup = fixedSetup(s => {
+      s.round = 3;
+      new Resolver(s).startRound();
+      s.dice.forEach((d,i) => { d.value = i < 2 ? 6 : 1; });
+    });
+    const opened = setup(daily).state;
+    const replay = replayDailyActions(daily, [{type:'PLAY',hand:'sixes',dieIds:[0,1]}],setup);
+    expect(replay.state.treasury?.bonus).toBe(5);
+    expect(replay.state.gold - opened.gold).toBe(rulesRevision(ruleset) >= 22 ? 5 : 0);
+  }
 });

@@ -1,4 +1,6 @@
 import { Button, Group, FocusTrap, Stack } from '@mantine/core';
+import { createCollectibleDie } from '../../game/dice';
+import { CollectibleDieVisual } from '../CollectibleDieVisual';
 import { CollectibleDetails } from '../FaceDetailsModal';
 import { DieEffectsLabel } from '../DieTypeLabel';
 import { useState } from 'react';
@@ -9,6 +11,22 @@ import { SPECIAL_DICE, contrabandTypes } from '../../game/specialDice';
 import type { GameState, Action } from '../../game/types';
 import { CharacterStage } from './CharacterStage';
 import './questEncounter.css';
+
+export function ContrabandShipment({state,q}:{state:GameState;q:Quest}) {
+  const shipment = q.cartel!.shipment;
+  const [inspected,inspect] = useState<ReturnType<typeof createCollectibleDie>>();
+  return <>
+    {Array.from(new Set(shipment)).map((type,i) => {
+      const sample = createCollectibleDie(-1-i,type,1);
+      return <button className="collector-sample" key={type} onClick={() => inspect(sample)}>
+        <CollectibleDieVisual die={sample} animated presentationId={'shipment-'+type}/>
+        {shipment.filter(t=>t===type).length} × {SPECIAL_DICE[type].name}
+      </button>;
+    })}
+    {inspected && <CollectibleDetails board={state} die={inspected} displayedFace={inspected.value}
+      animatedDice liveRuntime={false} onClose={() => inspect(undefined)}/>}
+  </>;
+}
 
 function label(d: ReturnType<typeof manifest>[number]) {
   return (
@@ -35,7 +53,7 @@ export function Risk({ state: s }: { state: GameState }) {
       <p>
         {s.npcProgression.patrol?.suppressed
           ? 'Patrols have stopped for this Chapter.'
-          : 'Each permanent Contraband effect adds 20% at level I and 10% per extra level. Forged effects count separately. Copies do not count. Police relations adjust the total.'}
+          : 'Each permanent Contraband effect adds 20% at level I and 10% per extra level. Forged effects count separately. Temporary copies don’t count. Permanent effects on cloned Dice do. Police relations adjust the total.'}
       </p>
       {manifest(s).map((d) => (
         <div key={d.id}>
@@ -176,7 +194,7 @@ export function Police({ state: s, submit }: { state: GameState; submit: (a: Act
   return (
     <FocusTrap active>
       <section className="quest-encounter" role="dialog" aria-label="Police interception" aria-modal="true">
-        <CharacterStage id="police" pose="speaking" line="Mind showing us what you're carrying?">
+        <CharacterStage id="police" pose="idle">
           <Stack className="quest-contract" gap="xs">
             <h2>{review ? 'Confirm surrender' : 'Police interception'}</h2>
             {!review && (
@@ -185,8 +203,7 @@ export function Police({ state: s, submit }: { state: GameState; submit: (a: Act
                   Run · {policy.escape * 100}% escape. Evading costs trust. On failure the Police act first.
                 </p>
                 <p>
-                  Attack · You act first. Win to clear the Round and stop patrols. Lose a Heart and face
-                  confiscation before the Round.
+                  Attack · Act first. Win to clear this Round and stop patrols this Chapter. Lose and risk 1 Heart and confiscation before the Round.
                 </p>
               </>
             )}

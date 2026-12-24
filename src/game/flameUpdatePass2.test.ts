@@ -22,7 +22,7 @@ const PASS_2_FLAMES = ['potentialEnergy', 'allHandsOnDeck', 'casual', 'freeRealE
   'assemblyLine', 'gymBros'] as const;
 
 function game(values: Rank[] = [1, 2, 3, 4, 5]): GameState {
-  const state = newRun('flame-update-pass-2', constant()).state;
+  const state = newRun('flame-update-pass-2', constant(), { rulesRevision: 21 }).state;
   state.target = 1_000_000n;
   state.stats.rounds.at(-1)!.target = state.target;
   values.forEach((value, index) => { state.dice[index].value = value; });
@@ -479,4 +479,37 @@ describe('new density Flames and offer prerequisites', () => {
     new Resolver(suppressed, constant()).play('ones', [0]);
     expect(flameFactor(suppressed, 'gymBros')).toBeUndefined();
   });
+});
+
+it.each([0,25,50,75,100])('checks live Hearts and previous purchase once per Hand at %iG', g => {
+  const state = game();
+  state.rulesRevision = 23;
+  own(state,'epinephrine',g);
+  own(state,'punchCard',g);
+  for (const [i,hand] of (['ones','twos','threes','fours','fives'] as const).entries()) {
+    state.lives = i === 3 ? 2 : 1;
+    state.precedingShopDiePurchase = i !== 0;
+    state.dice[i].value = (i+1) as Rank;
+    new Resolver(state,constant()).play(hand,[i],i%2 ? 'jumpingBean' : 'manual');
+    expect(flameFactor(state,'epinephrine')).toBe(g && i !== 3 ? 1+g/100 : undefined);
+    expect(flameFactor(state,'punchCard')).toBe(g && i ? 1+g/200 : undefined);
+  }
+});
+
+it('applies both sustained effects once across a retrigger and again after refresh',()=>{
+  const s=game();
+  s.rulesRevision=23;
+  effects(s,0,[['vintage',1],['jealous',1]]);
+  own(s,'epinephrine');
+  own(s,'punchCard');
+  s.lives=1;
+  s.precedingShopDiePurchase=true;
+  s.consumed=scorecardCycleRelevantHands(s).filter(h=>h!=='ones');
+  s.scorecardCycleConsumed=[...s.consumed];
+  for(const n of [1,2]){
+    s.dice[0].value=1;
+    new Resolver(s,constant()).play('ones',[0]);
+    expect(s.stats.handScores.at(-1)?.xMultFactors.map(x=>x.value)).toEqual([2,1.5]);
+    if(n===1)expect(s.scorecardCycleConsumed).toEqual([]);
+  }
 });

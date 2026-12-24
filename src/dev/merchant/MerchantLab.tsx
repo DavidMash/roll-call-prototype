@@ -1,14 +1,16 @@
 import { useState } from 'react';
-import { MerchantScreen } from '../../components/merchant/MerchantScreen';
+import { MerchantIntro, MerchantScreen } from '../../components/merchant/MerchantScreen';
 import { dispatch } from '../../game/engine';
 import { liveMerchantFixture } from './liveFixture';
 export default function MerchantLab() {
   const params = new URLSearchParams(location.search);
+  const [intro,setIntro] = useState(params.has('intro'));
   const round = Number(params.get('round') ?? 3),
     fixture = params.get('fixture') ?? 'normal';
   const [state, setState] = useState(() =>
-    liveMerchantFixture([3, 4, 5].includes(round) ? round : 3, fixture),
+    liveMerchantFixture([3, 4, 5].includes(round) ? round : 3, fixture, params.has('balance') ? 23 : undefined),
   );
+  if (intro && state.merchant) return <MerchantIntro state={state} done={() => setIntro(false)}/>;
   return (
     <>
       <form>

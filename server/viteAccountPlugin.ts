@@ -30,6 +30,16 @@ async function install(server: ViteDevServer | PreviewServer, environment: Accou
   const googleClientId = environment.ROLL_CALL_GOOGLE_CLIENT_ID ?? '';
   const googleClientSecret = environment.ROLL_CALL_GOOGLE_CLIENT_SECRET ?? '';
   const configured = !!baseUrl && secret.length >= 32 && !!googleClientId && !!googleClientSecret;
+  // The account verifier imports the game engine. Without configured accounts
+  // it cannot run. Keep those files in the browser graph, but avoid restarting
+  // Vite and re-importing its entire config bundle on every gameplay edit.
+  if (!configured && 'watcher' in server) {
+    const game = server.config.root + '/src/game/';
+    const dependencies = server.config.configFileDependencies;
+    for (let i = dependencies.length - 1; i >= 0; i--) {
+      if (dependencies[i].startsWith(game)) dependencies.splice(i, 1);
+    }
+  }
   const database = configured
     ? openRollCallDatabase(environment.ROLL_CALL_DATABASE_PATH ?? '.roll-call/roll-call.sqlite') : null;
   const auth = database ? createRollCallAuth(database, { baseUrl, secret, googleClientId, googleClientSecret }) : null;

@@ -18,7 +18,7 @@ export function BossPanel({ board }: { board: Board }) {
   const definition = encounterInfo(board, board.round, boss.type);
   const tier = definition.tier;
   const compactStatus = (() => {
-    if (board.treasury) return treasuryStatus(board.treasury) + (board.bossSilenced ? ' · restriction silenced' : board.treasury.id === 'bank' && board.treasury.bankPackage ? ' · Right Hands ×0.25' : '');
+    if (board.treasury) return treasuryStatus(board.treasury, board.treasury.mintRoll && activeDieLabel(board, board.treasury.mintRoll.dieId)) + (board.bossSilenced ? ' · restriction silenced' : board.treasury.id === 'bank' && board.treasury.bankPackage ? ' · Right Hands ×0.25' : '');
     if (board.bossSilenced) return 'SILENCED';
     switch (boss.type) {
       case 'caller': return `${HANDS[boss.calledHand].name} · ${formatPlayerNumber(boss.playsRemaining)} play${boss.playsRemaining === 1 ? '' : 's'} left`;
@@ -43,7 +43,7 @@ export function BossPanel({ board }: { board: Board }) {
     }
   })();
   const modalState = (() => {
-    if (board.treasury) return treasuryStatus(board.treasury);
+    if (board.treasury) return treasuryStatus(board.treasury, board.treasury.mintRoll && activeDieLabel(board, board.treasury.mintRoll.dieId));
     if (board.bossSilenced) return 'This encounter rule is currently silenced.';
     switch (boss.type) {
       case 'caller': return `Current call: ${HANDS[boss.calledHand].name}. ${formatPlayerNumber(boss.playsRemaining)} play${boss.playsRemaining === 1 ? '' : 's'} remaining.`;

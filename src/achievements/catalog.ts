@@ -36,7 +36,7 @@ const chapter = (value: number, revealAfter?: string): BadgeDefinition => ({
   metric: 'chapter', target: BigInt(value), milestone: String(value), revealAfter,
 });
 const score = (key: string, name: string, goalAmount: string, target: bigint, revealAfter?: string): BadgeDefinition => ({
-  key, name, goal: `Score ${goalAmount} in one Free Play or Daily Run.`, notification: `You scored ${goalAmount} in one run.`,
+  key, name, goal: `Score ${goalAmount} in a single Free Play run or Daily Run.`, notification: `You scored ${goalAmount} in one run.`,
   icon: 'target', accent: target < 1_000_000n ? 'green' : target < 1_000_000_000n ? 'cyan' : target < 1_000_000_000_000n ? 'blue' : target < 1_000_000_000_000_000n ? 'violet' : target < 1_000_000_000_000_000_000n ? 'orange' : 'red',
   metric: 'score', target, milestone: name.slice(6), revealAfter,
 });
@@ -63,7 +63,7 @@ export const BADGE_CATALOG = [
     metric: 'dailyWins', target: 20n, milestone: '20', revealAfter: 'five-time-champion' },
   percentile(50, 2, 'green'), percentile(25, 4, 'cyan'), percentile(10, 10, 'blue'), percentile(5, 20, 'violet'),
   chapter(1), chapter(5, 'chapter-1'), chapter(15, 'chapter-5'), chapter(30, 'chapter-15'),
-  score('score-1k', 'Score 1K', '1 thousand', 10n ** 3n),
+  score('score-1k', 'Score 1K', '1,000', 10n ** 3n),
   score('score-1m', 'Score 1M', '1 million', 10n ** 6n, 'score-1k'),
   score('score-1b', 'Score 1B', '1 billion', 10n ** 9n, 'score-1m'),
   score('score-1t', 'Score 1T', '1 trillion', 10n ** 12n, 'score-1b'),
@@ -77,11 +77,11 @@ export const BADGE_CATALOG = [
   { key: 'scenario-master', name: 'Scenario Master', goal: 'Complete every scenario in the launch collection.',
     notification: 'You completed every scenario in the launch collection.', icon: 'puzzle', accent: 'gold',
     metric: 'scenarios', target: 6n, milestone: '6' },
-  { key: 'its-alive', name: "It’s Alive!", goal: 'Forge a die with 6 different effects.',
+  { key: 'its-alive', name: "It’s Alive!", goal: 'Forge a Die with 6 different effects.',
     notification: 'You forged a die with 6 different effects.', icon: 'bolt', accent: 'green',
     metric: 'forgedEffects', target: 6n, secret: true },
-  { key: 'gift-from-the-hexer', name: 'Gift From the Hexer', goal: 'Clear a boss round with a Cursed die in your Roster.',
-    notification: 'You cleared a boss round with a Cursed die in your Roster.', icon: 'gift', accent: 'green',
+  { key: 'gift-from-the-hexer', name: 'Gift From the Hexer', goal: 'Conquer a Kingdom with a Cursed Die in your Roster.',
+    notification: 'You conquered a Kingdom with a Cursed Die in your Roster.', icon: 'gift', accent: 'green',
     metric: 'cursedBossClear', target: 1n, secret: true },
 ] as const satisfies readonly BadgeDefinition[];
 

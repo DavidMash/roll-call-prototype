@@ -86,14 +86,17 @@ test('fresh development campaign, inspection, castle and rewind', async ({ page 
   await page.screenshot({ path: shots + 'rewound.png' });
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await camp(false);
-  await page.reload();
+  // Instant skips special arrival travel. Inspect the actual castle leg in Standard.
+  await page.goto('/?seed=clock-22&speed=sequenced&legacyCampaign=20');
   await enterRun(page);
   await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
   await expect(track.locator('[data-segment]')).toHaveCount(5);
   expect(await positions()).toEqual(first);
   await page.screenshot({ path: shots + 'castle.png' });
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.locator('.duel-names')).toContainText('KING HORATIO');
+  await expect(page.getByTestId('trial-arrival')).toContainText('KING HORATIO', { timeout: 12000 });
+  await page.getByRole('button', { name: 'Begin Battle' }).click();
+  await expect(page.locator('.duel-names')).toContainText('KING HORATIO', { timeout: 15000 });
 });
 test('travel playback', async ({ browser, baseURL }) => {
   const dir = root + 'recordings';
@@ -180,5 +183,10 @@ test('restored Chapter two Camp travels with committed local damage', async ({ p
   await page.waitForTimeout(1380);
   expect((await opacity()).every((x) => x === 1)).toBe(true);
   await page.screenshot({ path: shots + 'after-camp.png' });
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(track).toBeInViewport({ ratio: 0.99 });
+  await expect(page.locator('.travel-inspect button').last()).toBeInViewport({ ratio: 0.99 });
+  await expect(page.locator('.map-continue-button')).toBeInViewport();
+  await expect(track.locator('[data-damage="3"]')).toHaveCount(1);
   await expect(track).toHaveCount(0);
 });

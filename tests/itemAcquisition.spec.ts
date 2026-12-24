@@ -30,7 +30,10 @@ test('item Special Offer shows canonical information and acquires into an empty 
   await enterRun(page);
   const card = page.getByRole('heading', { name: 'Refreshment', exact: true }).locator('..');
   await expect(card.locator('[data-item-icon="refreshment"]')).toBeVisible();
-  await expect(card.locator('.item-canonical-description')).toHaveText('Refresh the entire Scorecard, restoring all consumed Hand uses. Single use.');
+  await expect(card).toContainText('Restore all spent Hands.');
+  await card.getByRole('button', { name: 'Inspect Refreshment' }).click();
+  await expect(page.getByRole('dialog', { name: 'Refreshment' }).locator('.item-canonical-description')).toHaveText('Refresh the entire Scorecard, restoring all consumed Hand uses. Single use.');
+  await page.keyboard.press('Escape');
   await card.getByRole('button', { name: 'TAKE', exact: true }).click();
   await expect(page.getByTestId('dice-shop')).toBeVisible();
   expect((await readRunState(page))!.itemInventory.slots[0]).toMatchObject({ type: 'refreshment', state: 'held' });
@@ -87,7 +90,7 @@ test('Inferno item rewards present and settle Stockpile and Bigger Backpack', as
   await installRunState(page, infernoOffer('stockpile-browser', ['itemStockpile', 'biggerBackpack']));
   await enterRun(page);
   await expect(page.getByRole('heading', { name: 'Item Stockpile', exact: true })).toBeVisible();
-  await expect(page.getByText('Fill your empty item slots with random items.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Fill empty Item slots with random Items.', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Bigger Backpack', exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('inferno-item-rewards-desktop.png'), fullPage: true });
   await page.getByRole('heading', { name: 'Item Stockpile', exact: true }).locator('..').locator('..')

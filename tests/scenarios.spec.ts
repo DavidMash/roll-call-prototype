@@ -86,7 +86,7 @@ test.describe('Scenarios mode', () => {
     await expect(page.getByText('Bribery', { exact: true }).first()).toBeVisible();
     await page.getByRole('button', { name: /Inspect Bribery/ }).click();
     await expect(page.getByTestId('flame-details-modal')).toContainText('invest up to 20 Gold per Round');
-    await expect(page.getByTestId('flame-details-modal')).toContainText('Added per Gold: +0.2 XMult');
+    await expect(page.getByTestId('flame-details-modal')).toContainText('Added per Gold: +0.2 XMULT');
     await page.getByTestId('flame-details-modal').getByRole('button', { name: 'Close', exact: true }).click();
     await page.getByRole('button', { name: 'Start Money Bags' }).click();
     const bribe = page.getByTestId('bribery-invest');

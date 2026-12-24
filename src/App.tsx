@@ -1,6 +1,13 @@
-import { MerchantEyes } from './components/merchant/MerchantEyes';
+import { EncounterArrival } from './components/EncounterArrival';
+import { treasuryAt } from './game/treasuries';
+import type { Launch } from './game/battlePersistence';
+import { EncounterIntro } from './components/characters/EncounterIntro';
+import { CharacterEyes } from './components/characters/CharacterEyes';
+import { characters } from './game/characters';
 import { ChapterInferno } from './components/ChapterInferno';
-import { MerchantScreen } from './components/merchant/MerchantScreen';
+import { caravanLine } from './game/caravan';
+import { collectorReply } from './game/collector';
+import { MerchantIntro, MerchantScreen } from './components/merchant/MerchantScreen';
 import { RulesRevisionContext } from './components/RulesRevisionContext';
 import { Alert, Button, Container, Group, Paper, Stack, Text, Title } from '@mantine/core';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -14,7 +21,7 @@ import { RoundScreen } from './components/RoundScreen';
 import { RestoreLivesModal } from './components/RestoreLivesModal';
 import {Police,Risk} from './components/characters/Cartel';
 import { ShopScreen } from './components/ShopScreen';
-import { TopHud } from './components/TopHud';
+import { CampaignMenu, TopHud } from './components/TopHud';
 import { PeltDecision } from './components/characters/Hunt';
 import { QuestEncounter } from './components/characters/QuestEncounter';
 import { currentQuest } from './game/quests';
@@ -85,16 +92,24 @@ const initialDebugTraceMode = import.meta.env.DEV && query.get('debugTrace') ===
 const KingTrial = lazy(() => import('./dev/KingTrial'));
 
 export default function App() {
-  const [enterKing, setEnterKing] = useState(false);
-  const [merchantFarewell,setMerchantFarewell]=useState<boolean|null>(null);
-  useEffect(()=>{
-    if(merchantFarewell===null)return;
-    const timer=window.setTimeout(()=>setMerchantFarewell(null),750);
-    return ()=>window.clearTimeout(timer);
-  },[merchantFarewell]);
+  const [enterKing, setEnterKing] = useState<Launch|boolean>(false);
+  const [review,setReview]=useState(()=>{
+    try { return sessionStorage.getItem('roll-call:arrival'); } catch { return null; }
+  });
+  const [travel,setTravel]=useState(false);
+  function markArrival(key:string|null){
+    setReview(key);
+    setTravel(!!key);
+    try {
+      if(key) sessionStorage.setItem('roll-call:arrival',key);
+      else sessionStorage.removeItem('roll-call:arrival');
+    } catch { /* A storage-restricted reload returns safely to Camp. */ }
+  }
+  const [arrival, setArrival] = useState<'merchant' | 'police' | 'receipt'>();
   const [runMode, setRunMode] = useState<'normal' | 'scenario' | 'daily' | null>(null);
   const [scenarioView, setScenarioView] = useState<'browser' | 'details' | 'playing'>('browser');
   const [selectedScenario, setSelectedScenario] = useState<ScenarioDefinition>(SCENARIOS[0]);
+  useEffect(()=>{if(!runMode) setTravel(false);},[runMode]);
   const atLanding = runMode === null;
   const [requestedMode, setRequestedMode] = useState<typeof runMode>(null);
   const entryRequest = useRef(0);
@@ -147,7 +162,7 @@ export default function App() {
   const dailyGame = useGame(null, 'daily-not-started', speed, runMode === 'daily', initialDebugTraceMode,
     undefined, 'daily', riveEnabled, notifyDailyCommit);
   const cloudAccount = useCloudAccount(normalGame.repository,
-    normalGame.persistenceStatus.kind !== 'loading', normalGame.reloadStored);
+    normalGame.storageReady, normalGame.reloadStored);
   const localGuest = import.meta.env.DEV && import.meta.env.VITE_LOCAL_GUEST_PLAY === 'true'
     && cloudAccount.configured === false && !cloudAccount.sessionFailed;
   const canPlay = !!cloudAccount.user || localGuest || guest;
@@ -157,14 +172,14 @@ export default function App() {
   const tipsEnabled = tipProgress.enabled;
   const playerProfiles = usePlayerProfiles(cloudAccount.user?.id ?? null);
   const runArchiveSync = useRunArchiveSync(normalGame.repository, cloudAccount.user?.id ?? null);
-  const dailyRun = useDailyRun(dailyGame.repository, dailyGame.persistenceStatus.kind !== 'loading',
+  const dailyRun = useDailyRun(dailyGame.repository, dailyGame.storageReady,
     cloudAccount.user?.id ?? null, dailyGame.reloadStored, runMode === 'daily');
-  const scenarioSave = useActiveSave('scenario', scenarioGame.repository, scenarioGame.persistenceStatus.kind !== 'loading'
+  const scenarioSave = useActiveSave('scenario', scenarioGame.repository, scenarioGame.storageReady
     && cloudAccount.configured !== null, cloudAccount.user?.id ?? null, scenarioGame.reloadStored);
   scenarioCommitObserver.current = scenarioSave.notifyCommitted;
   const scenarioProgressSync = useScenarioProgressSync(cloudAccount.user?.id ?? null);
   const playerRecordSync = usePlayerRecordSync(normalGame.repository, cloudAccount.user?.id ?? null,
-    normalGame.persistenceStatus.kind !== 'loading' && cloudAccount.configured !== null);
+    normalGame.storageReady && cloudAccount.configured !== null);
   const scenarioProgress = scenarioProgressSync.progress;
   cloudCommitObserver.current = () => { cloudAccount.notifyCommitted(); playerRecordSync.notifyCommitted();
     void playerProfiles.refresh().catch(() => undefined); };
@@ -178,11 +193,21 @@ export default function App() {
   // The gate belongs to committed Shop state, never a historical playback snapshot.
   const showingBossIntro = event === null && state.phase === 'shop' && !state.bust && !!state.shop?.encounterIntro
     && !state.shop.encounterIntro.acknowledged;
+  const prepareAtCamp = showingBossIntro && (state.rulesRevision ?? 1) >= 13;
+  // Preserve the journal command, including for a save suspended at the old gate.
+  useEffect(() => {
+    if (runMode && prepareAtCamp && !busy) submit({ type: 'CONTINUE_BOSS_INTRO' });
+  }, [runMode, prepareAtCamp, busy, state]);
   const theme = screenTheme(showingBossIntro ? state : board);
   const diceBoard = board.bustPresentationDice ? { ...board, dice: board.bustPresentationDice } : board;
   const activeRivePoses = useMemo(() => riveActivePoses(diceBoard, selection), [diceBoard, selection]);
   const quest = currentQuest(state);
   const showingChapterSplash = event?.type === 'CHAPTER_STARTED';
+  const reviewKey=JSON.stringify([game.session.ledger.runId,state.seed,state.nextActionId,state.round,state.chapterOpening?.rewinds]);
+  const upcomingRound=state.round+Number(!state.bust);
+  const reviewing=review===reviewKey && !busy && state.phase==='shop' && !state.battleJournal?.pending &&
+    !!(treasuryAt(state,upcomingRound) || (state.rulesRevision??1)>=19 && trialAt(state,upcomingRound)) &&
+    !validateAction({...state,battleJournal:undefined},{type:state.bust?'RETRY_ROUND':'NEXT_ROUND'});
   const showingMap = isChapterMapTransition(event);
   const playtestNoteOpen = playtestNoteContext !== null;
   const dockActionsEnabled = !busy && !showingChapterSplash && !showingMap && !gameMenuOpen && !runInfoOpen && !helpOpen
@@ -200,7 +225,7 @@ export default function App() {
     state,
     event,
     events,
-    suspended: (busy && !game.unlockingShopExit) || showingChapterSplash || showingMap || showingBossIntro || anyDialogOpen,
+    suspended: reviewing || !!arrival || (busy && !game.unlockingShopExit) || showingChapterSplash || showingMap || showingBossIntro || anyDialogOpen,
   });
   const guidance = <TipCard tip={tips.tip} enabled={tipsEnabled} onEnabledChange={tips.toggle} onAcknowledge={tips.acknowledge} />;
   const visibleCurrencyScene = `${runMode ?? 'landing'}:${scenarioView}:${board.phase}:${board.shop?.stage ?? ''}`;
@@ -218,6 +243,10 @@ export default function App() {
   useLayoutEffect(() => { currencyTransfers.syncCommitted(state.gold, state.temper); }, [currencyTransfers, state.gold, state.temper]);
   useLayoutEffect(() => {
     const awards = event?.dieGoldAward ? [{ ...event.dieGoldAward, dieId: event.dieIds?.[0] }] : event?.breakdownGold;
+    if (event?.treasuryCredit && busy) {
+      currencyTransfers.presentTreasury(event);
+      return;
+    }
     if (awards?.length) {
       // The dock can reposition when the scoring cue appears. Measure its on-screen die after layout.
       const frame = requestAnimationFrame(() => {
@@ -255,11 +284,16 @@ export default function App() {
       || dailyGame.persistenceStatus.kind !== 'saved') return;
     void dailyRun.finish();
   }, [dailyGame.busy, dailyGame.persistenceStatus.kind, dailyGame.state.phase, dailyRun.finish, runMode]);
-  function submit(action: Action): boolean {
-    if (busy) return false;
+  function submit(action: Action, confirmed=false): boolean {
+    if (busy || (reviewing && !confirmed)) return false;
     if ((runMode === 'normal' || runMode === 'daily') && (state.rulesRevision ?? 1) >= 18 &&
         (action.type === 'NEXT_ROUND' || action.type === 'RETRY_ROUND')) {
       const round = state.round + Number(!state.bust);
+      if (!confirmed && (((state.rulesRevision??1)>=19 && trialAt(state,round)) || treasuryAt(state,round))) {
+        if(validateAction({...state,battleJournal:undefined},action)) return false;
+        markArrival(reviewKey);
+        return true;
+      }
       if (trialAt(state, round) && ((state.rulesRevision ?? 1) >= 19 || (import.meta.env.DEV && new URLSearchParams(location.search).has('legacyClockwork') && trialAt(state,round,'pendulum')) || state.battleJournal?.retry?.offer.source==='king:clockwork')) {
         // Retry validation is owned by enterRunBattle once a mandatory attempt exists.
         if (validateAction({ ...state, battleJournal: undefined }, action)) return false;
@@ -272,8 +306,20 @@ export default function App() {
     if (state.infernoVisit) action = { ...action, infernoActionId: state.nextActionId };
     const activation = currencyTransfers.consumeActivation();
     if (!game.submit(action, resolution => {
+      // The journey already played during preparation. Keep the ledger intact.
+      if(confirmed) resolution.events=resolution.events.filter(e=>!isChapterMapTransition(e));
+      const next = resolution.state;
+      if (speed !== 'instant') {
+        if (next.phase === 'merchant' && before.phase !== 'merchant') setArrival('merchant');
+        const gate = next.routing?.gate;
+        if (gate?.stop.at === 'patrol' && !gate.stop.initiative && gate.token !== before.routing?.gate?.token)
+          setArrival('police');
+        const last = next.quests?.contracts.at(-1);
+        if (last?.settlement && last.stage !== 'rewards' && (action.type === 'SETTLE_QUEST' || action.type === 'REFUSE_QUEST')
+          && gate?.stop.source !== 'cartel-debt') setArrival('receipt');
+      }
       tips.advance(action);
-      currencyTransfers.prepareResolution(before, resolution.state, action, resolution.events, activation);
+      currencyTransfers.prepareResolution(before, resolution.state, action, resolution.events, activation, speed === 'instant');
       if (action.type === 'UNLOCK_WARDEN_DIE') {
         setSelection(toggleBoardDie(resolution.state, emptySelection(), action.dieId));
       } else if (action.type === 'DEPLOY_TANK') {
@@ -285,6 +331,8 @@ export default function App() {
     return true;
   }
   function restart(seed: string) {
+    setArrival(undefined);
+    setEnterKing(false);
     setFreshRunEntry(true);
     if (runMode === 'scenario') {
       const definition = scenarioById(state.scenario?.id) ?? selectedScenario;
@@ -333,6 +381,7 @@ export default function App() {
     if (destination === 'home') { setFreshRunEntry(false); setRunMode(null); }
   }
   function returnToTitle() {
+    setEnterKing(false);
     entryRequest.current++;
     setRequestedMode(null);
     setGameMenuOpen(false);
@@ -461,7 +510,11 @@ export default function App() {
     signInPrompt={dailySignInPromptOpen ? 'Sign in to play the Daily Run and to save your progress.' : null}
     onSignInPromptClose={() => setDailySignInPromptOpen(false)} />}
     <Container size={1180} px={{ base: 6, sm: 'sm' }} py={8} className="landing-container" inert={welcome.needed}>
-      <LandingScreen freePlayChoice={!!cloudAccount.sync.conflict} scenarioChoice={!!scenarioSave.sync.conflict} resumableRun={resumableRun} gate={gate}
+      <LandingScreen unavailable={{
+        normal: !normalGame.storageReady, daily: !dailyGame.storageReady, scenario: !scenarioGame.storageReady,
+      }} failedLoads={[normalGame, dailyGame, scenarioGame].flatMap((mode, i) =>
+        mode.persistenceStatus.kind === 'loadFailed' ? [['Free Play','Daily Run','Scenarios'][i]] : [])}
+      freePlayChoice={!!cloudAccount.sync.conflict} scenarioChoice={!!scenarioSave.sync.conflict} resumableRun={resumableRun} gate={gate}
       records={playerRecordSync.records} daily={dailyRun} accountId={cloudAccount.user?.id ?? null}
       admin={cloudAccount.admin}
       onDaily={() => { void startDailyFromLanding(); }}
@@ -482,14 +535,58 @@ export default function App() {
     {canPlay && !welcome.needed && <AchievementNotification controller={playerProfiles} />}</>;
   const stop = state.routing?.gate?.stop;
   const street = (state.rulesRevision??1)>=21 && (stop?.at==='patrol'||stop?.source==='cartel-debt');
+  const runDialogs = <>
+    {runInfoOpen && <RunInfoModal state={state} repository={game.repository} runId={game.runSession.ledger.runId}
+      busy={busy} opened onClose={() => setRunInfoOpen(false)}
+      seedInput={seedInput} setSeedInput={setSeedInput} startSeed={() => restart(seedInput.trim())}
+      restartSeed={() => restart(state.seed)} newSeed={() => restart(freshSeed())}
+      hideRunControls={runMode === 'daily'} />}
+    <HelpModal board={board} opened={helpOpen} onClose={() => setHelpOpen(false)} />
+    {cloudAccount.user && <PlaytestNoteDialog opened={playtestNoteOpen} accountId={cloudAccount.user.id}
+      context={playtestNoteContext} ensureArchived={ensureCurrentRunArchived}
+      onClose={() => setPlaytestNoteContext(null)} />}
+  </>;
   const receiptSource=state.battleJournal?.awaiting && state.battleJournal.receipts.at(-1)?.source;
+  const dismiss = () => setArrival(undefined);
+  if (arrival === 'merchant' && state.phase === 'merchant' && state.merchant) {
+    return <MerchantIntro state={state} done={dismiss}/>;
+  }
+  if (!busy && street && arrival === 'police' && !stop?.initiative)
+    return <EncounterIntro accent={characters.police[2]} name="The Police" artwork={<CharacterEyes character="police"/>}
+      line="Mind showing us what you’re carrying?" done={dismiss}/>;
+  const lastQuest = state.quests?.contracts.at(-1);
+  if (!busy && arrival === 'receipt' && lastQuest?.settlement) {
+    const { outcome, gold } = lastQuest.settlement;
+    const [name,,accent] = characters[lastQuest.character];
+    const success = outcome === 'completed';
+    const refused = outcome === 'refused';
+    const line = lastQuest.delivery ? caravanLine(refused ? 'keep' : success ? 'success' : 'partial',lastQuest.delivery.dialogueIndex)
+      : lastQuest.collection ? collectorReply(lastQuest,refused ? 'keep' : gold ? 'partial' : 'empty')
+      : lastQuest.hunt ? lastQuest.terms.settlementDialogue?.[0] : undefined;
+    return <EncounterIntro accent={accent} name={name} done={dismiss}
+      artwork={<CharacterEyes character={lastQuest.character} pose={success ? 'pleased' : 'displeased'}/>}
+      line={line ?? (success ? 'You kept your word.' : refused ? 'So that’s your answer.' : 'That isn’t what we agreed.')}
+      subtitle={(success ? 'Quest complete' : refused ? 'Delivery refused' : 'Quest incomplete') + ' · +' + gold + ' Gold · No Items'}/>;
+  }
   if (street && !busy && !stop?.initiative) return <Police state={state} submit={submit}/>;
   if ((runMode === 'normal' || runMode === 'daily') && (enterKing || (street && stop?.initiative && (!busy || state.battleJournal?.pending)) || receiptSource==='police'||receiptSource==='cartel-debt'|| state.battleJournal?.pending?.source.startsWith('king:')
       || (state.battleJournal?.awaiting && state.battleJournal.receipts.at(-1)?.source.startsWith('king:')))) {
     return <Suspense fallback={<p>Entering the Final Trial…</p>}>
-      <KingTrial run={state} saving={game.busy} instant={speed === 'instant'} commit={next => {
+      <CampaignMenu.Provider value={{
+        speed, diceDisplay, diceRenderer, tipsEnabled, setTipsEnabled: tips.toggle,
+        run: state, overlay: runInfoOpen || helpOpen || playtestNoteOpen,
+        setSpeed: value => { setSpeedOverride(null); changePreference({ speed: value }); },
+        setDiceDisplay: value => changePreference({ diceDisplay: value }),
+        setDiceRenderer: value => changePreference({ diceRenderer: value }),
+        animatedDiceUnavailable: riveUnavailable, openRunInfo: () => setRunInfoOpen(true),
+        openHelp: () => setHelpOpen(true), openPlaytestNote: cloudAccount.user ? openMidRunNote : undefined,
+        returnToTitle,
+      }}>
+      {runDialogs}
+      <KingTrial prepared={typeof enterKing==='object'?enterKing:undefined} run={state} saving={game.busy} instant={speed === 'instant'} commit={next => {
         if (game.commitBattle?.(next) && !next.state.battleJournal?.awaiting && !next.state.battleJournal?.pending) setEnterKing(false);
       }}/>
+      </CampaignMenu.Provider>
     </Suspense>;
   }
   return <RulesRevisionContext.Provider value={board.rulesRevision ?? 1}><PlayerProfileModal controller={playerProfiles} account={modeAccount} />
@@ -503,7 +600,7 @@ export default function App() {
     style={{ '--screen-primary': theme.accent, '--screen-secondary': theme.accentStrong } as React.CSSProperties}>
     <RoundScoreTransfer board={board} event={event} speed={game.playbackSpeed} animatedDice={riveEnabled} reducedMotion={game.reducedMotion}
       skipping={game.skipping} finishOutcome={game.finishOutcome}>
-    {!showingChapterSplash && !showingBossIntro && board.phase !== 'merchant' && <TopHud board={board} state={state} event={event} flamePresentation={board.phase === 'round' ? flamePresentation : []} decisionTimer={decisionTimer} speed={speed}
+    {!showingChapterSplash && (!showingBossIntro || prepareAtCamp) && <TopHud board={reviewing?{...board,round:state.round+Number(!state.bust)}:board} state={state} event={event} flamePresentation={board.phase === 'round' ? flamePresentation : []} decisionTimer={decisionTimer} speed={speed}
       setSpeed={value => { setSpeedOverride(null); changePreference({ speed: value }); }}
       diceDisplay={diceDisplay} setDiceDisplay={value => changePreference({ diceDisplay: value })}
       diceRenderer={diceRenderer} setDiceRenderer={value => changePreference({ diceRenderer: value })} rendererSwitchDisabled={busy}
@@ -512,11 +609,11 @@ export default function App() {
         onOpenProfile={() => void playerProfiles.openOwner()} embedded />}
       openRunInfo={() => setRunInfoOpen(true)} openHelp={() => setHelpOpen(true)}
       openPlaytestNote={cloudAccount.user ? openMidRunNote : undefined}
-      openRestoreLives={() => setRestoreLivesOpen(true)} openFlameDetails={openFlameDetails} onMenuOpenChange={setGameMenuOpen}
+      openRestoreLives={reviewing?undefined:()=>setRestoreLivesOpen(true)} openFlameDetails={openFlameDetails} onMenuOpenChange={setGameMenuOpen}
       quest={!showingMap && (board.phase === 'round' || board.phase === 'shop') && quest && ['active', 'failed'].includes(quest.stage) ? quest : undefined}
-      onQuestOpenChange={setQuestOpen} onItemInventoryOpenChange={setItemInventoryOpen} busy={busy} submit={submit} returnToTitle={returnToTitle}
+      onQuestOpenChange={setQuestOpen} onItemInventoryOpenChange={setItemInventoryOpen} busy={busy || reviewing} submit={submit} returnToTitle={returnToTitle}
       tipsEnabled={tipsEnabled} setTipsEnabled={tips.toggle} />}
-    {!busy && board.phase==='shop' && <Risk state={state}/>}
+    {!reviewing && !busy && board.phase==='shop' && <Risk state={state}/>}
     {!busy && !showingMap && quest?.hunt?.pendingRound !== undefined && <PeltDecision state={state} quest={quest} submit={submit}/>}
     {game.error && <Alert color="orange" withCloseButton onClose={game.clearError} my="xs" py={5} title="Action unavailable">{game.error}</Alert>}
     {game.persistenceStatus.kind === 'unsaved' && <Alert color="red" my="xs" py={5} title="Run is not saved">
@@ -530,23 +627,26 @@ export default function App() {
       && <Alert color="orange" my="xs" py={5} title="Run history is partial">
         <Text size="sm">Saving has recovered, but the oldest diagnostic history was discarded while storage was unavailable. Gameplay remains saved and exports identify the missing interval.</Text>
       </Alert>}
-    {merchantFarewell!==null && <div className="merchant-farewell" aria-live="polite"><MerchantEyes pose={merchantFarewell?'exit':'departure'}/><p>{merchantFarewell?'Until we meet again!':'Just browsing, were we?'}</p></div>}
     <main className="main-content">
       {board.phase !== 'shop' && board.phase !== 'round' && guidance}
       {busy && !showingMap && event?.type !== 'ROUND_BUST' && event?.type !== 'CHAPTER_STARTED'
         && <span className="visually-hidden">EVENT {progress.current} / {progress.total}</span>}
-      {event?.type === 'CHAPTER_STARTED' ? <ChapterSplash key={event.id} event={event} onComplete={game.continuePlayback} />
+      {reviewing ? <EncounterArrival run={state} instant={speed==='instant'} resumed={!travel} begin={launch=>{
+        if(launch) { setSelection(emptySelection()); setEnterKing(launch); }
+        else if(!submit({type:state.bust?'RETRY_ROUND':'NEXT_ROUND'},true)) return;
+        markArrival(null);
+      }}/> : event?.type === 'CHAPTER_STARTED' ? <ChapterSplash key={event.id} event={event} onComplete={game.continuePlayback} />
         : showingMap ? <RunMapTransition run={state} instant={speed==='instant'} key={event!.id} seed={state.seed} event={event!} onContinue={game.continuePlayback} />
-        : board.phase === 'quest' && quest ? <QuestEncounter state={state} key={quest.id} quest={quest} round={state.round} submit={submit} busy={busy}/>
-        : showingBossIntro ? <BossEncounterScreen board={state} busy={busy} submit={submit} />
+        : board.phase === 'quest' && quest ? <QuestEncounter state={state} key={quest.id} quest={quest} round={state.round} submit={submit} busy={busy} instant={speed === 'instant'}/>
+        : showingBossIntro && !prepareAtCamp ? <BossEncounterScreen board={state} busy={busy} submit={submit} />
         : board.phase === 'roundSummary' && board.roundSummary ? <RoundSummaryScreen discoveredTemper={state.stats.temperEarned > 0 || tipProgress.seen.has('first-temper@1')} board={board} busy={busy} submit={submit} />
-        : board.phase === 'infernoVisit' && board.infernoVisit ? <ChapterInferno key={board.infernoVisit.chapter+'-'+board.infernoVisit.stage} board={board} busy={busy} submit={submit}/>
-        : board.phase === 'infernoMeter' && board.infernoMeter.current ? <InfernoMeterScreen board={board}
+        : board.phase === 'infernoVisit' && state.infernoVisit ? <ChapterInferno key={state.infernoVisit.chapter} board={state} instant={speed==='instant'} openFlameDetails={openFlameDetails} busy={busy} submit={submit}/>
+        : board.phase === 'infernoMeter' && board.infernoMeter.current ? <InfernoMeterScreen board={board} run={state}
           submit={submit} autoContinue={!anyDialogOpen && tips.applicableTopic !== 'inferno'} />
         : board.phase === 'inferno' && board.infernoEvaluation ? <InfernoEvaluationScreen board={board} inventory={state.diceInventory} submit={submit} />
         : board.phase === 'infernoReward' && board.infernoRewards.pending ? <InfernoRewardScreen board={board}
           inventory={state.diceInventory} busy={busy} animatedDice={animatedDiceRequested} submit={submit} />
-        : board.phase === 'hexer' && state.hexer.pendingEncounter ? <HexerEncounterScreen state={state}
+        : board.phase === 'hexer' && state.hexer.pendingEncounter ? <HexerEncounterScreen instant={speed === 'instant'} state={state}
           animatedDice={animatedDiceRequested} submit={submit} />
         : board.phase === 'scenarioComplete' && board.scenario ? <ScenarioCompleteScreen board={board}
           onScenarios={() => continueScenarioCompletion('scenarios')}
@@ -554,7 +654,7 @@ export default function App() {
         : board.phase === 'flameSelection' && board.flameSelection ? <FlameSelectionScreen board={board} event={event} busy={busy}
         selectedOffer={selectedFlameOffer} setSelectedOffer={setSelectedFlameOffer} submit={submit} skip={game.skip} openFlameDetails={openFlameDetails} />
         : board.phase === 'specialOffer' && board.specialOffer ? <ItemRewardScreen state={state} board={board} busy={busy} submit={submit} />
-        : board.phase === 'merchant' && state.merchant ? <MerchantScreen key={state.merchant.chapter} onDepart={setMerchantFarewell} arriving={event?.message==='The Merchant has arrived.'} state={state} busy={busy} submit={submit}/>
+        : board.phase === 'merchant' && state.merchant ? <MerchantScreen key={state.merchant.chapter} campaign state={state} busy={busy} submit={submit}/>
         : board.phase === 'shop' && board.shop ? <ShopScreen quest={quest} guidance={guidance} board={board} inventory={state.diceInventory} event={event} busy={busy}
         animatedDice={animatedDiceRequested}
         submit={submit} openFlameDetails={openFlameDetails} />
@@ -606,12 +706,7 @@ export default function App() {
       selectedFlameOffer={selectedFlameOffer}
       submit={submit} openFaceDetails={setFaceDetails} openFlameDetails={openFlameDetails} />}
     {board.phase !== 'inferno' && board.phase !== 'infernoReward' && board.phase !== 'merchant' && <RunActionRow setTarget={setActionRowTarget} />}
-    {runInfoOpen && <RunInfoModal state={state} repository={game.repository} runId={game.runSession.ledger.runId}
-      busy={busy} opened onClose={() => setRunInfoOpen(false)}
-      seedInput={seedInput} setSeedInput={setSeedInput} startSeed={() => restart(seedInput.trim())}
-      restartSeed={() => restart(state.seed)} newSeed={() => restart(freshSeed())}
-      hideRunControls={runMode === 'daily'} />}
-    <HelpModal board={board} opened={helpOpen} onClose={() => setHelpOpen(false)} />
+    {runDialogs}
     <RestoreLivesModal board={board} opened={restoreLivesOpen && board.phase === 'shop'} busy={busy}
       onClose={() => setRestoreLivesOpen(false)} submit={submit} />
     <FaceDetailsModal board={board} target={faceDetails} diceDisplay={diceDisplay} animatedDice={animatedDiceRequested}
@@ -619,10 +714,7 @@ export default function App() {
       onClose={() => setFaceDetails(null)} submit={submit} />
     <FlameDetailsModal board={board} inventory={state.diceInventory} target={flameDetails} busy={busy} actionsEnabled={!busy && !showingChapterSplash && !showingMap}
       onClose={closeFlameDetails} submit={submit} />
-    {cloudAccount.user && <PlaytestNoteDialog opened={playtestNoteOpen} accountId={cloudAccount.user.id}
-      context={playtestNoteContext} ensureArchived={ensureCurrentRunArchived}
-      onClose={() => setPlaytestNoteContext(null)} />}
-    <CurrencyTransferLayer />
+        <CurrencyTransferLayer />
     </RoundScoreTransfer>
   </Container></RunActionRowContext.Provider></CurrencyTransferProvider></RiveDiceProvider></RulesRevisionContext.Provider>;
 }

@@ -25,7 +25,8 @@ function settledHandTallies(events: GameEvent[]): GameEvent[] {
     if (event.type === 'HAND_SCORE_FINALIZED') {
       presented.push({ ...event, type: 'HAND_SCORE_BREAKDOWN', id: -event.id - 1, breakdownGold: gold }, event);
       gold = [];
-    } else if (index < firstFinal || (event.handScore && event.type !== 'SCORE_ADDED')) {
+    } else if (event.treasuryCredit) presented.push(event);
+    else if (index < firstFinal || (event.handScore && event.type !== 'SCORE_ADDED')) {
       if (event.type === 'GOLD_ADDED' && (event.goldSource === 'golden' || event.goldSource === 'jackpot'))
         gold.push({ source: event.goldSource, amount: Number(event.amount), dieId: event.dieIds?.[0] });
     } else presented.push(event);

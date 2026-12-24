@@ -33,14 +33,20 @@ it.each(['basic', 'tally', 'income', 'forged', 'free', 'extreme', 'flames', 'com
     if (build === 'completion') expect(frames.some((e) => e.type === 'SCORECARD_REFRESHED')).toBe(true);
   },
 );
-it('uses the full cinematic budget for every incoming turn', () => {
-  for (const side of ['human', 'opponent'] as const)
+it('uses the full cinematic budget for initial and special turns', () => {
+  for (const side of ['human', 'opponent', 'ally'] as const)
     for (const stand of [true, false]) {
       const ms = side === 'human' ? (stand ? 1750 : 1250) : stand ? 2000 : 1500;
       expect(bannerDuration({ side, stand }, 'Standard')).toBe(ms);
       expect(bannerDuration({ side, stand }, 'Accelerated')).toBe(ms * 0.4);
       expect(bannerDuration({ side, stand, counter: true }, 'Standard')).toBe(2000);
       expect(bannerDuration({ side, stand }, 'Instant')).toBe(0);
+      const recurring = { side, stand, recurring: true };
+      const repeat = stand ? ms : side === 'human' ? 600 : 750;
+      expect(bannerDuration(recurring, 'Standard')).toBe(repeat);
+      expect(bannerDuration(recurring, 'Accelerated')).toBe(repeat * .4);
+      expect(bannerDuration(recurring, 'Instant')).toBe(0);
+      expect(bannerDuration({...recurring, counter:true}, 'Standard')).toBe(2000);
     }
 });
 
@@ -58,4 +64,16 @@ it('keeps both Curtain Call transfers and the final physical reroll in order', (
   expect(frames.indexOf(awards[1])).toBeLessThan(
     frames.findIndex((e) => e.type === 'DICE_REROLL_STARTED' && e.rollReason === 'manual'),
   );
+});
+
+it('tracks each participant across reload and additional AP without consuming an announcement', () => {
+  const s = fixtureSettings('Equal boards');
+  s.upgrades = {quicken:1,flurry:false};
+  const b = new CompetitiveBattle(configuredBattle(s));
+  for (const repeat of [false,false,false,true]) {
+    expect(b.recurringTurn).toBe(repeat);
+    expect(CompetitiveBattle.restore(b.serialize()).recurringTurn).toBe(repeat);
+    const a = battlePlays(b.inspect(b.active).board)[0];
+    expect(b.submit(b.command(a)).error).toBeUndefined();
+  }
 });

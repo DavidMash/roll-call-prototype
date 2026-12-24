@@ -534,6 +534,11 @@
   position: absolute;
   bottom: 1px;
 }
+.duel .signature-crown {
+  vertical-align: -0.1em;
+  margin-right: 0.15em;
+  pointer-events: none;
+}
 .duel .scorecard-row-copy {
   min-width: 0;
 }
@@ -1064,3 +1069,8 @@
   font-size: clamp(11px, 3cqw, 14px);
   padding-inline: 4px;
 }
+
+.exhaustion-band { text-align: center; }
+.exhaustion-band p { font-size: clamp(18px, 3vw, 28px); margin: 0 0 .35em; color: white; text-transform: none; }
+.exhaustion-band[data-side='opponent'] { border-left: 4px solid currentColor; }
+.exhaustion-band[data-side='ally'] { border-right: 4px solid currentColor; }

@@ -133,7 +133,14 @@ export function selectChapterCharacter(state: GameState, chapter: number, regist
   const journal = state.quests ??= emptyQuestJournal();
   journal.opportunities.push(chapter);
   if (revision < 20 && !probabilityCheck(questRandom(state.seed, chapter, 'opportunity'), encounterChance(chapter))) return;
-  return chooseCharacter(pool, questRandom(state.seed, chapter, 'character'), revision);
+  const selected = chooseCharacter(pool, questRandom(state.seed, chapter, 'character'), revision);
+  // Keep the original mandatory encounter draw and every non-repeat intact.
+  const previous = journal.contracts.at(-1);
+  if (revision < 23 || previous?.chapter !== chapter - 1 || previous.character !== selected) return selected;
+  const alternatives = pool.filter(id => id !== selected && isQuestIssuer(id));
+  return alternatives.length
+    ? chooseCharacter(alternatives, questRandom(state.seed, chapter, 'alternate-presenter'), revision)
+    : selected;
 }
 
 export function createChapterQuest(state: GameState, chapter: number, character: OrdinaryCharacter, registry: QuestRegistry): Quest {

@@ -13,6 +13,7 @@ import { TeamBattle } from './teamBattle';
 import { battlePlays } from './battleAvailability';
 import { resumeLesson, saveLessonMove } from '../dev/alliedTrial';
 import { activeFace, scoringPips } from './dice';
+import { placeFlameInstance } from './flames';
 import { rosterDice } from './inventory';
 import { planNpc } from './npcController';
 import { observeBattle } from './npcObservation';
@@ -22,7 +23,7 @@ import { cloneGameState } from './ledger';
 import { unlockFixtureShop } from '../dev/kingdoms/fixtures';
 import { grantItem } from './items';
 import { dailyChallengeAt, replayDailyActions, type DailySetupFactory } from '../../server/dailyRunVerifier';
-import { CARTEL_RULESET, GUARDIAN_RULESET, WORLD_RULESET } from './rulesRevision';
+import { snapshotRuleset } from './rulesRevision';
 import { activeEncounterDice } from './bosses';
 import type { BattleAction } from './battle';
 import type { GameState } from './types';
@@ -158,11 +159,11 @@ function journey(s: GameState, size?: number, planningMs?: number[]) {
     opening,
   ];
 }
-test.each([19,20,21] as const)('authoritative local Daily replay of a natural Chapter through settlement v%i', (rulesRevision) => {
+test.each([19,20,21,22,23] as const)('authoritative local Daily replay of a natural Chapter through settlement v%i', (rulesRevision) => {
   const seed = 'clock-22';
   const start = newRun(seed, undefined, { rulesRevision });
   const setup: DailySetupFactory = () => ({ ...start, state: cloneGameState(start.state) });
-  const challenge = { ...dailyChallengeAt(Date.now(), rulesRevision === 21 ? CARTEL_RULESET : rulesRevision === 20 ? WORLD_RULESET : GUARDIAN_RULESET), seed };
+  const challenge = { ...dailyChallengeAt(Date.now(), snapshotRuleset(rulesRevision)), seed };
   const s = camp(setup(challenge).state);
   setup.encounter = (_, run) =>
     run.round === 5 && fixtureAction(run)?.type === 'NEXT_ROUND' ? guardianLaunch(run) : undefined;
@@ -176,7 +177,7 @@ test.each([19,20,21] as const)('authoritative local Daily replay of a natural Ch
   expect(restored.battleJournal).toEqual(s.battleJournal);
   expect(restored.lives).toBe(s.lives);
 });
-test.each([19, 20, 21] as const)('Time Machine recreates the Guardian opportunity and initial boards v%i', (rulesRevision) => {
+test.each([19, 20, 21, 22, 23] as const)('Time Machine recreates the Guardian opportunity and initial boards v%i', (rulesRevision) => {
   const s = camp(newRun('clock-22', undefined, { rulesRevision }).state);
 
   const launch = guardianLaunch(s);
@@ -199,6 +200,8 @@ test.each([19, 20, 21] as const)('Time Machine recreates the Guardian opportunit
   expect(guardianLaunch(again)).toEqual(launch);
   const repeat = openBattle(again, guardianLaunch(again)).battle;
   expect(again.battleJournal!.pending!.opportunity).toBe(opportunity);
+  expect(repeat.endZone).toBe(b.endZone);
+  expect(before.endZone).toBe(b.endZone);
   expect(repeat.inspect('human').board.boss).toEqual(b.inspect('human').board.boss);
   expect(repeat.inspect('opponent').board.dice).toEqual(b.inspect('opponent').board.dice);
 });
@@ -337,8 +340,9 @@ test('Double or Nothing returns the exact tribute once', () => {
   expect(b.inspect('human').board.score).toBe(0n);
 });
 
-test('guaranteed Escape Rope retry keeps the lesson, equipment and attempt cost', () => {
+test.each([19,23] as const)('guaranteed Escape Rope retry keeps the lesson, equipment and attempt cost v%i', revision => {
   const s = taughtCamp();
+  s.rulesRevision = revision;
   const rope = grantItem(s, 'escapeRope');
   const lives = s.lives,
     launch = guardianLaunch(s);
@@ -354,7 +358,7 @@ test('guaranteed Escape Rope retry keeps the lesson, equipment and attempt cost'
   expect(guardianLaunch(s).team).toEqual(launch.team);
   expect(guardianLaunch(s).offer.opponent).toEqual(launch.offer.opponent);
 });
-test.each([19,20,21] as const)('defeat preserves mandatory opponent, next attempt starts with a clean Trial v%i', (rulesRevision) => {
+test.each([19,20,21,22,23] as const)('defeat preserves mandatory opponent, next attempt starts with a clean Trial v%i', (rulesRevision) => {
   const s = camp(newRun('castle-87', undefined, { rulesRevision }).state);
   const lives = s.lives,
     launch = guardianLaunch(s);
@@ -368,13 +372,16 @@ test.each([19,20,21] as const)('defeat preserves mandatory opponent, next attemp
     if (a.type === 'RETRY_ROUND') break;
     retry = dispatch(retry, a).state;
   }
+  const frozen = retry.battleJournal!.retry!.terms!;
   const second = openEncounter(retry, guardianLaunch(retry)).battle;
+  expect(second instanceof TeamBattle ? second.zone : second.endZone).toBe(frozen.endZone);
+  expect(retry.battleJournal!.pending!.terms).toEqual(frozen);
   if (rulesRevision >= 20)expect(second.events.flatMap(receipt=>receipt.events).some(e=>e.type==='MAP_TRANSITION' && e.toNode==='boss:6')).toBe(false);
   expect(second.inspect('human').board.boss).toMatchObject({
     switches: 0,
   });
 });
-test.each([19,20,21] as const)('conquest returns through the ordinary reward and Inferno path v%i', (rulesRevision) => {
+test.each([19,20,21,22,23] as const)('conquest returns through the ordinary reward and Inferno path v%i', (rulesRevision) => {
   let s = camp(newRun('clock-22', undefined, { rulesRevision }).state);
   journey(s);
   const phases = new Set<string>();
@@ -429,4 +436,61 @@ test('a known Free Play participates in the new Pendulum schedule', () => {
     r.events.filter((e) => e.type === 'HAND_SCORE_FINALIZED' && e.playSource === 'freePlay'),
   ).toHaveLength(1);
   expect(b.inspect('human').board.boss).toMatchObject({ switches: 1, requestedSection: 'right' });
+});
+
+test('the real Curtain Call chain contributes each sustained factor exactly once',()=>{
+  const s=camp(newRun('clock-5',undefined,{rulesRevision:23}).state);
+  s.lives=1;
+  s.shop!.diePurchased=true;
+  rosterDice(s)[0].effects=[createDieEffect(0,'freePlay')];
+  placeFlameInstance(s,'epinephrine',100);
+  placeFlameInstance(s,'punchCard',100);
+  unlockFixtureShop(s);
+  const b=openBattle(s,guardianLaunch(s)).battle;
+  const r=b.submit(b.command({type:'MANUAL_REROLL',dieIds:[0]}));
+  expect(r.error).toBeFalsy();
+  expect(r.events.filter(e=>e.type==='HAND_SCORE_FINALIZED'&&e.playSource==='freePlay')).toHaveLength(1);
+  expect(r.events.filter(e=>e.type==='HAND_XMULT_CHANGED').map(e=>e.flame)).toEqual(['epinephrine','punchCard']);
+});
+
+import { graduatedKing } from '../dev/king';
+import { reviewModel } from '../dev/guardianModels';
+
+test('revision 23 graduates through the matched models without changing initiative or planning', () => {
+  for (const ch of [1,2,3,5,10,15,16,20,25,30,50,100,250,300]) {
+    const camp = guardCamp('clockwork', 0, undefined, ch);
+    const original = guardianLaunch(camp);
+    camp.rulesRevision = 23;
+    const current = guardianLaunch(camp);
+    expect(current.controller).toEqual(original.controller);
+    expect(current.offer.baseAP).toEqual(original.offer.baseAP);
+    expect(current.offer.initiative).toBe(original.offer.initiative);
+    const baseline = graduatedKing(camp.seed,ch).opponent;
+    const expected = structuredClone(baseline);
+    if (ch >= 2) {
+      expected.signature = {kingdom:'clockwork',hand:'smallStraight'};
+      expected.levels!.smallStraight = Math.max(expected.levels!.smallStraight!, [7,9,11,13][Math.min(ch,5)-2]);
+    }
+    expect(current.offer.opponent).toEqual(expected);
+    if (ch <= 15) {
+      reviewModel(original, ch === 1 ? 'A' : ch === 2 ? 'B' : 'D', 'clockwork');
+      expect(baseline).toEqual(original.offer.opponent);
+    }
+    const gear = current.offer.opponent;
+    const dice = Object.values(gear.inventory.instances).map(d=>d.effects.map(e=>e.type+e.level).join('+'));
+    console.log('G2GEAR',ch,dice.join(' '),JSON.stringify(gear.levels));
+    expect(guardianLaunch(camp)).toEqual(current);
+  }
+});
+
+test.each([false, true])('restores the captured v23 opponent with signature present = %s', present => {
+  const s = guardCamp('clockwork', 0, undefined, 2);
+  s.rulesRevision = 23;
+  const launch = guardianLaunch(s);
+  if (!present) launch.offer.opponent = graduatedKing(s.seed, 2).opponent;
+  const captured = structuredClone(launch.offer.opponent);
+  openBattle(s, launch);
+  const restored = restoreBattle(cloneGameState(s));
+  expect(restored.configuration.opponent).toEqual(captured);
+  expect(!!restored.configuration.opponent.signature).toBe(present);
 });

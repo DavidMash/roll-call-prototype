@@ -39,7 +39,7 @@ export async function seedRunSession(page: Page, state: GameState, slot: 'normal
       transaction.onerror = () => reject(transaction.error);
       transaction.onabort = () => reject(transaction.error);
     });
-  }, { databaseName: RUN_DATABASE_NAME, databaseVersion: RUN_DATABASE_VERSION, sessionFormatVersion: SESSION_FORMAT_VERSION, slot, state,
+  }, { databaseName: RUN_DATABASE_NAME + (new URL(page.url()).searchParams.get('guest') === '1' ? '-guest' : ''), databaseVersion: RUN_DATABASE_VERSION, sessionFormatVersion: SESSION_FORMAT_VERSION, slot, state,
     runId: ledger.runId, coverage: ledger.coverage, chunks, scenario });
 }
 

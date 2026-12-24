@@ -64,7 +64,7 @@ export function ScenarioDetails({ scenario, completed, animatedDice = false, onB
           <div><small>GOAL</small><strong>{formatExactScore(scenario.startingTarget)}</strong></div>
           <div><small>GOLD</small><strong><CurrencyAmount currency="gold" value={scenario.startingGold} /></strong></div>
           <div><small>TEMPER</small><strong><CurrencyAmount currency="temper" value={scenario.startingTemper} /></strong></div>
-          <div><small>LIVES</small><strong>{scenario.startingLives}</strong></div>
+          <div><small>HEARTS</small><strong>{scenario.startingLives}</strong></div>
           <div><small>ROSTER</small><strong>{scenario.roster.length} / {preview.infernoRewards.upgrades.rosterCap}</strong></div>
           <div><small>START</small><strong>SCENARIO ROUND 1</strong></div>
         </SimpleGrid>

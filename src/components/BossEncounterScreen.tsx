@@ -1,3 +1,4 @@
+import { scheduledStake } from '../game/battleTerms';
 import { EncounterRule } from './EncounterRule';
 import { targetForRound, startingTargetForScenario } from '../game/goals';
 import { formatExactScore } from '../game/copy';
@@ -27,10 +28,10 @@ export function BossEncounterScreen({ board, busy, submit }: {
         <Badge className="boss-encounter-tier" variant="light">{tier} · {chapterLabel(intro.round)}</Badge>
         <Text className="boss-encounter-kicker">ENCOUNTER AHEAD</Text>
         <Title id="boss-encounter-name" order={1}>{boss.name}</Title>
-        <Text className="boss-encounter-rule" ta="center"><EncounterRule encounter={boss}/></Text>
+        <Text className="boss-encounter-rule" ta="center">{boss.treasury?.mechanic === 'juggler' ? 'Manually Play a Left Hand to roll an extra available Die and earn Gold. Up to 25 Gold.' : <EncounterRule encounter={boss}/>}</Text>
         {boss.treasury && <Text fs="italic" ta="center">{boss.treasury.flavor}</Text>}
-        {(boss.kingdom || boss.treasury) && <Text>{boss.kingdom && (board.rulesRevision ?? 1) >= 19 ? 'End Zone' : 'Goal'} · {formatExactScore(targetForRound(intro.round, intro.boss, r => board.bossSchedule[r],
-          startingTargetForScenario(board.scenario), board.rulesRevision))}</Text>}
+        {(boss.kingdom || boss.treasury) && <Text>{boss.kingdom && (board.rulesRevision ?? 1) >= 19 ? 'End Zone' : 'Goal'} · {formatExactScore(scheduledStake(board,intro.round,targetForRound(intro.round, intro.boss, r => board.bossSchedule[r],
+          startingTargetForScenario(board.scenario), board.rulesRevision)))}</Text>}
         <Text className="boss-encounter-reward" fw={900}><EncounterBonus treasuryPaid={boss?.treasuryPaid} treasury={!!boss?.treasury} miniBoss={miniBoss} /></Text>
       </Stack>
     </Paper>

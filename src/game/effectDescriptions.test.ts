@@ -58,7 +58,7 @@ describe('structured beginner-facing effect copy', () => {
     // The trigger must have its own number even when the cap is shown alongside it.
     const trigger = copy.split(' Adds +4 to Max Charge')[0];
     expect(trigger).toMatch(/×\d/);
-    expect(trigger).toContain(isChargeFlame(id) ? 'Charge' : 'XMult');
+    expect(trigger).toContain(isChargeFlame(id) ? 'Charge' : 'XMULT');
     if (isChargeFlame(id)) expect(copy).toContain('+4 to Max Charge (×5 solo)');
   });
 
@@ -75,18 +75,18 @@ describe('structured beginner-facing effect copy', () => {
       expect(plainDescription(specialDieVerboseDescription(type, 1)), type).toContain(`${first} ${first === 1 ? 'time' : 'times'} per Round`);
       expect(plainDescription(specialDieVerboseDescription(type, 2)), type).toContain(`${second} times per Round`);
     }
-    expect(plainDescription(specialDieVerboseDescription('freePlay', 3))).toBe("Before you Manually Reroll this die, it Free Plays the Left Hand matching its current Exposed Face. During that Free Play, this die's Pips are multiplied by its Curtain Call level. Ranks without a Scorecard Left Hand use an unmodified virtual rank Hand without creating or consuming a Scorecard entry.");
+    expect(plainDescription(specialDieVerboseDescription('freePlay', 3))).toBe("Before you Manually Reroll this Die, it Free Plays the Left Hand matching its current Exposed Face. During that Free Play, this Die's PIPS are multiplied by its Curtain Call level. Ranks without a Scorecard Left Hand use an unmodified virtual rank Hand without creating or consuming a Scorecard entry.");
     expect(plainDescription(flameVerboseDescription('targetPractice'))).toContain('Target Hand');
     expect(plainDescription(flameVerboseDescription('lowball'))).toContain('1, 2, or 3');
     expect(plainDescription(flameVerboseDescription('hotStreak'))).toContain('top to bottom');
     expect(plainDescription(specialDieVerboseDescription('chameleon', 1))).toContain('permanently');
-    expect(plainDescription(specialDieVerboseDescription('conjoined', 1))).toContain('acts like two dice');
+    expect(plainDescription(specialDieVerboseDescription('conjoined', 1))).toContain('acts like two Dice');
   });
 
   it('keeps dynamic values and Round terminology tied to the canonical descriptions', () => {
-    expect(plainDescription(specialDieVerboseDescription('bonus', 3))).toContain('+12 Pips');
+    expect(plainDescription(specialDieVerboseDescription('bonus', 3))).toContain('+12 PIPS');
     expect(plainDescription(specialDieVerboseDescription('clockwork', 2))).toContain('next 6 Rolls');
-    expect(plainDescription(specialDieVerboseDescription('teamPlayer', 2))).toContain('3 times as many Pips');
+    expect(plainDescription(specialDieVerboseDescription('teamPlayer', 2))).toContain('3 times as many PIPS');
     expect(plainDescription(specialDieVerboseDescription('doubleTime', 5))).toContain('5 additional times');
     expect(plainDescription(specialDieVerboseDescription('doubleTime', 5, 1))).toContain('1 additional time, with a 25% chance');
     expect(plainDescription(specialDieVerboseDescription('jackpot', 2))).toContain('6 Gold');

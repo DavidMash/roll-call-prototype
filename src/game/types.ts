@@ -792,6 +792,7 @@ export interface RoundPayout {
   totalRoundRewardGold: number;
 }
 export interface RoundSummaryGoldSources {
+  treasuryEarnedGold?: number;
   treasuryGold?: number;
   baseRewardGold: number;
   unusedRerollGold: number;
@@ -1254,6 +1255,7 @@ export interface EventRecord {
   rawScore?: ExactDecimal;
   amount?: number | ExactScore;
   source?: ScoreSource;
+  treasuryCredit?: 'gold' | 'temper';
   goldSource?: GoldSource;
   goldSpendSource?: GoldSpendSource;
   rarity?: DiceRarity;

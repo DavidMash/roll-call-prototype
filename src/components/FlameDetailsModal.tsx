@@ -1,3 +1,4 @@
+import { flameBenefit, triggerFor } from './flameCopy';
 import { Badge, Button, Group, Modal, Progress, Stack, Text } from '@mantine/core';
 import { BRIBERY_ROUND_GOLD_CAP, briberyFactor, briberyXMultPerGold, flameDetailsPresentation, flameInstanceById, FLAMES } from '../game/flames';
 import type { Action, Board, DiceInventory, Flame, FlameInstanceId, FlameStage } from '../game/types';
@@ -35,6 +36,8 @@ export function FlameDetailsModal({ board, inventory: _inventory, target, busy: 
       <Button variant="default" onClick={onClose}>CLOSE</Button></Stack>
   </Modal>;
   const details = flameDetailsPresentation(flameId, invested, board);
+  const hasLiveValue = details.maxChargeContribution !== null ||
+    ['hotStreak', 'topDown', 'countDown', 'bribery'].includes(flameId);
   const stage = instance?.stage ?? 'ember';
   return <Modal opened={target !== null && (target.kind === 'offer' || !!instance)} onClose={onClose}
     title={definition.name} centered transitionProps={{ duration: 0 }} data-testid="flame-details-modal"
@@ -50,19 +53,20 @@ export function FlameDetailsModal({ board, inventory: _inventory, target, busy: 
       {isEmber && <Text size="sm" fw={850} c="orange">Complete this Bonfire: <CurrencyAmount currency="temper" value={10} sign="+" /></Text>}
       <div className="modal-stat flame-current-effect" data-testid="flame-current-effect">
         {details.maxChargeContribution !== null && <Text size="sm"><strong>Solo Max Charge:</strong> ×{formatPlayerNumber(details.maxChargeContribution)} <span>(multiple Charge Flames add pair synergy)</span></Text>}
-        <Text size="sm"><strong>{details.currentLabel}:</strong> {details.currentValue}</Text>
+        <Text size="sm"><strong>{triggerFor(flameId, board.rulesRevision)}</strong> {invested === 0 ? 'Inactive' : hasLiveValue
+          ? details.currentLabel + ': ' + details.currentValue : flameBenefit(flameId, invested, board.rulesRevision)}</Text>
       </div>
       <RichDescription copy={linkTerms(description, ['gold', 'capacity', 'charge'])} />
       {bonfirePreview}
       {flameId === 'fetch' && <Text size="sm" fw={700} c="orange">FETCH Face: {board.fetchTarget ? `${activeDieLabel(board, board.fetchTarget.dieId)} face ${board.fetchTarget.physicalFace}` : 'Not set'}</Text>}
       {flameId === 'targetPractice' && <Text size="sm" fw={700} c="orange">Target Hand: {board.targetPracticeHand ? HANDS[board.targetPracticeHand].name : 'Not set'}</Text>}
       {flameId === 'bribery' && <div className="modal-stat" data-testid="bribery-runtime-details">
-        <Text size="sm"><strong>Added per Gold:</strong> +{formatPlayerNumber(briberyXMultPerGold(invested))} XMult</Text>
+        <Text size="sm"><strong>Added per Gold:</strong> +{formatPlayerNumber(briberyXMultPerGold(invested))} XMULT</Text>
         <Text size="sm"><strong>Round cap:</strong> <CurrencyAmount currency="gold" value={BRIBERY_ROUND_GOLD_CAP} /></Text>
         <Text size="sm"><strong>Pending:</strong> {board.interactiveFlames.briberyPendingGold > 0
           ? `×${formatPlayerNumber(briberyFactor(invested, board.interactiveFlames.briberyPendingGold))} armed (${board.interactiveFlames.briberyPendingGold} Gold)`
           : '×1 · not armed'}</Text>
-        {invested <= 0 && <Text size="xs" c="dimmed">Stoke this Ember before Bribery can add XMult.</Text>}
+        {invested <= 0 && <Text size="xs" c="dimmed">Stoke this Ember before Bribery can add XMULT.</Text>}
       </div>}
     </Stack>
   </Modal>;

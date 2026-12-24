@@ -6,11 +6,13 @@ for (const width of [320, 390, 430, 768, 1280])
   test('real Merchant restores purchases at ' + width, async ({ page }, info) => {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 850 });
     await page.emulateMedia({ reducedMotion: width === 390 ? 'no-preference' : 'reduce' });
-    const start = liveMerchantFixture(4, width === 390 ? 'full' : 'premium');
+    const start = liveMerchantFixture(4, width === 390 ? 'full' : 'premium', width === 390 ? 21 : undefined);
     await installRunState(page, start);
     await enterRun(page);
-    const wallet = page.getByTestId('merchant-gold');
+    const wallet = page.getByTestId('stat-gold');
     await expect(wallet).toBeVisible();
+    await expect(page.getByTestId('stat-temper')).toBeVisible();
+    await expect(page.locator('.merchant-speaker,.merchant-wallet,.encounter-intro')).toHaveCount(0);
     await page.screenshot({ path: info.outputPath('visit-' + width + '.png'), fullPage: true });
     await page.reload();
     await enterRun(page);
@@ -74,8 +76,8 @@ test('keyboard inspection, unconfirmed sale and departure survive refresh', asyn
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.reload();
   await enterRun(page);
-  await page.getByRole('button', {name:/Inventory ·/}).click();
-  await page.getByRole('button', {name:/Sell ·/}).first().click();
+  await page.getByRole('button', {name:/Open item inventory/i}).first().click();
+  await page.getByRole('button', {name:/Sell Pelt for 10 Gold/}).first().click();
   await expect(page.getByRole('dialog')).toContainText('Your Hunter payment will decrease');
   await page.reload();
   await enterRun(page);

@@ -1,0 +1,5 @@
+# Merchant economics
+
+Revision 22 → 23 regular Gold by rarity is 15→10, 30→20, 45→35 and 60→50. No Item-specific price overrides. Specialty prices remain fixed at 10/20/30/40, so Common and Uncommon now match regular prices. We suppress identical strikeouts. Review that loss of savings before release. Favor still controls refresh and specialty selection. Resale, replacement proceeds, free rewards and Dice discounts stay separate.
+
+Matched 100 neutral opening shelves (merchant.test.ts, shelf-0…99) yielded 132 Common, 111 Uncommon, 47 Rare and 10 Legendary. Individually affordable offers out of 300 at 10/20/35/50 Gold rose from 0/132/243/290 to 132/243/290/300. At 38 Gold the playtest shelf adds Hot Iron to Whistle and Rewinder. Whistle leaves 18 instead of 8, enough for the next 15G Die or nine versus four 2G Training purchases if available at that cost. At 49 all three are still individually affordable, both 20G Items now fit together, all three total 50. At 46 all three still fit individually. Cherry Bomb leaves 11 instead of 1, covering the next 10G Die or five 2G upgrades. Local comparisons hold inventory, later income and interest fixed.

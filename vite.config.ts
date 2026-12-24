@@ -1,19 +1,26 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
-import { loadEnv } from 'vite';
+import { loadEnv, type Plugin } from 'vite';
 import { rollCallAccountPlugin } from './server/viteAccountPlugin.ts';
+
+// Vite skips null overrides when merging nested config. Install the exclusions
+// after that merge so an explicit createServer({ server: { watch: null } })
+// still selects the no-op watcher used by browser verification.
+const localOutputs: Plugin = {
+  name: 'roll-call-local-outputs',
+  apply: 'serve',
+  config(config) {
+    if (config.server?.watch === null) return;
+    const ignored = ['artifacts', '.wrangler', '.roll-call', 'test-results', 'playwright-report',
+      'coverage', 'dist', 'dist-worker', 'dist-server'].map(dir => `**/${dir}/**`);
+    return { server: { watch: { ignored } } };
+  },
+};
 
 export default defineConfig(({ mode }) => {
   const environment = { ...process.env, ...loadEnv(mode, process.cwd(), '') };
   return {
-    // Local traces, captures and databases can change thousands of times per run.
-    server: {
-      watch: {
-        ignored: ['artifacts', '.wrangler', '.roll-call', 'test-results', 'playwright-report',
-          'coverage', 'dist', 'dist-worker', 'dist-server'].map(dir => `**/${dir}/**`),
-      },
-    },
-    plugins: [...(mode === 'test' ? [] : [rollCallAccountPlugin(environment)]), react()],
+    plugins: [localOutputs, ...(mode === 'test' ? [] : [rollCallAccountPlugin(environment)]), react()],
     test: { include: ['src/game/**/*.test.ts', 'src/achievements/**/*.test.ts', 'src/tips/**/*.test.ts',
       'src/dev/**/*.test.ts', 'src/components/**/*.test.tsx', 'src/cloud/**/*.test.ts', 'server/**/*.test.ts'], environment: 'node' },
   };

@@ -1,5 +1,7 @@
 import { Badge, Button, Group, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core';
-import { CURATED_DIE_BUILDS, INFERNO_REWARD_OFFERS } from '../game/infernoRewards';
+import { handRequirement, handStats, leftBaselineLevel, rightBaselineLevel, leftHand } from '../game/hands';
+import { formatPlayerNumber } from '../game/copy';
+import { CURATED_DIE_BUILDS, INFERNO_HAND_BY_OFFER, INFERNO_REWARD_OFFERS } from '../game/infernoRewards';
 import { SPECIAL_DICE } from '../game/specialDice';
 import type { Action, Board, DiceInventory, DiceSlotRef } from '../game/types';
 import { CollectibleDieVisual } from './CollectibleDieVisual';
@@ -61,6 +63,8 @@ export function InfernoRewardScreen({ board, inventory, busy, animatedDice = fal
     <SimpleGrid cols={{ base: 1, sm: Math.max(1, Math.min(3, selection.offers.length)) }} spacing="md">
       {selection.offers.map(id => {
         const definition = INFERNO_REWARD_OFFERS[id];
+        const hand=INFERNO_HAND_BY_OFFER[id];
+        const level=hand?(leftHand(hand)?leftBaselineLevel:rightBaselineLevel)(board.handLevels,board.infernoRewards.unlockedHands):0;
         const build = CURATED_DIE_BUILDS[id];
         const recycled = selection.recycledOfferIds.includes(id);
         const claimed = selection.claimedOnScreen.includes(id);
@@ -70,7 +74,9 @@ export function InfernoRewardScreen({ board, inventory, busy, animatedDice = fal
             <Group justify="space-between" align="flex-start"><Title order={3}>{definition.name}</Title>
               <Badge size="xs" variant="outline">{definition.category.toUpperCase()}</Badge></Group>
             <Group gap="xs"><RarityBadge rarity={definition.rarity} compact />{recycled && <Badge size="xs" color="gray">RECYCLED</Badge>}</Group>
-            <Text style={{ flex: 1 }}>{definition.description}</Text>
+            <Text style={{ flex: 1 }}>{hand ? <>
+              {handRequirement(hand)}<br/>Level {level} · ×{formatPlayerNumber(handStats(hand,level).handMultiplier)} MULT
+            </> : definition.description}</Text>
             {build && <Paper p="xs" className="inferno-die-build"><Text size="xs" fw={850} tt="uppercase">Component build</Text>
               <Text size="sm">{build.map(([type, level]) => `${SPECIAL_DICE[type].name} ${level}`).join(' + ')}</Text></Paper>}
             <Button color="orange" disabled={busy || claimed} onClick={() => submit({ type: 'CHOOSE_INFERNO_REWARD', offerId: id })}>

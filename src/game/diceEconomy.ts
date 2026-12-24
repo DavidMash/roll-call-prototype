@@ -87,12 +87,12 @@ export function purchaseDie(inventory: DiceInventory, type: SpecialDieType): { d
 export function fusionEffectSummary(type: SpecialDieType, fromLevel: number, toLevel: number, revision: RulesRevision = 2): { label: string; before: string; after: string } {
   const numeric = (level: number): string => {
     switch (type) {
-      case 'basic': return `×${level} raw face Pips`;
-      case 'bonus': return `+${CONFIG.bonusPips * level} Pips`;
-      case 'workout': return `+${CONFIG.workoutPipsPerScore * level} Pips per Score`;
+      case 'basic': return `×${level} raw face PIPS`;
+      case 'bonus': return `+${CONFIG.bonusPips * level} PIPS`;
+      case 'workout': return `+${CONFIG.workoutPipsPerScore * level} PIPS per Score`;
       case 'blackMarket': return `+${10 * level} Gold per Hand, max +${100 * level}`;
       case 'bootleg': return `×${level} copied levels`;
-      case 'kingpin': return `+${level} × current Pips`;
+      case 'kingpin': return `+${level} × current PIPS`;
       case 'vintage': return `+${level} Gold per Score, max +${90 * level}`;
       case 'golden': return `${3 * level} Gold/Round`;
       case 'clockwork': return `${3 * level} controlled Rerolls`;
@@ -100,16 +100,16 @@ export function fusionEffectSummary(type: SpecialDieType, fromLevel: number, toL
       case 'teamPlayer': return `×${level + 1}`;
       case 'loneWolf': return `${level + 1} Scores`;
       case 'tank': return `Cannon finish level ${level}`;
-      case 'freePlay': return `×${level} die Pips`;
+      case 'freePlay': return `×${level} Die PIPS`;
       case 'jumpingBean': return `${level * 3} Uses per Round`;
       case 'doubleTime': {
         const { guaranteed, chance } = doubleTimeScores(level, revision);
         const base = guaranteed ? `Always Scores ${guaranteed + 1} times` : `${chance * 100}% chance to Score twice`;
         return guaranteed && chance ? `${base} + ${chance * 100}% chance to Score ${guaranteed + 2} times` : base;
       }
-      case 'furnace': return `+${CONFIG.furnacePipsPerGoldPerLevel * level} Pips/Gold, max +${CONFIG.furnaceMaxGoldPerRound * CONFIG.furnacePipsPerGoldPerLevel * level}`;
+      case 'furnace': return `+${CONFIG.furnacePipsPerGoldPerLevel * level} PIPS/Gold, max +${CONFIG.furnaceMaxGoldPerRound * CONFIG.furnacePipsPerGoldPerLevel * level}`;
       case 'jealous': return `${level + 1} Scores`;
-      case 'brittle': return `×${level + 1} bonus Pips`;
+      case 'brittle': return `×${level + 1} bonus PIPS`;
       case 'greedy': return `Up to ${level} Gold/Hand`;
       case 'hollow': return level < 53 ? `Forge cost ÷${2 ** level}` : `Forge cost ÷2^${level}`;
       case 'pandora': return `Ranks 1–${6 + level}`;
@@ -121,7 +121,7 @@ export function fusionEffectSummary(type: SpecialDieType, fromLevel: number, toL
     }
   };
   const labels: Partial<Record<SpecialDieType, string>> = {
-    blackMarket: 'Appreciation', bootleg: 'Copied levels', kingpin: 'Running Pips bonus',
+    blackMarket: 'Appreciation', bootleg: 'Copied levels', kingpin: 'Running PIPS bonus',
     liveCargo: 'Automatic rolls', heavyCargo: 'Restraints', fragileCargo: 'Left Hand break chance',
     bonus: 'Scoring bonus', workout: 'Workout growth', vintage: 'Appreciation', golden: 'Gold cap per Round',
     clockwork: 'Clockwork Rolls', jackpot: 'Winning payout', teamPlayer: 'Other-die multiplier', loneWolf: 'Solo Scores',

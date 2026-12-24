@@ -42,10 +42,13 @@ type Stage =
   | 'slide'
   | 'human'
   | 'banner'
+  | 'exhausted'
   | 'live';
 export function bannerDuration(call: Call, speed: Speed) {
   const normal = call.counter
     ? 2000
+    : call.recurring && !call.stand && !call.adrenaline
+      ? (call.side === 'human' ? 600 : 750)
     : call.side === 'human'
       ? call.stand
         ? 1750
@@ -61,6 +64,7 @@ export type Call = {
   stand: boolean;
   adrenaline?: boolean;
   counter?: boolean;
+  recurring?: boolean;
   preview?: boolean;
 };
 export const params = new URLSearchParams(import.meta.env?.DEV ? globalThis.location?.search : '');
@@ -70,7 +74,7 @@ const hold = Math.max(0, Math.min(4000, Number(params.get('hold') ?? 750) || 0))
 
 // One cursor over immutable opening events. Never submit, seek or repeat an engine action here.
 export function usePresentation(
-  b: Pick<CompetitiveBattle, 'sequence' | 'lastStand' | 'result' | 'required'> & { active: ParticipantId },
+  b: Pick<CompetitiveBattle, 'sequence' | 'recurringTurn' | 'lastStand' | 'result' | 'required'> & { active: ParticipantId },
   opening: readonly GameEvent[],
   enabled: boolean,
   speed: Speed,
@@ -78,6 +82,7 @@ export function usePresentation(
   allied = false,
   identity: object = b,
   introduced = false,
+  finished: ParticipantId[] = [],
 ) {
   const instant = speed === 'Instant';
   const [hidden, hide] = useState(document.hidden);
@@ -104,12 +109,16 @@ export function usePresentation(
   const [call, announce] = useState<Call>(() => ({
     side: params.has('banner') ? (params.get('banner') === 'human' ? 'human' : 'opponent') : b.active,
     stand: params.has('stand') || !!b.lastStand,
+    recurring: b.recurringTurn,
     preview: params.has('banner'),
   }));
   const [index, seek] = useState(0);
   const [shifted, shift] = useState(false);
   const [reacted, react] = useState(false);
   const previous = useRef({ battle: identity, side: b.active, stand: !!b.lastStand });
+  const seen = useRef(finished);
+  const [exhausted, setExhausted] = useState<ParticipantId[]>([]);
+  const exhaustionMs = b.result ? 1400 : 1050;
   const first = useRef(true);
   const landed = useRef<GameEvent | null>(null);
   const side = stage === 'ally' || stage === 'human' || stage === 'opponent' ? stage : null;
@@ -136,11 +145,12 @@ export function usePresentation(
       seek(0);
       set('toAlly');
     } else if (stage === 'human') set(params.get('intro') === 'human' ? 'live' : 'banner');
-    else if (stage === 'banner') set('live');
+    else if (stage === 'banner' || stage === 'exhausted') set('live');
   };
   useLayoutEffect(() => {
     if (!enabled) return;
     if (previous.current.battle !== identity) {
+      seen.current = finished;
       previous.current = { battle: identity, side: b.active, stand: !!b.lastStand };
       set('live');
       pause(false);
@@ -152,9 +162,18 @@ export function usePresentation(
       return;
     }
     if (resolving || busy) return;
+    // Only show transitions after the action and its decision/playback have settled.
+    const newlyFinished = finished.filter(id => !seen.current.includes(id));
+    seen.current = finished;
+    if (!instant && newlyFinished.length && (!b.result || ['comparison', 'exhaustion'].includes(b.result.reason))) {
+      setExhausted(newlyFinished);
+      set('exhausted');
+      return;
+    }
     if (!instant && !b.result && previous.current.side !== b.active) {
       announce({
         side: b.active,
+        recurring: b.recurringTurn,
         stand: !!b.lastStand && (!allied || b.required > 0n),
         adrenaline: !!b.lastStand,
         counter:
@@ -185,11 +204,12 @@ export function usePresentation(
     }
     const timers: number[] = [];
     const after = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms * rate));
-    if (stage === 'joined') after(1250, advance);
+    if (stage === 'exhausted') after(exhaustionMs, advance);
+    else if (stage === 'joined') after(1250, advance);
     else if (stage === 'toAlly') after(reduced() ? 0 : 360, advance);
     else if (stage === 'banner') {
       after(100, () => shift(true));
-      after(235, () => react(true));
+      after(call.recurring && !call.stand && !call.adrenaline ? 125 : 235, () => react(true));
       after(bannerDuration(call, speed) / rate, advance);
     } else if (event) {
       // DiceRow normally advances this via its last flight. Keep a failsafe for lost canvases.
@@ -200,7 +220,7 @@ export function usePresentation(
     return () => timers.forEach(clearTimeout);
   }, [stage, index, stop, speed]);
   const target =
-    stage === 'banner'
+    stage === 'exhausted' ? exhausted[0] : stage === 'banner'
       ? shifted
         ? call.side
         : null
@@ -214,7 +234,8 @@ export function usePresentation(
   return {
     stage,
     preparing,
-    bannerMs: bannerDuration(call, speed),
+    exhausted,
+    bannerMs: stage === 'exhausted' ? exhaustionMs * rate : bannerDuration(call, speed),
     call,
     event,
     reacted,

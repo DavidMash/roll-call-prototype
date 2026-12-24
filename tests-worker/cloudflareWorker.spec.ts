@@ -2058,7 +2058,7 @@ test('continues a partial Vault reserve on a second device', async ({browser,req
     await page.getByRole('button',{name:/Continue Free Play, Chapter/}).click();
     const status = page.getByTestId('boss-panel');
     await expect(status).toContainText('20 / 25 Gold');
-    await page.getByRole('button',{name:'Buy Reroll · 5G from Treasury'}).click();
+    await page.getByRole('button',{name:'Buy Reroll · 5G from reserve'}).click();
     await expect(status).toContainText('15 / 25 Gold');
     await expect(page.getByTestId('stat-gold')).toContainText(String(state.gold));
     await page.reload(); await page.getByRole('button',{name:/Continue Free Play, Chapter/}).click();
@@ -2488,9 +2488,12 @@ test('ranked campaign verifies issued actions, rejects forged progression and re
     await clock(Date.parse('2026-12-22T17:00:00Z'));
     const prior=await (await context.request.get('/api/daily',{headers})).json();
     await clock(prior.challenge.cutoffAt+1);
+    const active=await (await context.request.get('/api/daily',{headers})).json();
+    expect(rulesRevision(active.challenge.ruleset)).toBe(21);
+    await clock(active.challenge.cutoffAt+1);
     const status=await (await context.request.post('/api/daily/attempt',{headers})).json();
     expect(status.challenge.ruleset).toBe(CURRENT_RULESET);
-    expect(rulesRevision(status.challenge.ruleset)).toBe(21);
+    expect(rulesRevision(status.challenge.ruleset)).toBe(23);
     const repo=new MemoryRunRepository();
     const write=(s:PortableRunSnapshot,revision:number)=>context.request.put('/api/daily/save',{
       headers,data:{attemptId:status.attempt.id,...saveBody(s,crypto.randomUUID(),revision,revision?s.runId:null)}

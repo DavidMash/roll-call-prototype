@@ -1,0 +1,29 @@
+.chapter-inferno[data-stage=invest] { padding: 6px; min-height: 0; }
+.fire-keeping-section { min-width: 0; width: 100%; text-align: left; }
+.chapter-inferno .fire-keeping-section { max-width: 480px; }
+.fire-keeping-section .fire-keeping-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,285px),1fr)); }
+.chapter-inferno .fire-keeping-card:only-child { width: min(100%,460px); justify-self: center; }
+.fire-keeping-card { overflow-wrap: anywhere; }
+.fire-keeping-section .fire-keeping-card { min-height: 365px; }
+/* Reserve the desktop investment controls' space when Bonfire replaces them. */
+@media (min-width: 768px) {
+  .fire-keeping-section .fire-keeping-card { min-height: 380px; }
+}
+.fire-keeping-card .fire-keeping-stoke { margin-top: auto; }
+.fire-keeping-card input[type=range] { width: 100%; accent-color: #ff9933; min-height: 32px; margin: 2px 0; }
+.stoke-compare { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+.stoke-compare > div { padding: 7px; color: #ccc; background: #181818; border-radius: 5px; font-size: .87rem; }
+.stoke-compare strong { display: block; color: white; }
+.stoke-compare > div + div strong, .flame-offer-description strong { color: #ffbd77; }
+.flame-selection-screen .flame-offer-description strong { display: block; margin-top: 4px; }
+.flame-selection-screen .flame-selection-header { margin: 0; text-align: center; font-size: 1.4rem; display: block; }
+.flame-selection-screen .flame-offer-description { font-size: .89rem; margin: 4px 0 8px; line-height: 1.35; }
+.flame-selection-screen .flame-offers .flame-offer { min-height: 0; }
+.flame-selection-screen .flame-offers .flame-offer-name { font-size: 1rem; line-height: 1.15; white-space: normal; overflow-wrap: anywhere; }
+.flame-selection-screen .flame-offers .mantine-Button-root { font-size: .8rem; min-height: 32px; }
+.flame-selection-screen .flame-offers .flame-offer-info { min-width: 30px; }
+.royal-intro.encounter-intro[data-narration] > div { grid-template-rows: auto auto auto; }
+.encounter-intro[data-narration] p { margin: 0; max-width: 32ch; font-size: clamp(1.1rem,4vw,1.7rem); text-wrap: balance; }
+.encounter-intro[data-narration] p + p { color: #ffe2c1; }
+.encounter-intro[data-narration] svg { filter: drop-shadow(0 0 16px #ff702288); }
+.encounter-intro .inferno-eyes { width: min(65vw,300px,42vh); aspect-ratio: 2.2; }

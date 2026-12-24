@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { enterRun, readRunState } from './uiHelpers';
-const dir = 'artifacts/phase-5e/';
+const dir = 'artifacts/phase-6c/cartel/';
 test('free play uses the development campaign', async ({ page }) => {
   await page.goto('/?seed=dispatch-147&speed=instant');
   await enterRun(page);
-  await expect.poll(async () => (await readRunState(page))?.rulesRevision).toBe(21);
+  await expect.poll(async () => (await readRunState(page))?.rulesRevision).toBe(23);
 });
 test('Cartel, patrol and debt review', async ({ browser, baseURL }) => {
   const context = await browser.newContext({
@@ -42,7 +42,7 @@ test('Cartel, patrol and debt review', async ({ browser, baseURL }) => {
     await page.goto('/contraband?scene=delivery');
     await button('Refuse delivery').click();
     await button('Confirm refusal').click();
-    await page.getByText('We had an agreement.').click();
+    await expect(page.locator('.encounter-intro q')).toHaveText('We had an agreement.');
     await expect(page.getByText('comes to collect.')).toBeVisible();
     await shot('debt');
     expect(errors).toEqual([]);
@@ -55,7 +55,7 @@ test('Cartel, patrol and debt review', async ({ browser, baseURL }) => {
 test('Attack through the interception', async ({ page }) => {
   await page.goto('/contraband?scene=win');
   await page.getByRole('button', { name: 'Attack', exact: true }).click();
-  await expect(page.getByLabel('Battle introduction')).toBeVisible();
+  await expect(page.locator('.duel-names')).toContainText(/POLICE/i);
   await page.waitForTimeout(700);
   await page.screenshot({ path: dir + 'screenshots/police.png' });
 });

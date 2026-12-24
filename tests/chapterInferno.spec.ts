@@ -10,10 +10,11 @@ for (const width of [320, 390, 430, 768, 1280]) {
     await page.setViewportSize({width, height: width < 768 ? 740 : 900});
     await page.emulateMedia({reducedMotion:'reduce'});
     await page.addInitScript(keys => localStorage.setItem('roll-call:tips-progress',JSON.stringify({version:2,seen:keys})), TIP_CATALOG.flatMap(t=>seenKeysForTopic(t.id)));
-    await installRunState(page,atInferno('first'));
+    await installRunState(page,atInferno('first'),'sequenced');
     await enterRun(page);
     const visit = page.getByTestId('chapter-inferno');
-    await expect(visit).toContainText("Well, well");
+    await expect(visit).toContainText("Your campfire suddenly flares up.");
+    await expect(visit.locator('.inferno-eyes')).toHaveCount(0);
     await page.screenshot({path:info.outputPath('intro.png')});
     await visit.getByRole('button',{name:'Skip dialogue'}).press('Enter');
     const gift = page.getByRole('button',{name:'SELECT FLAME',exact:true}).first();
@@ -39,7 +40,9 @@ test.describe('Deal recording',()=>{
  test('Inspect and accept a Deal with a requested Die', async ({page},info)=>{
   await page.setViewportSize({width:1280,height:960});
   await page.goto('/inferno-lab?scene=die');
-  await page.getByRole('button',{name:'Skip dialogue'}).click();
+  await expect(page.getByRole('button',{name:'Skip dialogue'})).toBeVisible();
+  await expect(page.locator('.encounter-intro strong')).toHaveText('THE INFERNO');
+  await expect(page.getByTestId('inferno-meter-screen')).toBeVisible();
   await page.getByRole('button',{name:'Continue',exact:true}).click();
   await expect(page.getByTestId('inferno-deal')).toBeVisible();
   await expect(page.locator('[data-testid^="requested-die-"]')).toBeVisible();
@@ -57,9 +60,9 @@ test.describe('Deal recording',()=>{
   await page.getByRole('button',{name:'SELECT FLAME',exact:true}).first().click();
   await page.getByRole('button',{name:/Stoke Flame ·/}).click();
   await page.getByRole('button',{name:'Next Chapter'}).click();
-  const caravan = page.getByRole('dialog',{name:'The Caravan Quest'});
+  const caravan = page.getByRole('region',{name:'Quest · THE CARAVAN'});
+  await page.getByRole('button',{name:'Skip dialogue'}).click();
   await expect(caravan).toBeVisible();
-  await caravan.getByRole('button',{name:'Skip dialogue'}).click();
   await caravan.getByRole('button',{name:'Accept Quest'}).click();
   await expect(page.getByRole('heading',{name:'Chapter 3 · Round 13'})).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);

@@ -137,3 +137,59 @@ it('keeps every local Daily challenge and IndexedDB fixture name distinct', () =
   const names = [...cases, ...recoveryCases, ...allCampaigns];
   expect(new Set(names).size).toBe(names.length);
 });
+
+import { guardianZone, scheduledStake } from './battleTerms';
+import { guardCamp } from '../dev/guardianFixture';
+import { guardianLaunch } from '../dev/king';
+import { KINGDOM_IDS } from './kingdoms';
+import { openEncounter, restoreTeam } from './battlePersistence';
+import { TeamBattle } from './teamBattle';
+
+it('rounds exactly 33 percent up without floating point conversion', () => {
+  const huge = 10n ** 500n;
+  expect([0n, 1n, 101n, 400n, 1600n, 6400n, 100000n, huge + 1n].map(guardianZone))
+    .toEqual([1n, 1n, 34n, 132n, 528n, 2112n, 33000n, huge / 100n * 33n + 1n]);
+});
+
+it.each(KINGDOM_IDS)('only the scheduled %s King gets the shorter boundary', id => {
+  for (const ally of [undefined, 'Wanderer'] as const) {
+    const s = guardCamp(id, 0, ally);
+    const round = s.round + 1;
+    s.rulesRevision = 22;
+    const legacy = battleTerms(s, round, guardianLaunch(s).offer);
+    expect(legacy.endZone).toBe(legacy.referenceGoal);
+    s.rulesRevision = 23;
+    const launch = guardianLaunch(s);
+    const terms = battleTerms(s, round, launch.offer);
+    const goal = terms.referenceGoal;
+    expect(goal).toBe(legacy.referenceGoal);
+    expect(terms.endZone).toBe((goal * 33n + 99n) / 100n);
+    expect(scheduledStake(s, round, goal)).toBe(terms.endZone);
+    for (const source of ['lesson', 'Hunter', 'debt', 'Police'])
+      expect(battleTerms(s, round, {...launch.offer, source}).endZone).toBe(goal);
+    const b = openEncounter(s, launch).battle;
+    expect(b instanceof TeamBattle ? b.zone : b.endZone).toBe(terms.endZone);
+    expect(s.battleJournal?.flight?.terms).toEqual(terms);
+    expect((b instanceof TeamBattle ? restoreTeam(s) : restoreBattle(s)).serialize()).toEqual(b.serialize());
+  }
+});
+
+it('retains a full-width captured development flight independently of new defaults', () => {
+  const s = guardCamp('clockwork');
+  s.rulesRevision = 23;
+  const launch = guardianLaunch(s);
+  launch.offer.endZone = 400n;
+  openBattle(s, launch);
+  expect(restoreBattle(s).endZone).toBe(400n);
+});
+
+it.each(['friendly','attack','failedRun','challenge','ambush','debt','guardian','routeIntercept','treasury','settle','closing'] as const)(
+  '%s keeps full distance outside scheduled King launches at revision 23', name => {
+    const s = parked(name);
+    const {offer} = campaignLaunch(s)!;
+    const stop = s.routing!.gate!.stop;
+    s.rulesRevision = 23;
+    const t = battleTerms(s, stop.round, {...offer,endZone: undefined}, stop);
+    expect(t.endZone).toEqual(t.referenceGoal);
+  },
+);
