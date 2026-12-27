@@ -18,6 +18,7 @@ export function diePresentationStyle(die: Pick<CollectibleDie, 'effects'>, dieRu
 
 function labelColor(effect: DieEffectInstance) {
   const color = effectColor(effect);
+  if (effect.type === 'kingpin') return `color-mix(in srgb, ${color} 30%, white)`;
   return isCargoType(effect.type) ? `color-mix(in srgb, ${color} 65%, white)` : color;
 }
 

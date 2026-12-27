@@ -323,7 +323,7 @@ export function ShopScreen({ risk, quest, guidance, board: resolvedBoard, invent
           <span className="shop-encounter-compact">NEXT: {preparationName}</span>
         </Badge>}
     </Group></Paper>
-    {guidance}
+    {stage !== 'flames' && guidance}
     {stage==='shop' && risk}
 
     {stage === 'shop' && <Paper p="xs" className="shop-section dice-shop-section" data-testid="dice-shop">
@@ -449,6 +449,8 @@ export function ShopScreen({ risk, quest, guidance, board: resolvedBoard, invent
     </Paper>}
 
     {stage === 'flames' && <FlameInvestment board={board} busy={actionBusy} submit={submit} openFlameDetails={openFlameDetails}/>}
+    {/* A completed tip must not move the next investment target. */}
+    {stage === 'flames' && guidance}
     {nextChapter && departure === 'VISIT CAMPFIRE' && stage === availableShopStages(board).at(-1) &&
       <Text ta="center" size="xs" c="dimmed">The next Kingdom begins after this visit.</Text>}
     <RunActionPortal><RunActionLayout className="shop-action-dock"

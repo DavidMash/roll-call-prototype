@@ -34,7 +34,11 @@ function TrainingSection({ title, hands, levels, shop, gold, busy, onTrain }: {
           : quote.waivedByOnTheHouse ? `free, ${formatPlayerNumber(quote.normalPrice!)} Gold value`
           : `${formatPlayerNumber(quote.actualPrice)} Gold`;
         const compactPrice = quote.actualPrice === null ? 'TRAIN —' : quote.waivedByOnTheHouse
-          ? 'TRAIN FREE' : <span className="button-currency-label">TRAIN <CurrencyAmount currency="gold" value={quote.actualPrice} accessible={false} /></span>;
+          ? 'TRAIN FREE' : <span className="button-currency-label" style={{flexWrap:'wrap',justifyContent:'center',lineHeight:1.15}}>
+            {unaffordable?'LOW GOLD':'TRAIN'} {quote.actualPrice>=1_000_000
+              ? <span>≈{formatOpponentStat(quote.actualPrice)}G</span>
+              : <CurrencyAmount currency="gold" value={quote.actualPrice} accessible={false} />}
+          </span>;
         return <div key={hand} className="training-scorecard-row" data-testid={`training-offer-${hand}`}
           data-tutorial={`training-${hand}`} data-strength-tier={strength}>
           <Popover width={240} position="bottom" withArrow>
@@ -53,12 +57,13 @@ function TrainingSection({ title, hands, levels, shop, gold, busy, onTrain }: {
             <Text size="sm">{handRequirement(hand)}</Text>
             <Text size="sm">Current ×{formatPlayerNumber(stats.handMultiplier)} MULT</Text>
             <Text size="sm">Next level ×{formatPlayerNumber(nextStats.handMultiplier)} MULT</Text>
+            {quote.actualPrice!==null && quote.actualPrice>=1_000_000 && <Text size="sm">Cost · {priceLabel}</Text>}
             {unaffordable && <Text size="sm">{quote.actualPrice===null?'Training unavailable':'Need '+formatPlayerNumber(quote.actualPrice-gold)+' more Gold'}</Text>}
           </Popover.Dropdown></Popover>
           <Button className="training-action" size="compact-xs" color="violet" variant="light"
             disabled={busy || unaffordable} onClick={() => onTrain(hand)} data-testid={`train-${hand}`}
             aria-label={`Train ${HANDS[hand].name} for ${priceLabel}`}>
-            {unaffordable && <span aria-hidden="true">— </span>}{compactPrice}
+            {compactPrice}
           </Button>
         </div>;
       })}

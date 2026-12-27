@@ -30,11 +30,9 @@ export function ContrabandShipment({state,q}:{state:GameState;q:Quest}) {
   </>;
 }
 
-function label(d: ReturnType<typeof manifest>[number]) {
+function label(d: ReturnType<typeof manifest>[number], includeId=true) {
   return (
-    '#' +
-    d.id +
-    ' · ' +
+    (includeId ? '#' + d.id + ' · ' : '') +
     d.slot +
     ' ' +
     (d.index + 1) +
@@ -59,7 +57,7 @@ export function Risk({ state: s }: { state: GameState }) {
       </p>
       {manifest(s).map((d) => (
         <div key={d.id}>
-          {label(d)} {d.slot === 'storage' ? '· protected' : ''}
+          {label(d,false)} {d.slot === 'storage' ? '· protected' : ''}
         </div>
       ))}
     </details>

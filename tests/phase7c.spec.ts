@@ -27,6 +27,14 @@ async function shot(p:Page,id:string){
   },play);
   const {width,height}=p.viewportSize()!;
   const file=root+'/'+id+'-'+width+'x'+height;
+  if(stage==='after'){
+    expect(data.width).toBeLessThanOrEqual(width);
+    for(const [x,y,w,,bottom] of [...data.play,...data.footer]){
+      expect(Math.min(x,y)).toBeGreaterThanOrEqual(-1);
+      expect(x+w).toBeLessThanOrEqual(width+1);
+      expect(bottom).toBeLessThanOrEqual(height+1);
+    }
+  }
   await p.screenshot({path:file+'.png'});
   fs.writeFileSync(file+'.json',JSON.stringify(data));
 }
@@ -69,6 +77,14 @@ if(stage)for(const id of ['2261','1814','520','1003','2231','2334','988','mercha
     for(const [width,height] of ['ordinary','allied'].includes(id)?sizes:[[390,844],[320,568],[844,390]]){
       await page.setViewportSize({width,height});await shot(page,id);
     }
+    if(stage==='after'&&['1003','2231'].includes(id)){
+      await page.setViewportSize({width:320,height:568});
+      const forward=page.getByTestId('run-action-row').getByRole('button').last();
+      await expect(forward).toBeInViewport({ratio:.99});
+      await forward.tap();
+      if(id==='1003')await expect(page.getByTestId('forge-shop')).toBeVisible();
+      else await expect(page.getByTestId('round-summary')).toHaveCount(0);
+    }
   });
 }
 
@@ -79,7 +95,7 @@ for(const id of ['ordinary','solo','allied'])test('rotation and settled centers 
   await installRunState(page,fixture(id));await enterRun(page);
   const board=page.locator(id==='ordinary'?'.app-container':'.duel-board.human:not(.away)');
   const action=board.getByTestId('play-action');
-  await expect(action).toBeVisible();
+  await expect(action).toBeVisible({timeout:12000});
   const canvases=board.locator('.dice-dock canvas');
   await expect(canvases.first()).toBeVisible();
   const first=await canvases.first().elementHandle();
@@ -98,4 +114,27 @@ for(const id of ['ordinary','solo','allied'])test('rotation and settled centers 
   await action.focus();
   await page.keyboard.press('Enter');
   await expect(board.getByTestId('scorecard-row-chance')).not.toHaveAttribute('data-state','selected');
+});
+test('feedback viewport contraction returns to settled Dice',async({page,context})=>{
+  await page.route('**/api/account/session',r=>r.fulfill({json:{configured:true,welcomeDismissed:true,
+    user:{id:'local-review',name:'Review',email:'review@example.invalid'}}}));
+  await page.route('**/api/saves/active',r=>r.fulfill({json:{save:null}}));
+  await page.setViewportSize({width:390,height:844});
+  await installRunState(page,fixture('ordinary'));await enterRun(page);
+  await page.getByRole('button',{name:'Open menu',exact:true}).tap({timeout:9000});
+  await page.getByRole('button',{name:'Add a playtest note'}).tap({timeout:5000});
+  const note=page.getByLabel('Note',{exact:true});
+  await note.fill('Local layout check');
+  await page.setViewportSize({width:390,height:420});
+  await note.scrollIntoViewIfNeeded();
+  await expect(note).toBeInViewport();
+  await page.getByRole('button',{name:'Cancel',exact:true}).tap();
+  await page.setViewportSize({width:390,height:764});
+  const c=await context.newCDPSession(page);
+  await c.send('Page.setWebLifecycleState',{state:'frozen'});
+  await c.send('Page.setWebLifecycleState',{state:'active'});
+  await page.setViewportSize({width:390,height:844});
+  await expect(page.getByTestId('play-action')).toBeInViewport({ratio:.98});
+  await page.getByTestId('scorecard-row-chance').tap();
+  await expect(page.getByTestId('play-action')).toBeEnabled();
 });

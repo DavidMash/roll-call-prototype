@@ -2489,6 +2489,10 @@ button.run-map-node:focus-visible { outline: 2px solid white; outline-offset: 3p
   .active-gameplay .scorecard-panel .scorecard-rows { grid-template-rows: none; grid-auto-rows: minmax(42px,auto); }
   .active-gameplay .scorecard-panel .scorecard-row { min-height: 42px; }
 }
+@media (orientation: portrait) and (max-height: 630px) {
+  /* Leave a full Hand and section heading even with Trial and status strips. */
+  .duel.active-gameplay .duel-board .duel-foot { height: 56px; padding:4px !important; }
+}
 /* Short landscape uses two work areas. Only the Hand list / Round content scrolls. */
 @media (orientation: landscape) and (max-height: 500px) {
   .app-container.active-gameplay:has(> .main-content .round-screen),
@@ -2546,8 +2550,9 @@ button.run-map-node:focus-visible { outline: 2px solid white; outline-offset: 3p
 }
 .duel .battle-difference, .daily-result, [data-testid="summary-score"] { overflow-wrap:anywhere; }
 .training-scorecard-row { grid-template-columns:minmax(0,1fr) minmax(6rem,36%); min-height:58px; }
+:where(.training-scorecard-row) .training-hand-summary { color:inherit; }
 .training-scorecard-row .training-hand-summary {
-  background:none; border:0; text-align:left; font:inherit; color:inherit; padding:2px 0; cursor:pointer; min-height:44px;
+  background:none; border:0; text-align:left; font:inherit; padding:2px 0; cursor:pointer; min-height:44px;
 }
 .training-scorecard-row .training-hand-summary .hand-level {
   display:flex; flex-wrap:wrap; gap:2px 8px; width:auto; white-space:normal; font-size:.78rem; color:#d1d5dc;
@@ -2567,6 +2572,12 @@ button.run-map-node:focus-visible { outline: 2px solid white; outline-offset: 3p
 }
 @keyframes training-highlight { from { color:#79ffe1; text-shadow:0 0 6px #36dda8; } }
 .active-gameplay .scorecard-row.impossible:disabled { opacity:1; filter:none; color:#afb3bb; }
+/* Battle results cap their own width. An already sized grid track must
+   not shrink its contents a second time. */
+.active-gameplay .scorecard-row.impossible .scorecard-row-result {
+  max-width:none; width:3.1rem; flex-direction:column; gap:1px;
+}
+.active-gameplay .scorecard-row.impossible .scorecard-name-line { font-size:.85rem; }
 .hand-impossible { color:#d1d4dc; font-size:.71rem; line-height:1.15; white-space:normal; text-align:right; }
 .main-content .camp-risk { margin:0; padding:4px 8px; font-size:.875rem; }
 .camp-risk summary { cursor:pointer; color:#8ed5ff; text-decoration:underline; padding:6px 0; }
