@@ -40,6 +40,7 @@ import {guardian, KINGDOMS} from '../game/kingdoms';
 import { CharacterEyes } from '../components/characters/CharacterEyes';
 import { HandScorecard } from '../components/HandList';
 import { CollectibleDetails } from '../components/FaceDetailsModal';
+import { DieDirectActions, directActionCount } from '../components/DieDirectActions';
 import { DiceRow } from '../components/DiceRow';
 import { RichDescription } from '../components/RichDescription';
 import { ScoreResolution } from '../components/ScoreResolution';
@@ -1438,6 +1439,9 @@ export function BattlePreview(p: PreviewProps) {
                 <Paper className="dice-dock gameplay-dock" p="xs">
                   <DiceRow
                     participant={b.scope(id)}
+                    directActionRows={humanSide ? Math.max(0, ...board.dice.map(d => d.owner === 'player' ? directActionCount(d) : 0)) : 0}
+                    renderDirectActions={humanSide ? die => die.owner === 'player' && <DieDirectActions
+                      board={board} die={die} busy={locked} actionsEnabled={allow} check={check} submit={perform} /> : undefined}
                     dice={board.dice.filter(d=>board.bossSilenced||board.boss?.type!=='magician'||board.boss.returned||d.id!==board.boss.missingDieId)}
                     wardenLockedIds={!board.bossSilenced&&board.boss?.type==='warden'&&!scene.busy?board.boss.encounterDieIds.filter(id=>board.boss?.type==='warden'&&!board.boss.activeDieIds.includes(id)):[]}
                     rosterSlotById={Object.fromEntries(board.dice.map((d, i) => [d.id, i]))}

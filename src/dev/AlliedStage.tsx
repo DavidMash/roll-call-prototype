@@ -1,3 +1,4 @@
+import { directActions } from '../components/DieDirectActions';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BattlePreview, type PreviewProps } from './BattlePreview';
 import { anticipation, usePresentation, reduced } from './battlePresentation';
@@ -211,8 +212,8 @@ export function AlliedStage(p: Props) {
               });
         } else abilities.push({ type: 'ACTIVATE_ITEM', itemId: item.id });
       }
-    for (const d of human.dice)
-      abilities.push({ type: 'DEPLOY_TANK', dieId: d.id }, { type: 'INVOKE_CHAMELEON', dieId: d.id });
+    for (const d of human.dice) if (d.owner === 'player')
+      for (const action of Object.values(directActions(d))) if (action) abilities.push(action);
     const q = boards.human.quests?.contracts.at(-1);
     if (q?.hunt?.pendingRound !== undefined)
       for (const decision of ['sell', 'leave'] as const)
@@ -238,7 +239,7 @@ export function AlliedStage(p: Props) {
                   : '')
             : a.type === 'RESOLVE_PELT'
               ? a.decision + ' Pelt'
-              : a.type.replaceAll('_', ' ') + ('dieId' in a ? ' · ' + (a.dieId + 1) : '')}
+              : a.type.replaceAll('_', ' ') + ('dieId' in a ? ' · D' + (human.dice.findIndex(d => d.id === a.dieId) + 1) : '')}
         </button>
       );
     });
