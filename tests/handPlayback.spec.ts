@@ -229,6 +229,16 @@ test('spending Charge after the award keeps the breakdown closed, including when
   await page.getByTestId('scorecard-row-largeStraight').click();
   await page.clock.install();
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  const transitions = await page.evaluateHandle(() => {
+    const phases: string[] = [];
+    const monitor = new MutationObserver(() => {
+      const formula = document.querySelector('.score-formula');
+      const phase = !formula ? 'gone' : formula.classList.contains('is-merging') ? 'merge' : 'tiles';
+      if (phase !== phases.at(-1)) phases.push(phase);
+    });
+    monitor.observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:['class']});
+    return {monitor, phases};
+  });
   await page.getByTestId('play-action').click();
   for (const event of events.slice(0, awardIndex)) await page.clock.runFor(rivePlaybackDelay(event, 'sequenced', false));
   await expect(page.getByTestId('hand-final-score')).toBeVisible();
@@ -244,6 +254,9 @@ test('spending Charge after the award keeps the breakdown closed, including when
   await expect(page.getByTestId('hand-accumulator')).toHaveCount(0);
   await page.clock.runFor(700);
   await expect(page.getByTestId('round-score-progress')).toHaveText(`${result.state.score.toLocaleString('en-US')} / 1,000,000`);
+  const trace = await transitions.evaluate(({monitor, phases}) => { monitor.disconnect(); return phases; });
+  expect(trace).toContain('merge');
+  expect(trace.slice(trace.indexOf('merge'))).toEqual(['merge','gone']);
 });
 
 for (const lives of [1, 2]) {

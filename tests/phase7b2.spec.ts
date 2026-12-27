@@ -80,3 +80,20 @@ test('campaign Speed Demon pauses in the menu and commits elapsed time',async({p
   expect(ms).toBeLessThan(8000);
   await page.screenshot({path:'artifacts/phase-7b2/timed-result.png'});
 });
+
+test('battle and ordinary menus share Accelerated across reload',async({page})=>{
+  const s=guardCamp('clockwork',0,undefined,2,undefined,23);
+  await installRunState(page,openEncounter(s,guardianLaunch(s)).resolution.state);
+  await enterRun(page);
+  await page.locator('.menu-trigger:visible').first().click({timeout:6500});
+  await page.getByText('Accelerated',{exact:true}).click({timeout:3000});
+  await page.screenshot({path:'artifacts/phase-7b2/battle-speed.png'});
+  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('roll-call:game-speed'))).toBe('accelerated');
+  await installRunState(page,newRun('shared-preference').state);
+  await page.goto('/?seed=shared-preference');
+  await enterRun(page);
+  await expect(page.locator('[data-playback-speed=accelerated]')).toBeVisible();
+  await page.getByRole('button',{name:'Open menu',exact:true}).click();
+  await expect(page.getByRole('radio',{name:'ACCELERATED'})).toBeChecked();
+  await page.screenshot({path:'artifacts/phase-7b2/ordinary-speed.png'});
+});

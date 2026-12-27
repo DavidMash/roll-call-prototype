@@ -4,7 +4,7 @@ const dir='artifacts/phase-7a/',base='http://127.0.0.1:47998/'
 ;(async()=>{
  const browser=await chromium.launch({channel:'chrome'})
  try{for(const spec of process.argv.slice(2)){ const [i,mode="instant"]=spec.split("-"),out="artifacts/phase-7b2/"+spec;
- const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block'})
+ const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block',...(['2334-seqcut','1814-menu'].includes(spec)?{recordVideo:{dir:'artifacts/phase-7b2/recordings'}}:{})})
  try{
  await page.route('**/*',r=>{
  const url=r.request().url(),p=new URL(url).pathname
@@ -65,7 +65,7 @@ const dir='artifacts/phase-7a/',base='http://127.0.0.1:47998/'
  await page.locator('[data-testid=scorecard-row-'+hand+']:visible').first().click({timeout:3500})
  console.log('playing',await page.locator('button:visible').allInnerTexts().then(a=>a.filter(v=>/^play/i.test(v))))
  await page.getByRole('button',{name:/^play/i}).last().click({timeout:3200})
- if(mode==='seqskip'){await wait(420); await page.getByText('Skip playback',{exact:true}).first().click({timeout:2200})}
+ if(mode==='seqskip'){await wait(420); await page.getByRole('button',{name:'Skip playback'}).first().click({timeout:2200})}
  await wait(3800);await snap('after')
  }else if(i==='2337'){
  await page.locator('.die-selection-target:visible').last().screenshot({path:out+'fresh.png'})
@@ -83,7 +83,7 @@ const dir='artifacts/phase-7a/',base='http://127.0.0.1:47998/'
  }
  if(mode==='seqcut'){
  await wait(390)
- const skip=page.getByText('Skip playback',{exact:true}).first()
+ const skip=page.getByRole('button',{name:'Skip playback'}).first()
  await skip.click({timeout:4000})
  }
  if(mode==='resume'){
@@ -126,6 +126,6 @@ const dir='artifacts/phase-7a/',base='http://127.0.0.1:47998/'
  await snap(label.split(' ')[0])
  }
  }
- }finally{await page.close()}
+ }finally{await page.close();if(page.video())await page.video().saveAs(out+".webm")}
  }}finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

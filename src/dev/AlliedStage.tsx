@@ -102,7 +102,7 @@ export function AlliedStage(p: Props) {
   );
   const frame = launching ? undefined : frames[0];
   const advance = () =>
-    play((old) => (old.launching ? { ...old, launching: false } : { ...old, frames: old.frames.slice(1) }));
+    play((old) => old !== playback ? old : (old.launching ? { ...old, launching: false } : { ...old, frames: old.frames.slice(1) }));
   useEffect(() => {
     if ((!frames.length && !launching) || scene.hidden || scene.paused) return;
     const side = frame?.participant?.participantId;
@@ -297,7 +297,7 @@ export function AlliedStage(p: Props) {
       restart={p.restart}
       receipt={p.receipt}
       continueRun={p.continueRun}
-      skip={() => play({ frames: [], launching: false })}
+      skip={() => play(old => old === playback ? { frames: [], launching: false } : old)}
       stepFrame={advance}
       select={() => {}}
     />

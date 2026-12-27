@@ -9,10 +9,10 @@ import { browserRunRepository, type PersistenceStatus, type RunRepository, type 
 import { chunkForResolution, compactRuntimeLedger } from './game/ledger';
 import { stringifyExactJson } from './game/scoreMath';
 import { firstPresentedEventIndex, isChapterMapTransition, isPlaybackBarrier, isPlaybackCheckpoint,
-  nextPresentedEventIndex, nextScorecardRefreshIndex, playbackBoard, playbackTickMs,
+  nextPresentedEventIndex, playbackBoard, playbackTickMs,
   SCORECARD_REFRESH_HOLD_MS, SCORE_SUMMARY_HOLD_MS, scoreSummaryJump,
   type ScoreSummaryJump } from './game/playback';
-import { nextRiveInstantEventIndex, rivePlaybackDelay } from './game/riveDicePresentation';
+import { rivePlaybackDelay } from './game/riveDicePresentation';
 import { projectHandPlayback, usesSequencedPlayback } from './game/handPlayback';
 import { isRoundOpeningRoll, settledOpeningRollBoard } from './game/openingThrow';
 import { useOpeningThrowPlayback } from './useOpeningThrowPlayback';
@@ -113,9 +113,16 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     if (!active || !playbackBusy) return;
     const currentEvent = result.events[index];
     if (currentEvent?.outcomeCue && speed !== 'instant') return; // The score transfer and outcome pulse own this beat.
+    if (speed === 'instant' && !isPlaybackBarrier(currentEvent)) {
+      const next = result.events.findIndex((e, i) => i > index && isPlaybackBarrier(e));
+      setSummaryJump(null);
+      setIndex(next < 0 ? result.events.length : next);
+      return;
+    }
     if (summaryJump && index === summaryJump.summaryIndex) {
       const timeout = window.setTimeout(() => {
-        setIndex(summaryJump.boundaryIndex);
+        if (resultRef.current !== result) return;
+        setIndex(current => current === index ? summaryJump.boundaryIndex : current);
         setSummaryJump(null);
       }, SCORE_SUMMARY_HOLD_MS);
       return () => window.clearTimeout(timeout);
@@ -129,33 +136,17 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
       return;
     }
     if (currentEvent?.type === 'SCORECARD_REFRESHED') {
-      const timeout = window.setTimeout(() => setIndex(current => nextPresentedEventIndex(result.events, current)), SCORECARD_REFRESH_HOLD_MS[speed]);
+      const timeout = window.setTimeout(() => setIndex(current => resultRef.current === result && current === index ? nextPresentedEventIndex(result.events, current) : current), SCORECARD_REFRESH_HOLD_MS[speed]);
       return () => window.clearTimeout(timeout);
     }
     if (openingPlayback.openingThrow) return;
     if (isPlaybackBarrier(currentEvent)) return;
-    if (speed === 'instant' && rivePresentation) {
-      const frame = window.requestAnimationFrame(() =>
-        setIndex(current => nextRiveInstantEventIndex(result.events, current)));
-      return () => window.cancelAnimationFrame(frame);
-    }
-    if (speed === 'instant') {
-      const jump = scoreSummaryJump(result.events, index);
-      if (jump && jump.summaryIndex >= index) {
-        setSummaryJump(jump);
-        setIndex(jump.summaryIndex);
-      } else {
-        const nextBarrier = result.events.findIndex((candidate, candidateIndex) => candidateIndex > index && isPlaybackCheckpoint(candidate));
-        setIndex(nextBarrier === -1 ? result.events.length : nextBarrier);
-      }
-      return;
-    }
     const baseDelay = rivePresentation
       ? rivePlaybackDelay(currentEvent, speed, reducedMotion)
       : playbackTickMs(currentEvent, speed);
     const delay = !reducedMotion && currentEvent?.type === 'ROUND_BUST'
       ? Math.max(baseDelay, 1200) : baseDelay;
-    const timeout = window.setTimeout(() => setIndex(current => nextPresentedEventIndex(result.events, current)), delay);
+    const timeout = window.setTimeout(() => setIndex(current => resultRef.current === result && current === index ? nextPresentedEventIndex(result.events, current) : current), delay);
     return () => window.clearTimeout(timeout);
   }, [result, index, speed, playbackBusy, reducedMotion, active, summaryJump, rivePresentation,
     openingPlayback.openingThrow?.key]);
@@ -297,9 +288,10 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     },
     clearStored: () => repository.remove(slot),
     skip: () => {
+      if (resultRef.current !== result || !playbackBusy || isPlaybackBarrier(currentEvent ?? undefined)) return;
       const jump = scoreSummaryJump(result.events, index);
       if (result.events[index]?.outcomeCue) {
-        setIndex(current => nextPresentedEventIndex(result.events, current));
+        advancePresentedEvent(result.events[index].id);
       } else if (jump && jump.summaryIndex < index) {
         setIndex(jump.boundaryIndex);
       } else if (jump) {
@@ -310,7 +302,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
         }
       }
       else {
-        const refreshIndex = nextScorecardRefreshIndex(result.events, index);
+        const refreshIndex = result.events.findIndex((e, i) => i > index && isPlaybackCheckpoint(e));
         setIndex(refreshIndex === -1 ? result.events.length : refreshIndex);
       }
     },

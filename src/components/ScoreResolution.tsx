@@ -47,7 +47,7 @@ export function ScoreResolution({ event, busy, onSkip, idleText, scoreText }: {
   return <Paper className={`resolution ${busy ? 'active' : ''}${score ? ' is-score-resolution' : ''}`} p="xs">
     <Group justify={scoreText ? 'space-between' : 'flex-end'} className="resolution-meta is-round-score">
       {scoreText && <Text className="round-score-readout" data-testid="round-score-progress" data-tutorial="goal">{scoreText}</Text>}
-      {busy && <Button size="compact-xs" variant="subtle" color="gray" onClick={onSkip}>Skip playback</Button>}
+      {busy && <Button size="compact-xs" variant="subtle" color="gray" className="playback-skip" aria-label="Skip playback" onClick={onSkip}>Skip</Button>}
     </Group>
     {event?.treasuryCredit ? <Text fw={800} className="selection-summary" role="status">{event.message}</Text>
       : score ? <div className="score-resolution-stage" data-testid="hand-accumulator"

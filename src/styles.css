@@ -153,9 +153,12 @@ button { font: inherit; }
 }
 .live-score-panel .resolution { background: rgba(27, 34, 39, .98); }
 .resolution { min-height: 66px; text-align: center; background: var(--mantine-color-dark-7); box-shadow: inset 0 0 0 1px rgba(255,255,255,.035); }
-.resolution.active { background: color-mix(in srgb, var(--mantine-color-teal-9) 34%, var(--mantine-color-dark-7)); box-shadow: inset 3px 0 var(--mantine-color-teal-6); }
-.resolution-meta { min-height: 18px; }
-.resolution-meta.is-round-score { justify-content: center; }
+.resolution-meta.is-round-score {
+  position: relative; min-height: 24px; justify-content: center; padding-inline: 44px;
+}
+.resolution-meta .playback-skip {
+  position: absolute; inset-inline-end: 0; top: 0; height: 24px; padding-inline: 5px;
+}
 .round-score-readout { color: var(--mantine-color-gray-0); font-size: 1.18rem; font-weight: 900; line-height: 1; letter-spacing: .025em; font-variant-numeric: tabular-nums; }
 .event-progress { color: var(--mantine-color-dimmed); font-size: var(--mantine-font-size-xs); }
 .selection-summary { margin: 1px 0; font-size: clamp(1rem, 2.8vw, 1.65rem); line-height: 1.15; }
