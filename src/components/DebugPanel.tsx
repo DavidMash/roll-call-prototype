@@ -1,3 +1,4 @@
+import { firewoodHistory } from '../game/firewoodHistory';
 import { Badge, Button, Group, Modal, ScrollArea, SimpleGrid, Table, Tabs, Text, Textarea, TextInput } from '@mantine/core';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { chapterNumberForRound, chapterRoundForRound } from '../game/chapters';
@@ -109,8 +110,8 @@ export function RunInfoModal({ state, repository, runId, busy, opened, onClose, 
         <Tabs.Panel value="history" pt="md">
           <Text size="sm" c="dimmed" mb="xs">Latest 200 structured events · rendered on demand</Text>
           {!state.historyV2Coverage.complete && <Text size="xs" c="orange" mb="xs">Run History V2 begins at Round {state.historyV2Coverage.firstRound}, action {state.historyV2Coverage.firstActionId}. Earlier activity is unavailable in V2 format.</Text>}
-          <ScrollArea h={430}>{visibleHistory.map((event, index) => {
-            const previous = visibleHistory[index - 1];
+          <ScrollArea h={430}>{firewoodHistory(visibleHistory).events.map((event, index, displayed) => {
+            const previous = displayed[index - 1];
             const beginsGroup = !previous || previous.round !== event.round || previous.attempt !== event.attempt;
             const abandoned = !timeline.isCanonical(event);
             return <Fragment key={event.seq}>

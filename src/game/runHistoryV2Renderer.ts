@@ -1,3 +1,4 @@
+import { firewoodHistory } from './firewoodHistory';
 import { decimalPips } from './scoring';
 import { TREASURIES } from './treasuries';
 import { kingdomInfo, KINGDOMS } from './kingdoms';
@@ -329,7 +330,7 @@ export function renderGroupedRunHistoryV2(events: readonly RunHistoryV2Event[], 
   const classification = classifyRunHistoryV2Timelines(events, coverage);
   const lines: string[] = [];
   let group = '';
-  for (const event of events) {
+  for (const event of firewoodHistory(events).events) {
     const nextGroup = `${event.round}:${event.attempt}`;
     if (nextGroup !== group) {
       group = nextGroup;

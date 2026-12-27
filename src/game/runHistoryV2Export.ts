@@ -1,3 +1,4 @@
+import { firewoodHistory } from './firewoodHistory';
 import { FLAMES } from './flames';
 import { availableHandIds, HANDS } from './hands';
 import { SPECIAL_DICE } from './specialDice';
@@ -131,7 +132,7 @@ export function renderRunSummaryV2(state: GameState): string {
     `Flame activations: ${entries(experienced.flameActivations)}`,
     `Flame balance: ${flameBalance}`,
     ...(bribery ? [`Bribery: ${number(bribery.briberyPurchases)} purchased · ${number(bribery.briberyGoldSpent)}G spent · ${number(bribery.briberyPayoffHands)} payoff Hands · max ${number(bribery.briberyMaxStack)} stacked / ×${number(bribery.briberyMaxFactor)}`] : []),
-    `Flame lifecycle: acquired ${number(experienced.flameLifecycle.acquired)} · replaced ${number(experienced.flameLifecycle.replaced)} · invested ${number(experienced.flameLifecycle.stokedGold)}G · Bonfires ${number(experienced.flameLifecycle.bonfires)} · Engulfed ${number(experienced.flameLifecycle.engulfed)}`,
+    `Flame lifecycle: acquired ${number(experienced.flameLifecycle.acquired)} · replaced ${number(experienced.flameLifecycle.replaced)} · investment ${number(experienced.flameLifecycle.stokedGold)} · Gold spent ${number(experienced.goldSpentByCategory.flameInvestment ?? 0)}G · Firewood credit ${number(firewoodHistory(state.historyV2).credit)} · Bonfires ${number(experienced.flameLifecycle.bonfires)} · Engulfed ${number(experienced.flameLifecycle.engulfed)}`,
     `Inferno Rewards: ${number(infernoRewards.screens)} screens · claimed ${claimedInfernoRewards} · categories ${entries(infernoRewards.categoryCounts)} · rarities ${entries(infernoRewards.rarityCounts)} · recycled shown ${number(infernoRewards.recycledOffersShown)} / claimed ${number(infernoRewards.recycledOffersClaimed)}`,
     `Inferno permanent upgrades: ${permanentInfernoUpgrades ? `roster ${number(permanentInfernoUpgrades.rosterCap)} · rerolls ${number(permanentInfernoUpgrades.manualRerolls)} · Hearts ${number(permanentInfernoUpgrades.maxLives)} · Interest ${number(permanentInfernoUpgrades.interestCap)}G · free Dice offer refreshes ${number(permanentInfernoUpgrades.freeShopRerolls)} · Overkill cap ${number(permanentInfernoUpgrades.overkillTemperCap)}T` : 'None'}`,
     `Unlocked bonus Hands: ${unlockedBonusHands}`,

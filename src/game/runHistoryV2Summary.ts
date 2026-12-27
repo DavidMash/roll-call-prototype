@@ -1,3 +1,4 @@
+import { firewoodHistory } from './firewoodHistory';
 import { chapterNumberForRound, chapterRoundForRound } from './chapters';
 import { classifyRunHistoryV2Timelines } from './runHistoryV2Timeline';
 import { infernoMultiplier } from './scoring';
@@ -737,7 +738,7 @@ export function summarizeRunHistoryV2(events: readonly RunHistoryV2Event[], stat
   const effectsByDieId = new Map<number, SpecialDieType[]>();
   const metricFor = (flame: Flame) => experienced.flames[flame] ??= newFlameMetric();
   const specialDieMetricFor = (effect: SpecialDieType) => experienced.specialDice[effect] ??= newSpecialDieMetric();
-  for (const event of events) {
+  for (const event of firewoodHistory(events).events) {
     const abandoned = !classification.isCanonical(event);
     const attemptKey = `${event.timelineId}:${event.round}:${event.attempt}`;
     switch (event.kind) {
