@@ -21,6 +21,8 @@ export interface StoredRunSession {
 }
 
 export interface RunRepository {
+  bindDaily?(owner: string | null, legacyOwner: string | null, seed: string, ruleset: SnapshotRuleset,
+    current: () => boolean, completed?: PortableRunSnapshot | null): Promise<boolean>;
   load(slot: RunSlot): Promise<StoredRunSession | null>;
   commit(slot: RunSlot, session: RunSession, chunks: RunLedgerChunk[], scenario?: unknown): Promise<void>;
   exportSnapshot(slot: RunSlot, options?: { reuseHistory: boolean }): Promise<PortableRunSnapshot | null>;
@@ -40,6 +42,7 @@ const LEDGER_STORE = 'ledgerChunks';
 const RUN_INDEX = 'runId';
 
 interface SessionRecord {
+  dailyOwner?: string;
   historyGeneration?: string;
   slot: RunSlot;
   formatVersion: typeof SESSION_FORMAT_VERSION;
@@ -382,6 +385,64 @@ function storedSessionFromRecords(record: SessionRecord, chunks: RunLedgerChunk[
 }
 
 export class IndexedDbRunRepository implements RunRepository {
+  private dailyOwner: string | null | undefined;
+
+  // Move the complete record and its chunks together. Protected keys are never
+  // read by load/export or orphan cleanup as an active slot.
+  async bindDaily(owner: string | null, legacyOwner: string | null, seed: string, ruleset: SnapshotRuleset,
+    current: () => boolean, completed?: PortableRunSnapshot | null) {
+    const db = await this.open();
+    const tx = db.transaction([SESSION_STORE, LEDGER_STORE], 'readwrite');
+    const done = transactionDone(tx);
+    const sessions = tx.objectStore(SESSION_STORE);
+    const ledger = tx.objectStore(LEDGER_STORE);
+    let protectedLocal = false;
+    try {
+      const record = await requestValue(sessions.get('daily')) as SessionRecord | undefined;
+      if (!current()) throw new LocalSaveChanged();
+      if (record) {
+        const previous = record.dailyOwner ?? legacyOwner;
+        const matches = owner && previous === owner && record.state.seed === seed
+          && snapshotRuleset(record.state.rulesRevision) === ruleset;
+        if (!matches || completed !== undefined) {
+          const range = IDBKeyRange.bound([record.runId, 0], [record.runId, Number.MAX_SAFE_INTEGER]);
+          const chunks = await requestValue(ledger.getAll(range)) as StoredChunk[];
+          if (!current()) throw new LocalSaveChanged();
+          if (!matches || !completed || JSON.stringify(snapshotFromRecords(record, chunks)) !== JSON.stringify(completed)) {
+            const recoverable = !matches && previous && previous !== owner && completed === undefined;
+            sessions.add({ slot: recoverable ? ['bound-daily', previous] : ['protected-daily', crypto.randomUUID()], record, chunks });
+            sessions.delete('daily');
+            ledger.delete(range);
+            protectedLocal = true;
+          } else sessions.put({ ...record, dailyOwner: owner });
+        } else if (!record.dailyOwner) sessions.put({ ...record, dailyOwner: owner });
+      }
+      if (owner && (!record || protectedLocal) && completed === undefined) {
+        const saved = await requestValue(sessions.get(['bound-daily', owner]));
+        if (!current()) throw new LocalSaveChanged();
+        if (saved && saved.record.state.seed === seed && snapshotRuleset(saved.record.state.rulesRevision) === ruleset) {
+          sessions.add({ ...saved.record, dailyOwner: owner });
+          for (const chunk of saved.chunks) ledger.add(chunk);
+          sessions.delete(['bound-daily', owner]);
+        }
+      }
+      await done;
+      if (!current()) throw new LocalSaveChanged();
+      this.dailyOwner = owner;
+      this.exports.delete('daily');
+      return protectedLocal;
+    } catch (error) {
+      try { tx.abort(); } catch { /* transaction already closed */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
+  }
+
+  private checkDaily(slot: RunSlot, record?: SessionRecord) {
+    if (slot === 'daily' && record && this.dailyOwner !== undefined && record.dailyOwner !== this.dailyOwner)
+      throw new LocalSaveChanged();
+  }
+
   constructor(private readonly databaseName = RUN_DATABASE_NAME) {}
   private database: Promise<IDBDatabase> | null = null;
   private readonly exports = new Map<RunSlot, { generation: string; chunks: PortableRunSnapshot['chunks'] }>();
@@ -426,6 +487,7 @@ export class IndexedDbRunRepository implements RunRepository {
     const done = transactionDone(transaction);
     const record = await requestValue(transaction.objectStore(SESSION_STORE).get(slot)) as SessionRecord | undefined;
     await done;
+    this.checkDaily(slot, record);
     if (!record || record.formatVersion !== SESSION_FORMAT_VERSION) return null;
     const chunks = await this.chunks(record.runId);
     return storedSessionFromRecords(record, chunks);
@@ -448,6 +510,15 @@ export class IndexedDbRunRepository implements RunRepository {
     };
     previousRequest.onsuccess = () => {
       const previous = previousRequest.result as SessionRecord | undefined;
+      if (slot === 'daily' && this.dailyOwner !== undefined) {
+        if (!this.dailyOwner || (previous && previous.dailyOwner !== this.dailyOwner)
+          || (previous && previous.runId !== record.runId)
+          || (previous && chunks.length && chunks[0].ordinal !== previous.committedActionId + 1)) {
+          transaction.abort();
+          return;
+        }
+        record.dailyOwner = this.dailyOwner;
+      }
       if (record.state.battleJournal && chunks[0]?.ordinal !== 0 &&
           (previous?.runId !== record.runId || previous.committedActionId !== chunks[0]?.ordinal - 1)) {
         transaction.abort();
@@ -476,6 +547,7 @@ export class IndexedDbRunRepository implements RunRepository {
       await done;
       return null;
     }
+    this.checkDaily(slot, record);
     const cached = options?.reuseHistory ? this.exports.get(slot) : undefined;
     const prefix = cached && cached.generation === record.historyGeneration ? cached.chunks : [];
     const chunks = await requestValue(transaction.objectStore(LEDGER_STORE).getAll(
@@ -507,6 +579,12 @@ export class IndexedDbRunRepository implements RunRepository {
     const existingRequest = sessionStore.get(record.slot);
     existingRequest.onsuccess = () => {
       const existing = existingRequest.result as SessionRecord | undefined;
+      if (record.slot === 'daily' && this.dailyOwner !== undefined) {
+        if (!this.dailyOwner || (existing && existing.dailyOwner !== this.dailyOwner)) {
+          explicitError = new LocalSaveChanged(); transaction.abort(); return;
+        }
+        record.dailyOwner = this.dailyOwner;
+      }
       if (options.expectedLocal !== undefined) {
         const expected = options.expectedLocal;
         const matches = expected ? existing && existing.runId === expected.runId
