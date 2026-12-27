@@ -146,7 +146,7 @@ function ScorecardSection({ signature, title, hands, board, selection, availabil
           <span className="scorecard-row-result">
             <span data-testid={`scorecard-score-${hand}`}>{score === undefined ? '—' : formatOpponentStat(score)}</span>
             {cooldown > 0 ? <Badge className="scorecard-state-badge" size="xs" color="orange" variant="light" title={`Cooldown ${cooldown}`}><span className="wide-label">COOLDOWN </span><span className="compact-label">CD </span>{cooldown}</Badge>
-              : impossible ? <Badge size="xs" color="gray" variant="outline">IMPOSSIBLE</Badge>
+              : impossible ? <span className="hand-impossible">Needs {definition.size} Dice</span>
               : neglected ? <Badge size="xs" color="gray" variant="light">NEGLECTED</Badge>
               : used && <Badge size="xs" color="gray" variant="light">USED</Badge>}
           </span>

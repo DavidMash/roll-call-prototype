@@ -2545,4 +2545,26 @@ button.run-map-node:focus-visible { outline: 2px solid white; outline-offset: 3p
   text-decoration: underline dotted; text-underline-offset:3px; overflow-wrap:anywhere;
 }
 .duel .battle-difference, .daily-result, [data-testid="summary-score"] { overflow-wrap:anywhere; }
-
+.training-scorecard-row { grid-template-columns:minmax(0,1fr) minmax(6rem,36%); min-height:58px; }
+.training-scorecard-row .training-hand-summary {
+  background:none; border:0; text-align:left; font:inherit; color:inherit; padding:2px 0; cursor:pointer; min-height:44px;
+}
+.training-scorecard-row .training-hand-summary .hand-level {
+  display:flex; flex-wrap:wrap; gap:2px 8px; width:auto; white-space:normal; font-size:.78rem; color:#d1d5dc;
+}
+.training-scorecard-row .hand-stat { width:auto; flex:none; }
+.training-scorecard .training-scorecard-row .training-action {
+  min-height:42px; font-size:.78rem; margin:0 !important; height:auto; padding:3px;
+}
+.training-action .mantine-Button-label { white-space:normal; overflow-wrap:anywhere; }
+.training-action:disabled .mantine-Button-label { color:#c0bcc8; }
+@media (max-width:640px) {
+  .training-scorecard .scorecard-grid { grid-template-columns:1fr; }
+  .training-scorecard .training-hand-summary .scorecard-hand-name { font-size:.88rem; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .training-hand-summary .hand-stat strong { animation: training-highlight 450ms ease-out; }
+}
+@keyframes training-highlight { from { color:#79ffe1; text-shadow:0 0 6px #36dda8; } }
+.active-gameplay .scorecard-row.impossible:disabled { opacity:1; filter:none; color:#afb3bb; }
+.hand-impossible { color:#d1d4dc; font-size:.71rem; line-height:1.15; white-space:normal; text-align:right; }

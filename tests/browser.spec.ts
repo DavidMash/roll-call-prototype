@@ -800,7 +800,10 @@ test('Hand Training purchase persists into scorecard and trained scoring playbac
   expect(game.gold).toBe(goldBefore - 2);
   expect(game.handLevels[hand]).toBe(2);
   await expect(page.getByTestId(`train-${hand}`)).toBeEnabled();
-  await expect(page.getByTestId(`training-offer-${hand}`)).toContainText('TRAINED ×1');
+  await expect(page.getByTestId(`training-offer-${hand}`)).not.toContainText('TRAINED');
+  await page.getByRole('button',{name:'Inspect '+HANDS[hand].name+' Training'}).click();
+  await expect(page.getByText('Next level ×'+handStats(hand,3).handMultiplier+' MULT')).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(page.getByTestId(`train-${hand}`)).toHaveText('TRAIN 4G');
   await expect(page.getByTestId(`train-${hand}`)).toHaveAccessibleName(`Train ${HANDS[hand].name} for 4 Gold`);
   await expect(page.getByTestId(`training-stats-${hand}`)).toContainText(`Lv. 2`);
