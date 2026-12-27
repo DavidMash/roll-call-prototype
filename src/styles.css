@@ -2568,3 +2568,26 @@ button.run-map-node:focus-visible { outline: 2px solid white; outline-offset: 3p
 @keyframes training-highlight { from { color:#79ffe1; text-shadow:0 0 6px #36dda8; } }
 .active-gameplay .scorecard-row.impossible:disabled { opacity:1; filter:none; color:#afb3bb; }
 .hand-impossible { color:#d1d4dc; font-size:.71rem; line-height:1.15; white-space:normal; text-align:right; }
+.main-content .camp-risk { margin:0; padding:4px 8px; font-size:.875rem; }
+.camp-risk summary { cursor:pointer; color:#8ed5ff; text-decoration:underline; padding:6px 0; }
+.dice-offer .dice-offer-buy { min-height:36px; }
+.dice-offer .dice-offer-info { min-width:28px; min-height:32px; }
+@media (max-width:700px), (orientation:landscape) and (max-height:500px) {
+  .app-container .top-hud-row { grid-template-columns:auto auto minmax(34px,1fr) auto; }
+  .app-container .header-item-slots { display:none; }
+  .app-container .header-item-mobile {
+    display:flex; min-height:40px; align-items:center; gap:2px; padding:2px 3px; border-radius:7px;
+  }
+  .app-container .mobile-item-indicator {
+    width:20px; height:26px; display:inline-grid; place-items:center;
+    border:1px solid rgba(173,181,189,.32); border-radius:5px;
+  }
+  .app-container .mobile-item-indicator .item-vector-icon { width:14px; height:14px; }
+  .app-container .mobile-item-indicator.state-empty { border-style:dashed; }
+  .app-container .hud-stats:has(.is-large) {
+    grid-template-areas:"gold lives" "temper lives"; height:auto !important;
+    grid-template-columns:auto auto;
+  }
+  .app-container .hud-stats:has(.is-large) .hud-lives-full { display:none; }
+  .app-container .hud-stats:has(.is-large) .hud-lives-overflow { display:inline; }
+}

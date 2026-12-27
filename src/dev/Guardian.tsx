@@ -131,9 +131,9 @@ export function TrialStatus({
         <div className="dungeon-choice">
           {board.dice
             .filter((d) => d.owner === 'player')
-            .map((d) => (
+            .map((d, slot) => (
               <button key={d.id} disabled={!enabled} onClick={() => choose(d.id)}>
-                Die {d.id + 1} · {activeFace(d).rank}
+                Die {slot + 1} · {activeFace(d).rank}
               </button>
             ))}
         </div>

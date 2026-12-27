@@ -1,3 +1,5 @@
+import { RichDescription } from '../RichDescription';
+import { term } from '../../game/richText';
 import { Button, Group, FocusTrap, Stack } from '@mantine/core';
 import { createCollectibleDie } from '../../game/dice';
 import { CollectibleDieVisual } from '../CollectibleDieVisual';
@@ -45,15 +47,15 @@ export function Risk({ state: s }: { state: GameState }) {
   const { goods, tax, chance } = risk(s);
   if (!goods && !tax && !manifest(s).length && !currentQuest(s)?.cartel) return null;
   return (
-    <details className="quest-contract">
+    <details className="quest-contract camp-risk">
       <summary>Police detection · {chance}%</summary>
       <p>
-        Roster +{goods}% · Tax Evasion +{tax}% · Storage +0%
+        {goods>0 && <>Roster +{goods}% · </>}{tax>0 && <>Tax Evasion +{tax}% · </>}Storage +0%
       </p>
       <p>
         {s.npcProgression.patrol?.suppressed
           ? 'Patrols have stopped for this Chapter.'
-          : 'Each permanent Contraband effect adds 20% at level I and 10% per extra level. Forged effects count separately. Temporary copies don’t count. Permanent effects on cloned Dice do. Police relations adjust the total.'}
+          : <>Police relations affect the total. {manifest(s).length>0 && <>Each permanent Contraband <RichDescription copy={[term('diceEffect','effect')]}/> on your Roster adds 20% at Level I and 10% per extra level. Forged effects count separately. Clones count, temporary copies don’t.</>}</>}
       </p>
       {manifest(s).map((d) => (
         <div key={d.id}>

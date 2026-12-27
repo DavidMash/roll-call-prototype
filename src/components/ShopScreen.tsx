@@ -109,10 +109,10 @@ function EffectDetails({ die, inventory }: { die: CollectibleDie; inventory: Dic
   </Paper>)}{isCollectibleCursed(die) && <Text fw={700}>{CURSED_ROSTER_RESTRICTION_SENTENCE}</Text>}</Stack>;
 }
 
-export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: resolvedInventory, event: resolvedEvent, busy, submit, openFlameDetails,
+export function ShopScreen({ risk, quest, guidance, board: resolvedBoard, inventory: resolvedInventory, event: resolvedEvent, busy, submit, openFlameDetails,
   animatedDice = false }: {
   quest?: Quest; board: Board; inventory: DiceInventory; event: GameEvent | null; busy: boolean; submit: (action: Action) => void;
-  guidance?: React.ReactNode; animatedDice?: boolean; openFlameDetails: (target: FlameDetailsTarget) => void;
+  risk?: React.ReactNode; guidance?: React.ReactNode; animatedDice?: boolean; openFlameDetails: (target: FlameDetailsTarget) => void;
 }) {
   const pendingSpend = usePendingSpendPresentation();
   const frozen = pendingSpend?.before.phase === 'shop' ? pendingSpend.before : null;
@@ -324,6 +324,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
         </Badge>}
     </Group></Paper>
     {guidance}
+    {stage==='shop' && risk}
 
     {stage === 'shop' && <Paper p="xs" className="shop-section dice-shop-section" data-testid="dice-shop">
       <Group justify="space-between" className="section-heading"><Text fw={700} size="sm" tt="uppercase" lts=".08em">Dice</Text>
@@ -344,7 +345,6 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
             aria-label={`View ${SPECIAL_DICE[offer.dieType].name} details`} onClick={() => setDetailDie(offerDie)}>ⓘ</ActionIcon></div>
           <div className="dice-offer-die-stage"><CollectibleDieVisual die={offerDie} animated={animatedDice} preview variant="card"
             presentationId={`shop-offer-${offer.id}`} riveSize={ATTACHMENT_SAFE_PREVIEW_RIVE_SIZE} /></div>
-          <Text size="xs">{dieSummary(offer.dieType,1,board.rulesRevision??1)}</Text>
           <CurrencySpendButton targetId={currencySpendTarget.buyDie(offer.id)} data-testid={`buy-die-${offer.id}`}
             className="dice-offer-buy" data-unaffordable={available && !affordable || undefined} size="compact-xs" fullWidth disabled={actionBusy || !available || !affordable || collectionFull}
             aria-label={offer.purchased ? 'Purchased' : collectionFull ? 'Collection full' : free ? 'Buy die for free'

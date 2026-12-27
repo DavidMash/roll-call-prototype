@@ -44,10 +44,26 @@ export const HeaderInventory = memo(function HeaderInventory({ board, open }: { 
   const held = board.itemInventory.slots.filter(item => item?.state === 'held').length;
   const active = board.itemInventory.slots.filter(item => item?.state === 'active').length;
   const occupiedItems = board.itemInventory.slots.filter((item): item is ItemInstance => item !== null);
-  const hasMobileOverflow = occupiedItems.length > 3;
-  const mobileSlots: Array<ItemInstance | null> = occupiedItems.slice(0, hasMobileOverflow ? 2 : 3);
-  while (mobileSlots.length < (hasMobileOverflow ? 2 : 3)) mobileSlots.push(null);
-  return <div className="header-item-inventory" data-testid="header-item-inventory"
+  const inventory=useRef<HTMLDivElement>(null);
+  const [room,setRoom]=useState(3);
+  useEffect(()=>{
+    const area=inventory.current?.parentElement;
+    if(!area || typeof ResizeObserver==='undefined')return;
+    // The grid allocates the wallet and menu first. Measure the remaining track,
+    // never the intrinsic width of the indicators we are changing.
+    const observer=new ResizeObserver(([entry])=>{
+      const width=entry.contentRect.width;
+      if(width>0)setRoom(Math.max(1,Math.min(5,Math.floor((width-6)/22))));
+    });
+    observer.observe(area);
+    return ()=>observer.disconnect();
+  },[]);
+  const visible=Math.min(room,board.itemInventory.capacity);
+  const hasMobileOverflow = occupiedItems.length > visible;
+  const count=visible-Number(hasMobileOverflow);
+  const mobileSlots: Array<ItemInstance | null> = occupiedItems.slice(0,count);
+  while (mobileSlots.length<count) mobileSlots.push(null);
+  return <div ref={inventory} className="header-item-inventory" data-testid="header-item-inventory"
     aria-label={`${held + active} of ${board.itemInventory.capacity} Item slots occupied · ${active} active`}>
     <div className="header-item-slots">
       {board.itemInventory.slots.map((item, index) => {
