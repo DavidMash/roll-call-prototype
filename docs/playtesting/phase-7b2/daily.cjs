@@ -7,6 +7,7 @@ import {useDailyRun} from './src/cloud/useDailyRun'
 import {IndexedDbRunRepository} from './src/game/runRepository'
 import {placeFlameInstance,recalculateMaxCharge} from './src/game/flames'
 import {newRun,dispatch} from './src/game/engine'
+window.fixture={IndexedDbRunRepository,newRun,dispatch,useDailyRun,createRoot,React,placeFlameInstance,recalculateMaxCharge}
 window.setup=async mode=>{
  const repo=new IndexedDbRunRepository('isolated')
  const key='roll-call.daily-run-binding.v1'
@@ -59,7 +60,8 @@ window.setup=async mode=>{
  window.mount(mode==='switch'?'b':'a')
 }
 `},bundle:true,write:false,define:{'process.env.NODE_ENV':'"production"','import.meta.env.DEV':'false'}}).outputFiles[0].text
-;(async()=>{
+module.exports=bundle
+if(require.main===module) (async()=>{
  const browser=await chromium.launch({channel:'chrome'})
  try{for(const mode of 'match missing malformed denied blocked switch challenge attempt ahead equal fork completed expired abort interrupt stale race'.split(' ')){
  const p=await browser.newPage()

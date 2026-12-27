@@ -93,7 +93,7 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
     let protectedLocal = false;
     if (repository.bindDaily) {
       protectedLocal = await repository.bindDaily(next && key(next), binding && key(binding), challenge.seed,
-        challenge.ruleset, current, completed ? cloud ?? null : undefined);
+        challenge.ruleset, current, completed ? cloud ?? null : undefined, expired);
     } else if ((!binding || !next || key(binding) !== key(next)) && await repository.exportSnapshot('daily')) {
       throw new Error('Daily progress needs protected storage.');
     }

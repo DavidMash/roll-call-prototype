@@ -22,7 +22,7 @@ export interface StoredRunSession {
 
 export interface RunRepository {
   bindDaily?(owner: string | null, legacyOwner: string | null, seed: string, ruleset: SnapshotRuleset,
-    current: () => boolean, completed?: PortableRunSnapshot | null): Promise<boolean>;
+    current: () => boolean, completed?: PortableRunSnapshot | null, expired?: boolean): Promise<boolean>;
   load(slot: RunSlot): Promise<StoredRunSession | null>;
   commit(slot: RunSlot, session: RunSession, chunks: RunLedgerChunk[], scenario?: unknown): Promise<void>;
   exportSnapshot(slot: RunSlot, options?: { reuseHistory: boolean }): Promise<PortableRunSnapshot | null>;
@@ -390,7 +390,7 @@ export class IndexedDbRunRepository implements RunRepository {
   // Move the complete record and its chunks together. Protected keys are never
   // read by load/export or orphan cleanup as an active slot.
   async bindDaily(owner: string | null, legacyOwner: string | null, seed: string, ruleset: SnapshotRuleset,
-    current: () => boolean, completed?: PortableRunSnapshot | null) {
+    current: () => boolean, completed?: PortableRunSnapshot | null, expired = false) {
     const db = await this.open();
     const tx = db.transaction([SESSION_STORE, LEDGER_STORE], 'readwrite');
     const done = transactionDone(tx);
@@ -409,7 +409,9 @@ export class IndexedDbRunRepository implements RunRepository {
           const chunks = await requestValue(ledger.getAll(range)) as StoredChunk[];
           if (!current()) throw new LocalSaveChanged();
           if (!matches || !completed || JSON.stringify(snapshotFromRecords(record, chunks)) !== JSON.stringify(completed)) {
-            const recoverable = !matches && previous && previous !== owner && completed === undefined;
+            // A different account's status says nothing about the parked attempt.
+            // A stray localStorage binding cannot vouch for a different owner.
+            const recoverable = record.dailyOwner && record.dailyOwner !== owner;
             sessions.add({ slot: recoverable ? ['bound-daily', previous] : ['protected-daily', crypto.randomUUID()], record, chunks });
             sessions.delete('daily');
             ledger.delete(range);
@@ -417,10 +419,10 @@ export class IndexedDbRunRepository implements RunRepository {
           } else sessions.put({ ...record, dailyOwner: owner });
         } else if (!record.dailyOwner) sessions.put({ ...record, dailyOwner: owner });
       }
-      if (owner && (!record || protectedLocal) && completed === undefined) {
+      if (owner && !expired && (!record || protectedLocal) && completed === undefined) {
         const saved = await requestValue(sessions.get(['bound-daily', owner]));
         if (!current()) throw new LocalSaveChanged();
-        if (saved && saved.record.state.seed === seed && snapshotRuleset(saved.record.state.rulesRevision) === ruleset) {
+        if (saved?.record.dailyOwner === owner && saved.record.state.seed === seed && snapshotRuleset(saved.record.state.rulesRevision) === ruleset) {
           sessions.add({ ...saved.record, dailyOwner: owner });
           for (const chunk of saved.chunks) ledger.add(chunk);
           sessions.delete(['bound-daily', owner]);
