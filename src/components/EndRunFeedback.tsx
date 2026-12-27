@@ -4,7 +4,8 @@ import type { PlaytestReaction } from '../../server/runExplorer';
 import { savePlaytestNoteWithArchive } from '../cloud/cloudApi';
 import { PLAYTEST_REACTIONS } from '../playtestFeedback';
 
-export function EndRunFeedback({ accountId, runId, ensureArchived }: {
+export function EndRunFeedback({ accountId, runId, ensureArchived, diagnostics }: {
+  diagnostics?: () => import('../reliability').Reliability | undefined;
   accountId: string; runId: string; ensureArchived: () => Promise<void>;
 }) {
   const [id, setId] = useState(() => crypto.randomUUID());
@@ -32,7 +33,7 @@ export function EndRunFeedback({ accountId, runId, ensureArchived }: {
       await savePlaytestNoteWithArchive(accountId, {
         id,
         runId,
-        scope: 'overall',
+        scope: 'overall', diagnostics: diagnostics?.(),
         round: null,
         screen: null,
         latestActionId: null,

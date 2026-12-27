@@ -1737,6 +1737,8 @@ test('playtest notes are retry-safe and archived runs remain explorable after ac
       screen: string | null; latestActionId: number | null }>; events: Array<{ kind: string }> };
     expect(detail.notes).toHaveLength(4);
     expect(detail.notes.find(note => note.body === 'The opening roll felt great.')).toMatchObject({
+      diagnostics: {mode:'normal', accepted:first.committedActionId, durable:first.committedActionId,
+        archived:expect.any(Number), width:expect.any(Number), pending:expect.any(Boolean)},
       scope: 'mid_run', round: 1, screen: 'round', latestActionId: first.committedActionId,
     });
     expect(detail.events.some(event => event.kind === 'run_started')).toBe(true);

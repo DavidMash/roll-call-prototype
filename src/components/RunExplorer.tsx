@@ -22,7 +22,9 @@ function NoteCard({ note }: { note: PlaytestNoteRecord }) {
     <Group justify="space-between" align="flex-start">
       <Group gap="xs">{item && <Badge variant="light">{item.face} {item.label}</Badge>}
         <Text size="xs" c="dimmed">{date(note.createdAt)}</Text></Group>
-      {note.scope === 'mid_run' && <Text size="xs" c="dimmed">Round {note.round} · {displayScreenName(note.screen ?? '')} · action {note.latestActionId}</Text>}
+      {note.diagnostics && <details><summary>Reliability snapshot</summary>
+        <pre>{JSON.stringify(note.diagnostics,null,2)}</pre></details>}
+      {note.scope === 'mid_run'  && <Text size="xs" c="dimmed">Round {note.round} · {displayScreenName(note.screen ?? '')} · action {note.latestActionId}</Text>}
     </Group>
     {note.body && <Text mt="xs" style={{ whiteSpace: 'pre-wrap' }}>{note.body}</Text>}
   </Paper>;

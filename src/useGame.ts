@@ -47,6 +47,10 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
   const [summaryJump, setSummaryJump] = useState<ScoreSummaryJump | null>(null);
   const [error, setError] = useState<string | null>(null);
   const submitting = useRef(false);
+  const durable = useRef<{runId:string; action:number} | null>(null);
+  function remember(session: Resolution["session"]) {
+    durable.current = {runId:session.ledger.runId, action:session.ledger.committedActionId};
+  }
   const pendingChunks = useRef<RunLedgerChunk[]>([]);
   const retryAttempt = useRef(0);
   const initialSaveStarted = useRef(false);
@@ -72,7 +76,8 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     void repository.load(slot).then(stored => {
       if (cancelled) return;
       if (stored && (!requestedSeed || stored.session.state.seed === requestedSeed)) {
-        const state = stored.session.state;
+        remember(stored.session);
+      const state = stored.session.state;
         setResult({ state, session: stored.session, events: [],
           ledgerChunk: chunkForResolution(state, null, null, state.nextHistorySeq) });
         setHasStoredRun(true);
@@ -90,6 +95,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     pendingChunks.current = [result.ledgerChunk];
     setSaving(true);
     void repository.commit(slot, result.session, pendingChunks.current).then(() => {
+      remember(result.session);
       pendingChunks.current = [];
       setHasStoredRun(true);
       onCommitted?.();
@@ -188,6 +194,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     const partial = enforcePendingLimit(next);
     setSaving(true);
     void repository.commit(slot, next.session, pendingChunks.current).then(() => {
+      remember(next.session);
       pendingChunks.current = [];
       retryAttempt.current = 0;
       compactRuntimeLedger(next.state);
@@ -214,6 +221,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     submitting.current = true;
     setSaving(true);
     void repository.commit(slot, result.session, pendingChunks.current).then(() => {
+      remember(result.session);
       pendingChunks.current = [];
       retryAttempt.current = 0;
       compactRuntimeLedger(result.state);
@@ -225,6 +233,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
       .finally(() => { submitting.current = false; setSaving(false); });
   }
   return {
+    durability: () => ({saving, storage:persistenceStatus.kind, durable:durable.current?.runId===result.session.ledger.runId ? durable.current.action : null}),
     storageReady,
     state: result.state,
     board: playbackBusy
@@ -277,6 +286,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     reloadStored: async () => {
       const stored = await repository.load(slot);
       if (!stored) { setHasStoredRun(false); return false; }
+      remember(stored.session);
       const state = stored.session.state;
       setResult({ state, session: stored.session, events: [],
         ledgerChunk: chunkForResolution(state, null, null, state.nextHistorySeq) });

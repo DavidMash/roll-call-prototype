@@ -1,3 +1,4 @@
+import {sanitizeReliability, type Reliability} from '../src/reliability.ts';
 import { decodePortableJson } from '../src/game/portableJson.ts';
 import type { PortableRunSnapshot, RunSlot } from '../src/game/runRepository.ts';
 import type { RunHistoryV2Event } from '../src/game/runHistoryV2.ts';
@@ -26,6 +27,7 @@ export interface RunSummaryProjection {
 }
 
 export interface PlaytestNoteRecord {
+  diagnostics?: Reliability;
   id: string;
   runId: string;
   scope: 'mid_run' | 'overall';
@@ -60,6 +62,7 @@ export interface RunFilters {
 }
 
 export interface SavePlaytestNoteInput {
+  diagnostics?: Reliability;
   id: string;
   runId: string;
   scope: 'mid_run' | 'overall';
@@ -162,16 +165,26 @@ export function parseNoteInput(value: unknown): SavePlaytestNoteInput {
   const reaction = input.reaction === null || input.reaction === undefined ? null
     : PLAYTEST_REACTIONS.includes(input.reaction as PlaytestReaction) ? input.reaction as PlaytestReaction : undefined;
   if (reaction === undefined || (!body && reaction === null)) throw new Error('invalid_request');
-  if (input.scope === 'overall') return { id: input.id, runId: input.runId, scope: 'overall',
+  if (input.scope === 'overall') return { diagnostics:sanitizeReliability(input.diagnostics), id: input.id, runId: input.runId, scope: 'overall',
     round: null, screen: null, latestActionId: null, body, reaction };
   if (!Number.isSafeInteger(input.round) || Number(input.round) < 1
     || typeof input.screen !== 'string' || !input.screen.trim() || input.screen.length > 100
     || !Number.isSafeInteger(input.latestActionId) || Number(input.latestActionId) < 0)
     throw new Error('invalid_request');
-  return { id: input.id, runId: input.runId, scope: 'mid_run', round: Number(input.round),
+  return { diagnostics:sanitizeReliability(input.diagnostics), id: input.id, runId: input.runId, scope: 'mid_run', round: Number(input.round),
     screen: input.screen.trim(), latestActionId: Number(input.latestActionId), body, reaction };
 }
 
 export const emptyReactionCounts = (): Record<PlaytestReaction, number> => ({
   amazing: 0, positive: 0, neutral: 0, negative: 0, confused: 0, frustrated: 0,
 });
+
+export function readDiagnostics(raw:string|null) {
+  if (!raw) return;
+  try {
+    const parsed=JSON.parse(raw);
+    const data=sanitizeReliability(parsed);
+    if (data && Number.isSafeInteger(parsed.archived)) data.archived=parsed.archived;
+    return data;
+  } catch { return; }
+}

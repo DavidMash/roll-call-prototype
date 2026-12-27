@@ -26,6 +26,7 @@ export function useActiveSave(slot: 'normal' | 'scenario', repository: RunReposi
 
   return {
     sync,
+    diagnostics: (runId:string) => coordinator.diagnostics(runId),
     check: useCallback(async () => { await coordinator.refresh(); return coordinator.snapshot; }, [coordinator]),
     notifyCommitted: useCallback(() => { void coordinator.committed(); }, [coordinator]),
     chooseLocal: useCallback(async () => { await coordinator.chooseLocal(); return !coordinator.snapshot.conflict; }, [coordinator]),

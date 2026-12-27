@@ -1,3 +1,4 @@
+import {readDiagnostics} from '../server/runExplorer.ts';
 import type { PortableRunSnapshot } from '../src/game/runRepository.ts';
 import {
   deriveRunArchive, explorerEvents, type ArchivedRunMode, type PlaytestNoteRecord, type PlaytestReaction,
@@ -16,6 +17,7 @@ interface SummaryRow {
   negative_count: number; confused_count: number; frustrated_count: number;
 }
 interface NoteRow {
+  diagnostics: string | null;
   id: string; run_id: string; scope: 'mid_run' | 'overall'; round: number | null; screen: string | null;
   latest_action_id: number | null; body: string; reaction: PlaytestReaction | null; created_at: number;
 }
@@ -26,7 +28,7 @@ async function sha256(value: string): Promise<string> {
 }
 
 const note = (row: NoteRow): PlaytestNoteRecord => ({
-  id: row.id, runId: row.run_id, scope: row.scope, round: row.round, screen: row.screen,
+  id: row.id, runId: row.run_id, scope: row.scope, round: row.round, screen: row.screen, diagnostics: readDiagnostics(row.diagnostics),
   latestActionId: row.latest_action_id, body: row.body, reaction: row.reaction, createdAt: row.created_at,
 });
 
@@ -79,17 +81,18 @@ export class R2RunArchiveStore implements RunArchiveStore {
   }
 
   async saveNote(userId: string, input: SavePlaytestNoteInput): Promise<PlaytestNoteRecord> {
-    const owner = await this.database.prepare('select user_id from run_summary where run_id = ?')
-      .bind(input.runId).all<{ user_id: string }>();
+    const owner = await this.database.prepare('select user_id, latest_action_id from run_summary where run_id = ?')
+      .bind(input.runId).all<{ user_id: string; latest_action_id:number }>();
     if (owner.results[0]?.user_id !== userId) throw new RunOwnershipError();
     const createdAt = Date.now();
     await this.database.prepare(`insert into playtest_note
-      (id, run_id, user_id, scope, round, screen, latest_action_id, body, reaction, created_at)
-      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict(id) do nothing`)
+      (id, run_id, user_id, scope, round, screen, latest_action_id, body, reaction, diagnostics, created_at)
+      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict(id) do nothing`)
       .bind(input.id, input.runId, userId, input.scope, input.round, input.screen,
-        input.latestActionId, input.body, input.reaction, createdAt).run();
+        input.latestActionId, input.body, input.reaction,
+          input.diagnostics ? JSON.stringify({...input.diagnostics, archived:owner.results[0].latest_action_id}) : null, createdAt).run();
     const saved = await this.database.prepare(`select id, run_id, scope, round, screen, latest_action_id,
-      body, reaction, created_at from playtest_note where id = ?`).bind(input.id).all<NoteRow>();
+      body, reaction, diagnostics, created_at from playtest_note where id = ?`).bind(input.id).all<NoteRow>();
     const current = saved.results[0] ? note(saved.results[0]) : null;
     if (!current || current.runId !== input.runId || current.scope !== input.scope || current.round !== input.round
       || current.screen !== input.screen || current.latestActionId !== input.latestActionId
@@ -169,7 +172,7 @@ export class R2RunArchiveStore implements RunArchiveStore {
 
   private async notes(runId: string): Promise<PlaytestNoteRecord[]> {
     const rows = await this.database.prepare(`select id, run_id, scope, round, screen, latest_action_id,
-      body, reaction, created_at from playtest_note where run_id = ? order by created_at, id`)
+      body, reaction, diagnostics, created_at from playtest_note where run_id = ? order by created_at, id`)
       .bind(runId).all<NoteRow>();
     return rows.results.map(note);
   }

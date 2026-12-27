@@ -97,6 +97,9 @@ export function openRollCallDatabase(path: string): Database.Database {
   database.exec(readFileSync(new URL('./migrations/0010_account_welcome.sql', import.meta.url), 'utf8'));
   database.exec(readFileSync(new URL('./migrations/0011_save_upload_parts.sql', import.meta.url), 'utf8'));
   database.exec(readFileSync(new URL('./migrations/0012_active_scenario_save.sql', import.meta.url), 'utf8'));
+  const noteColumns = database.pragma('table_info(playtest_note)') as Array<{name:string}>;
+  if (!noteColumns.some(c => c.name === 'diagnostics'))
+    database.exec(readFileSync(new URL('./migrations/0013_note_diagnostics.sql', import.meta.url), 'utf8'));
   return database;
 }
 

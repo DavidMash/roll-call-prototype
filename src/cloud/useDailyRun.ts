@@ -63,6 +63,7 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
   const reloadRef = useRef(reloadStored);
   const viewRef = useRef(view);
   const uploading = useRef<Promise<void> | null>(null);
+  const acknowledgedAt = useRef(0);
   const pending = useRef(false);
   const pendingWrite = useRef<PendingDailyWrite | null>(null);
   const sizeRejected = useRef(false);
@@ -132,6 +133,7 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
     const token = ++generation.current;
     pending.current = false;
     pendingWrite.current = null;
+    acknowledgedAt.current = 0;
     sizeRejected.current = false;
     uploading.current = null;
     finishing.current = null;
@@ -179,6 +181,7 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
           const save = await api.putSave({ accountId, ...write });
           if (generation.current !== token) return;
           pendingWrite.current = null;
+          acknowledgedAt.current = Date.now();
           if (newerSnapshotQueued) pending.current = true;
           const nextView: DailyRunView = { phase: 'ready', message: null,
             status: { ...current.status!, attempt: { ...attempt, save } }, conflict: null };
@@ -381,5 +384,16 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
     return () => window.removeEventListener('online', online);
   }, [refresh]);
 
-  return { ...view, hasConflict: () => !!viewRef.current.conflict, startOrResume, notifyCommitted, finish, refresh, chooseCloud, chooseLocal };
+  function diagnostics(runId:string, durable:number|null) {
+    const saved=view.status?.attempt?.save?.snapshot;
+    const write=pendingWrite.current?.snapshot;
+    const acknowledged=saved?.runId===runId?saved.committedActionId:null;
+    const expired=view.status && Date.now()+clockOffset.current>=view.status.challenge.cutoffAt;
+    return {status:view.phase, acknowledged, pending:pending.current || !!write || !!uploading.current,
+      queued:pending.current?durable:write?.runId===runId?write.committedActionId:null,
+      ackAgeSeconds:acknowledged!==null && acknowledgedAt.current?Math.floor((Date.now()-acknowledgedAt.current)/1000):null,
+      retry:expired?'cutoff':sizeRejected.current?'size':view.conflict?'conflict':view.phase==='error'?
+        (write?'network':'unknown'):'none'};
+  }
+  return { ...view, diagnostics, hasConflict: () => !!viewRef.current.conflict, startOrResume, notifyCommitted, finish, refresh, chooseCloud, chooseLocal };
 }

@@ -66,6 +66,7 @@ import { inspectRiveDiceContract, RiveDiceProvider, useSharedRiveDiceFile } from
 import { riveActivePoses } from './game/riveDicePresentation';
 import { useActiveSave, useCloudAccount } from './cloud/useCloudAccount';
 import { CloudAccountControl } from './components/CloudAccountControl';
+import { feedbackSnapshot } from './reliability';
 import { PlaytestNoteDialog, type PlaytestNoteContext } from './components/PlaytestNoteDialog';
 import { RunExplorer } from './components/RunExplorer';
 import { EndRunFeedback } from './components/EndRunFeedback';
@@ -422,15 +423,24 @@ export default function App() {
   function noteScreen(): string {
     return state.phase === 'shop' && state.shop?.stage ? `shop:${state.shop.stage}` : state.phase;
   }
+  function noteDiagnostics() {
+    return feedbackSnapshot(()=>{
+      const local=game.durability();
+      const id=game.runSession.ledger.runId;
+      const sync=runMode==='daily'?dailyRun.diagnostics(id,local.durable):
+        (runMode==='scenario'?scenarioSave:cloudAccount).diagnostics(id);
+      return {...local,...sync,mode:runMode,revision:state.rulesRevision,speed,accepted:state.nextActionId};
+    });
+  }
   function openMidRunNote() {
     setPlaytestNoteContext({ id: crypto.randomUUID(), runId: game.runSession.ledger.runId,
-      scope: 'mid_run', round: state.round, screen: noteScreen(),
+      scope: 'mid_run', diagnostics:noteDiagnostics(), round: state.round, screen: noteScreen(),
       latestActionId: game.runSession.ledger.committedActionId });
   }
   const ensureCurrentRunArchived = () => runMode
     ? runArchiveSync.ensureArchived(runMode)
     : Promise.reject(new Error('No run is active.'));
-  const overallFeedback = cloudAccount.user && runMode ? <EndRunFeedback accountId={cloudAccount.user.id}
+  const overallFeedback = cloudAccount.user && runMode ? <EndRunFeedback diagnostics={noteDiagnostics} accountId={cloudAccount.user.id}
     runId={game.runSession.ledger.runId} ensureArchived={ensureCurrentRunArchived} /> : null;
   if (window.location.pathname.startsWith('/admin/runs')) return <RunExplorer account={cloudAccount} />;
   const choiceMode = runMode ?? requestedMode;

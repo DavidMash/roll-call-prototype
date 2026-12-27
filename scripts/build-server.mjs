@@ -34,3 +34,4 @@ await cp('server/migrations/0009_game_preferences.sql',
 await cp('server/migrations/0010_account_welcome.sql', 'dist-server/migrations/0010_account_welcome.sql');
 await cp('server/migrations/0011_save_upload_parts.sql', 'dist-server/migrations/0011_save_upload_parts.sql');
 await cp('server/migrations/0012_active_scenario_save.sql', 'dist-server/migrations/0012_active_scenario_save.sql');
+await cp('server/migrations/0013_note_diagnostics.sql', 'dist-server/migrations/0013_note_diagnostics.sql');
