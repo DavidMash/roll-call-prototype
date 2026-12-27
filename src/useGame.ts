@@ -1,3 +1,4 @@
+import { tracePackage, traceBeat } from './scoreTrace';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from '@mantine/hooks';
 import { CONFIG } from './game/config';
@@ -118,6 +119,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
   useEffect(() => {
     if (!active || !playbackBusy) return;
     const currentEvent = result.events[index];
+    traceBeat('enter-'+speed,currentEvent);
     if (currentEvent?.outcomeCue && speed !== 'instant') return; // The score transfer and outcome pulse own this beat.
     if (speed === 'instant' && !isPlaybackBarrier(currentEvent)) {
       const next = result.events.findIndex((e, i) => i > index && isPlaybackBarrier(e));
@@ -152,14 +154,24 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
       : playbackTickMs(currentEvent, speed);
     const delay = !reducedMotion && currentEvent?.type === 'ROUND_BUST'
       ? Math.max(baseDelay, 1200) : baseDelay;
-    const timeout = window.setTimeout(() => setIndex(current => resultRef.current === result && current === index ? nextPresentedEventIndex(result.events, current) : current), delay);
-    return () => window.clearTimeout(timeout);
+    traceBeat('schedule',currentEvent);
+    let fired=false;
+    const timeout = window.setTimeout(() => {
+      fired=true;
+      traceBeat('fire',currentEvent);
+      setIndex(current => resultRef.current === result && current === index ? nextPresentedEventIndex(result.events, current) : current);
+    }, delay);
+    return () => {
+      if (!fired) traceBeat('cancel',currentEvent);
+      window.clearTimeout(timeout);
+    };
   }, [result, index, speed, playbackBusy, reducedMotion, active, summaryJump, rivePresentation,
     openingPlayback.openingThrow?.key]);
 
   function publish(next: Resolution) {
     setError(null);
     const presented = projectHandPlayback(next, rivePresentation, preferredSpeed);
+    tracePackage(next.events, presented.events, next.state.nextActionId, rivePresentation);
     setResult(presented);
     const barrier = preferredSpeed === 'instant' ? presented.events.findIndex(isPlaybackBarrier) : -1;
     setIndex(preferredSpeed === 'instant' ? (barrier < 0 ? presented.events.length : barrier)
@@ -298,6 +310,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     },
     clearStored: () => repository.remove(slot),
     skip: () => {
+      traceBeat('skip',currentEvent);
       if (resultRef.current !== result || !playbackBusy || isPlaybackBarrier(currentEvent ?? undefined)) return;
       const jump = scoreSummaryJump(result.events, index);
       if (result.events[index]?.outcomeCue) {

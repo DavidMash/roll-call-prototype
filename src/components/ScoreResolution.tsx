@@ -1,3 +1,4 @@
+import {traceBeat} from '../scoreTrace';
 import { Button, Group, Paper, Text } from '@mantine/core';
 import type { GameEvent } from '../game/types';
 import { formatExactScore, formatPlayerNumber } from '../game/copy';
@@ -35,6 +36,25 @@ export function ScoreResolution({ event, busy, onSkip, idleText, scoreText }: {
   const score = scorePresentation(event);
   const formula = useRef<HTMLDivElement>(null);
   const merging = score?.finalScore != null;
+  useLayoutEffect(() => {
+    if (!import.meta.env.DEV || !window.rollCallScoreTrace) return;
+    const row = formula.current;
+    if (!row) return;
+    traceBeat('mount',event,row);
+    return () => traceBeat('unmount',event,row);
+  }, [!!score]);
+  useLayoutEffect(() => {
+    if (!import.meta.env.DEV || !window.rollCallScoreTrace) return;
+    const row = formula.current;
+    if (!row) return;
+    traceBeat(merging?'merge':'tiles',event,row);
+    const end=(e:AnimationEvent)=>{
+      if(e.animationName==='score-tile-merge' && (e.target as Element).matches('.score-box-pips'))
+        traceBeat('merged',event,row);
+    };
+    row.addEventListener('animationend',end);
+    return ()=>row.removeEventListener('animationend',end);
+  },[event,merging]);
   useLayoutEffect(() => {
     const row = formula.current;
     if (!merging || !row) return;

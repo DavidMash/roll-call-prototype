@@ -31,6 +31,9 @@ export interface ScorePresentation {
 export function scorePresentation(event: GameEvent | null): ScorePresentation | null {
   if (!event) return null;
   const accumulator = event.handScore;
+  // Treasury bookkeeping is emitted before the resolver clears its accumulator.
+  // The score is already awarded. Keep the status/credit without reopening the tiles.
+  if (accumulator?.finalScore != null && (event.type === 'BOSS_HAND_CHANGED' || event.treasuryCredit)) return null;
   if (accumulator) {
     let activeMetric: ScoreMetric = null;
     if (event.type === 'DIE_PIPS_RESOLVED') activeMetric = 'pips';

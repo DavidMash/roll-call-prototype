@@ -1,3 +1,4 @@
+import { traceBeat } from '../scoreTrace';
 import { fitScoreText, goalPercent as percent, goalProjection } from '../game/scoreProjection';
 import { Progress } from '@mantine/core';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -108,6 +109,7 @@ export function RoundScoreTransfer({ board, event, speed, animatedDice, reducedM
       const fill = document.querySelector('[data-score-bar-fill]');
       if (fill) setBurst({ ...award, from: award.from, to, duration, barColor: getComputedStyle(fill).backgroundColor });
     }
+    traceBeat('transfer-start',event);
     const from = shown.current;
     const start = performance.now();
     flying.current = true;
@@ -117,7 +119,7 @@ export function RoundScoreTransfer({ board, event, speed, animatedDice, reducedM
       shown.current = from + (goal - from) * progress / 10000n;
       setDisplayed(shown.current);
       if (t < 1) frame.current = requestAnimationFrame(tick);
-      else { flying.current = false; setBurst(null); }
+      else { traceBeat('transfer-complete',event); flying.current = false; setBurst(null); }
     }
     frame.current = requestAnimationFrame(tick);
   }, [event, goal, direct, reducedMotion, skipping, speed, scene, duration, board.target]);
@@ -131,7 +133,8 @@ export function RoundScoreTransfer({ board, event, speed, animatedDice, reducedM
   const pulseMs = reducedMotion ? 140 : speed === 'accelerated' ? 147 : 350;
   useEffect(() => {
     if (!outcome || id === undefined || speed === 'instant') return;
-    const timer = window.setTimeout(() => finishOutcome(id), pulseMs);
+    traceBeat('outcome-scheduled',event);
+    const timer = window.setTimeout(() => { traceBeat('outcome-complete',event); finishOutcome(id); }, pulseMs);
     return () => window.clearTimeout(timer);
   }, [outcome, id, speed, pulseMs, finishOutcome]);
   const intensity = outcome === 'win' ? percent(board.score - board.target, board.target) / 100 : 0;
