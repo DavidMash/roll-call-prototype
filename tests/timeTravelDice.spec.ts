@@ -76,7 +76,8 @@ test('using a Time Machine in Chapter 5 lands every die once and preserves the s
   shop.chapterLifecycle[5] = { specialOfferConsumed: true };
   new Resolver(shop).openShop();
   const machine = grantItem(shop, 'timeMachine');
-  await installRunState(page, shop);
+  // The landing assertion needs the full Standard throw. Instant seeds settled faces.
+  await installRunState(page, shop, 'sequenced');
   await enterRun(page);
   await page.getByTestId('item-slot-1').click();
   await page.getByRole('button', { name: 'Use Time Machine' }).click();

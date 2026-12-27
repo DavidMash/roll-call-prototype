@@ -31,13 +31,13 @@ export function sanitizeReliability(value:unknown): Reliability | undefined {
 
 export function feedbackSnapshot(read:()=>object) {
   try {
-    const active=document.querySelector('.duel-board.current:not(.away)');
+    const active=document.querySelector('.duel-board:not(.away)');
     const board=active ?? document.querySelector('.dice-dock');
     const bounds=board?.getBoundingClientRect();
     const dice=Array.from(board?.querySelectorAll('.die-selection-target')??[]).slice(0,16)
       .map(e=>e.getBoundingClientRect()).filter(r=>r.width&&r.height);
     const viewport=window.visualViewport;
-    const footer=document.querySelector('.duel-board.current .go, [data-testid="play-action"], [data-testid="round-summary"] button, .shop-footer')?.getBoundingClientRect();
+    const footer=document.querySelector('.duel-board:not(.away) .go, [data-testid="play-action"], [data-testid="run-action-row"] button')?.getBoundingClientRect();
     return sanitizeReliability({...read(),online:navigator.onLine,hidden:document.hidden,
       width:innerWidth,height:innerHeight,visualWidth:Math.round(viewport?.width??innerWidth),
       visualHeight:Math.round(viewport?.height??innerHeight),orientation:innerWidth>innerHeight?'landscape':'portrait',
