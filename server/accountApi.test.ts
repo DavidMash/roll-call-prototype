@@ -91,7 +91,8 @@ describe('Roll Call active-save API', () => {
     expect(await (await prefs('PUT', first)).json()).toEqual({ preferences: first });
     expect(await (await prefs('PUT', other)).json()).toEqual({ preferences: first });
     database.prepare("update player_game_preferences set speed = 'fast' where user_id = 'alice'").run();
-    expect(await (await prefs('GET')).json()).toEqual({ preferences: first });
+    expect(await (await prefs('GET')).json()).toEqual({ preferences: {...first, speed:'accelerated'} });
+    expect(await (await prefs('PATCH', {speed:'accelerated'})).json()).toEqual({preferences:{...first,speed:'accelerated'}});
     expect(await (await prefs('PATCH', { speed: 'normal' })).json()).toEqual({ preferences: first });
     for (const invalid of [{}, { speed: 'slow' }, { country: 'GB' }, { diceRenderer: null }, { diceDisplay: 0 }])
       expect((await prefs('PATCH', invalid)).status).toBe(422);

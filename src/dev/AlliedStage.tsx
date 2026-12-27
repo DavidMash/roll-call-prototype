@@ -54,9 +54,11 @@ export function AlliedStage(p: Props) {
               ? 'They’re not alone.'
               : 'I’m coming with you.'
         : 'We stand together.';
-  const [speed, changeSpeed] = useState<PreviewProps['speed']>(() =>
+  const [localSpeed, changeSpeed] = useState<PreviewProps['speed']>(() =>
     p.instant || options.has('instant') ? 'Instant' : options.has('fast') ? 'Accelerated' : 'Standard',
   );
+  const speed = campaign ? campaign.speed === 'instant' ? 'Instant' :
+    campaign.speed === 'accelerated' ? 'Accelerated' : 'Standard' : localSpeed;
   const [numbers, setNumbers] = useState<PreviewProps['numbers']>('pips');
   const [viewLock, setViewLock] = useState(false);
   const [notice, report] = useState('');

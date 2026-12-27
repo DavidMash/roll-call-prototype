@@ -69,7 +69,7 @@ export function RoundScoreTransfer({ board, event, speed, animatedDice, reducedM
   const [endpoint, publish] = useState<bigint | null>(null);
   const inFlight = useRef<bigint | null>(null);
   const direct = reducedMotion || skipping || speed === 'instant';
-  const duration = 600;
+  const duration = speed === 'accelerated' ? 252 : 600;
   const scoreAward = event?.scoreAward;
   const goal = scoreAward ? (direct ? scoreAward.after : scoreAward.before) : board.score;
   const [displayed, setDisplayed] = useState(goal);
@@ -128,7 +128,7 @@ export function RoundScoreTransfer({ board, event, speed, animatedDice, reducedM
   }, [endpoint, burst]);
   const outcome = event?.outcomeCue && displayed === board.score && !burst ? event.outcomeCue : undefined;
   const id = event?.id;
-  const pulseMs = reducedMotion ? 140 : 350;
+  const pulseMs = reducedMotion ? 140 : speed === 'accelerated' ? 147 : 350;
   useEffect(() => {
     if (!outcome || id === undefined || speed === 'instant') return;
     const timer = window.setTimeout(() => finishOutcome(id), pulseMs);

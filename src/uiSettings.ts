@@ -7,11 +7,12 @@ export interface GamePreferences {
 }
 
 export const PLAYBACK_SPEED_OPTIONS = [
-  { label: 'SEQUENCED', value: 'sequenced' }, { label: 'INSTANT', value: 'instant' },
+  { label: 'STANDARD', value: 'sequenced' }, { label: 'ACCELERATED', value: 'accelerated' }, { label: 'INSTANT', value: 'instant' },
 ] satisfies { label: string; value: GamePreferences['speed'] }[];
 
 export function parseGameSpeed(value: unknown): GamePreferences['speed'] | null {
-  if (value === 'normal' || value === 'fast') return 'sequenced';
+  if (value === 'normal') return 'sequenced';
+  if (value === 'fast' || value === 'accelerated') return 'accelerated';
   return value === 'instant' || value === 'sequenced' ? value : null;
 }
 

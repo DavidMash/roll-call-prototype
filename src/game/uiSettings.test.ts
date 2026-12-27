@@ -21,9 +21,9 @@ describe('dice presentation preferences', () => {
     expect(loadDiceDisplay()).toBe('pips');
   });
 
-  it.each(['normal', 'fast'])('loads the legacy %s preference as Sequenced', speed => {
+  it.each(['normal', 'fast'])('maps the legacy %s preference', speed => {
     values.set('roll-call:game-speed', speed);
-    expect(devicePreferences().speed).toBe('sequenced');
+    expect(devicePreferences().speed).toBe(speed === 'fast' ? 'accelerated' : 'sequenced');
   });
 
   it('recognizes Instant and rejects unknown speed codes', () => {

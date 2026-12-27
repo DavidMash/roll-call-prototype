@@ -699,7 +699,7 @@ export default function App() {
           onFlamePresentationChange={updateFlamePresentation} />}
     </main>
     {(board.phase === 'round' || (board.phase === 'flameSelection' && !board.infernoVisit)) && <DiceDock board={diceBoard} event={event?.scoreAward?.roll ?? event} busy={busy} actionsEnabled={dockActionsEnabled} cinematic={showingChapterSplash}
-      animated={riveEnabled} animateCharge={game.playbackSpeed === 'sequenced' && !game.reducedMotion && !game.skipping}
+      animated={riveEnabled} animateCharge={game.playbackSpeed !== 'instant' && !game.reducedMotion && !game.skipping}
       openingThrow={game.openingThrow} beginOpeningThrow={game.beginOpeningThrow}
       completeOpeningThrow={game.completeOpeningThrow} cancelOpeningThrow={game.cancelOpeningThrow}
       openingThrowPending={game.openingThrowPending} roundOpeningRollPending={game.roundOpeningRollPending}

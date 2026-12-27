@@ -632,8 +632,8 @@ test('guest speed is saved on the device and a speed link does not replace it', 
   await page.goto('/?seed=guest-settings&speed=sequenced');
   await ready(page);
   const menu = await openGameMenu(page);
-  await expect(menu.getByLabel('Playback speed').getByRole('radio')).toHaveCount(2);
-  await expect(menu.getByRole('radio', { name: 'SEQUENCED', exact: true })).toBeChecked();
+  await expect(menu.getByLabel('Playback speed').getByRole('radio')).toHaveCount(3);
+  await expect(menu.getByRole('radio', { name: 'STANDARD', exact: true })).toBeChecked();
   await menu.getByText('INSTANT', { exact: true }).click();
   await page.keyboard.press('Escape');
   await page.reload();
@@ -644,7 +644,7 @@ test('guest speed is saved on the device and a speed link does not replace it', 
   await expect(page.locator('[data-playback-speed="instant"]')).toBeVisible();
   await page.goto('/?seed=guest-settings&speed=fast');
   await ready(page);
-  await expect(page.locator('[data-playback-speed="sequenced"]')).toBeVisible();
+  await expect(page.locator('[data-playback-speed="accelerated"]')).toBeVisible();
 });
 
 test('physical dice default to Animated and persist the Classic Pips preference across gameplay, Shop, and face details', async ({ page }) => {

@@ -117,7 +117,7 @@ export async function openGameMenu(page: Page) {
 
 export async function setPlaybackSpeed(page: Page, speed: 'SEQUENCED' | 'INSTANT') {
   const menu = await openGameMenu(page);
-  await menu.getByText(speed, { exact: true }).click();
+  await menu.getByText(speed === 'SEQUENCED' ? 'STANDARD' : speed, { exact: true }).click();
   await page.keyboard.press('Escape');
 }
 

@@ -232,12 +232,14 @@ for (const speed of ['instant', 'sequenced'] as const) test(`multi-die manual re
   for (const dieId of dieIds) await page.getByRole('button', { name: new RegExp(`^Die ${dieId + 1},`) }).click();
   await page.getByTestId('manual-reroll').click();
   const panel = page.getByTestId('live-score-panel');
-  await expect(panel.getByRole('button', { name: 'Skip playback' })).toBeVisible();
-  const beat = rivePlaybackDelay(null, 'sequenced', false);
-  await expect(page.locator('.die.rolling')).toHaveCount(dieIds.length);
-  await page.clock.runFor(beat - 1);
-  await expect(page.locator('.die.rolling')).toHaveCount(dieIds.length);
-  await page.clock.runFor(1);
+  if (speed === 'sequenced') {
+    await expect(panel.getByRole('button', { name: 'Skip playback' })).toBeVisible();
+    const beat = rivePlaybackDelay(null, 'sequenced', false);
+    await expect(page.locator('.die.rolling')).toHaveCount(dieIds.length);
+    await page.clock.runFor(beat - 1);
+    await expect(page.locator('.die.rolling')).toHaveCount(dieIds.length);
+    await page.clock.runFor(1);
+  } else await expect(panel.getByRole('button', { name: 'Skip playback' })).toHaveCount(0);
   await expect(page.locator('.die.rolling')).toHaveCount(0);
   for (const dieId of dieIds) {
     const face = expected.state.dice.find(die => die.id === dieId)!.value;

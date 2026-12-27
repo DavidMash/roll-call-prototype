@@ -537,7 +537,7 @@ test('lets the authored Chameleon sweep replace a forged face in place', async (
   });
   await page.screenshot({ path: testInfo.outputPath('chameleon-6-old-pips.png'), fullPage: true });
 
-  await page.getByLabel('Tester playback speed').getByText('SEQUENCED').click();
+  await page.getByLabel('Tester playback speed').getByText('STANDARD').click();
   await beginPlaybackTrace(page, 'rive-die-2');
   const faceAtCue = visiblePipPattern(die, 'triggerChameleon');
   await page.getByTestId('chameleon-action-2').click();
@@ -577,7 +577,7 @@ test('lets the authored Chameleon sweep replace a forged face in place', async (
     && entry.chameleonUsesRemaining === 0)).toBe(true);
   expect((await bindingValues(die, true)).rollId).toBe(initialRollId);
 
-  await page.getByLabel('Tester playback speed').getByText('SEQUENCED').click();
+  await page.getByLabel('Tester playback speed').getByText('STANDARD').click();
   await page.locator('.die-selection-target').nth(2).click();
   await page.getByTestId('manual-reroll').click();
   await expect(page.getByTestId('restart-test-round')).toBeEnabled({ timeout: 10_000 });
@@ -591,7 +591,7 @@ test('lets the authored Chameleon sweep replace a forged face in place', async (
   await expect.poll(() => visiblePipPattern(die)).toEqual(['lt', 'c', 'rb']);
   expect((await bindingValues(die, true)).targetFace).toBe(3);
 
-  for (const speed of ['SEQUENCED', 'INSTANT'] as const) {
+  for (const speed of ['STANDARD', 'INSTANT'] as const) {
     await page.goto('/dice-animation-tester');
     await page.getByTestId('tester-seed').fill('chameleon-sweep-405');
     await page.getByTestId('effect-level-2-chameleon').fill('1');
@@ -653,7 +653,7 @@ test('drives direct actions, Magnetic rerolls, scoring, restart, and edit throug
   expect(await canvasData(d1)).not.toBe(unselectedCanvas);
   await page.locator('.die-selection-target').nth(0).click();
 
-  await page.getByLabel('Tester playback speed').getByText('SEQUENCED').click();
+  await page.getByLabel('Tester playback speed').getByText('STANDARD').click();
   const unaffectedBefore = await Promise.all([0, 1, 3, 4]
     .map(index => page.getByTestId(`rive-die-${index}`).getAttribute('data-rive-applied-values')));
   await beginCueTrace(page, ['rive-die-0', 'rive-die-1', 'rive-die-2', 'rive-die-3', 'rive-die-4']);
@@ -674,7 +674,7 @@ test('drives direct actions, Magnetic rerolls, scoring, restart, and edit throug
   await page.waitForTimeout(1_200);
   await page.locator('.die-selection-target').nth(0).click();
   await expect.poll(async () => (await bindingValues(d3)).magneticActive).toBe(true);
-  await page.getByLabel('Tester playback speed').getByText('SEQUENCED').click();
+  await page.getByLabel('Tester playback speed').getByText('STANDARD').click();
   await beginCueTrace(page, ['rive-die-0', 'rive-die-2']);
   await page.getByTestId('manual-reroll').click();
   await expect.poll(async () => (await cueTrace(page)).some(entry =>
@@ -690,7 +690,7 @@ test('drives direct actions, Magnetic rerolls, scoring, restart, and edit throug
   await setInstant(page);
   await page.getByTestId('scorecard-row-chance').click();
   await expect(page.locator('.die-selection-target[aria-pressed="true"]')).toHaveCount(7);
-  await page.getByLabel('Tester playback speed').getByText('SEQUENCED').click();
+  await page.getByLabel('Tester playback speed').getByText('STANDARD').click();
   await beginCueTrace(page, ['rive-die-3']);
   await page.getByTestId('play-action').click();
   await expect.poll(async () => (await cueTrace(page)).some(entry => entry['rive-die-3'] === 'triggerScoreAnimation')).toBe(true);

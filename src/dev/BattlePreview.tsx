@@ -1055,7 +1055,7 @@ export function BattlePreview(p: PreviewProps) {
         drawerOpen={menu} setMenu={toggleMenu} rendererSwitchDisabled={blocking}
         battleSpeed={p.speed} changeBattleSpeed={value => {
           p.changeSpeed(value as PreviewProps['speed']);
-          campaign?.setSpeed(value === 'Instant' ? 'instant' : 'sequenced');
+          campaign?.setSpeed(value === 'Instant' ? 'instant' : value === 'Accelerated' ? 'accelerated' : 'sequenced');
         }}>
         <Button variant="default" onClick={() => { toggleMenu(false); open('tips'); }}>Battle tips</Button>
         <Button variant="default" onClick={() => { toggleMenu(false); open('actions'); }}>Items and actions</Button>

@@ -45,7 +45,8 @@ describe('score summary playback checkpoint', () => {
     expect(refreshIndex).toBeGreaterThan(jump.summaryIndex);
     expect(jump.boundaryIndex).toBe(refreshIndex);
     expect(SCORECARD_REFRESH_HOLD_MS.sequenced).toBe(720);
-    expect(SCORECARD_REFRESH_HOLD_MS.instant).toBe(420);
+    expect(SCORECARD_REFRESH_HOLD_MS.accelerated).toBe(302);
+    expect(SCORECARD_REFRESH_HOLD_MS.instant).toBe(0);
   });
 });
 

@@ -26,8 +26,8 @@ export const CONFIG = {
   standaloneMultiplier: 1,
   goldenGold: 1,
   jackpotGold: 3,
-  tickMs: { sequenced: 350, instant: 0 },
-  scoringDieTickMs: { sequenced: 200, instant: 0 },
+  tickMs: { sequenced: 350, accelerated: 147, instant: 0 },
+  scoringDieTickMs: { sequenced: 200, accelerated: 84, instant: 0 },
   resolutionEventCap: 1000,
 } as const;
 

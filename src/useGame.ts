@@ -39,7 +39,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     : undefined;
   const [initial] = useState(() => newRun(requestedSeed ?? fallbackSeed, undefined, { debugTraceMode, ...(campaignRevision && { rulesRevision: campaignRevision }) }));
   const [result, setResult] = useState<Resolution>(() => projectHandPlayback(initial, rivePresentation));
-  const speed = usesSequencedPlayback(result.ledgerChunk.action) ? 'sequenced' : preferredSpeed;
+  const speed = preferredSpeed;
   const [hasStoredRun, setHasStoredRun] = useState(false);
   const [persistenceStatus, setPersistenceStatus] = useState<PersistenceStatus>({ kind: 'loading' });
   const [saving, setSaving] = useState(false);
@@ -63,7 +63,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     });
   }, []);
   const currentEvent = playbackBusy ? result.events[index] : null;
-  const openingPlayback = useOpeningThrowPlayback({ active, enabled: rivePresentation, reducedMotion,
+  const openingPlayback = useOpeningThrowPlayback({ active, enabled: rivePresentation && speed !== 'instant', reducedMotion,
     event: currentEvent, events: result.events, eventIndex: index,
     runId: result.session.ledger.runId, state: result.state, advance: advancePresentedEvent });
 
@@ -164,7 +164,9 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     setError(null);
     const presented = projectHandPlayback(next, rivePresentation, preferredSpeed);
     setResult(presented);
-    setIndex(firstPresentedEventIndex(presented.events));
+    const barrier = preferredSpeed === 'instant' ? presented.events.findIndex(isPlaybackBarrier) : -1;
+    setIndex(preferredSpeed === 'instant' ? (barrier < 0 ? presented.events.length : barrier)
+      : firstPresentedEventIndex(presented.events));
     setSummaryJump(null);
   }
 
