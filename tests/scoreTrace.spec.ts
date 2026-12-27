@@ -140,4 +140,12 @@ if(process.env.ROLL_CALL_R4==='1')test('private Foundry retry actions 41 to 46',
     await check(page,'foundry-'+i);
   }
   await expect(page.getByTestId('round-summary')).toBeVisible();
+  await page.getByRole('button',{name:/^CONTINUE →/}).click({timeout:5000});
+  // Leave without shopping. This continuation deliberately diverges from the archive.
+  await page.getByRole('button',{name:/CONTINUE TO CAMP/}).click({timeout:8000});
+  await page.getByTestId('shop-stage-continue').click({timeout:5000});
+  await page.getByRole('button',{name:'NEXT ROUND',exact:true}).click({timeout:6000});
+  await page.getByTestId('run-action-row').getByRole('button',{name:'Continue',exact:true}).click({timeout:5000});
+  await expect(page.getByTestId('play-action')).toBeVisible();
+  await check(page,'after-foundry');
 });
