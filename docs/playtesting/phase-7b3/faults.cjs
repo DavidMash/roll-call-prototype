@@ -47,7 +47,7 @@ async function page(context){
      await repo.bindDaily(owner('a'),owner('a'),'demo',short.ruleset,()=>true)
      window.remote={snapshot:short,runId:short.runId,revision:1}
    }
-   Object.assign(window,{repo,api,load,snapshot,bind,commit,step,prepare,seed,calls,mount,status,owner})
+   Object.assign(window,{repo,api,load,snapshot,bind,commit,step,prepare,seed,calls,mount,makeStatus:status,owner})
  })
  return p
 }
@@ -90,15 +90,142 @@ async function recovery(p,mode){
  assert.deepEqual(await p.evaluate(async()=>[(await snapshot()).committedActionId,calls]),
    [mode==='cloud'?25:mode==='anonymous'?11:24,['local','abort'].includes(mode)?[['a',24]]:[]])
 }
+async function faults(p,mode,c){
+ await p.evaluate(()=>prepare())
+ if(['tabs','replace','park'].includes(mode)){
+   const peer=await page(c)
+   await peer.evaluate(async ruleset=>{
+     window.short={ruleset}
+     await bind('a')
+     window.next=step(await load())
+   },await p.evaluate(()=>short.ruleset))
+   await p.evaluate(async mode=>{
+     if(mode==='tabs')await commit(step(await load()))
+     if(mode==='replace')await repo.importSnapshot(long,{replaceExisting:true})
+     if(mode==='park')await bind('b')
+   },mode)
+   assert.equal(await peer.evaluate(()=>commit(next).then(()=>false,()=>true)),true)
+   assert.equal(await p.evaluate(async()=> (await snapshot())?.committedActionId),mode==='tabs'?25:mode==='park'?undefined:24)
+   return
+ }
+ if(mode==='commit'){
+   await p.evaluate(async()=>{
+     const next=step(await load())
+     const put=IDBObjectStore.prototype.put
+     IDBObjectStore.prototype.put=function(v,...args){
+       const result=put.call(this,v,...args)
+       if(this.name==='sessions')this.transaction.abort()
+       return result
+     }
+     try{await commit(next)}catch{}finally{IDBObjectStore.prototype.put=put}
+   })
+   assert.equal(await p.evaluate(async()=> (await snapshot()).committedActionId),24)
+   return
+ }
+ await p.evaluate(mode=>{
+   const write=api.putSave
+   const wait=()=>new Promise(r=>window.release=r)
+   if(mode==='compare'||mode==='signout'){
+     const read=repo.exportSnapshot.bind(repo)
+     repo.exportSnapshot=async (...args)=>{
+       const s=await read(...args)
+       repo.exportSnapshot=read
+       await wait()
+       return s
+     }
+   }
+   if(mode==='compare')remote.snapshot=long
+   window.count=0
+   api.putSave=async w=>{
+     if(++window.count>5)throw Error('unbounded')
+     if(mode==='409')throw new fixture.CloudApiError(409,'revision_conflict')
+     if(mode==='offline'&&count===1)throw Error('offline')
+     if(mode==='ack'){
+       const saved=await write(w)
+       await wait()
+       return saved
+     }
+     if(['newer','switch','suspend','reload'].includes(mode)&&count===1)await wait()
+     return write(w)
+   }
+   mount('a')
+ },mode)
+ const until=fn=>p.waitForFunction(fn,undefined,{timeout:4500})
+ if(mode==='409'||mode==='offline'){
+   await until(()=>daily.phase==='error')
+   if(mode==='409'){assert.equal(await p.evaluate(()=>count),3);return}
+   await p.evaluate(()=>window.dispatchEvent(new Event('online')))
+   await until(()=>daily.phase==='ready'&&calls.length===1)
+   assert.deepEqual(await p.evaluate(()=>calls),[['a',24]])
+   return
+ }
+ if(mode==='submission'){
+   await until(()=>calls.length===1&&daily.phase==='ready')
+   await p.evaluate(()=>{
+     window.submits=[]
+     api.submitResult=async w=>{
+       submits.push(w.submissionId)
+       if(submits.length===1)throw Error('lost response')
+       const result=makeStatus('a')
+       result.attempt.status='completed'
+       return result
+     }
+   })
+   await p.evaluate(()=>Promise.all([daily.finish(),daily.finish()]))
+   await p.evaluate(()=>daily.finish())
+   await until(()=>daily.phase==='completed')
+   assert.deepEqual(await p.evaluate(()=>[submits.length,new Set(submits).size,daily.phase]),[2,1,'completed'])
+   return
+ }
+ await until(()=>!!window.release)
+ if(mode==='reload'||mode==='ack'){
+   const remote=await p.evaluate(()=>window.remote)
+   const restored=await c.storageState({indexedDB:true})
+   await p.close()
+   const next=await c.browser().newContext({storageState:restored})
+   try{
+     await next.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<body></body>'}))
+     const q=await page(next)
+     await q.evaluate(r=>{window.remote=r;window.short=r.snapshot;mount('a')},remote)
+     await q.waitForFunction(()=>daily.phase==='ready')
+     if(mode==='reload')await q.waitForFunction(()=>calls.length===1)
+     assert.deepEqual(await q.evaluate(async()=>[(await snapshot()).committedActionId,calls.length]),[24,mode==='ack'?0:1])
+   }finally{await next.close()}
+   return
+ }
+ if(mode==='switch'||mode==='signout'){
+   await p.evaluate(mode=>{window.remote=null;mount(mode==='switch'?'b':null)},mode)
+   await until(()=>daily.phase==='signed-out'||daily.status?.attempt?.id==='b-attempt')
+   await p.evaluate(()=>release())
+   assert.equal(await p.evaluate(()=>calls.some(([owner])=>owner!=='a')),false)
+   if(mode==='switch')assert.equal(await p.evaluate(()=>snapshot()),null)
+   return
+ }
+ if(mode==='suspend'){
+   const session=await c.newCDPSession(p)
+   for(const state of ['frozen','active'])await session.send('Page.setWebLifecycleState',{state})
+ }
+ if(mode==='newer')await p.evaluate(async()=>{
+   await commit(step(await load()))
+   daily.notifyCommitted()
+ })
+ await p.evaluate(()=>release())
+ await until(()=>daily.phase==='ready')
+ if(mode==='newer')await until(()=>calls.length===2)
+ assert.deepEqual(await p.evaluate(()=>calls),mode==='newer'?[['a',24],['a',25]]:mode==='compare'?[]:[['a',24]])
+}
+
 async function main(){
  const browser=await chromium.launch({channel:'chrome'})
  try{
-  for(const mode of ['local','cloud','equal','fork','anonymous','expired','abort']){
+  const cases=['local','cloud','equal','fork','anonymous','expired','abort']
+  for(const mode of [...cases,'tabs','replace','park','commit','compare','signout','409','offline','newer','switch','suspend','reload','ack','submission']){
    const c=await browser.newContext()
    try{
     await c.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<body></body>'}))
     const p=await page(c)
-    await recovery(p,mode)
+    if(cases.includes(mode))await recovery(p,mode)
+    else await faults(p,mode,c)
     console.log('pass',mode)
    }finally{await c.close()}
   }

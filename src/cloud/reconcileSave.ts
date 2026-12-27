@@ -20,6 +20,7 @@ type Reconciliation =
 export async function reconcileSave(repository: RunRepository, slot: RunSlot, cloud: PortableRunSnapshot | null,
   current: () => boolean): Promise<Reconciliation> {
   if (cloud && cloud.slot !== slot) throw new Error('Cloud save belongs to another mode.');
+  let races = 0;
   while (current()) {
     const local = await repository.exportSnapshot(slot, { reuseHistory: true });
     if (!current()) break;
@@ -34,7 +35,7 @@ export async function reconcileSave(repository: RunRepository, slot: RunSlot, cl
       await repository.importSnapshot(cloud, { replaceExisting: true, expectedLocal: local });
       return { kind: 'imported' };
     } catch (error) {
-      if (!(error instanceof LocalSaveChanged)) throw error;
+      if (!(error instanceof LocalSaveChanged) || ++races >= 3) throw error;
     }
   }
   return { kind: 'cancelled' };

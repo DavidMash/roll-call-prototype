@@ -385,6 +385,7 @@ function storedSessionFromRecords(record: SessionRecord, chunks: RunLedgerChunk[
 }
 
 export class IndexedDbRunRepository implements RunRepository {
+  private loadedDailyGeneration?: string;
   private dailyOwner: string | null | undefined;
 
   // Move the complete record and its chunks together. Protected keys are never
@@ -485,13 +486,17 @@ export class IndexedDbRunRepository implements RunRepository {
 
   async load(slot: RunSlot): Promise<StoredRunSession | null> {
     const database = await this.open();
-    const transaction = database.transaction(SESSION_STORE, 'readonly');
+    // A concurrent replacement must not splice a new ledger onto an older core.
+    const transaction = database.transaction([SESSION_STORE, LEDGER_STORE], 'readonly');
     const done = transactionDone(transaction);
     const record = await requestValue(transaction.objectStore(SESSION_STORE).get(slot)) as SessionRecord | undefined;
+    if (!record || record.formatVersion !== SESSION_FORMAT_VERSION) { await done; return null; }
+    const stored = await requestValue(transaction.objectStore(LEDGER_STORE).index(RUN_INDEX)
+      .getAll(IDBKeyRange.only(record.runId))) as StoredChunk[];
     await done;
     this.checkDaily(slot, record);
-    if (!record || record.formatVersion !== SESSION_FORMAT_VERSION) return null;
-    const chunks = await this.chunks(record.runId);
+    if (slot === 'daily') this.loadedDailyGeneration = record.historyGeneration;
+    const chunks = stored.sort((a,b) => a.ordinal - b.ordinal).map(({key: _key, ...chunk}) => chunk);
     return storedSessionFromRecords(record, chunks);
   }
 
@@ -514,6 +519,8 @@ export class IndexedDbRunRepository implements RunRepository {
       const previous = previousRequest.result as SessionRecord | undefined;
       if (slot === 'daily' && this.dailyOwner !== undefined) {
         if (!this.dailyOwner || (previous && previous.dailyOwner !== this.dailyOwner)
+          || (!previous && chunks[0]?.ordinal !== 0)
+          || (previous && previous.historyGeneration !== this.loadedDailyGeneration)
           || (previous && previous.runId !== record.runId)
           || (previous && chunks.length && chunks[0].ordinal !== previous.committedActionId + 1)) {
           transaction.abort();
@@ -532,6 +539,7 @@ export class IndexedDbRunRepository implements RunRepository {
       sessionStore.put(record);
     };
     await transactionDone(transaction);
+    if (slot === 'daily') this.loadedDailyGeneration = record.historyGeneration;
     ledger.committedActionId = record.committedActionId;
     ledger.committedHistorySeq = record.committedHistorySeq;
     const previous = previousRequest.result as SessionRecord | undefined;

@@ -7,7 +7,8 @@ import {useDailyRun} from './src/cloud/useDailyRun'
 import {IndexedDbRunRepository} from './src/game/runRepository'
 import {placeFlameInstance,recalculateMaxCharge} from './src/game/flames'
 import {newRun,dispatch} from './src/game/engine'
-window.fixture={IndexedDbRunRepository,newRun,dispatch,useDailyRun,createRoot,React,placeFlameInstance,recalculateMaxCharge}
+import {CloudApiError} from './src/cloud/cloudApi'
+window.fixture={CloudApiError,IndexedDbRunRepository,newRun,dispatch,useDailyRun,createRoot,React,placeFlameInstance,recalculateMaxCharge}
 window.setup=async mode=>{
  const repo=new IndexedDbRunRepository('isolated')
  const key='roll-call.daily-run-binding.v1'

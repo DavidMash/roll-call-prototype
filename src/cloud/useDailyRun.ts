@@ -155,9 +155,10 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
   const flush = useCallback(async () => {
     if (sizeRejected.current) return;
     if (viewRef.current.conflict && viewRef.current.conflict.resolving !== 'local') { pending.current = true; return; }
-    if (uploading.current) { pending.current = true; return uploading.current; }
+    if (uploading.current) return uploading.current;
     const token = generation.current;
     const work = (async () => {
+      let conflicts = 0;
       do {
         const newerSnapshotQueued = pendingWrite.current !== null && pending.current;
         pending.current = false;
@@ -192,6 +193,12 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
             return;
           }
           if (error instanceof CloudApiError && error.status === 409 && error.code === 'revision_conflict') {
+            if (++conflicts >= 3) {
+              pendingWrite.current = null;
+              pending.current = false;
+              publish({ ...current, phase: 'error', message: 'Daily progress changed on another device. Reconnect to compare saves.' });
+              return;
+            }
             const latest = await api.getStatus(accountId);
             if (generation.current !== token) return;
             if (latest.challenge.id !== current.status?.challenge.id || latest.attempt?.id !== attempt.id) {
@@ -312,7 +319,7 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
       const current = viewRef.current;
       const attempt = current.status?.attempt;
       if (!accountId || !attempt || attempt.status === 'completed') return;
-      pending.current = true;
+      if (!uploading.current && !pendingWrite.current) pending.current = true;
       await flush();
       if (token !== generation.current || Date.now() + clockOffset.current >= current.status!.challenge.cutoffAt || pendingWrite.current || viewRef.current.conflict || viewRef.current.phase === 'error') return;
       const latest = viewRef.current.status?.attempt;
