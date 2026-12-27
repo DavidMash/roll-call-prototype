@@ -5,6 +5,7 @@ import React from 'react'
 import {createRoot} from 'react-dom/client'
 import {useDailyRun} from './src/cloud/useDailyRun'
 import {IndexedDbRunRepository} from './src/game/runRepository'
+import {placeFlameInstance,recalculateMaxCharge} from './src/game/flames'
 import {newRun,dispatch} from './src/game/engine'
 window.setup=async mode=>{
  const repo=new IndexedDbRunRepository('isolated')
@@ -12,9 +13,16 @@ window.setup=async mode=>{
  const binding={accountId:'a',challengeId:'c',attemptId:'t'}
  const run=newRun('demo',undefined,{rulesRevision:23})
  await repo.commit('daily',run.session,[run.ledgerChunk])
- const short=await repo.exportSnapshot('daily')
- const next=dispatch(run.state,{type:'MANUAL_REROLL',dieIds:[0]})
- await repo.commit('daily',next.session,[next.ledgerChunk])
+ let state=run.state,short
+ placeFlameInstance(state,'momentum',100)
+ recalculateMaxCharge(state)
+ state.chargeXMult=2
+ for(let action=1;action<=24;action++){
+   const next=dispatch(state,{type:'TOGGLE_CHARGE'})
+   await repo.commit('daily',next.session,[next.ledgerChunk])
+   state=next.state
+   if(action===11)short=await repo.exportSnapshot('daily')
+ }
  const long=await repo.exportSnapshot('daily')
  if(mode==='ahead')await repo.importSnapshot(short,{replaceExisting:true})
  const cloud=mode==='ahead'||mode==='equal'?long:structuredClone(short)
@@ -70,16 +78,16 @@ window.setup=async mode=>{
  const result=await p.evaluate(()=>window.inspect())
  console.log(mode,result)
  const protect='missing malformed denied switch challenge attempt completed stale'.split(' ').includes(mode)
- assert.equal(result[0],protect?0:1)
- assert.deepEqual(result[1],protect?[2]:[])
- if(['match','blocked','interrupt'].includes(mode))assert.deepEqual(result[2][0],['a',1])
+ assert.equal(result[0],protect?11:24)
+ assert.deepEqual(result[1],protect?[25]:[])
+ if(['match','blocked','interrupt'].includes(mode))assert.deepEqual(result[2][0],['a',24])
  else assert.deepEqual(result[2],[])
  if(protect){await p.reload();assert.equal(await p.evaluate(async()=>{
  const req=indexedDB.open('isolated')
  const db=await new Promise(r=>req.onsuccess=()=>r(req.result))
  const q=db.transaction('sessions').objectStore('sessions').getAll()
  return new Promise(r=>q.onsuccess=()=>r(q.result.find(x=>Array.isArray(x.slot)).chunks.length))
- }),2)}
+ }),25)}
  await p.close()
  }}finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
