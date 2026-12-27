@@ -716,7 +716,7 @@ export default function App() {
       display={diceDisplay} selection={selection} setSelection={setSelection}
       selectedFlameOffer={selectedFlameOffer}
       submit={submit} openFaceDetails={setFaceDetails} openFlameDetails={openFlameDetails} />}
-    {board.phase !== 'inferno' && board.phase !== 'infernoReward' && board.phase !== 'merchant' && <RunActionRow setTarget={setActionRowTarget} />}
+    {board.phase !== 'inferno' && board.phase !== 'infernoReward' && <RunActionRow setTarget={setActionRowTarget} />}
     {runDialogs}
     <RestoreLivesModal board={board} opened={restoreLivesOpen && board.phase === 'shop'} busy={busy}
       onClose={() => setRestoreLivesOpen(false)} submit={submit} />

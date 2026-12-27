@@ -1,3 +1,4 @@
+import {RunActionPortal} from '../RunActionRow';
 import { EncounterIntro } from '../characters/EncounterIntro';
 import { merchantGreeting } from '../../game/encounterDialogue';
 import { MerchantEyes } from './MerchantEyes';
@@ -182,7 +183,7 @@ export function MerchantScreen({
           {visit.offers.some((o) => o.discount && !o.sold) && (
             <small>Refreshing replaces the Merchant’s Special.</small>
           )}
-          <div className="merchant-checkout">
+          <RunActionPortal><div className="merchant-checkout">
             <Button
               variant="light"
               color="yellow"
@@ -194,7 +195,7 @@ export function MerchantScreen({
             <Button variant="default" disabled={busy || transferring} onClick={() => commit({ type: 'leave' })}>
               CONTINUE TO CAMP →
             </Button>
-          </div>
+          </div></RunActionPortal>
         </>
       </section>
       <Modal
