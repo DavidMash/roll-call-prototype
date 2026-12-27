@@ -1,3 +1,4 @@
+import {visiblePipCount} from './helpers/visiblePipCount';
 import {test, expect} from '@playwright/test';
 import {unlockFixtureShop} from '../src/dev/kingdoms/fixtures';
 import {guardCamp,reviewCamp} from '../src/dev/guardianFixture';
@@ -96,4 +97,29 @@ test('battle and ordinary menus share Accelerated across reload',async({page})=>
   await page.getByRole('button',{name:'Open menu',exact:true}).click();
   await expect(page.getByRole('radio',{name:'ACCELERATED'})).toBeChecked();
   await page.screenshot({path:'artifacts/phase-7b2/ordinary-speed.png'});
+});
+
+for (const mode of ['ordinary','solo','allied','police']) test('campaign Instant reroll pixels '+mode,async({page})=>{
+  test.setTimeout(18000);
+  const s=mode==='ordinary'?newRun('pip-reroll',undefined,{rulesRevision:23}).state:
+    mode==='police'?reviewCamp(new URLSearchParams('street=police')):
+    guardCamp('clockwork',0,mode==='allied'?'Wanderer':undefined,2,undefined,23);
+  const state=mode==='ordinary'?s:openEncounter(s,mode==='police'?streetLaunch(s):guardianLaunch(s)).resolution.state;
+  await installRunState(page,state);
+  await enterRun(page);
+  const board=page.locator(mode==='ordinary'?'.dice-dock':'.duel-board.human').first();
+  // The black pip detector needs a plain face. Police D1/D2 use barred and inverted artwork.
+  const die=board.locator('[data-die-id]').nth(mode==='police'?2:0);
+  const button=die.locator('.die-selection-target');
+  const pixels=async()=>{
+    await expect(button).toHaveAttribute('aria-label',/face [1-6]/);
+    const rank=Number((await button.getAttribute('aria-label'))!.match(/face (\d)/)![1]);
+    await expect.poll(()=>visiblePipCount(die)).toBe(rank);
+  };
+  await pixels();
+  const before=(await readRunState(page))!.nextActionId;
+  await button.click({timeout:4000});
+  await page.getByTestId('manual-reroll').filter({visible:true}).first().click({timeout:4000});
+  await expect.poll(async()=>(await readRunState(page))!.nextActionId).toBeGreaterThan(before);
+  await pixels();
 });
