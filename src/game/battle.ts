@@ -265,13 +265,14 @@ export class CompetitiveBattle {
     hand: HandId,
     ids: number[],
     claims?: Extract<ParticipantAction, { type: 'PLAY' }>['qualificationClaims'],
+    decisionMs?: number,
   ) {
     const scope = this.scope(id);
     const preview = this.participants.preview(
       scope,
       hand,
       ids.map((dieId) => ({ ...scope, dieId })),
-      claims,
+      claims, decisionMs,
     );
     const score = this.score(id),
       peer = this.score(other(id));

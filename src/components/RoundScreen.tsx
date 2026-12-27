@@ -1,7 +1,8 @@
 import { heavyRestraints } from '../game/cargo';
 import { activeDieLabel } from '../game/inventory';
 import { Alert, Button, Group, Modal, Paper, Stack, Text } from '@mantine/core';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useDecisionClock } from './useDecisionClock';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { validateAction } from '../game/engine';
 import { allInMultiplier, BRIBERY_ROUND_GOLD_CAP, briberyFactor, burnItDownChargeGain, dareDevilMultiplier,
   flameByType, hasOwnedFlame, PROGRESSIVE_FLAME_SEQUENCES } from '../game/flames';
@@ -58,22 +59,12 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
   const roundBusy = busy;
   const speedDemonOwned = hasOwnedFlame(board, 'speedDemon');
   const flameCandidateGate = useRef(new CandidateFlamePresentationPlaybackGate());
-  const [timerDecisionId, setTimerDecisionId] = useState(board.decisionId);
+
   const [qualificationChoiceOpen, setQualificationChoiceOpen] = useState(false);
   const [rerollOpen, setRerollOpen] = useState(false);
   const [dareDevilOpen, setDareDevilOpen] = useState(false);
   const blocked = inputBlocked || awaitingWardenChoice || qualificationChoiceOpen || rerollOpen || dareDevilOpen;
-  useLayoutEffect(() => {
-    const now = performance.now();
-    decisionTimer.reset(now, blocked);
-    setTimerDecisionId(board.decisionId);
-  }, [board.decisionId]);
-  useLayoutEffect(() => {
-    const now = performance.now();
-    decisionTimer.setBlocked(blocked, now);
-  }, [blocked]);
-  const decisionMs = speedDemonOwned && timerDecisionId === board.decisionId
-    ? decisionTimer.elapsed(performance.now()) : 0;
+  const decisionMs = useDecisionClock(decisionTimer, board, speedDemonOwned, blocked || openingRollPending);
   const requiredDieIds = requiredEncounterDieIds(board);
   const unavailableHands = unavailableEncounterHands(board);
   const selectedWardenDieId = awaitingWardenChoice && selection.dieIds.length === 1 && wardenLockedIds.includes(selection.dieIds[0])
@@ -152,7 +143,7 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
   function commitPlay(claims?: { dieId: number; effect: 'mirror' | 'missingLink' | 'conjoined' }[]) {
     const action: Action = { type: 'PLAY', hand: effectiveSelection.hand!, dieIds: effectiveSelection.dieIds,
       ...(claims ? { qualificationClaims: claims } : {}) };
-    if (speedDemonOwned) action.decisionMs = decisionTimer.freeze(performance.now());
+    if (speedDemonOwned) action.decisionMs = decisionTimer.elapsed(performance.now());
     holdProjection();
     submit(action);
     setQualificationChoiceOpen(false);

@@ -1,3 +1,5 @@
+import { DecisionTimer } from '../game/decisionTimer';
+import { useDecisionClock } from '../components/useDecisionClock';
 import { PlayControl, playShortcut } from '../components/PlayControl';
 import { GameMenu, useCampaignMenu } from '../components/TopHud';
 import { RulesRevisionContext } from '../components/RulesRevisionContext';
@@ -297,7 +299,7 @@ export function BattlePreview(p: PreviewProps) {
   const preview = (a: Extract<BattleAction, { type: 'PLAY' }>) =>
     engine instanceof TeamBattle
       ? engine.preview(active, a)
-      : engine.preview(engine.active, a.hand, a.dieIds, a.qualificationClaims);
+      : engine.preview(engine.active, a.hand, a.dieIds, a.qualificationClaims, a.decisionMs);
   const b = {
     active,
     status,
@@ -539,6 +541,10 @@ export function BattlePreview(p: PreviewProps) {
     [selection, h],
   );
   const claim = Math.max(0, candidates.findIndex(a => JSON.stringify(a.qualificationClaims) === claimKey));
+  const [clock] = useState(() => new DecisionTimer());
+  const timed = h.flameSlots.some(f => f?.type === 'speedDemon');
+  const elapsed = useDecisionClock(clock, h, timed, !interactive || moving || !!flame || !!panel ||
+    tools || rollingChoice || inventoryOpen || paused || scene.hidden || !!decision, b.turn);
   const action = candidates[claim];
   useLayoutEffect(() => {
     const changed = lastOwner.current !== ownership;
@@ -554,22 +560,22 @@ export function BattlePreview(p: PreviewProps) {
     }
   }, [ownership, b.sequence, locked]);
   const selectedPreview = useMemo(
-    () => (action && humanReady && !check(action) ? preview(action) : null),
-    [action, humanReady, engine, b.sequence],
+    () => (action && humanReady && !check(action) ? preview(timed ? {...action, decisionMs: elapsed} : action) : null),
+    [action, humanReady, engine, b.sequence, timed, elapsed],
   );
   const forecast = interactive ? selectedPreview : null;
   // Candidate discovery enumerates legal combinations. Never run it on transient
   // opening faces, scoring snapshots or count-up frames. Live cues still use frame.
   const [flameGate] = useState(() => new CandidateFlamePresentationPlaybackGate());
   const flameHints = useMemo(
-    () => flameGate.resolve(!humanReady, () => deriveFlamePresentations(h, selectedPreview)),
-    [flameGate, humanReady, h, selectedPreview],
+    () => flameGate.resolve(!humanReady, () => deriveFlamePresentations(h, selectedPreview, elapsed)),
+    [flameGate, humanReady, h, selectedPreview, elapsed],
   );
   const reroll: BattleAction = { type: 'MANUAL_REROLL', dieIds: selection.dieIds };
   const perform = (a: BattleAction) => {
     if (moving || menuBlocked || flame || !interactive || check(a)) return;
     const sequence = engine.sequence;
-    p.send(a);
+    p.send(timed && a.type === 'PLAY' ? {...a, decisionMs: clock.elapsed(performance.now())} : a);
     if (engine.sequence !== sequence && consumesSelection(a.type)) {
       choose(emptySelection());
       setClaimKey(undefined);

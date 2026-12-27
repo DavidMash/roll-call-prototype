@@ -1,4 +1,5 @@
 import {test, expect} from '@playwright/test';
+import {unlockFixtureShop} from '../src/dev/kingdoms/fixtures';
 import {guardCamp,reviewCamp} from '../src/dev/guardianFixture';
 import {guardianLaunch} from '../src/dev/king';
 import {streetLaunch} from '../src/dev/alliedTrial';
@@ -7,7 +8,7 @@ import {rosterDice,syncActiveDiceProjection} from '../src/game/inventory';
 import {createDieEffect, resetDieRoundState} from '../src/game/specialDice';
 import {placeFlameInstance,recalculateMaxCharge} from '../src/game/flames';
 import {newRun} from '../src/game/engine';
-import {installRunState,enterRun} from './uiHelpers';
+import {installRunState,enterRun,readRunState} from './uiHelpers';
 for (const mode of ['ordinary','solo','allied','police']) test('campaign direct actions '+mode,async({page})=>{
   test.setTimeout(20000);
   await page.setViewportSize({width:390,height:844});
@@ -52,4 +53,30 @@ test('ordinary Charge toggles preserve the physical combination',async({page})=>
     await page.getByRole('button',{name:new RegExp('^'+name,'i')}).click();
     await expect(row).toHaveAttribute('data-state','selected');
   }
+});
+
+test('campaign Speed Demon pauses in the menu and commits elapsed time',async({page})=>{
+  test.setTimeout(22000);
+  await page.clock.install();
+  const s=guardCamp('clockwork',0,undefined,2,undefined,23);
+  placeFlameInstance(s,'speedDemon',50);
+  unlockFixtureShop(s);
+  const state=openEncounter(s,guardianLaunch(s)).resolution.state;
+  await installRunState(page,state);await enterRun(page);
+  const row=page.locator('.human [data-testid=scorecard-row-chance]');
+  await row.click({timeout:7000});
+  const play=page.locator('.human .go');
+  await expect(play).toBeEnabled();
+  await page.locator('.menu-trigger:visible').first().click({timeout:3000});
+  await page.clock.fastForward(8000);
+  await page.keyboard.press('Escape');
+  await page.clock.fastForward(1300);
+  await page.screenshot({path:'artifacts/phase-7b2/timed.png'});
+  await play.click({timeout:3000});
+  await expect.poll(async()=>JSON.stringify((await readRunState(page))?.actionJournal,(_,v)=>typeof v==='bigint'?String(v):v)).toContain('decisionMs');
+  const moves=JSON.stringify((await readRunState(page))!.actionJournal,(_,v)=>typeof v==='bigint'?String(v):v);
+  const ms=Number(moves.match(/"decisionMs":([\d.]+)/)?.[1]);
+  expect(ms).toBeGreaterThanOrEqual(1300);
+  expect(ms).toBeLessThan(8000);
+  await page.screenshot({path:'artifacts/phase-7b2/timed-result.png'});
 });

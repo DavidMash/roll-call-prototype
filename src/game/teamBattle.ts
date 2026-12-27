@@ -291,7 +291,7 @@ export class TeamBattle {
       scope,
       play.hand,
       play.dieIds.map((dieId) => ({ ...scope, dieId })),
-      play.qualificationClaims,
+      play.qualificationClaims, play.decisionMs,
     );
     const change = p.movement;
     return {

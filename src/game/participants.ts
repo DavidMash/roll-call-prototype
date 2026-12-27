@@ -250,14 +250,14 @@ export class ParticipantEncounter {
   }
 
   preview(scope: ParticipantScope, hand: HandId, dice: readonly ParticipantDieRef[],
-    qualificationClaims?:Extract<ParticipantAction,{type:'PLAY'}>['qualificationClaims']) {
+    qualificationClaims?:Extract<ParticipantAction,{type:'PLAY'}>['qualificationClaims'], decisionMs = 0) {
     const board = this.lookup(scope);
     if (this.closed) throw Error('Encounter is closed.');
     if (!board || dice.some(ref => !sameParticipant(scope, ref))) throw Error('Invalid participant reference.');
     const dieIds = dice.map(ref => ref.dieId);
     const error = validateAction(board, {type: 'PLAY', hand, dieIds,qualificationClaims});
     if (error) throw Error(error);
-    const preview = canonicalPlayPreview(board, hand, dieIds, 0, qualificationClaims);
+    const preview = canonicalPlayPreview(board, hand, dieIds, decisionMs, qualificationClaims);
     const pressure = board.participant?.pressure;
     const tribute=board.boss?.type==='marathon' && board.boss.share && !board.bossSilenced ? preview.score/10n : 0n;
     const grossScore=preview.score;
