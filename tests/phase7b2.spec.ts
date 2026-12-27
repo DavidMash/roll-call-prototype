@@ -5,6 +5,7 @@ import {streetLaunch} from '../src/dev/alliedTrial';
 import {openEncounter} from '../src/game/battlePersistence';
 import {rosterDice,syncActiveDiceProjection} from '../src/game/inventory';
 import {createDieEffect, resetDieRoundState} from '../src/game/specialDice';
+import {placeFlameInstance,recalculateMaxCharge} from '../src/game/flames';
 import {newRun} from '../src/game/engine';
 import {installRunState,enterRun} from './uiHelpers';
 for (const mode of ['ordinary','solo','allied','police']) test('campaign direct actions '+mode,async({page})=>{
@@ -36,4 +37,19 @@ for (const mode of ['ordinary','solo','allied','police']) test('campaign direct 
   await page.reload();await enterRun(page);
   await expect(tank).toHaveAttribute('data-tank-deployed','true');
   await expect(feed).toHaveAttribute('data-action-remaining','4');
+});
+
+test('ordinary Charge toggles preserve the physical combination',async({page})=>{
+  page.setDefaultTimeout(5000);
+  const s=newRun('charge',undefined,{rulesRevision:23}).state;
+  placeFlameInstance(s,'momentum',100);
+  recalculateMaxCharge(s);
+  s.chargeXMult=2;
+  await installRunState(page,s); await enterRun(page);
+  const row=page.getByTestId('scorecard-row-chance');
+  await row.click();
+  for(const name of ['Arm Charge','Disarm']){
+    await page.getByRole('button',{name:new RegExp('^'+name,'i')}).click();
+    await expect(row).toHaveAttribute('data-state','selected');
+  }
 });

@@ -52,8 +52,8 @@ const dir='artifacts/phase-7a/',base='http://127.0.0.1:47998/'
  await page.getByText('Items and actions',{exact:true}).first().click({timeout:2500})
  await wait(600);await snap('actions')
  console.log('options',await page.locator('.duel-options').allTextContents())
- const tank=page.getByRole('button',{name:/deploy tank/i}).first()
- if(await tank.count()){await tank.click({timeout:3000});await wait(850);await snap('deployed')}
+ const tank=page.locator('.duel-options').getByRole('button',{name:/deploy tank · D3/i})
+ if(!await tank.count())throw Error('Missing D3');{await tank.click({timeout:3000});await wait(850);await snap('deployed')}
  }
  if(mode==='seqfast'){
  await page.locator('.menu-trigger:visible,[aria-label="Open menu"]:visible').first().click({timeout:2200})
@@ -122,7 +122,8 @@ const dir='artifacts/phase-7a/',base='http://127.0.0.1:47998/'
  console.log(label,await row.getAttribute('data-state'))
  await page.getByRole('button',{name:new RegExp('^'+label,'i')}).first().click({timeout:3000});await wait(400)
  console.log('after',await row.getAttribute('data-state'))
- await row.click({timeout:3000})
+ if(await row.getAttribute('data-state')!=='selected')throw Error('Selection lost')
+ await snap(label.split(' ')[0])
  }
  }
  }finally{await page.close()}

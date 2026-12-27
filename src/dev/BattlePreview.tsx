@@ -54,7 +54,7 @@ import { battleProjection } from './battleProjection';
 import { battlePlays } from '../game/battleAvailability';
 import { formatExactScore } from '../game/copy';
 import { HANDS, handStats, handRequirement, leftHand } from '../game/hands';
-import { selectBoardHand, toggleBoardDie, emptySelection, type Selection } from '../game/selection';
+import { consumesSelection, normalizeBoardSelection, selectBoardHand, toggleBoardDie, emptySelection, type Selection } from '../game/selection';
 import { isRoundOpeningRoll, createOpeningThrowPresentation } from '../game/openingThrow';
 import type { GameEvent, HandId } from '../game/types';
 import type { MemberId as Side } from '../game/participantScope';
@@ -348,7 +348,8 @@ export function BattlePreview(p: PreviewProps) {
         const x = JSON.parse(saved);
         if (
           x.url === location.search &&
-          x.seq === b.sequence &&
+          x.seq === b.sequence && x.turn === b.turn && b.active === 'human' &&
+          x.id === b.scope('human').encounterId && x.attempt === team?.scope('human').attempt &&
           (team
             ? p.restoredSession &&
               x.attempt === team.scope('human').attempt &&
@@ -375,15 +376,17 @@ export function BattlePreview(p: PreviewProps) {
     sessionStorage.setItem(
       team ? 'allied.hand' : 'duel.hand',
       JSON.stringify({
-        attempt: team?.scope('human').attempt,
-        id: team?.scope('human').encounterId,
+        turn: b.turn, attempt: team?.scope('human').attempt,
+        id: b.scope('human').encounterId,
         url: location.search,
         seq: b.sequence,
         selection,
       }),
     );
   }, [selection, b.sequence]);
-  const [claim, setClaim] = useState(0);
+  const [claimKey, setClaimKey] = useState<string>();
+  const ownership = JSON.stringify([b.scope('human'), b.turn, b.active, !!b.result]);
+  const lastOwner = useRef(ownership);
   const portrait = portraits[mode];
   const rival = mode === 'Manual' ? 'Hunter' : mode;
   const g=typeof p.king==='object'?p.king:undefined;
@@ -535,7 +538,21 @@ export function BattlePreview(p: PreviewProps) {
         : [],
     [selection, h],
   );
-  const action = candidates[claim] ?? candidates[0];
+  const claim = Math.max(0, candidates.findIndex(a => JSON.stringify(a.qualificationClaims) === claimKey));
+  const action = candidates[claim];
+  useLayoutEffect(() => {
+    const changed = lastOwner.current !== ownership;
+    lastOwner.current = ownership;
+    if (changed || b.active !== 'human' || b.result) {
+      choose(emptySelection());
+      setClaimKey(undefined);
+    } else if (!locked && selection.dieIds.length) {
+      const next = normalizeBoardSelection(h, selection);
+      if (next.hand && !action) next.hand = null;
+      if (next.hand !== selection.hand || String(next.dieIds) !== String(selection.dieIds)) choose(next);
+      if (claimKey && JSON.stringify(action?.qualificationClaims) !== claimKey) setClaimKey(undefined);
+    }
+  }, [ownership, b.sequence, locked]);
   const selectedPreview = useMemo(
     () => (action && humanReady && !check(action) ? preview(action) : null),
     [action, humanReady, engine, b.sequence],
@@ -551,14 +568,17 @@ export function BattlePreview(p: PreviewProps) {
   const reroll: BattleAction = { type: 'MANUAL_REROLL', dieIds: selection.dieIds };
   const perform = (a: BattleAction) => {
     if (moving || menuBlocked || flame || !interactive || check(a)) return;
+    const sequence = engine.sequence;
     p.send(a);
-    choose(emptySelection());
-    setClaim(0);
+    if (engine.sequence !== sequence && consumesSelection(a.type)) {
+      choose(emptySelection());
+      setClaimKey(undefined);
+    }
   };
   const change = (s: Selection) => {
     choose(s);
     p.select(s.dieIds);
-    setClaim(0);
+    setClaimKey(undefined);
   };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -1534,10 +1554,10 @@ export function BattlePreview(p: PreviewProps) {
                 </div>
               )}
               {allow && candidates.length > 1 && (
-                <select aria-label="Qualification" value={claim} onChange={(e) => setClaim(+e.target.value)}>
+                <select aria-label="Qualification" value={claim} onChange={(e) => setClaimKey(JSON.stringify(candidates[+e.target.value]?.qualificationClaims))}>
                   {candidates.map((a, i) => (
                     <option key={i} value={i}>
-                      {a.qualificationClaims?.map((c) => c.effect + ' D' + (c.dieId + 1)).join(', ')}
+                      {a.qualificationClaims?.map((c) => c.effect + ' D' + (h.dice.findIndex(d => d.id === c.dieId) + 1)).join(', ')}
                     </option>
                   ))}
                 </select>
@@ -1769,7 +1789,6 @@ export function BattlePreview(p: PreviewProps) {
                   onClick={(e) => {
                     if ((e.target as Element).closest('button')) {
                       open(null);
-                      choose(emptySelection());
                     }
                   }}
                 >

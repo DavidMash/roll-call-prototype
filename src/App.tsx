@@ -30,7 +30,7 @@ import { ChapterSplash } from './components/ChapterSplash';
 import { RoundSummaryScreen } from './components/RoundSummaryScreen';
 import { ItemRewardScreen } from './components/ItemRewardScreen';
 import { screenTheme } from './game/screenThemes';
-import { emptySelection, normalizeBoardSelection, toggleBoardDie } from './game/selection';
+import { consumesSelection, emptySelection, normalizeBoardSelection, toggleBoardDie } from './game/selection';
 import type { Action } from './game/types';
 import { useGame } from './useGame';
 import type { PlaybackSpeed } from './useGame';
@@ -322,10 +322,11 @@ export default function App() {
       currencyTransfers.prepareResolution(before, resolution.state, action, resolution.events, activation, speed === 'instant');
       if (action.type === 'UNLOCK_WARDEN_DIE') {
         setSelection(toggleBoardDie(resolution.state, emptySelection(), action.dieId));
-      } else if (action.type === 'DEPLOY_TANK') {
-        setSelection(current => normalizeBoardSelection(resolution.state, current));
-      } else if (!['TOGGLE_CHARGE', 'TOGGLE_ALL_IN', 'ACTIVATE_BRIBERY', 'ACTIVATE_BURN_IT_DOWN',
-        'ACTIVATE_GREASE_THE_ENGINE', 'SELL_ITEM'].includes(action.type)) setSelection(emptySelection());
+      } else if (!consumesSelection(action.type) && before.phase === 'round' && next.phase === 'round'
+          && before.round === next.round && before.roundAttemptNumber === next.roundAttemptNumber
+          && before.historyV2TimelineId === next.historyV2TimelineId) {
+        setSelection(current => normalizeBoardSelection(next, current));
+      } else setSelection(emptySelection());
     })) return false;
     setSelectedFlameOffer(null);
     return true;
