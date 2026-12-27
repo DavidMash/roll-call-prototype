@@ -188,8 +188,8 @@ test('signed extremes and tightly overlapping diamonds retain exact values', asy
   for (const [q, sign] of [
     ['lead=25&rivalScore=25', '0'],
     ['lead=25', '+25'],
-    ['rivalScore=' + n, '−1.000e400'],
-    ['lead=' + n, '+1.000e400'],
+    ['rivalScore=' + n, '−1 × 10⁴⁰⁰'],
+    ['lead=' + n, '+1 × 10⁴⁰⁰'],
   ]) {
     await p.goto('/battle-preview?character=Wanderer&select=chance&zone=1000000&' + q);
     await expect(p.locator('.battle-difference')).toHaveText(sign);
@@ -197,7 +197,7 @@ test('signed extremes and tightly overlapping diamonds retain exact values', asy
     await expect(p.locator('.pressure [role=meter] i')).toBeVisible();
     expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     if (sign === '+25') await snap(p, 'positive');
-    if (sign.includes('400')) {
+    if (sign.includes('⁴⁰⁰')) {
       await p.locator('.pressure').click();
       await expect(p.getByRole('dialog')).toContainText(BigInt(n).toLocaleString('en-US'));
     }

@@ -2539,3 +2539,10 @@ button.run-map-node:focus-visible { outline: 2px solid white; outline-offset: 3p
   }
   .duel.active-gameplay .duel-foot .reroll-action { margin:0; }
 }
+
+.exact-progress {
+  font: inherit; color:inherit; padding:0; border:0; background:transparent; cursor:pointer;
+  text-decoration: underline dotted; text-underline-offset:3px; overflow-wrap:anywhere;
+}
+.duel .battle-difference, .daily-result, [data-testid="summary-score"] { overflow-wrap:anywhere; }
+

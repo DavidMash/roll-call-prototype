@@ -5,7 +5,7 @@ import type { Action, Board, FlameInstance, GameEvent, GameState } from '../game
 import { flameInstances, FLAMES, FLAME_SLOT_COUNT } from '../game/flames';
 import type { PlaybackSpeed } from '../useGame';
 import { PLAYBACK_SPEED_OPTIONS, type DiceDisplay, type DiceRenderer } from '../uiSettings';
-import { formatExactScore, formatPlayerNumber } from '../game/copy';
+import { formatExactScore, formatPlayerNumber, formatOpponentStat } from '../game/copy';
 import { activeItems, itemDescription, ITEMS, PLAYBOOK_LEVELS } from '../game/items';
 import { activeSpecialOfferStatusItems } from '../game/specialOffers';
 import { chapterPosition } from '../game/chapters';
@@ -24,16 +24,15 @@ import { IconHelpCircle, IconInfoCircle } from '@tabler/icons-react';
 const CONTEXTUAL_FLAME_TYPES = new Set<string>([
   'burnItDown', 'greaseTheEngine', 'lightningStrike', 'dareDevil', 'allIn', 'bribery',
 ]);
-const COMPACT_HUD_NUMBER = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
-const MOBILE_HUD_NUMBER = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 0 });
+
 
 function HudStat({ testId, currency, label, value, accessibleValue = value }: { testId: string; currency: Currency; label: string; value: number; accessibleValue?: number }) {
   const formatted = formatPlayerNumber(accessibleValue);
   return <div className="hud-stat" data-testid={testId} aria-label={`${label} ${formatted}`}>
     <span className="hud-stat-label">{label}</span>
     <strong className={`hud-stat-value currency-${currency}${Math.abs(value) >= 1_000_000 ? ' is-large' : ''}`}
-      data-compact={`${COMPACT_HUD_NUMBER.format(value)}${currency === 'gold' ? 'G' : 'T'}`}
-      data-mobile-compact={`${MOBILE_HUD_NUMBER.format(value)}${currency === 'gold' ? 'G' : 'T'}`}>
+      data-compact={`${formatOpponentStat(value)}${currency === 'gold' ? 'G' : 'T'}`}
+      data-mobile-compact={`${formatOpponentStat(value)}${currency === 'gold' ? 'G' : 'T'}`}>
       <span className="hud-stat-full"><CurrencyAmount currency={currency} value={value} accessible={false} /></span>
     </strong>
   </div>;

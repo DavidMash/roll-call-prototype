@@ -1,7 +1,7 @@
 import {traceBeat} from '../scoreTrace';
 import { Button, Group, Paper, Text } from '@mantine/core';
 import type { GameEvent } from '../game/types';
-import { formatExactScore, formatPlayerNumber } from '../game/copy';
+import { compactScore, formatExactScore, formatPlayerNumber } from '../game/copy';
 import type { ExactScore } from '../game/scoreMath';
 import { scoreAnnouncement, scorePresentation, scoreTint, type ScoreMetric } from '../game/scorePresentation';
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
@@ -85,7 +85,7 @@ export function ScoreResolution({ event, busy, onSkip, idleText, scoreText }: {
           <ScoreBox label="INFERNO" value={score.inferno} color="inferno" active={score.activeMetric} tutorial="score-inferno" />
         </>}
         {score.finalScore !== null && <div className={`score-award${formatExactScore(score.finalScore).length > 16 ? ' long-score' : ''}`} data-testid="hand-final-score">
-          <span>FINAL SCORE</span><strong>+{formatExactScore(score.finalScore)}</strong>
+          <span>FINAL SCORE</span><strong title={formatExactScore(score.finalScore)}>+{compactScore(score.finalScore)}</strong>
         </div>}
       </div>
       {score.bossFactor !== 1 && <div className="score-boss-stage" data-testid="hand-boss-factor">

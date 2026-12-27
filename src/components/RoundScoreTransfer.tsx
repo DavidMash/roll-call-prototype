@@ -1,8 +1,8 @@
 import { traceBeat } from '../scoreTrace';
-import { fitScoreText, goalPercent as percent, goalProjection } from '../game/scoreProjection';
-import { Progress } from '@mantine/core';
+import { goalPercent as percent, goalProjection } from '../game/scoreProjection';
+import { Modal, Progress } from '@mantine/core';
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { formatExactScore, formatScoreProgress } from '../game/copy';
+import { compactProgress, formatExactScore, formatScoreProgress } from '../game/copy';
 import { scoreTint } from '../game/scorePresentation';
 import type { PlaybackSpeed } from '../game/playback';
 import type { Board, GameEvent } from '../game/types';
@@ -28,9 +28,21 @@ export function useGoalProjection(score: bigint, amount: bigint | undefined, bus
 }
 
 export function RoundScoreFraction({ score, target }: { score: bigint; target: bigint }) {
-  const full = formatScoreProgress(useContext(DisplayScore)?.value ?? score, target);
-  const short = fitScoreText(full);
-  return short === full ? <>{full}</> : <span title={full} aria-label={full}>{short}</span>;
+  const displayed=useContext(DisplayScore)?.value ?? score;
+  const projected=useContext(Endpoint);
+  const [open,setOpen]=useState(false);
+  const full=formatScoreProgress(displayed,target);
+  const short=compactProgress(displayed,target);
+  if(short===full && (projected??0n)<1000000n)return <>{full}</>;
+  return <><button type="button" className="exact-progress" title={full} aria-label={'Inspect Score and Goal '+full}
+    onClick={()=>setOpen(true)}>{short}</button>
+    <Modal opened={open} onClose={()=>setOpen(false)} title="Score and Goal" centered>
+      <div style={{overflowWrap:'anywhere'}}>
+        <p>Score · {formatExactScore(displayed)}</p><p>Goal · {formatExactScore(target)}</p>
+        {displayed<target&&<p>Remaining · {formatExactScore(target-displayed)}</p>}
+        {projected!==null&&<p>Projected · {formatExactScore(projected)}</p>}
+      </div>
+    </Modal></>;
 }
 
 export function RoundGoalBar({ score, target }: { score: bigint; target: bigint }) {

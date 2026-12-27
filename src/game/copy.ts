@@ -40,11 +40,27 @@ export function formatExactDecimal(value: string): string {
 }
 export const formatPercentage = (chance: number) => `${formatPlayerNumber(chance * 100)}%`;
 export const formatScore = formatExactScore;
-const compactStat = new Intl.NumberFormat('en-US', {notation:'compact',maximumSignificantDigits:3});
-/** Visual label only. The inspectable value remains exact. */
+// Truncate magnitudes so a value just short of a threshold never promotes to it.
+const superscripts = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+export function compactScore(value: bigint): string {
+  const magnitude=value<0n?-value:value;
+  if (magnitude<1_000_000n) return formatExactScore(value);
+  const digits=magnitude.toString();
+  const exponent=digits.length-1;
+  const places=exponent>=15?1:exponent%3+1;
+  const fraction=digits.slice(places,3).replace(/0+$/, '');
+  const suffix=exponent>=15?' × 10'+String(exponent).replace(/\d/g,d=>superscripts[+d])
+    : ['M','B','T'][Math.floor(exponent/3)-2];
+  return (value<0n?'−':'')+digits.slice(0,places)+(fraction?'.'+fraction:'')+suffix;
+}
+export function compactProgress(score:bigint,goal:bigint){
+  const a=compactScore(score), b=compactScore(goal);
+  if(a===b && score!==goal)return score<goal ? compactScore(goal-score)+' short' : compactScore(score-goal)+' over';
+  return a+' / '+b;
+}
 export function formatOpponentStat(value:number|bigint) {
-  return value >= 10000 ? compactStat.format(value)
-    : typeof value==='bigint'?formatExactScore(value):formatPlayerNumber(value);
+  if(typeof value==='bigint')return compactScore(value);
+  return Number.isFinite(value)&&Math.abs(value)>=1e6 ? compactScore(BigInt(Math.trunc(value))) : formatPlayerNumber(value);
 }
 export const formatScoreProgress = (score: ExactScore, goal: ExactScore) => `${formatScore(score)} / ${formatScore(goal)}`;
 export const formatScoreEquation = (pips: number | string, mult: number, xMult: number, total: ExactScore, inferno: ExactScore = 1n) => {

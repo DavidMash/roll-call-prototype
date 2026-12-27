@@ -16,8 +16,8 @@ it('keeps exact endpoints while clamping only the visible Goal segment', () => {
   for (const endpoint of [n, n + 1n, n * 99n])
     expect(goalProjection(n / 2n, n, endpoint)).toEqual({ from: 50, to: 100, endpoint, reaches: true });
   const exactTarget = formatExactScore(10n ** 24n + 25n ** 12n);
-  expect(fitScoreText(exactTarget)).toBe(exactTarget);
-  expect(fitScoreText(formatExactScore(n))).toBe('1.000e405');
+  expect(fitScoreText(exactTarget)).toBe('1 × 10²⁴');
+  expect(fitScoreText(formatExactScore(n))).toBe('1 × 10⁴⁰⁵');
   expect(goalProjection(0n, 100n, null)).toBeNull();
   expect(goalProjection(50n, 100n, 50n)).toBeNull();
   expect(goalProjection(51n, 100n, 50n)).toBeNull();

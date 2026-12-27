@@ -120,7 +120,7 @@ function ScorecardSection({ signature, title, hands, board, selection, availabil
               </span>
               <span className="hand-level" data-testid={`scorecard-stats-${hand}`}>
                 <span className="hand-level-value">Lv. {formatPlayerNumber(stats.level)}</span>
-                <span className="hand-stat hand-mult-stat"><strong title={opponent ? formatPlayerNumber(stats.handMultiplier) : undefined}>×{opponent ? formatOpponentStat(stats.handMultiplier) : formatPlayerNumber(stats.handMultiplier)}</strong><small>MULT</small></span>
+                <span className="hand-stat hand-mult-stat"><strong title={opponent ? formatPlayerNumber(stats.handMultiplier) : undefined}>×{formatOpponentStat(stats.handMultiplier)}</strong><small>MULT</small></span>
                 {marker && <span className="treasury-hand-mark" title={'Treasury bonus ' + marker}>{marker}</span>}
               </span>
             </span>
@@ -144,7 +144,7 @@ function ScorecardSection({ signature, title, hands, board, selection, availabil
             </span>}
           </span>
           <span className="scorecard-row-result">
-            <span data-testid={`scorecard-score-${hand}`}>{score === undefined ? '—' : opponent ? formatOpponentStat(score) : formatExactScore(score)}</span>
+            <span data-testid={`scorecard-score-${hand}`}>{score === undefined ? '—' : formatOpponentStat(score)}</span>
             {cooldown > 0 ? <Badge className="scorecard-state-badge" size="xs" color="orange" variant="light" title={`Cooldown ${cooldown}`}><span className="wide-label">COOLDOWN </span><span className="compact-label">CD </span>{cooldown}</Badge>
               : impossible ? <Badge size="xs" color="gray" variant="outline">IMPOSSIBLE</Badge>
               : neglected ? <Badge size="xs" color="gray" variant="light">NEGLECTED</Badge>
