@@ -21,11 +21,11 @@ for (const width of [320, 390, 430, 768, 1280]) {
     await expect(gift).toBeVisible();
     await page.screenshot({path:info.outputPath('gift.png')});
     if(width === 390) await gift.tap(); else await gift.click();
-    const slider = visit.getByRole('slider');
-    await expect(slider).toBeVisible();
+    const amountInput = visit.getByRole('spinbutton',{name:'Gold to invest'});
+    await expect(amountInput).toBeVisible();
     await page.reload();
     await enterRun(page);
-    await slider.focus();
+    await amountInput.focus();
     await page.keyboard.press('End');
     await expect(visit).toContainText('Bonfire');
     await page.screenshot({path:info.outputPath('investment.png')});
