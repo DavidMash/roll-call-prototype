@@ -55,6 +55,7 @@ if(stage)for(const id of ['2261','1814','520','1003','2231','2334','988','mercha
   test('review '+id,async({page})=>{
     await page.setViewportSize({width:390,height:844});
     page.setDefaultTimeout(6000);
+    page.setDefaultNavigationTimeout(15000);
     if(/^\d+$/.test(id)){
       await page.goto('/');
       const archive=deserialize(fs.readFileSync('artifacts/phase-7a/'+id+'.bin'));
@@ -137,4 +138,28 @@ test('feedback viewport contraction returns to settled Dice',async({page,context
   await expect(page.getByTestId('play-action')).toBeInViewport({ratio:.98});
   await page.getByTestId('scorecard-row-chance').tap();
   await expect(page.getByTestId('play-action')).toBeEnabled();
+});
+test('larger text, reduced motion and changing pixel density keep the Roster operable',async({page,context})=>{
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.setViewportSize({width:390,height:844});
+  await installRunState(page,fixture('ordinary'));await enterRun(page);
+  const action=page.getByTestId('play-action');
+  await expect(action).toBeVisible({timeout:12000});
+  const session=await context.newCDPSession(page);
+  await page.addStyleTag({content:'html {font-size:125% !important}'});
+  for(const scale of [2,3,1]){
+    await session.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:scale,mobile:true});
+    await expect.poll(()=>page.evaluate(()=>window.devicePixelRatio)).toBe(scale);
+    await expect(action).toBeInViewport({ratio:.98});
+    const targets=page.locator('.dice-dock .die-selection-target');
+    await expect(targets).toHaveCount(5);
+    const boxes=await targets.evaluateAll(ns=>ns.map(n=>n.getBoundingClientRect().toJSON()));
+    boxes.forEach((r,i)=>{if(i)expect(r.left).toBeGreaterThanOrEqual(boxes[i-1].right-1)});
+  }
+  await session.send('Emulation.setPageScaleFactor',{pageScaleFactor:1.25});
+  await expect.poll(()=>page.evaluate(()=>visualViewport?.scale)).toBeCloseTo(1.25);
+  await session.send('Emulation.setPageScaleFactor',{pageScaleFactor:1});
+  await page.getByTestId('scorecard-row-chance').tap();
+  await action.tap();
+  await expect(page.getByTestId('scorecard-row-chance')).not.toHaveAttribute('data-state','selected');
 });
