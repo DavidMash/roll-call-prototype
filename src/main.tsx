@@ -37,6 +37,9 @@ if (import.meta.env.DEV && route === '/camp-review') {
 } else if (import.meta.env.DEV && route === '/team-lab') {
   const Team = React.lazy(() => import('./dev/TeamLab'));
   root.render(provider(<React.Suspense fallback={null}><Team /></React.Suspense>));
+} else if (import.meta.env.DEV && route === '/hex-lab') {
+  const Lab = React.lazy(() => import('./dev/hexLab/HexLab'));
+  root.render(provider(<React.Suspense fallback={null}><Lab /></React.Suspense>));
 } else if (import.meta.env.DEV && route === '/battle-integration') {
   const Integration = React.lazy(() => import('./dev/BattleIntegration'));
   root.render(provider(<React.Suspense fallback={null}><Integration /></React.Suspense>));
