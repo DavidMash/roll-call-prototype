@@ -35,11 +35,12 @@ export async function campReview() {
   const modern = url.searchParams.has('routes');
   const id=issuers.find(i=>i===url.searchParams.get('assignment'));
   const leg=[1,2,3].find(l=>l===Number(url.searchParams.get('leg')))??1;
-  const scene=['depart','active','full','partial','fail'].find(k=>k===url.searchParams.get('scene'))??'offer';
+  const results=url.searchParams.has('results');
+  const scene=['merchant','police','forged','retry','packed','ordinary','depart','active','full','partial','fail'].find(k=>k===url.searchParams.get('scene'))??'offer';
   const preview=url.searchParams.has('pockets');
   const mode=['early','pelt','merchant','replacement','full','ally'].find(k=>k===url.searchParams.get('demo'));
-  const until=(['merchant','reward','onroad','taught','second'] as const).find(k=>k===url.searchParams.get('until'));
-  const repo = preview ? new IndexedDbRunRepository('pockets-29-'+(until??mode??(id?id+leg+scene:stop))) : id ? new IndexedDbRunRepository('contract-28-'+id+leg+scene): new IndexedDbRunRepository('camp-review-' + (modern?27:url.searchParams.has('road') ? 26 : 25) + '-' + (example?'road-'+example:stop));
+  const until=(['settlement','merchant','reward','onroad','taught','second'] as const).find(k=>k===url.searchParams.get('until'));
+  const repo = preview ? new IndexedDbRunRepository('pockets-29-'+(until??mode??(id?id+leg+scene+(results?'results':''):stop))) : id ? new IndexedDbRunRepository('contract-28-'+id+leg+scene): new IndexedDbRunRepository('camp-review-' + (modern?27:url.searchParams.has('road') ? 26 : 25) + '-' + (example?'road-'+example:stop));
   if (url.searchParams.has('reset')) {
     await repo.remove('normal');
     url.searchParams.delete('reset');
@@ -57,7 +58,7 @@ export async function campReview() {
     return repo;
   }
   if(id){
-    const s=assignmentReview(id,leg,scene,preview?29:28);
+    const s=scene==='retry' && preview ? (await import('../visitorRetry')).visitorRetry() : assignmentReview(id,leg,scene,preview?29:28,results);
     await repo.commit('normal',sessionForState(s),[chunkForResolution(s,null,null,0)]);
     return repo;
   }

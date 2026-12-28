@@ -23,7 +23,7 @@ export function journey(
   policy: (typeof policies)[number] | 'right',
   stop = 'study',
   shopping?: 'buy' | 'pass',
-  until?: 'merchant' | 'reward' | 'onroad' | 'taught' | 'second',
+  until?: 'settlement' | 'merchant' | 'reward' | 'onroad' | 'taught' | 'second',
 ) {
   let r = newRun(seed, undefined, { rulesRevision: revision }),
     s = r.state;
@@ -115,7 +115,8 @@ export function journey(
   }
   const destination = stop.startsWith('leg-') ? Number(stop.slice(4)) : 0;
   for (let step = 0; step < (destination?320:190); step++) {
-    if ((until === 'merchant' && s.phase === 'merchant') ||
+    if ((until==='settlement' && s.round===17 && s.phase==='roundSummary') ||
+        (until === 'merchant' && s.phase === 'merchant') ||
         (until === 'reward' && s.phase === 'specialOffer' && s.specialOffer?.reward) ||
         (until === 'onroad' && s.round === 13 && s.phase === 'round') ||
         (until === 'taught' && s.round === 2 && s.phase === 'round') ||

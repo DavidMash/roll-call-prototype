@@ -11,11 +11,19 @@ export type Issuer = (typeof issuers)[number];
 
 // Disposable Chapter 5 snapshots. Pin the reservation and construct holdings,
 // leaving issuance, quotes, handover and reward commands to the normal engine.
-export function assignmentReview(id: Issuer, leg: number, stage: string, revision: 28 | 29 = 28) {
+export function assignmentReview(
+  id: Issuer,
+  leg: number,
+  stage: string,
+  revision: 28 | 29 = 28,
+  results = false,
+) {
   const round = 24 + leg;
   // Use a multi-level Collector request for the proportional example.
   let i = 0;
   while (
+    (stage === 'merchant' && addressedRng('contract-' + i, 'road.merchant', 5, 6).next() >= 0.3) ||
+    (stage === 'police' && addressedRng('contract-' + i, 'police.detect', 30).next() >= 0.2) ||
     (id === 'collector' && questRandom('contract-' + i, 5, 'difficulty', 'collector').next() >= 0.5) ||
     addressedRng('contract-' + i, 'study.arrival', 5, leg).next() >= [0.6, 0.75, 1][leg - 1]
   )
@@ -48,7 +56,7 @@ export function assignmentReview(id: Issuer, leg: number, stage: string, revisio
     r.questDecision(questCommand(q, 'ACCEPT_QUEST'));
   }
   if (stage === 'active') return s;
-  const full = stage === 'full',
+  const full = ['full', 'packed', 'forged', 'ordinary', 'merchant', 'police'].includes(stage),
     some = stage === 'partial',
     bag = s.diceInventory;
   const units = full ? q.terms.requirements[0].required : some ? 1 : 0;
@@ -73,11 +81,25 @@ export function assignmentReview(id: Issuer, leg: number, stage: string, revisio
     const die = bag.instances[q.curse.dieId];
     die.effects = die.effects.filter((e) => e.type !== q.curse!.type);
   }
+  if (stage === 'forged' && shipment) {
+    const die = bag.instances[shipment.issued![0]];
+    die.effects.push(createDieEffect(die.id, 'golden', 1));
+  }
+  if (stage === 'packed')
+    for (const type of ['whistle', 'silencer', 'playbook'] as const)
+      if (s.itemInventory.slots.includes(null)) grantItem(s, type);
+  if (stage === 'ordinary') s.quests = emptyQuestJournal();
+  if (stage === 'merchant' || id === 'hexer') s.gold = 200;
+  if (stage === 'police') {
+    const d = rosterDice(s)[0];
+    d.effects = [createDieEffect(d.id, 'kingpin', 4), createDieEffect(d.id, 'bootleg', 4)];
+  }
   s.round = 29;
   r.startRound();
   r.refreshQuestProgress();
   s.score = s.target;
   r.evaluate();
+  if (results) return s;
   r.continuePostRoundDestination();
   if (q.lesson?.pending) r.questDecision(questCommand(q, 'ACK_LESSON'));
   if (q.stage !== 'settlement') throw Error('Missing settlement ' + s.phase + ' ' + q.stage);

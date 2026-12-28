@@ -62,9 +62,9 @@ for (const revision of [28, 29] as const) for (const id of issuers)
 
 import { guardianLaunch } from './king';
 import { openEncounter, checkBattleSave, acknowledgeBattle } from '../game/battlePersistence';
-import { saveLessonMove } from './alliedTrial';
+import { playTeachingLoss, visitorRetry } from './visitorRetry';
 import { TeamBattle } from '../game/teamBattle';
-import { battlePlays } from '../game/battleAvailability';
+
 import { Resolver } from '../game/effects';
 import { grantItem } from '../game/items';
 import type { GameState, Action } from '../game/types';
@@ -87,29 +87,15 @@ function leave(s: GameState) {
   if (!s.shop!.exitUnlocked) s = act(s, { type: 'UNLOCK_SHOP_EXIT' });
   return s;
 }
-it('preserves the completed lesson through the actual Guardian loss and mandatory retry', () => {
-  let s = assignmentReview('pilgrim', 3, 'full');
+it.each([28,29] as const)('preserves the completed lesson through the actual Guardian loss and mandatory retry v%i', revision => {
+  let s = assignmentReview('pilgrim', 3, 'full',revision);
   s = act(s, questCommand(currentQuest(s)!, 'SETTLE_QUEST'));
   s = leave(act(s, suggested(s, false)));
   s.quests!.favor.hunter = 3;
   const launch = guardianLaunch(s);
   expect(launch.offer.intervention?.source).toBe('quest');
-  const { resolution, battle: b } = openEncounter(s, launch);
-  if (!(b instanceof TeamBattle)) throw Error('missing teaching ally');
-  s = resolution.state;
-  for (let i = 0; i < 120 && !b.result; i++) {
-    if (b.active === 'human') {
-      const board = b.inspect('human').board;
-      const play = battlePlays(board)[0];
-      b.human(
-        b.ticket(),
-        b.status('human').stage === 'recovery'
-          ? { type: 'DECLINE_RECOVERY' }
-          : (play ?? { type: 'MANUAL_REROLL', dieIds: [board.dice[0].id] }),
-      );
-    } else b.step();
-    s = saveLessonMove(s, b).state;
-  }
+  const loss=playTeachingLoss(s,launch), b=loss.b;
+  s=loss.s;
   expect(b.result?.outcome).toBe('defeat');
   expect(s.lives).toBe(1);
   expect(s.battleJournal?.retry?.team).toEqual(launch.team);
@@ -120,8 +106,8 @@ it('preserves the completed lesson through the actual Guardian loss and mandator
   expect(retry.battle).toBeInstanceOf(TeamBattle);
   expect(retry.resolution.state.quests?.contracts).toEqual(s.quests!.contracts);
 });
-it('protects an earned Enforcer stop until the final departure', () => {
-  let s = assignmentReview('cartel', 2, 'full');
+it.each([28,29] as const)('protects an earned Enforcer stop until the final departure v%i', revision => {
+  let s = assignmentReview('cartel', 2, 'full',revision);
   for (const type of ['REVIEW_REFUSAL', 'REFUSE_QUEST'] as const)
     s = act(s, questCommand(currentQuest(s)!, type));
   s = leave(s);
@@ -232,3 +218,15 @@ it('pays extra Pelts exactly once even when the old allowance would be higher', 
   expect(next.itemInventory.slots.every((x) => x === null)).toBe(true);
 });
 import { increaseItemCapacity } from '../game/items';
+
+it('restores an already paid teaching retry',()=>{
+ const s=visitorRetry();
+ expect(s.battleJournal?.retry?.team).toBeTruthy();
+ expect(s.quests!.contracts.at(-1)?.stage).toBe('completed');
+});
+it.each(['merchant','police'])('keeps the %s road available after successful settlement',stage=>{
+ let s=assignmentReview('caravan',2,stage,29);
+ for(const type of ['REVIEW_HANDOVER','SETTLE_QUEST'] as const)s=act(s,questCommand(currentQuest(s)!,type));
+ s=leave(act(s,suggested(s,false)));
+ expect(roadside(s)).toBe(stage);
+});
