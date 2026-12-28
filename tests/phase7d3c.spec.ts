@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-const root = 'artifacts/phase-7d3c/',
+const root = 'artifacts/phase-7d3c1/',
   media = !!process.env.CAMP_MEDIA;
 const size = { width: 390, height: 844 };
 test.use({ viewport: size });
@@ -56,6 +56,7 @@ const cases = [
   ['castle', 'castle'],
   ['police', 'police'],
   ['collision', 'collision'],
+  ['debt', 'debt'],
   ['accelerated', 'floor'],
   ['instant', 'early'],
   ['reduced', 'quest'],
@@ -101,6 +102,34 @@ for (const [key, fixture] of cases)
         await expect(p.locator('[data-travel]')).toHaveAttribute('data-travel', '0.5');
         await shot(p, key + '-stop');
       }
+      if (key === 'instant') await p.locator('.merch-buy').first().waitFor();
+      const debt = key === 'collision' || key === 'debt';
+      await p.evaluate(() => {
+        const invalid = new Set<string>();
+        const audit = () => {
+          if (document.querySelector('[data-testid="shop-progression-action"]')) invalid.add('Camp');
+          if (document.body.textContent?.includes('Entering the Final Trial')) invalid.add('Trial loading');
+        };
+        const observer = new MutationObserver(audit);
+        observer.observe(document.body, { childList: true, subtree: true });
+        Object.assign(window, {
+          roadErrors: () => {
+            observer.disconnect();
+            return [...invalid];
+          },
+        });
+      });
+      if (debt) {
+        const intro = p.getByRole('dialog', { name: 'Introduction' });
+        await expect(intro.locator('q')).toHaveText('We had an agreement.');
+        await expect(intro.locator('strong')).toHaveCount(0);
+        await expect(p.locator('.duel-head')).toHaveCount(0);
+        await shot(p, key + '-line');
+        await expect(intro.locator('strong')).toHaveText('THE ENFORCER');
+        await expect(intro.locator('.intro-art')).toBeVisible();
+        await p.waitForTimeout(480);
+        await shot(p, key + '-identity');
+      }
       if (sign === 'quest') {
         const accept = p.getByRole('button', { name: /accept quest/i });
         await accept.waitFor();
@@ -120,7 +149,7 @@ for (const [key, fixture] of cases)
           await shot(p, 'purchase');
         }
         await leave.click();
-      } else if (key !== 'collision') {
+      } else if (!debt) {
         const run = p.getByRole('button', { name: 'Run', exact: true });
         await run.waitFor();
         await shot(p, key + '-choice');
@@ -129,7 +158,7 @@ for (const [key, fixture] of cases)
           await p.getByRole('button', { name: 'Confirm surrender' }).click();
         } else await run.click();
       }
-      if (key === 'failed' || key === 'collision') {
+      if (key === 'failed' || debt) {
         await p
           .getByText(key === 'failed' ? 'THE POLICE' : 'THE ENFORCER', { exact: true })
           .last()
@@ -154,6 +183,10 @@ for (const [key, fixture] of cases)
         await shot(p, key + '-end');
       }
       await p.waitForTimeout(700);
+      if (key !== 'reduced')
+        expect(
+          await p.evaluate(() => (window as unknown as { roadErrors: () => string[] }).roadErrors()),
+        ).toEqual([]);
       expect(errors).toEqual([]);
       const video = p.video();
       await ctx.close();
@@ -227,11 +260,41 @@ test('frame intervals and restart bounds', async ({ page: p }) => {
 
 test('keyboard departure reaches the Trial without a Merchant', async ({ page }) => {
   await page.goto('/camp-review?reset&routes&journey=absent');
-  await page.getByRole('button', { name: /^Continue Free Play/ }).first().click();
+  await page
+    .getByRole('button', { name: /^Continue Free Play/ })
+    .first()
+    .click();
   const depart = page.getByTestId('shop-progression-action');
   await depart.focus();
   await expect(depart).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('trial-arrival')).toBeVisible({ timeout: 10000 });
   await expect(page.locator('.merch-buy')).toHaveCount(0);
+});
+
+test('a roadside Merchant resumes halfway into Treasury preparation',async({page})=>{
+  await page.goto('/map-lab?road=1');
+  await page.evaluate(async()=>{
+    const load = (path:string)=>import(path);
+    const {journey}=await load('/src/dev/camp/journey.ts');
+    const {IndexedDbRunRepository}=await load('/src/game/runRepository.ts');
+    const {merchantRoll}=await load('/src/game/roadside.ts');
+    for(const seed of ['castle-87','road-2','road-16','road-8','road-14','road-1','clock-22','road-0']){
+      if(!merchantRoll(seed,3,3,100))continue;
+      const {run,chunks}=journey(seed,27,'right','leg-15');
+      if(run.state.phase!=='shop'||run.state.round!==14||run.state.bust||run.state.merchant)continue;
+      run.state.gold=100;
+      await new IndexedDbRunRepository('camp-review-27-road-floor').commit('normal',run.session,chunks);
+      return;
+    }
+    throw Error('No suitable Treasury departure');
+  });
+  await page.goto('/camp-review?routes&journey=floor');
+  await page.getByRole('button',{name:/^Continue Free Play/}).first().click();
+  await page.getByTestId('shop-progression-action').click();
+  await page.locator('[data-sign=merchant]').waitFor();
+  await page.getByRole('button',{name:/resume journey/i}).click();
+  await page.locator('[data-travel]').waitFor();
+  expect(Number(await page.locator('[data-travel]').getAttribute('data-travel'))).toBeGreaterThanOrEqual(.5);
+  await expect(page.getByTestId('treasury-arrival')).toBeVisible();
 });
