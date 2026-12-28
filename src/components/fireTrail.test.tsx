@@ -135,3 +135,20 @@ it('keeps tiny realized gains, ignores failed and autonomous hands, and credits 
   expect(chapterDamage(s, 2, true)).toEqual([1, 0, 0, 0, 0, 3]);
   expect(chapterDamage(s, 1, true)).toEqual([0, 0, 0, 0, 0, 0]);
 });
+
+import { integrationFixture } from '../dev/integratedFixtures';
+import { enterRunBattle, settleRunBattle } from '../game/runBattle';
+import { battlePlays } from '../game/battleAvailability';
+it('carries a human permanent multiplier through successful Final Trial settlement', () => {
+  const { run, offer } = integrationFixture('trial', 2);
+  run.infernoMultiplier = 20n;
+  const b = enterRunBattle(run, offer);
+  for (let i = 0; i < 25 && !b.result; i++) {
+    const options = battlePlays(b.inspect(b.active).board);
+    const a = options.find((v) => v.hand === 'chance') ?? options[0];
+    expect(b.submit(b.command(a)).error).toBeFalsy();
+  }
+  expect(b.result?.outcome).toBe('victory');
+  settleRunBattle(run, b, b.result!.id);
+  expect(chapterDamage(run, 2, true)).toEqual([0, 0, 0, 0, 0, 3]);
+});

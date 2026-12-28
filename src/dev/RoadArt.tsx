@@ -1,4 +1,6 @@
-import '../components/roadArt.css'
+import '../components/roadArt.css';
+import { CastleFire, Site } from '../components/TrailArt';
+import type { Trail } from '../components/fireTrail';
 import { useId } from 'react';
 import { Fire, icons } from '../components/WorldMap';
 import { campfires } from '../components/mapLandscape';
@@ -51,6 +53,10 @@ export function RoadArt({
   damage,
   sign,
   pulse,
+  trail,
+  flag,
+  highlight,
+  logs,
 }: {
   view: ReturnType<typeof departure>;
   step: number;
@@ -58,6 +64,10 @@ export function RoadArt({
   damage: number[];
   sign?: Sign;
   pulse: number;
+  trail?: Trail;
+  flag?: boolean;
+  highlight?: boolean;
+  logs?: boolean;
 }) {
   const { map } = view;
   const { path } = map;
@@ -94,7 +104,7 @@ export function RoadArt({
         );
       })}
       {path.map((p, i) => {
-        const active = i === step && t === 1,
+        const active = !trail?.final && i === step && t === 1,
           done = i < step,
           special = i === 3 || i === 6;
         return (
@@ -105,7 +115,8 @@ export function RoadArt({
             transform={loc(p)}
             color={special && i === 3 ? '#ffe181' : active ? 'white' : done ? '#aabcc6' : 'var(--ink)'}
           >
-            {done &&
+            {!trail &&
+              done &&
               i > 0 &&
               damage[i] > 0 &&
               campfires(map, i, damage[i]).map(([x, y], j) => (
@@ -113,13 +124,31 @@ export function RoadArt({
                   <Fire index={j} />
                 </g>
               ))}
-            {i === 0 ? (
+            {trail && i === 6 && <CastleFire heat={trail.castle} flag={!!flag && trail.final} />}
+            {trail && done ? (
+              <g data-origin={i === 0 ? '' : undefined}>
+                <Site
+                  power={trail.sites[i]}
+                  current={i === step - 1 && !trail.final}
+                  t={t}
+                  highlight={highlight}
+                  logs={logs}
+                />
+              </g>
+            ) : i === 0 ? (
               <Origin />
             ) : special ? (
               <path
-                d={i === 3 ? icons.treasury : icons.castle}
+                d={
+                  i === 3
+                    ? icons.treasury
+                    : flag && trail?.final
+                      ? icons.castle.split('M0 0V')[0]
+                      : icons.castle
+                }
                 className="road-glow"
                 stroke="currentColor"
+                style={i === 6 && trail?.castle ? { stroke: '#fff4b7' } : undefined}
                 strokeWidth="2.8"
               />
             ) : (
@@ -160,7 +189,8 @@ export function RoadArt({
             className="road-glow"
             textAnchor="middle"
             y="9"
-            fontSize={24} letterSpacing={0.5}
+            fontSize={24}
+            letterSpacing={0.5}
             fontWeight="900"
             fill="currentColor"
           >

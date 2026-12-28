@@ -6,7 +6,7 @@ export const models = {
 };
 export type Model = keyof typeof models;
 type Source = { at: Point; start: number; power: number; owners: number; relay: boolean };
-// Positions 0..6 are Camp followed by six destinations. A seventh tick is
+// Positions 0..6 are Camp followed by six destinations. A final tick is
 // reserved for the completed-map preview, never an extra travel segment.
 export function fireTrail(
   map: ReturnType<typeof geography>,
@@ -49,7 +49,7 @@ export function fireTrail(
       if ((strength === 3 || model === 'C') && (model !== 'A' || tick % 2 === 0))
         next.push({ at: l.at, start: tick, power: strength, owners, relay: true });
     }
-    // A front only relays on the following departure. Spent fronts cease spreading.
+    // Relay begins on the following departure. Spent fronts cease spreading.
     for (const s of sources) {
       const d = distance(path[6], s.at);
       if (d <= reach(s) + 0.18)

@@ -80,3 +80,12 @@
     width: min(100cqw, 49cqh);
   }
 }
+
+.road-maps:has(.atlas:nth-child(3)) .atlas {
+  width: min(32cqw, 100cqh);
+}
+@media (orientation: portrait) {
+  .road-maps:has(.atlas:nth-child(3)) .atlas {
+    width: min(100cqw, 32cqh);
+  }
+}

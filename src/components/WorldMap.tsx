@@ -1,3 +1,5 @@
+import { Blaze, Firelight } from './TrailArt';
+import type { Trail } from './fireTrail';
 import { type CSSProperties } from 'react';
 import { guardian, type KingdomId } from '../game/kingdoms';
 import { distance, type Feature, type Point, type geography } from '../game/worldMap';
@@ -75,6 +77,7 @@ export { art as mapArt, grouped, broken, row };
 const px = (x: number) => 72 + x * 52;
 const loc = ([x, y]: Point) => `translate(${px(x)} ${px(8 - y)})`;
 type Props = {
+  trail?: Trail;
   roadLayer?: React.ReactNode;
   map: ReturnType<typeof geography>;
   id: KingdomId;
@@ -96,6 +99,7 @@ type Props = {
 export function WorldMap({
   map,
   roadLayer,
+  trail,
   id,
   step,
   damage: evidence,
@@ -115,7 +119,7 @@ export function WorldMap({
   const { path, scenery } = map;
   const g = guardian(id);
   const damage = chapter === 1 ? [] : evidence;
-  const hits = scars(map, damage, step, chapter);
+  const hits = trail?.marks ?? scars(map, damage, step, chapter);
   const background = intensity
     ? `radial-gradient(circle at 24% 74%, color-mix(in srgb, ${treasuryColor} ${13 * intensity}%, transparent), transparent 43%), radial-gradient(circle at 78% 22%, color-mix(in srgb, ${g.primary} ${14 * intensity}%, transparent), transparent 42%), #090d10`
     : undefined;
@@ -134,6 +138,7 @@ export function WorldMap({
       <svg viewBox="0 0 560 560" aria-hidden="true">
         <path className="atlas-corners" d="M12 44V12H44M516 12H548V44M548 516V548H516M44 548H12V516" />
         {grid && gridLines()}
+        {trail && <Firelight trail={trail} />}
         {scenery.map(({ at, kind, district }, i) => {
           const level = hits[i];
           const scale = scales[i];
@@ -142,9 +147,15 @@ export function WorldMap({
             : id === 'hypnotized' && kind === 'houses' && district
               ? row
               : (grouped[kind] ?? art[kind]);
-          const snapped = level === 3 && !(id === 'hypnotized' && kind === 'houses') && broken[kind];
+          const snapped = level >= 3 && !(id === 'hypnotized' && kind === 'houses') && broken[kind];
           return (
-            <g key={i} transform={loc(at)} data-feature={kind} data-scar={level || undefined}>
+            <g
+              key={i}
+              transform={loc(at)}
+              data-reflected={trail?.warmth[i] || undefined}
+              data-feature={kind}
+              data-scar={level || undefined}
+            >
               <path
                 className={'terrain ' + (district ? 'capital ' : '') + (level ? 'scorched' : '')}
                 transform={'scale(' + scale + ')'}
@@ -152,10 +163,24 @@ export function WorldMap({
                 d={snapped || shape}
                 pathLength={100}
                 strokeDasharray={
-                  level === 2 ? '42 4 54' : level === 3 && !snapped ? '22 8 32 6 32' : undefined
+                  level === 2 ? '42 4 54' : level >= 3 && !snapped ? '22 8 32 6 32' : undefined
                 }
               />
-              {level > 0 && (
+              {trail && level === 4 && <path d="M-12 9h4m7 1h3m7-4h3" stroke="#dc5925" />}
+              {trail && level > 0 && level < 4 && (
+                <g
+                  transform={
+                    'translate(0 ' +
+                    (['wall', 'watch', 'prison', 'gate', 'barn', 'houses', 'barracks', 'mill'].includes(kind)
+                      ? -3
+                      : 10) +
+                    ') scale(.72)'
+                  }
+                >
+                  <Blaze heat={level} index={i} />
+                </g>
+              )}
+              {!trail && level > 0 && (
                 <g transform={'translate(0 8) scale(' + (level === 3 ? 0.85 : 0.58) + ')'}>
                   {level === 3 && <path stroke="#fc9342" d="M-17 4l3-3m17-14 3-4m6 17 5 3" />}
                   <Fire index={i % 4} />

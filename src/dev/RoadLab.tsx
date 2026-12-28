@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, createContext, useContext, useMemo } from 'react';
+import { fireTrail, type Model } from '../components/fireTrail';
 import { Prologue } from '../components/Prologue';
 import { WorldMap } from '../components/WorldMap';
 import { landscape } from '../components/mapLandscape';
@@ -15,11 +16,45 @@ const q = new URLSearchParams(location.search);
 const on = (k: string) => q.get(k) === '1';
 const num = (k: string, v: number, a: number, b: number) =>
   Math.min(b, Math.max(a, Math.trunc(Number(q.get(k) ?? v) || 0)));
-const seed = q.get('seed') || 'lantern-8',
-  chapter = num('chapter', 3, 1, 10000),
+const presets: Record<string, string> = {
+  'Leave No Trace': '000000',
+  'A Single Spark': '100000',
+  'Early Wildfire': '300000',
+  'Late Eruption': '000030',
+  'Growing Power': '122330',
+  'Scorched Earth': '303030',
+  'Infernal Kingdom': '333333',
+  'Guardian Ignition': '000003',
+  'Historical R5': '333333',
+};
+const preset = q.get('preset') || '';
+const model = (['A', 'B', 'C', 'Historical'].find((v) => v === q.get('model')) || 'B') as
+  | Model
+  | 'Historical';
+const historic = preset === 'Historical R5';
+const seed = historic ? 'roll-1ch0wml-yoi6c9' : q.get('seed') || 'lantern-8',
+  chapter = historic ? num('chapter', 5, 2, 16) : num('chapter', 3, 1, 10000),
   first = num('round', 1, 1, 6);
-const id = KINGDOM_IDS.find((k) => k === q.get('kingdom')) ?? 'militant';
-const edge = outskirts.find((k) => k === q.get('edge'));
+const r5 = [
+  'militant',
+  'draconian',
+  'clockwork',
+  'vassalized',
+  'feudal',
+  'hypnotized',
+  'corrupted',
+  'militant',
+  'vassalized',
+  'hypnotized',
+  'corrupted',
+  'feudal',
+  'draconian',
+  'clockwork',
+  'hypnotized',
+  'draconian',
+] as const;
+const id = historic ? r5[chapter - 1] : (KINGDOM_IDS.find((k) => k === q.get('kingdom')) ?? 'militant');
+const edge = historic ? undefined : outskirts.find((k) => k === q.get('edge'));
 const bank = TREASURIES[treasuryForChapter(seed, chapter, 25)];
 const scale = num('scale', 135, 80, 200),
   hold = num('hold', 460, 350, 600),
@@ -85,7 +120,7 @@ function Journey({
   const event =
     q.get('event') === 'mixed' ? ['quest', '', 'merchant', 'police', '', ''][step - 1] : q.get('event');
   const sign = Object.keys(signs).find((k) => k === event) as Sign | undefined;
-  const start = num('progress', 0, 0, 100) / 100;
+  const start = num('progress', on('final') && step === 6 && !on('all') ? 100 : 0, 0, 100) / 100;
   const [paused, pause] = useState(q.has('progress') && !instant);
   const [resolved, resolve] = useState(start > spot.t);
   const pending = !!sign && !resolved;
@@ -121,8 +156,22 @@ function Journey({
       document.removeEventListener('visibilitychange', reset);
     };
   }, [paused, decision, pending, onward, end, ms >= end]);
+  const final = on('final') && step === 6 && t === 1;
+  const input = historic
+    ? ['', '', '111111', '212122', '232223'][chapter] || '333333'
+    : q.get('bands') || presets[preset] || String(num('damage', 0, 0, 3)).repeat(6);
+  const damage = view.map.path.map((_, i) => (i && chapter > 1 ? Math.min(3, Number(input[i - 1]) || 0) : 0));
+  const burnt = useMemo(
+    () => fireTrail(view.map, damage, step, model === 'Historical' ? 'B' : model, final),
+    [view, step, final],
+  );
   const maps = useMemo(() => {
-    const damage = view.map.path.map((_, i) => (i && chapter > 1 ? num('damage', 0, 0, 3) : 0));
+    const choices = on('models')
+      ? (['A', 'B', 'C'] as const)
+      : on('contrast')
+        ? (['peace', 'infernal'] as const)
+        : [model];
+
     return (
       <div className="road-maps">
         {on('compare') && (
@@ -134,17 +183,56 @@ function Journey({
             instant
           />
         )}
-        <WorldMap
-          {...style}
-          {...view}
-          step={step}
-          damage={damage}
-          instant={motion || instant || paused}
-          roadLayer={<Moving view={view} step={step} damage={damage} />}
-        />
+        {choices.map((choice) => {
+          const bands =
+            choice === 'peace'
+              ? damage.map(() => 0)
+              : choice === 'infernal'
+                ? damage.map((_, i) => (i && chapter > 1 ? 3 : 0))
+                : damage;
+          const trail =
+            choice === 'Historical'
+              ? undefined
+              : fireTrail(
+                  view.map,
+                  bands,
+                  step,
+                  choice === 'peace' || choice === 'infernal' ? 'B' : choice,
+                  final,
+                );
+          if (trail && on('noSpread')) {
+            trail.marks.fill(0);
+            trail.affected = 0;
+            trail.warmth.fill(false);
+            trail.castle = final ? bands[6] : 0;
+          }
+          if (trail && q.get('castle')) trail.castle = num('castle', 0, 0, 3);
+          return (
+            <WorldMap
+              key={choice}
+              {...style}
+              {...view}
+              step={step}
+              trail={trail}
+              damage={bands}
+              instant={motion || instant || paused}
+              roadLayer={
+                <Moving
+                  view={view}
+                  step={step}
+                  damage={bands}
+                  trail={trail}
+                  flag={on('flag')}
+                  highlight={!on('noFocus')}
+                  logs={!on('noLogs')}
+                />
+              }
+            />
+          );
+        })}
       </div>
     );
-  }, [view, step, paused]);
+  }, [view, step, paused, final]);
   const jump = useRef(false);
   function skip() {
     jump.current = !pending;
@@ -243,8 +331,20 @@ function Journey({
             {view.map.scenery.length} groups · stop {Math.round(100 * spot.t)}% · {spot.space.toFixed(1)} / 22
             units free · {view.map.path.join(' → ')}
           </p>
+          <p>
+            Fuel {burnt.affected}/{burnt.eligible} · Castle {burnt.castle} · Merged {String(burnt.merged)} ·
+            Stages {burnt.marks.join('')} · {damage.slice(1).join('')} · {on('models') ? 'A / B / C' : model}
+          </p>
           <form>
+            <small>
+              Set round for fire age. Bands override presets, one digit per Round including Trial (0–3).
+              Historical R5 fixes seed, Kingdom and bands.
+            </small>
             <input name="road" type="hidden" value="1" />
+            {field('model', model, ['Historical', 'A', 'B', 'C'])}
+            {field('preset', preset, ['', ...Object.keys(presets)])}
+            {field('bands', q.get('bands') || '')}
+            {field('castle', q.get('castle') || '', ['', '0', '1', '2', '3'])}
             {field('seed', seed)}
             {field('chapter', chapter)}
             {field('kingdom', id, KINGDOM_IDS)}
@@ -256,7 +356,20 @@ function Journey({
             {field('speed', speed, ['standard', 'accelerated', 'instant'])}
             {field('scale', scale)}
             {field('damage', num('damage', 0, 0, 3), ['0', '1', '2', '3'])}
-            {['grid', 'compare', 'all', 'reduced', 'clean'].map((k) => (
+            {[
+              'final',
+              'flag',
+              'models',
+              'contrast',
+              'noFocus',
+              'noLogs',
+              'noSpread',
+              'grid',
+              'compare',
+              'all',
+              'reduced',
+              'clean',
+            ].map((k) => (
               <label key={k}>
                 <input type="checkbox" name={k} value="1" defaultChecked={on(k)} />
                 {k}

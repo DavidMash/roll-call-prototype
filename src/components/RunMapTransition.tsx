@@ -1,3 +1,4 @@
+import {fireTrail,type Trail} from './fireTrail'
 import {departure} from '../dev/departure'
 import {RoadArt} from '../dev/RoadArt'
 import { scheduledStake } from '../game/battleTerms';
@@ -112,7 +113,7 @@ function accessibleNodeLabel(node: RunNode, chapterNumber: number, state: MapNod
   return `${nodeLabel(node)}, ${stateLabel}`;
 }
 
-function CampaignLeg({view,step,damage,duration,settled}:{view:ReturnType<typeof departure>;step:number;damage:number[];duration:number;settled:boolean}){
+function CampaignLeg({view,step,damage,duration,settled,trail}:{trail?:Trail;view:ReturnType<typeof departure>;step:number;damage:number[];duration:number;settled:boolean}){
  const [t,set]=useState(0)
  useEffect(()=>{
  if(settled)return
@@ -126,7 +127,7 @@ function CampaignLeg({view,step,damage,duration,settled}:{view:ReturnType<typeof
  token=requestAnimationFrame(tick)
  return ()=>cancelAnimationFrame(token)
  },[duration,settled])
- return <RoadArt view={view} step={step} damage={damage} t={settled?1:t} pulse={0}/>
+ return <RoadArt trail={trail} view={view} step={step} damage={damage} t={settled?1:t} pulse={0}/>
 }
 export function RunMapTransition({ seed, event, onContinue, run, instant, speed,still }: { speed?:import('../game/playback').PlaybackSpeed;still?:boolean; run?:GameState; instant?:boolean; seed: string; event: GameEvent; onContinue: () => void }) {
 
@@ -200,9 +201,10 @@ export function RunMapTransition({ seed, event, onContinue, run, instant, speed,
   const id=plan?.kingdom;
   const revised=useMemo(()=>modern&&id?departure(seed,chapterNumber,id):undefined,[modern,id,seed,chapterNumber]);
   const world=useMemo(()=>revised??(id && (event.board.rulesRevision??1)>=20 ? landscape(geography(seed,chapterNumber,id),id):undefined),[revised,id,event.board.rulesRevision,seed,chapterNumber]);
-  const damage=useMemo(()=>world && run ? [...(modern?[0]:[]),...chapterDamage(run,chapterNumber)]:[],[modern,run,world,chapterNumber]);
+  const damage=useMemo(()=>world && run ? [...(modern?[0]:[]),...chapterDamage(run,chapterNumber,modern)]:[],[modern,run,world,chapterNumber]);
   const stops=nodes.filter(n=>n.type!=='shop');
   const step=stops.findIndex(n=>n.id===destination);
+  const trail=useMemo(()=>revised?fireTrail(revised.map,damage,step+1):undefined,[revised,damage,step])
   const goal=step<0?null:encounterTarget(stops[step],r=>event.board.bossSchedule[r]??null,
     startingTargetForScenario(event.board.scenario),event.board.bossSilenced && !event.board.silencerUsed,event.board.rulesRevision);
   function inspect(what:'trial'|'treasury'){
@@ -237,7 +239,7 @@ export function RunMapTransition({ seed, event, onContinue, run, instant, speed,
       </div>
       <div className="travel-space">
         <WorldMap map={world.map} scales={world.scales} treasuryColor={treasury.primary} id={id} chapter={chapterNumber} step={step+Number(modern)} damage={damage} instant={instant||!!(modern&&reducedMotion)}
-          roadLayer={revised?<CampaignLeg key={event.id} view={revised} step={step+1} damage={damage} duration={duration} settled={!!(instant||reducedMotion||exiting)}/>:undefined}
+          trail={trail} roadLayer={revised?<CampaignLeg trail={trail} key={event.id} view={revised} step={step+1} damage={damage} duration={duration} settled={!!(instant||reducedMotion||exiting)}/>:undefined}
           merchant={plan.merchantRound ? chapterRoundForRound(plan.merchantRound)-1:undefined}
           visited={event.board.merchant?.chapter===chapterNumber && event.board.merchant.complete}
           inspect={inspect} treasury={treasury.name}/>
