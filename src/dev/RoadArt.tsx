@@ -1,3 +1,4 @@
+import '../components/roadArt.css'
 import { useId } from 'react';
 import { Fire, icons } from '../components/WorldMap';
 import { campfires } from '../components/mapLandscape';
@@ -37,10 +38,10 @@ function Origin() {
   );
 }
 export const signs = {
-  quest: ['?', '#fff5db'],
+  quest: ['??', '#fff5db'],
   merchant: ['$!', '#ffd452'],
-  police: ['!', '#ff625e'],
-  failed: ['!', '#ff625e'],
+  police: ['!!', '#ff625e'],
+  failed: ['!!', '#ff625e'],
 } as const;
 export type Sign = keyof typeof signs;
 export function RoadArt({
@@ -159,7 +160,7 @@ export function RoadArt({
             className="road-glow"
             textAnchor="middle"
             y="9"
-            fontSize={sign === 'merchant' ? 25 : 30}
+            fontSize={24} letterSpacing={0.5}
             fontWeight="900"
             fill="currentColor"
           >

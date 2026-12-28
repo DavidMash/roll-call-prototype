@@ -1,0 +1,13 @@
+.atlas [data-travel]{color:#e9f3ff}
+.road-glow {
+  filter: drop-shadow(0 0 3px currentColor);
+}
+.road-spark {
+  animation: rise-road 1.35s linear infinite;
+}
+@keyframes rise-road {
+  to {
+    transform: translate(3px, -13px);
+    opacity: 0;
+  }
+}

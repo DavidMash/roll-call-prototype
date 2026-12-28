@@ -24,9 +24,10 @@ it.runIf(process.env.ROAD_STUDY)(
       for (let i = 0; i < 200; i++) {
         const seed = 'lantern-' + i,
           ch = 3 + (i % 12);
-        for (const modern of [false, true]) {
+        for (const version of [0,1,2]) {
+          const modern=version!==0;
           const start = performance.now();
-          const v = modern ? departure(seed, ch, id) : landscape(geography(seed, ch, id), id);
+          const v = modern ? departure(seed, ch, id,undefined,135,version===2) : landscape(geography(seed, ch, id), id);
           const ms = performance.now() - start;
           const { path: p, edge, scenery } = v.map;
           if (!v.clear || !(modern ? validDeparture(p) : validRoute(p))) throw Error(seed);
@@ -48,13 +49,17 @@ it.runIf(process.env.ROAD_STUDY)(
               bends++;
               if (scenery.some((l) => clearance(l.at, p[j - 2], b) < 0.65)) blocked++;
             }
-            if (modern) pockets.push(roadside(v as ReturnType<typeof departure>, j).space);
+            if (modern) {
+              const space=roadside(v as ReturnType<typeof departure>, j).space
+              if(space<22)throw Error('Unsafe stop '+seed)
+              pockets.push(space)
+            }
           });
           rows.push({
             id,
             ch,
             seed,
-            modern,
+            modern,version,
             ms,
             p,
             edge,
@@ -72,8 +77,8 @@ it.runIf(process.env.ROAD_STUDY)(
           });
         }
       }
-    mkdirSync('artifacts/phase-7d3a', { recursive: true });
-    writeFileSync('artifacts/phase-7d3a/routes.json', JSON.stringify(rows));
+    mkdirSync('artifacts/phase-7d3b', { recursive: true });
+    writeFileSync('artifacts/phase-7d3b/routes.json', JSON.stringify(rows));
   },
   60000,
 );

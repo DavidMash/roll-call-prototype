@@ -1,5 +1,13 @@
 import { addressedRng, randomIndex } from '../game/rng';
-import { canAppend, decorateRoute, distance, type Point, type Outskirts } from '../game/worldMap';
+import {
+  clearance,
+  terrainFits,
+  canAppend,
+  decorateRoute,
+  distance,
+  type Point,
+  type Outskirts,
+} from '../game/worldMap';
 import type { KingdomId } from '../game/kingdoms';
 import { landscape, radius } from '../components/mapLandscape';
 
@@ -46,7 +54,14 @@ export function departureRoute(seed: string, chapter: number, id: KingdomId, bud
 export function point(a: Point, b: Point, t: number): Point {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 }
-export function departure(seed: string, chapter: number, id: KingdomId, edge?: Outskirts, scale = 135) {
+export function departure(
+  seed: string,
+  chapter: number,
+  id: KingdomId,
+  edge?: Outskirts,
+  scale = 135,
+  refine = true,
+) {
   const { path, fallback } = departureRoute(seed, chapter, id);
   const result = landscape(decorateRoute(path, seed, chapter, id, edge), id, scale);
   // Reserve a small landing pocket even on roads without an encounter.
@@ -57,7 +72,53 @@ export function departure(seed: string, chapter: number, id: KingdomId, edge?: O
     scales[i] = Math.min(scales[i], room / radius(l));
   });
   const scenery = map.scenery.filter((_, i) => scales[i] >= 0.78);
-  return { ...result, map: { ...map, scenery }, scales: scales.filter((s) => s >= 0.78), fallback };
+  const sizes = scales.filter((s) => s >= 0.78);
+  // Move at most one nearby group. Keep its identity, footprint and district.
+  if (refine) {
+    const chords = path
+      .slice(2)
+      .flatMap((b, i) => (clearance(path[i + 1], path[i], b) > 1.35 ? [[path[i], b]] : []));
+    outer: for (const [a, b] of chords) {
+      if (scenery.some((l) => clearance(l.at, a, b) < 0.65)) continue;
+      for (const t of [0.5, 0.36, 0.64, 0.25, 0.75]) {
+        const center = point(a, b, t);
+        for (const [dx, dy] of [
+          [0, 0],
+          [0.4, 0],
+          [-0.4, 0],
+          [0, 0.4],
+          [0, -0.4],
+        ]) {
+          const p: Point = [center[0] + dx, center[1] + dy];
+          if (!terrainFits(path, p)) continue;
+          const candidates = scenery
+            .map((l, i) => ({ l, i, d: distance(p, l.at) }))
+            .filter(
+              ({ l, d }) =>
+                d < 1.7 &&
+                !['grass', 'flag', 'reeds'].includes(l.kind) &&
+                !chords.some(([u, v]) => clearance(l.at, u, v) < 0.65),
+            )
+            .sort((a, b) => a.d - b.d);
+          for (const { l, i } of candidates) {
+            const r = radius(l) * sizes[i];
+            if (
+              stops.some((x) => distance(p, x) * 52 < r + 23) ||
+              path.some(
+                (x, j) =>
+                  distance(x, p) * 52 < r + 39 || (j > 0 && clearance(p, x, path[j - 1]) * 52 < r + 13),
+              ) ||
+              scenery.some((x, j) => i !== j && distance(x.at, p) * 52 < r + radius(x) * sizes[j] + 3)
+            )
+              continue;
+            scenery[i] = { ...l, at: p };
+            break outer;
+          }
+        }
+      }
+    }
+  }
+  return { ...result, map: { ...map, scenery }, scales: sizes, fallback };
 }
 export function roadside(view: ReturnType<typeof departure>, segment: number, preferred = 0.5) {
   const {

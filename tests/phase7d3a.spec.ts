@@ -95,7 +95,7 @@ test('repeat and clean up', async ({ page: p }) => {
   await p.getByText('Replay', { exact: true }).click();
   await p.getByText('Pause', { exact: true }).click();
   await p.getByRole('slider').fill('50');
-  await expect(p.locator('[data-sign]')).toHaveText('!');
+  await expect(p.locator('[data-sign]')).toHaveText('!!');
   await p.getByText('Resume', { exact: true }).click();
   await expect(p.locator('.road-stop')).toBeVisible();
 });
