@@ -5,6 +5,7 @@ import { campGround, names, sizes, type Fire } from './clearing';
 
 import { Framing, type Edge, type Surround } from './Framing';
 export type Props = {
+  ceiling?: { current: number };
   children?: React.ReactNode;
   variant: keyof typeof sizes;
   sides: Edge[];
@@ -51,7 +52,7 @@ export function Scene(p: Props) {
       active = true;
     function paint() {
       const t = clock.current;
-      drawFire(ctx, t, p.fire);
+      drawFire(ctx, t, p.fire, p.ceiling?.current);
       glow.style.opacity = String(
         Math.min(
           1,

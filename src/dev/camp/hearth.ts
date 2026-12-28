@@ -13,7 +13,7 @@ const pool = Array.from({ length: 260 }, (_, i) => ({
   size: 0.6 + 0.77 * noise(i + 1700),
   heat: noise(i + 2000),
 }));
-export function drawFire(ctx: CanvasRenderingContext2D, t: number, f: Fire) {
+export function drawFire(ctx: CanvasRenderingContext2D, t: number, f: Fire, ceiling = 0) {
   ctx.clearRect(0, 0, 320, 480);
   const n = Math.min(230, f.particles);
   for (let i = 0; i < Math.min(pool.length, n + Math.round(7 * f.sparks) + 6); i++) {
@@ -22,9 +22,11 @@ export function drawFire(ctx: CanvasRenderingContext2D, t: number, f: Fire) {
       spark = i >= n + 6;
     const u = (p.phase + (t * f.speed) / (p.life * (smoke ? 3 : spark ? 1.9 : 1))) % 1;
     const high = (1 - 1.38 * Math.abs(p.x)) * (0.62 + 0.55 * p.heat);
-    const y = u * f.height * (smoke ? 1.14 : spark ? 1.63 : high) + (smoke ? 57 : 0);
+    let y = u * f.height * (smoke ? 1.14 : spark ? 1.63 : high) + (smoke ? 57 : 0);
     const x =
       p.x * f.width * (1 - u * 0.65) + p.drift * u * (smoke ? 54 : 24) + u * 10 * Math.sin(t * 4 - u * 5);
+    // Compress only the high spark tails near the visitor. Keep flame, smoke and glow intact.
+    if (spark && f.height >= 116) y -= Math.max(0, y - f.height * .75) * .82 * ceiling;
     const side = spark ? 2 + p.size : smoke ? 6 + 7 * u : f.size * p.size * (1 - 0.57 * u);
     ctx.globalAlpha = Math.min(1, Math.sin(Math.PI * u) * (smoke ? 0.23 * f.smoke : 2.7));
     ctx.fillStyle = smoke

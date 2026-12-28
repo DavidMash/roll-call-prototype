@@ -26,6 +26,7 @@ export function VisitorPreview({ visitor, sample, details, stepIndex, ...props }
   return (
     <VisitorFilm
       {...props}
+      original={new URLSearchParams(location.search).has('original')}
       seek={step === stepIndex ? props.seek : 0}
       key={id}
       id={id}

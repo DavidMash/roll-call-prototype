@@ -7,6 +7,7 @@ import { density, dialogue, pathAt, reaction, type Direction, type Visitor } fro
 import './visitor.css';
 
 type FilmProps = {
+  original?: boolean;
   children: ReactElement<Props>;
   id: Visitor;
   side: Direction;
@@ -22,6 +23,7 @@ type FilmProps = {
 };
 
 export function VisitorFilm({
+  original = false,
   children,
   id,
   side,
@@ -36,6 +38,7 @@ export function VisitorFilm({
   onNext,
 }: FilmProps) {
   const root = useRef<HTMLDivElement>(null);
+  const ceiling = useRef(0);
   const instant = speed === 'instant';
   const end = (duration * dialogue) / 3500;
   const time = useRef(instant ? end : seek);
@@ -77,18 +80,21 @@ export function VisitorFilm({
       if (disposed) return;
       const ms = time.current >= end ? dialogue : (time.current * 3500) / duration;
       const pose = pathAt(ms, sign, edge, width / height, still);
+      ceiling.current = !original && width > height && height <= 500
+        ? ease(ms, 1450, 1920) * (1 - ease(ms, 3150, 3500)) : 0;
       scene.style.opacity = String(pose.camp);
       for (const { id, group, pupils, alpha, eyes } of people) {
         const [start, withdraw, finish] = reaction[id];
         const retreat = ease(ms, withdraw, finish);
         group.style.opacity = String(alpha * (1 - retreat));
         if (!still) {
-          const gaze = ease(ms, start, start + 165) * sign * (id === 2 ? 17 : 6);
+          const look = ease(ms, start, start + 165) * sign;
+          const gaze = look * (id === 2 ? (original ? 17 : 22) : (original ? 6 : 8));
           for (const { p, mirror } of pupils)
             p.setAttribute('transform', 'translate(' + mirror * gaze + ' 0)');
           // The outer SVG transform belongs to layout, the inner one to blinking.
 
-          eyes.style.translate = -sign * retreat * 9 + 'px ' + -retreat * 9 + 'px';
+          eyes.style.translate = (original ? 0 : look * (1 - retreat) * 6) - sign * retreat * 9 + 'px ' + -retreat * 9 + 'px';
           eyes.style.scale = String(1 - retreat * 0.19);
         }
       }
@@ -160,7 +166,7 @@ export function VisitorFilm({
       observer.disconnect();
       document.removeEventListener('visibilitychange', sync);
     };
-  }, [duration, end, paused, still, speed, sign, edge, onNext]);
+  }, [duration, end, paused, still, speed, sign, edge, original, onNext]);
   return (
     <div
       ref={root}
@@ -180,7 +186,7 @@ export function VisitorFilm({
       data-ready={ready}
       data-still={still}
     >
-      {cloneElement(children, { paused: paused || still || ready, frame: seek / 1000 })}
+      {cloneElement(children, { ceiling, paused: paused || still || ready, frame: seek / 1000 })}
       <div className="visitor-stage" aria-hidden={!ready} aria-live="polite">
         <CharacterStage pose="idle" id={id} line={line}>
           {null}
