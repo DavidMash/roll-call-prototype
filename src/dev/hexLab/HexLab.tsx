@@ -241,7 +241,7 @@ function Table({ coins }: { coins: CurrencyTransferController }) {
           </h3>
           {o.model === 'Card' && inspect.side === 'opponent' && inspect.id === 0
             ? cards[o.card].note
-            : die.effects.map((e) => <div key={e.type}>{dieSummary(e.type, e.level, 29)}</div>)}
+            : die.effects.map((e) => <div key={e.type}>{dieSummary(e.type, e.level, 29, die.effects.some(x=>x.type==='pandora'))}</div>)}
         </aside>
         <details>
           <summary>Opponent Scorecard · {n.board.gold} Gold</summary>

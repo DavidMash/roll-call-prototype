@@ -339,7 +339,7 @@ export function hexerDrawbackDescription(die: CollectibleDie, contract=false): s
   const effects = die.effects.filter(effect => HEXER_CURSES.includes(effect.type as HexerCurseType));
   const lines: string[] = [];
   for (const effect of effects) {
-    if (effect.type === 'jealous') lines.push('Must be included in every played Hand.');
+    if (effect.type === 'jealous') lines.push('Required in every manual Hand while available. Automatic Free Plays are exempt.');
     else if (effect.type === 'brittle')
       lines.push('Breaks after being played once, rendering it unusable until the end of the Round.');
     else if (effect.type === 'greedy')

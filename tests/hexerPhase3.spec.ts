@@ -60,7 +60,7 @@ test('Hexer dialogue advances sequentially and refresh resumes the committed Man
   await expect(page.getByTestId('hexer-reveal')).toBeVisible();
   await expect(speaker).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Jealous I' })).toBeVisible();
-  await expect(screen).toContainText('Must be included in every played Hand.');
+  await expect(screen).toContainText('Required in every manual Hand while available. Automatic Free Plays are exempt.');
   await expect(screen).toContainText('This die cannot be removed from the Roster.');
   await expect(screen).not.toContainText('multiplier');
   await page.waitForTimeout(700);

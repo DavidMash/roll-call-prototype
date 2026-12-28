@@ -26,7 +26,7 @@ function EffectPanel({ board, die, effect }: {
   return <Paper withBorder p="sm" className="die-details-effect" data-effect-id={effect.id}>
     <Group justify="space-between" align="center"><Text fw={900}><DieTypeLabel type={effect.type} level={effect.level} /></Text>
       <Badge size="sm" variant="light" className={`rarity-badge rarity-${definition.rarity}`}>{definition.rarity}</Badge></Group>
-    <Text size="sm">{dieSummary(effect.type,effect.level,board.rulesRevision??1)}</Text>
+    <Text size="sm">{dieSummary(effect.type,effect.level,board.rulesRevision??1,!!effectOf(die,'pandora'))}</Text>
     <details><summary>How it works</summary><RichDescription copy={definition.verboseDescription(effect.level, board.rulesRevision ?? 1)} /></details>
     {effect.type === 'chameleon' && <RichDescription copy={chameleonTieDetail} size="xs" className="die-effect-detail" />}
     {details.status.length > 0 && <section aria-label={`${definition.name} current status`}>

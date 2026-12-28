@@ -77,8 +77,8 @@ export function specialDieVerboseDescription(type: SpecialDieType, level: number
       : `Contributes no natural scoring PIPS. Divides the Temper cost of any Forge operation involving this die by ${count < 53 ? 2 ** count : `2^${count}`}, rounding up, to a minimum of 1 Temper.`)],
     pandora: [text(`Expands the available rank pool to include ranks 1 through ${6 + count}. When combined with Diminished, the highest available ranks are retained.`)],
     diminished: [text(count === 1
-      ? "Reduces the number of available ranks to five. When combined with Pandora's, retains the highest available ranks."
-      : `Reduces the number of available ranks to ${6 - count}. When combined with Pandora's, retains the highest available ranks.`)],
+      ? "Keeps the lowest five ranks. When combined with Pandora's, retains the highest available ranks."
+      : `Keeps the lowest ${6 - count} ${count===5?'rank':'ranks'}. When combined with Pandora's, retains the highest available ranks.`)],
   };
   return descriptions[type];
 }
@@ -274,7 +274,7 @@ export const specialOfferCopy = (offer: Extract<SpecialOffer, { type: SpecialOff
   specialOfferVerboseDescription(offer.type, handName, revision);
 
 // Keep the first line independent of temporary uses and copied abilities.
-export function dieSummary(type: SpecialDieType, n: number, revision: RulesRevision): string {
+export function dieSummary(type: SpecialDieType, n: number, revision: RulesRevision, pandora=false): string {
   const uses = ' ' + n + (n===1?' use':' uses') + ' per Round.';
   const {guaranteed,chance} = doubleTimeScores(n,revision);
   const copy: Record<SpecialDieType,string> = {
@@ -307,7 +307,7 @@ export function dieSummary(type: SpecialDieType, n: number, revision: RulesRevis
     greedy: 'Consumes up to '+n+' Gold each time you play it.',
     hollow: 'No face PIPS. Forge cost ÷'+(n<53?2**n:'2^'+n)+', rounded up to at least 1 Temper.',
     pandora: 'Expands the rank pool to 1–'+(6+n)+'.',
-    diminished: 'Keeps only the highest '+(6-n)+' ranks.',
+    diminished: 'Keeps the '+(pandora?'highest':'lowest')+(n===5?' rank.':' '+(6-n)+' ranks.'),
     liveCargo: 'Automatically rerolls after each of the first '+3*n+' Hands each Round.',
     heavyCargo: 'Spend '+n+' Manual Reroll'+(n===1?'':'s')+' to unlock rerolling this Die each Round.',
     fragileCargo: Math.min(100,n*5)+'% chance for Fragile Cargo to permanently become Basic when played in a Left Hand. Right Hands are safe.',

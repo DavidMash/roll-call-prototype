@@ -102,7 +102,7 @@ function EffectDetails({ die, inventory }: { die: CollectibleDie; inventory: Dic
     : 'No eligible effects to the right.'}</Text>}{die.effects.map(effect => <Paper key={effect.id} withBorder p="sm" className="forge-effect-summary">
     <Group justify="space-between"><Text fw={900}><DieTypeLabel type={effect.type} level={effect.level} /></Text>
       <RarityBadge rarity={SPECIAL_DICE[effect.type].rarity} compact /></Group>
-    <Text size="sm">{dieSummary(effect.type,effect.level,revision)}</Text>
+    <Text size="sm">{dieSummary(effect.type,effect.level,revision,die.effects.some(e=>e.type==='pandora'))}</Text>
     <details><summary>How it works</summary><RichDescription copy={SPECIAL_DICE[effect.type].verboseDescription(effect.level, revision)} /></details>
     {effect.type === 'chameleon' && <RichDescription copy={chameleonTieDetail} size="xs" />}
     {effect.type === 'vintage' && <><Text size="xs">Appreciation: <CurrencyAmount currency="gold" value={effect.persistent.vintageAppreciation + (die.copiedVintageAppreciation ?? 0)} sign="+" /></Text>

@@ -92,7 +92,7 @@ describe('Cursed Effect registry and rank pools', () => {
     expect(copy('greedy')).toBe('Consumes 1 Gold whenever played, if available. This Gold feeds Grease the Engine, Furnace, deliberately pending Bribery, and other relevant Gold-based effects, as well as Vintage Sell Value.');
     expect(copy('hollow')).toBe('Contributes no natural scoring pips. Halves the Temper cost of any Forge operation involving this Die, to a minimum of 1 Temper.');
     expect(copy('pandora')).toBe("Expands the available rank pool to include ranks 1 through 7. When combined with Diminished, the highest available ranks are retained.");
-    expect(copy('diminished')).toBe("Reduces the number of available ranks to five. When combined with Pandora's, retains the highest available ranks.");
+    expect(copy('diminished')).toBe("Keeps the lowest five ranks. When combined with Pandora's, retains the highest available ranks.");
     expect(copy('jealous', 4)).toContain('Scores 5 times');
     expect(copy('greedy', 4)).toContain('up to 4 Gold');
     expect(copy('hollow', 4)).toContain('by 16');
