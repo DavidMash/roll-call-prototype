@@ -35,3 +35,22 @@ export function drawFire(ctx: CanvasRenderingContext2D, t: number, f: Fire) {
     ctx.fillRect(160 + 2 * x - side, 442 - 2 * y - side, side * 2, side * 2);
   }
 }
+
+import { fireDefaults } from './clearing';
+export function roundFire(level: number): Fire {
+  const h = [0, 1, 2, 3].includes(level) ? level : 0;
+  if (!h) return fireDefaults;
+  return {
+    ...fireDefaults,
+    particles: [118, 139, 173, 216][h],
+    height: [87, 98, 116, 136][h],
+    width: [62, 65, 71, 78][h],
+    speed: [1, 1.04, 1.1, 1.19][h],
+    sparks: [1, 1.45, 2, 3][h],
+    smoke: 1 + 0.09 * h,
+    radius: 255 + h * 24,
+    glow: 1 + h * 0.13,
+    flicker: 0.09 + h * 0.012,
+    colors: h === 3 ? ['#b91232', '#f62917', '#ff6118', '#ffb122', '#ffe467'] : fireDefaults.colors,
+  };
+}

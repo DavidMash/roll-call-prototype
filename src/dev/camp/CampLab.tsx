@@ -5,6 +5,7 @@ import { guardian, KINGDOM_IDS } from '../../game/kingdoms';
 import { TREASURIES, treasuryForChapter } from '../../game/treasuries';
 import { landscape } from '../../components/mapLandscape';
 import { WorldMap, mapArt } from '../../components/WorldMap';
+import { roundFire } from './hearth';
 import { clearing, fireDefaults, names } from './clearing';
 import { Scene } from './Scene';
 import { Eyes } from './Artwork';
@@ -116,7 +117,8 @@ export default function CampLab() {
   const state = num('state', 4, 0, 4);
   const percent = (key: string) => num(key, key==='ambient'?115:100, 0, 200) / 100;
   const visible = names.map((n, i) => !!num(n, Number(i < state), 0, 1));
-  const fire = {
+  const heat = movie && film === 'Inferno' ? 0 : num('heat',0,0,3);
+  const fire = heat ? roundFire(heat) : {
     ...fireDefaults,
     particles: num('particles', 118, 20, 230),
     glow: percent('glow'),
@@ -271,6 +273,7 @@ export default function CampLab() {
           <header>
             Camp <span> / Night studies</span>
           </header>
+          {select('heat','Round fire',[0,1,2,3],heat)}
           <nav>
             <button onClick={() => update({ clean: 1 })}>Fullscreen</button>
             <button onClick={() => update({ pause: get('pause') === '1' ? '' : 1 })}>

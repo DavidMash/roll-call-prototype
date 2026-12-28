@@ -283,7 +283,7 @@ function realizedHands(canonical: RunHistoryV2Event[], clears: RoundAttemptFinis
 }
 
 export const damageThresholds = [2, ENGULFMENT_REQUIRED_MULTIPLIER] as const;
-export function chapterDamage(state: InfernoHistory, chapter: number) {
+export function chapterDamage(state: InfernoHistory, chapter: number, persistent = false) {
   const damage = [0,0,0,0,0,0];
   if(chapter<2) return damage;
   const events = infernoHistoryEvents(state).filter(e => chapterNumberForRound(e.round)===chapter &&
@@ -291,6 +291,7 @@ export function chapterDamage(state: InfernoHistory, chapter: number) {
   const clears=events.filter((e): e is RoundAttemptFinishedEvent=>e.kind==='round_attempt_finished' && e.outcome==='cleared');
   for(const {clear,hands} of realizedHands(events,clears)){
     // Use the sources at scoring time, including Flames subsequently sold or snuffed.
+    let gained = false;
     const observations=hands.filter(h=>h.score.awarded>0n).map(h=>{
       const ids=new Set<number>();
       for(const x of h.xMultContributions){
@@ -302,10 +303,12 @@ export function chapterDamage(state: InfernoHistory, chapter: number) {
       const inferno=h.score.infernoMultiplier??1n;
       // Cap only the display factor at the top band, before converting a huge integer.
       const displayFactor=inferno>=BigInt(damageThresholds[1])?damageThresholds[1]:Number(inferno);
+      // A positive award can beat a zero counterfactual, or disappear in 12-place weighting.
+      if (persistent && (inferno > 1n || weight < h.score.awarded)) gained = true;
       return {factor:factor*displayFactor,weight};
     });
     const power=scoreWeightedMultiplier(observations);
-    damage[(clear.round-1)%6]=power>=damageThresholds[1]?3:power>=damageThresholds[0]?2:power>1?1:0;
+    damage[(clear.round-1)%6]=power>=damageThresholds[1]?3:power>=damageThresholds[0]?2:power>1 || gained?1:0;
   }
   return damage;
 }

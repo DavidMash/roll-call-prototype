@@ -1,3 +1,5 @@
+import { chapterDamage } from '../game/engulfment';
+import { roundFire } from '../dev/camp/hearth';
 import { Cinema } from '../dev/camp/Cinema';
 import { Scene } from '../dev/camp/Scene';
 import { clearing, fireDefaults } from '../dev/camp/clearing';
@@ -74,7 +76,11 @@ export function CampArrival({
             eyes={1}
             scale={1}
             density={1}
-            fire={fireDefaults}
+            fire={
+              modern && !opening && !run.bust
+                ? roundFire(chapterDamage(run, chapter, true)[local - 1])
+                : fireDefaults
+            }
             zoom={1}
             blink={!still}
             paused={still}
