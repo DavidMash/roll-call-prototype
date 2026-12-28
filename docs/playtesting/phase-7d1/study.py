@@ -21,4 +21,3 @@ for b in dict.fromkeys(x[1] for x in data):
     print(b,len(rows),'clears',sum(1-x[7] for x in rows),'Gold >=10/15',
           *[sum(x[9]>=v and not x[7] for x in rows) for v in (10,15)],
           'Temper >=2/4',*[sum(x[10]>=v and not x[7] for x in rows) for v in (2,4)])
-

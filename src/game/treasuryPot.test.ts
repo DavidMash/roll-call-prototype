@@ -186,3 +186,37 @@ it('reconstructs the Archive after genuine Round 1 and 2 commands under trusted 
   expect(replay.state.dice).toEqual(result.state.dice);
 });
 
+it('a failed All In consumes the Bank opportunity at zero',()=>{
+  const s=kingdomFixture('clockwork','treasury',false,'bank','fresh',false,true).state;
+  placeFlameInstance(s,'allIn',30);
+  s.dice.forEach(d=>d.value=1);
+  const arm=dispatch(s,{type:'TOGGLE_ALL_IN'});
+  expect(arm.error).toBeUndefined();
+  const lost=dispatch(arm.state,{type:'PLAY',hand:'pair',dieIds:[0,1]});
+  expect(lost.error).toBeUndefined();
+  expect(lost.state.treasury?.bankPackage).toBeTruthy();
+  expect(lost.state.treasury).toMatchObject({bankScore:0n,bonus:0});
+});
+it('rewind discards the prior payout, usage and targets along with the abandoned Chapter',()=>{
+  const s=kingdomFixture('clockwork','treasury-payout',false,'archive','maximum',false,true).state;
+  const win=dispatch(s,{type:'PLAY',hand:'chance',dieIds:legalHandCombinations(s,'chance')[0]});
+  expect(win.state.roundSummary?.sources.treasuryGold).toBe(20);
+  const shop=dispatch(win.state,{type:'CONTINUE_ROUND_SUMMARY'}).state;
+  const machine=shop.itemInventory.slots.find(i=>i?.type==='timeMachine')!;
+  const rewind=dispatch(shop,{type:'ACTIVATE_ITEM',itemId:machine.id});
+  expect(rewind.error).toBeUndefined();
+  expect(rewind.state.round).toBe(1);
+  expect(rewind.state.gold).toBe(0);
+  expect(rewind.state.chapterLifecycle[1]?.archiveTargets).toBeUndefined();
+  expect(rewind.state.chapterLifecycle[1]?.precedingHands).toBeUndefined();
+});
+it('a spent Vault still permits ordinary rerolls and a Left win pays no Bank bonus',()=>{
+  const v=kingdomFixture('clockwork','treasury',false,'vault','fresh',false,true).state;
+  v.treasury!.bonus=0;
+  const reroll=dispatch(v,{type:'MANUAL_REROLL',dieIds:[0]});
+  expect(reroll.error).toBeUndefined();
+  expect(reroll.state.treasury!.bonus).toBe(0);
+  const b=kingdomFixture('clockwork','treasury-payout',false,'bank','fresh',false,true).state;
+  const win=dispatch(b,{type:'PLAY',hand:'chance',dieIds:legalHandCombinations(b,'chance')[0]});
+  expect(win.state.roundSummary?.sources.treasuryGold).toBe(0);
+});
