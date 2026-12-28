@@ -580,6 +580,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
     return <CampArrival key={state.nextActionId} run={state} submit={submit} speed={speed} still={game.reducedMotion}/>;
   const receiptSource=state.battleJournal?.awaiting && state.battleJournal.receipts.at(-1)?.source;
   const dismiss = () => setArrival(undefined);
+  if(approach && state.rulesRevision===27 && busy && !event) return null;
   if(approach && state.rulesRevision===27 && !busy) return <RoadApproach run={state} sign={approach} speed={speed}
     still={game.reducedMotion} done={()=>setApproach(undefined)}/>;
   if(!busy && state.rulesRevision===27 && state.phase==='shop' && state.shop?.road && !stop &&
@@ -608,7 +609,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
   if (street && !busy && !stop?.initiative) return <Police state={state} submit={submit}/>;
   if ((runMode === 'normal' || runMode === 'daily') && (enterKing || (street && stop?.initiative && (!busy || state.battleJournal?.pending)) || receiptSource==='police'||receiptSource==='cartel-debt'|| state.battleJournal?.pending?.source.startsWith('king:')
       || (state.battleJournal?.awaiting && state.battleJournal.receipts.at(-1)?.source.startsWith('king:')))) {
-    return <Suspense fallback={<p>Entering the Final Trial…</p>}>
+    return <Suspense fallback={street ? null : <p>Entering the Final Trial…</p>}>
       <CampaignMenu.Provider value={{
         speed, diceDisplay, diceRenderer, tipsEnabled, setTipsEnabled: tips.toggle,
         run: state, overlay: runInfoOpen || helpOpen || playtestNoteOpen,
@@ -620,12 +621,20 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
         returnToTitle,
       }}>
       {runDialogs}
-      <KingTrial prepared={typeof enterKing==='object'?enterKing:undefined} run={state} saving={game.busy} instant={speed === 'instant'} commit={next => {
-        if (game.commitBattle?.(next) && !next.state.battleJournal?.awaiting && !next.state.battleJournal?.pending) setEnterKing(false);
+      <KingTrial accelerated={state.rulesRevision===27?speed==='accelerated':undefined} prepared={typeof enterKing==='object'?enterKing:undefined} run={state} saving={game.busy} instant={speed === 'instant'} commit={next => {
+        if (!game.commitBattle?.(next)) return;
+        // Entry persists before its pending journal is published. Keep the same
+        // battle mounted through that save so its introduction is not discarded.
+        if (street && next.state.battleJournal?.pending) setEnterKing(true);
+        else if (!next.state.battleJournal?.awaiting && !next.state.battleJournal?.pending) setEnterKing(false);
       }}/>
       </CampaignMenu.Provider>
     </Suspense>;
   }
+  // A roadside encounter owns its parent shop until the continuation publishes.
+  // It must never expose that shop while a choice or the next leg is saving.
+  if (state.rulesRevision === 27 && busy && board.phase === 'shop' && state.shop?.road && !showingMap)
+    return null;
   return <RulesRevisionContext.Provider value={board.rulesRevision ?? 1}><PlayerProfileModal controller={playerProfiles} account={modeAccount} />
     <AchievementNotification controller={playerProfiles} /><RiveDiceProvider riveFile={riveEnabled ? riveFile.riveFile : null}
     status={riveUnavailable ? 'failed' : riveFile.status} activePoses={activeRivePoses}

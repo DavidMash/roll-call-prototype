@@ -35,13 +35,13 @@ export default function KingTrial({
   run,
   commit,
   saving,
-  instant, prepared,
+  instant, prepared, accelerated,
 }: {
   prepared?:Launch;
   run: GameState;
   commit: (next: Resolution) => void;
   saving: boolean;
-  instant: boolean;
+  instant: boolean; accelerated?: boolean;
 }) {
   const [initial] = useState(() => session(run,prepared));
   const [map, setMap] = useState(prepared?undefined:initial?.map);
@@ -79,6 +79,7 @@ export default function KingTrial({
   if (intro && (g || debt || flight.offer.intervention?.selected))
     return (
       <GuardianIntro
+        accelerated={initial.street ? accelerated : undefined}
         run={run}
         allyOnly={!!initial.street && !debt}
         g={g}
