@@ -5,6 +5,7 @@ import {teacher} from './teaching';
 import {confiscate} from './patrol';
 import {changeFavor} from './cartel';
 import {currentQuest} from './quests';
+import { roadside } from './roadside';
 import type {TeamBattle} from './teamBattle';
 import { finishRoute, kindOf, type Stop } from './encounterRoutes';
 import { validateAction } from './engine';
@@ -73,7 +74,7 @@ export function encounterIdentity(run: GameState, {kind,source}: RunBattleOffer)
   const opportunity = JSON.stringify([
     run.seed,
     chapter,
-    additional ? null : round,
+    additional && !run.shop?.road ? null : round,
     kind,
     additional ? source : null,
   ]);
@@ -123,8 +124,9 @@ export function constructBattle<T>(run: GameState, request: RunBattleOffer, crea
   const offer = retry?.offer ?? request;
   const { kind, source, opponentName, humanTrial } = offer;
   const additional = kind === 'additional';
-  if(stop?.at==='patrol'&&!stop.initiative)throw Error('Police decision pending');
-  if (stop?.at!=='patrol' && (!additional || stop?.at === 'map')) {
+  if(kind==='finalTrial' && roadside(run)) throw Error('Resolve the roadside encounter first.');
+  if((stop?.at==='patrol'||(run.shop?.road==='police' && stop?.source==='police'))&&!stop.initiative)throw Error('Police decision pending');
+  if (!(run.shop?.road && stop?.at==='map') && stop?.at!=='patrol' && (!additional || stop?.at === 'map')) {
     const error = validateAction(
       { ...run, battleJournal: undefined, routing: undefined },
       { type: run.bust ? 'RETRY_ROUND' : 'NEXT_ROUND' },
@@ -276,11 +278,12 @@ export function settleRunBattle(run: GameState, battle: CompetitiveBattle|TeamBa
   syncActiveDiceProjection(work);
   const { kind } = pending;
   const clear = kind !== 'additional' && result.outcome === 'victory';
-  const patrol = pending.origin==='patrol';
-  const debt = pending.source==='cartel-debt' && pending.origin==='conquest';
+  const road = run.rulesRevision===27 && pending.origin==='map' && !!run.shop?.road;
+  const patrol = pending.origin==='patrol' || (road && pending.source==='police');
+  const debt = pending.source==='cartel-debt' && (pending.origin==='conquest'||road);
   const mandatory = kind === 'finalTrial';
   // Escape spends the Rope through the ordinary retreat checkpoint, without reserving a repeat battle.
-  const retreatToCamp = patrol && result.outcome==='escape';
+  const retreatToCamp = patrol && !road && result.outcome==='escape';
   const attemptStats = work.stats.rounds.at(-1)!;
   const ledger = cloneLedger(ledgerForState(run));
   // Retain participant history, but keep failed and extra Hands out of the
@@ -333,12 +336,14 @@ export function settleRunBattle(run: GameState, battle: CompetitiveBattle|TeamBa
   }
   if (next.phase === 'error') throw Error('Battle continuation failed.');
   if(patrol || debt){
-    delete next.routing;
-    if(patrol && clear){
+    const remaining=road?run.routing!.stops.filter(o=>o.round!==pending.round):[];
+    if(remaining.length)next.routing={stops:remaining};
+    else delete next.routing;
+    if(patrol && (clear || (road && result.outcome==='victory'))){
       changeFavor(next,'police',-2);
-      next.npcProgression.patrol!.suppressed=true;
+      (next.npcProgression.patrol??={checked:[]}).suppressed=true;
     }
-    if(debt && next.lives)new Resolver(next).continuePostRoundDestination();
+    if(debt && !road && next.lives)new Resolver(next).continuePostRoundDestination();
   } else if (run.routing) {
     next.routing = structuredClone(run.routing);
     finishRoute(next, result.outcome === 'escape');

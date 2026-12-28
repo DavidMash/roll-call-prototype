@@ -82,7 +82,7 @@ export function policeDecision(r: Resolver, a: Extract<Action, { type: 'POLICE' 
     q = currentQuest(s);
   if (
     a.choice === 'attack' ||
-    (a.choice === 'run' && addressedRng(s.seed, 'police.run', s.round).next() >= policy.escape)
+    (a.choice === 'run' && addressedRng(s.seed, 'police.run', g.stop.round).next() >= policy.escape)
   ) {
     r.emitV2({ kind: 'contraband', operation: a.choice === 'attack' ? 'attack' : 'failed escape' });
     g.stop.initiative = a.choice === 'attack' ? 'policeAttack' : 'failedEscape';
@@ -116,6 +116,8 @@ export function policeDecision(r: Resolver, a: Extract<Action, { type: 'POLICE' 
       });
     }
   }
-  delete s.routing;
-  r.startRound();
+  const remaining=s.shop?.road?s.routing!.stops.filter(o=>o.round!==g.stop.round):[];
+  if(remaining.length)s.routing={stops:remaining};
+  else delete s.routing;
+  if(s.rulesRevision!==27 || !s.shop?.road) r.startRound();
 }

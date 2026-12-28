@@ -363,3 +363,20 @@ test.each(['police', 'delivery'])('local Daily replays the %s decision through s
   expect(replay.lives).toBe(live.lives);
   expect(manifest(replay)).toEqual(manifest(live));
 });
+
+test.each(['failed','collision'] as const)('roadside %s returns to the unresolved castle after settlement',async scene=>{
+  const {roadReview}=await import('../dev/roadReview');
+  const {guardianLaunch}=await import('../dev/king');
+  const s=roadReview(scene).run.state;
+  s.lives=3;
+  const departed=move(s,{type:'NEXT_ROUND'});
+  const ready=scene==='failed'?police(departed,'run'):departed;
+  const result=encounter(ready);
+  expect(result.round).toBe(17);
+  expect(result.routing).toBeUndefined();
+  expect(result.shop?.road).toBe(scene==='failed'?'police':'enforcer');
+  expect(result.battleJournal?.receipts.at(-1)?.payout).toBeNull();
+  expect(result.phase).toBe('shop');
+  openEncounter(result,guardianLaunch(result));
+  expect(result.battleJournal?.pending?.kind).toBe('finalTrial');
+},20000)

@@ -36,7 +36,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
   // Keep recorded pre-Guardian journeys playable from the development title screen.
   const legacy = import.meta.env.DEV && new URLSearchParams(location.search).get('legacyCampaign');
   const campaignRevision = import.meta.env.DEV && slot === 'normal'
-    ? legacy === '18' ? 18 as const : legacy === '19' ? 19 as const : legacy === '20' ? 20 as const : legacy === '21' ? 21 as const : legacy === '22' ? 22 as const : legacy === '23' ? 23 as const : legacy === '24' ? 24 as const : legacy === '25' ? 25 as const : 26 as const
+    ? legacy === '18' ? 18 as const : legacy === '19' ? 19 as const : legacy === '20' ? 20 as const : legacy === '21' ? 21 as const : legacy === '22' ? 22 as const : legacy === '23' ? 23 as const : legacy === '24' ? 24 as const : legacy === '25' ? 25 as const : legacy === '26' ? 26 as const : 27 as const
     : undefined;
   const [initial] = useState(() => newRun(requestedSeed ?? fallbackSeed, undefined, { debugTraceMode, ...(campaignRevision && { rulesRevision: campaignRevision }) }));
   const [result, setResult] = useState<Resolution>(() => projectHandPlayback(initial, rivePresentation));
@@ -171,7 +171,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
   function publish(next: Resolution) {
     setError(null);
     let presented = projectHandPlayback(next, rivePresentation, preferredSpeed);
-    if (next.state.rulesRevision === 26 && next.state.infernoVisit?.stage === 'intro'
+    if ((next.state.rulesRevision ?? 1) >= 26 && next.state.infernoVisit?.stage === 'intro'
         && presented.events.some(e => e.type === 'CHAPTER_STARTED')) {
       // The opening cinematic already shows this arrival. Keep the original journal intact.
       presented = {...presented, events: presented.events.filter(e =>

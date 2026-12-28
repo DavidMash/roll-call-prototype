@@ -937,7 +937,7 @@ export class Resolver {
         break;
       }
       case 'timeMachine': {
-        const chapter = this.state.rulesRevision === 26 ? this.state.chapterOpening!.chapter : chapterNumberForRound(this.state.round);
+        const chapter = (this.state.rulesRevision ?? 1) >= 26 ? this.state.chapterOpening!.chapter : chapterNumberForRound(this.state.round);
         const destination = firstRoundOfChapter(chapter);
         const through=this.state.nextHistorySeq-1;
         this.commitImmediateItem(item, undefined, 'Time Machine returned to the start of the Chapter', { destination });
@@ -952,7 +952,7 @@ export class Resolver {
           this.emitV2({kind:'checkpoint_restored',reason:'time_travel',fromTimelineId,toTimelineId:++s.historyV2TimelineId,
             abandonedFromSeq,abandonedThroughSeq:through,canonicalRound:destination,canonicalAttempt:1,
             retainedSeqs:[],relocation:'chapter_start',itemSource:'timeMachine',preservedState:'chapter_opening'});
-          if (s.rulesRevision === 26 && s.infernoVisit) s.infernoVisit.timeTravelled = true;
+          if ((s.rulesRevision ?? 1) >= 26 && s.infernoVisit) s.infernoVisit.timeTravelled = true;
           else this.startChapterRound(false,false,true);
           break;
         }
@@ -3407,6 +3407,7 @@ export class Resolver {
       rememberShelf(visit);
       visit.complete = true;
       this.recordMerchant('departed');
+      if(this.state.rulesRevision===27 && this.state.shop?.road==='merchant'){this.state.phase='shop';return;}
       this.openShop();
       return;
     }
@@ -3446,12 +3447,12 @@ export class Resolver {
     this.emitItemAcquisition(result, 'merchant');
   }
 
-  openScheduledMerchant(): boolean {
+  openScheduledMerchant(road=false): boolean {
     const chapter = chapterNumberForRound(this.state.round);
     const last = this.state.merchant;
     if (
       (this.state.rulesRevision ?? 1) >= 14 &&
-      this.state.chapterPlans[chapter]?.merchantRound === this.state.round &&
+      (road || (this.state.rulesRevision!==27 && this.state.chapterPlans[chapter]?.merchantRound === this.state.round)) &&
       last?.chapter !== chapter
     ) {
       const favor = favorValue(this.state.quests?.favor,'merchant');
@@ -3596,7 +3597,7 @@ export class Resolver {
     }
     const chapter = chapterNumberForRound(this.state.round);
     const registry = this.questRegistry;
-    const character = selectChapterCharacter(this.state, chapter, registry,resuming || this.state.rulesRevision === 26);
+    const character = selectChapterCharacter(this.state, chapter, registry,resuming || (this.state.rulesRevision ?? 1) >= 26);
     if (!character) { this.startRound(false,rewound?'backward':'forward'); return; }
     if (!isQuestIssuer(character)) {
       this.enterChapterIfNeeded(this.state.round);
@@ -3801,7 +3802,7 @@ export class Resolver {
     delete this.state.treasury;
     delete this.state.attemptHands;
     delete this.state.prey;
-    if (!retry && patrolStop(this)) return;
+    if (!retry && this.state.rulesRevision!==27 && patrolStop(this)) return;
     this.state.randomState = { ruleset: RUN_RANDOM_RULESET, roundOrdinals: {} };
     const previousChapter = this.state.chapterLifecycle[chapterNumberForRound(this.state.round) - 1];
     const pendingPurchase = chapterRoundForRound(this.state.round) === 1 && previousChapter?.pendingDiePurchaseForNextRound;
@@ -4113,7 +4114,7 @@ export class Resolver {
       this.emitV2({kind:'chapter_inferno',chapter:visit.chapter,step:'completed'});
       delete this.state.infernoVisit;
       this.state.infernoMeter.current = null;
-      if (this.state.rulesRevision === 26) { this.openShop(); return; }
+      if ((this.state.rulesRevision ?? 1) >= 26) { this.openShop(); return; }
       this.state.round++;
       this.state.roundAttemptNumber = 1;
       this.startChapterRound();
@@ -4432,7 +4433,7 @@ export class Resolver {
     this.state.phase = 'shop'; this.state.flameSelection = null; this.state.specialOffer = null; this.state.roundSummary = null;
     const postBoss = isBigBossRound(this.state.round);
     // The outgoing Round owns the reward. The incoming Chapter owns all choices from here.
-    if (this.state.rulesRevision === 26 && postBoss && !detour && direction === 'forward'
+    if ((this.state.rulesRevision ?? 1) >= 26 && postBoss && !detour && direction === 'forward'
         && !this.state.chapterLifecycle[chapterNumberForRound(this.state.round)]?.infernoCompleted) {
       this.enterChapterIfNeeded(this.state.round + 1);
       this.startChapterInferno();

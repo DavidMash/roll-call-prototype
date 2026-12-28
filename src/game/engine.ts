@@ -1,4 +1,5 @@
 import {collectionOnly,firstGift,progressive,services,showTemper} from './campProgress';
+import {roadside,interrupt} from './roadside';
 import {policeDecision} from './patrol';
 import {validateRoute,mapStop,openingStop,parkInteraction,resumeParent,routeError,type Stop} from './encounterRoutes';
 import { initialProgression, normalizeProgression } from './npcProgression';
@@ -839,6 +840,8 @@ export function validateAction(state: Board | GameState, action: Action): string
        action.type==='STOKE_FLAME'&&!allowed.includes('flames'))return 'This service is unavailable.';
     if(firstGift(state)&&action.type==='SKIP_FLAME_SELECTION')return 'Select your first Flame.';
   }
+  if (state.rulesRevision===27 && state.phase==='shop' && state.shop?.road && !state.participant &&
+      !['POLICE','NEXT_ROUND','NEXT_CHAPTER'].includes(action.type)) return 'Finish the journey first.';
   const blocked=routeError(state as GameState,action);
   if(blocked!==undefined)return blocked;
   if (state.phase === 'hexer' && state.hexer.pendingEncounter?.chapter !== undefined
@@ -1461,7 +1464,7 @@ export function finishPlayerAction(resolver: Resolver): void {
 export function dispatch(state: GameState, action: Action, random?: RandomSource, options?: ResolverOptions): Resolution {
   const normalized = normalizeGameState(state);
   const error = (normalized.rulesRevision ?? 1) >= 19 && (action.type==='NEXT_ROUND'||action.type==='RETRY_ROUND')
-    && trialAt(normalized,normalized.round+Number(!normalized.bust))
+    && !roadside(normalized) && trialAt(normalized,normalized.round+Number(!normalized.bust))
     ? 'Enter the scheduled Guardian battle.' : validateAction(normalized, action);
   if (error) {
     const rejected = rejectedActionHasLegacyMigration(state, normalized) ? normalized : state;
@@ -1475,6 +1478,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
     next.nextActionId++;
     if(action.type==='POLICE'){policeDecision(resolver,action);return}
     if(action.type==='RETURN_FROM_BATTLE'){resumeParent(resolver);return}
+    if((action.type==='NEXT_ROUND'||action.type==='NEXT_CHAPTER') && interrupt(resolver))return
     if((action.type==='NEXT_ROUND'||action.type==='RETRY_ROUND')&&mapStop(resolver))return
     if (!applyBoardCommand(resolver, action)) switch (action.type) {
       case 'MERCHANT': resolver.resolveMerchant(action.decision); break;
@@ -1770,12 +1774,21 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
           stage: next.shop!.stage as Exclude<NonNullable<Shop['stage']>, 'shop'>, progression: 'next_chapter' });
         if (awaitsChapterInferno(next))
           resolver.startChapterInferno();
-        else { next.round++; next.roundAttemptNumber = 1; resolver.startChapterRound(); }
+        else {
+          next.round++;
+          next.roundAttemptNumber = 1;
+          if (next.rulesRevision === 27 && next.shop?.road) resolver.startRound();
+          else resolver.startChapterRound();
+        }
         break;
       case 'NEXT_ROUND':
         resolver.emitV2({ kind: 'shop_visit_completed', shopVisitId: next.shop!.visitId!,
           stage: next.shop!.stage as Exclude<NonNullable<Shop['stage']>, 'shop'>, progression: 'next_round' });
-        next.round++; next.roundAttemptNumber = 1; resolver.startRound(); break;
+        next.round++; next.roundAttemptNumber = 1;
+        if(next.rulesRevision===27 && next.round%6===2 && !next.shop?.road && next.chapterPlans[Math.ceil(next.round/6)]?.displacedOpening)
+          resolver.startChapterRound(true);
+        else resolver.startRound();
+        break;
     }
     finishPlayerAction(resolver);
     parkInteraction(next);

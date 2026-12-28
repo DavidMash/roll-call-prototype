@@ -122,7 +122,7 @@ function chooseCharacter(pool: ChapterCharacter[], rng: RandomSource, revision: 
 
 export function selectChapterCharacter(state: GameState, chapter: number, registry: QuestRegistry, resuming=false): ChapterCharacter | undefined {
   const revision = state.rulesRevision ?? 1;
-  if (chapter < 2 || revision < 4 || state.runMode !== 'normal' || currentQuest(state)
+  if (chapter < (revision===27?3:2) || revision < 4 || state.runMode !== 'normal' || currentQuest(state)
     || (!resuming && state.presentedChapters.includes(chapter)) || state.quests?.opportunities.includes(chapter)) return;
   const pool = (Object.keys(chapterCharacters) as ChapterCharacter[]).filter(id => registry[id]
     && chapterCharacters[id].chapter <= chapter
@@ -134,10 +134,14 @@ export function selectChapterCharacter(state: GameState, chapter: number, regist
   journal.opportunities.push(chapter);
   if (revision < 20 && !probabilityCheck(questRandom(state.seed, chapter, 'opportunity'), encounterChance(chapter))) return;
   const selected = chooseCharacter(pool, questRandom(state.seed, chapter, 'character'), revision);
+  // A displaced opening can still deliver physical goods or review inventory.
+  // Never shorten a lesson, hunt or authored one-off encounter.
+  if (revision===27 && state.round%6===2 && !['caravan','cartel','collector'].includes(selected)) return;
   // Keep the original mandatory encounter draw and every non-repeat intact.
   const previous = journal.contracts.at(-1);
   if (revision < 23 || previous?.chapter !== chapter - 1 || previous.character !== selected) return selected;
-  const alternatives = pool.filter(id => id !== selected && isQuestIssuer(id));
+  const alternatives = pool.filter(id => id !== selected && isQuestIssuer(id) &&
+    (revision!==27 || state.round%6!==2 || ['caravan','cartel','collector'].includes(id)));
   return alternatives.length
     ? chooseCharacter(alternatives, questRandom(state.seed, chapter, 'alternate-presenter'), revision)
     : selected;
@@ -332,7 +336,9 @@ export function assertQuestJournal(state: GameState) {
   // Opening dialogue leads directly to the first Round. Only settlement resumes a payout or Camp.
   const hasQuestDestination = q?.lesson?.pending ? !!state.roundSummary : q?.stage === 'settlement'
     ? (q.continuation === 'postRound' ? !!state.roundSummary : !!state.shop)
-    : q && state.round === firstRoundOfChapter(q.chapter);
+    : q && (state.round === firstRoundOfChapter(q.chapter) ||
+      (state.rulesRevision===27 && state.chapterPlans[q.chapter]?.displacedOpening &&
+       state.round===firstRoundOfChapter(q.chapter)+1));
   if ((state.phase === 'quest' && (!hasQuestDestination || q?.chapter !== chapterNumberForRound(state.round)))
     || (state.phase === 'quest') !== (!!q && (!!q.lesson?.pending||['offer','encounter','settlement'].includes(q.stage)))
     || (q?.stage === 'rewards' || state.specialOffer?.reward?.settlementId !== undefined)

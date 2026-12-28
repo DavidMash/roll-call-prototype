@@ -404,7 +404,7 @@ export const cherryBombScore = (goal: bigint) => (goal * 2n + 4n) / 5n;
 function itemActivationBaseError(state: GameState, itemId: number, target?: ItemTarget): string | null {
   const item = itemById(state, itemId);
   if (!item) return 'Choose a held item.';
-  if (item.type==='timeMachine' && (state.rulesRevision??1)>=18 && state.chapterOpening?.chapter!==chapterNumberForRound(state.round + Number(state.rulesRevision === 26 && state.shop?.kind === 'post_boss' && !state.bust)))
+  if (item.type==='timeMachine' && (state.rulesRevision??1)>=18 && state.chapterOpening?.chapter!==chapterNumberForRound(state.round + Number((state.rulesRevision ?? 1) >= 26 && state.shop?.kind === 'post_boss' && !state.bust)))
     return 'Chapter opening unavailable.';
   if (item.type === 'pelt') return 'Deliver to The Hunter at Chapter’s end or sell for Gold.';
   if (item.state !== 'held') return 'That item is already active.';

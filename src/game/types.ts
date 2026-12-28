@@ -14,6 +14,7 @@ export type BossType = BigBossType | MiniBossType | LegacyBossType | 'archive' |
 export type MidpointMechanic = MiniBossType | 'juggler' | 'archive' | 'foundry';
 export interface ChapterPlan {
   merchantRound?: number;
+  displacedOpening?: boolean;
   chapterNumber: number;
   miniBoss: MidpointMechanic;
   treasury?: import('./treasuries').TreasuryId;
@@ -523,6 +524,7 @@ export interface ShopEncounterIntro {
   acknowledged: boolean;
 }
 export interface Shop {
+  road?: 'merchant' | 'police' | 'enforcer';
   arrival?: import('./campProgress').Arrival;
   /** Monotonic identity for one semantic Shop visit, including Bust/Bad Dream returns. */
   visitId?: number;
