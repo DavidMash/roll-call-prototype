@@ -7,7 +7,11 @@ import { assistance } from '../game/teaching';
 for (const id of issuers)
   for (const leg of [1, 2, 3]) {
     it.each(['offer', 'active', 'full', 'partial', 'fail'])('%s ' + id + ' leg ' + leg, (stage) => {
-      let s = normalizeGameState(assignmentReview(id, leg, stage));
+      const restore = (state: GameState) =>
+        normalizeGameState(
+          decodePortableJson(JSON.parse(JSON.stringify(encodePortableJson(state)))) as GameState,
+        );
+      let s = restore(assignmentReview(id, leg, stage));
       const get = () => currentQuest(s)!;
       const q = get();
       expect(q.arrival).toBe(leg);
@@ -17,7 +21,7 @@ for (const id of issuers)
         const result = dispatch(s, { ...questCommand(get(), type), ...(dieId !== undefined && { dieId }) });
         expect(result.error).toBeFalsy();
         expect(result.state.phase).not.toBe('error');
-        s = normalizeGameState(result.state);
+        s = restore(result.state);
       }
       const gold = s.gold;
       const sample = q.collection?.review?.dice[0];
@@ -43,7 +47,7 @@ for (const id of issuers)
         const claim = suggested(s, false);
         const r = dispatch(s, claim);
         expect(r.error).toBeFalsy();
-        s = normalizeGameState(r.state);
+        s = restore(r.state);
         expect(s.phase).toBe('shop');
         expect(dispatch(s, claim).error).toBeTruthy();
         if (t.lesson) expect(assistance(s).kind).toBe('quest');
