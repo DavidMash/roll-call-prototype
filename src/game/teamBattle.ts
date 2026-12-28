@@ -177,7 +177,7 @@ export class TeamBattle {
       c.assistanceSource !== 'voluntary' &&
       c.encounter === 'mandatoryTrial' &&
       c.controllers.ally.profile === 'Wanderer' &&
-      currentQuest(this.inspect('human'))?.lesson?.assistance === 'guaranteed';
+      (c.assistanceSource==='quest'||currentQuest(this.inspect('human'))?.lesson?.assistance==='guaranteed');
     this.boards.close(outcome === 'defeat' ? (c.defeatLifeCost ?? (teaching ? 2 : 1)) : 0);
     const lives = this.inspect('human').board.lives;
     this.settled = {

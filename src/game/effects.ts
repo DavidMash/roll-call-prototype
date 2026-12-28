@@ -3,7 +3,7 @@ import { adjustedFavor, favorValue } from './relationships';
 import {openingStop} from './encounterRoutes';
 import { battleHandScore } from './battleUpgrades';
 import { advanceProgression } from './npcProgression';
-import {demonstrate,learn,lessonChange} from './teaching';
+import {assistance,demonstrate,learn,lessonChange} from './teaching';
 import { livesAfterLoss } from './config';
 import { reachedRoundGoal } from './participantScope';
 import { appreciateBlackMarket, exceedsContrabandScoreBudget, beginBootlegCopies, clearBootlegCopy, clearBootlegCopies } from './contraband';
@@ -3238,7 +3238,7 @@ export class Resolver {
     const failure = {
       round: this.state.round, attempt: this.state.roundAttemptNumber, score: this.state.score, target: this.state.target,
       shortfall: this.state.target > this.state.score ? this.state.target - this.state.score : 0n, livesBefore: this.state.lives,
-      livesAfter: livesAfterLoss(this.state.lives,reason === 'retreat' ? 0 : chapterRoundForRound(this.state.round)===6&&currentQuest(this.state)?.lesson?.assistance==='guaranteed'?2:1),
+      livesAfter: livesAfterLoss(this.state.lives,reason === 'retreat' ? 0 : chapterRoundForRound(this.state.round)===6&&assistance(this.state).kind==='quest'?2:1),
       lifeInsuranceGold: 0, lifeInsuranceHandPlays: 0, lifeInsuranceTriggered: false,
       reason, manualRerollsRemaining: this.state.manualRerollsRemaining,
       playableHandsRemaining: currentlyPlayableManualHands(this.state).length,
@@ -3407,7 +3407,7 @@ export class Resolver {
       rememberShelf(visit);
       visit.complete = true;
       this.recordMerchant('departed');
-      if(this.(state.rulesRevision??1)>=27 && this.state.shop?.road==='merchant'){this.state.phase='shop';return;}
+      if((this.state.rulesRevision??1)>=27 && this.state.shop?.road==='merchant'){this.state.phase='shop';return;}
       this.openShop();
       return;
     }
@@ -3452,7 +3452,7 @@ export class Resolver {
     const last = this.state.merchant;
     if (
       (this.state.rulesRevision ?? 1) >= 14 &&
-      (road || (this.(state.rulesRevision??1)<27 && this.state.chapterPlans[chapter]?.merchantRound === this.state.round)) &&
+      (road || ((this.state.rulesRevision??1)<27 && this.state.chapterPlans[chapter]?.merchantRound === this.state.round)) &&
       last?.chapter !== chapter
     ) {
       const favor = favorValue(this.state.quests?.favor,'merchant');
@@ -3491,6 +3491,10 @@ export class Resolver {
       learn(this.state,teaching);
       this.state.phase='quest';
       this.recordQuest(teaching);
+      return;
+    }
+    if(this.state.rulesRevision===28&&localRound===5&&teaching&&['active','failed'].includes(teaching.stage)){
+      this.beginQuestSettlement('postRound');
       return;
     }
     if (this.openScheduledMerchant()) return;
@@ -3578,6 +3582,18 @@ export class Resolver {
   openChapterHexer(chapter: number) {
     const encounter = commitChapterHexer(this.state, chapter, this.fixedRng('hexer.bag', chapter),
       this.fixedRng('hexer.target', chapter), event => this.emitV2({ kind: 'hexer_lifecycle', event }));
+    if(encounter&&this.state.rulesRevision===28){
+      const cost=Math.max(0,-encounter.valuation);
+      const q:Quest={chapter,id:encounter.id,character:'hexer',stage:'active',allowance:1,
+        ...(this.state.chapterOpening?.rewinds&&{rewind:this.state.chapterOpening.rewinds}),
+        arrival:chapterRoundForRound(this.state.round),
+        curse:{dieId:encounter.dieId,type:encounter.curse,level:encounter.resultingLevel,cost},
+        terms:{objective:'Keep the Cursed Die until the final Camp.',expectedGold:2*cost,highRisk:false,
+          requirements:[{id:'curse',label:'Assigned curse',required:1}],failureConditions:['Removing the curse forfeits the reward.'],settlementMode:'confirm'},
+        progress:{curse:1}};
+      this.state.quests!.contracts.push(q);
+      this.recordQuest(q,true);
+    }
     if (encounter) this.state.phase = 'hexer';
     else this.startRound();
   }
@@ -3635,7 +3651,17 @@ export class Resolver {
   refreshQuestProgress() {
     const q = currentQuest(this.state);
     if (!q || (q.stage !== 'active' && q.stage !== 'failed')) return;
+    if(q.curse&&q.stage==='active'){
+      const die=this.state.diceInventory.instances[q.curse.dieId];
+      if(!die||(permanentEffectOf(die,q.curse.type)?.level??0)<q.curse.level){
+        q.progress.curse=0;
+        failQuestObjective(q,'The assigned curse was removed.');
+        this.recordQuest(q);
+      }
+      return;
+    }
     const progress: Quest['progress'] | undefined = this.questRegistry[q.character]?.measure?.(this.state, q)
+      ?? (q.arrival&&q.hunt?{pelts:heldPelts(this.state)}:undefined)
       ?? (q.character === 'caravan' ? cargoInventory(this.state.diceInventory).levels : undefined);
     if (progress && Object.keys(progress).some(key => (progress[key] ?? 0) !== (q.progress[key] ?? 0))) {
       q.progress = { ...progress };
@@ -3730,7 +3756,13 @@ export class Resolver {
       if (q.stage === 'rewards') this.openItemReward({ source: 'quest', heading: 'QUEST REWARDS',
         allowance: q.allowance, continuation, settlementId: receipt.id });
       else {
-        if(q.cartel && continuation==='postRound' && (this.state.quests!.favor.cartel??0)<=policy.retaliation) debtStop(this.state);
+        if(q.cartel && continuation==='postRound' && (this.state.quests!.favor.cartel??0)<=policy.retaliation) {
+          if(!q.arrival)debtStop(this.state);
+          else {
+            this.state.routing={stops:[...(this.state.routing?.stops??[]),{at:'map',kind:'additional',source:'cartel-debt',initiative:'debt',round:this.state.round+1}]};
+            this.continueItemReward(continuation);
+          }
+        }
         else this.continueItemReward(continuation);
       }
     }
@@ -3802,7 +3834,7 @@ export class Resolver {
     delete this.state.treasury;
     delete this.state.attemptHands;
     delete this.state.prey;
-    if (!retry && this.(state.rulesRevision??1)<27 && patrolStop(this)) return;
+    if (!retry && (this.state.rulesRevision??1)<27 && patrolStop(this)) return;
     this.state.randomState = { ruleset: RUN_RANDOM_RULESET, roundOrdinals: {} };
     const previousChapter = this.state.chapterLifecycle[chapterNumberForRound(this.state.round) - 1];
     const pendingPurchase = chapterRoundForRound(this.state.round) === 1 && previousChapter?.pendingDiePurchaseForNextRound;

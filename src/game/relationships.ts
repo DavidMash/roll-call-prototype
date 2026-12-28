@@ -5,7 +5,7 @@ import type { GameState } from './types';
 import type { World } from './npcProgression';
 
 // QuestJournal.favor remains the single live store. Storage keys are also legacy save IDs.
-export type FavorOwner = OrdinaryCharacter | 'merchant' | 'police';
+export type FavorOwner = OrdinaryCharacter | 'hexer' | 'merchant' | 'police';
 export type Favor = Partial<Record<FavorOwner, number>>;
 export const owners = {
   Wanderer: 'pilgrim',
@@ -45,6 +45,7 @@ export function adjustedFavor(value: number, delta: number) {
   return Math.max(-3, Math.min(3, value + delta));
 }
 export function npcFavor(world: World, id: Contact) {
+  if(id==='Hexer'&&world.quests?.favor.hexer!==undefined)return world.quests.favor.hexer;
   return Object.hasOwn(owners, id) ? favorValue(world.quests?.favor, owners[id as Relationship]) : undefined;
 }
 export function disposition(world: World, id: Contact) {

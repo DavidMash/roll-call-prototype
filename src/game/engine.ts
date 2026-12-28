@@ -1556,6 +1556,9 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         const destinationSlot = action.destination ?? firstPurchaseSlot(next.diceInventory);
         if (!destinationSlot) throw new Error('Forge result has no collection destination.');
         next.diceInventory.instances[result.id] = result;
+        const assigned=currentQuest(next);
+        if(assigned?.stage==='active'&&assigned.curse&&ingredients.some(d=>d.id===assigned.curse!.dieId))
+          assigned.curse.dieId=result.id;
         setSlotValue(next.diceInventory, destinationSlot, result.id);
         next.stats[preview.kind === 'fusion' ? 'fusions' : 'forges']++;
         next.stats.highestEffectCount = Math.max(next.stats.highestEffectCount, result.effects.length);

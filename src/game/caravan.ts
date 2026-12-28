@@ -1,3 +1,4 @@
+import {contractGold} from './assignment';
 import { createCollectibleDie } from './dice';
 import { caravanPayment } from './cargoEconomy';
 import { cargoInventory } from './cargo';
@@ -134,7 +135,7 @@ export const caravanBehavior: QuestBehavior = {
     const index = q.delivery!.dialogueIndex;
     q.terms.settlementDialogue = ["There you are!", caravanLine(success ? 'success' : 'partial', index)];
     if (snapshot.dice.some(d => d.cursed)) q.terms.settlementDialogue.push(caravanLine('cursed', index));
-    return caravanPayment(snapshot.totalLevels, success, state.rulesRevision ?? 1);
+    return q.arrival?contractGold(q,snapshot.levels,success):caravanPayment(snapshot.totalLevels, success, state.rulesRevision ?? 1);
   },
   settled: surrender,
 };

@@ -6,6 +6,8 @@ import { questGreeting } from './encounterDialogue';
 import { ALL_HAND_IDS } from './hands';
 import { hunterBehavior, hunterReward, heldPelts, type Hunt } from './hunter';
 import { collectorBehavior, collectionDecisionError, collectionQuote, validateCollection, type CollectionRequest } from './collector';
+import { quoteDieDisposal } from './dieManagement';
+import { assignWindow,contractGold } from './assignment';
 import { caravanPayment } from './cargoEconomy';
 import { assertDelivery, availableCargoSlots, cargoSnapshot, caravanBehavior, type Delivery } from './caravan';
 import { chapterNumberForRound, firstRoundOfChapter } from './chapters';
@@ -43,7 +45,8 @@ export interface QuestTerms {
 }
 export interface Quest {
   arrival?: number;
-  id: string; rewind?: number; character: OrdinaryCharacter; chapter: number; stage: QuestStage;
+  curse?: {dieId:number;type:import('./types').HexerCurseType;level:number;cost:number};
+  id: string; rewind?: number; character: ChapterCharacter; chapter: number; stage: QuestStage;
   terms: QuestTerms; allowance: ItemRewardRequest['allowance']; progress: Record<string, number>;
   cartel?:Contract; lesson?:Lesson; hunt?: Hunt; collection?: CollectionRequest; delivery?: Delivery; data?: JsonData; failure?: string;
   continuation?: ItemRewardRequest['continuation'];
@@ -76,7 +79,7 @@ export interface QuestBehavior {
   prepareSettlement?(state: GameState, quest: Quest): void;
   compensation?(state: GameState, quest: Quest, success: boolean): number;
 }
-interface ImmediateEncounterBehavior {
+interface ImmediateEncounterBehavior extends Partial<QuestBehavior> {
   eligible?(state: GameState): boolean;
   resolve(resolver: Resolver, chapter: number): void;
 }
@@ -100,7 +103,7 @@ export function currentQuest(state: Pick<GameState, 'quests'>) {
 }
 // Historical inspection fixtures used the Cartel identity without a shipment.
 export const mandatoryQuest = (q: Quest) =>
-  ordinaryCharacters[q.character].mandatory || (q.character === 'cartel' && !q.cartel);
+  q.character==="hexer" || (!!q.arrival && !!q.cartel) || ordinaryCharacters[q.character].mandatory || (q.character === 'cartel' && !q.cartel);
 export function questComplete(q: Quest) {
   return !q.failure && q.terms.requirements.every(r => (q.progress[r.id] ?? 0) >= r.required);
 }
@@ -140,13 +143,24 @@ export function reservePresenters(s:GameState,ch:number) {
   if(previous && order.includes(previous))order.push(...order.splice(order.indexOf(previous),1));
   plan.presenterOrder=order;
 }
+// A compulsory shipment must never strand a player in Make Room.
+function canReceive(s:GameState,ch:number,registry:QuestRegistry){
+  const free=availableCargoSlots(s.diceInventory);
+  if(free>=4)return true;
+  const need=registry.cartel!.generate(s,{parameters:questRandom(s.seed,ch,'parameters','cartel'),difficulty:questRandom(s.seed,ch,'difficulty','cartel')},s.quests?.favor.cartel??0).cartel!.shipment.length-free;
+  if(need<=0)return true;
+  const bag=s.diceInventory;
+  return bag.roster.some(keep=>keep!==null&&[...bag.storage,...bag.roster].filter((id):id is number=>id!==null&&id!==keep)
+    .map(id=>quoteDieDisposal(bag.instances[id],s.gold,28).value).sort((x,y)=>y-x).slice(0,need)
+    .reduce((gold,value)=>gold+value,s.gold)>=0);
+}
 export function duePresenter(s:GameState,round:number,registry=liveQuestRegistry(28)){
   const ch=chapterNumberForRound(round),leg=round-firstRoundOfChapter(ch)+1;
   if(s.rulesRevision!==28||s.runMode!=='normal'||s.participant||ch<3||leg>3||
     currentQuest(s)||s.quests?.opportunities.includes(ch)||
     addressedRng(s.seed,'study.arrival',ch,leg).next()>=[.6,.75,1][leg-1])return;
   const at={...s,round};
-  return s.chapterPlans[ch]?.presenterOrder?.find(id=>registry[id] &&
+  return s.chapterPlans[ch]?.presenterOrder?.find(id=>registry[id] && (id!=='cartel'||canReceive(at,ch,registry)) &&
     (id==='hexer'||!s.quests?.excluded.includes(id)) && (registry[id]?.eligible?.(at)??true));
 }
 
@@ -193,6 +207,7 @@ export function createChapterQuest(state: GameState, chapter: number, character:
     const greeting = questGreeting(state, quest, favor);
     if (greeting) quest.terms.dialogue[0] = greeting;
   }
+  if(state.rulesRevision===28)assignWindow(quest,state.round);
   validateContract(quest);
   journal.contracts.push(quest);
   return quest;
@@ -233,7 +248,7 @@ export function questActionError(state: GameState, action: QuestAction): string 
   const quest = currentQuest(state);
   if (state.phase !== 'quest' || !quest || action.rewind !== quest.rewind || action.questId !== quest.id) return 'This Quest decision has expired.';
   if(action.type==='ACK_LESSON'||quest.lesson?.pending)return action.type==='ACK_LESSON'&&quest.lesson?.pending?null:'Lesson is not pending.';
-  if(quest.lesson&&action.type==='REFUSE_QUEST')return 'Confirm the lesson outcome.';
+  if((quest.lesson||quest.curse)&&action.type==='REFUSE_QUEST')return 'Confirm the lesson outcome.';
   if (quest.cartel && quest.stage === 'settlement') return cartelError(state, quest, action);
   if (quest.collection && quest.stage === 'settlement') return collectionDecisionError(state, quest, action);
   if (quest.hunt && action.type === 'REFUSE_QUEST') return 'Confirm delivery to finish the Hunt.';
@@ -247,7 +262,7 @@ export function questActionError(state: GameState, action: QuestAction): string 
     return null;
   }
   if (d && quest.stage === 'settlement') {
-    if (!d.quote || !sameCargoSnapshot(d.quote, cargoSnapshot(state)) || quest.settlementGold !== caravanPayment(d.quote.totalLevels, questComplete(quest), state.rulesRevision ?? 1)) return 'Cargo ownership or compensation has changed.';
+    if (!d.quote || !sameCargoSnapshot(d.quote, cargoSnapshot(state)) || quest.settlementGold !== (quest.arrival?contractGold(quest,d.quote.levels,questComplete(quest)):caravanPayment(d.quote.totalLevels, questComplete(quest), state.rulesRevision ?? 1))) return 'Cargo ownership or compensation has changed.';
     if (action.type === 'REFUSE_QUEST' && (!d.quote.physicalDice || d.decision !== 'keep')) return 'Confirm keeping the Cargo first.';
     if (action.type === 'SETTLE_QUEST' && d.quote.physicalDice && d.decision !== 'handover') return 'Review the Cargo handover first.';
   }
@@ -276,14 +291,14 @@ export function commitQuestSettlement(state: GameState, q: Quest, refuse: boolea
   const reward = hunt ? hunterReward(heldPelts(state), hunt.favored) : undefined;
   if (hunt && reward) {
     hunt.delivered = heldPelts(state);
-    q.settlementGold = reward.gold;
-    if (reward.selections) q.allowance = reward.selections;
+    q.settlementGold = q.arrival?20*hunt.delivered:reward.gold;
+    if (!q.arrival&&reward.selections) q.allowance = reward.selections;
   }
   const outcome = refuse ? 'refused' : success ? 'completed' : 'unsuccessful';
   const gold = refuse ? 0 : q.settlementGold!;
   if (!Number.isSafeInteger(gold) || gold < 0) throw new Error('Invalid Quest compensation.');
   q.settlement = { id: q.id + '/settled', outcome, gold };
-  q.stage = outcome === 'completed' && (!reward || reward.selections > 0) ? 'rewards' : outcome;
+  q.stage = outcome === 'completed' && (q.arrival || !reward || reward.selections > 0) ? 'rewards' : outcome;
   const favor = state.quests!.favor;
   let change = reward?.favor ?? (refuse ? -3 : success ? 1 : -1);
   if (q.collection) {
@@ -340,7 +355,7 @@ export function assertQuestJournal(state: GameState) {
     if (state.phase === 'quest' || state.specialOffer?.reward?.settlementId) throw new Error('Missing Quest contract.');
     return;
   }
-  const known = (id: string) => Object.hasOwn(ordinaryCharacters, id);
+  const known = (id: string) => (state.rulesRevision===28&&id==='hexer')||Object.hasOwn(ordinaryCharacters, id);
   if (!Array.isArray(j.opportunities) || new Set(j.opportunities).size !== j.opportunities.length
     || !j.opportunities.every(n => Number.isSafeInteger(n) && n >= 2) || !Array.isArray(j.contracts)
     || !Array.isArray(j.excluded) || !j.excluded.every(known)
@@ -352,6 +367,8 @@ export function assertQuestJournal(state: GameState) {
     if ((q.hunt && ((state.rulesRevision ?? 1) < 10 || q.character !== 'hunter')) || (q.collection && (state.rulesRevision ?? 1) < 7) || (q.delivery && (state.rulesRevision ?? 1) < 5) || !known(q.character) || !j.opportunities.includes(q.chapter) || q.id !== state.seed + '/' + q.chapter + '/' + q.character
       || !stages.includes(q.stage) || ![1, 2, 3].includes(q.allowance)
       || (q !== j.contracts.at(-1) && !terminal(q.stage))) throw new Error('Invalid saved Quest identity or stage.');
+    if(state.rulesRevision===28&&(![1,2,3].includes(q.arrival!)||q.allowance!==1||!!q.curse!==(q.character==='hexer')||
+      (q.curse&&(!Number.isSafeInteger(q.curse.cost)||q.curse.cost<0||q.terms.expectedGold!==2*q.curse.cost))))throw Error('Invalid final Camp assignment');
     validateContract(q);
     validateCartel(state,q);
     if (q.lesson?.assistance && state.npcProgression.education?.[q.lesson.hand]?.chapter !== q.chapter)

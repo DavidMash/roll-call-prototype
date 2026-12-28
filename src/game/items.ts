@@ -31,7 +31,7 @@ const definition = (type: ItemType, name: string, description: string, rarity: I
 };
 
 export const ITEMS: Record<ItemType, ItemDefinition> = {
-  pelt: { type: 'pelt', name: 'Pelt', description: 'Collected by capturing PREY. The Hunter buys your Pelts at Chapter’s end. Each Pelt occupies one Item slot. Selling early reduces your final reward.',
+  pelt: { type: 'pelt', name: 'Pelt', description: 'Collected by capturing PREY. The Hunter buys your Pelts at settlement. Each Pelt occupies one Item slot. Selling early reduces your final reward.',
     rarity: 'common', sellValue: 10, environments: [], target: null, discovery: 'quest' },
   playbook: definition('playbook', 'Playbook',
     'Arm to permanently raise the next Hand you manually play by 3 levels before it scores. Single use.', 'rare', ['round'], null, 'specialOffer'),

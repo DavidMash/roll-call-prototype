@@ -84,9 +84,10 @@ export const hunterBehavior: QuestBehavior = {
   accepted(state, q) { q.hunt!.favored = favorValue(state.quests?.favor,'hunter') >= 2; },
   prepareSettlement(state, q) {
     const n = heldPelts(state);
-    q.terms.settlementDialogue = huntSettlementDialogue(n);
+    if(q.arrival)q.progress.pelts=n;
+    q.terms.settlementDialogue = q.arrival?[`You brought ${n} Pelts.`]:huntSettlementDialogue(n);
   },
-  compensation: (state, q) => hunterReward(heldPelts(state), q.hunt!.favored).gold,
+  compensation: (state, q) => q.arrival?20*heldPelts(state):hunterReward(heldPelts(state), q.hunt!.favored).gold,
   settled(state) {
     for (const item of state.itemInventory.slots) if (item?.type === 'pelt') {
       removeItem(state, item.id);
@@ -100,6 +101,7 @@ export function hunterSaleWarning(state: GameState, incomingPelt = false): strin
   if (!hunt) return;
   const n = heldPelts(state);
   if (incomingPelt) return `You will still hold ${n} ${n === 1 ? 'Pelt' : 'Pelts'}. Your Hunter reward stays the same.`;
+  if(activeHunt(state)?.arrival)return `Selling this Pelt reduces delivery payment by 20 Gold. Remaining Pelts: ${n-1}.`;
   const before = hunterReward(n, hunt.favored), after = hunterReward(Math.max(0, n - 1), hunt.favored);
   return `Your Hunter payment will decrease from ${before.gold}G to ${after.gold}G. Remaining Pelts: ${n - 1}.`
     + (before.selections !== after.selections ? ` Item selections decrease from ${before.selections} to ${after.selections}.` : '');

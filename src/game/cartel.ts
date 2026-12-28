@@ -1,3 +1,4 @@
+import {contractGold} from './assignment';
 import { issueShipment } from './caravan';
 import { contrabandLevels, hasPermanentContraband, collectionContraband } from './contraband';
 import { contrabandComponentValue } from './forge';
@@ -71,7 +72,7 @@ export function cartelQuote(q: Quest) {
     dice,
     levels,
     complete,
-    gold: dice.reduce((n, d) => n + d.value, 0) * (complete ? policy.complete : policy.partial),
+    gold: q.arrival?contractGold(q,levels,complete):dice.reduce((n, d) => n + d.value, 0) * (complete ? policy.complete : policy.partial),
   };
 }
 export function changeFavor(s: GameState, id: 'police' | 'cartel', delta: number) {

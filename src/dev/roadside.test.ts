@@ -155,7 +155,7 @@ it.each(stops)(
 
 import { dailyChallengeAt, replayDailyActions } from '../../server/dailyRunVerifier';
 import { snapshotRuleset, CURRENT_RULES_REVISION } from '../game/rulesRevision';
-it.each([26, 27] as const)(
+it.each([26, 27, 28] as const)(
   'authoritatively reconstructs revision %i across two castles',
   (revision) => {
     const seed = 'castle-87';
