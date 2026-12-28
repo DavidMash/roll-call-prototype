@@ -42,13 +42,20 @@ export async function campReview() {
   const until=(['settlement','merchant','reward','onroad','taught','second'] as const).find(k=>k===url.searchParams.get('until'));
   const mood=url.searchParams.get('mood');
   const disposition=mood==='friendly'?2:mood==='unfriendly'?-2:mood==='wary'?-1:0;
-  const repo = preview ? new IndexedDbRunRepository('pockets-29-'+(disposition?disposition+'-':'')+(until??mode??(id?id+leg+scene+(results?'results':''):stop))) : id ? new IndexedDbRunRepository('contract-28-'+id+leg+scene): new IndexedDbRunRepository('camp-review-' + (modern?27:url.searchParams.has('road') ? 26 : 25) + '-' + (example?'road-'+example:stop));
+  const revenge=url.searchParams.get('revenge');
+  const repo = revenge ? new IndexedDbRunRepository('revenge-'+[revenge,mood,results,url.searchParams.get('gold'),url.searchParams.get('build'),url.searchParams.get('case')].join('-')) : preview ? new IndexedDbRunRepository('pockets-29-'+(disposition?disposition+'-':'')+(until??mode??(id?id+leg+scene+(results?'results':''):stop))) : id ? new IndexedDbRunRepository('contract-28-'+id+leg+scene): new IndexedDbRunRepository('camp-review-' + (modern?27:url.searchParams.has('road') ? 26 : 25) + '-' + (example?'road-'+example:stop));
   if (url.searchParams.has('reset')) {
     await repo.remove('normal');
     url.searchParams.delete('reset');
     history.replaceState(null, '', url);
   }
   if (await repo.load('normal')) return repo;
+  if(revenge){
+    const { revengeReview } = await import('../revengeReview');
+    const s=revengeReview(revenge,url.searchParams.get('case')??'',results,Number(url.searchParams.get('gold')??80),url.searchParams.get('build')??'');
+    await repo.commit('normal',sessionForState(s),[chunkForResolution(s,null,null,0)]);
+    return repo;
+  }
   if(preview && until){
     const {run,chunks}=journey('castle-87',29,'right','leg-19','pass',until);
     await repo.commit('normal',run.session,chunks);

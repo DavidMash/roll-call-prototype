@@ -1,3 +1,4 @@
+import { battlePlays } from '../game/battleAvailability';
 import { directActions } from '../components/DieDirectActions';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BattlePreview, type PreviewProps } from './BattlePreview';
@@ -195,6 +196,16 @@ export function AlliedStage(p: Props) {
     return () => clearTimeout(timer);
   }, [intent, !!waiting, viewLock, speed]);
   const human = boards.human.board;
+  // Isolated recording driver. Submit ordinary human commands through the same commit barrier.
+  useEffect(()=>{
+    if (!import.meta.env.DEV || location.pathname!=='/camp-review' || !new URLSearchParams(location.search).has('pilot') ||
+        waiting || viewLock || actor!=='human') return;
+    const timer=setTimeout(()=>{
+      const play=battlePlays(human).sort((a,c)=>Number(c.hand==='chance')-Number(a.hand==='chance'))[0];
+      accept(b.status('human').stage==='recovery'?{type:'DECLINE_RECOVERY'}:play??{type:'MANUAL_REROLL',dieIds:[human.dice[0].id]});
+    },instant?80:550);
+    return ()=>clearTimeout(timer);
+  },[seq,!!waiting,viewLock,actor,instant]);
   const abilities: BattleAction[] = [...b.status('human').recoveries];
   if (b.status('human').stage === 'recovery') abilities.push({ type: 'DECLINE_RECOVERY' });
   else {

@@ -15,13 +15,14 @@ export function assignmentReview(
   id: Issuer,
   leg: number,
   stage: string,
-  revision: 28 | 29 = 28,
+  revision: 28 | 29 | 30 = 28,
   results = false,
   disposition = 0,
+  start = 0,
 ) {
   const round = 24 + leg;
   // Use a multi-level Collector request for the proportional example.
-  let i = 0;
+  let i = start;
   while (
     (stage === 'merchant' && addressedRng('contract-' + i, 'road.merchant', 5, 6).next() >= 0.3) ||
     (stage === 'police' && addressedRng('contract-' + i, 'police.detect', 30).next() >= 0.2) ||
