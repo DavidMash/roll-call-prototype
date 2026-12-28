@@ -1,3 +1,4 @@
+import {firstGift,prepareServices,progressive,services} from './campProgress';
 import { adjustedFavor, favorValue } from './relationships';
 import {openingStop} from './encounterRoutes';
 import { battleHandScore } from './battleUpgrades';
@@ -684,7 +685,7 @@ export class Resolver {
   addTemper(amount: number, source: TemperSource, message: string, treasuryCredit = false): void {
     if (!Number.isSafeInteger(amount) || amount <= 0) return;
     this.state.temper += amount;
-    this.state.forgeUnlocked ||= forgeRevealEligible(this.state.diceInventory, this.state.temper);
+    if(!progressive(this.state))this.state.forgeUnlocked ||= forgeRevealEligible(this.state.diceInventory, this.state.temper);
     if (this.state.phase === 'round' && (source === 'overkill' || source === 'boardRefresh' || source === 'miniBoss' || source === 'boss')) {
       this.state.roundTemper[source] += amount;
       this.emitV2({ kind: 'temper_changed', operation: 'earned', source, amount, balance: this.state.temper,
@@ -3337,12 +3338,13 @@ export class Resolver {
       this.state.bustPresentationDice = null;
       this.state.phase = 'shop';
       const priorStage = this.state.shop!.stage ?? 'shop';
-      this.state.shop!.stage = 'shop';
-      this.state.shop!.navigationHistory = ['shop'];
+      const retryStage=progressive(this.state)?services(this.state)[0]??'train':'shop';
+      this.state.shop!.stage = retryStage;
+      this.state.shop!.navigationHistory = [retryStage];
       this.state.currentNodeId = failedNodeId;
       this.mapTransition(shopNodeBefore(failure.round), 'backward');
-      if (priorStage !== 'shop') this.emitV2({ kind: 'shop_stage_changed', shopVisitId: this.state.shop!.visitId!,
-        from: priorStage, to: 'shop' });
+      if (priorStage !== retryStage) this.emitV2({ kind: 'shop_stage_changed', shopVisitId: this.state.shop!.visitId!,
+        from: priorStage, to: retryStage });
       this.emit({ type: 'SHOP_REOPENED_AFTER_BUST',
         message: `Round ${this.format(failure.round)} attempt ${this.format(failure.attempt)} checkpoint restored · ${this.format(this.state.manualRerollsRemaining)} Rerolls left · returned to the same Camp · prepare for attempt ${this.format(failure.attempt + 1)}` });
     } else {
@@ -4092,11 +4094,17 @@ export class Resolver {
   advanceChapterInferno(): void {
     const visit = this.state.infernoVisit!;
     if (visit.stage === 'intro') {
+      if(firstGift(this.state))this.state.campLevel=3;
       visit.stage = 'performance';
       this.performInfernoEvaluation();
       this.emitV2({kind:'chapter_inferno',chapter:visit.chapter,step:'evaluated',power:this.state.infernoMeter.current?.actualFlamePower,tier:this.state.infernoEvaluation?.tier});
       if (this.state.infernoMeter.current) this.state.phase = 'infernoMeter';
       else this.openChapterGift();
+    } else if (firstGift(this.state) && (visit.stage==='invest'||visit.stage==='closing')) {
+      this.state.chapterLifecycle[visit.chapter]!.infernoCompleted=true;
+      this.emitV2({kind:'chapter_inferno',chapter:visit.chapter,step:'completed'});
+      delete this.state.infernoVisit;
+      this.openShop();
     } else if (visit.stage === 'invest') {
       visit.stage = 'closing';
     } else if (visit.stage === 'closing') {
@@ -4122,7 +4130,7 @@ export class Resolver {
     this.state.flameSelection = null;
     visit.flameInstanceId = instanceId;
     this.emitV2({kind:'chapter_inferno',chapter:visit.chapter,step:'gift',flameInstanceId:instanceId});
-    visit.stage = instanceId !== undefined && this.state.gold > 0 ? 'invest' : 'closing';
+    visit.stage = instanceId !== undefined && (firstGift(this.state)||this.state.gold > 0) ? 'invest' : 'closing';
     this.state.phase = 'infernoVisit';
     this.state.chapterLifecycle[visit.chapter]!.flameRewardConsumed = true;
   }
@@ -4421,6 +4429,9 @@ export class Resolver {
     delete this.state.silencerUsed;
     this.state.phase = 'shop'; this.state.flameSelection = null; this.state.specialOffer = null; this.state.roundSummary = null;
     const postBoss = isBigBossRound(this.state.round);
+    if(progressive(this.state)&&postBoss&&!detour&&direction==='forward'&&this.state.round===6&&!this.state.chapterLifecycle[1]?.infernoCompleted){
+      this.startChapterInferno();return;
+    }
     const visitId = this.state.nextShopVisitId++;
     const onTheHouse = !detour && this.state.specialOfferEffects.onTheHouse;
     this.state.shop = { visitId, stage: 'shop', navigationHistory: ['shop'],
@@ -4430,6 +4441,7 @@ export class Resolver {
       diePurchased: false,
       trainingSession: createTrainingSession(this.state.handLevels, onTheHouse, this.state.infernoRewards.unlockedHands),
       forgeSelection: { dieAId: null, dieBId: null } };
+    prepareServices(this.state,direction==='forward'&&!detour);
     const upcomingRound = this.state.round + Number(!detour);
     const upcomingBoss = this.state.bossSchedule[upcomingRound];
     this.state.shop.encounterIntro = !postBoss && upcomingBoss
@@ -4437,14 +4449,14 @@ export class Resolver {
       : null;
     this.mapTransition(postBoss ? postBossShopNodeAfter(this.state.round) : shopNodeBefore(upcomingRound), direction);
     this.emitV2({ kind: 'shop_visit_started', shopVisitId: visitId,
-      reason: direction === 'backward' ? 'bad_dream' : 'normal', initialStage: 'shop' });
+      reason: direction === 'backward' ? 'bad_dream' : 'normal', initialStage: this.state.shop.stage! });
     const trainingSession = this.state.shop.trainingSession!;
     this.emitV2({ kind: 'training_session_started', shopVisitId: visitId,
       leftLevelsAtEntry: structuredClone(trainingSession.leftLevelsAtEntry),
       rightLevelsAtEntry: structuredClone(trainingSession.rightLevelsAtEntry),
       leftBaseline: trainingSession.leftBaseline,
       rightBaseline: trainingSession.rightBaseline });
-    this.freshOffers();
+    if(services(this.state).includes('shop'))this.freshOffers();
     if (onTheHouse) {
       this.state.specialOfferEffects.onTheHouse = false;
       this.emit({ type: 'SPECIAL_EFFECT_TRIGGERED', message: 'On The House made the first Dice and individual Training purchases free' });

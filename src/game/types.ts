@@ -523,6 +523,7 @@ export interface ShopEncounterIntro {
   acknowledged: boolean;
 }
 export interface Shop {
+  arrival?: import('./campProgress').Arrival;
   /** Monotonic identity for one semantic Shop visit, including Bust/Bad Dream returns. */
   visitId?: number;
   /** The authoritative section of this persistent Shop visit currently being viewed. */
@@ -856,6 +857,7 @@ export interface Board {
   gold: number;
   temper: number;
   /** Permanently enabled after the first positive Temper award in this run. */
+  campLevel?: number;
   forgeUnlocked: boolean;
   /** Attempt-local Temper; restored with the Round checkpoint and committed to telemetry only on clear. */
   roundTemper: RoundTemperState;
@@ -1457,6 +1459,7 @@ type RunAction =
   | { type: 'SET_SHOP_STAGE'; stage: ShopStage }
   | { type: 'SHOP_BACK' }
   | { type: 'CONTINUE_BOSS_INTRO' }
+  | { type: 'ACK_CAMP'; visitId: number }
   | { type: 'UNLOCK_SHOP_EXIT' }
   | { type: 'ADVANCE_INFERNO_VISIT'; chapter: number; stage: 'intro' | 'invest' | 'closing' }
   | { type: 'NEXT_CHAPTER' }

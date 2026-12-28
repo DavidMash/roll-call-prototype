@@ -106,7 +106,7 @@ export function constructBattle<T>(run: GameState, request: RunBattleOffer, crea
   )
     throw Error('Unauthorized encounter route.');
   if (
-    (!gate && (run.phase !== 'shop' || !run.shop?.visitId)) ||
+    (!gate && (run.phase !== 'shop' || !run.shop?.visitId || run.shop.arrival)) ||
     run.lives <= 0 ||
     run.battleJournal?.pending ||
     run.battleJournal?.awaiting ||
