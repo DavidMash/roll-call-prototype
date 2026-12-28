@@ -2616,3 +2616,25 @@ button.run-map-node:focus-visible { outline: 2px solid white; outline-offset: 3p
   pointer-events: none; position: fixed; top: 0; left: 0; z-index: 390;
   color: #ffdb89; filter: drop-shadow(0 0 4px #ffbe4266);
 }
+
+/* Size against the actual Camp panel, including split and landscape layouts. */
+.shop-stage-shell { container: services / inline-size; }
+@container services (max-width: 34rem) {
+  .shop-stage-row:has(.shop-stage-tabs[data-progressive]) {
+    flex-direction: column-reverse;
+    gap: 2px;
+  }
+  .shop-stage-row:has(.shop-stage-tabs[data-progressive]) > :is(.shop-encounter-button,.shop-encounter-badge) {
+    max-width: 100%;
+    align-self: flex-end;
+  }
+  .shop-stage-row .shop-stage-tabs[data-progressive] { width: 100%; flex: none; }
+  .shop-stage-tabs[data-progressive] .mantine-Tabs-tab {
+    padding-inline: 2px;
+    flex: 1 0 auto;
+    letter-spacing: 0;
+    font-size: clamp(.68rem, 3.9cqi, .8rem);
+  }
+  .shop-stage-row .shop-encounter-compact { display: inline; }
+  .shop-stage-row .shop-encounter-full { display: none; }
+}
