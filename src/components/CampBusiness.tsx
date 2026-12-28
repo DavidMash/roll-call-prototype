@@ -10,7 +10,7 @@ import type { CurrencyTransferController } from './CurrencyTransfers';
 
 export function business(run: GameState, q?: Quest) {
   if (
-    run.rulesRevision !== 29 ||
+    (run.rulesRevision ?? 1) < 29 ||
     chapterRoundForRound(run.round) !== 5 ||
     q?.chapter !== chapterNumberForRound(run.round) ||
     !q.arrival ||
@@ -42,7 +42,7 @@ export function EnterCamp({
   return null;
 }
 
-export type Farewell = NonNullable<ReturnType<typeof business>> & { run: string; gold: number; debt?:boolean };
+export type Farewell = NonNullable<ReturnType<typeof business>> & { run: string; gold: number; revenge?:boolean; debt?:boolean };
 export function Departure({
   payment,
   controller,
@@ -61,7 +61,7 @@ export function Departure({
     let fade: Animation | undefined;
     function finish() {
       if (controller.getSnapshot().active || fade) return;
-      fade = node.animate([{ opacity: 1 }, { opacity: 0 }], { delay: payment.debt ? 1300 * rate : 0, duration: 180 * rate, fill: 'forwards' });
+      fade = node.animate([{ opacity: 1 }, { opacity: 0 }], { delay: payment.debt || payment.revenge ? 1300 * rate : 0, duration: 180 * rate, fill: 'forwards' });
       fade.onfinish = done;
     }
 
@@ -74,7 +74,7 @@ export function Departure({
   }, [controller, payment, done, fast]);
   return (
     <div ref={art} className="camp-farewell" role="status">
-      <CharacterStage id={payment.id} pose="idle" line={payment.debt?assignmentLines.cartel.debt[0]:undefined}>
+      <CharacterStage id={payment.id} pose="idle" line={payment.revenge?assignmentLines.hexer.pending[0]:payment.debt?assignmentLines.cartel.debt[0]:undefined}>
         {payment.gold > 0 && <strong data-quest-payment="">+{payment.gold} Gold</strong>}
         <button
           autoFocus

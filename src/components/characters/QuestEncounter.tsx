@@ -36,7 +36,7 @@ function ContractDetails({ q, round, content, state }: { state?: GameState; q: Q
       <p>{q.arrival?'Finish teaching for':'Win together for'} {q.allowance} Item {q.allowance===1?'selection':'selections'}.</p></>}
     </div>;
   }
-  if(q.curse && q.stage==='settlement' && state?.rulesRevision===29)return <div className="quest-contract">
+  if(q.curse && q.stage==='settlement' && (state?.rulesRevision ?? 1) >= 29)return <div className="quest-contract">
     <h2>{q.failure?'Curse removed':'Curse retained'}</h2>
     <p>{q.failure?'No payment or Item.':'The curse stays on your Die. You can remove it at Camp.'}</p>
     {!q.failure && <p>{q.settlementGold} Gold · Choose 1 Item</p>}

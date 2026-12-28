@@ -247,7 +247,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
     if(visitor && quest && report===visitKey && review?.decision==='handover' && !review.dice.length)
       submit(questCommand(quest,'SETTLE_QUEST'));
   });
-  const lastLesson=runMode==='normal' && state.rulesRevision===29 && state.phase==='quest' &&
+  const lastLesson=runMode==='normal' && (state.rulesRevision ?? 1) >= 29 && state.phase==='quest' &&
     quest?.lesson?.pending && quest.arrival && state.round===quest.chapter*ROUNDS_PER_CHAPTER-1;
   const reviewingGoods=quest?.delivery?.decision || quest?.collection?.review?.decision || quest?.cartel?.review?.decision;
   const finished=state.quests?.contracts.at(-1);
@@ -376,6 +376,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
         const last = next.quests?.contracts.at(-1);
         if(visitor && last?.settlement && (action.type==='SETTLE_QUEST'||action.type==='REFUSE_QUEST'))
           pay({...visitor,run:currentRun,gold:last.settlement.gold,
+            revenge: !!last.curse && next.routing?.stops.some(o=>o.source==='hexer-revenge'&&o.round===next.round+1),
             debt: !!last.cartel && !last.cartel.surrendered && last.settlement.outcome!=='completed' &&
               next.routing?.stops.some(stop=>stop.at==='map'&&stop.source==='cartel-debt'&&stop.round===next.round+1)});
         else if (last?.settlement && last.stage !== 'rewards' && (action.type === 'SETTLE_QUEST' || action.type === 'REFUSE_QUEST')
@@ -614,7 +615,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
     {welcome.needed && welcomeReady && <PlaytestWelcome key={cloudAccount.user?.id} onDismiss={welcome.dismiss} />}
     {canPlay && !welcome.needed && <AchievementNotification controller={playerProfiles} />}</>;
   const stop = state.routing?.gate?.stop;
-  const street = (state.rulesRevision??1)>=21 && (stop?.at==='patrol'||(state.shop?.road==='police'&&stop?.source==='police')||stop?.source==='cartel-debt');
+  const street = (state.rulesRevision??1)>=21 && (stop?.at==='patrol'||(state.shop?.road==='police'&&stop?.source==='police')||stop?.source==='cartel-debt'||stop?.source==='hexer-revenge');
   const runDialogs = <>
     {runInfoOpen && <RunInfoModal state={state} repository={game.repository} runId={game.runSession.ledger.runId}
       busy={busy} opened onClose={() => setRunInfoOpen(false)}
@@ -669,7 +670,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
       subtitle={(success ? 'Quest complete' : refused ? 'Delivery refused' : 'Quest incomplete') + ' · +' + gold + ' Gold · No Items'}/>;
   }
   if (street && !busy && !stop?.initiative) return <Police state={state} submit={submit}/>;
-  if ((runMode === 'normal' || runMode === 'daily') && (enterKing || (street && stop?.initiative && (!busy || state.battleJournal?.pending)) || receiptSource==='police'||receiptSource==='cartel-debt'|| state.battleJournal?.pending?.source.startsWith('king:')
+  if ((runMode === 'normal' || runMode === 'daily') && (enterKing || (street && stop?.initiative && (!busy || state.battleJournal?.pending)) || receiptSource==='police'||receiptSource==='cartel-debt'||receiptSource==='hexer-revenge'|| state.battleJournal?.pending?.source.startsWith('king:')
       || (state.battleJournal?.awaiting && state.battleJournal.receipts.at(-1)?.source.startsWith('king:')))) {
     return <Suspense fallback={street ? null : <p>Entering the Final Trial…</p>}>
       <CampaignMenu.Provider value={{
@@ -718,7 +719,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
       openRunInfo={() => setRunInfoOpen(true)} openHelp={() => setHelpOpen(true)}
       openPlaytestNote={cloudAccount.user ? openMidRunNote : undefined}
       openRestoreLives={reviewing?undefined:()=>setRestoreLivesOpen(true)} openFlameDetails={openFlameDetails} onMenuOpenChange={setGameMenuOpen}
-      quest={!showingMap && (board.phase === 'round' || board.phase === 'shop' || (state.rulesRevision === 29 && board.phase === 'merchant')) && quest && ['active', 'failed'].includes(quest.stage) ? quest : undefined}
+      quest={!showingMap && (board.phase === 'round' || board.phase === 'shop' || ((state.rulesRevision ?? 1) >= 29 && board.phase === 'merchant')) && quest && ['active', 'failed'].includes(quest.stage) ? quest : undefined}
       onQuestOpenChange={setQuestOpen} onItemInventoryOpenChange={setItemInventoryOpen} busy={busy || reviewing || !!leaving} submit={submit} returnToTitle={returnToTitle}
       tipsEnabled={tipsEnabled} setTipsEnabled={tips.toggle} />}
     {first && !cancelItem && inventoryVisible(board) && <FirstItem receipt={first} still={game.reducedMotion}

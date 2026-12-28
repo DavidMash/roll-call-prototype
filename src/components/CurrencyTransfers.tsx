@@ -432,6 +432,15 @@ export class CurrencyTransferController {
     this.cancelAndSnap(pending.gold, pending.temper);
   }
 
+  presentHexer(gold:number,temper:number,delta:number,dieId:number,rate:number) {
+    this.cancelAndSnap(gold,temper);
+    this.publish({gold:gold-delta});
+    const die='.duel-board.opponent:not(.away) [data-die-id="'+dieId+'"]';
+    const anchor={selector:document.querySelector(die)?die:'.duel-field'};
+    this.schedule([{currency:'gold',direction:delta>0?'gain':'spend',amount:Math.abs(delta),
+      sourceName:delta>0?'restitution':'theft',source:anchor,destination:anchor}],gold,temper,rate);
+  }
+
   presentSettlement(amount: number, rate: number) {
     const { gold, temper } = this.committed;
     this.cancelAndSnap(gold, temper);

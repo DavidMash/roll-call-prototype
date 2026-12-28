@@ -27,6 +27,7 @@ function EffectPanel({ board, die, effect }: {
     <Group justify="space-between" align="center"><Text fw={900}><DieTypeLabel type={effect.type} level={effect.level} /></Text>
       <Badge size="sm" variant="light" className={`rarity-badge rarity-${definition.rarity}`}>{definition.rarity}</Badge></Group>
     <Text size="sm">{dieSummary(effect.type,effect.level,board.rulesRevision??1,!!effectOf(die,'pandora'))}</Text>
+    {board.participant?.hexer && effect.type==='greedy' && <Text size="sm">The Hexer takes up to 5 Gold from your wallet across this battle, then uses her own reserve. Win or escape to recover stolen Gold.</Text>}
     <details><summary>How it works</summary><RichDescription copy={definition.verboseDescription(effect.level, board.rulesRevision ?? 1)} /></details>
     {effect.type === 'chameleon' && <RichDescription copy={chameleonTieDetail} size="xs" className="die-effect-detail" />}
     {details.status.length > 0 && <section aria-label={`${definition.name} current status`}>

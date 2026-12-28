@@ -50,7 +50,7 @@ type Props = {
   result: BattleResult;
   name: Rival;
   king?: boolean | Guardian;
-  portrait: 'hunter' | 'pilgrim' | 'enforcer' | 'police';
+  portrait: 'hexer' | 'hunter' | 'pilgrim' | 'enforcer' | 'police';
   scene: Presentation;
   instant: boolean;
   restored: boolean;
@@ -64,7 +64,7 @@ export function BattleFinish({
   ally,
   teaching,
   result: r,
-  name,
+  name: profile,
   king,
   portrait,
   scene,
@@ -83,7 +83,8 @@ export function BattleFinish({
     restored || instant || reduced ? 'results' : 'impact',
   );
   const [stats] = useState(() => battleDetails(battle, !!ally));
-  const [line] = useState(() => king ? null : remark(battle.configuration.seed, name, r, params.get('line')));
+  const name = portrait==='hexer'?'Hexer':profile;
+  const [line] = useState(() => king ? null : portrait==='hexer' ? (win?'You do learn quickly.':'Perhaps you’ll keep the next one.') : remark(battle.configuration.seed, profile, r, params.get('line')));
   const reactionMs = escape ? 920 : line ? 1440 : 1150;
   const contactMs = ko ? fractureMs : escape ? 260 : 220;
   const ref = useRef<HTMLDialogElement>(null);
@@ -214,6 +215,7 @@ export function BattleFinish({
                           : null}
                   </p>
                 )}
+                {!!receipt?.hexerGold?.stolen && <p>{receipt.hexerGold.stolen} Gold stolen · {receipt.hexerGold.refund} returned</p>}
                 {net && (
                   <p>
                     {net} {receipt ? 'after settlement' : 'during battle'}

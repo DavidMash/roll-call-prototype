@@ -1,3 +1,5 @@
+import { EncounterIntro } from '../components/characters/EncounterIntro';
+import { CharacterEyes } from '../components/characters/CharacterEyes';
 import { Container } from '@mantine/core';
 import { RunMapTransition } from '../components/RunMapTransition';
 import { isChapterMapTransition } from '../game/playback';
@@ -13,7 +15,7 @@ import { guardianLaunch, clockworkLaunch } from './king';
 
 function session(run: GameState, prepared?:Launch) {
   if (run.battleJournal?.awaiting) return null;
-  const street=run.routing?.gate?.stop.at==='patrol'||(run.shop?.road==='police'&&run.routing?.gate?.stop.source==='police')||run.routing?.gate?.stop.source==='cartel-debt';
+  const street=run.routing?.gate?.stop.source==='hexer-revenge'||run.routing?.gate?.stop.at==='patrol'||(run.shop?.road==='police'&&run.routing?.gate?.stop.source==='police')||run.routing?.gate?.stop.source==='cartel-debt';
   const entry = run.battleJournal?.pending
     ? null
     : openEncounter(
@@ -75,6 +77,10 @@ export default function KingTrial({
       </Container>
     );
   const { battle, flight, g } = initial;
+  if (intro && flight.offer.source==='hexer-revenge')
+    return <EncounterIntro identityMs={2450} name="THE HEXER" accent="#b4d798" artwork={<CharacterEyes character="hexer" pose="idle"/>}
+      line="You don't seem very fond of my dice." subtitle="Well, let me show you just how powerful they can be!"
+      accelerated={accelerated} done={()=>setIntro(false)} />;
   const debt = initial.street && flight.offer.source==='cartel-debt';
   if (intro && (g || debt || flight.offer.intervention?.selected))
     return (

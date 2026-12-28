@@ -4,7 +4,7 @@ import { FocusTrap } from '@mantine/core';
 import './encounterIntro.css';
 
 type Intro = {
-  name: string; accent: string; artwork: ReactNode; line: string; subtitle?: ReactNode;
+  identityMs?: number; name: string; accent: string; artwork: ReactNode; line: string; subtitle?: ReactNode;
   narration?: boolean; instant?: boolean; accelerated?: boolean; done: () => void;
 };
 
@@ -29,14 +29,14 @@ export function guardIntroSkip(input?: {x:number; y:number} | 'key') {
 }
 
 // Presentation only. Callers own the existing visit, command or map barrier.
-export function EncounterIntro({ name, accent, artwork, line, subtitle, narration, done, accelerated, instant }: Intro) {
+export function EncounterIntro({ identityMs, name, accent, artwork, line, subtitle, narration, done, accelerated, instant }: Intro) {
   const [stage, setStage] = useState<'fade' | 'line' | 'identity' | 'exit'>('fade');
 
   const latest = useRef(done);
   latest.current = done;
   const finished = useRef(false);
   const rate = (accelerated ?? (import.meta.env.DEV && new URLSearchParams(location.search).has('fast'))) ? .42 : 1;
-  const hold = narration && subtitle ? 2250 : 1250;
+  const hold = identityMs ?? (narration && subtitle ? 2250 : 1250);
   function finish(input?: {x:number; y:number} | 'key') {
     if (finished.current) return;
     finished.current = true;
@@ -80,6 +80,6 @@ export function EncounterIntro({ name, accent, artwork, line, subtitle, narratio
     </div>
     <small>SKIP</small>
   </button>
-  <span className="visually-hidden" role="status" aria-atomic="true">{stage !== 'fade' && line} {reveal && (narration ? subtitle : name)}</span>
+  <span className="visually-hidden" role="status" aria-atomic="true">{stage !== 'fade' && line} {reveal && (narration ? subtitle : <>{name} {subtitle}</>)}</span>
   </section></FocusTrap>;
 }

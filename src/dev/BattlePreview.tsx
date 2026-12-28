@@ -81,7 +81,7 @@ const portraits = {
   Wanderer: 'pilgrim',
   Manual: 'hunter',
 } as const;
-const colors = { hunter: '#62d1c8', police: '#76beff', enforcer: '#ff776b', pilgrim: '#b1a5ff' };
+const colors = { hexer:'#b4d798', hunter: '#62d1c8', police: '#76beff', enforcer: '#ff776b', pilgrim: '#b1a5ff' };
 const scenes: Record<string, string> = {
   'Projected lead change': 'character=Hunter&rivalScore=5&select=chance',
   'Projected recovery': 'build=stand&zone=103&steps=chance&select=chance',
@@ -258,7 +258,7 @@ function TurnBanner({
   name: string;
   futureTribute?:bigint;
   king?: boolean | Guardian;
-  portrait: (typeof portraits)[Mode];
+  portrait: (typeof portraits)[Mode] | 'hexer';
   mood: ReturnType<typeof expression>;
 }) {
   const enemy = scene.call.side !== 'human';
@@ -339,7 +339,7 @@ export function BattlePreview(p: PreviewProps) {
     | { side: Side; die: number }
   >(null);
   const campaign = useCampaignMenu();
-  const assignment = campaign?.run.rulesRevision === 29 ? currentQuest(campaign.run) : undefined;
+  const assignment = campaign && (campaign.run.rulesRevision ?? 1) >= 29 ? currentQuest(campaign.run) : undefined;
   const animated = campaign?.diceRenderer !== 'classic';
   const [rollingChoice, setRollingChoice] = useState(false);
   const [inventoryOpen, setInventoryOpen] = useState(false);
@@ -392,10 +392,11 @@ export function BattlePreview(p: PreviewProps) {
   const [claimKey, setClaimKey] = useState<string>();
   const ownership = JSON.stringify([b.scope('human'), b.turn, b.active, !!b.result]);
   const lastOwner = useRef(ownership);
-  const portrait = portraits[mode];
+  const account=boards.opponent.board.participant?.hexer;
+  const portrait = account ? 'hexer' : portraits[mode];
   const rival = mode === 'Manual' ? 'Hunter' : mode;
   const g=typeof p.king==='object'?p.king:undefined;
-  const name = g ? g.king : p.king ? 'Clockwork King' : rival;
+  const name = account ? 'Hexer' : g ? g.king : p.king ? 'Clockwork King' : rival;
   // The coordinator may have moved to the next turn before the visible Hand
   // finishes. Keep the previous budget and threat until its last frame lands.
   const last = useRef({
@@ -638,7 +639,18 @@ export function BattlePreview(p: PreviewProps) {
   const human = personal + friendly,
     opp = (side === 'opponent' ? transfer.score : undefined) ?? (opponentScore-transfer.pendingTribute);
   const [wallet] = useState(() => new CurrencyTransferController(player.gold, player.temper));
+  const previousGold=useRef({gross:account?.stolen??0,refund:account?.refund??0});
   useLayoutEffect(() => {
+    if(!account)return;
+    const {gross,refund}=previousGold.current;
+    const delta=account.refund-refund-(account.stolen-gross);
+    previousGold.current={gross:account.stolen,refund:account.refund};
+    if(delta && !instant && !reduced && !scene.hidden)
+      wallet.presentHexer(boards.human.board.gold,boards.human.board.temper,delta,account.charges.at(-1)!.dieId,scene.rate);
+    else wallet.cancelAndSnap(player.gold,player.temper);
+  },[account?.stolen,account?.refund,player.gold,player.temper,instant,reduced,scene.hidden,scene.rate,wallet]);
+  useLayoutEffect(() => {
+    if(account && (side!=='human'||!frame||account.refund))return;
     if (side === 'human' && frame && !reduced)
       wallet.presentScoringFrame(frame, '.duel-board.human:not(.away) ', scene.rate);
     else wallet.cancelAndSnap(player.gold, player.temper);
@@ -921,7 +933,7 @@ export function BattlePreview(p: PreviewProps) {
           scene={scene}
           name={speaker}
           king={scene.call.side==='opponent'?p.king:undefined}
-          portrait={portraits[scene.call.side === 'ally' ? p.ally! : rival]}
+          portrait={scene.call.side === 'ally' ? portraits[p.ally!] : portrait}
           mood={mood}
           caption={
             team

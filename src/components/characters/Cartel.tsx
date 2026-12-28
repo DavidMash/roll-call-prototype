@@ -82,7 +82,7 @@ export function Handover({
     quote = cartelQuote(q);
   if(q.cartel!.surrendered)return <Stack><p>Shipment surrendered to Police. No payment or Item.</p>
     <Button disabled={busy} onClick={()=>act('SETTLE_QUEST')}>Finish delivery</Button></Stack>;
-  if(state.rulesRevision===29&&q.arrival&&!review.dice.length&&!keep)return <Stack className="quest-contract">
+  if((state.rulesRevision ?? 1) >= 29&&q.arrival&&!review.dice.length&&!keep)return <Stack className="quest-contract">
     <h2>Missing shipment</h2>
     <p>No Contraband remains to deliver. No payment or Item.</p>
     <p className="quest-risk">The Cartel will remember the loss.{(state.quests?.favor.cartel ?? 0)-1<=policy.retaliation && ' Expect the Enforcer.'}</p>

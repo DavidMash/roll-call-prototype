@@ -51,7 +51,7 @@ export function ItemRewardScreen({ board, state, busy, submit }: {
   const incomingName = pendingItemOffer?.type === 'item' ? ITEMS[pendingItemOffer.itemType].name : '';
   const canTake = itemAcquisitionPossible(board);
   return <Stack gap="md" className="special-offer-screen">
-    {receipt && q && (state.rulesRevision===29 && q.arrival ? <section className="quest-receipt" role="status">
+    {receipt && q && ((state.rulesRevision ?? 1) >= 29 && q.arrival ? <section className="quest-receipt" role="status">
       <strong>{q.delivery?'Cargo Delivery':q.cartel?'Special Delivery':q.lesson?'A Helping Hand':q.hunt?'Hunt':q.collection?'Collection':'Quest'} complete</strong>
       <span>{q.lesson?'The Wanderer will join you in the Final Trial.':'+'+receipt.gold+' Gold'}{q.curse?' · Curse retained':''}</span>
       <span>Choose 1 Item</span>
@@ -87,7 +87,7 @@ export function ItemRewardScreen({ board, state, busy, submit }: {
         </Stack>
       </Stack>}
     </Modal>
-    {!(receipt && state?.rulesRevision===29 && q?.arrival) && <Paper p="lg" className="special-offer-heading">
+    {!(receipt && (state?.rulesRevision ?? 1) >= 29 && q?.arrival) && <Paper p="lg" className="special-offer-heading">
       <Group justify="space-between" align="flex-start">
         <div>{(!reward || reward.source === 'specialOffer') && <Text size="xs" fw={850} tt="uppercase" lts=".14em" c="teal">Mini-Boss Reward</Text>}
           <Title order={2}>{reward?.heading ?? 'SPECIAL OFFER'}</Title></div>

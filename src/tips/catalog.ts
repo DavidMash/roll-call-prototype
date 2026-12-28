@@ -157,7 +157,7 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
   },
   {
     id: 'item-storage', revision: 1, title: 'ITEMS', priority: 805, lifetime: 'screen',
-    eligibility: ({ state }) => state.rulesRevision === 29 && inventoryVisible(state)
+    eligibility: ({ state }) => (state.rulesRevision ?? 1) >= 29 && inventoryVisible(state)
       && ['round', 'merchant', 'shop'].includes(state.phase)
       && !state.shop?.arrival && !(state.phase === 'shop' && state.shop?.road) && !state.quests?.contracts.at(-1)?.hunt?.pendingRound
       && !state.routing?.gate && !(state.phase === 'shop' && state.shop?.encounterIntro && !state.shop.encounterIntro.acknowledged),
