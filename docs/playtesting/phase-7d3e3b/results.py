@@ -3,7 +3,7 @@ from pathlib import Path
 import json
 root=Path('artifacts/phase-7d3e3b')
 docs=Path(__file__).parent
-base,free,blocked,catalog,patrol=json.loads((root/'study.json').read_text())
+base,free,blocked,catalog,patrol=json.loads((root/'study.json').read_text(encoding='utf8'))
 n=base['n']
 text=['# Matched schedules','',
 'Each cell gives cumulative paths out of 2,000 and percent. A uses 25/50, B uses 50/100. Only removal can trigger either model.','',
@@ -42,7 +42,7 @@ text=['# Presenter dialogue','',
 'First, repeat, friendly and unfriendly are roadside greetings. Remaining rows are identified Camp reactions except the committed departure and the experimental preview. Each quoted line is a separate alternative.','',
 'Preserved lines retain prior wording. Revised lines replace a generic prompt or an older request. New lines cover additional circumstances. The inspector also offers alternate first takes for comparison. The first actual meeting always uses take one.','']
 preserved={'Heading east? So are we!','A small shipment this time.','Back from the road? Do tell!','Plenty of game around here.','Wind’s in our favor.','Shall we see what passed this way?','Good. You know the tracks.','I still need more practice.','Count on me in the Final Trial!',"I see you've misplaced my gift.",'And how have you two been getting along?'}
-for name,lines in json.loads((root/'catalog.json').read_text()).items():
+for name,lines in json.loads((root/'catalog.json').read_text(encoding='utf8')).items():
     text.extend(['## THE '+('WANDERER' if name=='pilgrim' else name.upper()),''])
     for key,options in lines.items():
         for i,line in enumerate(options):
@@ -97,6 +97,6 @@ def pool(key,values):
     elif isinstance(values,list):
         for v in values:pool(key,v)
     else:text.append(f'- {key} · "{values}"')
-for k,v in json.loads((root/'prior.json').read_text()).items():pool(k,v)
+for k,v in json.loads((root/'prior.json').read_text(encoding='utf8')).items():pool(k,v)
 text.extend(['','## Future hostile introduction','',"""!! · "You don't seem very fond of my dice. Well, let me show you just how powerful they can be!" · THE HEXER"""])
 (docs/'dialogue.md').write_text('\n'.join(text)+'\n',encoding='utf8')
