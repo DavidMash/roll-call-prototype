@@ -11,7 +11,7 @@ export type Issuer = (typeof issuers)[number];
 
 // Disposable Chapter 5 snapshots. Pin the reservation and construct holdings,
 // leaving issuance, quotes, handover and reward commands to the normal engine.
-export function assignmentReview(id: Issuer, leg: number, stage: string) {
+export function assignmentReview(id: Issuer, leg: number, stage: string, revision: 28 | 29 = 28) {
   const round = 24 + leg;
   // Use a multi-level Collector request for the proportional example.
   let i = 0;
@@ -20,7 +20,7 @@ export function assignmentReview(id: Issuer, leg: number, stage: string) {
     addressedRng('contract-' + i, 'study.arrival', 5, leg).next() >= [0.6, 0.75, 1][leg - 1]
   )
     i++;
-  const s = newRun('contract-' + i, undefined, { rulesRevision: 28 }).state;
+  const s = newRun('contract-' + i, undefined, { rulesRevision: revision }).state;
   s.quests = emptyQuestJournal();
   s.npcProgression = initialProgression(5);
   s.campLevel = 4;

@@ -160,6 +160,7 @@ export function validateCartel(s: GameState, q: Quest) {
         c.issued.some((id) => !Number.isSafeInteger(id) || id < 0))) ||
     (c.room && q.stage !== 'offer') ||
     q.character !== 'cartel' ||
+    (s.rulesRevision === 29 && q.terms.expectedGold !== 15 * c.shipment.length) ||
     c.shipment.length < 2 ||
     c.shipment.length > 4 ||
     !c.shipment.every((t) => contrabandTypes.includes(t)) ||

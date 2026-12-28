@@ -4,10 +4,13 @@ import { SPECIAL_DICE } from './specialDice';
 export function contractGold(q: Quest, levels: Quest['progress'], success: boolean) {
   const units = q.terms.requirements.reduce((n, r) => n + Math.min(r.required, levels[r.id] ?? 0), 0);
   if (success) return q.terms.expectedGold;
-  return Math.round((units * (q.cartel ? 7 : 5) * (6 - q.arrival!)) / 2);
+  if (!q.cartel) return Math.round((units * 5 * (6 - q.arrival!)) / 2);
+  // Use the accepted quote even when restoring an earlier pricing schedule.
+  const requested = q.terms.requirements.reduce((n, row) => n + row.required, 0);
+  return Math.round((units * q.terms.expectedGold) / (2 * requested));
 }
 
-export function assignWindow(q: Quest, round: number) {
+export function assignWindow(q: Quest, round: number, revision = 28) {
   const leg = ((round - 1) % 6) + 1;
   if (leg > 3) throw Error('Quest window closed');
   q.arrival = leg;
@@ -16,7 +19,7 @@ export function assignWindow(q: Quest, round: number) {
     r = t.requirements[0];
   if (q.delivery || q.cartel) {
     const n = t.requirements.reduce((sum, row) => sum + row.required, 0);
-    t.expectedGold = (q.cartel ? 7 : 5) * n * (6 - leg);
+    t.expectedGold = n * (q.cartel && revision >= 29 ? 15 : (q.cartel ? 7 : 5) * (6 - leg));
     t.objective = `Deliver ${n} ${q.cartel ? 'Contraband' : 'Cargo'} Dice to the final Camp.`;
   } else if (q.collection) {
     const price = (q.collection.unitPrice = SPECIAL_DICE[q.collection.type].purchasePrice);

@@ -156,7 +156,7 @@ export function RunMapTransition({ seed, event, onContinue, run, instant, speed,
   const continueOnce = () => {
     if (continued.current) return;
     continued.current = true;
-    if((!run || (run.rulesRevision===28&&split==='resume'&&run.phase==='round')) && stops[step]?.type==='treasury_round' && event.direction!=='backward') arrive(true);
+    if((!run || ((run.rulesRevision??1)>=28&&split==='resume'&&run.phase==='round')) && stops[step]?.type==='treasury_round' && event.direction!=='backward') arrive(true);
     else onContinueRef.current();
   };
   const beginContinue = () => {

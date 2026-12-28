@@ -54,7 +54,7 @@ export function eligibleRequests(state: GameState) {
   const candidates = SHOP_SPECIAL_DIE_TYPES.flatMap(type => {
     const rarity = SPECIAL_DICE[type].rarity;
     const held = collectedLevels(state, type);
-    const amounts = counts(rarity,state.rulesRevision===28?(state.round-1)%6+1:1).filter(q => q > held);
+    const amounts = counts(rarity,(state.rulesRevision??1)>=28?(state.round-1)%6+1:1).filter(q => q > held);
     return amounts.length ? [{type, rarity, amounts}] : [];
   });
   const previous = state.quests?.contracts.slice().reverse().find(q => q.collection)?.collection?.type;

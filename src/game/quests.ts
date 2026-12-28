@@ -128,7 +128,7 @@ function chooseCharacter(pool: ChapterCharacter[], rng: RandomSource, revision: 
 // Timing, fallback order and assignment have independent random addresses.
 export function reservePresenters(s:GameState,ch:number) {
   const plan=s.chapterPlans[ch];
-  if(s.rulesRevision!==28||ch<3||s.runMode!=='normal'||!plan||plan.presenterOrder)return;
+  if((s.rulesRevision??1)<28||ch<3||s.runMode!=='normal'||!plan||plan.presenterOrder)return;
   const registry=liveQuestRegistry(28);
   const opening={...s,round:firstRoundOfChapter(ch)};
   const pool=(Object.keys(chapterCharacters) as ChapterCharacter[]).filter(id=>
@@ -157,7 +157,7 @@ function canReceive(s:GameState,ch:number,registry:QuestRegistry){
 }
 export function duePresenter(s:GameState,round:number,registry=liveQuestRegistry(28)){
   const ch=chapterNumberForRound(round),leg=round-firstRoundOfChapter(ch)+1;
-  if(s.rulesRevision!==28||s.runMode!=='normal'||s.participant||ch<3||leg>3||
+  if((s.rulesRevision??1)<28||s.runMode!=='normal'||s.participant||ch<3||leg>3||
     currentQuest(s)||s.quests?.opportunities.includes(ch)||
     addressedRng(s.seed,'study.arrival',ch,leg).next()>=[.6,.75,1][leg-1])return;
   const at={...s,round};
@@ -167,7 +167,7 @@ export function duePresenter(s:GameState,round:number,registry=liveQuestRegistry
 
 export function selectChapterCharacter(state: GameState, chapter: number, registry: QuestRegistry, resuming=false): ChapterCharacter | undefined {
   const revision = state.rulesRevision ?? 1;
-  if(revision===28){
+  if(revision>=28){
     const chosen=duePresenter(state,state.round,registry);
     if(chosen)(state.quests??=emptyQuestJournal()).opportunities.push(chapter);
     return chosen;
@@ -208,7 +208,7 @@ export function createChapterQuest(state: GameState, chapter: number, character:
     const greeting = questGreeting(state, quest, favor);
     if (greeting) quest.terms.dialogue[0] = greeting;
   }
-  if(state.rulesRevision===28)assignWindow(quest,state.round);
+  if((state.rulesRevision??1)>=28)assignWindow(quest,state.round,state.rulesRevision);
   validateContract(quest);
   journal.contracts.push(quest);
   return quest;
@@ -356,7 +356,7 @@ export function assertQuestJournal(state: GameState) {
     if (state.phase === 'quest' || state.specialOffer?.reward?.settlementId) throw new Error('Missing Quest contract.');
     return;
   }
-  const known = (id: string) => (state.rulesRevision===28&&id==='hexer')||Object.hasOwn(ordinaryCharacters, id);
+  const known = (id: string) => ((state.rulesRevision??1)>=28&&id==='hexer')||Object.hasOwn(ordinaryCharacters, id);
   if (!Array.isArray(j.opportunities) || new Set(j.opportunities).size !== j.opportunities.length
     || !j.opportunities.every(n => Number.isSafeInteger(n) && n >= 2) || !Array.isArray(j.contracts)
     || !Array.isArray(j.excluded) || !j.excluded.every(known)
@@ -368,8 +368,8 @@ export function assertQuestJournal(state: GameState) {
     if ((q.hunt && ((state.rulesRevision ?? 1) < 10 || q.character !== 'hunter')) || (q.collection && (state.rulesRevision ?? 1) < 7) || (q.delivery && (state.rulesRevision ?? 1) < 5) || !known(q.character) || !j.opportunities.includes(q.chapter) || q.id !== state.seed + '/' + q.chapter + '/' + q.character
       || !stages.includes(q.stage) || ![1, 2, 3].includes(q.allowance)
       || (q !== j.contracts.at(-1) && !terminal(q.stage))) throw new Error('Invalid saved Quest identity or stage.');
-    if(state.rulesRevision!==28&&(q.arrival!==undefined||q.curse))throw Error('Incompatible assignment revision');
-    if(state.rulesRevision===28&&(![1,2,3].includes(q.arrival!)||q.allowance!==1||!!q.curse!==(q.character==='hexer')||
+    if((state.rulesRevision??1)<28&&(q.arrival!==undefined||q.curse))throw Error('Incompatible assignment revision');
+    if((state.rulesRevision??1)>=28&&(![1,2,3].includes(q.arrival!)||q.allowance!==1||!!q.curse!==(q.character==='hexer')||
       (q.curse&&(!Number.isSafeInteger(q.curse.cost)||q.curse.cost<0||q.terms.expectedGold!==2*q.curse.cost))))throw Error('Invalid final Camp assignment');
     validateContract(q);
     validateCartel(state,q);
@@ -391,7 +391,7 @@ export function assertQuestJournal(state: GameState) {
   const hasQuestDestination = q?.lesson?.pending ? !!state.roundSummary : q?.stage === 'settlement'
     ? (q.continuation === 'postRound' ? !!state.roundSummary : !!state.shop)
     : q && (state.round === firstRoundOfChapter(q.chapter) ||
-      (state.rulesRevision===28 && state.round===firstRoundOfChapter(q.chapter)+q.arrival!-1) ||
+      ((state.rulesRevision??1)>=28 && state.round===firstRoundOfChapter(q.chapter)+q.arrival!-1) ||
       (state.rulesRevision===27 && state.chapterPlans[q.chapter]?.displacedOpening &&
        state.round===firstRoundOfChapter(q.chapter)+1));
   if ((state.phase === 'quest' && (!hasQuestDestination || q?.chapter !== chapterNumberForRound(state.round)))

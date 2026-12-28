@@ -3493,7 +3493,7 @@ export class Resolver {
       this.recordQuest(teaching);
       return;
     }
-    if(this.state.rulesRevision===28&&localRound===5&&teaching&&['active','failed'].includes(teaching.stage)){
+    if((this.state.rulesRevision??1)>=28&&localRound===5&&teaching&&['active','failed'].includes(teaching.stage)){
       this.beginQuestSettlement('postRound');
       return;
     }
@@ -3582,7 +3582,7 @@ export class Resolver {
   openChapterHexer(chapter: number) {
     const encounter = commitChapterHexer(this.state, chapter, this.fixedRng('hexer.bag', chapter),
       this.fixedRng('hexer.target', chapter), event => this.emitV2({ kind: 'hexer_lifecycle', event }));
-    if(encounter&&this.state.rulesRevision===28){
+    if(encounter&&(this.state.rulesRevision??1)>=28){
       const cost=Math.max(0,-encounter.valuation);
       const q:Quest={chapter,id:encounter.id,character:'hexer',stage:'active',allowance:1,
         ...(this.state.chapterOpening?.rewinds&&{rewind:this.state.chapterOpening.rewinds}),

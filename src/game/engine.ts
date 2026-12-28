@@ -1788,7 +1788,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         resolver.emitV2({ kind: 'shop_visit_completed', shopVisitId: next.shop!.visitId!,
           stage: next.shop!.stage as Exclude<NonNullable<Shop['stage']>, 'shop'>, progression: 'next_round' });
         next.round++; next.roundAttemptNumber = 1;
-        if((next.rulesRevision===28 && !next.shop?.road && next.round%6<=3 && next.round%6>1) || (next.rulesRevision===27 && next.round%6===2 && !next.shop?.road && next.chapterPlans[Math.ceil(next.round/6)]?.displacedOpening))
+        if(((next.rulesRevision??1)>=28 && !next.shop?.road && next.round%6<=3 && next.round%6>1) || (next.rulesRevision===27 && next.round%6===2 && !next.shop?.road && next.chapterPlans[Math.ceil(next.round/6)]?.displacedOpening))
           resolver.startChapterRound(true);
         else resolver.startRound();
         break;

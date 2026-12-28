@@ -376,7 +376,7 @@ export function settleRunBattle(run: GameState, battle: CompetitiveBattle|TeamBa
   if (!mandatory && journal.retry) next.battleJournal.retry = journal.retry;
   if (mandatory && !clear && next.lives) {
     const keepTeam = result.outcome === 'escape' || receipt.intervention?.source === 'voluntary'
-      || (run.rulesRevision===28 && receipt.intervention?.source==='quest');
+      || ((run.rulesRevision??1)>=28 && receipt.intervention?.source==='quest');
     const intervention = receipt.intervention?.source === 'quest' && !keepTeam
       ? { source: 'solo' as const, eligible: {}, volunteers: [] }
       : receipt.intervention;
