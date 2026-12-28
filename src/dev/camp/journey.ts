@@ -72,15 +72,16 @@ export function journey(
       const board = b.inspect('human').board;
       const value = (p: ReturnType<typeof battlePlays>[number]) =>
         handScore(board.dice, p.hand, p.dieIds, board.handLevels[p.hand]).score;
-      const move =
-        b.active === 'opponent'
-          ? planNpc(observeBattle(b), launch.controller).action
-          : (battlePlays(board).sort((a, b) => Number(value(b) - value(a)))[0] ?? {
-              type: 'MANUAL_REROLL' as const,
-              dieIds: [
-                board.dice.find((d) => !validateAction(board, { type: 'MANUAL_REROLL', dieIds: [d.id] }))!.id,
-              ],
-            });
+      const humanMove = () => {
+        if (board.boss?.type === 'warden' && board.boss.startingDieId === null)
+          return { type: 'UNLOCK_WARDEN_DIE' as const, dieId: board.boss.encounterDieIds[0] };
+        const play = battlePlays(board).sort((a, b) => Number(value(b) - value(a)))[0];
+        if (play) return play;
+        const die = board.dice.find(d => !validateAction(board, { type: 'MANUAL_REROLL', dieIds: [d.id] }));
+        if (!die) throw Error('No supported policy action at Round ' + board.round);
+        return { type: 'MANUAL_REROLL' as const, dieIds: [die.id] };
+      };
+      const move = b.active === 'opponent' ? planNpc(observeBattle(b), launch.controller).action : humanMove();
       const cmd = b.command(move);
       const reply = b.submit(cmd);
       if (reply.error) throw Error(reply.error + ' ' + i + ' ' + JSON.stringify(move));
