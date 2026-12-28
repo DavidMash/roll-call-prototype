@@ -65,7 +65,7 @@ export function ensureChapterPlan(state: ChapterPlanningState, chapterNumber: nu
   const { miniBossRound, bossRound } = chapterEncounterRounds(chapter);
   if ((state.rulesRevision ?? 1) >= 12) {
     const kingdom = kingdomForChapter(state.seed, chapter);
-    const treasury = (state.rulesRevision ?? 1) >= 13 ? treasuryForChapter(state.seed, chapter) : undefined;
+    const treasury = (state.rulesRevision ?? 1) >= 13 ? treasuryForChapter(state.seed, chapter,state.rulesRevision) : undefined;
     const miniBoss = treasury ? TREASURIES[treasury].mechanic : bossTypeForRound(state.seed, miniBossRound, state.rulesRevision) as MiniBossType;
     const boss = KINGDOMS[kingdom].mechanic;
     const plan: ChapterPlan = { chapterNumber: chapter, kingdom, miniBoss, boss, ...(treasury && { treasury }) };

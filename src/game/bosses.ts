@@ -160,7 +160,7 @@ export function bossTypeForRound(seed: string, round: number, revision = 1): Bos
   const chapter = Math.ceil(round / 6);
   if (revision >= 12) {
     if (isBigBossRound(round)) return KINGDOMS[kingdomForChapter(seed, chapter)].mechanic;
-    if (revision >= 13) return TREASURIES[treasuryForChapter(seed, chapter)].mechanic;
+    if (revision >= 13) return TREASURIES[treasuryForChapter(seed, chapter, revision)].mechanic;
     return encounterForChapter(seed, 'mini', chapter, n => miniBossesUnlockedIn(n).filter(type => type !== 'pendulum'));
   }
   return isMiniBossRound(round)
@@ -194,6 +194,7 @@ export function flyHandForRound(seed: string, round: number, dieCount: number = 
 }
 
 export function bossGoalModifier(type: BossType, revision = 1): number {
+  if (revision>=24 && (type==='quickdraw'||type==='tightrope')) return 1;
   if (revision >= 13 && type === 'quickdraw') return BANK_GOAL;
   if (revision >= 13 && type === 'tightrope') return VAULT_GOAL;
   return type === 'marathon' && revision>=19 ? 1 : type === 'marathon' ? (revision >= 16 ? HARVEST_GOAL_MULTIPLIER : revision >= 12 ? 1.5 : 3)
