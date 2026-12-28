@@ -125,7 +125,7 @@ export function ShopScreen({ risk, quest, guidance, board: resolvedBoard, invent
   const stage = shop.stage ?? 'shop';
   const returnedFromBust = board.bust;
   const nextChapter = !returnedFromBust && shop.kind === 'post_boss';
-  const departure = awaitsChapterInferno(board) ? 'VISIT CAMPFIRE' : 'NEXT CHAPTER';
+  const departure = board.rulesRevision === 26 ? 'NEXT ROUND' : awaitsChapterInferno(board) ? 'VISIT CAMPFIRE' : 'NEXT CHAPTER';
   const preparationRound = returnedFromBust ? board.round : board.round + 1;
   const upcomingBoss = board.bossSchedule[preparationRound];
   const upcoming = upcomingBoss && encounterInfo(board, preparationRound, upcomingBoss);

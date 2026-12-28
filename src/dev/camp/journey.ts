@@ -15,7 +15,7 @@ import type { Action, Resolution, ShopStage } from '../../game/types';
 export const policies = ['train', 'save', 'dice', 'balanced', 'beginner'] as const;
 export function journey(
   seed: string,
-  revision: 24 | 25,
+  revision: 24 | 25 | 26,
   policy: (typeof policies)[number] | 'right',
   stop = 'study',
 ) {
@@ -97,10 +97,11 @@ export function journey(
       (stop === 'ordinary' && s.round === 10 && s.phase === 'shop') ||
       stop === 'fresh' ||
       s.phase === 'lost' ||
-      s.round > (stop === 'ordinary' ? 10 : 9)
+      s.round > (stop === 'third' ? 12 : stop === 'ordinary' ? 10 : 9)
     )
       break;
     if (s.phase === 'roundSummary') {
+      if (stop === 'third' && s.round === 12) break;
       metrics.clears = s.round;
       if ((stop === 'conquest' && s.round === 6) || (stop === 'receipt' && s.round === 1)) break;
     }
@@ -125,7 +126,7 @@ export function journey(
           for (const b of dice.slice(i + 1))
             if (!forgeCompatibilityError(a, b) && previewForge(a, b, revision).cost <= BigInt(s.temper))
               metrics.pairs.push(classifyForge(a, b));
-        if (stop !== 'full' && stop !== 'ordinary') break;
+        if (stop !== 'third' && stop !== 'full' && stop !== 'ordinary') break;
       }
       if (
         !s.bust &&
@@ -185,7 +186,8 @@ export function journey(
         }
       }
       if (revision === 24) stage(stages.at(-1)!);
-      if (s.round + Number(!s.bust) === 6) {
+      if (stop === 'third' && s.round === 12 && !s.bust) break;
+      if ((s.round + Number(!s.bust)) % 6 === 0) {
         trial();
         continue;
       }

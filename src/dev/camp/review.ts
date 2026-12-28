@@ -8,7 +8,7 @@ export async function campReview() {
   const url = new URL(location.href);
   const stop =
     [
-      'fresh',
+      'fresh','third',
       'receipt',
       'trainer',
       'visit',
@@ -28,17 +28,17 @@ export async function campReview() {
       'ordinary',
       'historical',
     ].find((x) => x === url.searchParams.get('stop')) ?? 'trainer';
-  const repo = new IndexedDbRunRepository('camp-review-25-' + stop);
+  const repo = new IndexedDbRunRepository('camp-review-' + (url.searchParams.has('road') ? 26 : 25) + '-' + stop);
   if (url.searchParams.has('reset')) {
     await repo.remove('normal');
     url.searchParams.delete('reset');
     history.replaceState(null, '', url);
   }
   if (await repo.load('normal')) return repo;
-  const advanced = ['before', 'smith', 'full', 'machine', 'fusion', 'forge', 'ordinary'].includes(stop);
+  const advanced = ['third','before', 'smith', 'full', 'machine', 'fusion', 'forge', 'ordinary'].includes(stop);
   const { run, chunks } = journey(
-    'clock-22',
-    stop === 'historical' ? 24 : 25,
+    stop==='third'?'castle-44':'clock-22',
+    stop === 'historical' ? 24 : url.searchParams.has('road') ? 26 : 25,
     advanced ? 'right' : stop === 'dealer' ? 'save' : 'balanced',
     stop === 'historical' ? 'trainer' : ['machine', 'fusion', 'forge'].includes(stop) ? 'full' : stop,
   );

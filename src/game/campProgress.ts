@@ -21,7 +21,7 @@ export function arrivalAfter(s: Progress & Pick<Board, 'round'>): Arrival {
 export function prepareServices(s: Board, clear: boolean) {
   const shop = s.shop!;
   if (!progressive(s)) return;
-  const opening = clear && s.round === 6 && s.chapterLifecycle[1]?.infernoCompleted;
+  const opening = clear && (s.rulesRevision === 26 ? shop.kind === 'post_boss' : s.round === 6 && s.chapterLifecycle[1]?.infernoCompleted);
   const arrival = clear ? arrivalAfter(s) : 'Visit';
   if (arrival !== 'Visit') s.campLevel = arrivals.indexOf(arrival);
   if (clear && !opening) shop.arrival = arrival;
