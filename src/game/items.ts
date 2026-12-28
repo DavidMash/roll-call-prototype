@@ -152,7 +152,7 @@ export function normalizeItemInventory(value: ItemInventory | undefined): ItemIn
     return normalized;
   });
   const largestId = slots.reduce((maximum, item) => Math.max(maximum, item?.id ?? 0), 0);
-  return { capacity, slots, nextItemId: Math.max(largestId + 1, Math.floor(value.nextItemId ?? 1)) };
+  return { ...(value.discovered === true && { discovered: true }), capacity, slots, nextItemId: Math.max(largestId + 1, Math.floor(value.nextItemId ?? 1)) };
 }
 
 export function itemById(state: Pick<GameState, 'itemInventory'>, id: number): ItemInstance | null {
@@ -173,7 +173,19 @@ export function activeItems(state: Pick<GameState, 'itemInventory'>, type?: Item
     && (!type || item.type === type));
 }
 
-type ItemInventoryState = Pick<GameState, 'itemInventory'> & Partial<Pick<GameState, 'roundCheckpoint'>>;
+type ItemInventoryState = Pick<GameState, 'itemInventory'> & Partial<Pick<GameState, 'roundCheckpoint' | 'rulesRevision'>>;
+
+export function inventoryVisible(board: Pick<Board, 'rulesRevision' | 'itemInventory'>) {
+  return (board.rulesRevision ?? 1) < 29 || !!board.itemInventory.discovered || board.itemInventory.slots.some(Boolean);
+}
+
+function discoverInventory(state: ItemInventoryState) {
+  if ((state.rulesRevision ?? 1) < 29) return;
+  state.itemInventory.discovered = true;
+  // Keep the flag with acquisitions preserved across a bust. Chapter openings
+  // are separate snapshots and must never inherit this mutation.
+  if (state.roundCheckpoint) state.roundCheckpoint.board.itemInventory.discovered = true;
+}
 
 function preserveItemInventorySlotsInCheckpoint(state: ItemInventoryState, slots: readonly number[]): void {
   const checkpoint = state.roundCheckpoint?.board.itemInventory;
@@ -224,6 +236,7 @@ export function acquireItem(state: ItemInventoryState, type: ItemType,
   const item: ItemInstance = { id: state.itemInventory.nextItemId, type, state: 'held', active: null };
   state.itemInventory.nextItemId++;
   state.itemInventory.slots[slot] = item;
+  discoverInventory(state);
   preserveItemInventorySlotsInCheckpoint(state, [slot]);
   return { item, slot, replaced };
 }
@@ -241,6 +254,7 @@ export function acquireItemsIntoEmptySlots(state: ItemInventoryState,
   }));
   for (const result of results) state.itemInventory.slots[result.slot] = result.item;
   state.itemInventory.nextItemId += results.length;
+  if (results.length) discoverInventory(state);
   preserveItemInventorySlotsInCheckpoint(state, results.map(result => result.slot));
   return results;
 }

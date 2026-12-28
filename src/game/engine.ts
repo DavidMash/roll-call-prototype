@@ -474,6 +474,7 @@ export function normalizeGameState(state: GameState): GameState {
   }
   next.runMode ??= 'normal';
   next.itemInventory = normalizeItemInventory(next.itemInventory);
+  if ((next.rulesRevision ?? 1) >= 29 && next.itemInventory.slots.some(Boolean)) next.itemInventory.discovered = true;
   next.itemDiscovery = { ...initialItemDiscovery(), ...(next.itemDiscovery ?? {}) };
   next.scenario ??= null;
   normalizeScenarioTargetState(next);

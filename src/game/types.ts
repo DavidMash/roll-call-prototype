@@ -94,6 +94,8 @@ export interface ItemInstance {
   active: ItemActiveState | null;
 }
 export interface ItemInventory {
+  /** First installed Item on this timeline. Absent on historical boards. */
+  discovered?: true;
   capacity: number;
   slots: Array<ItemInstance | null>;
   nextItemId: number;
