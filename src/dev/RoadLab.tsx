@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, createContext, useContext, useMemo } from 'react';
+import { Prologue } from '../components/Prologue';
 import { WorldMap } from '../components/WorldMap';
 import { landscape } from '../components/mapLandscape';
 import { geography, outskirts } from '../game/worldMap';
@@ -43,9 +44,22 @@ function Moving(props: Omit<Parameters<typeof RoadArt>[0], 't' | 'pulse' | 'sign
 export default function RoadLab() {
   const [step, set] = useState(first),
     [take, replay] = useState(0);
+  const [intro, show] = useState(q.get('intro'));
+  if (intro)
+    return (
+      <Prologue
+        chapter={intro === 'chapter' ? Math.max(2, Number(q.get('chapter')) || 2) : 1}
+        id={id}
+        still={motion}
+        speed={instant ? 'instant' : speed === 'accelerated' ? 'accelerated' : 'sequenced'}
+        treatment={intro}
+        done={() => show(null)}
+      />
+    );
   return (
     <Journey
       key={step + '-' + take}
+      show={show}
       step={step}
       next={() => set(step + 1)}
       restart={() => {
@@ -55,8 +69,18 @@ export default function RoadLab() {
     />
   );
 }
-function Journey({ step, next, restart }: { step: number; next: () => void; restart: () => void }) {
-  const view = useMemo(() => departure(seed, chapter, id, edge, scale), []);
+function Journey({
+  step,
+  next,
+  restart,
+  show,
+}: {
+  show: (value: string) => void;
+  step: number;
+  next: () => void;
+  restart: () => void;
+}) {
+  const view = useMemo(() => departure(seed, chapter, id, edge, scale, !on('original')), []);
   const spot = roadside(view, step, pos);
   const event =
     q.get('event') === 'mixed' ? ['quest', '', 'merchant', 'police', '', ''][step - 1] : q.get('event');
@@ -178,7 +202,9 @@ function Journey({ step, next, restart }: { step: number; next: () => void; rest
             ROUND {step}
           </header>
           <Clock.Provider value={{ t, pulse, sign: waiting ? sign : undefined }}>{maps}</Clock.Provider>
-          <span className="visually-hidden" role="status">{waiting ? 'Roadside encounter' : t===1 ? 'Arrived' : 'Traveling'}</span>
+          <span className="visually-hidden" role="status">
+            {waiting ? 'Roadside encounter' : t === 1 ? 'Arrived' : 'Traveling'}
+          </span>
           <footer>
             {t < 1 ? (
               <button onClick={skip}>Skip</button>
@@ -190,6 +216,11 @@ function Journey({ step, next, restart }: { step: number; next: () => void; rest
       )}
       {!on('clean') && (
         <aside>
+          {['A', 'B', 'C', 'chapter'].map((k) => (
+            <button key={k} onClick={() => show(k)}>
+              {k === 'chapter' ? 'Chapter' : 'Title ' + k}
+            </button>
+          ))}
           <button onClick={restart}>Replay</button>{' '}
           {!decision && (
             <>

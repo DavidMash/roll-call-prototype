@@ -8,18 +8,7 @@ type Intro = {
   narration?: boolean; instant?: boolean; accelerated?: boolean; done: () => void;
 };
 
-// Presentation only. Callers own the existing visit, command or map barrier.
-export function EncounterIntro({ name, accent, artwork, line, subtitle, narration, done, accelerated, instant }: Intro) {
-  const [stage, setStage] = useState<'fade' | 'line' | 'identity' | 'exit'>('fade');
-
-  const latest = useRef(done);
-  latest.current = done;
-  const finished = useRef(false);
-  const rate = (accelerated ?? (import.meta.env.DEV && new URLSearchParams(location.search).has('fast'))) ? .42 : 1;
-  const hold = narration && subtitle ? 2250 : 1250;
-  function finish(input?: {x:number; y:number} | 'key') {
-    if (finished.current) return;
-    finished.current = true;
+export function guardIntroSkip(input?: {x:number; y:number} | 'key') {
     // Consume the trailing click of a double tap, even if React has replaced the screen.
     if (input) {
       const until = performance.now() + 300;
@@ -37,6 +26,21 @@ export function EncounterIntro({ name, accent, artwork, line, subtitle, narratio
         window.removeEventListener('keydown', guard, true);
       }, 300);
     }
+}
+
+// Presentation only. Callers own the existing visit, command or map barrier.
+export function EncounterIntro({ name, accent, artwork, line, subtitle, narration, done, accelerated, instant }: Intro) {
+  const [stage, setStage] = useState<'fade' | 'line' | 'identity' | 'exit'>('fade');
+
+  const latest = useRef(done);
+  latest.current = done;
+  const finished = useRef(false);
+  const rate = (accelerated ?? (import.meta.env.DEV && new URLSearchParams(location.search).has('fast'))) ? .42 : 1;
+  const hold = narration && subtitle ? 2250 : 1250;
+  function finish(input?: {x:number; y:number} | 'key') {
+    if (finished.current) return;
+    finished.current = true;
+    guardIntroSkip(input);
     latest.current();
   }
   useLayoutEffect(() => {

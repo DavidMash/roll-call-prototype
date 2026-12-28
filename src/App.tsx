@@ -1,3 +1,4 @@
+import {Prologue} from './components/Prologue'
 import {CampArrival} from './components/CampArrival';
 import {firstGift} from './game/campProgress';
 import { EncounterArrival } from './components/EncounterArrival';
@@ -560,6 +561,8 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
       context={playtestNoteContext} ensureArchived={ensureCurrentRunArchived}
       onClose={() => setPlaytestNoteContext(null)} />}
   </>;
+  if (event?.type==='CHAPTER_STARTED' && event.kingdom && state.rulesRevision===26 && runMode==='normal')
+    return <Prologue key={event.id} chapter={event.chapterNumber??1} id={event.kingdom} speed={state.chapterOpening?.rewinds?'instant':speed} still={game.reducedMotion} done={game.continuePlayback} run={state}/>
   if(!busy&&!state.battleJournal?.pending&&!state.battleJournal?.awaiting&&
     ((state.phase==='shop'&&state.shop?.arrival)||(state.phase==='infernoVisit'&&firstGift(state)&&state.infernoVisit?.stage==='intro')))
     return <CampArrival key={state.nextActionId} run={state} submit={submit} speed={speed} still={game.reducedMotion}/>;
@@ -647,12 +650,12 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
       {board.phase !== 'shop' && board.phase !== 'round' && guidance}
       {busy && !showingMap && event?.type !== 'ROUND_BUST' && event?.type !== 'CHAPTER_STARTED'
         && <span className="visually-hidden">EVENT {progress.current} / {progress.total}</span>}
-      {reviewing ? <EncounterArrival run={state} instant={speed==='instant'} resumed={!travel} begin={launch=>{
+      {reviewing ? <EncounterArrival speed={speed} still={game.reducedMotion} run={state} instant={speed==='instant'} resumed={!travel} begin={launch=>{
         if(launch) { setSelection(emptySelection()); setEnterKing(launch); }
         else if(!submit({type:state.bust?'RETRY_ROUND':'NEXT_ROUND'},true)) return;
         markArrival(null);
       }}/> : event?.type === 'CHAPTER_STARTED' ? <ChapterSplash key={event.id} event={event} onComplete={game.continuePlayback} />
-        : showingMap ? <RunMapTransition run={state} instant={speed==='instant'} key={event!.id} seed={state.seed} event={event!} onContinue={game.continuePlayback} />
+        : showingMap ? <RunMapTransition run={state} speed={speed} still={game.reducedMotion} instant={speed==='instant'} key={event!.id} seed={state.seed} event={event!} onContinue={game.continuePlayback} />
         : board.phase === 'quest' && quest ? <QuestEncounter state={state} key={quest.id} quest={quest} round={state.round} submit={submit} busy={busy} instant={speed === 'instant'}/>
         : showingBossIntro && !prepareAtCamp ? <BossEncounterScreen board={state} busy={busy} submit={submit} />
         : board.phase === 'roundSummary' && board.roundSummary ? <RoundSummaryScreen discoveredTemper={state.stats.temperEarned > 0 || tipProgress.seen.has('first-temper@1')} board={board} busy={busy} submit={submit} />

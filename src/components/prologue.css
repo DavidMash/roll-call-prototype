@@ -1,0 +1,106 @@
+.prologue {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  background: #000;
+  color: #f8f9fa;
+  padding: 8px 8px 52px;
+  text-align: center;
+}
+.prologue h1 {
+  margin: 0;
+  font: 950 min(14vw, 22dvh, 110px) / 1.12 var(--mantine-font-family, system-ui);
+  letter-spacing: 0.025em;
+}
+.prologue h1 > span:first-child {
+  display: block;
+  animation: prologue-light calc(var(--length) * 0.15) calc(var(--length) * 0.055) both;
+}
+.title-heat {
+  position: relative;
+  margin: 0.15em 0.06em 0;
+  display: flex;
+  justify-content: space-between;
+  color: #ff4824;
+  font-size: 0.52em;
+}
+.title-heat span,
+.chapter-name strong {
+  animation: prologue-light calc(var(--length) * 0.18) calc(var(--length) * 0.32) both;
+}
+.prologue:not([data-treatment='A']) .title-heat span {
+  animation-name: prologue-ignite;
+}
+.prologue[data-treatment='C'] .title-heat span {
+  animation-delay: calc(var(--length) * (0.27 + var(--i) * 0.036));
+}
+.title-heat i {
+  position: absolute;
+  background: #ffb534;
+  width: 0.074em;
+  aspect-ratio: 1;
+  animation: prologue-ash calc(var(--length) * 0.29) ease-out both;
+}
+.title-heat i:nth-child(odd) {
+  background: #ff5920;
+}
+.prologue .chapter-name {
+  font:
+    800 min(6.3vw, 12dvh, 56px) / 1.4 ui-monospace,
+    monospace;
+  max-width: 96vw;
+  overflow-wrap: anywhere;
+}
+.chapter-name strong {
+  display: block;
+  margin-top: 0.45em;
+  color: var(--primary);
+  text-shadow: 0 0 16px color-mix(in srgb, currentColor 38%, transparent);
+  font-size: 1.03em;
+  text-wrap: balance;
+}
+.prologue button {
+  position: absolute;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  background: #080b0c;
+  color: #ccc;
+  border: 1px solid #444;
+  min-height: 44px;
+  min-width: 92px;
+  cursor: pointer;
+}
+@keyframes prologue-light {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes prologue-ignite {
+  0% {
+    opacity: 0;
+  }
+  50% {
+    color: #ffcb63;
+    text-shadow: 0 0 0.38em #ff6500;
+  }
+  100% {
+    opacity: 1;
+    text-shadow: 0 0 0.2em #fd421e88;
+  }
+}
+@keyframes prologue-ash {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(var(--drift), -1.3em);
+  }
+}

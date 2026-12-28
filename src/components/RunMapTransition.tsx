@@ -1,3 +1,5 @@
+import {departure} from '../dev/departure'
+import {RoadArt} from '../dev/RoadArt'
 import { scheduledStake } from '../game/battleTerms';
 import { SpecialDetails } from './EncounterDetails';
 import { landscape } from './mapLandscape';
@@ -110,13 +112,33 @@ function accessibleNodeLabel(node: RunNode, chapterNumber: number, state: MapNod
   return `${nodeLabel(node)}, ${stateLabel}`;
 }
 
-export function RunMapTransition({ seed, event, onContinue, run, instant }: { run?:GameState; instant?:boolean; seed: string; event: GameEvent; onContinue: () => void }) {
+function CampaignLeg({view,step,damage,duration,settled}:{view:ReturnType<typeof departure>;step:number;damage:number[];duration:number;settled:boolean}){
+ const [t,set]=useState(0)
+ useEffect(()=>{
+ if(settled)return
+ const start=performance.now()
+ let token=0
+ const tick=(now:number)=>{
+ const v=Math.min(1,Math.max(0,(now-start)/duration))
+ set(v)
+ if(v<1)token=requestAnimationFrame(tick)
+ }
+ token=requestAnimationFrame(tick)
+ return ()=>cancelAnimationFrame(token)
+ },[duration,settled])
+ return <RoadArt view={view} step={step} damage={damage} t={settled?1:t} pulse={0}/>
+}
+export function RunMapTransition({ seed, event, onContinue, run, instant, speed,still }: { speed?:import('../game/playback').PlaybackSpeed;still?:boolean; run?:GameState; instant?:boolean; seed: string; event: GameEvent; onContinue: () => void }) {
 
   const [arrival,arrive]=useState(false);
   const [countdown, setCountdown] = useState(MAP_AUTO_CONTINUE_SECONDS);
   const [inspecting, setInspecting] = useState<'trial' | 'treasury' | null>(null);
   const [exiting, setExiting] = useState(false);
-  const reducedMotion = useReducedMotion();
+  const systemMotion = useReducedMotion();
+  const reducedMotion=still||systemMotion
+  const modern=run?.rulesRevision===26&&run.runMode==='normal'
+  const duration=speed==='accelerated'?600:1200
+  const auto=modern?(instant?0:duration+Math.round(duration*.25)):MAP_AUTO_CONTINUE_MS
   const continued = useRef(false);
   const exitingRef = useRef(false);
   const exitTimeoutRef = useRef<number | null>(null);
@@ -132,25 +154,29 @@ export function RunMapTransition({ seed, event, onContinue, run, instant }: { ru
   };
   const beginContinue = () => {
     if (continued.current || exitingRef.current) return;
-    if (reducedMotionRef.current) { continueOnce(); return; }
+    if (reducedMotionRef.current || (modern && instant)) { continueOnce(); return; }
     exitingRef.current = true;
     setExiting(true);
     exitTimeoutRef.current = window.setTimeout(continueOnce, MAP_EXIT_MS);
   };
   useEffect(() => {
     if (inspecting) return;
-    const deadline = performance.now() + MAP_AUTO_CONTINUE_MS;
-    setCountdown(MAP_AUTO_CONTINUE_SECONDS);
+    const deadline = performance.now() + auto;
+    setCountdown(Math.ceil(auto/1000));
     const interval = window.setInterval(() => {
       setCountdown(Math.max(1, Math.ceil((deadline - performance.now()) / 1000)));
     }, 100);
-    const timeout = window.setTimeout(beginContinue, MAP_AUTO_CONTINUE_MS);
+    const timeout = window.setTimeout(beginContinue, auto);
     return () => {
       window.clearInterval(interval);
       window.clearTimeout(timeout);
-      if (exitTimeoutRef.current !== null) window.clearTimeout(exitTimeoutRef.current);
+
     };
-  }, [event.id, inspecting]);
+  }, [event.id, inspecting,auto]);
+  // A speed change during the exit must not cancel its only completion callback.
+  useEffect(() => () => {
+    if (exitTimeoutRef.current !== null) window.clearTimeout(exitTimeoutRef.current);
+  }, [event.id]);
 
   const destination = event.toNode ?? '';
   const destinationRound = Number(destination.match(/\d+/)?.[0] ?? event.round);
@@ -172,8 +198,9 @@ export function RunMapTransition({ seed, event, onContinue, run, instant }: { ru
   const bossColor = kingdom?.primary ?? SCREEN_THEMES[plan?.boss ?? 'round'].accent;
 
   const id=plan?.kingdom;
-  const world=useMemo(()=>id && (event.board.rulesRevision??1)>=20 ? landscape(geography(seed,chapterNumber,id),id):undefined,[id,event.board.rulesRevision,seed,chapterNumber]);
-  const damage=useMemo(()=>world && run ? chapterDamage(run,chapterNumber):[],[run,world,chapterNumber]);
+  const revised=useMemo(()=>modern&&id?departure(seed,chapterNumber,id):undefined,[modern,id,seed,chapterNumber]);
+  const world=useMemo(()=>revised??(id && (event.board.rulesRevision??1)>=20 ? landscape(geography(seed,chapterNumber,id),id):undefined),[revised,id,event.board.rulesRevision,seed,chapterNumber]);
+  const damage=useMemo(()=>world && run ? [...(modern?[0]:[]),...chapterDamage(run,chapterNumber)]:[],[modern,run,world,chapterNumber]);
   const stops=nodes.filter(n=>n.type!=='shop');
   const step=stops.findIndex(n=>n.id===destination);
   const goal=step<0?null:encounterTarget(stops[step],r=>event.board.bossSchedule[r]??null,
@@ -192,9 +219,9 @@ export function RunMapTransition({ seed, event, onContinue, run, instant }: { ru
     style={{ '--map-exit-duration': `${MAP_EXIT_MS}ms`, '--chapter-mini': miniBossColor,
       '--chapter-boss': bossColor } as React.CSSProperties}>
     <div className="map-toolbar">
-      <div className="map-kicker">CHAPTER {chapterNumber}{kingdom && ` · ${kingdom.name}`}</div>
+      <div className="map-kicker">{modern&&chapterNumber===1?'':<>CHAPTER {chapterNumber}{kingdom && ` · ${kingdom.name}`}</>}</div>
       <RunActionPortal><div className="run-action-primary"><div className="map-continue"
-        style={{ '--map-auto-continue-duration': `${MAP_AUTO_CONTINUE_MS}ms` } as React.CSSProperties}>
+        style={{ '--map-auto-continue-duration': `${auto}ms` } as React.CSSProperties}>
         <span className="map-continue-fill" aria-hidden="true" />
         <Button size="sm" variant="transparent" className="map-continue-button" onClick={beginContinue} aria-label="Continue"
           title={`Automatically continues in ${countdown} second${countdown === 1 ? '' : 's'}`}>
@@ -209,7 +236,8 @@ export function RunMapTransition({ seed, event, onContinue, run, instant }: { ru
         {goal!==null&&<span data-testid="current-round-target">{step===5?'END ZONE':'TARGET'} {formatExactScore(scheduledStake(event.board,stops[step].round,goal))}</span>}
       </div>
       <div className="travel-space">
-        <WorldMap map={world.map} scales={world.scales} treasuryColor={treasury.primary} id={id} chapter={chapterNumber} step={step} damage={damage} instant={instant}
+        <WorldMap map={world.map} scales={world.scales} treasuryColor={treasury.primary} id={id} chapter={chapterNumber} step={step+Number(modern)} damage={damage} instant={instant||!!(modern&&reducedMotion)}
+          roadLayer={revised?<CampaignLeg key={event.id} view={revised} step={step+1} damage={damage} duration={duration} settled={!!(instant||reducedMotion||exiting)}/>:undefined}
           merchant={plan.merchantRound ? chapterRoundForRound(plan.merchantRound)-1:undefined}
           visited={event.board.merchant?.chapter===chapterNumber && event.board.merchant.complete}
           inspect={inspect} treasury={treasury.name}/>

@@ -174,7 +174,7 @@ export function GameplayHeader({ board, seed, event, flamePresentation = [], dec
   if (books) specialOfferStatuses.push({ type: 'playbook', label: `Playbook · +${PLAYBOOK_LEVELS * books} levels`,
     description: ITEMS.playbook.description });
   // The boundary Camp previews Chapter 2 while the ledger still settles Round 6.
-  const opening = board.rulesRevision === 26 ? !!board.infernoVisit || (board.shop?.kind === 'post_boss' && !board.bust) : progressive(board) && board.round === 6 && (board.infernoVisit?.chapter === 1 || board.shop?.kind === 'post_boss');
+  const opening = board.rulesRevision === 26 ? chapterPosition(board.round).chapterRound === 6 && (!!board.infernoVisit || (board.shop?.kind === 'post_boss' && !board.bust)) : progressive(board) && board.round === 6 && (board.infernoVisit?.chapter === 1 || board.shop?.kind === 'post_boss');
   const chapter = chapterPosition(board.round + Number(opening));
   const stageLabel = board.runMode === 'scenario' ? `Scenario Round ${formatPlayerNumber(board.round)}`
     : `Chapter ${formatPlayerNumber(chapter.chapterNumber)}, Round ${formatPlayerNumber(chapter.chapterRound)}`;

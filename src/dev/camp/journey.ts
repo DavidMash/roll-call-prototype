@@ -97,7 +97,7 @@ export function journey(
       (stop === 'ordinary' && s.round === 10 && s.phase === 'shop') ||
       stop === 'fresh' ||
       s.phase === 'lost' ||
-      s.round > (stop === 'third' ? 12 : stop === 'ordinary' ? 10 : 9)
+      s.round > (['third','later'].includes(stop) ? 12 : stop === 'ordinary' ? 10 : 9)
     )
       break;
     if (s.phase === 'roundSummary') {
@@ -126,11 +126,11 @@ export function journey(
           for (const b of dice.slice(i + 1))
             if (!forgeCompatibilityError(a, b) && previewForge(a, b, revision).cost <= BigInt(s.temper))
               metrics.pairs.push(classifyForge(a, b));
-        if (stop !== 'third' && stop !== 'full' && stop !== 'ordinary') break;
+        if (stop !== 'third' && stop !== 'later' && stop !== 'full' && stop !== 'ordinary') break;
       }
       if (
         !s.bust &&
-        ({ trainer: 1, visit: 2, dealer: 3, chapter: 5, opening: 6, before: 8 } as Record<string, number>)[
+        ({ treasury:2,trainer: 1, visit: 2, dealer: 3, chapter: 5, opening: 6, before: 8 } as Record<string, number>)[
           stop
         ] === s.round
       )
@@ -186,7 +186,7 @@ export function journey(
         }
       }
       if (revision === 24) stage(stages.at(-1)!);
-      if (stop === 'third' && s.round === 12 && !s.bust) break;
+      if (stop === 'later' && s.round === 12 && !s.bust) break;
       if ((s.round + Number(!s.bust)) % 6 === 0) {
         trial();
         continue;

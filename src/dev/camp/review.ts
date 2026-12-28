@@ -8,7 +8,7 @@ export async function campReview() {
   const url = new URL(location.href);
   const stop =
     [
-      'fresh','third',
+      'fresh','third','later','treasury',
       'receipt',
       'trainer',
       'visit',
@@ -35,9 +35,9 @@ export async function campReview() {
     history.replaceState(null, '', url);
   }
   if (await repo.load('normal')) return repo;
-  const advanced = ['third','before', 'smith', 'full', 'machine', 'fusion', 'forge', 'ordinary'].includes(stop);
+  const advanced = ['third','later','before', 'smith', 'full', 'machine', 'fusion', 'forge', 'ordinary'].includes(stop);
   const { run, chunks } = journey(
-    stop==='third'?'castle-44':'clock-22',
+    ['third','later'].includes(stop)?'castle-44':'clock-22',
     stop === 'historical' ? 24 : url.searchParams.has('road') ? 26 : 25,
     advanced ? 'right' : stop === 'dealer' ? 'save' : 'balanced',
     stop === 'historical' ? 'trainer' : ['machine', 'fusion', 'forge'].includes(stop) ? 'full' : stop,

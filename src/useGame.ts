@@ -170,7 +170,13 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
 
   function publish(next: Resolution) {
     setError(null);
-    const presented = projectHandPlayback(next, rivePresentation, preferredSpeed);
+    let presented = projectHandPlayback(next, rivePresentation, preferredSpeed);
+    if (next.state.rulesRevision === 26 && next.state.infernoVisit?.stage === 'intro'
+        && presented.events.some(e => e.type === 'CHAPTER_STARTED')) {
+      // The opening cinematic already shows this arrival. Keep the original journal intact.
+      presented = {...presented, events: presented.events.filter(e =>
+        e.type !== 'SPECIAL_EFFECT_TRIGGERED' || e.message !== 'You approach the campfire.')};
+    }
     tracePackage(next.events, presented.events, next.state.nextActionId, rivePresentation);
     setResult(presented);
     const barrier = preferredSpeed === 'instant' ? presented.events.findIndex(isPlaybackBarrier) : -1;

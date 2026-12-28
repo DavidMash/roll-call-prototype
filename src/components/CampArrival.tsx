@@ -2,6 +2,7 @@ import { Cinema } from '../dev/camp/Cinema';
 import { Scene } from '../dev/camp/Scene';
 import { clearing, fireDefaults } from '../dev/camp/clearing';
 import '../dev/camp/camp.css';
+import { departure } from '../dev/departure';
 import { landscape } from './mapLandscape';
 import { geography } from '../game/worldMap';
 import { guardian, kingdomForChapter } from '../game/kingdoms';
@@ -12,21 +13,25 @@ import { firstGift } from '../game/campProgress';
 
 export function CampArrival({
   run,
+  visit,
   submit,
   speed,
   still,
 }: {
   run: GameState;
+  visit?: () => void;
   submit: (a: Action) => void;
   speed: PlaybackSpeed;
   still: boolean;
 }) {
   const gift = firstGift(run);
-  const film = gift ? 'Inferno' : run.shop!.arrival!;
-  const chapter = chapterNumberForRound(run.round);
+  const film = visit ? 'Visit' : gift ? 'Inferno' : run.shop!.arrival!;
+  const modern = run.rulesRevision === 26;
+  const opening = modern && (gift || visit);
+  const chapter = chapterNumberForRound(run.round + Number(!!opening));
   const local = chapterRoundForRound(run.round);
   const id = run.chapterPlans[chapter]?.kingdom ?? kingdomForChapter(run.seed, chapter);
-  const { map } = landscape(geography(run.seed, chapter, id), id);
+  const { map } = modern ? departure(run.seed, chapter, id) : landscape(geography(run.seed, chapter, id), id);
   return (
     <main className="night-lab clean">
       <section className="night-stage">
@@ -38,17 +43,19 @@ export function CampArrival({
           speed={speed}
           still={still}
           reaction
-          onComplete={() =>
-            submit(
-              gift
-                ? { type: 'ADVANCE_INFERNO_VISIT', chapter: 1, stage: 'intro' }
-                : { type: 'ACK_CAMP', visitId: run.shop!.visitId! },
-            )
+          onComplete={
+            visit ??
+            (() =>
+              submit(
+                gift
+                  ? { type: 'ADVANCE_INFERNO_VISIT', chapter: 1, stage: 'intro' }
+                  : { type: 'ACK_CAMP', visitId: run.shop!.visitId! },
+              ))
           }
         >
           <Scene
             variant="B"
-            sides={clearing(map, local)}
+            sides={clearing(map, opening ? 1 : local + Number(modern))}
             uniform={id === 'hypnotized'}
             guides={false}
             surround={{

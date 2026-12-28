@@ -14,8 +14,8 @@ import { SpecialDetails } from './EncounterDetails';
 
 // Preview the same immutable launch that Begin Battle will consume. No engine
 // entry, opening rolls, action clocks or NPC controllers exist on this screen.
-export function EncounterArrival({run,instant,resumed,begin,prepared}:{
-  run:GameState; prepared?:Launch; instant:boolean; resumed?:boolean; begin:(launch?:Launch)=>void;
+export function EncounterArrival({run,speed,still,instant,resumed,begin,prepared}:{
+  speed?:import('../game/playback').PlaybackSpeed; still?:boolean;run:GameState; prepared?:Launch; instant:boolean; resumed?:boolean; begin:(launch?:Launch)=>void;
 }) {
   const round=run.round+Number(!run.bust);
   const treasury=treasuryAt(run,round);
@@ -24,7 +24,7 @@ export function EncounterArrival({run,instant,resumed,begin,prepared}:{
   const [intro,reveal]=useState(!instant&&!resumed&&!!launch);
   const boss=run.bossSchedule[round]!;
   const node=encounterNode(round,boss,treasury);
-  if(map) return <RunMapTransition run={run} seed={run.seed} event={{
+  if(map) return <RunMapTransition speed={speed} still={still} run={run} seed={run.seed} event={{
     type:'MAP_TRANSITION',board:run,round,id:run.nextActionId,message:'',fromNode:run.currentNodeId,toNode:node.id,
     boss,nodeType:node.type,direction:'forward',
   }} onContinue={()=>travel(false)}/>;

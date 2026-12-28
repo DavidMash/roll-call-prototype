@@ -36,7 +36,9 @@ export function LandingScreen({ unavailable, failedLoads, resumableRun, records,
   const [dailyDetailsOpen, setDailyDetailsOpen] = useState(false);
   const [dailyTab, setDailyTab] = useState<string | null>('today');
   const [dailyRefreshing, setDailyRefreshing] = useState(false);
-  const position = resumableRun ? chapterPosition(resumableRun.round) : null;
+  const position = resumableRun ? chapterPosition(resumableRun.round +
+    (resumableRun.rulesRevision === 26 && chapterPosition(resumableRun.round).chapterRound === 6 && (resumableRun.infernoVisit ||
+      (resumableRun.shop?.kind === 'post_boss' && !resumableRun.bust)) ? 1 : 0)) : null;
   const summary = resumableRun && position
     ? `C${position.chapterNumber} R${position.chapterRound} · ${formatPlayerNumber(resumableRun.gold)}G · ${lifeDisplay(resumableRun.lives)}` : '';
   const continueLabel = resumableRun && position
