@@ -71,6 +71,7 @@ const icons = {
   castle: 'M-20 15V-13H-14V-7H-8V0H8V-7H14V-13H20V15ZM-6 15V8Q0-2 6 8V15M0 0V-21L11-17L0-13',
   treasury: 'M-17 13H17M-14 8H14M-11 5V-5M0 5V-5M11 5V-5M-18-9L0-18L18-9Z',
 };
+export { art as mapArt, grouped, broken, row };
 const px = (x: number) => 72 + x * 52;
 const loc = ([x, y]: Point) => `translate(${px(x)} ${px(8 - y)})`;
 type Props = {

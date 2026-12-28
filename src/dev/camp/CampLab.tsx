@@ -1,0 +1,320 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useReducedMotion } from '@mantine/hooks';
+import { geography, outskirts, type Feature } from '../../game/worldMap';
+import { KINGDOM_IDS } from '../../game/kingdoms';
+import { TREASURIES, treasuryForChapter } from '../../game/treasuries';
+import { landscape } from '../../components/mapLandscape';
+import { WorldMap, mapArt } from '../../components/WorldMap';
+import { clearing, fireDefaults, names, sizes } from './clearing';
+import { Scene } from './Scene';
+import { Eyes } from './Artwork';
+import './camp.css';
+
+const presets: Record<string, string> = {
+  'First night': 'chapter=1&round=2&state=0',
+  Trainer: 'chapter=1&round=2&state=1',
+  Dealer: 'chapter=1&round=4&state=2',
+  'Before Inferno': 'round=1&state=2',
+  'After Inferno': 'round=1&state=3',
+  Smith: 'round=4&state=4',
+  'All four': 'state=4',
+  'Guardian eve': 'round=6',
+  Aftermath: 'chapter=3&damage=3&round=2&edge=Woodland&seed=ember-5&kingdom=clockwork',
+  Mixed: 'left=pines&right=houses',
+  ...Object.fromEntries(KINGDOM_IDS.map((k) => [k, 'kingdom=' + k + '&round=6&chapter=3&view=Map'])),
+};
+const rounds = [1, 2, 3, 4, 5, 6],
+  features = Object.keys(mapArt) as Feature[];
+export default function CampLab() {
+  const [q, set] = useState(() => new URLSearchParams(location.search));
+  const reduced = useReducedMotion();
+  const get = (key: string) => q.get(key) ?? '';
+  function choice<T extends string>(k: string, list: readonly T[], fallback: T) {
+    return list.find((x) => x === get(k)) ?? fallback;
+  }
+  function num(k: string, fallback: number, min: number, max: number) {
+    const n = Number(get(k) || fallback);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
+  }
+  function update(changes: Record<string, string | number> | string) {
+    const next = typeof changes === 'string' ? new URLSearchParams(changes) : new URLSearchParams(q);
+    if (typeof changes !== 'string')
+      for (const [k, v] of Object.entries(changes))
+        if (v === '') next.delete(k);
+        else next.set(k, String(v));
+    history.replaceState(null, '', location.pathname + '?' + next);
+    set(next);
+  }
+  const clean = get('clean') === '1';
+  useEffect(() => {
+    function esc(e: KeyboardEvent) {
+      if (e.key === 'Escape' && clean) update({ clean: '' });
+      if (clean && e.key === 'ArrowRight')
+        update({ edge: outskirts[(outskirts.indexOf(map.edge) + 1) % outskirts.length] });
+    }
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [q]);
+  const seed = get('seed') || 'roll-1ulvv9w-1gxjgop',
+    chapter = num('chapter', 2, 1, 10000),
+    round = num('round', 4, 1, 6),
+    source = num('source', round - 1, 0, 6);
+  const id = choice('kingdom', KINGDOM_IDS, 'militant'),
+    edge = outskirts.find((x) => x === get('edge'));
+  const { map, scales } = useMemo(
+    () => landscape(geography(seed, chapter, id, edge), id),
+    [seed, chapter, id, edge],
+  );
+  const bank = TREASURIES[treasuryForChapter(seed, chapter, 24)];
+  const band = chapter === 1 || !source ? 0 : num('damage', 0, 0, 3);
+  const damage = rounds.map((i) => (i === source ? band : 0));
+  const local = clearing(map, chapter, source, damage);
+  const sides = local.map((side, i) => {
+    const k = features.find((f) => f === get(i ? 'right' : 'left'));
+    return k
+      ? {
+          ...side,
+          district: false,
+          kind: k,
+          level: ['peaks', 'rock', 'pond', 'water'].includes(k) || band < 2 ? 0 : band,
+        }
+      : side;
+  });
+  const view = choice('view', ['Scene', 'Compare', 'Map', 'Eyes'] as const, 'Scene');
+  const variant = choice('variant', ['A', 'B', 'C'] as const, 'B');
+  const state = num('state', 4, 0, 4);
+  const percent = (key: string) => num(key, 100, 0, 200) / 100;
+  const visible = names.map((n, i) => !!num(n, Number(i < state), 0, 1));
+  const fire = {
+    ...fireDefaults,
+    particles: num('particles', 118, 20, 230),
+    glow: percent('glow'),
+    smoke: percent('smoke'),
+    sparks: percent('sparks'),
+  };
+  const still = !!num('reduced', Number(reduced), 0, 1);
+  function select(k: string, label: string, options: readonly (string | number)[], value: string | number) {
+    return (
+      <label>
+        {label}
+        <select
+          aria-label={label}
+          value={value}
+          onChange={(e) =>
+            update({
+              [k]: e.target.value,
+              ...(k === 'state' ? Object.fromEntries(names.map((n) => [n, ''])) : {}),
+            })
+          }
+        >
+          {options.map((x) => (
+            <option key={x} value={x}>
+              {x === '' ? 'Auto' : x}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+  function toggle(k: string, label: string, checked = get(k) === '1') {
+    return (
+      <label>
+        <input type="checkbox" checked={checked} onChange={() => update({ [k]: Number(!checked) })} />
+        {label}
+      </label>
+    );
+  }
+  return (
+    <main className={'night-lab' + (clean ? ' clean' : '')}>
+      <section className={'night-stage ' + view} onDoubleClick={() => update({ clean: clean ? '' : 1 })}>
+        {view === 'Map' && (
+          <div className="origin" title="White marker indicates the Camp source">
+            <WorldMap
+              map={map}
+              chapter={chapter}
+              id={id}
+              step={Math.max(0, source - 1)}
+              damage={damage}
+              scales={scales}
+              instant
+              treasury={bank.name}
+              treasuryColor={bank.primary}
+            />
+            <svg className="survey" viewBox="0 0 560 560">
+              {local.map(({ at }, i) => (
+                <circle
+                  key={i}
+                  cx={72 + 52 * at[0]}
+                  cy={488 - 52 * at[1]}
+                  r="30"
+                  fill="none"
+                  stroke="#ffda81"
+                  strokeDasharray="4 5"
+                  strokeWidth="1.8"
+                />
+              ))}
+            </svg>
+          </div>
+        )}
+        {view === 'Eyes' ? (
+          <svg viewBox="0 0 600 440">
+            {names.map((n, i) => (
+              <g key={n} transform={'translate(0 ' + (65 + 105 * i) + ')'}>
+                {[125, 355, 530].map((x, j) => (
+                  <g
+                    key={x}
+                    opacity={j === 2 ? 0.72 : 1}
+                    transform={'translate(' + x + ' 0) scale(' + (j === 2 ? 0.58 : 1.65) + ')'}
+                  >
+                    <Eyes index={i} alt={j === 1} />
+                  </g>
+                ))}
+              </g>
+            ))}
+          </svg>
+        ) : (
+          ((view === 'Compare' ? ['A', 'B', 'C'] : [variant]) as (keyof typeof sizes)[]).map((v) => (
+            <Scene
+              key={view + v}
+              variant={v}
+              sides={sides}
+              uniform={id === 'hypnotized'}
+              ember={band === 1}
+              moon={num('moon', round, 1, 6)}
+              light={percent('moonlight')}
+              visible={visible}
+              alt={get('alt') === '1'}
+              eyes={percent('brightness')}
+              scale={Math.min(1.5, Math.max(0.5, percent('scale')))}
+              density={num('density', 1, 0, 2)}
+              fire={fire}
+              zoom={Math.min(1.4, Math.max(0.5, percent('fire')))}
+              blink={!still && get('fixed') !== '1'}
+              paused={still || get('pause') === '1'}
+              frame={num('ms', 1250, 0, 60000) / 1000}
+            />
+          ))
+        )}
+      </section>
+      {!clean && (
+        <aside>
+          <header>
+            Camp <span> / Night studies</span>
+          </header>
+          <nav>
+            <button onClick={() => update({ clean: 1 })}>Fullscreen</button>
+            <button onClick={() => update({ pause: get('pause') === '1' ? '' : 1 })}>
+              {get('pause') === '1' ? 'Resume' : 'Pause'}
+            </button>
+            <button onClick={() => update('')}>Reset</button>
+          </nav>
+          <label>
+            Preset
+            <select value="" onChange={(e) => update(presets[e.target.value])}>
+              <option disabled value="">
+                Choose…
+              </option>
+              {Object.keys(presets).map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+          </label>
+          {select('view', 'View', ['Scene', 'Compare', 'Map', 'Eyes'], view)}
+          {select('variant', 'Composition', ['A', 'B', 'C'], variant)}
+          <h3>Geography</h3>
+          <output>
+            {map.edge} · {source ? 'R' + source : 'Arrival'} ({map.path[Math.max(0, source - 1)].join(', ')})
+            <br />
+            {local.map((x, i) => (
+              <span key={i}>
+                {i ? 'Right' : 'Left'} · {x.kind} at {x.range.toFixed(2)} grid units{' '}
+                {get(i ? 'right' : 'left') ? '(overridden)' : ''}
+                <br />
+              </span>
+            ))}
+            White marker = source. Dotted rings = landmarks. Nearest landmark + nearby counterpoint. Damage
+            preview uses the selected stop only.
+          </output>
+          <label>
+            Seed
+            <input value={seed} onChange={(e) => update({ seed: e.target.value })} />
+          </label>
+          {select('kingdom', 'Kingdom', KINGDOM_IDS, id)}
+          <label>
+            Chapter
+            <input
+              type="number"
+              min="1"
+              max="10000"
+              value={chapter}
+              onChange={(e) => update({ chapter: e.target.value })}
+            />
+          </label>
+          {select('round', 'Upcoming Round', rounds, round)}
+          {select('source', 'Source · 0 arrival', ['', 0, ...rounds], get('source'))}
+          {select('edge', 'Outskirts', ['', ...outskirts], get('edge'))}
+          {['left', 'right'].map((k) => (
+            <div key={k}>{select(k, k, ['', ...features], get(k))}</div>
+          ))}
+          {select('damage', 'Damage · 0–3', [0, 1, 2, 3], band)}
+          {select('density', 'Scenery layers', [0, 1, 2], num('density', 1, 0, 2))}
+          {select('moon', 'Moon', ['', ...rounds], get('moon'))}
+          <h3>Watchers</h3>
+          {select('state', 'Discovery', [0, 1, 2, 3, 4], state)}
+          <nav>
+            {names.map((n, i) => (
+              <div key={n}>{toggle(n, n, visible[i])}</div>
+            ))}
+          </nav>
+          {toggle('alt', 'Alternative eyes')}
+          {toggle('fixed', 'Disable blinks')}
+          <h3>Atmosphere</h3>
+          {['brightness', 'scale', 'moonlight', 'fire', 'particles', 'glow', 'smoke', 'sparks'].map(
+            (k, i) => {
+              const min = [0, 50, 0, 50, 20, 0, 0, 0][i],
+                max = [200, 150, 200, 140, 230, 200, 200, 200][i],
+                value = num(k, k === 'particles' ? 118 : 100, min, max);
+              return (
+                <label key={k}>
+                  {
+                    [
+                      'Eye light',
+                      'Eye size',
+                      'Moon light',
+                      'Fire size',
+                      'Particles',
+                      'Glow',
+                      'Smoke',
+                      'Sparks',
+                    ][i]
+                  }{' '}
+                  · {value}
+                  <input
+                    type="range"
+                    min={min}
+                    max={max}
+                    value={value}
+                    onChange={(e) => update({ [k]: e.target.value })}
+                  />
+                </label>
+              );
+            },
+          )}
+          {toggle('reduced', 'Reduced motion', still)}
+          <label>
+            Capture ms
+            <input
+              type="number"
+              value={num('ms', 1250, 0, 60000)}
+              onChange={(e) => update({ ms: e.target.value, pause: 1 })}
+            />
+          </label>
+          <output>
+            Right arrow cycles outskirts in fullscreen. Double-click the scene to toggle fullscreen. Esc
+            returns. Copy the address to share.
+          </output>
+        </aside>
+      )}
+    </main>
+  );
+}

@@ -1,0 +1,110 @@
+.night-lab {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 325px;
+  background: black;
+  color: #e0ecfc;
+  font:
+    14px/1.5 ui-monospace,
+    Consolas,
+    monospace;
+}
+.night-stage {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.night-stage > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+.night-stage .survey {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  pointer-events: none;
+}
+.night-stage .origin {
+  position: relative;
+  width: min(48%, 90dvh);
+}
+.night-stage .atlas * {
+  animation: none !important;
+}
+.night-lab aside {
+  overflow: auto;
+  background: #0a1018;
+  border-left: 1px solid #1f3343;
+  padding: 20px;
+}
+.night-lab header {
+  font-size: 20px;
+  margin-bottom: 14px;
+  color: #ffc06b;
+}
+.night-lab header span,
+.night-lab output {
+  color: #95a9be;
+}
+.night-lab output {
+  display: block;
+  font-size: 12px;
+  margin: 10px 0;
+}
+.night-lab nav,
+.night-lab label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin: 6px 0;
+}
+.night-lab label:not(:has(input[type='checkbox'])) {
+  justify-content: space-between;
+}
+.night-lab h3 {
+  font: inherit;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #86e2de;
+  margin: 20px 0 6px;
+}
+.night-lab :is(select, input, button) {
+  border: 1px solid #2d4257;
+  background: #111e2c;
+  color: inherit;
+  font: inherit;
+  border-radius: 4px;
+  padding: 5px;
+  accent-color: #eeb566;
+}
+.night-lab :is(select, input:not([type='checkbox'])) {
+  width: 135px;
+}
+.night-lab button:hover {
+  border-color: #ffc06b;
+}
+@media (max-width: 760px) {
+  .night-lab {
+    grid-template-columns: 1fr;
+    grid-template-rows: 54dvh minmax(0, 1fr);
+  }
+  .night-stage.Map {
+    flex-direction: column;
+  }
+  .night-stage .origin {
+    width: min(90vw, 24dvh);
+  }
+}
+.night-lab.clean {
+  grid-template-columns: 100%;
+  grid-template-rows: 100%;
+}
