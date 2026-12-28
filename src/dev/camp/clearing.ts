@@ -1,17 +1,15 @@
 import { distance, type geography } from '../../game/worldMap';
-import { scars } from '../../components/mapLandscape';
 
 // Read the fitted map, never reroll the landscape. A zero source means arrival.
 export function clearing(
   map: ReturnType<typeof geography>,
-  chapter: number,
+
   source: number,
-  evidence: number[],
 ) {
   const center = map.path[Math.max(0, source - 1)];
-  const hits = scars(map, evidence, source, chapter);
+
   const closest = map.scenery
-    .map((item, index) => ({ ...item, index, level: hits[index], range: distance(center, item.at) }))
+    .map((item, index) => ({ ...item, index, range: distance(center, item.at) }))
     .sort((a, b) => a.range - b.range);
   const first = closest[0];
   // Prefer a different motif across the clearing if it is still local.
@@ -28,7 +26,7 @@ export function clearing(
 }
 export type Side = ReturnType<typeof clearing>[number];
 export const names = ['Trainer', 'Dealer', 'Inferno', 'Smith'];
-export const variants = ['A', 'B', 'C'];
+
 export const sizes = { A: 1.16, B: 1, C: 0.81 };
 export const fireDefaults = {
   particles: 118,

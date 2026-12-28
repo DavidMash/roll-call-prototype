@@ -11,18 +11,19 @@ it('reads existing fitted landmarks without rerolling, mutating or moving them b
       const before = structuredClone(map);
       for (let source = 0; source <= 6; source++) {
         const origin = map.path[Math.max(0, source - 1)];
-        const sides = clearing(map, 3, source, []);
+        const sides = clearing(map, source);
         expect(Math.min(...sides.map((x) => x.range))).toBe(
           Math.min(...map.scenery.map((x) => distance(origin, x.at))),
         );
         expect(sides[0].index).not.toEqual(sides[1].index);
         const evidence = map.path.map(() => 3);
-        expect(clearing(map, 1, source, evidence)).toEqual(sides);
+        expect(scars(map, evidence, source, 1).every((x) => x === 0)).toBe(true);
         const strikes = scars(map, evidence, source, 3);
-        for (const x of clearing(map, 3, source, evidence)) {
-          expect(x.level).toBe(strikes[x.index]);
-          expect(sides).toContainEqual({ ...x, level: 0 });
-          if (x.level) {
+        expect(clearing(map, source)).toEqual(sides);
+        for (const x of sides) {
+          expect(x).not.toHaveProperty('level');
+          expect(x.kind).toBe(map.scenery[x.index].kind);
+          if (strikes[x.index]) {
             hit++;
             expect(['rock', 'peaks', 'pond', 'water']).not.toContain(x.kind);
           }
@@ -36,5 +37,7 @@ it('reads existing fitted landmarks without rerolling, mutating or moving them b
 it('finds a fixed woodland comparison with a visibly broken pine', () => {
   const { map } = landscape(geography('ember-5', 3, 'clockwork', 'Woodland'), 'clockwork');
   for (const band of [2, 3])
-    expect(clearing(map, 3, 1, [band]).some((x) => x.level === band && x.kind === 'pines')).toBe(true);
+    expect(
+      clearing(map, 1).some((x) => scars(map, [band], 1, 3)[x.index] === band && x.kind === 'pines'),
+    ).toBe(true);
 });

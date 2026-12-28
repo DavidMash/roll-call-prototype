@@ -1,13 +1,15 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Gear, Logs, Border, Eyes } from './Artwork';
 import { drawFire } from './hearth';
-import { names, sizes, type Fire, type Side } from './clearing';
+import { names, sizes, type Fire } from './clearing';
 
+import { Framing, type Edge, type Surround } from './Framing';
 type Props = {
   variant: keyof typeof sizes;
-  sides: Side[];
+  sides: Edge[];
   uniform: boolean;
-  ember: boolean;
+  surround: Surround;
+  guides: boolean;
   moon: number;
   light: number;
   visible: boolean[];
@@ -40,6 +42,7 @@ export function Scene(p: Props) {
   useLayoutEffect(() => {
     const el = root.current!,
       ctx = canvas.current!.getContext('2d')!;
+    const reflections = el.querySelectorAll<SVGGElement>('[data-reflection]');
     const glow = el.querySelector<SVGElement>('[data-light]')!,
       eyes = el.querySelectorAll<SVGGElement>('[data-eye]');
     let raf = 0,
@@ -56,6 +59,9 @@ export function Scene(p: Props) {
             sizes[p.variant] *
             (1 + p.fire.flicker * (Math.sin(t * 7) + Math.sin(t * 11) * 0.6)),
         ),
+      );
+      reflections.forEach(
+        (node) => (node.style.opacity = String(Math.min(1, Number(glow.style.opacity) * 1.16))),
       );
       eyes.forEach((node) => {
         const i = Number(node.dataset.eye);
@@ -108,21 +114,49 @@ export function Scene(p: Props) {
     fx = 0.65 * w;
   const r = (p.moon === 6 ? 24 : 20) * spread;
   const terminator = [0, 0.85, 0.51, 0, -0.5, -0.86, -1][p.moon];
-  const stars = [
-    [0.09, 0.15],
-    [0.126, 0.28],
-    [0.25, 0.095],
-    [0.32, 0.24],
-    [0.41, 0.12],
-    [0.61, 0.218],
-    [0.67, 0.1],
-    [0.73, 0.23],
-    [0.92, 0.13],
-    [0.915, 0.307],
-    [0.065, 0.44],
-    [0.447, 0.469],
-    [0.95, 0.29],
-  ];
+  const original = p.surround.frame === 'Original';
+  const approach = p.surround.frame === 'F3' ? 0.024 : p.surround.frame === 'F1' ? -0.018 : 0;
+  const low = (n: number, f: number) => ground - Math.max(n * spread, h * f);
+  const positions = original
+    ? [
+        [0.206 * w, 0.344 * h, 0.56],
+        [0.837 * w, 0.376 * h, 0.55],
+        [0.48 * w, 0.297 * h, 0.81],
+        [0.342 * w, 0.398 * h, 0.52],
+      ]
+    : [
+        [w * (0.247 + approach), low(113, 0.151), 0.56],
+        [w * (0.769 - approach), low(137, 0.178), 0.55],
+        [w * 0.499, low(226, 0.265), 0.81],
+        [w * 0.39, low(174, 0.185), 0.52],
+      ];
+  const stars = !original
+    ? [
+        [0.14, 0.118],
+        [0.25, 0.065],
+        [0.31, 0.181],
+        [0.39, 0.113],
+        [0.57, 0.046],
+        [0.659, 0.154],
+        [0.741, 0.089],
+        [0.864, 0.146],
+        [0.196, 0.211],
+      ]
+    : [
+        [0.09, 0.15],
+        [0.126, 0.28],
+        [0.25, 0.095],
+        [0.32, 0.24],
+        [0.41, 0.12],
+        [0.61, 0.218],
+        [0.67, 0.1],
+        [0.73, 0.23],
+        [0.92, 0.13],
+        [0.915, 0.307],
+        [0.065, 0.44],
+        [0.447, 0.469],
+        [0.95, 0.29],
+      ];
   return (
     <svg
       ref={root}
@@ -130,6 +164,7 @@ export function Scene(p: Props) {
       role="img"
       aria-label="Moonlit clearing with a traveling sack and campfire"
       viewBox={'0 0 ' + w + ' ' + h}
+      data-frame={p.surround.frame}
       data-variant={p.variant}
     >
       <defs>
@@ -184,23 +219,30 @@ export function Scene(p: Props) {
             style={{ filter: 'drop-shadow(0 0 4px #82baff)' }}
           />
         </g>
-        {p.sides.map((side, i) => (
-          <g
-            key={i}
-            transform={
-              'translate(' +
-              (i ? w - 68 * s : 68 * s) +
-              ' ' +
-              (ground - (w < 740 ? Math.max(126, Math.min(h * 0.182, 174)) * s : h * (i ? 0.106 : 0.132))) +
-              ') scale(' +
-              s +
-              ')'
-            }
-          >
-            <Border side={side} uniform={p.uniform} density={p.density} mirror={!!i} ember={p.ember} />
-          </g>
-        ))}
+        {original &&
+          p.sides.map((side, i) => (
+            <g
+              key={i}
+              transform={
+                'translate(' +
+                (i ? w - 68 * s : 68 * s) +
+                ' ' +
+                (ground - (w < 740 ? Math.max(126, Math.min(h * 0.182, 174)) * s : h * (i ? 0.106 : 0.132))) +
+                ') scale(' +
+                s +
+                ')'
+              }
+            >
+              <Border
+                side={{ ...side, kind: side.kind === 'cactus' ? 'grass' : side.kind }}
+                uniform={p.uniform}
+                density={p.density}
+                mirror={!!i}
+              />
+            </g>
+          ))}
       </g>
+      {!original && <Framing config={p.surround} w={w} h={h} ground={ground} sides={p.sides} id={id} />}
       <g data-layer="hearth">
         <g data-light="">
           <circle cx={fx} cy={fy - 32 * s} r={p.fire.radius * s} fill={'url(#' + id + 'warm)'} />
@@ -229,21 +271,35 @@ export function Scene(p: Props) {
         </g>
       </g>
       <g data-layer="watchers">
-        {[
-          [0.206, 0.344, 0.56],
-          [0.837, 0.376, 0.55],
-          [0.48, 0.297, 0.81],
-          [0.342, 0.398, 0.52],
-        ].map(
+        {positions.map(
           ([x, y, z], i) =>
             p.visible[i] && (
               <g
                 key={i}
                 opacity={Math.min(1, p.eyes * 0.74 * sizes[p.variant])}
-                transform={'translate(' + x * w + ' ' + y * h + ') scale(' + z * p.scale * spread + ')'}
+                transform={
+                  'translate(' +
+                  x +
+                  ' ' +
+                  y +
+                  ') scale(' +
+                  z * Math.min(p.scale, original ? 1.5 : w / 455) * spread +
+                  ')'
+                }
               >
                 <g data-eye={i} aria-label={names[i]}>
-                  <Eyes index={i} alt={p.alt} />
+                  {p.guides && (
+                    <rect
+                      x="-57"
+                      y="-25"
+                      width="114"
+                      height="50"
+                      stroke="white"
+                      strokeDasharray="5 3"
+                      fill="none"
+                    />
+                  )}
+                  <Eyes index={i} alt={original ? p.alt : i === 1} />
                 </g>
               </g>
             ),

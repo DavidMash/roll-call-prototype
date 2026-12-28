@@ -108,3 +108,14 @@
   grid-template-columns: 100%;
   grid-template-rows: 100%;
 }
+.night-stage {
+  container-type: inline-size;
+}
+.night-stage [data-layer='surroundings'] path {
+  vector-effect: non-scaling-stroke;
+  stroke-width: clamp(1.25px, 0.19cqw, 3px);
+}
+.night-stage.Compare [data-layer='surroundings'] path,
+.night-stage.Map [data-layer='surroundings'] path {
+  stroke-width: 1.4px;
+}

@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import gaze from '../../assets/encounters/inferno-gaze.webp';
-import { mapArt, grouped, broken, row } from '../../components/WorldMap';
+import { mapArt, grouped, row } from '../../components/WorldMap';
 import type { Side } from './clearing';
 
 export function Border({
@@ -8,15 +8,13 @@ export function Border({
   mirror,
   density,
   uniform,
-  ember,
 }: {
   side: Side;
   mirror: boolean;
   density: number;
   uniform: boolean;
-  ember: boolean;
 }) {
-  const { kind: k, level } = side;
+  const { kind: k } = side;
   const inert = ['rock', 'peaks', 'water', 'pond'].includes(k);
   const color = inert
     ? '#6895ae'
@@ -25,9 +23,7 @@ export function Border({
       : /pine|grass|reed|garden/.test(k)
         ? '#408b82'
         : '#7a899f';
-  const path =
-    (level === 3 && broken[k]) ||
-    (uniform && k === 'houses' && side.district ? row : grouped[k] || mapArt[k]);
+  const path = uniform && k === 'houses' && side.district ? row : grouped[k] || mapArt[k];
   const tall = /pine|watch|clock|mill|dead/.test(k);
   return (
     <g fill="none" stroke={color} strokeLinejoin="round" strokeLinecap="round">
@@ -44,26 +40,9 @@ export function Border({
             ')'
           }
         >
-          <path
-            d={path}
-            opacity={(i ? 0.36 : 0.68) - level * 0.085}
-            pathLength={100}
-            strokeDasharray={level === 2 ? '42 5 53' : level === 3 && !broken[k] ? '22 8 32 6 32' : undefined}
-            strokeWidth={i ? 1.24 : 0.84}
-          />
+          <path d={path} opacity={i ? 0.36 : 0.68} strokeWidth={i ? 1.24 : 0.84} />
         </g>
       ))}
-      {!inert && (level || ember) ? (
-        <path
-          stroke="none"
-          fill="#fa692f"
-          d={
-            'M-6 19h3v3h-3z' +
-            (level ? 'M3 11h3v3h-3zM12 16h2v2h-2z' : '') +
-            (level === 3 ? 'M-12 4h4v4h-4zM8 -5h2v2h-2z' : '')
-          }
-        />
-      ) : null}
     </g>
   );
 }

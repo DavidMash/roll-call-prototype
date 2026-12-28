@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useReducedMotion } from '@mantine/hooks';
 import { geography, outskirts, type Feature } from '../../game/worldMap';
-import { KINGDOM_IDS } from '../../game/kingdoms';
+import { guardian, KINGDOM_IDS } from '../../game/kingdoms';
 import { TREASURIES, treasuryForChapter } from '../../game/treasuries';
 import { landscape } from '../../components/mapLandscape';
 import { WorldMap, mapArt } from '../../components/WorldMap';
-import { clearing, fireDefaults, names, sizes } from './clearing';
+import { clearing, fireDefaults, names } from './clearing';
 import { Scene } from './Scene';
 import { Eyes } from './Artwork';
+import { treatments, type Motif } from './Framing';
 import './camp.css';
 
 const presets: Record<string, string> = {
@@ -19,12 +20,15 @@ const presets: Record<string, string> = {
   Smith: 'round=4&state=4',
   'All four': 'state=4',
   'Guardian eve': 'round=6',
-  Aftermath: 'chapter=3&damage=3&round=2&edge=Woodland&seed=ember-5&kingdom=clockwork',
+  'Map scars only': 'view=Map&chapter=3&scar=1&round=2&edge=Woodland&seed=ember-5&kingdom=clockwork',
+  Desert: 'left=cactus&right=rock',
+  Woodland: 'left=pines&right=pine',
+  Village: 'left=houses&right=watch',
   Mixed: 'left=pines&right=houses',
   ...Object.fromEntries(KINGDOM_IDS.map((k) => [k, 'kingdom=' + k + '&round=6&chapter=3&view=Map'])),
 };
 const rounds = [1, 2, 3, 4, 5, 6],
-  features = Object.keys(mapArt) as Feature[];
+  features: Motif[] = [...(Object.keys(mapArt) as Feature[]), 'cactus'];
 export default function CampLab() {
   const [q, set] = useState(() => new URLSearchParams(location.search));
   const reduced = useReducedMotion();
@@ -49,6 +53,7 @@ export default function CampLab() {
   useEffect(() => {
     function esc(e: KeyboardEvent) {
       if (e.key === 'Escape' && clean) update({ clean: '' });
+      if (clean && e.key === 'ArrowUp') update({ frame: treatments[(treatments.indexOf(framing) + 1) % 4] });
       if (clean && e.key === 'ArrowRight')
         update({ edge: outskirts[(outskirts.indexOf(map.edge) + 1) % outskirts.length] });
     }
@@ -66,20 +71,20 @@ export default function CampLab() {
     [seed, chapter, id, edge],
   );
   const bank = TREASURIES[treasuryForChapter(seed, chapter, 24)];
-  const band = chapter === 1 || !source ? 0 : num('damage', 0, 0, 3);
-  const damage = rounds.map((i) => (i === source ? band : 0));
-  const local = clearing(map, chapter, source, damage);
+  const scar = chapter > 1 && source > 0 && source < 6 && get('scar') === '1';
+  const damage = rounds.map((i) => (scar && i === source ? 3 : 0));
+  const local = clearing(map, source);
   const sides = local.map((side, i) => {
-    const k = features.find((f) => f === get(i ? 'right' : 'left'));
-    return k
-      ? {
-          ...side,
-          district: false,
-          kind: k,
-          level: ['peaks', 'rock', 'pond', 'water'].includes(k) || band < 2 ? 0 : band,
-        }
-      : side;
+    const kind = features.find((f) => f === get(i ? 'right' : 'left'));
+    return kind ? { ...side, district: false, kind } : side;
   });
+  const framing = choice('frame', treatments, q.has('variant') ? 'Original' : 'F2');
+  const landmark = map.scenery.find(
+    (item, i) =>
+      item.district &&
+      !local.some((x) => x.index === i) &&
+      ['watch', 'gate', 'clock', 'mill', 'houses', 'flag'].includes(item.kind),
+  );
   const view = choice('view', ['Scene', 'Compare', 'Map', 'Eyes'] as const, 'Scene');
   const variant = choice('variant', ['A', 'B', 'C'] as const, 'B');
   const state = num('state', 4, 0, 4);
@@ -133,7 +138,7 @@ export default function CampLab() {
               map={map}
               chapter={chapter}
               id={id}
-              step={Math.max(0, source - 1)}
+              step={scar ? source : Math.max(0, source - 1)}
               damage={damage}
               scales={scales}
               instant
@@ -173,13 +178,24 @@ export default function CampLab() {
             ))}
           </svg>
         ) : (
-          ((view === 'Compare' ? ['A', 'B', 'C'] : [variant]) as (keyof typeof sizes)[]).map((v) => (
+          (view === 'Compare' ? treatments.slice(1) : [framing]).map((v) => (
             <Scene
               key={view + v}
-              variant={v}
+              variant={v === 'Original' ? variant : 'B'}
               sides={sides}
               uniform={id === 'hypnotized'}
-              ember={band === 1}
+              guides={!clean && get('guides') === '1'}
+              surround={{
+                frame: v,
+                reach: Math.max(0.7, Math.min(1.25, percent('reach'))),
+                ambient: percent('ambient'),
+                shade: percent('shade'),
+                warmth: percent('warmth'),
+                ink: guardian(id).primary,
+                far: num('far', v === 'F2' && sides.some((side) => side.district) ? 1 : 0, 0, 1)
+                  ? landmark?.kind
+                  : undefined,
+              }}
               moon={num('moon', round, 1, 6)}
               light={percent('moonlight')}
               visible={visible}
@@ -220,7 +236,26 @@ export default function CampLab() {
             </select>
           </label>
           {select('view', 'View', ['Scene', 'Compare', 'Map', 'Eyes'], view)}
-          {select('variant', 'Composition', ['A', 'B', 'C'], variant)}
+          {select('frame', 'Framing', treatments, framing)}
+          <output>
+            {view === 'Compare'
+              ? 'Left to right · F1 / F2 / F3'
+              : 'Original · map symbols / F1 · restrained / F2 · immersive / F3 · enclosed'}
+          </output>
+          {toggle('guides', 'Eye bounds')}
+          {select('far', 'Distance', ['', 0, 1], get('far'))}
+          {['reach', 'ambient', 'shade', 'warmth'].map((k, i) => (
+            <label key={k}>
+              {['Scale', 'Brightness', 'Darkness', 'Firelight'][i]} · {Math.round(100 * percent(k))}
+              <input
+                type="range"
+                min={i ? 0 : 70}
+                max={i ? 200 : 125}
+                value={100 * percent(k)}
+                onChange={(e) => update({ [k]: e.target.value })}
+              />
+            </label>
+          ))}
           <h3>Geography</h3>
           <output>
             {map.edge} · {source ? 'R' + source : 'Arrival'} ({map.path[Math.max(0, source - 1)].join(', ')})
@@ -232,8 +267,8 @@ export default function CampLab() {
                 <br />
               </span>
             ))}
-            White marker = source. Dotted rings = landmarks. Nearest landmark + nearby counterpoint. Damage
-            preview uses the selected stop only.
+            {scar ? 'Departure ring = source. Map-only damage.' : 'White marker = source.'} Dotted rings =
+            nearest landmark and nearby counterpoint. Cactus is a manual study only.
           </output>
           <label>
             Seed
@@ -256,8 +291,12 @@ export default function CampLab() {
           {['left', 'right'].map((k) => (
             <div key={k}>{select(k, k, ['', ...features], get(k))}</div>
           ))}
-          {select('damage', 'Damage · 0–3', [0, 1, 2, 3], band)}
-          {select('density', 'Scenery layers', [0, 1, 2], num('density', 1, 0, 2))}
+          {view === 'Map' &&
+            chapter > 1 &&
+            source > 0 &&
+            source < 6 &&
+            toggle('scar', 'Map only · severe damage')}
+          {framing === 'Original' && select('density', 'Scenery layers', [0, 1, 2], num('density', 1, 0, 2))}
           {select('moon', 'Moon', ['', ...rounds], get('moon'))}
           <h3>Watchers</h3>
           {select('state', 'Discovery', [0, 1, 2, 3, 4], state)}
@@ -266,7 +305,7 @@ export default function CampLab() {
               <div key={n}>{toggle(n, n, visible[i])}</div>
             ))}
           </nav>
-          {toggle('alt', 'Alternative eyes')}
+          {framing === 'Original' && toggle('alt', 'Alternative eyes')}
           {toggle('fixed', 'Disable blinks')}
           <h3>Atmosphere</h3>
           {['brightness', 'scale', 'moonlight', 'fire', 'particles', 'glow', 'smoke', 'sparks'].map(
@@ -310,8 +349,8 @@ export default function CampLab() {
             />
           </label>
           <output>
-            Right arrow cycles outskirts in fullscreen. Double-click the scene to toggle fullscreen. Esc
-            returns. Copy the address to share.
+            In fullscreen, ↑ cycles framing and → cycles outskirts. Double-click the scene to toggle
+            fullscreen. Esc returns. Copy the address to share.
           </output>
         </aside>
       )}
