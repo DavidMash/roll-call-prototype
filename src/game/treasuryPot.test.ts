@@ -1,3 +1,5 @@
+import { fixtureAction } from '../dev/characters/questFixtures';
+import type { Action } from './types';
 import { expect, it } from 'vitest';
 import { kingdomFixture } from '../dev/kingdoms/fixtures';
 import { POT_IDS, treasuryForChapter, beginTreasury } from './treasuries';
@@ -161,3 +163,26 @@ it('preserves the historical Foundry when restoring a revision 23 snapshot',asyn
   const play=dispatch(restored,{type:'PLAY',hand:'chance',dieIds:legalHandCombinations(restored,'chance')[0]});
   expect(play.state.temper).toBe(restored.temper+1);
 });
+
+it('reconstructs the Archive after genuine Round 1 and 2 commands under trusted revision 24',()=>{
+  const challenge={...dailyChallengeAt(Date.now(),POT_RULESET),seed:kingdomFixture('clockwork','treasury',false,'archive','fresh',false,true).state.seed};
+  let s=replayDailyActions(challenge,[]).state;
+  const commands:Action[]=[];
+  while(s.round<3 && commands.length<65){
+    const action=fixtureAction(s)!;
+    const step=dispatch(s,action);
+    expect(step.error).toBeUndefined();
+    commands.push(action);
+    s=step.state;
+  }
+  expect(s.treasury?.id).toBe('archive');
+  expect(s.chapterLifecycle[1]?.precedingHands?.[1]?.length).toBeGreaterThan(0);
+  expect(s.chapterLifecycle[1]?.precedingHands?.[2]?.length).toBeGreaterThan(0);
+  const play=fixtureAction(s)!;
+  const result=dispatch(s,play);
+  expect(result.error).toBeUndefined();
+  const replay=replayDailyActions(challenge,[...commands,play]);
+  expect(replay.state.treasury).toEqual(result.state.treasury);
+  expect(replay.state.dice).toEqual(result.state.dice);
+});
+

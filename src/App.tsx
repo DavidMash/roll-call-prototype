@@ -92,7 +92,8 @@ const initialDebugTraceMode = import.meta.env.DEV && query.get('debugTrace') ===
 
 const KingTrial = lazy(() => import('./dev/KingTrial'));
 
-export default function App() {
+export default function App({reviewRepository}: {reviewRepository?:import('./game/runRepository').RunRepository} = {}) {
+  const isolated = import.meta.env.DEV ? reviewRepository : undefined;
   const [enterKing, setEnterKing] = useState<Launch|boolean>(false);
   const [review,setReview]=useState(()=>{
     try { return sessionStorage.getItem('roll-call:arrival'); } catch { return null; }
@@ -156,17 +157,17 @@ export default function App() {
   const scenarioCommitObserver = useRef<() => void>(() => undefined);
   const notifyScenarioCommit = useCallback(() => { notifyArchiveCommit('scenario'); scenarioCommitObserver.current(); }, [notifyArchiveCommit]);
   const normalGame = useGame(requestedSeed, initialSeed, speed, runMode === 'normal', initialDebugTraceMode,
-    undefined, 'normal', riveEnabled, notifyCloudCommit);
+    isolated, 'normal', riveEnabled, notifyCloudCommit);
   const scenarioGame = useGame(null, `scenario-${initialSeed}`, speed,
-    runMode === 'scenario' && scenarioView === 'playing', initialDebugTraceMode, undefined, 'scenario', riveEnabled,
+    runMode === 'scenario' && scenarioView === 'playing', initialDebugTraceMode, isolated, 'scenario', riveEnabled,
     notifyScenarioCommit);
   const dailyGame = useGame(null, 'daily-not-started', speed, runMode === 'daily', initialDebugTraceMode,
-    undefined, 'daily', riveEnabled, notifyDailyCommit);
+    isolated, 'daily', riveEnabled, notifyDailyCommit);
   const cloudAccount = useCloudAccount(normalGame.repository,
-    normalGame.storageReady, normalGame.reloadStored);
+    normalGame.storageReady, normalGame.reloadStored, !!isolated);
   const localGuest = import.meta.env.DEV && import.meta.env.VITE_LOCAL_GUEST_PLAY === 'true'
     && cloudAccount.configured === false && !cloudAccount.sessionFailed;
-  const canPlay = !!cloudAccount.user || localGuest || guest;
+  const canPlay = !!isolated || !!cloudAccount.user || localGuest || guest;
   const welcome = usePlaytestWelcome(cloudAccount.user?.id ?? null, cloudAccount.welcomeDismissed);
   const changePreference = useGamePreferenceSync(cloudAccount.user?.id ?? null, setPreferences);
   const tipProgress = useTipProgressSync(cloudAccount.user?.id ?? null, cloudAccount.configured !== null);

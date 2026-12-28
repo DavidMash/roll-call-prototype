@@ -60,7 +60,7 @@ function useFlight(event:GameEvent|null, motion:boolean) {
 }
 
 export function TreasuryPot({t,event,preview,goal,pending,motion,busy,open,setOpen}:{pending:boolean;open:boolean;setOpen:(v:boolean)=>void;t:TreasuryState;event:GameEvent|null;
-  preview:{hand:HandId;score:bigint}|null;goal:bigint;motion:boolean;busy:boolean}) {
+  preview:{hand:HandId;score:bigint;diePips:{dieId:number}[]}|null;goal:bigint;motion:boolean;busy:boolean}) {
   const ref=useFlight(event,motion);
 
   if(t.id==='foundry')return null;
@@ -72,6 +72,8 @@ export function TreasuryPot({t,event,preview,goal,pending,motion,busy,open,setOp
     t.id==='bank' ? t.bankPackage ? pending?'Pending':'Used'
     : preview && right?'Est. +'+bankGold(preview.score,goal)+' Gold':'First Right'
     : amount>0 && (t.id==='vault'||t.id==='tax' && right)?'−5 Gold'
+    : preview && amount<limit && t.id==='mine' ? 'Est. +'+Math.min(limit-amount,new Set(preview.diePips.map(d=>d.dieId)).size)+' Gold'
+    : preview && amount<limit && t.id==='mint' && preview.diePips.some(d=>d.dieId===t.targetId) ? 'Est. +5 Gold'
     : t.id==='archive' ? t.rewarded.length+'/'+t.eligible.length+' played' : amount===limit?'Full':'On clear';
   return <>
     <button className="gold-pot" type="button" data-testid="gold-pot" data-full={amount===limit && amount>0}

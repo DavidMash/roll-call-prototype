@@ -3297,6 +3297,12 @@ export class Resolver {
       boss: this.state.boss?.type ?? null, livesBefore: failure.livesBefore, livesAfter: failure.livesAfter });
     const failedRoundBoard = reason === 'bust' ? boardSnapshot(this.state) : undefined;
     delete this.state.silencerUsed;
+    // The Archive remembers accepted manual Plays on this timeline, even after a Bust.
+    if ((this.state.rulesRevision ?? 1) >= 24 && this.state.attemptHands?.length) {
+      const chapter = chapterNumberForRound(this.state.round);
+      const lifecycle = checkpoint.board.chapterLifecycle[chapter] ??= { specialOfferConsumed: false };
+      (lifecycle.precedingHands ??= {})[this.state.round] = [...this.state.attemptHands];
+    }
     restoreRollbackState(this.state, checkpoint);
     clearBootlegCopies(this.state.diceInventory);
     this.state.specialOfferEffects = restoreSpecialOfferEffectsAfterBust(
@@ -3841,7 +3847,8 @@ export class Resolver {
     const { chapterNumber: scenarioChapter, chapterRound: scenarioChapterRound } = chapterPosition(this.state.round);
     this.state.target = targetBreakdown.finalGoal;
     if (!additional && (this.state.rulesRevision ?? 1) >= 13) {
-      if (scenarioChapterRound < 3) this.state.attemptHands = [];
+      if (scenarioChapterRound < 3) this.state.attemptHands = (this.state.rulesRevision ?? 1) >= 24
+        ? [...(this.state.chapterLifecycle[scenarioChapter]?.precedingHands?.[this.state.round] ?? [])] : [];
       const id = treasuryAt(this.state, this.state.round);
       if (id && TREASURIES[id].mechanic === bossType) {
         const lifecycle = this.state.chapterLifecycle[scenarioChapter];
