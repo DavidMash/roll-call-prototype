@@ -11,6 +11,7 @@ import {captureChapter, rewindChapter} from './chapterRewind';
 import { chapterGreeting } from './infernoDialogue';
 import { emptyQuestJournal } from './quests';
 import { stockMerchant, rememberShelf, merchantPrice, merchantRefreshPrice, type MerchantDecision } from './merchant';
+import { archiveTargets, bankGold, mintTarget, potHand } from './treasuryPot';
 import { beginTreasury, recordMintRoll, recordTreasuryHand, STEP, TREASURY_GOLD, TREASURY_TEMPER, treasuryAt, TREASURIES, treasuryStatus } from './treasuries';
 import { KINGDOMS, trialAt } from './kingdoms';
 import { bossRewardForEncounter, bossTemperForEncounter, doubleTimeScores, CONFIG, HEXER_CONFIG, interestForGoldAtCap, roundReward } from './config';
@@ -2748,9 +2749,16 @@ export class Resolver {
     }
     this.addScore(score-tribute, scoreSource, `${freePlay ? 'Free play: ' : ''}${HANDS[hand].name}: round score +${this.format(score-tribute)}${tribute?' · King’s Share +'+this.format(tribute):''}`,
       scoringIds, intent.virtualRankHand ? undefined : hand,tribute);
-    if (this.state.attemptHands && !intent.virtualRankHand && !this.state.attemptHands.includes(hand))
+    if (this.state.attemptHands && !intent.virtualRankHand &&
+        ((this.state.rulesRevision ?? 1) >= 24 ? playSource === 'manual' : !this.state.attemptHands.includes(hand)))
       this.state.attemptHands.push(hand);
-    if (this.state.treasury) {
+    if (this.state.treasury?.pot) {
+      const t = this.state.treasury;
+      const before = t.bonus;
+      const contributors = potHand(t, hand, playSource === 'manual', rightHand(hand), scoringIds, score, intent.scorePackageId);
+      this.refreshMint(before !== t.bonus);
+      this.potChange(before, hand, contributors);
+    } else if (this.state.treasury) {
       const t = this.state.treasury;
       const before = t.bonus;
       recordTreasuryHand(t, hand, playSource, rightHand(hand), scoringIds, score, this.state.target, intent.scorePackageId, this.state.bossSilenced);
@@ -2957,7 +2965,7 @@ export class Resolver {
     const fraction = reference > 0n ? sacrificed >= reference ? 1 : Math.max(0, exactRatioNumber(sacrificed, reference)) : 0;
     const requested = burnItDownChargeGain(flame.investment, fraction);
     const chargeBefore = this.state.chargeXMult;
-    if (this.state.treasury?.id === 'bank' && this.state.treasury.bankPackage) {
+    if (this.state.treasury?.id === 'bank' && !this.state.treasury.pot && this.state.treasury.bankPackage) {
       this.state.treasury.bonus = 0;
       this.state.treasury.bankScore = 0n;
     }
@@ -3125,6 +3133,12 @@ export class Resolver {
     const normalSpent = Math.min(this.state.manualRerollsRemaining, reroll.resourceCost);
     const carePackageSpent = reroll.resourceCost - normalSpent;
     this.state.manualRerollsRemaining -= normalSpent;
+    const vault = this.state.treasury;
+    if (vault?.pot && vault.id === 'vault') {
+      const before = vault.bonus;
+      vault.bonus = Math.max(0, before - STEP);
+      this.potChange(before);
+    }
     this.state.specialOfferEffects.carePackageRerolls -= carePackageSpent;
     const round = this.state.stats.rounds.at(-1)!;
     round.lastAction = 'MANUAL_REROLL'; round.manualRerollChargesSpent += reroll.resourceCost; round.manualRerollActions++;
@@ -3833,13 +3847,24 @@ export class Resolver {
         const lifecycle = this.state.chapterLifecycle[scenarioChapter];
         const used = new Set(Object.values(lifecycle?.precedingHands ?? {}).flat());
         const eligible = availableHandIds(this.state).filter(hand =>
-          !handIsStructurallyImpossible(hand, rosterDice(this.state).length) && !used.has(hand));
+          !handIsStructurallyImpossible(hand, rosterDice(this.state).length) && ((this.state.rulesRevision ?? 1) >= 24 || !used.has(hand)));
         const attemptKey = [this.state.historyV2TimelineId, this.state.round, this.state.roundAttemptNumber, this.state.nextActionId].join('.');
         this.state.treasury = beginTreasury(id, eligible, !!lifecycle?.treasuryPaid, attemptKey);
+        if ((this.state.rulesRevision ?? 1) >= 24 && id !== 'foundry') {
+          const t = this.state.treasury;
+          t.pot = true;
+          t.eligible = [];
+          if (id === 'archive') {
+            const chapter = this.state.chapterLifecycle[scenarioChapter] ??= { specialOfferConsumed: false };
+            chapter.archiveTargets ??= archiveTargets(this.state.seed, scenarioChapter, eligible, Object.values(chapter.precedingHands ?? {}).flatMap(ids => ids ?? []));
+            t.eligible = [...chapter.archiveTargets];
+          }
+          if (t.settledPreviously) t.bonus = 0;
+        }
       }
     }
-    const ownsTrial = !this.state.participant || (this.state.participant.participantId === 'human'
-      && trial !== undefined && bossType === trial);
+    const ownsTrial = !this.state.treasury?.pot && (!this.state.participant || (this.state.participant.participantId === 'human'
+      && trial !== undefined && bossType === trial));
     this.state.boss = ownsTrial && bossType ? createBossRuntime(this.state.seed, this.state.round, bossType, {
       handPlayCounts: this.state.handPlayCounts,
       playerDieIds: rosterDice(this.state).map(die => die.id),
@@ -3861,6 +3886,7 @@ export class Resolver {
         if (!missingDie) throw new Error('The Magician requires an equipped player die to disappear.');
       }
     }
+    this.refreshMint();
     this.initializeBoardFlames();
     if (additional) {
       this.state.shop = null;
@@ -4711,9 +4737,22 @@ export class Resolver {
 
   evaluate(): void { this.evaluateClear(false); }
 
+  private refreshMint(hit = false) {
+    const t = this.state.treasury;
+    if (t?.pot && t.id === 'mint' && !t.settledPreviously)
+      mintTarget(t, this.state.seed, this.state.round, activeEncounterDice(this.state).map(d => d.id), hit);
+  }
+
+  private potChange(before: number, hand?: HandId, dieIds?: number[]) {
+    const t = this.state.treasury!;
+    const potDelta = t.bonus - before;
+    if (potDelta) this.emit({ type: 'BOSS_HAND_CHANGED', boss: TREASURIES[t.id].mechanic,
+      hand, dieIds, amount: t.bonus, potDelta, message: 'Treasury pot · ' + t.bonus + ' Gold' });
+  }
+
   private creditTreasury(dieId?: number) {
     const t = this.state.treasury;
-    if (!t || (this.state.rulesRevision ?? 1) < 22 || t.settledPreviously || t.id === 'tax' || t.id === 'vault') return;
+    if (!t || t.pot || (this.state.rulesRevision ?? 1) < 22 || t.settledPreviously || t.id === 'tax' || t.id === 'vault') return;
     // The Bank can still lose its first package to a wager or score sacrifice.
     if (t.id === 'bank' && (this.state.scoreWagers.pendingDoubleOrNothing?.packageId === t.bankPackage
       || this.chargeFlameSource('burnItDown'))) return;
@@ -4727,7 +4766,13 @@ export class Resolver {
 
   private evaluateClear(competitive: boolean): void {
     if (this.state.participant || this.state.phase !== 'round') return;
-    if (this.state.treasury?.id === 'bank') this.creditTreasury();
+    this.refreshMint();
+    const bank = this.state.treasury;
+    if (bank?.pot && bank.bankPackage && this.state.scoreWagers.pendingDoubleOrNothing?.packageId !== bank.bankPackage) {
+      const before = bank.bonus;
+      bank.bonus = bankGold(bank.bankScore ?? 0n, this.state.target);
+      this.potChange(before);
+    } else if (bank?.id === 'bank') this.creditTreasury();
     const current = this.state.stats.rounds.at(-1)!;
     current.finalScore = this.state.score;
     const mandatoryBossSatisfied = this.state.bossSilenced || this.state.boss?.type !== 'warden'
@@ -4760,7 +4805,7 @@ export class Resolver {
       }
       this.repairBrokenBrittleDice();
       this.emit({ type: 'ROUND_CLEARED', ...(competitive && {boss:this.state.bossSchedule[this.state.round]}), message: `Round ${this.format(this.state.round)} cleared with ${this.format(this.state.score)} / ${this.format(this.state.target)}` });
-      const bossType = this.state.boss?.type ?? (competitive ? this.state.bossSchedule[this.state.round] : null) ?? null;
+      const bossType = this.state.boss?.type ?? (competitive || this.state.treasury?.pot ? this.state.bossSchedule[this.state.round] : null) ?? null;
       if (bossType && chapterNumberForRound(this.state.round) === 1 && chapterRoundForRound(this.state.round) === 6)
         this.state.itemDiscovery.chapterOneCompleted = true;
       const mini = !!bossType && miniBossAt(this.state.round, bossType, this.state.rulesRevision);
@@ -4775,8 +4820,8 @@ export class Resolver {
         if (trialState) {
           const pays = !lifecycle.treasuryPaid;
           const outstanding = trialState.bonus - (trialState.credited ?? 0);
-          treasury = { trial: structuredClone(trialState), guaranteedGold: pays ? TREASURY_GOLD : 0,
-            guaranteedTemper: pays ? TREASURY_TEMPER : 0, bonusGold: pays && trialState.id !== 'foundry' ? outstanding : 0,
+          treasury = { trial: structuredClone(trialState), guaranteedGold: pays && !trialState.pot ? TREASURY_GOLD : 0,
+            guaranteedTemper: pays && !trialState.pot ? TREASURY_TEMPER : 0, bonusGold: pays && trialState.id !== 'foundry' ? outstanding : 0,
             bonusTemper: pays && trialState.id === 'foundry' ? outstanding : 0 };
           lifecycle.treasuryPaid = true;
         }
@@ -4859,7 +4904,7 @@ export class Resolver {
         requiredEncounterDieIds(this.state), this.state.dieRoundState)) return;
       const rerolls = usableManualRerolls(this.state);
       const canReroll = hasLegalManualReroll(this.state);
-      if (!canReroll && this.state.treasury?.id === 'vault' && this.state.treasury.bonus >= STEP && activeEncounterDice(this.state).length) {
+      if (!canReroll && this.state.treasury?.id === 'vault' && !this.state.treasury.pot && this.state.treasury.bonus >= STEP && activeEncounterDice(this.state).length) {
         this.emit({ type: 'DEAD_BOARD', message: 'Buy an emergency Manual Reroll from the Treasury to continue.' });
         return;
       }

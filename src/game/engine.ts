@@ -929,7 +929,7 @@ export function validateAction(state: Board | GameState, action: Action): string
     && !!state.infernoRewards.pending?.makeRoomOfferId ? null : 'Make Room is not active.';
   if (action.type === 'BUY_VAULT_REROLL') {
     const t = state.treasury;
-    return state.phase === 'round' && t?.id === 'vault' && t.bonus >= TREASURY_STEP
+    return state.phase === 'round' && t?.id === 'vault' && !t.pot && t.bonus >= TREASURY_STEP
       && t.attemptKey === action.attemptKey && t.progress === action.purchases ? null : 'No matching Vault reroll purchase is available.';
   }
   if (action.type === 'MANUAL_REROLL') {

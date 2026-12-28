@@ -601,6 +601,7 @@ export interface ChapterLifecycleState {
   infernoCompleted?: boolean;
   /** Carry the Camp purchase through the Inferno and any Chapter-opening character until the first opening roll. */
   pendingDiePurchaseForNextRound?: boolean;
+  archiveTargets?: HandId[];
   precedingHands?: Partial<Record<number, HandId[]>>;
   treasuryPaid?: boolean;
 }
@@ -1255,6 +1256,7 @@ export interface EventRecord {
   rawScore?: ExactDecimal;
   amount?: number | ExactScore;
   source?: ScoreSource;
+  potDelta?: number;
   treasuryCredit?: 'gold' | 'temper';
   goldSource?: GoldSource;
   goldSpendSource?: GoldSpendSource;

@@ -43,7 +43,8 @@ function stageTreasury(state: GameState, preset: TreasuryPreset) {
 }
 
 export function kingdomFixture(id: KingdomId, scene: KingdomScene, developed: boolean, treasury?: TreasuryId,
-  preset: TreasuryPreset = 'fresh', immediate = false) {
+  preset: TreasuryPreset = 'fresh', immediate = false, pot = false) {
+  pot = pot && treasury !== 'foundry' && scene.startsWith('treasury') && scene !== 'treasury-hunt';
   const characterScene = ['quest','hexer','quiet'].includes(scene);
   const chapter = Math.max(KINGDOMS[id].chapter, characterScene || scene === 'treasury-hunt' ? 2 : 1);
   const probe = newRun('kingdom-preview', undefined, { rulesRevision: 18 }).state;
@@ -51,7 +52,7 @@ export function kingdomFixture(id: KingdomId, scene: KingdomScene, developed: bo
   for (let n = 0; n < 10000; n++) {
     const candidate = 'kingdom-preview-' + n;
     if (kingdomForChapter(candidate, chapter) !== id) continue;
-    if (treasury && treasuryForChapter(candidate, chapter) !== treasury) continue;
+    if (treasury && treasuryForChapter(candidate, chapter, pot ? 24 : 23) !== treasury) continue;
     if (characterScene || scene === 'treasury-hunt') {
       const test = { ...probe, seed: candidate, quests: undefined, round: (chapter-1)*6+1 };
       const character = selectChapterCharacter(test, chapter, liveQuestRegistry(test.rulesRevision));
@@ -62,7 +63,7 @@ export function kingdomFixture(id: KingdomId, scene: KingdomScene, developed: bo
   if (!seed) throw new Error('No matching kingdom fixture seed.');
   // Transition fixtures reproduce revision 13. Balance previews use the current rules.
   const liveBalance = id === 'feudal' && ['trial','preparation','conquest'].includes(scene) || treasury === 'mint' && scene.startsWith('treasury') && scene !== 'treasury-hunt';
-  const initial = newRun(seed,undefined,{rulesRevision:immediate && scene.startsWith('treasury') ? 22 : liveBalance ? 18 : 13});
+  const initial = newRun(seed,undefined,{rulesRevision:pot ? 24 : immediate && scene.startsWith('treasury') ? 22 : liveBalance ? 18 : 13});
   let state = initial.state;
   if (scene === 'treasury-hunt') {
     state.round = (chapter-1)*6;
@@ -103,7 +104,20 @@ export function kingdomFixture(id: KingdomId, scene: KingdomScene, developed: bo
     grantItem(state, 'silencer');
   }
   engine.startRound();
-  stageTreasury(state,preset);
+  if (pot && state.treasury) {
+    const t = state.treasury;
+    if (preset === 'maximum' || preset === 'low') {
+      t.bonus = preset === 'maximum' ? t.id === 'archive' ? 20 : 25 : 10;
+      if (t.id === 'archive') t.rewarded = t.eligible.slice(0,t.bonus/5);
+      if (t.id === 'mint' && t.bonus === 25) delete t.targetId;
+      if (t.id === 'bank') t.bankPackage = 'fixture';
+    }
+    if (preset === 'retry') {
+      state.manualRerollsRemaining = 0;
+      state.consumed = availableHandIds(state);
+      state.target = 1000000n;
+    }
+  } else stageTreasury(state,preset);
   return {state,events:engine.events};
 }
 export function unlockFixtureShop(state: GameState) {

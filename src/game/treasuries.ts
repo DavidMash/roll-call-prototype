@@ -78,6 +78,8 @@ export function treasuryAt(board: Pick<Board, 'chapterPlans'>, round: number) {
   return round % 6 === 3 ? board.chapterPlans[Math.ceil(round / 6)]?.treasury : undefined;
 }
 export interface TreasuryState {
+  pot?: true;
+  targetId?: number;
   id: TreasuryId;
   bonus: number;
   credited?: number;
