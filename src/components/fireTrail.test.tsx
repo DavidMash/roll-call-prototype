@@ -28,12 +28,22 @@ it('retains active human evidence through portable transfer and clears abandoned
   await b.importSnapshot(await a.exportSnapshot('normal'), { replaceExisting: false });
   const copy = (await b.load('normal'))!.session.state;
   const heat = chapterDamage(copy, 2, true);
-  console.log('castle-44', heat);
+  expect(heat).toEqual([0, 0, 0, 0, 0, 0]);
   expect(heat).toEqual(chapterDamage(run.state, 2, true));
   expect(chapterDamage(copy, 3, true)).toEqual([0, 0, 0, 0, 0, 0]);
-  const full = journey('clock-22', 26, 'right', 'full').run.state;
-  const device = grantItem(full, 'timeMachine');
-  const back = dispatch(full, { type: 'ACTIVATE_ITEM', itemId: device.id });
+  const full = journey('clock-22', 26, 'right', 'full');
+  const local = new MemoryRunRepository(),
+    remote = new MemoryRunRepository();
+  await local.commit('normal', full.run.session, full.chunks);
+  await remote.importSnapshot(await local.exportSnapshot('normal'), { replaceExisting: false });
+  const synced = (await remote.load('normal'))!.session.state;
+  // Controlled positive evidence on top of a transferred Chapter 2 checkpoint.
+  appendFlameHand(synced, 9, 34, 20);
+  appendClear(synced, 9);
+  // Earlier ordinary Hands dilute this single high contribution.
+  expect(chapterDamage(synced, 2, true)[2]).toBe(2);
+  const device = grantItem(synced, 'timeMachine');
+  const back = dispatch(synced, { type: 'ACTIVATE_ITEM', itemId: device.id });
   expect(back.error).toBeFalsy();
   expect(chapterDamage(back.state, 2, true)).toEqual([0, 0, 0, 0, 0, 0]);
 });
@@ -151,4 +161,102 @@ it('carries a human permanent multiplier through successful Final Trial settleme
   expect(b.result?.outcome).toBe('victory');
   settleRunBattle(run, b, b.result!.id);
   expect(chapterDamage(run, 2, true)).toEqual([0, 0, 0, 0, 0, 3]);
+});
+
+it.runIf(process.env.ROAD_STUDY)('replays recorded R5 classifications on revised geography', () => {
+  for (const [ch, k, bands] of [
+    [2, 'draconian', '111111'],
+    [3, 'clockwork', '212122'],
+    [4, 'vassalized', '232223'],
+    [5, 'feudal', '333333'],
+    [16, 'draconian', '333333'],
+  ] as const) {
+    const { map } = departure('roll-1ch0wml-yoi6c9', ch, k);
+    const levels = [0, ...Array.from(bands, Number)];
+    console.log(
+      'R5',
+      ch,
+      map.edge,
+      JSON.stringify(
+        (['A', 'B', 'C'] as const).map((m) => {
+          const legs = Array.from({ length: 6 }, (_, i) => fireTrail(map, levels, i + 1, m));
+          return [
+            legs[0].eligible,
+            legs.map((s) => s.affected),
+            legs[5].castle,
+            fireTrail(map, levels, 6, m, true).castle,
+          ];
+        }),
+      ),
+    );
+  }
+});
+it('ignores unused Charge, suppressed or removed packages and includes only realized Free Play benefits', () => {
+  const s = newRun('sparks', undefined, { rulesRevision: 26 }).state;
+  s.round = 12;
+  for (let i = 7; i <= 12; i++) {
+    appendFlameHand(s, i, 21, 2);
+    const scored = s.historyV2.at(-1)!;
+    if (scored.kind !== 'hand_scored') throw Error();
+    if (i === 7 || i === 8) {
+      scored.xMultContributions = [];
+      scored.score.finalXMult = 1;
+      scored.score.awarded = 100n;
+    }
+    if (i === 7)
+      s.historyV2.push({
+        ...scored,
+        kind: 'flame_charge_generated',
+        seq: s.nextHistorySeq++,
+        flame: 'ultimate',
+        sourceInstanceId: 21,
+        order: 1,
+        factorRequested: 2,
+        factorApplied: 2,
+        maxCharge: 4,
+        factorLostToCap: 0,
+        before: 1,
+        after: 2,
+      });
+    if (i === 9)
+      scored.xMultContributions = [
+        {
+          sourceId: 'charge',
+          origin: 'charge',
+          factor: 2,
+          chargeSources: [{ flame: 'ultimate', factor: 2, instanceId: 21, attributed: 1 }],
+        },
+      ];
+    if (i === 10) scored.playSource = 'freePlay';
+    if (i === 11)
+      s.historyV2.push({
+        ...scored,
+        kind: 'score_package_removed',
+        seq: s.nextHistorySeq++,
+        packageId: scored.scorePackageId,
+        reason: 'all_in_failure',
+        amount: 200n,
+        roundScoreBefore: 200n,
+        roundScoreAfter: 0n,
+      });
+    if (i === 12)
+      s.historyV2.push({
+        ...scored,
+        kind: 'flame_action',
+        seq: s.nextHistorySeq++,
+        flame: 'burnItDown',
+        action: {
+          type: 'burn_it_down',
+          scoreSacrificed: 200n,
+          target: 200n,
+          fraction: 1,
+          chargeBefore: 1,
+          chargeRequested: 2,
+          chargeGained: 1,
+          useCount: 1,
+        },
+      });
+    appendClear(s, i);
+  }
+  expect(chapterDamage(s, 2, true)).toEqual([0, 0, 2, 2, 0, 0]);
 });
