@@ -3201,6 +3201,9 @@ export class Resolver {
     // Once the next Chapter has started, a Bust restores this as that Round's
     // retry Shop even when its contents originated in the prior post-Boss Shop.
     if (base.shop.kind) base.shop.kind = 'between_rounds';
+    // The stop was consumed en route. A bust restores Camp, not a second
+    // pending departure (which would reject RETRY_ROUND and lock the player).
+    if ((base.rulesRevision ?? 1) >= 29) delete base.shop.road;
     if (base.bossSilenced) base.specialOfferEffects.silence = true;
     base.bossSilenced = false;
     base.flameSelection = null;
