@@ -104,7 +104,7 @@ import { changeFavor, policy } from './cartel';
 import { patrolStop, debtStop } from './patrol';
 import { assistCollectorShop, collectedLevels, collectionQuote } from './collector';
 import { activeHunt, heldPelts, placePrey, trackPrey } from './hunter';
-import { commitQuestSettlement, currentQuest, failQuestObjective, liveQuestRegistry, observeQuest, selectChapterCharacter, createChapterQuest, questActionError, questComplete,
+import { reservePresenters, commitQuestSettlement, currentQuest, failQuestObjective, liveQuestRegistry, observeQuest, selectChapterCharacter, createChapterQuest, questActionError, questComplete,
   type Quest, type QuestAction, type QuestEvent, type QuestRegistry } from './quests';
 
 type RollTrigger = { dieId: number; face: Face; kind: 'jumpingBean'; rerollEventId: string; selectedNumber: Rank };
@@ -3407,7 +3407,7 @@ export class Resolver {
       rememberShelf(visit);
       visit.complete = true;
       this.recordMerchant('departed');
-      if(this.state.rulesRevision===27 && this.state.shop?.road==='merchant'){this.state.phase='shop';return;}
+      if(this.(state.rulesRevision??1)>=27 && this.state.shop?.road==='merchant'){this.state.phase='shop';return;}
       this.openShop();
       return;
     }
@@ -3452,7 +3452,7 @@ export class Resolver {
     const last = this.state.merchant;
     if (
       (this.state.rulesRevision ?? 1) >= 14 &&
-      (road || (this.state.rulesRevision!==27 && this.state.chapterPlans[chapter]?.merchantRound === this.state.round)) &&
+      (road || (this.(state.rulesRevision??1)<27 && this.state.chapterPlans[chapter]?.merchantRound === this.state.round)) &&
       last?.chapter !== chapter
     ) {
       const favor = favorValue(this.state.quests?.favor,'merchant');
@@ -3802,7 +3802,7 @@ export class Resolver {
     delete this.state.treasury;
     delete this.state.attemptHands;
     delete this.state.prey;
-    if (!retry && this.state.rulesRevision!==27 && patrolStop(this)) return;
+    if (!retry && this.(state.rulesRevision??1)<27 && patrolStop(this)) return;
     this.state.randomState = { ruleset: RUN_RANDOM_RULESET, roundOrdinals: {} };
     const previousChapter = this.state.chapterLifecycle[chapterNumberForRound(this.state.round) - 1];
     const pendingPurchase = chapterRoundForRound(this.state.round) === 1 && previousChapter?.pendingDiePurchaseForNextRound;
@@ -4436,6 +4436,7 @@ export class Resolver {
     if ((this.state.rulesRevision ?? 1) >= 26 && postBoss && !detour && direction === 'forward'
         && !this.state.chapterLifecycle[chapterNumberForRound(this.state.round)]?.infernoCompleted) {
       this.enterChapterIfNeeded(this.state.round + 1);
+      reservePresenters(this.state,chapterNumberForRound(this.state.round+1));
       this.startChapterInferno();
       captureChapter(this.state, chapterNumberForRound(this.state.round + 1));
       return;

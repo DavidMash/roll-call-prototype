@@ -4,7 +4,7 @@ import { risk } from './patrol';
 import { addressedRng } from './rng';
 import type { GameState } from './types';
 import type { Resolver } from './effects';
-import { emptyQuestJournal } from './quests';
+import { duePresenter, emptyQuestJournal } from './quests';
 
 export const rates = [
   [10, 20, 30, 40],
@@ -22,7 +22,7 @@ export function merchantRoll(seed: string, ch: number, leg: number, gold: number
 // Pure prediction for preparation. Only dispatch commits the selected visit.
 export function roadside(s: GameState) {
   if (
-    s.rulesRevision !== 27 ||
+    (s.rulesRevision??1)<27 ||
     s.runMode !== 'normal' ||
     s.participant ||
     s.phase !== 'shop' ||
@@ -45,7 +45,8 @@ export function roadside(s: GameState) {
   if (s.routing?.stops.some((o) => o.source !== 'cartel-debt' || o.round === round)) return;
   if (leg !== 3 && addressedRng(s.seed, 'police.detect', round).next() * 100 < risk(s).chance)
     return 'police';
-  if (leg === 2 && s.chapterPlans[ch]?.displacedOpening) return 'deferred';
+  if (duePresenter(s,round)) return 'deferred';
+  if (s.rulesRevision===27 && leg === 2 && s.chapterPlans[ch]?.displacedOpening) return 'deferred';
   if (s.merchant?.chapter !== ch && merchantRoll(s.seed, ch, leg, s.gold)) return 'merchant';
 }
 export function interrupt(r: Resolver) {
@@ -55,7 +56,7 @@ export function interrupt(r: Resolver) {
   s.shop!.road = kind;
   if (kind === 'merchant') return r.openScheduledMerchant(true);
   const round = s.round + 1;
-  if (chapterRoundForRound(round) === 1 && round >= 13)
+  if (s.rulesRevision===27 && chapterRoundForRound(round) === 1 && round >= 13)
     s.chapterPlans[chapterNumberForRound(round)]!.displacedOpening = true;
   const stop: Stop = {
     at: 'map',

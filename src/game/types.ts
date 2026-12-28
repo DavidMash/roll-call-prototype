@@ -14,6 +14,7 @@ export type BossType = BigBossType | MiniBossType | LegacyBossType | 'archive' |
 export type MidpointMechanic = MiniBossType | 'juggler' | 'archive' | 'foundry';
 export interface ChapterPlan {
   merchantRound?: number;
+  presenterOrder?: import('./characters').ChapterCharacter[];
   displacedOpening?: boolean;
   chapterNumber: number;
   miniBoss: MidpointMechanic;

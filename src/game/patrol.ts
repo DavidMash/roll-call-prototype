@@ -119,5 +119,5 @@ export function policeDecision(r: Resolver, a: Extract<Action, { type: 'POLICE' 
   const remaining=s.shop?.road?s.routing!.stops.filter(o=>o.round!==g.stop.round):[];
   if(remaining.length)s.routing={stops:remaining};
   else delete s.routing;
-  if(s.rulesRevision!==27 || !s.shop?.road) r.startRound();
+  if((s.rulesRevision??1)<27 || !s.shop?.road) r.startRound();
 }

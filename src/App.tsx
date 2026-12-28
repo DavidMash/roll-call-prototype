@@ -318,7 +318,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
       // The journey already played during preparation. Keep the ledger intact.
       if(confirmed) resolution.events=resolution.events.filter(e=>!isChapterMapTransition(e));
       const next = resolution.state;
-      if (next.rulesRevision===27 && runMode==='normal') {
+      if ((next.rulesRevision??1)>=27 && runMode==='normal') {
         const departure=action.type==='NEXT_ROUND'||action.type==='NEXT_CHAPTER';
         if (departure && speed!=='instant') {
           if(next.phase==='quest'||next.phase==='hexer')setApproach('quest');
@@ -580,17 +580,17 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
     return <CampArrival key={state.nextActionId} run={state} submit={submit} speed={speed} still={game.reducedMotion}/>;
   const receiptSource=state.battleJournal?.awaiting && state.battleJournal.receipts.at(-1)?.source;
   const dismiss = () => setArrival(undefined);
-  if(approach && state.rulesRevision===27 && busy && !event) return null;
-  if(approach && state.rulesRevision===27 && !busy) return <RoadApproach run={state} sign={approach} speed={speed}
+  if(approach && (state.rulesRevision??1)>=27 && busy && !event) return null;
+  if(approach && (state.rulesRevision??1)>=27 && !busy) return <RoadApproach run={state} sign={approach} speed={speed}
     still={game.reducedMotion} done={()=>setApproach(undefined)}/>;
-  if(!busy && state.rulesRevision===27 && state.phase==='shop' && state.shop?.road && !stop &&
+  if(!busy && (state.rulesRevision??1)>=27 && state.phase==='shop' && state.shop?.road && !stop &&
      !state.battleJournal?.pending && !state.battleJournal?.awaiting && !enterKing && !reviewing)
     return <ResumeRoad key={reviewKey} resume={()=>submit({type:state.shop?.kind==='post_boss'?'NEXT_CHAPTER':'NEXT_ROUND'})}/>;
-  if ((!busy || state.rulesRevision!==27) && arrival === 'merchant' && state.phase === 'merchant' && state.merchant) {
-    return <MerchantIntro accelerated={state.rulesRevision===27?speed==='accelerated':undefined} state={state} done={dismiss}/>;
+  if ((!busy || (state.rulesRevision??1)<27) && arrival === 'merchant' && state.phase === 'merchant' && state.merchant) {
+    return <MerchantIntro accelerated={(state.rulesRevision??1)>=27?speed==='accelerated':undefined} state={state} done={dismiss}/>;
   }
   if (!busy && street && arrival === 'police' && !stop?.initiative)
-    return <EncounterIntro accelerated={state.rulesRevision===27?speed==='accelerated':undefined} accent={characters.police[2]} name="The Police" artwork={<CharacterEyes character="police"/>}
+    return <EncounterIntro accelerated={(state.rulesRevision??1)>=27?speed==='accelerated':undefined} accent={characters.police[2]} name="The Police" artwork={<CharacterEyes character="police"/>}
       line="Mind showing us what you’re carrying?" done={dismiss}/>;
   const lastQuest = state.quests?.contracts.at(-1);
   if (!busy && arrival === 'receipt' && lastQuest?.settlement) {
@@ -621,7 +621,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
         returnToTitle,
       }}>
       {runDialogs}
-      <KingTrial accelerated={state.rulesRevision===27?speed==='accelerated':undefined} prepared={typeof enterKing==='object'?enterKing:undefined} run={state} saving={game.busy} instant={speed === 'instant'} commit={next => {
+      <KingTrial accelerated={(state.rulesRevision??1)>=27?speed==='accelerated':undefined} prepared={typeof enterKing==='object'?enterKing:undefined} run={state} saving={game.busy} instant={speed === 'instant'} commit={next => {
         if (!game.commitBattle?.(next)) return;
         // Entry persists before its pending journal is published. Keep the same
         // battle mounted through that save so its introduction is not discarded.
@@ -633,7 +633,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
   }
   // A roadside encounter owns its parent shop until the continuation publishes.
   // It must never expose that shop while a choice or the next leg is saving.
-  if (state.rulesRevision === 27 && busy && board.phase === 'shop' && state.shop?.road && !showingMap)
+  if ((state.rulesRevision??1)>=27 && busy && board.phase === 'shop' && state.shop?.road && !showingMap)
     return null;
   return <RulesRevisionContext.Provider value={board.rulesRevision ?? 1}><PlayerProfileModal controller={playerProfiles} account={modeAccount} />
     <AchievementNotification controller={playerProfiles} /><RiveDiceProvider riveFile={riveEnabled ? riveFile.riveFile : null}
@@ -682,7 +682,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
         markArrival(null);
       }}/> : event?.type === 'CHAPTER_STARTED' ? <ChapterSplash key={event.id} event={event} onComplete={game.continuePlayback} />
         : showingMap ? <RunMapTransition split={returnLeg===state.nextActionId?'resume':undefined} run={state} speed={speed} still={game.reducedMotion} instant={speed==='instant'} key={event!.id} seed={state.seed} event={event!} onContinue={game.continuePlayback} />
-        : board.phase === 'quest' && quest ? <QuestEncounter state={state} accelerated={state.rulesRevision===27?speed==='accelerated':undefined} key={quest.id} quest={quest} round={state.round} submit={submit} busy={busy} instant={speed === 'instant'}/>
+        : board.phase === 'quest' && quest ? <QuestEncounter state={state} accelerated={(state.rulesRevision??1)>=27?speed==='accelerated':undefined} key={quest.id} quest={quest} round={state.round} submit={submit} busy={busy} instant={speed === 'instant'}/>
         : showingBossIntro && !prepareAtCamp ? <BossEncounterScreen board={state} busy={busy} submit={submit} />
         : board.phase === 'roundSummary' && board.roundSummary ? <RoundSummaryScreen discoveredTemper={state.stats.temperEarned > 0 || tipProgress.seen.has('first-temper@1')} board={board} busy={busy} submit={submit} />
         : board.phase === 'infernoVisit' && state.infernoVisit ? <ChapterInferno key={state.infernoVisit.chapter} board={state} instant={speed==='instant'} openFlameDetails={openFlameDetails} busy={busy} submit={submit}/>

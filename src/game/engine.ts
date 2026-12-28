@@ -840,7 +840,7 @@ export function validateAction(state: Board | GameState, action: Action): string
        action.type==='STOKE_FLAME'&&!allowed.includes('flames'))return 'This service is unavailable.';
     if(firstGift(state)&&action.type==='SKIP_FLAME_SELECTION')return 'Select your first Flame.';
   }
-  if (state.rulesRevision===27 && state.phase==='shop' && state.shop?.road && !state.participant &&
+  if ((state.rulesRevision??1)>=27 && state.phase==='shop' && state.shop?.road && !state.participant &&
       !['POLICE','NEXT_ROUND','NEXT_CHAPTER'].includes(action.type)) return 'Finish the journey first.';
   const blocked=routeError(state as GameState,action);
   if(blocked!==undefined)return blocked;
@@ -1777,7 +1777,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         else {
           next.round++;
           next.roundAttemptNumber = 1;
-          if (next.rulesRevision === 27 && next.shop?.road) resolver.startRound();
+          if ((next.rulesRevision??1)>=27 && next.shop?.road) resolver.startRound();
           else resolver.startChapterRound();
         }
         break;
@@ -1785,7 +1785,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         resolver.emitV2({ kind: 'shop_visit_completed', shopVisitId: next.shop!.visitId!,
           stage: next.shop!.stage as Exclude<NonNullable<Shop['stage']>, 'shop'>, progression: 'next_round' });
         next.round++; next.roundAttemptNumber = 1;
-        if(next.rulesRevision===27 && next.round%6===2 && !next.shop?.road && next.chapterPlans[Math.ceil(next.round/6)]?.displacedOpening)
+        if((next.rulesRevision===28 && !next.shop?.road && next.round%6<=3 && next.round%6>1) || (next.rulesRevision===27 && next.round%6===2 && !next.shop?.road && next.chapterPlans[Math.ceil(next.round/6)]?.displacedOpening))
           resolver.startChapterRound(true);
         else resolver.startRound();
         break;

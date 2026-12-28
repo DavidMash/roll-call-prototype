@@ -69,7 +69,7 @@ export function ensureChapterPlan(state: ChapterPlanningState, chapterNumber: nu
     const miniBoss = treasury ? TREASURIES[treasury].mechanic : bossTypeForRound(state.seed, miniBossRound, state.rulesRevision) as MiniBossType;
     const boss = KINGDOMS[kingdom].mechanic;
     const plan: ChapterPlan = { chapterNumber: chapter, kingdom, miniBoss, boss, ...(treasury && { treasury }) };
-    if ((state.rulesRevision ?? 1) >= 14 && state.rulesRevision !== 27) {
+    if ((state.rulesRevision ?? 1) >= 14 && (state.rulesRevision??1)<27) {
       const location = addressedRng(state.seed, 'merchant-location', chapter);
       plan.merchantRound = miniBossRound + randomIndex(location, 3);
     }

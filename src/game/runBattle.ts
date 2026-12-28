@@ -278,7 +278,7 @@ export function settleRunBattle(run: GameState, battle: CompetitiveBattle|TeamBa
   syncActiveDiceProjection(work);
   const { kind } = pending;
   const clear = kind !== 'additional' && result.outcome === 'victory';
-  const road = run.rulesRevision===27 && pending.origin==='map' && !!run.shop?.road;
+  const road = (run.rulesRevision??1)>=27 && pending.origin==='map' && !!run.shop?.road;
   const patrol = pending.origin==='patrol' || (road && pending.source==='police');
   const debt = pending.source==='cartel-debt' && (pending.origin==='conquest'||road);
   const mandatory = kind === 'finalTrial';

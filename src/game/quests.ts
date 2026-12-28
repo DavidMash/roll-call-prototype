@@ -42,6 +42,7 @@ export interface QuestTerms {
   settlementDialogue?: string[];
 }
 export interface Quest {
+  arrival?: number;
   id: string; rewind?: number; character: OrdinaryCharacter; chapter: number; stage: QuestStage;
   terms: QuestTerms; allowance: ItemRewardRequest['allowance']; progress: Record<string, number>;
   cartel?:Contract; lesson?:Lesson; hunt?: Hunt; collection?: CollectionRequest; delivery?: Delivery; data?: JsonData; failure?: string;
@@ -120,8 +121,42 @@ function chooseCharacter(pool: ChapterCharacter[], rng: RandomSource, revision: 
   return candidates[randomIndex(rng, candidates.length)];
 }
 
+// Reserve at Chapter entry, before the opening Camp and its spending decisions.
+// Timing, fallback order and assignment have independent random addresses.
+export function reservePresenters(s:GameState,ch:number) {
+  const plan=s.chapterPlans[ch];
+  if(s.rulesRevision!==28||ch<3||s.runMode!=='normal'||!plan||plan.presenterOrder)return;
+  const registry=liveQuestRegistry(28);
+  const pool=(Object.keys(chapterCharacters) as ChapterCharacter[]).filter(id=>
+    registry[id] && chapterCharacters[id].chapter<=ch && !(id!=='hexer' && s.quests?.excluded.includes(id)));
+  const last=s.quests?.contracts.at(-1);
+  const previous=last?.chapter===ch-1?last.character:undefined;
+  const order:ChapterCharacter[]=[];
+  while(pool.length){
+    const pick=chooseCharacter(pool,order.length?questRandom(s.seed,ch,'reserve',order.length):questRandom(s.seed,ch,'character'),28);
+    pool.splice(pool.indexOf(pick),1);
+    order.push(pick);
+  }
+  if(previous && order.includes(previous))order.push(...order.splice(order.indexOf(previous),1));
+  plan.presenterOrder=order;
+}
+export function duePresenter(s:GameState,round:number,registry=liveQuestRegistry(28)){
+  const ch=chapterNumberForRound(round),leg=round-firstRoundOfChapter(ch)+1;
+  if(s.rulesRevision!==28||s.runMode!=='normal'||s.participant||ch<3||leg>3||
+    currentQuest(s)||s.quests?.opportunities.includes(ch)||
+    addressedRng(s.seed,'study.arrival',ch,leg).next()>=[.6,.75,1][leg-1])return;
+  const at={...s,round};
+  return s.chapterPlans[ch]?.presenterOrder?.find(id=>registry[id] &&
+    (id==='hexer'||!s.quests?.excluded.includes(id)) && (registry[id]?.eligible?.(at)??true));
+}
+
 export function selectChapterCharacter(state: GameState, chapter: number, registry: QuestRegistry, resuming=false): ChapterCharacter | undefined {
   const revision = state.rulesRevision ?? 1;
+  if(revision===28){
+    const chosen=duePresenter(state,state.round,registry);
+    if(chosen)(state.quests??=emptyQuestJournal()).opportunities.push(chapter);
+    return chosen;
+  }
   if (chapter < (revision===27?3:2) || revision < 4 || state.runMode !== 'normal' || currentQuest(state)
     || (!resuming && state.presentedChapters.includes(chapter)) || state.quests?.opportunities.includes(chapter)) return;
   const pool = (Object.keys(chapterCharacters) as ChapterCharacter[]).filter(id => registry[id]
@@ -337,6 +372,7 @@ export function assertQuestJournal(state: GameState) {
   const hasQuestDestination = q?.lesson?.pending ? !!state.roundSummary : q?.stage === 'settlement'
     ? (q.continuation === 'postRound' ? !!state.roundSummary : !!state.shop)
     : q && (state.round === firstRoundOfChapter(q.chapter) ||
+      (state.rulesRevision===28 && state.round===firstRoundOfChapter(q.chapter)+q.arrival!-1) ||
       (state.rulesRevision===27 && state.chapterPlans[q.chapter]?.displacedOpening &&
        state.round===firstRoundOfChapter(q.chapter)+1));
   if ((state.phase === 'quest' && (!hasQuestDestination || q?.chapter !== chapterNumberForRound(state.round)))
