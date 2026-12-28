@@ -9,6 +9,9 @@ import { clearing, fireDefaults, names } from './clearing';
 import { Scene } from './Scene';
 import { Eyes } from './Artwork';
 import { treatments, type Motif } from './Framing';
+import { Cinema } from './Cinema';
+import { films, beats, shot } from './discovery';
+import { devicePreferences, parseGameSpeed, PLAYBACK_SPEED_OPTIONS } from '../../uiSettings';
 import './camp.css';
 
 const presets: Record<string, string> = {
@@ -46,12 +49,21 @@ export default function CampLab() {
       for (const [k, v] of Object.entries(changes))
         if (v === '') next.delete(k);
         else next.set(k, String(v));
+    if (typeof changes === 'string' || Object.keys(changes).some((k) => !['pause', 'clean'].includes(k)))
+      finish('');
     history.replaceState(null, '', location.pathname + '?' + next);
     set(next);
   }
   const clean = get('clean') === '1';
   useEffect(() => {
     function esc(e: KeyboardEvent) {
+      if (movie && clean && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.key === 'p') update({ pause: get('pause') === '1' ? '' : 1 });
+        if (e.key === 'r') {
+          replay((n) => n + 1);
+          update({ at: '', pause: '' });
+        }
+      }
       if (e.key === 'Escape' && clean) update({ clean: '' });
       if (clean && e.key === 'ArrowUp') update({ frame: treatments[(treatments.indexOf(framing) + 1) % 4] });
       if (clean && e.key === 'ArrowRight')
@@ -85,7 +97,21 @@ export default function CampLab() {
       !local.some((x) => x.index === i) &&
       ['watch', 'gate', 'clock', 'mill', 'houses', 'flag'].includes(item.kind),
   );
-  const view = choice('view', ['Scene', 'Compare', 'Map', 'Eyes'] as const, 'Scene');
+  const view = choice('view', ['Scene', 'Cinema', 'Compare', 'Map', 'Eyes'] as const, 'Scene');
+  const still = !!num('reduced', Number(reduced), 0, 1);
+  const movie = view === 'Cinema';
+  const film = choice('film', films, 'Trainer');
+  const speed = parseGameSpeed(get('speed')) ?? devicePreferences().speed;
+  const [restart, replay] = useState(0);
+  const [result, finish] = useState('');
+  const duration = shot(film, 0).duration;
+  const seek = film === 'Sequence' ? 0 : num('at', 0, 0, duration);
+  const key = new URLSearchParams(q);
+  key.delete('pause');
+  key.delete('clean');
+  key.set('effective', String(still));
+  const identity = restart + '?' + key;
+  const prior = num('prior', shot(film, 0).previous, 0, 4);
   const variant = choice('variant', ['A', 'B', 'C'] as const, 'B');
   const state = num('state', 4, 0, 4);
   const percent = (key: string) => num(key, 100, 0, 200) / 100;
@@ -97,7 +123,7 @@ export default function CampLab() {
     smoke: percent('smoke'),
     sparks: percent('sparks'),
   };
-  const still = !!num('reduced', Number(reduced), 0, 1);
+
   function select(k: string, label: string, options: readonly (string | number)[], value: string | number) {
     return (
       <label>
@@ -131,7 +157,10 @@ export default function CampLab() {
   }
   return (
     <main className={'night-lab' + (clean ? ' clean' : '')}>
-      <section className={'night-stage ' + view} onDoubleClick={() => update({ clean: clean ? '' : 1 })}>
+      <section
+        className={'night-stage ' + view}
+        onDoubleClick={() => !movie && update({ clean: clean ? '' : 1 })}
+      >
         {view === 'Map' && (
           <div className="origin" title="White marker indicates the Camp source">
             <WorldMap
@@ -178,38 +207,63 @@ export default function CampLab() {
             ))}
           </svg>
         ) : (
-          (view === 'Compare' ? treatments.slice(1) : [framing]).map((v) => (
-            <Scene
-              key={view + v}
-              variant={v === 'Original' ? variant : 'B'}
-              sides={sides}
-              uniform={id === 'hypnotized'}
-              guides={!clean && get('guides') === '1'}
-              surround={{
-                frame: v,
-                reach: Math.max(0.7, Math.min(1.25, percent('reach'))),
-                ambient: percent('ambient'),
-                shade: percent('shade'),
-                warmth: percent('warmth'),
-                ink: guardian(id).primary,
-                far: num('far', v === 'F2' && sides.some((side) => side.district) ? 1 : 0, 0, 1)
-                  ? landmark?.kind
-                  : undefined,
-              }}
-              moon={num('moon', round, 1, 6)}
-              light={percent('moonlight')}
-              visible={visible}
-              alt={get('alt') === '1'}
-              eyes={percent('brightness')}
-              scale={Math.min(1.5, Math.max(0.5, percent('scale')))}
-              density={num('density', 1, 0, 2)}
-              fire={fire}
-              zoom={Math.min(1.4, Math.max(0.5, percent('fire')))}
-              blink={!still && get('fixed') !== '1'}
-              paused={still || get('pause') === '1'}
-              frame={num('ms', 1250, 0, 60000) / 1000}
-            />
-          ))
+          (view === 'Compare' ? treatments.slice(1) : [framing]).map((v) => {
+            const scene = (
+              <Scene
+                key={view + v}
+                variant={v === 'Original' ? variant : 'B'}
+                sides={sides}
+                uniform={id === 'hypnotized'}
+                guides={!clean && get('guides') === '1'}
+                surround={{
+                  frame: v,
+                  reach: Math.max(0.7, Math.min(1.25, percent('reach'))),
+                  ambient: percent('ambient'),
+                  fuller: get('pine') !== '0',
+                  shade: percent('shade'),
+                  warmth: percent('warmth'),
+                  ink: guardian(id).primary,
+                  far: num('far', v === 'F2' && sides.some((side) => side.district) ? 1 : 0, 0, 1)
+                    ? landmark?.kind
+                    : undefined,
+                }}
+                moon={num('moon', round, 1, 6)}
+                light={percent('moonlight')}
+                visible={visible}
+                alt={get('alt') === '1'}
+                eyes={percent('brightness')}
+                scale={Math.min(1.5, Math.max(0.5, percent('scale')))}
+                density={num('density', 1, 0, 2)}
+                fire={fire}
+                zoom={Math.min(1.4, Math.max(0.5, percent('fire')))}
+                blink={!still && get('fixed') !== '1'}
+                paused={still || get('pause') === '1'}
+                frame={num('ms', 1250, 0, 60000) / 1000}
+              />
+            );
+            if (!movie) return scene;
+            if (result.startsWith(identity + '|'))
+              return (
+                <button key="end" onClick={() => replay(restart + 1)}>
+                  Preview complete · {result.split('|').pop()} · Replay
+                </button>
+              );
+            return (
+              <Cinema
+                key={identity}
+                film={film}
+                speed={speed}
+                still={still}
+                paused={get('pause') === '1'}
+                seek={seek}
+                reaction={get('react') !== '0'}
+                previous={prior}
+                onComplete={(dest) => finish(identity + '|' + dest)}
+              >
+                {scene}
+              </Cinema>
+            );
+          })
         )}
       </section>
       {!clean && (
@@ -235,7 +289,65 @@ export default function CampLab() {
               ))}
             </select>
           </label>
-          {select('view', 'View', ['Scene', 'Compare', 'Map', 'Eyes'], view)}
+          {select('view', 'View', ['Scene', 'Cinema', 'Compare', 'Map', 'Eyes'], view)}
+          {movie && (
+            <>
+              {select('film', 'Discovery', films, film)}
+              <label>
+                Playback
+                <select value={speed} onChange={(e) => update({ speed: e.target.value })}>
+                  {PLAYBACK_SPEED_OPTIONS.map((x) => (
+                    <option key={x.value} value={x.value}>
+                      {x.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {film !== 'Sequence' && select('prior', 'Prior watchers', ['', 0, 1, 2, 3, 4], get('prior'))}
+              {toggle('react', 'Eye reactions', get('react') !== '0')}
+              {toggle('reduced', 'Reduced motion', still)}
+              <nav>
+                <button
+                  onClick={() => {
+                    replay(restart + 1);
+                    update({ at: '', pause: '' });
+                  }}
+                >
+                  Restart
+                </button>
+              </nav>
+              {film !== 'Sequence' && (
+                <>
+                  <label>
+                    Standard ms
+                    <input
+                      type="range"
+                      min="0"
+                      max={duration}
+                      id="camp-seek"
+                      defaultValue={seek}
+                      onChange={(e) => update({ at: e.target.value, pause: 1 })}
+                    />
+                  </label>
+                  <nav>
+                    {Object.entries(beats).map(([label, t]) => (
+                      <button key={label} onClick={() => update({ at: Math.round(t * duration), pause: 1 })}>
+                        {label}
+                      </button>
+                    ))}
+                  </nav>
+                </>
+              )}
+            </>
+          )}
+          <nav>
+            {[100, 115, 120].map((n) => (
+              <button key={n} onClick={() => update({ ambient: n })}>
+                {n}%
+              </button>
+            ))}
+          </nav>
+          {toggle('pine', 'Pine offshoots', get('pine') !== '0')}
           {select('frame', 'Framing', treatments, framing)}
           <output>
             {view === 'Compare'
@@ -298,15 +410,19 @@ export default function CampLab() {
             toggle('scar', 'Map only · severe damage')}
           {framing === 'Original' && select('density', 'Scenery layers', [0, 1, 2], num('density', 1, 0, 2))}
           {select('moon', 'Moon', ['', ...rounds], get('moon'))}
-          <h3>Watchers</h3>
-          {select('state', 'Discovery', [0, 1, 2, 3, 4], state)}
-          <nav>
-            {names.map((n, i) => (
-              <div key={n}>{toggle(n, n, visible[i])}</div>
-            ))}
-          </nav>
-          {framing === 'Original' && toggle('alt', 'Alternative eyes')}
-          {toggle('fixed', 'Disable blinks')}
+          {!movie && (
+            <>
+              <h3>Watchers</h3>
+              {select('state', 'Discovery', [0, 1, 2, 3, 4], state)}
+              <nav>
+                {names.map((n, i) => (
+                  <div key={n}>{toggle(n, n, visible[i])}</div>
+                ))}
+              </nav>
+              {framing === 'Original' && toggle('alt', 'Alternative eyes')}
+              {toggle('fixed', 'Disable blinks')}
+            </>
+          )}
           <h3>Atmosphere</h3>
           {['brightness', 'scale', 'moonlight', 'fire', 'particles', 'glow', 'smoke', 'sparks'].map(
             (k, i) => {
@@ -339,18 +455,20 @@ export default function CampLab() {
               );
             },
           )}
-          {toggle('reduced', 'Reduced motion', still)}
+          {!movie && toggle('reduced', 'Reduced motion', still)}
           <label>
-            Capture ms
+            {movie ? 'Timeline ms' : 'Capture ms'}
             <input
               type="number"
-              value={num('ms', 1250, 0, 60000)}
-              onChange={(e) => update({ ms: e.target.value, pause: 1 })}
+              disabled={movie && film === 'Sequence'}
+              value={movie ? seek : num('ms', 1250, 0, 60000)}
+              onChange={(e) => update({ [movie ? 'at' : 'ms']: e.target.value, pause: 1 })}
             />
           </label>
           <output>
-            In fullscreen, ↑ cycles framing and → cycles outskirts. Double-click the scene to toggle
-            fullscreen. Esc returns. Copy the address to share.
+            In fullscreen, ↑ cycles framing and → cycles outskirts. In still studies double-click to toggle
+            fullscreen. Esc returns. In fullscreen Cinema use P to pause and R to restart. Copy the address to
+            share.
           </output>
         </aside>
       )}

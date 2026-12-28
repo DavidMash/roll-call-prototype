@@ -119,3 +119,85 @@
 .night-stage.Map [data-layer='surroundings'] path {
   stroke-width: 1.4px;
 }
+
+.camp-film {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: black;
+  container-type: size;
+  text-align: center;
+}
+.camp-film svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.camp-film .camp-title {
+  position: absolute;
+  top: 44%;
+  inset-inline: 4%;
+  font-size: clamp(1rem, min(4.8cqw, 3.6cqh), 1.5rem);
+  line-height: 1.38;
+  text-wrap: balance;
+}
+.camp-title h1 {
+  color: inherit;
+  font:
+    bold clamp(1.4rem, min(8.3cqw, 7cqh), 3.3rem) / 1.15 Consolas,
+    monospace;
+  letter-spacing: 0.085em;
+  text-shadow: 0 0 15px color-mix(in srgb, currentColor 38%, transparent);
+  margin: 0 0 2.5cqh;
+}
+.camp-title [data-service] {
+  color: #edf1ff;
+}
+.camp-title p {
+  margin: 1.8cqh 0 0;
+  color: #ffc3b7;
+}
+.night-lab .camp-film button {
+  position: absolute;
+  bottom: max(4cqh, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  background: black;
+  border: 1px solid currentColor;
+  min-height: 48px;
+  width: min(78%, 320px);
+  font:
+    bold 1.1rem Consolas,
+    monospace;
+  letter-spacing: 0.14em;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.camp-film button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 3px;
+}
+.camp-film[data-ready]:not(.quiet) [data-lids] {
+  animation: camp-lid 5.1s infinite;
+}
+@keyframes camp-lid {
+  0%,
+  71%,
+  75%,
+  100% {
+    transform: scaleY(1);
+  }
+  73% {
+    transform: scaleY(0.06);
+  }
+}
+@container (max-height:480px) {
+  .camp-film .camp-title {
+    top: 37%;
+    font-size: 1rem;
+  }
+  .camp-title h1 {
+    font-size: 1.4rem;
+    margin-bottom: 1.3cqh;
+  }
+}

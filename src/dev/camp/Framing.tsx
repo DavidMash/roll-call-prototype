@@ -9,6 +9,7 @@ export type Surround = {
   frame: Frame;
   reach: number;
   ambient: number;
+  fuller?: boolean;
   shade: number;
   warmth: number;
   far?: Feature;
@@ -160,7 +161,8 @@ export function Framing({
             <g
               mask={'url(#' + key + 'mask)'}
               strokeWidth={2}
-              opacity={Math.min(1, ambient * (open ? 0.69 : close ? 0.92 : 0.9))}
+              opacity={Math.min(1, ambient) * (open ? 0.69 : close ? 0.92 : 0.9)}
+              style={ambient > 1 ? { filter: 'brightness(' + ambient + ')' } : undefined}
             >
               <g stroke={'url(#' + key + ')'}>
                 {!open && (
@@ -180,6 +182,9 @@ export function Framing({
                   />
                 )}
                 <g transform={'translate(' + x + ' ' + base + ') scale(' + sx + ' ' + sy + ')'}>
+                  {config.fuller && /^pines?$/.test(k) && (
+                    <path d="M49-236L68-211M95-210L119-213M67-138L94-141M51-92L60-77M48-290L68-289M84-314L99-296" />
+                  )}
                   {!open && k === 'pines' && (
                     <path d={trunk + bough} transform="translate(66 -49) scale(.47 .73)" opacity=".6" />
                   )}

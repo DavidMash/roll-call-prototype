@@ -4,7 +4,8 @@ import { drawFire } from './hearth';
 import { names, sizes, type Fire } from './clearing';
 
 import { Framing, type Edge, type Surround } from './Framing';
-type Props = {
+export type Props = {
+  children?: React.ReactNode;
   variant: keyof typeof sizes;
   sides: Edge[];
   uniform: boolean;
@@ -179,132 +180,144 @@ export function Scene(p: Props) {
           <stop offset="1" stopColor="#407eda" stopOpacity="0" />
         </radialGradient>
       </defs>
-      <g data-layer="night">
-        {stars.map(([x, y], i) => (
-          <rect
-            key={i}
-            x={x * w}
-            y={y * h}
-            width={i % 3 ? 2 : 3}
-            height={i % 3 ? 2 : 3}
-            fill="#bbdcff"
-            opacity={0.38 + (i % 4) * 0.14}
-          />
-        ))}
-        <g
-          transform={'translate(' + mid + ' ' + h * 0.166 + ')'}
-          opacity={Math.min(1, p.light * (p.moon === 6 ? 1 : 0.87))}
-        >
-          <circle r={r * 5} fill={'url(#' + id + 'cool)'} opacity={p.light * 0.72} />
-          <path
-            d={
-              'M0 ' +
-              -r +
-              'A' +
-              r +
-              ' ' +
-              r +
-              ' 0 0 1 0 ' +
-              r +
-              'A' +
-              Math.abs(terminator * r) +
-              ' ' +
-              r +
-              ' 0 0 ' +
-              (terminator < 0 ? 1 : 0) +
-              ' 0 ' +
-              -r
-            }
-            fill="#e3f2ff"
-            style={{ filter: 'drop-shadow(0 0 4px #82baff)' }}
-          />
-        </g>
-        {original &&
-          p.sides.map((side, i) => (
-            <g
+      <g data-camp="">
+        <g data-layer="night">
+          {stars.map(([x, y], i) => (
+            <rect
               key={i}
-              transform={
-                'translate(' +
-                (i ? w - 68 * s : 68 * s) +
-                ' ' +
-                (ground - (w < 740 ? Math.max(126, Math.min(h * 0.182, 174)) * s : h * (i ? 0.106 : 0.132))) +
-                ') scale(' +
-                s +
-                ')'
-              }
-            >
-              <Border
-                side={{ ...side, kind: side.kind === 'cactus' ? 'grass' : side.kind }}
-                uniform={p.uniform}
-                density={p.density}
-                mirror={!!i}
-              />
-            </g>
+              x={x * w}
+              y={y * h}
+              width={i % 3 ? 2 : 3}
+              height={i % 3 ? 2 : 3}
+              fill="#bbdcff"
+              opacity={0.38 + (i % 4) * 0.14}
+            />
           ))}
-      </g>
-      {!original && <Framing config={p.surround} w={w} h={h} ground={ground} sides={p.sides} id={id} />}
-      <g data-layer="hearth">
-        <g data-light="">
-          <circle cx={fx} cy={fy - 32 * s} r={p.fire.radius * s} fill={'url(#' + id + 'warm)'} />
-          <ellipse cx={fx - 31 * s} cy={fy + 5 * s} rx={228 * s} ry={40 * s} fill={'url(#' + id + 'warm)'} />
-        </g>
-        <g
-          stroke="#9e6034"
-          strokeWidth="2"
-          opacity=".6"
-          fill="none"
-          transform={'translate(' + mid + ' ' + ground + ') scale(' + s + ')'}
-        >
-          <path d="M-210 13h38m16 9h36m-57 10h13M-30 16h33m10 17h39m61 5h30m15-13h42M74 49h12" />
-        </g>
-        <g
-          transform={'translate(' + w * 0.35 + ' ' + ground + ') scale(' + s + ')'}
-          style={{ filter: 'drop-shadow(0 0 3px #c379374f)' }}
-        >
-          <Gear />
-        </g>
-        <g transform={'translate(' + fx + ' ' + fy + ') scale(' + s * p.zoom + ')'}>
-          <Logs />
-          <foreignObject x="-80" y="-236" width="160" height="240">
-            <canvas ref={canvas} width="320" height="480" style={{ width: 160, height: 240 }} />
-          </foreignObject>
-        </g>
-      </g>
-      <g data-layer="watchers">
-        {positions.map(
-          ([x, y, z], i) =>
-            p.visible[i] && (
+          <g
+            transform={'translate(' + mid + ' ' + h * 0.166 + ')'}
+            opacity={Math.min(1, p.light * (p.moon === 6 ? 1 : 0.87))}
+          >
+            <circle r={r * 5} fill={'url(#' + id + 'cool)'} opacity={p.light * 0.72} />
+            <path
+              d={
+                'M0 ' +
+                -r +
+                'A' +
+                r +
+                ' ' +
+                r +
+                ' 0 0 1 0 ' +
+                r +
+                'A' +
+                Math.abs(terminator * r) +
+                ' ' +
+                r +
+                ' 0 0 ' +
+                (terminator < 0 ? 1 : 0) +
+                ' 0 ' +
+                -r
+              }
+              fill="#e3f2ff"
+              style={{ filter: 'drop-shadow(0 0 4px #82baff)' }}
+            />
+          </g>
+          {original &&
+            p.sides.map((side, i) => (
               <g
                 key={i}
-                opacity={Math.min(1, p.eyes * 0.74 * sizes[p.variant])}
                 transform={
                   'translate(' +
-                  x +
+                  (i ? w - 68 * s : 68 * s) +
                   ' ' +
-                  y +
+                  (ground -
+                    (w < 740 ? Math.max(126, Math.min(h * 0.182, 174)) * s : h * (i ? 0.106 : 0.132))) +
                   ') scale(' +
-                  z * Math.min(p.scale, original ? 1.5 : w / 455) * spread +
+                  s +
                   ')'
                 }
               >
-                <g data-eye={i} aria-label={names[i]}>
-                  {p.guides && (
-                    <rect
-                      x="-57"
-                      y="-25"
-                      width="114"
-                      height="50"
-                      stroke="white"
-                      strokeDasharray="5 3"
-                      fill="none"
-                    />
-                  )}
-                  <Eyes index={i} alt={original ? p.alt : i === 1} />
-                </g>
+                <Border
+                  side={{ ...side, kind: side.kind === 'cactus' ? 'grass' : side.kind }}
+                  uniform={p.uniform}
+                  density={p.density}
+                  mirror={!!i}
+                />
               </g>
-            ),
-        )}
+            ))}
+        </g>
+        {!original && <Framing config={p.surround} w={w} h={h} ground={ground} sides={p.sides} id={id} />}
+        <g data-layer="hearth">
+          <g data-light="">
+            <circle cx={fx} cy={fy - 32 * s} r={p.fire.radius * s} fill={'url(#' + id + 'warm)'} />
+            <ellipse
+              cx={fx - 31 * s}
+              cy={fy + 5 * s}
+              rx={228 * s}
+              ry={40 * s}
+              fill={'url(#' + id + 'warm)'}
+            />
+          </g>
+          <g
+            stroke="#9e6034"
+            strokeWidth="2"
+            opacity=".6"
+            fill="none"
+            transform={'translate(' + mid + ' ' + ground + ') scale(' + s + ')'}
+          >
+            <path d="M-210 13h38m16 9h36m-57 10h13M-30 16h33m10 17h39m61 5h30m15-13h42M74 49h12" />
+          </g>
+          <g
+            transform={'translate(' + w * 0.35 + ' ' + ground + ') scale(' + s + ')'}
+            style={{ filter: 'drop-shadow(0 0 3px #c379374f)' }}
+          >
+            <Gear />
+          </g>
+          <g transform={'translate(' + fx + ' ' + fy + ') scale(' + s * p.zoom + ')'}>
+            <Logs />
+            <g data-flame="">
+              <foreignObject x="-80" y="-236" width="160" height="240">
+                <canvas ref={canvas} width="320" height="480" style={{ width: 160, height: 240 }} />
+              </foreignObject>
+            </g>
+          </g>
+        </g>
+        <g data-layer="watchers">
+          {positions.map(
+            ([x, y, z], i) =>
+              p.visible[i] && (
+                <g
+                  key={i}
+                  opacity={Math.min(1, p.eyes * 0.74 * sizes[p.variant])}
+                  transform={
+                    'translate(' +
+                    x +
+                    ' ' +
+                    y +
+                    ') scale(' +
+                    z * Math.min(p.scale, original ? 1.5 : w / 455) * spread +
+                    ')'
+                  }
+                >
+                  <g data-eye={i} aria-label={names[i]}>
+                    {p.guides && (
+                      <rect
+                        x="-57"
+                        y="-25"
+                        width="114"
+                        height="50"
+                        stroke="white"
+                        strokeDasharray="5 3"
+                        fill="none"
+                      />
+                    )}
+                    <Eyes index={i} alt={original ? p.alt : i === 1} />
+                  </g>
+                </g>
+              ),
+          )}
+        </g>
       </g>
+      {p.children}
     </svg>
   );
 }
