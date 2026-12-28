@@ -3,6 +3,7 @@ import { sessionForState, chunkForResolution } from '../../game/ledger';
 import { grantItem } from '../../game/items';
 import { dispatch } from '../../game/engine';
 import { classifyForge } from '../../game/forge';
+import { roadReview, stops } from '../roadReview';
 import { journey } from './journey';
 export async function campReview() {
   const url = new URL(location.href);
@@ -28,17 +29,24 @@ export async function campReview() {
       'ordinary',
       'historical',
     ].find((x) => x === url.searchParams.get('stop')) ?? 'trainer';
-  const repo = new IndexedDbRunRepository('camp-review-' + (url.searchParams.has('road') ? 26 : 25) + '-' + stop);
+  const example=stops.find(x=>x===url.searchParams.get('journey'));
+  const modern = url.searchParams.has('routes');
+  const repo = new IndexedDbRunRepository('camp-review-' + (modern?27:url.searchParams.has('road') ? 26 : 25) + '-' + (example?'road-'+example:stop));
   if (url.searchParams.has('reset')) {
     await repo.remove('normal');
     url.searchParams.delete('reset');
     history.replaceState(null, '', url);
   }
   if (await repo.load('normal')) return repo;
+  if(example){
+    const {run,chunks}=roadReview(example);
+    await repo.commit('normal',run.session,chunks);
+    return repo;
+  }
   const advanced = ['third','later','before', 'smith', 'full', 'machine', 'fusion', 'forge', 'ordinary'].includes(stop);
   const { run, chunks } = journey(
     ['third','later'].includes(stop)?'castle-44':'clock-22',
-    stop === 'historical' ? 24 : url.searchParams.has('road') ? 26 : 25,
+    stop === 'historical' ? 24 : modern?27:url.searchParams.has('road') ? 26 : 25,
     advanced ? 'right' : stop === 'dealer' ? 'save' : 'balanced',
     stop === 'historical' ? 'trainer' : ['machine', 'fusion', 'forge'].includes(stop) ? 'full' : stop,
   );

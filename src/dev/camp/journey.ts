@@ -15,7 +15,7 @@ import type { Action, Resolution, ShopStage } from '../../game/types';
 export const policies = ['train', 'save', 'dice', 'balanced', 'beginner'] as const;
 export function journey(
   seed: string,
-  revision: 24 | 25 | 26,
+  revision: 24 | 25 | 26 | 27,
   policy: (typeof policies)[number] | 'right',
   stop = 'study',
 ) {
@@ -92,12 +92,13 @@ export function journey(
     metrics.earned += Math.max(0, s.gold - gold);
     metrics.temper += Math.max(0, s.temper - temp);
   }
-  for (let step = 0; step < 190; step++) {
+  const destination = stop.startsWith('leg-') ? Number(stop.slice(4)) : 0;
+  for (let step = 0; step < (destination?320:190); step++) {
     if (
       (stop === 'ordinary' && s.round === 10 && s.phase === 'shop') ||
       stop === 'fresh' ||
       s.phase === 'lost' ||
-      s.round > (['third','later'].includes(stop) ? 12 : stop === 'ordinary' ? 10 : 9)
+      s.round > (destination||(['third','later'].includes(stop) ? 12 : stop === 'ordinary' ? 10 : 9))
     )
       break;
     if (s.phase === 'roundSummary') {
@@ -126,7 +127,7 @@ export function journey(
           for (const b of dice.slice(i + 1))
             if (!forgeCompatibilityError(a, b) && previewForge(a, b, revision).cost <= BigInt(s.temper))
               metrics.pairs.push(classifyForge(a, b));
-        if (stop !== 'third' && stop !== 'later' && stop !== 'full' && stop !== 'ordinary') break;
+        if (!destination && stop !== 'third' && stop !== 'later' && stop !== 'full' && stop !== 'ordinary') break;
       }
       if (
         !s.bust &&
@@ -139,6 +140,7 @@ export function journey(
       if (s.shop?.encounterIntro && !s.shop.encounterIntro.acknowledged && !s.bust)
         act({ type: 'CONTINUE_BOSS_INTRO' });
       if (shop.exitUnlocked === false) act({ type: 'UNLOCK_SHOP_EXIT' });
+      if(destination===s.round+1&&!s.bust)break;
       if (stop === 'full' && s.round === 9) break;
       const stages = availableShopStages(s);
       if (
