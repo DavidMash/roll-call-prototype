@@ -41,3 +41,19 @@ it('restarts from the initial wallet, rejects repeat settlement and conserves fu
   expect(d.b.inspect('human').board.gold).toBe(20);
   expect(new Duel(o).stolen).toBe(0);
 });
+
+it('executes the active Charge alternative after earning Score against each roster', () => {
+  for (const model of ['A', 'B', 'C', 'D', 'E']) {
+    const d = new Duel({ ...defaults, ch: 3, seed: 'ash3-4', gold: 20, model, build: 'charge' });
+    for (let i = 0; i < 20 && !d.b.result; i++) {
+      if (d.b.active === 'human' && d.b.inspect('human').board.score > 0n) break;
+      d.step();
+    }
+    d.step({ type: 'ACTIVATE_BURN_IT_DOWN' });
+    const h = d.b.inspect('human').board;
+    expect(h.score).toBe(0n);
+    expect(h.chargeXMult).toBeGreaterThan(1);
+    expect(d.step().action.type).toBe('TOGGLE_CHARGE');
+    expect(d.step().action.type).toBe('PLAY');
+  }
+});
