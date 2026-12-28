@@ -6,6 +6,8 @@ import { hexerCurseName, hexerDrawbackDescription } from '../game/hexer';
 import { SPECIAL_DICE } from '../game/specialDice';
 import type { Action, GameState } from '../game/types';
 import { CollectibleDieVisual } from './CollectibleDieVisual';
+import { EncounterDetails } from './EncounterDetails';
+import { CollectibleDetails } from './FaceDetailsModal';
 import { HexerEyes } from './EncounterEyes';
 
 import { EncounterIntro } from './characters/EncounterIntro';
@@ -18,6 +20,7 @@ export function HexerEncounterScreen({ state, animatedDice, submit, instant }: {
 }) {
   const encounter = state.hexer.pendingEncounter!;
   const reducedMotion = useReducedMotion();
+  const [inspect,setInspect]=useState(false);
   const [introduce, setIntroduce] = useState(encounter.presentationPending);
   const die = state.diceInventory.instances[encounter.dieId];
   const displaced = encounter.displacedDieId === null ? null : state.diceInventory.instances[encounter.displacedDieId];
@@ -40,6 +43,21 @@ export function HexerEncounterScreen({ state, animatedDice, submit, instant }: {
 
   if (introduce) return <EncounterIntro name="THE HEXER" accent="#b4d798" line={encounter.firstLine}
     artwork={<div className="stage-second"><HexerEyes/></div>} done={() => setIntroduce(false)} instant={instant}/>;
+  const assignment=state.quests?.contracts.at(-1);
+  if(state.rulesRevision===28&&assignment?.curse)return <EncounterDetails category="Quest · THE HEXER" color="#b4d798"
+    title="A Cursed Bargain" actions={<Button data-testid="hexer-continue" onClick={()=>submit({type:'CONTINUE_HEXER_ENCOUNTER',encounterId:encounter.id})}>CONTINUE</Button>}>
+    <div className="quest-contract" data-testid="hexer-encounter">
+      <button className="collector-sample" onClick={()=>setInspect(true)} aria-label="Inspect Cursed Die">
+        <CollectibleDieVisual die={die} animated={animatedDice} preview presentationId={'hexer-'+encounter.id}/>
+        {resultTitle}
+      </button>
+      <p>{hexerDrawbackDescription(die,true)}</p>
+      {displaced&&<p>Your {displaced.effects.map(e=>SPECIAL_DICE[e.type].name).join(' + ')||'Normal'} Die moved to Storage.</p>}
+      <p>{assignment.terms.objective} Removing it early forfeits the reward.</p>
+      <strong>{assignment.terms.expectedGold} Gold · Choose 1 Item</strong>
+      {inspect&&<CollectibleDetails board={state} die={die} displayedFace={die.value} animatedDice={animatedDice} liveRuntime={false} onClose={()=>setInspect(false)}/>}
+    </div>
+  </EncounterDetails>;
   return <section className={`hexer-encounter-screen stage-reveal${reducedMotion ? ' reduced-motion' : ''}`}
     data-testid="hexer-encounter" data-encounter-id={encounter.id} aria-label="Hexer encounter">
     <div className="hexer-encounter-content" aria-live="polite">
@@ -54,7 +72,6 @@ export function HexerEncounterScreen({ state, animatedDice, submit, instant }: {
         {displaced && <Text size="sm" c="dimmed" data-testid="hexer-displacement">
           Your {displaced.effects.map(effect => SPECIAL_DICE[effect.type].name).join(' + ') || 'Normal'} Die was moved to Storage.
         </Text>}
-        {state.rulesRevision===28&&state.quests?.contracts.at(-1)?.curse&&<Text fw={700}>Keep this Cursed Die until the final Camp.<br/>{state.quests.contracts.at(-1)!.terms.expectedGold} Gold · Choose 1 Item</Text>}
         <Button size="md" data-testid="hexer-continue"
           onClick={() => submit({ type: 'CONTINUE_HEXER_ENCOUNTER', ...(encounter.chapter && { encounterId: encounter.id }) })}>CONTINUE</Button>
       </Stack>

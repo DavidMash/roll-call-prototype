@@ -335,7 +335,7 @@ export function hexerCurseName(curse: HexerCurseType): string {
 }
 
 /** Reveal-only copy: drawbacks remain accurate while secret benefits stay in ordinary details. */
-export function hexerDrawbackDescription(die: CollectibleDie): string {
+export function hexerDrawbackDescription(die: CollectibleDie, contract=false): string {
   const effects = die.effects.filter(effect => HEXER_CURSES.includes(effect.type as HexerCurseType));
   const lines: string[] = [];
   for (const effect of effects) {
@@ -355,5 +355,6 @@ export function hexerDrawbackDescription(die: CollectibleDie): string {
       : ranks.length === 1 ? `rank ${ranks[0]}` : `ranks ${ranks.join(', ')}`;
     lines.push(`${diminished ? 'Can only roll' : 'Can roll any of'} ${range}.`);
   }
+  if(contract)return lines.join('\n\n');
   return `${lines.join('\n\n')}\n\nThis die cannot be removed from the Roster.`;
 }

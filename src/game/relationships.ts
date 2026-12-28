@@ -115,7 +115,7 @@ type Evidence = World & Partial<Pick<GameState, 'battleJournal' | 'merchant' | '
 export function interactionHistory(w: Evidence, id: Contact, before = Infinity) {
   let row = w.npcProgression.memory?.[id];
   if (row) row = { ...row };
-  const key = owners[id as Relationship];
+  const key = id==='Hexer'?'hexer':owners[id as Relationship];
   for (const q of w.quests?.contracts ?? []) {
     if (q.character !== key || q.chapter >= before) continue;
     const decided = !['encounter', 'offer'].includes(q.stage);
@@ -133,7 +133,7 @@ export function interactionHistory(w: Evidence, id: Contact, before = Infinity) 
   if (id === 'Hexer')
     for (const e of w.stats?.hexerEvents ?? []) {
       const chapter = e.chapter ?? chapterNumberForRound(e.round);
-      if (chapter < before && (e.kind === 'manifestation' || e.kind === 'affliction'))
+      if (chapter < before && !w.quests?.contracts.some(q=>q.chapter===chapter&&q.curse) && (e.kind === 'manifestation' || e.kind === 'affliction'))
         row = remember(row, chapter);
     }
   const visit = w.merchant;

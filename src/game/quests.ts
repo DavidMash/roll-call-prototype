@@ -130,8 +130,9 @@ export function reservePresenters(s:GameState,ch:number) {
   const plan=s.chapterPlans[ch];
   if(s.rulesRevision!==28||ch<3||s.runMode!=='normal'||!plan||plan.presenterOrder)return;
   const registry=liveQuestRegistry(28);
+  const opening={...s,round:firstRoundOfChapter(ch)};
   const pool=(Object.keys(chapterCharacters) as ChapterCharacter[]).filter(id=>
-    registry[id] && chapterCharacters[id].chapter<=ch && !(id!=='hexer' && s.quests?.excluded.includes(id)));
+    registry[id] && chapterCharacters[id].chapter<=ch && (registry[id]?.eligible?.(opening)??true) && !(id!=='hexer' && s.quests?.excluded.includes(id)));
   const last=s.quests?.contracts.at(-1);
   const previous=last?.chapter===ch-1?last.character:undefined;
   const order:ChapterCharacter[]=[];
@@ -248,7 +249,7 @@ export function questActionError(state: GameState, action: QuestAction): string 
   const quest = currentQuest(state);
   if (state.phase !== 'quest' || !quest || action.rewind !== quest.rewind || action.questId !== quest.id) return 'This Quest decision has expired.';
   if(action.type==='ACK_LESSON'||quest.lesson?.pending)return action.type==='ACK_LESSON'&&quest.lesson?.pending?null:'Lesson is not pending.';
-  if((quest.lesson||quest.curse)&&action.type==='REFUSE_QUEST')return 'Confirm the lesson outcome.';
+  if((quest.lesson||quest.curse)&&action.type==='REFUSE_QUEST')return 'Confirm the Quest outcome.';
   if (quest.cartel && quest.stage === 'settlement') return cartelError(state, quest, action);
   if (quest.collection && quest.stage === 'settlement') return collectionDecisionError(state, quest, action);
   if (quest.hunt && action.type === 'REFUSE_QUEST') return 'Confirm delivery to finish the Hunt.';
@@ -312,7 +313,7 @@ export function commitQuestSettlement(state: GameState, q: Quest, refuse: boolea
       source: 'pelt-delivery', target: 'Hunter', growth: 1} as const;
     if (!applyNpcInteraction(state, receipt, 'Hunter')) throw Error('Invalid Hunter settlement');
   }
-  if(!q.lesson)favor[q.character] = adjustedFavor(favorValue(favor,q.character),change);
+  if(!q.lesson&&!q.cartel?.surrendered)favor[q.character] = adjustedFavor(favorValue(favor,q.character),change);
   return q.settlement;
 }
 
@@ -367,6 +368,7 @@ export function assertQuestJournal(state: GameState) {
     if ((q.hunt && ((state.rulesRevision ?? 1) < 10 || q.character !== 'hunter')) || (q.collection && (state.rulesRevision ?? 1) < 7) || (q.delivery && (state.rulesRevision ?? 1) < 5) || !known(q.character) || !j.opportunities.includes(q.chapter) || q.id !== state.seed + '/' + q.chapter + '/' + q.character
       || !stages.includes(q.stage) || ![1, 2, 3].includes(q.allowance)
       || (q !== j.contracts.at(-1) && !terminal(q.stage))) throw new Error('Invalid saved Quest identity or stage.');
+    if(state.rulesRevision!==28&&(q.arrival!==undefined||q.curse))throw Error('Incompatible assignment revision');
     if(state.rulesRevision===28&&(![1,2,3].includes(q.arrival!)||q.allowance!==1||!!q.curse!==(q.character==='hexer')||
       (q.curse&&(!Number.isSafeInteger(q.curse.cost)||q.curse.cost<0||q.terms.expectedGold!==2*q.curse.cost))))throw Error('Invalid final Camp assignment');
     validateContract(q);

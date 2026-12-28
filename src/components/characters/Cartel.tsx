@@ -80,6 +80,8 @@ export function Handover({
   const review = q.cartel!.review!,
     keep = review.decision === 'keep',
     quote = cartelQuote(q);
+  if(q.cartel!.surrendered)return <Stack><p>Shipment surrendered to Police. No payment or Item.</p>
+    <Button disabled={busy} onClick={()=>act('SETTLE_QUEST')}>Finish delivery</Button></Stack>;
   return (
     <Stack gap="xs" className="quest-contract">
       <h2>Special Delivery</h2>

@@ -3680,7 +3680,7 @@ export class Resolver {
     else this.refreshQuestProgress();
     this.updateQuestObjective('settlementDue');
     const success = questComplete(q);
-    if (!success && !q.collection) q.failure ??= 'The objective was incomplete at Chapter’s end.';
+    if (!success && !q.collection) q.failure ??= q.arrival?'The objective was incomplete at the final Camp.':'The objective was incomplete at Chapter’s end.';
     q.settlementGold = this.questRegistry[q.character]?.compensation?.(this.state, q, success) ?? (success ? q.terms.expectedGold : 0);
     if (!Number.isSafeInteger(q.settlementGold) || q.settlementGold < 0) throw new Error('Invalid Quest settlement quote.');
     q.stage = 'settlement';
@@ -3756,7 +3756,7 @@ export class Resolver {
       if (q.stage === 'rewards') this.openItemReward({ source: 'quest', heading: 'QUEST REWARDS',
         allowance: q.allowance, continuation, settlementId: receipt.id });
       else {
-        if(q.cartel && continuation==='postRound' && (this.state.quests!.favor.cartel??0)<=policy.retaliation) {
+        if(q.cartel && !q.cartel.surrendered && continuation==='postRound' && (this.state.quests!.favor.cartel??0)<=policy.retaliation) {
           if(!q.arrival)debtStop(this.state);
           else {
             this.state.routing={stops:[...(this.state.routing?.stops??[]),{at:'map',kind:'additional',source:'cartel-debt',initiative:'debt',round:this.state.round+1}]};

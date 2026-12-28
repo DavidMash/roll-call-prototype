@@ -97,7 +97,15 @@ export function policeDecision(r: Resolver, a: Extract<Action, { type: 'POLICE' 
     r.emitV2({ kind: 'contraband', operation: 'surrender', removed: ids });
     changeFavor(s, 'police', 1);
     if (ids.length || q?.cartel) changeFavor(s, 'cartel', -3);
-    if (q?.cartel) {
+    if(q?.cartel&&q.arrival){
+      // Surrender already applied its trust cost. Close the failed assignment
+      // at final Camp without charging again or seizing protected Storage.
+      q.cartel.surrendered=true;
+      q.stage='failed';
+      q.failure='Surrendered to Police';
+      r.emitV2({kind:'quest_lifecycle',character:q.character,questId:q.id,stage:q.stage,
+        progress:q.progress,failure:q.failure,surrenderedDice:ids});
+    }else if (q?.cartel) {
       q.stage = 'unsuccessful';
       q.failure = 'Surrendered to Police';
       q.settlementGold = 0;

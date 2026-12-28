@@ -51,6 +51,7 @@ export function manifest(s: GameState) {
     });
 }
 export interface Contract {
+  surrendered?: true;
   room?: boolean;
   epoch?: number;
   shipment: ReturnType<typeof shipment>;
@@ -116,7 +117,7 @@ export const cartelBehavior: QuestBehavior = {
   },
   prepareSettlement(s, q) {
     const dice = manifest(s);
-    q.cartel!.review = { dice, selected: dice.map((d) => d.id), epoch: s.nextActionId };
+    q.cartel!.review = { dice, selected: q.cartel!.surrendered?[]:dice.map((d) => d.id), epoch: s.nextActionId };
     q.progress = cartelQuote(q).levels;
   },
   compensation(_, q) {
@@ -151,6 +152,7 @@ export function validateCartel(s: GameState, q: Quest) {
   if (
     (s.rulesRevision ?? 1) < 21 ||
     q.chapter < 5 ||
+    (c.surrendered!==undefined&&(!q.arrival||c.surrendered!==true||!q.failure||r?.selected.length)) ||
     !!c.issued !== !['encounter', 'offer', 'declined'].includes(q.stage) ||
     (c.issued &&
       (new Set(c.issued).size !== c.shipment.length ||
@@ -180,6 +182,7 @@ export function cartelError(s: GameState, q: Quest, a: QuestAction) {
   const r = q.cartel!.review!;
   const error = 'Review the current shipment first.';
   if (r.epoch !== a.epoch || JSON.stringify(r.dice) !== JSON.stringify(manifest(s))) return error;
+  if(q.cartel!.surrendered)return a.type==='SETTLE_QUEST'?null:error;
   if (r.decision)
     return a.type === 'CANCEL_QUEST_DECISION' ||
       a.type === (r.decision === 'keep' ? 'REFUSE_QUEST' : 'SETTLE_QUEST')

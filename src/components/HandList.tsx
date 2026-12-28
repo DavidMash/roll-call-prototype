@@ -110,7 +110,7 @@ function ScorecardSection({ signature, title, hands, board, selection, availabil
           <span className="scorecard-row-copy">
             <span className="scorecard-hand-name" title={definition.name}>
               <span className="scorecard-name-line">
-                {reminder && <small title="Wanderer lesson" style={{color:"#ffd582"}}> {reminder}</small>}
+                {reminder && <small title="Wanderer lesson" style={{color:"#ffd582",marginRight:"0.35em",fontSize:"0.72em"}}> {reminder}</small>}
                 {crown && <IconCrown className="signature-crown" aria-hidden="true" color={crown.color} size="1em" />}
                 {board.prey?.hand === hand && <span className="prey-paw" title={board.prey.captured ? 'PREY captured' : 'PREY'}>
                   <IconPaw size={12}/><span className="wide-label">{board.prey.captured ? 'CAUGHT' : 'PREY'}</span></span>}
