@@ -1,4 +1,5 @@
 import {Prologue} from './components/Prologue'
+import { business, Departure, EnterCamp, type Farewell } from './components/CampBusiness';
 import {CampArrival} from './components/CampArrival';
 import {firstGift} from './game/campProgress';
 import { EncounterArrival } from './components/EncounterArrival';
@@ -42,7 +43,7 @@ import type { PlaybackSpeed } from './useGame';
 import { devicePreferences, parseGameSpeed } from './uiSettings';
 import { useGamePreferenceSync } from './cloud/useGamePreferenceSync';
 import { formatExactScore, formatScoreProgress } from './game/copy';
-import { chapterLabel } from './game/chapters';
+import { chapterLabel, ROUNDS_PER_CHAPTER } from './game/chapters';
 import { FaceDetailsModal } from './components/FaceDetailsModal';
 import type { FaceDetailsTarget } from './components/FaceDetailsModal';
 import { FlameDetailsModal } from './components/FlameDetailsModal';
@@ -227,6 +228,19 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
   const [first, setFirst] = useState<FirstReceipt | null>(null);
   const finishItem = useCallback(() => setFirst(null), []);
   const currentRun = game.runSession.ledger.runId;
+  const [identified,identify]=useState('');
+  const [payment,pay]=useState<Farewell>();
+  const paid=useCallback(()=>pay(undefined),[]);
+  useEffect(()=>{if(!runMode) {identify(''); paid()}},[runMode,paid]);
+  const leaving=runMode==='normal' && payment?.run===currentRun ? payment : undefined;
+  const visitor=runMode==='normal' && state.phase==='quest' && quest?.stage==='settlement' && !quest.lesson?.pending
+    ? business(state,quest) : undefined;
+  const visitKey=JSON.stringify([currentRun,quest?.id,state.historyV2TimelineId]);
+  const lastLesson=runMode==='normal' && state.rulesRevision===29 && state.phase==='quest' &&
+    quest?.lesson?.pending && quest.arrival && state.round===quest.chapter*ROUNDS_PER_CHAPTER-1;
+  const reviewingGoods=quest?.delivery?.decision || quest?.collection?.review?.decision || quest?.cartel?.review?.decision;
+  const finished=state.quests?.contracts.at(-1);
+  const seenCamp=runMode==='normal' && finished?.settlement && business(state,finished);
   const cancelItem = !runMode || game.skipping || speed === 'instant' || first?.run !== currentRun
     || (!busy && !state.itemInventory.slots.some(item => item && item.id === first?.item.id));
   useLayoutEffect(() => {
@@ -244,7 +258,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
     state,
     event,
     events,
-    suspended: !!first || reviewing || !!state.shop?.arrival || firstGift(state) || !!arrival || (busy && !game.unlockingShopExit) || showingChapterSplash || showingMap || showingBossIntro || anyDialogOpen,
+    suspended: !!visitor || !!leaving || !!first || reviewing || !!state.shop?.arrival || firstGift(state) || !!arrival || (busy && !game.unlockingShopExit) || showingChapterSplash || showingMap || showingBossIntro || anyDialogOpen,
   });
   const guidance = <TipCard tip={tips.tip} enabled={tipsEnabled} onEnabledChange={tips.toggle} onAcknowledge={tips.acknowledge} />;
   const visibleCurrencyScene = `${runMode ?? 'landing'}:${scenarioView}:${board.phase}:${board.shop?.stage ?? ''}`;
@@ -281,6 +295,11 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
     if (board.phase === 'roundSummary' && board.roundSummary) currencyTransfers.playPendingSummary(board.roundSummary);
     else currencyTransfers.handleSceneChange(board.gold, board.temper);
   }, [board.gold, board.phase, board.roundSummary, board.shop?.stage, board.temper, currencyTransfers, visibleCurrencyScene]);
+  // Measure after the new source and wallet mount, before the first paint.
+  useLayoutEffect(()=>{
+    if(leaving?.gold && !game.reducedMotion)currencyTransfers.presentSettlement(leaving.gold,speed==='accelerated'?.42:1);
+    return ()=>{if(leaving)currencyTransfers.cancelAndSnapCommitted()};
+  },[leaving,currencyTransfers,game.reducedMotion,speed]);
   useLayoutEffect(() => setSeedInput(state.seed), [state.seed]);
   useEffect(() => {
     const scenario = scenarioGame.state.scenario;
@@ -304,7 +323,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
     void dailyRun.finish();
   }, [dailyGame.busy, dailyGame.persistenceStatus.kind, dailyGame.state.phase, dailyRun.finish, runMode]);
   function submit(action: Action, confirmed=false): boolean {
-    if (busy || (reviewing && !confirmed)) return false;
+    if (leaving || busy || (reviewing && !confirmed)) return false;
     if ((runMode === 'normal' || runMode === 'daily') && (state.rulesRevision ?? 1) >= 18 &&
         (action.type === 'NEXT_ROUND' || action.type === 'RETRY_ROUND')) {
       const round = state.round + Number(!state.bust);
@@ -342,7 +361,9 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
         if ((gate?.stop.at==='patrol'||(next.shop?.road==='police' && gate?.stop.source==='police')) && !gate.stop.initiative && gate.token !== before.routing?.gate?.token)
           setArrival('police');
         const last = next.quests?.contracts.at(-1);
-        if (last?.settlement && last.stage !== 'rewards' && (action.type === 'SETTLE_QUEST' || action.type === 'REFUSE_QUEST')
+        if(visitor && last?.settlement && (action.type==='SETTLE_QUEST'||action.type==='REFUSE_QUEST'))
+          pay({...visitor,run:currentRun,gold:last.settlement.gold});
+        else if (last?.settlement && last.stage !== 'rewards' && (action.type === 'SETTLE_QUEST' || action.type === 'REFUSE_QUEST')
           && gate?.stop.source !== 'cartel-debt') setArrival('receipt');
       }
       if (speed !== 'instant' && !inventoryVisible(before) && next.itemInventory.discovered) {
@@ -351,7 +372,9 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
         if (item) setFirst({run: currentRun, item, origin: activation});
       }
       tips.advance(action);
-      currencyTransfers.prepareResolution(before, resolution.state, action, resolution.events, activation, speed === 'instant');
+      if(visitor && (action.type==='SETTLE_QUEST'||action.type==='REFUSE_QUEST'))
+        currencyTransfers.cancelAndSnap(next.gold,next.temper);
+      else currencyTransfers.prepareResolution(before, resolution.state, action, resolution.events, activation, speed === 'instant');
       if (action.type === 'UNLOCK_WARDEN_DIE') {
         setSelection(toggleBoardDie(resolution.state, emptySelection(), action.dieId));
       } else if (!consumesSelection(action.type) && before.phase === 'round' && next.phase === 'round'
@@ -590,7 +613,16 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
   </>;
   if (event?.type==='CHAPTER_STARTED' && event.kingdom && (state.rulesRevision ?? 1) >= 26 && runMode==='normal')
     return <Prologue key={event.id} chapter={event.chapterNumber??1} id={event.kingdom} speed={state.chapterOpening?.rewinds?'instant':speed} still={game.reducedMotion} done={game.continuePlayback} run={state}/>
-  if(!busy&&!state.battleJournal?.pending&&!state.battleJournal?.awaiting&&
+  // A lesson completed on the last play has a journal acknowledgment but no decision.
+  // Its guarantee is presented by the same identified visitor as an earlier lesson.
+  if(!busy && lastLesson && quest)
+    return <EnterCamp key={quest.id} gate={{lesson:quest}} submit={submit}/>;
+  if(!busy && visitor && !reviewingGoods && speed!=='instant' && identified!==visitKey)
+    return <CampArrival key={visitKey} run={state} submit={submit} speed={speed} still={game.reducedMotion}
+      visitor={{...visitor,done:()=>identify(visitKey)}}/>;
+  if(!busy && !leaving && seenCamp && state.phase==='shop' && state.shop?.arrival==='Visit' && !state.bust)
+    return <EnterCamp key={state.shop.visitId} gate={{visitId:state.shop.visitId!}} submit={submit}/>;
+  if(!leaving&&!busy&&!state.battleJournal?.pending&&!state.battleJournal?.awaiting&&
     ((state.phase==='shop'&&state.shop?.arrival)||(state.phase==='infernoVisit'&&firstGift(state)&&state.infernoVisit?.stage==='intro')))
     return <CampArrival key={state.nextActionId} run={state} submit={submit} speed={speed} still={game.reducedMotion}/>;
   const receiptSource=state.battleJournal?.awaiting && state.battleJournal.receipts.at(-1)?.source;
@@ -672,7 +704,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
       openPlaytestNote={cloudAccount.user ? openMidRunNote : undefined}
       openRestoreLives={reviewing?undefined:()=>setRestoreLivesOpen(true)} openFlameDetails={openFlameDetails} onMenuOpenChange={setGameMenuOpen}
       quest={!showingMap && (board.phase === 'round' || board.phase === 'shop' || (state.rulesRevision === 29 && board.phase === 'merchant')) && quest && ['active', 'failed'].includes(quest.stage) ? quest : undefined}
-      onQuestOpenChange={setQuestOpen} onItemInventoryOpenChange={setItemInventoryOpen} busy={busy || reviewing} submit={submit} returnToTitle={returnToTitle}
+      onQuestOpenChange={setQuestOpen} onItemInventoryOpenChange={setItemInventoryOpen} busy={busy || reviewing || !!leaving} submit={submit} returnToTitle={returnToTitle}
       tipsEnabled={tipsEnabled} setTipsEnabled={tips.toggle} />}
     {first && !cancelItem && inventoryVisible(board) && <FirstItem receipt={first} still={game.reducedMotion}
       fast={speed === 'accelerated'} finish={finishItem}/>}
@@ -693,13 +725,15 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
       {board.phase !== 'shop' && board.phase !== 'round' && guidance}
       {busy && !showingMap && event?.type !== 'ROUND_BUST' && event?.type !== 'CHAPTER_STARTED'
         && <span className="visually-hidden">EVENT {progress.current} / {progress.total}</span>}
-      {reviewing ? <EncounterArrival speed={speed} still={game.reducedMotion} run={state} instant={speed==='instant'} resumed={!travel} begin={launch=>{
+      {leaving ? <Departure payment={leaving} controller={currencyTransfers} done={paid} fast={speed==='accelerated'}/> :
+        reviewing ? <EncounterArrival speed={speed} still={game.reducedMotion} run={state} instant={speed==='instant'} resumed={!travel} begin={launch=>{
         if(launch) { setSelection(emptySelection()); setEnterKing(launch); }
         else if(!submit({type:state.bust?'RETRY_ROUND':'NEXT_ROUND'},true)) return;
         markArrival(null);
       }}/> : event?.type === 'CHAPTER_STARTED' ? <ChapterSplash key={event.id} event={event} onComplete={game.continuePlayback} />
         : showingMap ? <RunMapTransition split={returnLeg===state.nextActionId?'resume':undefined} run={state} speed={speed} still={game.reducedMotion} instant={speed==='instant'} key={event!.id} seed={state.seed} event={event!} onContinue={game.continuePlayback} />
-        : board.phase === 'quest' && quest ? <QuestEncounter state={state} accelerated={(state.rulesRevision??1)>=27?speed==='accelerated':undefined} key={quest.id} quest={quest} round={state.round} submit={submit} busy={busy} instant={speed === 'instant'}/>
+        : board.phase==='quest' && (lastLesson || (busy && visitor && identified!==visitKey)) ? null
+        : board.phase === 'quest' && quest ? <QuestEncounter line={visitor?.line} state={state} accelerated={(state.rulesRevision??1)>=27?speed==='accelerated':undefined} key={quest.id} quest={quest} round={state.round} submit={submit} busy={busy} instant={speed === 'instant'}/>
         : showingBossIntro && !prepareAtCamp ? <BossEncounterScreen board={state} busy={busy} submit={submit} />
         : board.phase === 'roundSummary' && board.roundSummary ? <RoundSummaryScreen discoveredTemper={state.stats.temperEarned > 0 || tipProgress.seen.has('first-temper@1')} board={board} busy={busy} submit={submit} />
         : board.phase === 'infernoVisit' && state.infernoVisit ? <ChapterInferno key={state.infernoVisit.chapter} board={state} instant={speed==='instant'} openFlameDetails={openFlameDetails} busy={busy} submit={submit}/>

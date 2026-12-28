@@ -97,6 +97,7 @@ export function Scene(p: Props) {
     io.observe(el);
     document.addEventListener('visibilitychange', sync);
     paint();
+    if(p.paused && p.ceiling)queueMicrotask(()=>{if(!disposed)paint()});
     sync();
     return () => {
       disposed = true;

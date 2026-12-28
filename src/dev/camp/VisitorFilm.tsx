@@ -1,4 +1,5 @@
 import { cloneElement, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
+import { guardIntroSkip } from '../../components/characters/EncounterIntro';
 import { CharacterStage } from '../../components/characters/CharacterStage';
 import type { PlaybackSpeed } from '../../game/playback';
 import type { Props } from './Scene';
@@ -174,7 +175,7 @@ export function VisitorFilm({
       onKeyDown={(event) => {
         if (event.target === event.currentTarget && ['Enter', ' '].includes(event.key)) {
           event.preventDefault();
-          if (!event.repeat) skip.current();
+          if (!event.repeat) { guardIntroSkip('key'); skip.current(); }
         }
       }}
       role="region"
@@ -211,7 +212,7 @@ export function VisitorFilm({
         onKeyDown={(e) => {
           if (e.repeat) e.preventDefault();
         }}
-        onClick={() => skip.current()}
+        onClick={e=>{guardIntroSkip(e.detail ? {x:e.clientX,y:e.clientY} : 'key');skip.current()}}
       >
         SKIP
       </button>

@@ -432,6 +432,14 @@ export class CurrencyTransferController {
     this.cancelAndSnap(pending.gold, pending.temper);
   }
 
+  presentSettlement(amount: number, rate: number) {
+    const { gold, temper } = this.committed;
+    this.cancelAndSnap(gold, temper);
+    this.publish({ gold: gold - amount });
+    this.schedule([{ currency:'gold', direction:'gain', amount, sourceName:'quest',
+      source:{ selector:'[data-quest-payment]' } }], gold, temper, rate);
+  }
+
   private schedule(plans: TransferPlan[], gold: number, temper: number, rate = 1) {
     this.presentationTarget = { gold, temper };
     if (!plans.length) {

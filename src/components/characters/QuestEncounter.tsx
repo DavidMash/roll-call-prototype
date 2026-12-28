@@ -29,12 +29,17 @@ function ContractDetails({ q, round, content, state }: { state?: GameState; q: Q
       {q.stage!=='offer' && <h2>A HELPING HAND</h2>}
       <p>Play {r.label} {r.required===1?'once':r.required+' times'} {q.arrival?'by the final Camp':'before the Final Trial'}.</p>
       {q.stage!=='offer'&&<p>{r.label} · {q.progress[r.id]} / {r.required}</p>}
-      {q.stage==='settlement'?<p>{q.failure??(q.arrival?'Lesson complete. Choose 1 Item. The Wanderer will join you in the Final Trial.':'You won together! Collect your Quest reward.')}</p>:<>
+      {q.stage==='settlement'?q.failure?<p>{q.failure}</p>:q.arrival?<RichDescription copy={linkTerms([text('Lesson complete. Choose 1 Item. The Wanderer will join you in the Final Trial.')],['finalTrial'])}/>:<p>You won together! Collect your Quest reward.</p>:<>
       <RichDescription copy={linkTerms([text('Complete the lesson and the Wanderer joins you in the Final Trial.')],['finalTrial'])}/>
       <p className="quest-risk"><b>Losing together costs two Hearts in total.</b></p>
       <p>{q.arrival?'Finish teaching for':'Win together for'} {q.allowance} Item {q.allowance===1?'selection':'selections'}.</p></>}
     </div>;
   }
+  if(q.curse && q.stage==='settlement' && state?.rulesRevision===29)return <div className="quest-contract">
+    <h2>{q.failure?'Curse removed':'Curse retained'}</h2>
+    <p>{q.failure?'No payment or Item.':'The curse stays on your Die. You can remove it at Camp.'}</p>
+    {!q.failure && <p>{q.settlementGold} Gold · Choose 1 Item</p>}
+  </div>;
   if (q.hunt) return <HuntDetails q={q} round={round} state={state}/>;
   const offered = q.stage === 'offer';
   const remaining = Math.max(0, q.chapter * ROUNDS_PER_CHAPTER - round);
@@ -74,8 +79,8 @@ export function QuestButton({ quest, round, state, content, onOpenChange, disabl
     </Modal></div>;
 }
 
-export function QuestEncounter({ quest: q, round, state, submit, content, instant, accelerated, busy = false }: {
-  accelerated?:boolean;
+export function QuestEncounter({ line, quest: q, round, state, submit, content, instant, accelerated, busy = false }: {
+  line?:string; accelerated?:boolean;
   quest: Quest; round: number; state: GameState; submit: (action: Action) => void; content?: ReactNode; instant?: boolean; busy?: boolean;
 }) {
   const encounter = useRef<HTMLElement>(null);
@@ -118,8 +123,8 @@ export function QuestEncounter({ quest: q, round, state, submit, content, instan
       </CharacterStage>
     </section></FocusTrap>
   }
-  return <FocusTrap active><section ref={encounter} tabIndex={-1} className="quest-encounter" role="dialog" aria-modal="true" aria-label={name + ' Quest'}>
-    <CharacterStage id={q.character} pose={q.failure ? 'displeased' : 'idle'}>
+  return <FocusTrap active><section ref={encounter} tabIndex={-1} className={line?"quest-encounter camp-settlement":"quest-encounter"} role="dialog" aria-modal="true" aria-label={name + ' Quest'}>
+    <CharacterStage line={line} id={q.character} pose={q.failure ? 'displeased' : 'idle'}>
       {q.cartel && q.stage==='settlement' ? <Handover state={state} q={q} submit={submit} act={act} busy={busy}/> : q.collection && q.stage === 'settlement' ?
         <CollectionSelection state={state} q={q} submit={submit} busy={busy} act={act}/> : shipment && (shipment.room || q.stage === 'settlement') ?
         <CargoDecision state={state} q={q} submit={submit} busy={busy} act={act}/> :

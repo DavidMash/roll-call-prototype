@@ -114,16 +114,16 @@ export function Handover({
         <ul className="caravan-dice">
           {(review.decision ? quote.dice : review.dice).map((d) => (
             <li key={d.id}>
-              <button type="button" aria-label={'Inspect ' + label(d)} onClick={() => show(d.id)}>
+              <button type="button" aria-label={'Inspect ' + label(d,false)} onClick={() => show(d.id)}>
                 <small>
-                  {d.slot} {d.index + 1} · #{d.id}
+                  {d.slot} {d.index + 1}
                 </small>
                 <DieEffectsLabel effects={state.diceInventory.instances[d.id].effects} />
               </button>
               {!review.decision && (
                 <input
                   type="checkbox"
-                  aria-label={'Deliver ' + label(d)}
+                  aria-label={'Deliver ' + label(d,false)}
                   disabled={busy}
                   checked={review.selected.includes(d.id)}
                   onChange={() => submit({ ...questCommand(q, 'SELECT_SPECIMEN'), dieId: d.id })}
@@ -144,9 +144,10 @@ export function Handover({
         />
       )}
       <b>
-        {keep ? 'Keep everything' : quote.dice.length + ' whole Dice removed, including all Forged effects'} ·{' '}
-        {keep ? 0 : quote.gold} Gold · {!keep && quote.complete ? q.allowance : 0} Item picks
+        {keep ? 'Keep everything' : quote.dice.length + (quote.dice.length === 1 ? ' whole Die' : ' whole Dice') + ' removed, including all Forged effects'} ·{' '}
+        {keep ? 0 : quote.gold} Gold · {!keep && quote.complete ? 'Choose ' + q.allowance + (q.allowance === 1 ? ' Item' : ' Items') : 'No Item'}
       </b>
+      {q.arrival && <small>Full contract · {q.terms.expectedGold} Gold and 1 Item</small>}
       <small>
         {q.arrival?'Only requested levels earn Gold. Entire selected Dice and their other effects leave your inventory.':'Only permanent Contraband earns payment. No appreciation. Full shipment pays double value, including extras.'}
       </small>
@@ -213,7 +214,7 @@ export function Police({ state: s, submit }: { state: GameState; submit: (a: Act
               {currentQuest(s)?.cartel ? ' and abandon Special Delivery without pay' : ''}.{' '}
               {dice.length || currentQuest(s)?.cartel ? 'The Cartel will remember.' : ''}
             </p>
-            <b>Confiscation · {dice.length} whole Dice, all attached effects, no payment. Storage protected.</b>
+            <b>Confiscation · {dice.length} whole {dice.length===1?"Die":"Dice"}, all attached effects, no payment. Storage protected.</b>
             {dice.map((d) => (
               <div key={d.id}>{label(d)}</div>
             ))}
