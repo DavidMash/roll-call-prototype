@@ -1,0 +1,76 @@
+.visitor-film {
+  --portrait: min(92cqw, 67cqh, 545px);
+  outline: none;
+}
+.visitor-film .visitor-stage,
+.visitor-film .visitor-guides {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.visitor-film .encounter-copy {
+  position: absolute;
+  left: 50%;
+  top: calc(32.5% + var(--portrait) * 0.18125 + 1.2cqh);
+  width: min(95%, 680px);
+  transform: translateX(-50%);
+}
+.visitor-film .character-art {
+  position: absolute;
+  top: calc(var(--portrait) * -0.18125 - 1.2cqh);
+  left: 50%;
+  width: var(--portrait);
+  margin: 0;
+}
+.visitor-film .encounter-copy h1 {
+  color: var(--accent);
+  font:
+    bold min(8.4cqw, 8.5cqh, 3.7rem) / 1.18 Consolas,
+    monospace;
+  letter-spacing: 0.055em;
+  text-shadow: 0 0 22px color-mix(in srgb, currentColor 38%, transparent);
+}
+.visitor-film .encounter-line {
+  margin: 2.6cqh 0 0;
+  font-size: clamp(1rem, min(5cqw, 5.4cqh), 1.7rem);
+  max-height: 33cqh;
+  text-wrap: balance;
+  overflow: auto;
+  pointer-events: auto;
+  animation: none;
+}
+.visitor-film[data-paused='true'] .character-art *,
+.visitor-film[data-still='true'] .character-art * {
+  animation: none !important;
+  transition: none !important;
+}
+.visitor-film button[hidden] {
+  display: none;
+}
+.night-lab .visitor-film button {
+  width: auto;
+  min-width: 90px;
+  border: 0;
+  background: transparent;
+  font-size: 0.97rem;
+  color: #afbac4;
+  bottom: 1cqh;
+}
+.night-lab .visitor-film button:focus-visible {
+  outline-offset: -3px;
+}
+.visitor-film[data-ready='true'] .clearing {
+  visibility: hidden;
+}
+.visitor-film .visitor-stage:not([aria-hidden='false']) .encounter-line {
+  pointer-events: none;
+}
+.visitor-film:has(.visitor-guides) [data-layer='hearth'] > g:nth-last-child(-n + 2) {
+  outline: 1px dashed #ffdf86;
+}
+.night-stage.Visitors .quest-encounter {
+  position: absolute;
+}
+.night-stage.Visitors {
+  position: relative;
+}
