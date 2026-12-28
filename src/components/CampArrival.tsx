@@ -28,7 +28,7 @@ export function CampArrival({
 }) {
   const gift = firstGift(run);
   const film = visit ? 'Visit' : gift ? 'Inferno' : run.shop!.arrival!;
-  const modern = run.rulesRevision === 26;
+  const modern = (run.rulesRevision ?? 1) >= 26;
   const opening = modern && (gift || visit);
   const chapter = chapterNumberForRound(run.round + Number(!!opening));
   const local = chapterRoundForRound(run.round);

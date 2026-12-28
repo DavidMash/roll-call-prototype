@@ -74,7 +74,8 @@ export function QuestButton({ quest, round, state, content, onOpenChange, disabl
     </Modal></div>;
 }
 
-export function QuestEncounter({ quest: q, round, state, submit, content, instant, busy = false }: {
+export function QuestEncounter({ quest: q, round, state, submit, content, instant, accelerated, busy = false }: {
+  accelerated?:boolean;
   quest: Quest; round: number; state: GameState; submit: (action: Action) => void; content?: ReactNode; instant?: boolean; busy?: boolean;
 }) {
   const encounter = useRef<HTMLElement>(null);
@@ -90,7 +91,7 @@ export function QuestEncounter({ quest: q, round, state, submit, content, instan
     if (busy) return null;
     const greeting = q.lesson ? 'Could you show me how to play ' + q.terms.requirements[0].label + '?'
       : q.terms.dialogue?.[0] ?? opening[0];
-    return <EncounterIntro name={name} accent={accent} instant={instant}
+    return <EncounterIntro name={name} accent={accent} instant={instant} accelerated={accelerated}
       line={greeting} artwork={<CharacterEyes character={q.character} pose="entrance"/>}
       done={() => act('SHOW_QUEST_OFFER')}/>;
   }

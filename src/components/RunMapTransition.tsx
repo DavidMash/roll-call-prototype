@@ -1,3 +1,4 @@
+import {guardIntroSkip} from './characters/EncounterIntro';
 import {fireTrail,type Trail} from './fireTrail'
 import {departure} from '../dev/departure'
 import {RoadArt} from '../dev/RoadArt'
@@ -113,7 +114,8 @@ function accessibleNodeLabel(node: RunNode, chapterNumber: number, state: MapNod
   return `${nodeLabel(node)}, ${stateLabel}`;
 }
 
-function CampaignLeg({view,step,damage,duration,settled,trail}:{trail?:Trail;view:ReturnType<typeof departure>;step:number;damage:number[];duration:number;settled:boolean}){
+type Split = 'resume' | 'quest' | 'merchant' | 'police';
+function CampaignLeg({view,step,damage,duration,settled,trail,split}:{split?:Split;trail?:Trail;view:ReturnType<typeof departure>;step:number;damage:number[];duration:number;settled:boolean}){
  const [t,set]=useState(0)
  useEffect(()=>{
  if(settled)return
@@ -127,9 +129,13 @@ function CampaignLeg({view,step,damage,duration,settled,trail}:{trail?:Trail;vie
  token=requestAnimationFrame(tick)
  return ()=>cancelAnimationFrame(token)
  },[duration,settled])
- return <RoadArt trail={trail} view={view} step={step} damage={damage} t={settled?1:t} pulse={0}/>
+ const at=settled?1:t;
+ const stop=split && split!=='resume'?split:undefined;
+ const progress=stop?Math.min(.5,at):split==='resume'?.5+at/2:at;
+ return <RoadArt trail={trail} view={view} step={step} damage={damage} t={progress}
+   sign={progress>=.5?stop:undefined} pulse={settled?0:Math.sin(Math.PI*Math.max(0,at-.5)*2)}/>
 }
-export function RunMapTransition({ seed, event, onContinue, run, instant, speed,still }: { speed?:import('../game/playback').PlaybackSpeed;still?:boolean; run?:GameState; instant?:boolean; seed: string; event: GameEvent; onContinue: () => void }) {
+export function RunMapTransition({ seed, event, onContinue, run, instant, speed,still,split }: { split?:Split; speed?:import('../game/playback').PlaybackSpeed;still?:boolean; run?:GameState; instant?:boolean; seed: string; event: GameEvent; onContinue: () => void }) {
 
   const [arrival,arrive]=useState(false);
   const [countdown, setCountdown] = useState(MAP_AUTO_CONTINUE_SECONDS);
@@ -137,9 +143,9 @@ export function RunMapTransition({ seed, event, onContinue, run, instant, speed,
   const [exiting, setExiting] = useState(false);
   const systemMotion = useReducedMotion();
   const reducedMotion=still||systemMotion
-  const modern=run?.rulesRevision===26&&run.runMode==='normal'
+  const modern=(run?.rulesRevision??1)>=26&&run?.runMode==='normal'
   const duration=speed==='accelerated'?600:1200
-  const auto=modern?(instant?0:duration+Math.round(duration*.25)):MAP_AUTO_CONTINUE_MS
+  const auto=split?(instant?0:duration/2+(split==='resume'?duration/4:Math.round(duration*460/1200))):modern?(instant?0:duration+Math.round(duration*.25)):MAP_AUTO_CONTINUE_MS
   const continued = useRef(false);
   const exitingRef = useRef(false);
   const exitTimeoutRef = useRef<number | null>(null);
@@ -225,7 +231,7 @@ export function RunMapTransition({ seed, event, onContinue, run, instant, speed,
       <RunActionPortal><div className="run-action-primary"><div className="map-continue"
         style={{ '--map-auto-continue-duration': `${auto}ms` } as React.CSSProperties}>
         <span className="map-continue-fill" aria-hidden="true" />
-        <Button size="sm" variant="transparent" className="map-continue-button" onClick={beginContinue} aria-label="Continue"
+        <Button size="sm" variant="transparent" className="map-continue-button" onClick={e=>{if(split)guardIntroSkip(e.detail?{x:e.clientX,y:e.clientY}:'key');beginContinue()}} aria-label="Continue"
           title={`Automatically continues in ${countdown} second${countdown === 1 ? '' : 's'}`}>
           <span>CONTINUE</span><span className="map-continue-countdown" data-testid="map-countdown" aria-hidden="true">{countdown}</span>
         </Button>
@@ -239,7 +245,7 @@ export function RunMapTransition({ seed, event, onContinue, run, instant, speed,
       </div>
       <div className="travel-space">
         <WorldMap map={world.map} scales={world.scales} treasuryColor={treasury.primary} id={id} chapter={chapterNumber} step={step+Number(modern)} damage={damage} instant={instant||!!(modern&&reducedMotion)}
-          trail={trail} roadLayer={revised?<CampaignLeg trail={trail} key={event.id} view={revised} step={step+1} damage={damage} duration={duration} settled={!!(instant||reducedMotion||exiting)}/>:undefined}
+          trail={trail} roadLayer={revised?<CampaignLeg split={split} trail={trail} key={event.id} view={revised} step={step+1} damage={damage} duration={split==='resume'?duration/2:duration} settled={!!(instant||reducedMotion||exiting)}/>:undefined}
           merchant={plan.merchantRound ? chapterRoundForRound(plan.merchantRound)-1:undefined}
           visited={event.board.merchant?.chapter===chapterNumber && event.board.merchant.complete}
           inspect={inspect} treasury={treasury.name}/>

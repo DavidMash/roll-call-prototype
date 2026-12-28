@@ -55,7 +55,7 @@ export function ChapterInferno({board,busy,submit,instant,openFlameDetails}:{
       {flame && <Text aria-live="polite" data-testid={'fire-keeping-flame-'+flame.instanceId}>
         {FLAMES[flame.type].name} · {flame.investedGold}G invested{flame.stage==='bonfire' && ' · Bonfire · +10 Temper'} · {board.gold}G remaining
       </Text>}
-      <Button autoFocus disabled={busy||transferring} onClick={advance}>{board.rulesRevision===26?'Continue to Camp':'Next Chapter'}</Button>
+      <Button autoFocus disabled={busy||transferring} onClick={advance}>{(board.rulesRevision ?? 1) >= 26?'Continue to Camp':'Next Chapter'}</Button>
     </>}
   </Stack>;
 }

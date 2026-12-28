@@ -13,7 +13,7 @@ import { guardianLaunch, clockworkLaunch } from './king';
 
 function session(run: GameState, prepared?:Launch) {
   if (run.battleJournal?.awaiting) return null;
-  const street=run.routing?.gate?.stop.at==='patrol'||run.routing?.gate?.stop.source==='cartel-debt';
+  const street=run.routing?.gate?.stop.at==='patrol'||(run.shop?.road==='police'&&run.routing?.gate?.stop.source==='police')||run.routing?.gate?.stop.source==='cartel-debt';
   const entry = run.battleJournal?.pending
     ? null
     : openEncounter(
@@ -28,7 +28,7 @@ function session(run: GameState, prepared?:Launch) {
     battle,
     g,
     flight: j.flight!,
-    map: entry && !((run.rulesRevision ?? 1) >= 20 && run.battleJournal?.retry) ? battle.events.flatMap((r) => r.events).find(isChapterMapTransition) : undefined,
+    map: entry && !run.shop?.road && !((run.rulesRevision ?? 1) >= 20 && run.battleJournal?.retry) ? battle.events.flatMap((r) => r.events).find(isChapterMapTransition) : undefined,
   };
 }
 export default function KingTrial({
