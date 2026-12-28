@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { Blaze, Firelight } from './TrailArt';
 import type { Trail } from './fireTrail';
 import { type CSSProperties } from 'react';
@@ -77,6 +78,7 @@ export { art as mapArt, grouped, broken, row };
 const px = (x: number) => 72 + x * 52;
 const loc = ([x, y]: Point) => `translate(${px(x)} ${px(8 - y)})`;
 type Props = {
+  baseline?: boolean;
   trail?: Trail;
   roadLayer?: React.ReactNode;
   map: ReturnType<typeof geography>;
@@ -99,6 +101,7 @@ type Props = {
 export function WorldMap({
   map,
   roadLayer,
+  baseline,
   trail,
   id,
   step,
@@ -116,6 +119,7 @@ export function WorldMap({
   treasury,
   chapter,
 }: Props) {
+  const glow = useId();
   const { path, scenery } = map;
   const g = guardian(id);
   const damage = chapter === 1 ? [] : evidence;
@@ -127,7 +131,7 @@ export function WorldMap({
     to = path[step];
   return (
     <div
-      className={'atlas' + (classic ? '' : ' landscape') + (instant ? ' atlas-static' : '')}
+      className={'atlas' + (trail && !baseline ? ' wildfire' : '') + (classic ? '' : ' landscape') + (instant ? ' atlas-static' : '')}
       role="group"
       data-testid="run-map-track"
       data-chapter={chapter}
@@ -139,6 +143,16 @@ export function WorldMap({
         <path className="atlas-corners" d="M12 44V12H44M516 12H548V44M548 516V548H516M44 548H12V516" />
         {grid && gridLines()}
         {trail && <Firelight trail={trail} />}
+        {trail && !baseline && trail.affected >= 3 && <g stroke="none" opacity={Math.min(.85,trail.affected/18)}>
+          <defs><radialGradient id={glow}>
+            <stop stopColor="#ff6624" stopOpacity=".34"/>
+            <stop offset=".42" stopColor="#cd1020" stopOpacity=".24"/>
+            <stop offset="1" stopColor="#740017" stopOpacity="0"/>
+          </radialGradient></defs>
+          {scenery.map(({at},i)=>trail.marks[i]>0 &&
+            <ellipse key={i} transform={loc(at)} rx={87+i*37%45} ry={72+i*17%41}
+              opacity={trail.marks[i]===4?.42:.91} fill={'url(#'+glow+')'}/>)}
+        </g>}
         {scenery.map(({ at, kind, district }, i) => {
           const level = hits[i];
           const scale = scales[i];
@@ -166,6 +180,9 @@ export function WorldMap({
                   level === 2 ? '42 4 54' : level >= 3 && !snapped ? '22 8 32 6 32' : undefined
                 }
               />
+              {trail && !baseline && level === 4 && snapped &&
+                <path d={shape} transform={'scale(' + scale + ')'} fill="none" stroke="#b89985"
+                  opacity=".38" strokeWidth={1.45/scale} pathLength="100" strokeDasharray="8 13 6 19 12 17 8 17" />}
               {trail && level === 4 && <path d="M-12 9h4m7 1h3m7-4h3" stroke="#dc5925" />}
               {trail && level > 0 && level < 4 && (
                 <g

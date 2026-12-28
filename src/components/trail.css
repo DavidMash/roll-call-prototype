@@ -55,3 +55,19 @@
     animation: none !important;
   }
 }
+.atlas.wildfire [data-ash] path:nth-child(2) {
+  stroke: #ceb6a4;
+  stroke-width: 6.8;
+}
+.atlas.wildfire [data-scar='4'] .terrain {
+  stroke: #b2998c;
+  opacity: .56;
+}
+.atlas.wildfire [data-pennant] {
+  transform: scale(1.15);
+}
+.atlas.wildfire .pennant {
+  paint-order: stroke;
+  stroke: #29151b;
+  stroke-width: 3;
+}

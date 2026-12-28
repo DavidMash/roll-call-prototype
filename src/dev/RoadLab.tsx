@@ -213,6 +213,7 @@ function Journey({
               {...style}
               {...view}
               step={step}
+              baseline={on('baseline')}
               trail={trail}
               damage={bands}
               instant={motion || instant || paused}
@@ -359,6 +360,7 @@ function Journey({
             {[
               'final',
               'flag',
+              'baseline',
               'models',
               'contrast',
               'noFocus',

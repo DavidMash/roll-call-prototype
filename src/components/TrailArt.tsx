@@ -94,7 +94,7 @@ export function Site({
         />
       )}
       {(logs || power || alive > 0) && (
-        <g opacity={power || current ? 1 : 0.82}>
+        <g data-ash={(!power && !alive) || undefined} opacity={power || current ? 1 : 0.82}>
           <path fill="#867972" d="M-21 12h5v3h-5zM12 14h7v3h-7zM-5 14h8v3h-8zM-14-5h4v3h-4zM11-3h3v3h-3z" />
           <path
             d="M-15-1L15 13M15-1L-15 13"
