@@ -53,8 +53,32 @@ export function automaticLaunch(run: GameState, launch: Launch) {
     };
   });
 }
+// Same training, AP and tactical profile as the tested Model E.
+export function hexerGear(chapter:number,seed:string,curse:string){
+  const settings=authoredBattle('Police',chapter,seed);
+  settings.opponent.dice=[
+    [['jealous',1],['bonus',2]],
+    [['brittle',2],['bonus',3]],
+    [['pandora',1],['diminished',3],['basic',2]],
+    curse==='greedy'?[['greedy',2],['furnace',2]]:curse==='hollow'?[['hollow',2],['bonus',2]]:[],
+    []
+  ];
+  settings.opponent.gold=20;
+  const combat=settings.combat!;
+  return {settings,loadout:configuredBattle(settings).opponent,controller:{profile:'Police' as const,combat,tier:combat.tier}};
+}
 export function streetLaunch(run:GameState){
   const stop=run.routing!.gate!.stop;
+  if(stop.source==='hexer-revenge'){
+    const q=run.quests?.contracts.at(-1);
+    if(run.rulesRevision!==30 || run.shop?.road!=='hexer' || q?.character!=='hexer' || !q.curse || !q.failure || q.chapter*6!==stop.round || q.stage!=='unsuccessful')
+      throw Error('Missing rejected gift');
+    const gear=hexerGear(q.chapter,run.seed,q.curse.type);
+    return automaticLaunch(run,{version:controllerVersion,controller:gear.controller,offer:{
+      source:stop.source,kind:'additional',opponentName:'Hexer',opponent:gear.loadout,
+      npcLevel:gear.controller.combat.level,baseAP:gear.settings.baseAP,initiative:stop.initiative
+    }});
+  }
   const police=stop.at==='patrol'||(run.shop?.road==='police'&&stop.source==='police');
   const opponentName=police?'Police':'Enforcer';
   const gear=worldGear(run,opponentName,JSON.stringify([run.seed,stop.source,stop.round]));

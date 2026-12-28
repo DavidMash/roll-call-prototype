@@ -140,6 +140,9 @@ export class ParticipantEncounter {
     };
     this.boards = {human: open('human', human), opponent: open('opponent', opponent),
       ...(ally && { ally: open('ally', ally) })};
+    const origin = human.origin;
+    if (origin?.additional && origin.state.rulesRevision === 30 && origin.state.shop?.road === 'hexer')
+      this.boards.opponent.participant!.hexer = {available:this.boards.human.gold, stolen:0, refund:0, charges:[]};
     // Opening rolls can already contain genuine Free Plays.
     for(const pkg of this.boards.human.scoreWagers.packages)
       if(pkg.tribute) this.boards.opponent.score+=pkg.tribute;
@@ -193,8 +196,13 @@ export class ParticipantEncounter {
   }
 
   /** End temporary board ownership without running any ordinary Round settlement. */
-  close(lifeCost:0|1|2 = 0): void {
+  close(lifeCost:0|1|2 = 0, restoreGold = false): void {
     if (this.closed) return;
+    const account=this.boards.opponent.participant?.hexer;
+    if (account && restoreGold) {
+      account.refund=account.stolen;
+      this.boards.human.gold+=account.refund;
+    }
     for (const board of Object.values(this.boards)) {
       if (board.participant?.referenceGoal) {
         // Keep the final visible tray even if removing a borrowed face shrinks a permanent Die.
@@ -328,7 +336,11 @@ export class ParticipantEncounter {
         action, events: resolver.events, history: next.historyV2.splice(0)};
 
       if (actor==='human' && resolver.tributeDelta) this.boards.opponent.score += resolver.tributeDelta;
+      // Publish both wallets only after the whole chain (including Free Plays) validates.
+      const previous=this.boards.opponent.participant?.hexer;
+      if (previous && actor==='opponent') this.boards.human.gold-=next.participant!.hexer!.stolen-previous.stolen;
       this.boards[actor] = next;
+      if (previous) this.boards.opponent.participant!.hexer!.available=this.boards.human.gold;
       this.selections[actor] = emptySelection();
       this.receipts.push(receipt);
       this.sequence++;

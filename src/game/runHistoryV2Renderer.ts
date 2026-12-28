@@ -125,6 +125,8 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
         ...(loop ? [loop.classification, loop.explanation, 'Turn '+result.turn, loop.actions+' actions',
           'Refreshes '+loop.refreshes.human+' vs '+loop.refreshes.opponent, 'Difference '+loop.differential] : []),
         result.humanScore+' vs '+result.opponentScore,result.livesBefore+' → '+result.livesAfter+' Lives',
+        ...(event.settlement.hexerGold?.stolen ? [event.settlement.hexerGold.stolen+'G stolen',
+          event.settlement.hexerGold.refund+'G returned'] : []),
         goldChange+'G',temperChange+'T',destination].join(' · ');
     }
     case 'chapter_inferno': return `Campfire · Chapter ${event.chapter} · ${event.step}${event.power === undefined ? '' : ' · ×'+event.power.toFixed(2)}`;

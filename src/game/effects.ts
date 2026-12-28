@@ -1,3 +1,5 @@
+import { greedyFunding } from './participantScope';
+import { retaliation } from './retaliation';
 import {firstGift,prepareServices,progressive,services} from './campProgress';
 import { adjustedFavor, favorValue } from './relationships';
 import {openingStop} from './encounterRoutes';
@@ -1237,6 +1239,16 @@ export class Resolver {
       const die = this.collectible(participant.id);
       const greedy = die ? effectOf(die, 'greedy') : undefined;
       if (!die || !greedy) continue;
+      const account=this.state.participant?.hexer;
+      if (account) {
+        const funding=greedyFunding(greedy.level,account.available,this.state.gold,account.stolen);
+        account.stolen+=funding.fromHuman;
+        account.available-=funding.fromHuman;
+        // Route both shares through the ordinary expenditure and Furnace resolver once.
+        this.state.gold+=funding.fromHuman;
+        if(funding.fromHuman || funding.reserve)
+          account.charges.push({sequence:this.state.nextActionId,dieId:die.id,...funding});
+      }
       const amount = Math.min(greedy.level, this.state.gold);
       if (amount <= 0) continue;
       const goldBefore = this.state.gold;
@@ -3759,6 +3771,16 @@ export class Resolver {
       if (q.stage === 'rewards') this.openItemReward({ source: 'quest', heading: 'QUEST REWARDS',
         allowance: q.allowance, continuation, settlementId: receipt.id });
       else {
+        // One assignment per Chapter. An already reserved collection owns this leg.
+        if (this.state.rulesRevision === 30 && this.state.runMode === 'normal' && q.curse) {
+          const s = this.state;
+          const ticket = retaliation(s.seed, q, s.quests!.favor.hexer ?? 0);
+          const stops = s.routing?.stops ?? [];
+          if (ticket && ticket.round === s.round + 1 && !stops.some(o => o.round === ticket.round)) {
+            s.routing = { stops: [...stops, { at: 'map', kind: 'additional', source: 'hexer-revenge',
+              round: ticket.round, initiative: 'generic' }] };
+          }
+        }
         if(q.cartel && !q.cartel.surrendered && continuation==='postRound' && (this.state.quests!.favor.cartel??0)<=policy.retaliation) {
           if(!q.arrival)debtStop(this.state);
           else {

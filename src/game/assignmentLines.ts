@@ -90,7 +90,7 @@ export function meeting(favor: number, count: number) {
   return favor >= 2 ? 'friendly' : favor <= -2 ? 'unfriendly' : count ? 'repeat' : 'first';
 }
 export function presenterLine(s: GameState, q: Quest, offer = false) {
-  if (s.rulesRevision !== 29 || !q.arrival || !Object.hasOwn(assignmentLines, q.character)) return;
+  if ((s.rulesRevision ?? 1) < 29 || !q.arrival || !Object.hasOwn(assignmentLines, q.character)) return;
   const id = q.character as Presenter;
   const prior = s.quests?.contracts.filter((p) => p.character === id && p.chapter < q.chapter) ?? [];
   const favor = s.quests?.favor[id] ?? 0;

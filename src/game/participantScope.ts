@@ -14,7 +14,19 @@ export interface ParticipantScope {
   readonly attempt?: string;
   readonly participantId: MemberId;
 }
+export interface HexerAccount {
+  available: number;
+  stolen: number;
+  refund: number;
+  charges: {sequence:number; dieId:number; fromHuman:number; reserve:number}[];
+}
+export function greedyFunding(request:number, available:number, reserve:number, stolen:number) {
+  const fromHuman=Math.max(0, Math.min(request, available, 5-stolen));
+  return {fromHuman, reserve:Math.min(request-fromHuman,reserve)};
+}
+
 export interface ParticipantBoardScope extends ParticipantScope {
+  hexer?: HexerAccount;
   readonly referenceGoal?: bigint;
   readonly additional?: boolean;
   readonly quicken?: number;

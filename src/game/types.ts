@@ -527,7 +527,7 @@ export interface ShopEncounterIntro {
   acknowledged: boolean;
 }
 export interface Shop {
-  road?: 'merchant' | 'police' | 'enforcer';
+  road?: 'merchant' | 'police' | 'enforcer' | 'hexer';
   arrival?: import('./campProgress').Arrival;
   /** Monotonic identity for one semantic Shop visit, including Bust/Bad Dream returns. */
   visitId?: number;

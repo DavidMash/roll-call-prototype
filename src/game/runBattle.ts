@@ -1,3 +1,4 @@
+import { adjustedFavor } from './relationships';
 import { isCollectibleCursed } from './specialDice';
 import { trialAt } from './kingdoms';
 import { infernoBattleUpgrades } from './infernoRewards';
@@ -51,6 +52,7 @@ interface Attempt {
   origin?: Stop['at'];
 }
 export interface BattleReceipt extends Attempt {
+  hexerGold?: Omit<import('./participantScope').HexerAccount,'available'>;
   intervention?: import('./intervention').Intervention;
   result: BattleResult;
   destination: GameState['phase'];
@@ -124,6 +126,8 @@ export function constructBattle<T>(run: GameState, request: RunBattleOffer, crea
   const offer = retry?.offer ?? request;
   const { kind, source, opponentName, humanTrial } = offer;
   const additional = kind === 'additional';
+  if (source==='hexer-revenge' && (!additional || run.rulesRevision!==30 || run.shop?.road!=='hexer' ||
+      stop?.source!==source || stop.at!=='map')) throw Error('Missing retaliation stop.');
   if(kind==='finalTrial' && roadside(run)) throw Error('Resolve the roadside encounter first.');
   if((stop?.at==='patrol'||(run.shop?.road==='police' && stop?.source==='police'))&&!stop.initiative)throw Error('Police decision pending');
   if (!(run.shop?.road && stop?.at==='map') && stop?.at!=='patrol' && (!additional || stop?.at === 'map')) {
@@ -335,7 +339,12 @@ export function settleRunBattle(run: GameState, battle: CompetitiveBattle|TeamBa
     }
   }
   if (next.phase === 'error') throw Error('Battle continuation failed.');
-  if(patrol || debt){
+  const revenge = road && pending.source==='hexer-revenge' && run.rulesRevision===30;
+  if(revenge && result.outcome==='victory'){
+    const f=next.quests!.favor;
+    f.hexer=adjustedFavor(f.hexer??0,1);
+  }
+  if(patrol || debt || revenge){
     const remaining=road?run.routing!.stops.filter(o=>o.round!==pending.round):[];
     if(remaining.length)next.routing={stops:remaining};
     else delete next.routing;
@@ -359,7 +368,9 @@ export function settleRunBattle(run: GameState, battle: CompetitiveBattle|TeamBa
       next.specialOffer = specialOffer;
     }
   }
+  const account = battle.inspect('opponent').board.participant?.hexer;
   const receipt: BattleReceipt = {
+    ...(revenge && account && {hexerGold:{stolen:account.stolen,refund:account.refund,charges:structuredClone(account.charges)}}),
     ...pending,
     ...(journal.flight?.offer.intervention && { intervention: structuredClone(journal.flight.offer.intervention) }),
     result: {

@@ -170,11 +170,13 @@ const parents: Record<Stop['at'], GameState['phase']> = {
 export function validateRoute(s: GameState) {
   const g = s.routing?.gate;
   const road = s.shop?.road;
-  if (road && ((s.rulesRevision??1)<27 || !['enforcer','police','merchant'].includes(road) ||
+  const supported=road==='hexer' ? s.rulesRevision===30 : (s.rulesRevision??1)>=27;
+  if (road && (!supported || !['hexer','enforcer','police','merchant'].includes(road) ||
       (road === 'merchant' && (!s.merchant || s.merchant.chapter !== Math.ceil((s.round+1)/6))) ||
       (g && (g.stop.at !== 'map' || g.stop.kind !== 'additional' || g.stage !== 'ready' ||
         (road === 'police' ? g.stop.source !== 'police' ||
           (g.stop.initiative && !['policeAttack','failedEscape'].includes(g.stop.initiative))
+          : road==='hexer' ? g.stop.source!=='hexer-revenge'||g.stop.initiative!=='generic'
           : road !== 'enforcer' || g.stop.source !== 'cartel-debt' || g.stop.initiative !== 'debt')))))
     throw Error('Invalid roadside continuation.');
   if (!g) return;

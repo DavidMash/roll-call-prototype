@@ -295,7 +295,7 @@ export class CompetitiveBattle {
     if (this.settled) return;
     const human = this.inspect('human').board,
       opponent = this.inspect('opponent').board;
-    this.participants.close(outcome === 'defeat' ? (this.config.defeatLifeCost ?? 1) : 0);
+    this.participants.close(outcome === 'defeat' ? (this.config.defeatLifeCost ?? 1) : 0, outcome !== 'defeat');
     const lives = this.inspect('human').board.lives;
     this.settled = {
       id: this.config.id + '/settlement',
