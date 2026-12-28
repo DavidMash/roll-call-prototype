@@ -1,3 +1,4 @@
+import {firstGift} from '../game/campProgress';
 import { Button, Stack, Text } from '@mantine/core';
 import { IconFlame } from '@tabler/icons-react';
 import { useState } from 'react';
@@ -47,7 +48,7 @@ export function ChapterInferno({board,busy,submit,instant,openFlameDetails}:{
       <FlameInvestment board={board} busy={busy} submit={submit} openFlameDetails={openFlameDetails}/>
       {pending?.actionType==='STOKE_FLAME'
         ? <Button variant="default" onClick={()=>transfers?.cancelAndSnapCommitted()}>Skip</Button>
-        : <Button disabled={busy} variant="default" onClick={advance}>Not now</Button>}
+        : <Button disabled={busy} variant="default" onClick={advance}>{firstGift(board)?"FINISH INVESTING":"Not now"}</Button>}
     </>}
     {visit.stage==='closing' && <>
       <IconFlame aria-hidden size={56} color="#ff9944"/>

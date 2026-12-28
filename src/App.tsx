@@ -1,3 +1,5 @@
+import {CampArrival} from './components/CampArrival';
+import {firstGift} from './game/campProgress';
 import { EncounterArrival } from './components/EncounterArrival';
 import { treasuryAt } from './game/treasuries';
 import type { Launch } from './game/battlePersistence';
@@ -193,7 +195,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
   const { board, state, busy, event, events, progress } = game;
   const resumableRun = normalGame.hasStoredRun && isResumableRun(normalGame.state) ? normalGame.state : null;
   // The gate belongs to committed Shop state, never a historical playback snapshot.
-  const showingBossIntro = event === null && state.phase === 'shop' && !state.bust && !!state.shop?.encounterIntro
+  const showingBossIntro = !state.shop?.arrival && event === null && state.phase === 'shop' && !state.bust && !!state.shop?.encounterIntro
     && !state.shop.encounterIntro.acknowledged;
   const prepareAtCamp = showingBossIntro && (state.rulesRevision ?? 1) >= 13;
   // Preserve the journal command, including for a save suspended at the old gate.
@@ -227,7 +229,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
     state,
     event,
     events,
-    suspended: reviewing || !!arrival || (busy && !game.unlockingShopExit) || showingChapterSplash || showingMap || showingBossIntro || anyDialogOpen,
+    suspended: reviewing || !!state.shop?.arrival || firstGift(state) || !!arrival || (busy && !game.unlockingShopExit) || showingChapterSplash || showingMap || showingBossIntro || anyDialogOpen,
   });
   const guidance = <TipCard tip={tips.tip} enabled={tipsEnabled} onEnabledChange={tips.toggle} onAcknowledge={tips.acknowledge} />;
   const visibleCurrencyScene = `${runMode ?? 'landing'}:${scenarioView}:${board.phase}:${board.shop?.stage ?? ''}`;
@@ -558,6 +560,9 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
       context={playtestNoteContext} ensureArchived={ensureCurrentRunArchived}
       onClose={() => setPlaytestNoteContext(null)} />}
   </>;
+  if(!busy&&!state.battleJournal?.pending&&!state.battleJournal?.awaiting&&
+    ((state.phase==='shop'&&state.shop?.arrival)||(state.phase==='infernoVisit'&&firstGift(state)&&state.infernoVisit?.stage==='intro')))
+    return <CampArrival key={state.nextActionId} run={state} submit={submit} speed={speed} still={game.reducedMotion}/>;
   const receiptSource=state.battleJournal?.awaiting && state.battleJournal.receipts.at(-1)?.source;
   const dismiss = () => setArrival(undefined);
   if (arrival === 'merchant' && state.phase === 'merchant' && state.merchant) {

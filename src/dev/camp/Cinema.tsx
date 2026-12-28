@@ -155,6 +155,7 @@ function Take({
         </div>
       )}
       <button
+        style={{color:ready?color:'#a8b2ba'}}
         aria-describedby={ready && !visit ? 'camp-description' : undefined}
         onKeyDown={(e) => {
           if (e.repeat) e.preventDefault();

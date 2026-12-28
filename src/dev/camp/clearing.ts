@@ -25,6 +25,9 @@ export function clearing(
   return [first, other].sort((a, b) => a.at[0] - b.at[0]);
 }
 export type Side = ReturnType<typeof clearing>[number];
+export function campGround(ratio:number){
+  return ratio<0.8?0.675:ratio>1.35?0.655:0.785
+}
 export const names = ['Trainer', 'Dealer', 'Inferno', 'Smith'];
 
 export const sizes = { A: 1.16, B: 1, C: 0.81 };

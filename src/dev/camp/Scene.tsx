@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Gear, Logs, Border, Eyes } from './Artwork';
 import { drawFire } from './hearth';
-import { names, sizes, type Fire } from './clearing';
+import { campGround, names, sizes, type Fire } from './clearing';
 
 import { Framing, type Edge, type Surround } from './Framing';
 export type Props = {
@@ -110,7 +110,7 @@ export function Scene(p: Props) {
     mid = w / 2;
   const spread = Math.min(1, h / 465),
     s = sizes[p.variant] * spread;
-  const ground = h * (ratio < 0.8 ? 0.675 : 0.785),
+  const ground = h * campGround(ratio),
     fy = ground + 15 * s,
     fx = 0.65 * w;
   const r = (p.moon === 6 ? 24 : 20) * spread;

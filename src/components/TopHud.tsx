@@ -1,3 +1,4 @@
+import {progressive,showTemper} from '../game/campProgress';
 import { ActionIcon, Badge, Box, Button, Divider, Drawer, Group, SegmentedControl, Stack, Switch, Text, Tooltip, UnstyledButton } from '@mantine/core';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
@@ -172,7 +173,9 @@ export function GameplayHeader({ board, seed, event, flamePresentation = [], dec
   const books = activeItems(board, 'playbook').length;
   if (books) specialOfferStatuses.push({ type: 'playbook', label: `Playbook · +${PLAYBOOK_LEVELS * books} levels`,
     description: ITEMS.playbook.description });
-  const chapter = chapterPosition(board.round);
+  // The boundary Camp previews Chapter 2 while the ledger still settles Round 6.
+  const opening = progressive(board) && board.round === 6 && (board.infernoVisit?.chapter === 1 || board.shop?.kind === 'post_boss');
+  const chapter = chapterPosition(opening ? 7 : board.round);
   const stageLabel = board.runMode === 'scenario' ? `Scenario Round ${formatPlayerNumber(board.round)}`
     : `Chapter ${formatPlayerNumber(chapter.chapterNumber)}, Round ${formatPlayerNumber(chapter.chapterRound)}`;
   const presentationByInstance = new Map(flamePresentation.map(item => [item.instanceId, item]));
@@ -201,7 +204,7 @@ export function GameplayHeader({ board, seed, event, flamePresentation = [], dec
       <div className="hud-resources">
         <Group className="hud-stats" gap="xs" wrap="nowrap">
           <CurrencyHudStat currency="gold" label="Gold" committed={board.gold} />
-          <CurrencyHudStat currency="temper" label="Temper" committed={board.temper} />
+          {showTemper(board)&&<CurrencyHudStat currency="temper" label="Temper" committed={board.temper} />}
           <span className="sr-only" role="status">{lastHeart ? 'Last Heart remaining' : ''}</span>
           <div className="hud-heart-indicator" data-pulse={pulse || undefined}>
             {board.phase === 'shop' && openRestoreLives

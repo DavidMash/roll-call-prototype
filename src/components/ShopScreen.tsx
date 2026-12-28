@@ -1,3 +1,4 @@
+import {collectionOnly,progressive} from '../game/campProgress';
 import { scheduledStake } from '../game/battleTerms';
 import {SpecialDetails} from './EncounterDetails';
 import { openingCopies } from '../game/contraband';
@@ -153,6 +154,7 @@ export function ShopScreen({ risk, quest, guidance, board: resolvedBoard, invent
 
   const collectionFull = firstPurchaseSlot(inventory) === null;
   const stages = availableShopStages(board);
+  const early=collectionOnly(board);
   const storedNavigationHistory = shop.navigationHistory?.length ? shop.navigationHistory : ['shop'];
   const navigationHistory = storedNavigationHistory.at(-1) === stage
     ? storedNavigationHistory : [...storedNavigationHistory, stage];
@@ -242,7 +244,7 @@ export function ShopScreen({ risk, quest, guidance, board: resolvedBoard, invent
     return <CollectionDieCard key={slotKey(slot)} die={die} slot={slot} busy={actionBusy} arriving={die?.id === arrivalId}
       animatedDice={animatedDice}
       rolling={!!dieAt(slot) && event?.type === 'DICE_REROLL_STARTED' && !!event.dieIds?.includes(dieAt(slot)!.id)}
-      staged={die ? stagedIds.has(die.id) : false} allowDispose={stage === 'shop'} spendableGold={board.gold} revision={board.rulesRevision ?? 1}
+      staged={die ? stagedIds.has(die.id) : false} allowDispose={stage === 'shop'||early} spendableGold={board.gold} revision={board.rulesRevision ?? 1}
       finalRosterDie={slot.area === 'roster' && rosterCount <= 1} placementActive={resultPlacementArmed}
       selected={selectedSlot !== null && slotKey(selectedSlot) === slotKey(slot)} onSelect={() => chooseSlot(slot)}
       dragging={draggingSlot !== null && slotKey(draggingSlot) === slotKey(slot)}
@@ -297,7 +299,7 @@ export function ShopScreen({ risk, quest, guidance, board: resolvedBoard, invent
     finishDrag();
   }
 
-  const forwardStage = stage === 'shop' ? (stages.includes('forge') ? 'forge' : 'train') : stage === 'forge' ? 'train'
+  const forwardStage = progressive(board)?null:stage === 'shop' ? (stages.includes('forge') ? 'forge' : 'train') : stage === 'forge' ? 'train'
     : stage === 'train' && stages.includes('flames') ? 'flames' : null;
   const forwardLabel = forwardStage === 'forge' ? 'CONTINUE TO FORGE →' : forwardStage === 'train' ? 'CONTINUE TO TRAINING →'
     : forwardStage === 'flames' ? 'CONTINUE TO FLAMES →' : null;
@@ -308,9 +310,9 @@ export function ShopScreen({ risk, quest, guidance, board: resolvedBoard, invent
         <Text fw={800} c="red" aria-label={`${board.lives} of ${maxLives} Hearts`}>{hearts(board.lives, maxLives)}</Text></Group></Paper>
     </div>}
     <Paper p="xs" className="shop-stage-shell" data-testid="shop-stage-indicator"><Group className="shop-stage-row" justify="space-between" gap="xs" wrap="nowrap">
-      <Tabs className="shop-stage-tabs" value={stage} onChange={value => { if (value && value !== stage) submit({ type: 'SET_SHOP_STAGE', stage: value as typeof stage }); }}>
-        <Tabs.List>{stages.map(value => <Tabs.Tab key={value} value={value} disabled={busy} data-testid={`shop-stage-${value}`}>{value === 'shop' ? 'CAMP' : value.toUpperCase()}</Tabs.Tab>)}</Tabs.List>
-      </Tabs>
+      {stages.length>1&&<Tabs data-progressive={progressive(board)||undefined} className="shop-stage-tabs" value={stage} onChange={value => { if (value && value !== stage) submit({ type: 'SET_SHOP_STAGE', stage: value as typeof stage }); }}>
+        <Tabs.List>{stages.map(value => <Tabs.Tab key={value} value={value} disabled={busy} data-testid={`shop-stage-${value}`}>{progressive(board)?({shop:'DICE',train:'TRAINING',forge:'FORGE',flames:'FLAMES'})[value]:value === 'shop' ? 'CAMP' : value.toUpperCase()}</Tabs.Tab>)}</Tabs.List>
+      </Tabs>}
       {upcomingBoss ? <UnstyledButton className="shop-encounter-button" data-testid="shop-encounter-badge"
         aria-label={`View ${preparationName} encounter details`} onClick={() => setBossDetailsOpen(true)}>
         <Badge className="shop-encounter-badge" variant="light">
@@ -326,7 +328,14 @@ export function ShopScreen({ risk, quest, guidance, board: resolvedBoard, invent
     {stage !== 'flames' && guidance}
     {stage==='shop' && risk}
 
-    {stage === 'shop' && <Paper p="xs" className="shop-section dice-shop-section" data-testid="dice-shop">
+    {stage === 'train' && stages.includes('train') && <Paper p="xs" className="shop-section training-shop-section" data-testid="training-shop" data-tutorial="hand-training">
+      <Group justify="space-between" className="section-heading"><div><Text fw={700} size="sm" tt="uppercase" lts=".08em">Train</Text><Text size="xs" c="dimmed">Training costs more as a hand rises above the rest of its section.</Text></div></Group>
+      <TrainingScorecard handLevels={board.handLevels} unlockedHands={board.infernoRewards.unlockedHands}
+        shop={shop} gold={board.gold} busy={actionBusy} onTrain={hand => submit({ type: 'TRAIN_HAND', hand })} />
+    </Paper>}
+
+    {(stage === 'shop'||early) && <Paper p="xs" className="shop-section dice-shop-section" data-testid={early?"camp-collection":"dice-shop"}>
+      {!early&&<>
       <Group justify="space-between" className="section-heading"><Text fw={700} size="sm" tt="uppercase" lts=".08em">Dice</Text>
         <Button size="compact-xs" variant="default" disabled={actionBusy || board.gold < rerollCost}
           aria-label={freeOfferReroll ? 'Refresh Dice offers for free' : `Refresh Dice offers for ${rerollCost} Gold`}
@@ -352,6 +361,7 @@ export function ShopScreen({ risk, quest, guidance, board: resolvedBoard, invent
             onClick={() => submit({ type: 'BUY_DIE', offerId: offer.id })}>{offer.purchased ? 'PURCHASED' : collectionFull ? 'COLLECTION FULL' : free ? 'FREE' : <span className="button-currency-label">BUY <CurrencyAmount currency="gold" value={offer.price} accessible={false} /></span>}</CurrencySpendButton>
         </Card>;
       })}</div>
+      </>}
       <Stack gap={5} mt="xs" className="dice-collection"><Group justify="space-between"><Text size="xs" fw={850} tt="uppercase">Storage</Text><Text size="xs" c="dimmed">{inventory.storage.filter(Boolean).length} / {inventory.storage.length}</Text></Group>
         {collectionNotice && <Text className="collection-move-notice" size="xs" c="orange" role="status">{collectionNotice}</Text>}
         <div className="collection-grid storage-grid" data-testid="storage-strip">{slots('storage', inventory.storage)}</div>
@@ -440,12 +450,6 @@ export function ShopScreen({ risk, quest, guidance, board: resolvedBoard, invent
         <div className="collection-grid storage-grid" data-testid="forge-storage-grid">{slots('storage', inventory.storage)}</div>
         <div className="roster-collection-dock" data-testid="forge-roster-grid"><Group justify="space-between" className="collection-heading"><Text size="xs" fw={850} tt="uppercase">Roster</Text><Text size="xs" c="dimmed">Staged source slots are reserved.</Text></Group>
           <div className="collection-grid roster-grid">{slots('roster', inventory.roster)}</div></div></Stack>
-    </Paper>}
-
-    {stage === 'train' && <Paper p="xs" className="shop-section training-shop-section" data-testid="training-shop" data-tutorial="hand-training">
-      <Group justify="space-between" className="section-heading"><div><Text fw={700} size="sm" tt="uppercase" lts=".08em">Train</Text><Text size="xs" c="dimmed">Training costs more as a hand rises above the rest of its section.</Text></div></Group>
-      <TrainingScorecard handLevels={board.handLevels} unlockedHands={board.infernoRewards.unlockedHands}
-        shop={shop} gold={board.gold} busy={actionBusy} onTrain={hand => submit({ type: 'TRAIN_HAND', hand })} />
     </Paper>}
 
     {stage === 'flames' && <FlameInvestment board={board} busy={actionBusy} submit={submit} openFlameDetails={openFlameDetails}/>}

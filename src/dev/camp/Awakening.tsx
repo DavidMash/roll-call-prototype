@@ -1,3 +1,4 @@
+import {campGround} from './clearing'
 import { useId } from 'react';
 import { Eyes } from './Artwork';
 import { roles, ease } from './discovery';
@@ -63,18 +64,20 @@ export function director(stage: HTMLElement, i: number, still: boolean, react: b
   const name = find('h1'),
     copy = find('[data-service]');
   const inferno = i === 2;
+  const firelit=stage.querySelectorAll<SVGElement>('[data-layer=hearth],[data-layer=surroundings]');
   const prop = [book, sack, fire, hammer][i];
   return (t: number) => {
     const { width: w, height: h } = svg.viewBox.baseVal;
     const s = Math.min(1, h / 465),
-      ground = h * (w / h < 0.8 ? 0.675 : 0.785);
+      ground = h * campGround(w/h);
     const at = (a: number, b: number) => ease(t, a, b);
     const pulse = (a: number, b: number, c: number, d: number) => at(a, b) - at(c, d);
     const lift = pulse(0.238, 0.405, 0.535, 0.64);
     const bounce = pulse(0.64, 0.665, 0.665, 0.7);
     const fade = at(0.635, 0.79);
     const ember = inferno ? pulse(0.19, 0.375, 0.47, 0.55) : 0;
-    camp.style.opacity = String((1 - fade) * (1 - ember * 0.9));
+    camp.style.opacity = String(1-fade);
+    if(inferno)firelit.forEach(el=>el.style.opacity=String(1-ember*.9));
     const glow = pulse(inferno ? 0.365 : 0.12, 0.46, 0.52, 0.685);
     const color = roles[i][0];
     prop.style.filter = glow ? 'drop-shadow(0 0 ' + glow * 6 + 'px ' + color + ')' : '';

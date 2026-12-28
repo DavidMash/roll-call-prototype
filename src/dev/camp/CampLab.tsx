@@ -114,7 +114,7 @@ export default function CampLab() {
   const prior = num('prior', shot(film, 0).previous, 0, 4);
   const variant = choice('variant', ['A', 'B', 'C'] as const, 'B');
   const state = num('state', 4, 0, 4);
-  const percent = (key: string) => num(key, 100, 0, 200) / 100;
+  const percent = (key: string) => num(key, key==='ambient'?115:100, 0, 200) / 100;
   const visible = names.map((n, i) => !!num(n, Number(i < state), 0, 1));
   const fire = {
     ...fireDefaults,

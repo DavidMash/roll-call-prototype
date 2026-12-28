@@ -1,3 +1,4 @@
+import {showTemper} from '../game/campProgress';
 import { Button, Group, Paper, Stack, Text, Title } from '@mantine/core';
 import { encounterInfo } from '../game/bosses';
 import type { Action, Board } from '../game/types';
@@ -67,7 +68,8 @@ export function RoundSummaryScreen({ board, busy, submit, discoveredTemper = fal
           <Text c="dimmed">Gold</Text><Text fw={900}><CurrencyAmount currency="gold" value={summary.goldBefore} /> → <CurrencyAmount currency="gold" value={summary.goldAfter} /></Text>
         </Group>
       </Paper>
-      {(discoveredTemper || board.temper > 0 || summary.temper.total > 0) && <Paper className="summary-gold-card summary-temper-card" p="md" data-testid="summary-temper">
+      {((showTemper(board)&&(discoveredTemper || board.temper > 0)) || summary.temper.total > 0) && <Paper className="summary-gold-card summary-temper-card" p="md" data-testid="summary-temper">
+        {!showTemper(board)&&<Text size="xs">Saved for later use.</Text>}
         <Group justify="space-between" align="baseline" data-zero={summary.temper.total === 0 || undefined}><Text fw={900}><RichDescription copy={[term('temper', 'TEMPER')]} /> EARNED</Text>
           <Text data-zero={summary.temper.total === 0 || undefined} c={summary.temper.total ? 'orange' : undefined} fw={950} size="xl" data-testid="summary-temper-earned"><CurrencyAmount currency="temper" value={summary.temper.total} sign={summary.temper.total ? '+' : ''} /></Text></Group>
         <div className="summary-gold-rows">{temperRows.filter(row => row.amount > 0).map(row => <div className="summary-gold-row" key={row.label}>

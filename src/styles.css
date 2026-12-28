@@ -2602,3 +2602,6 @@ button.run-map-node:focus-visible { outline: 2px solid white; outline-offset: 3p
   .app-container .hud-stats:has(.is-large) .hud-lives-full { display:none; }
   .app-container .hud-stats:has(.is-large) .hud-lives-overflow { display:inline; }
 }
+@media (max-width: 374px) {
+  .shop-stage-tabs[data-progressive] .mantine-Tabs-tab { padding-inline: 4px; font-size: .625rem; letter-spacing: 0; }
+}

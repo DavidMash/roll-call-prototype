@@ -1,3 +1,4 @@
+import {collectionOnly,showTemper,progressive} from '../game/campProgress';
 import { currentlyPlayableManualHands } from '../game/bosses';
 import { validateAction } from '../game/engine';
 import { flameInstances, FLAMES, isChargeFlame } from '../game/flames';
@@ -24,7 +25,7 @@ const tipTerms: Record<TipTopicId, GlossaryTermId[]> = {
 };
 
 const firstManualPlay = (state: GameState) => state.stats.handScores.find(score => score.playSource === 'manual');
-const firstShop = (state: GameState) => state.phase === 'shop' && state.shop?.visitId === 1 && !state.bust;
+const firstShop = (state: GameState) => state.phase === 'shop' && (progressive(state) ? state.round === 3 : state.shop?.visitId === 1) && !state.bust;
 
 function canBuyAnyDie(state: GameState): boolean {
   if (!firstShop(state) || state.shop?.stage !== 'shop') return false;
@@ -143,11 +144,11 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     anchor: '[data-testid="round-summary"]',
     variants: [{ id: 'default', message: ({ state }) => activeItems(state, 'taxEvasion').length
       ? 'Tax Evasion doubles Interest and its cap. Even a payout with zero Interest counts toward its duration.'
-      : 'Spend Gold at Camp on Dice or Training, or save it for later.' }],
+      : collectionOnly(state)?'Save Gold or spend it on Hand Training at Camp.':'Spend Gold at Camp on Dice or Training, or save it for later.' }],
   },
   {
     id: 'first-temper', revision: 1, title: 'TEMPER', priority: 835, lifetime: 'screen',
-    eligibility: ({ state }) => temperAward(state) !== null,
+    eligibility: ({ state }) => showTemper(state)&&temperAward(state) !== null,
     anchor: ({ state }) => state.phase === 'roundSummary' ? '[data-testid="summary-temper"]' : '[data-testid="stat-temper"]',
     variants: [{ id: 'default', message: ({ state }) => {
       const { amount, source } = temperAward(state)!;
