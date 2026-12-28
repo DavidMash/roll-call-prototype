@@ -1,0 +1,85 @@
+import { newRun, availableShopStages } from '../game/engine';
+import { Resolver } from '../game/effects';
+import { currentQuest, emptyQuestJournal, questCommand, duePresenter, questRandom } from '../game/quests';
+import { initialProgression } from '../game/npcProgression';
+import { grantItem } from '../game/items';
+import { createDieEffect } from '../game/specialDice';
+import { rosterDice } from '../game/inventory';
+import { addressedRng } from '../game/rng';
+export const issuers = ['caravan', 'cartel', 'hunter', 'collector', 'pilgrim', 'hexer'] as const;
+export type Issuer = (typeof issuers)[number];
+
+// Disposable Chapter 5 snapshots. Pin the reservation and construct holdings,
+// leaving issuance, quotes, handover and reward commands to the normal engine.
+export function assignmentReview(id: Issuer, leg: number, stage: string) {
+  const round = 24 + leg;
+  // Use a multi-level Collector request for the proportional example.
+  let i = 0;
+  while (
+    (id === 'collector' && questRandom('contract-' + i, 5, 'difficulty', 'collector').next() >= 0.5) ||
+    addressedRng('contract-' + i, 'study.arrival', 5, leg).next() >= [0.6, 0.75, 1][leg - 1]
+  )
+    i++;
+  const s = newRun('contract-' + i, undefined, { rulesRevision: 28 }).state;
+  s.quests = emptyQuestJournal();
+  s.npcProgression = initialProgression(5);
+  s.campLevel = 4;
+  s.forgeUnlocked = true;
+  s.round = round;
+  const r = new Resolver(s);
+  r.enterChapterIfNeeded(round);
+  s.chapterPlans[5]!.presenterOrder = [id];
+  if (duePresenter(s, round) !== id) throw Error('Ineligible ' + id);
+  if (stage === 'depart' && leg > 1) {
+    s.round--;
+    r.openShop();
+    s.shop!.stage = availableShopStages(s).at(-1)!;
+    s.shop!.exitUnlocked = true;
+    return s;
+  }
+  r.startChapterRound(true);
+  const q = currentQuest(s)!;
+  if (stage === 'offer') return s;
+  if (q.curse) {
+    s.hexer.pendingEncounter = null;
+    r.startRound();
+  } else {
+    r.questDecision(questCommand(q, 'SHOW_QUEST_OFFER'));
+    r.questDecision(questCommand(q, 'ACCEPT_QUEST'));
+  }
+  if (stage === 'active') return s;
+  const full = stage === 'full',
+    some = stage === 'partial',
+    bag = s.diceInventory;
+  const units = full ? q.terms.requirements[0].required : some ? 1 : 0;
+  const shipment = q.cartel ?? q.delivery;
+  if (shipment && !full)
+    for (const die of shipment.issued!.slice(some ? 1 : 0)) {
+      for (const slots of [bag.roster, bag.storage])
+        if (slots.includes(die)) slots[slots.indexOf(die)] = null;
+      delete bag.instances[die];
+    }
+  if (q.collection && units) {
+    const d = rosterDice(s)[0],
+      t = q.collection.type;
+    d.effects = [
+      createDieEffect(d.id, t, units),
+      createDieEffect(d.id, t === 'golden' ? 'magic' : 'golden', 1),
+    ];
+  }
+  if (q.hunt) for (let j = 0; j < units; j++) grantItem(s, 'pelt');
+  if (q.lesson) q.progress[q.lesson.hand] = units;
+  if (q.curse && !full) {
+    const die = bag.instances[q.curse.dieId];
+    die.effects = die.effects.filter((e) => e.type !== q.curse!.type);
+  }
+  s.round = 29;
+  r.startRound();
+  r.refreshQuestProgress();
+  s.score = s.target;
+  r.evaluate();
+  r.continuePostRoundDestination();
+  if (q.lesson?.pending) r.questDecision(questCommand(q, 'ACK_LESSON'));
+  if (q.stage !== 'settlement') throw Error('Missing settlement ' + s.phase + ' ' + q.stage);
+  return s;
+}

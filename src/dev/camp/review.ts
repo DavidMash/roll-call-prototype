@@ -3,6 +3,7 @@ import { sessionForState, chunkForResolution } from '../../game/ledger';
 import { grantItem } from '../../game/items';
 import { dispatch } from '../../game/engine';
 import { classifyForge } from '../../game/forge';
+import {assignmentReview,issuers} from '../assignmentReview';
 import { roadReview, stops } from '../roadReview';
 import { journey } from './journey';
 export async function campReview() {
@@ -31,13 +32,21 @@ export async function campReview() {
     ].find((x) => x === url.searchParams.get('stop')) ?? 'trainer';
   const example=stops.find(x=>x===url.searchParams.get('journey'));
   const modern = url.searchParams.has('routes');
-  const repo = new IndexedDbRunRepository('camp-review-' + (modern?27:url.searchParams.has('road') ? 26 : 25) + '-' + (example?'road-'+example:stop));
+  const id=issuers.find(i=>i===url.searchParams.get('assignment'));
+  const leg=[1,2,3].find(l=>l===Number(url.searchParams.get('leg')))??1;
+  const scene=['depart','active','full','partial','fail'].find(k=>k===url.searchParams.get('scene'))??'offer';
+  const repo = id ? new IndexedDbRunRepository('contract-28-'+id+leg+scene): new IndexedDbRunRepository('camp-review-' + (modern?27:url.searchParams.has('road') ? 26 : 25) + '-' + (example?'road-'+example:stop));
   if (url.searchParams.has('reset')) {
     await repo.remove('normal');
     url.searchParams.delete('reset');
     history.replaceState(null, '', url);
   }
   if (await repo.load('normal')) return repo;
+  if(id){
+    const s=assignmentReview(id,leg,scene);
+    await repo.commit('normal',sessionForState(s),[chunkForResolution(s,null,null,0)]);
+    return repo;
+  }
   if(example){
     const {run,chunks}=roadReview(example);
     await repo.commit('normal',run.session,chunks);
