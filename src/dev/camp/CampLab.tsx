@@ -10,6 +10,9 @@ import { clearing, fireDefaults, names } from './clearing';
 import { Scene } from './Scene';
 import { Eyes } from './Artwork';
 import { treatments, type Motif } from './Framing';
+import { VisitorPreview } from './VisitorPreview';
+import { visitors, chooseSide, timings, cues, dialogue } from './visitor';
+import { characters } from '../../game/characters';
 import { Cinema } from './Cinema';
 import { films, beats, shot } from './discovery';
 import { devicePreferences, parseGameSpeed, PLAYBACK_SPEED_OPTIONS } from '../../uiSettings';
@@ -50,6 +53,14 @@ export default function CampLab() {
       for (const [k, v] of Object.entries(changes))
         if (v === '') next.delete(k);
         else next.set(k, String(v));
+    if (typeof changes !== 'string' && get('visitor') === 'Sequence' && view === 'Visitors') {
+      const current = document.querySelector<HTMLElement>('.visitor-film')?.dataset.id;
+      if (changes.at === '' || changes.visitor || changes.view) next.delete('step');
+      else if (current && (changes.at !== undefined || changes.details))
+        next.set('step', String(visitors.findIndex((x) => x === current)));
+    }
+    if (typeof changes !== 'string' && !('details' in changes) && !('clean' in changes))
+      next.delete('details');
     if (typeof changes === 'string' || Object.keys(changes).some((k) => !['pause', 'clean'].includes(k)))
       finish('');
     history.replaceState(null, '', location.pathname + '?' + next);
@@ -58,11 +69,15 @@ export default function CampLab() {
   const clean = get('clean') === '1';
   useEffect(() => {
     function esc(e: KeyboardEvent) {
+      if (e.key === 'Escape' && get('details') === '1') {
+        update({ details: '', at: duration, pause: 1 });
+        return;
+      }
       if (movie && clean && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (e.key === 'p') update({ pause: get('pause') === '1' ? '' : 1 });
         if (e.key === 'r') {
           replay((n) => n + 1);
-          update({ at: '', pause: '' });
+          update({ at: '', pause: '', details: '' });
         }
       }
       if (e.key === 'Escape' && clean) update({ clean: '' });
@@ -98,15 +113,25 @@ export default function CampLab() {
       !local.some((x) => x.index === i) &&
       ['watch', 'gate', 'clock', 'mill', 'houses', 'flag'].includes(item.kind),
   );
-  const view = choice('view', ['Scene', 'Cinema', 'Compare', 'Map', 'Eyes'] as const, 'Scene');
+  const view = choice('view', ['Scene', 'Cinema', 'Visitors', 'Compare', 'Map', 'Eyes'] as const, 'Scene');
   const still = !!num('reduced', Number(reduced), 0, 1);
-  const movie = view === 'Cinema';
+  const visiting = view === 'Visitors';
+  const movie = view === 'Cinema' || visiting;
+  const visitor = choice('visitor', [...visitors, 'Sequence'] as const, 'caravan');
+  const side = choice('side', ['Auto', 'Left', 'Right'] as const, 'Auto');
+  const direction =
+    side === 'Auto'
+      ? chooseSide([seed, chapter, source, id, map.edge].join('/'), sides[0].kind, sides[1].kind)
+      : side;
+  const pace = choice('pace', ['Quick', 'Standard', 'Atmospheric'] as const, 'Standard');
+  const sample = choice('sample', ['full', 'partial', 'fail'] as const, 'full');
+  const [arrived, setArrived] = useState('');
   const film = choice('film', films, 'Trainer');
   const speed = parseGameSpeed(get('speed')) ?? devicePreferences().speed;
   const [restart, replay] = useState(0);
   const [result, finish] = useState('');
-  const duration = shot(film, 0).duration;
-  const seek = film === 'Sequence' ? 0 : num('at', 0, 0, duration);
+  const duration = visiting ? Math.ceil((timings[pace] * dialogue) / 3500) : shot(film, 0).duration;
+  const seek = !visiting && film === 'Sequence' ? 0 : num('at', 0, 0, duration);
   const key = new URLSearchParams(q);
   key.delete('pause');
   key.delete('clean');
@@ -115,16 +140,18 @@ export default function CampLab() {
   const prior = num('prior', shot(film, 0).previous, 0, 4);
   const variant = choice('variant', ['A', 'B', 'C'] as const, 'B');
   const state = num('state', 4, 0, 4);
-  const percent = (key: string) => num(key, key==='ambient'?115:100, 0, 200) / 100;
+  const percent = (key: string) => num(key, key === 'ambient' ? 115 : 100, 0, 200) / 100;
   const visible = names.map((n, i) => !!num(n, Number(i < state), 0, 1));
-  const heat = movie && film === 'Inferno' ? 0 : num('heat',0,0,3);
-  const fire = heat ? roundFire(heat) : {
-    ...fireDefaults,
-    particles: num('particles', 118, 20, 230),
-    glow: percent('glow'),
-    smoke: percent('smoke'),
-    sparks: percent('sparks'),
-  };
+  const heat = view === 'Cinema' && film === 'Inferno' ? 0 : num('heat', 0, 0, 3);
+  const fire = heat
+    ? roundFire(heat)
+    : {
+        ...fireDefaults,
+        particles: num('particles', 118, 20, 230),
+        glow: percent('glow'),
+        smoke: percent('smoke'),
+        sparks: percent('sparks'),
+      };
 
   function select(k: string, label: string, options: readonly (string | number)[], value: string | number) {
     return (
@@ -136,13 +163,18 @@ export default function CampLab() {
           onChange={(e) =>
             update({
               [k]: e.target.value,
+              ...(k === 'visitor' || k === 'view' ? { at: '', pause: '' } : {}),
               ...(k === 'state' ? Object.fromEntries(names.map((n) => [n, ''])) : {}),
             })
           }
         >
           {options.map((x) => (
             <option key={x} value={x}>
-              {x === '' ? 'Auto' : x}
+              {x === ''
+                ? 'Auto'
+                : k === 'visitor' && x !== 'Sequence'
+                  ? characters[x as (typeof visitors)[number]][0]
+                  : x}
             </option>
           ))}
         </select>
@@ -244,6 +276,26 @@ export default function CampLab() {
               />
             );
             if (!movie) return scene;
+            if (visiting)
+              return (
+                <VisitorPreview
+                  stepIndex={num('step', 0, 0, 5)}
+                  key={identity}
+                  visitor={visitor}
+                  sample={sample}
+                  details={get('details') === '1'}
+                  side={direction}
+                  duration={timings[pace]}
+                  paused={get('pause') === '1'}
+                  guides={!clean && get('guides') === '1'}
+                  seek={seek}
+                  speed={speed}
+                  still={still}
+                  onDialogue={() => setArrived(identity)}
+                >
+                  {scene}
+                </VisitorPreview>
+              );
             if (result.startsWith(identity + '|'))
               return (
                 <button key="end" onClick={() => replay(restart + 1)}>
@@ -273,7 +325,7 @@ export default function CampLab() {
           <header>
             Camp <span> / Night studies</span>
           </header>
-          {select('heat','Round fire',[0,1,2,3],heat)}
+          {select('heat', 'Round fire', [0, 1, 2, 3], heat)}
           <nav>
             <button onClick={() => update({ clean: 1 })}>Fullscreen</button>
             <button onClick={() => update({ pause: get('pause') === '1' ? '' : 1 })}>
@@ -292,10 +344,49 @@ export default function CampLab() {
               ))}
             </select>
           </label>
-          {select('view', 'View', ['Scene', 'Cinema', 'Compare', 'Map', 'Eyes'], view)}
+          {select('view', 'View', ['Scene', 'Cinema', 'Visitors', 'Compare', 'Map', 'Eyes'], view)}
           {movie && (
             <>
-              {select('film', 'Discovery', films, film)}
+              {visiting ? (
+                <>
+                  {select('visitor', 'Visitor', [...visitors, 'Sequence'], visitor)}
+                  {select('side', 'Entrance', ['Auto', 'Left', 'Right'], side)}
+                  {select('pace', 'Pacing', Object.keys(timings), pace)}
+                  {select('sample', 'Settlement', ['full', 'partial', 'fail'], sample)}
+                  {get('details') === '1' && (
+                    <button onClick={() => update({ details: '', at: duration, pause: 1 })}>
+                      Back to dialogue · Esc
+                    </button>
+                  )}
+                  <output>
+                    From {direction} · {timings[pace]} ms to name
+                  </output>
+                  <nav>
+                    <button
+                      onClick={() =>
+                        update({
+                          view: 'Cinema',
+                          film: 'Visit',
+                          prior: state,
+                          at: '',
+                          pause: '',
+                          details: '',
+                        })
+                      }
+                    >
+                      Ordinary visit
+                    </button>
+                    <button
+                      disabled={arrived !== identity || visitor === 'Sequence'}
+                      onClick={() => update({ details: 1 })}
+                    >
+                      Read-only settlement
+                    </button>
+                  </nav>
+                </>
+              ) : (
+                select('film', 'Discovery', films, film)
+              )}
               <label>
                 Playback
                 <select value={speed} onChange={(e) => update({ speed: e.target.value })}>
@@ -306,20 +397,22 @@ export default function CampLab() {
                   ))}
                 </select>
               </label>
-              {film !== 'Sequence' && select('prior', 'Prior watchers', ['', 0, 1, 2, 3, 4], get('prior'))}
-              {toggle('react', 'Eye reactions', get('react') !== '0')}
+              {!visiting &&
+                film !== 'Sequence' &&
+                select('prior', 'Prior watchers', ['', 0, 1, 2, 3, 4], get('prior'))}
+              {!visiting && toggle('react', 'Eye reactions', get('react') !== '0')}
               {toggle('reduced', 'Reduced motion', still)}
               <nav>
                 <button
                   onClick={() => {
                     replay(restart + 1);
-                    update({ at: '', pause: '' });
+                    update({ at: '', pause: '', details: '' });
                   }}
                 >
                   Restart
                 </button>
               </nav>
-              {film !== 'Sequence' && (
+              {(visiting || film !== 'Sequence') && (
                 <>
                   <label>
                     Standard ms
@@ -333,7 +426,11 @@ export default function CampLab() {
                     />
                   </label>
                   <nav>
-                    {Object.entries(beats).map(([label, t]) => (
+                    {Object.entries(
+                      visiting
+                        ? Object.fromEntries(Object.entries(cues).map(([k, t]) => [k, t / dialogue]))
+                        : beats,
+                    ).map(([label, t]) => (
                       <button key={label} onClick={() => update({ at: Math.round(t * duration), pause: 1 })}>
                         {label}
                       </button>
@@ -357,7 +454,7 @@ export default function CampLab() {
               ? 'Left to right · F1 / F2 / F3'
               : 'Original · map symbols / F1 · restrained / F2 · immersive / F3 · enclosed'}
           </output>
-          {toggle('guides', 'Eye bounds')}
+          {toggle('guides', visiting ? 'Path and bounds' : 'Eye bounds')}
           {select('far', 'Distance', ['', 0, 1], get('far'))}
           {['reach', 'ambient', 'shade', 'warmth'].map((k, i) => (
             <label key={k}>
@@ -413,7 +510,7 @@ export default function CampLab() {
             toggle('scar', 'Map only · severe damage')}
           {framing === 'Original' && select('density', 'Scenery layers', [0, 1, 2], num('density', 1, 0, 2))}
           {select('moon', 'Moon', ['', ...rounds], get('moon'))}
-          {!movie && (
+          {(!movie || visiting) && (
             <>
               <h3>Watchers</h3>
               {select('state', 'Discovery', [0, 1, 2, 3, 4], state)}
@@ -463,7 +560,7 @@ export default function CampLab() {
             {movie ? 'Timeline ms' : 'Capture ms'}
             <input
               type="number"
-              disabled={movie && film === 'Sequence'}
+              disabled={view === 'Cinema' && film === 'Sequence'}
               value={movie ? seek : num('ms', 1250, 0, 60000)}
               onChange={(e) => update({ [movie ? 'at' : 'ms']: e.target.value, pause: 1 })}
             />
