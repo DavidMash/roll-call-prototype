@@ -59,3 +59,31 @@ it.each(['inferno', 'gift', 'invest', 'opening', 'full', 'third'])('restores %s'
     );
   }
 });
+
+it('rewinds the first Chapter to the original roll without a management visit', () => {
+  const { state: first } = newRun('clock-22', undefined, { rulesRevision: 26 });
+  const { run } = journey('clock-22', 26, 'balanced', 'chapter');
+  const arrived = dispatch(run.state, { type: 'ACK_CAMP', visitId: run.state.shop!.visitId! });
+  expect(arrived.error).toBeFalsy();
+  const item = grantItem(arrived.state, 'timeMachine');
+  const r = dispatch(arrived.state, { type: 'ACTIVATE_ITEM', itemId: item.id });
+  expect(r.error).toBeFalsy();
+  expect(r.state.shop).toBeNull();
+  expect(r.state.campLevel).toBe(first.campLevel);
+  expect(r.state.dice).toEqual(first.dice);
+  expect(r.state.gold).toBe(first.gold);
+  expect(r.state.randomState).toEqual(first.randomState);
+  expect(r.state.chapterPlans[1]).toEqual(first.chapterPlans[1]);
+  expect(r.state.chapterOpening?.rewinds).toBe(1);
+});
+it('restores a later opening before its evaluation without losing the four services', () => {
+  const { run } = journey('castle-44', 26, 'right', 'later');
+  const item = grantItem(run.state, 'timeMachine');
+  const r = dispatch(run.state, { type: 'ACTIVATE_ITEM', itemId: item.id });
+  expect(r.error).toBeFalsy();
+  expect(r.state.chapterOpening?.chapter).toBe(3);
+  expect(r.state.campLevel).toBe(4);
+  expect(r.state.infernoVisit).toMatchObject({ chapter: 2, stage: 'intro', timeTravelled: true });
+  expect(r.state.chapterPlans[3]).toEqual(run.state.chapterPlans[3]);
+  expect(r.state.itemInventory.slots.some((x) => x?.id === item.id)).toBe(false);
+});
