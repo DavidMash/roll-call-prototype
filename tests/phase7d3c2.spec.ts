@@ -41,7 +41,7 @@ for (const key of [
     p.setDefaultTimeout(8500);
     const button = (name: RegExp) => p.getByRole('button', { name }).first();
     const snap = async (name = key) => {
-      await p.waitForTimeout(500);
+      await p.waitForTimeout(name.endsWith('arrival') ? 100 : 500);
       await p.screenshot({ path: root + 'screenshots/' + name + '.png' });
     };
     try {
