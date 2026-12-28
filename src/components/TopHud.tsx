@@ -19,6 +19,7 @@ import type { DecisionTimer } from '../game/decisionTimer';
 import { useCurrencyPresentation, usePendingSpendPresentation } from './CurrencyTransfers';
 import type { Quest } from '../game/quests';
 import { QuestButton } from './characters/QuestEncounter';
+import { inventoryVisible } from '../game/items';
 import { ItemInventory } from './ItemInventory';
 import { IconHelpCircle, IconInfoCircle } from '@tabler/icons-react';
 
@@ -196,7 +197,8 @@ export function GameplayHeader({ board, seed, event, flamePresentation = [], dec
           <span className="hud-stage-segment"><span className="hud-stage-letter">R</span>{formatPlayerNumber(chapter.chapterRound)}</span></>}
     </strong>
   </span>;
-  return <Box component="header" className="top-hud">
+  const showItems = inventoryVisible(board);
+  return <Box component="header" className="top-hud" data-pockets={showItems ? undefined : "hidden"}>
     <Group className="top-hud-row" justify="space-between" wrap="nowrap">
       <div className="game-title-block">
         {questTitle?.(stageIndicator) ?? <><Text className="game-title">ROLL CALL</Text>{stageIndicator}</>}
@@ -222,9 +224,7 @@ export function GameplayHeader({ board, seed, event, flamePresentation = [], dec
           </div>
         </Group>
       </div>
-      <div className="hud-items">
-        {inventory}
-      </div>
+      {showItems && <div className="hud-items">{inventory}</div>}
       <div className="hud-controls">
         {accountControl}
         <ActionIcon className="menu-trigger" variant="subtle" color="gray" size="lg" aria-label="Open menu" onClick={() => openMenu()}>

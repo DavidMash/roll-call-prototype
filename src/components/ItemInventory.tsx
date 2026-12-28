@@ -73,7 +73,7 @@ export const HeaderInventory = memo(function HeaderInventory({ board, open }: { 
           ? `Item slot ${index + 1}: ${definition!.name}, ${diceRarityLabel(definition!.rarity)}, ${state}`
           : `Item slot ${index + 1}: empty`;
         return <UnstyledButton key={index} className={`header-item-slot state-${state}${definition ? ` ${diceRarityClassName(definition.rarity)}` : ''}`}
-          data-testid={`item-slot-${index + 1}`} data-item-state={state}
+          data-testid={`item-slot-${index + 1}`} data-item-state={state} data-pocket={item?.id}
           data-active-little-inferno={item?.active?.kind === 'littleInferno' ? item.active.hand : undefined}
           aria-label={`${label}. Open item inventory`}
           onClick={() => open(item?.id ?? null)}>
@@ -89,7 +89,7 @@ export const HeaderInventory = memo(function HeaderInventory({ board, open }: { 
       {mobileSlots.map((item, index) => {
         const definition = item ? ITEMS[item.type] : null;
         const state = item?.state ?? 'empty';
-        return <span key={index} className={`mobile-item-indicator state-${state}${definition ? ` ${diceRarityClassName(definition.rarity)}` : ''}`}
+        return <span key={index} data-pocket={item?.id} className={`mobile-item-indicator state-${state}${definition ? ` ${diceRarityClassName(definition.rarity)}` : ''}`}
           aria-hidden="true">
           {item && <ItemIcon type={item.type} size={14} />}
         </span>;

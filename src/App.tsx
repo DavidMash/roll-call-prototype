@@ -81,6 +81,8 @@ import { useDailyRun } from './cloud/useDailyRun';
 import { useRunArchiveSync } from './cloud/useRunArchiveSync';
 import type { RunSlot } from './game/runRepository';
 import { SaveConflictDialog } from './components/SaveConflictDialog';
+import { FirstItem, type FirstReceipt } from './components/FirstItem';
+import { inventoryVisible } from './game/items';
 import { TipCard } from './tips/TipCard';
 import { useAnyDialogOpen, useTips } from './tips/useTips';
 import { usePlayerProfiles } from './cloud/usePlayerProfiles';
@@ -222,6 +224,14 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
   const dockActionsEnabled = !busy && !showingChapterSplash && !showingMap && !gameMenuOpen && !runInfoOpen && !helpOpen
     && !restoreLivesOpen && !itemInventoryOpen && !questOpen && !playtestNoteOpen && faceDetails === null && flameDetails === null;
   const anyDialogOpen = useAnyDialogOpen();
+  const [first, setFirst] = useState<FirstReceipt | null>(null);
+  const finishItem = useCallback(() => setFirst(null), []);
+  const currentRun = game.runSession.ledger.runId;
+  const cancelItem = !runMode || game.skipping || speed === 'instant' || first?.run !== currentRun
+    || (!busy && !state.itemInventory.slots.some(item => item && item.id === first?.item.id));
+  useLayoutEffect(() => {
+    if (first && cancelItem) finishItem();
+  }, [first, cancelItem, finishItem]);
   const tips = useTips({
     active: runMode !== null && !(runMode === 'scenario' && scenarioView !== 'playing'),
     enabled: tipsEnabled,
@@ -234,7 +244,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
     state,
     event,
     events,
-    suspended: reviewing || !!state.shop?.arrival || firstGift(state) || !!arrival || (busy && !game.unlockingShopExit) || showingChapterSplash || showingMap || showingBossIntro || anyDialogOpen,
+    suspended: !!first || reviewing || !!state.shop?.arrival || firstGift(state) || !!arrival || (busy && !game.unlockingShopExit) || showingChapterSplash || showingMap || showingBossIntro || anyDialogOpen,
   });
   const guidance = <TipCard tip={tips.tip} enabled={tipsEnabled} onEnabledChange={tips.toggle} onAcknowledge={tips.acknowledge} />;
   const visibleCurrencyScene = `${runMode ?? 'landing'}:${scenarioView}:${board.phase}:${board.shop?.stage ?? ''}`;
@@ -334,6 +344,11 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
         const last = next.quests?.contracts.at(-1);
         if (last?.settlement && last.stage !== 'rewards' && (action.type === 'SETTLE_QUEST' || action.type === 'REFUSE_QUEST')
           && gate?.stop.source !== 'cartel-debt') setArrival('receipt');
+      }
+      if (speed !== 'instant' && !inventoryVisible(before) && next.itemInventory.discovered) {
+        // Immediate purchases omit cosmetic events. Only the installed slot is authoritative.
+        const item = next.itemInventory.slots.find(i => i !== null);
+        if (item) setFirst({run: currentRun, item, origin: activation});
       }
       tips.advance(action);
       currencyTransfers.prepareResolution(before, resolution.state, action, resolution.events, activation, speed === 'instant');
@@ -656,9 +671,11 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
       openRunInfo={() => setRunInfoOpen(true)} openHelp={() => setHelpOpen(true)}
       openPlaytestNote={cloudAccount.user ? openMidRunNote : undefined}
       openRestoreLives={reviewing?undefined:()=>setRestoreLivesOpen(true)} openFlameDetails={openFlameDetails} onMenuOpenChange={setGameMenuOpen}
-      quest={!showingMap && (board.phase === 'round' || board.phase === 'shop') && quest && ['active', 'failed'].includes(quest.stage) ? quest : undefined}
+      quest={!showingMap && (board.phase === 'round' || board.phase === 'shop' || (state.rulesRevision === 29 && board.phase === 'merchant')) && quest && ['active', 'failed'].includes(quest.stage) ? quest : undefined}
       onQuestOpenChange={setQuestOpen} onItemInventoryOpenChange={setItemInventoryOpen} busy={busy || reviewing} submit={submit} returnToTitle={returnToTitle}
       tipsEnabled={tipsEnabled} setTipsEnabled={tips.toggle} />}
+    {first && !cancelItem && inventoryVisible(board) && <FirstItem receipt={first} still={game.reducedMotion}
+      fast={speed === 'accelerated'} finish={finishItem}/>}
     {!busy && !showingMap && quest?.hunt?.pendingRound !== undefined && <PeltDecision state={state} quest={quest} submit={submit}/>}
     {game.error && <Alert color="orange" withCloseButton onClose={game.clearError} my="xs" py={5} title="Action unavailable">{game.error}</Alert>}
     {game.persistenceStatus.kind === 'unsaved' && <Alert color="red" my="xs" py={5} title="Run is not saved">

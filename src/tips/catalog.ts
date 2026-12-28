@@ -2,7 +2,7 @@ import {collectionOnly,showTemper,progressive} from '../game/campProgress';
 import { currentlyPlayableManualHands } from '../game/bosses';
 import { validateAction } from '../game/engine';
 import { flameInstances, FLAMES, isChargeFlame } from '../game/flames';
-import { activeItems } from '../game/items';
+import { activeItems, inventoryVisible } from '../game/items';
 import { availableHandIds } from '../game/hands';
 import { SPECIAL_DICE } from '../game/specialDice';
 import type { CollectibleDie, GameState } from '../game/types';
@@ -13,7 +13,7 @@ import { linkTerms } from '../game/linkedCopy';
 import { effect, text, type GlossaryTermId, type RichText } from '../game/richText';
 
 const tipTerms: Record<TipTopicId, GlossaryTermId[]> = {
-  'item-offers': [], welcome: ['hand'], 'round-goal': ['roundTarget', 'round'], 'play-hand': ['hand', 'scorecard', 'play'],
+  'item-storage': [], 'item-offers': [], welcome: ['hand'], 'round-goal': ['roundTarget', 'round'], 'play-hand': ['hand', 'scorecard', 'play'],
   'read-score': ['pips', 'mult', 'scorecard', 'manualReroll'], 'used-hands': ['scorecard', 'hand', 'round', 'manualReroll'],
   'reroll-dice': ['manualReroll'], 'round-payout': ['gold', 'shop', 'training', 'interest'],
   'first-temper': ['temper', 'overkill', 'forge', 'scorecard'], 'first-shop': ['roster', 'gold', 'training', 'diceEffect', 'shop', 'hand'],
@@ -156,8 +156,17 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     } }],
   },
   {
+    id: 'item-storage', revision: 1, title: 'ITEMS', priority: 805, lifetime: 'screen',
+    eligibility: ({ state }) => state.rulesRevision === 29 && inventoryVisible(state)
+      && ['round', 'merchant', 'shop'].includes(state.phase)
+      && !state.shop?.arrival && !(state.phase === 'shop' && state.shop?.road) && !state.quests?.contracts.at(-1)?.hunt?.pendingRound
+      && !state.routing?.gate && !(state.phase === 'shop' && state.shop?.encounterIntro && !state.shop.encounterIntro.acknowledged),
+    anchor: '[data-testid="header-item-inventory"]',
+    variants: [{ id: 'default', message: 'Items are stored here until you use or sell them. Select an Item to inspect its effect.' }],
+  },
+  {
     id: 'item-offers', revision: 1, title: 'ITEM REWARDS', priority: 801, lifetime: 'screen',
-    eligibility: ({ state }) => state.phase === 'specialOffer' && !!state.specialOffer?.offers.length
+    eligibility: ({ state }) => inventoryVisible(state) && state.phase === 'specialOffer' && !!state.specialOffer?.offers.length
       && state.specialOffer.offers.every(offer => offer.type === 'item'),
     anchor: '[data-tutorial="special-offers"]',
     variants: [{ id: 'default', message: 'Take adds the Item to your inventory. Select Use when you want its effect.' }],

@@ -24,6 +24,8 @@ import {
   type CSSProperties,
 } from 'react';
 import { useReducedMotion } from '@mantine/hooks';
+import { currentQuest } from '../game/quests';
+import { QuestButton } from '../components/characters/QuestEncounter';
 import { GameplayHeader } from '../components/TopHud';
 import { HeaderInventory, ItemInventory } from '../components/ItemInventory';
 import { FlameDetailsModal, type FlameDetailsTarget } from '../components/FlameDetailsModal';
@@ -337,6 +339,7 @@ export function BattlePreview(p: PreviewProps) {
     | { side: Side; die: number }
   >(null);
   const campaign = useCampaignMenu();
+  const assignment = campaign?.run.rulesRevision === 29 ? currentQuest(campaign.run) : undefined;
   const animated = campaign?.diceRenderer !== 'classic';
   const [rollingChoice, setRollingChoice] = useState(false);
   const [inventoryOpen, setInventoryOpen] = useState(false);
@@ -971,6 +974,11 @@ export function BattlePreview(p: PreviewProps) {
         event={frame?.participant?.participantId === 'human' ? frame : null}
         openFlameDetails={inspectFlame}
         openMenu={() => toggleMenu(true)}
+        questTitle={campaign && assignment && ['active', 'failed'].includes(assignment.stage)
+          ? stageIndicator => <QuestButton state={campaign.run} quest={assignment} round={player.round}
+              disabled={!interactive || moving || !!panel || !!flame} onOpenChange={setInventoryOpen}
+              stageIndicator={stageIndicator}/>
+          : undefined}
         inventory={campaign ? <ItemInventory board={player}
           state={{...campaign.run, ...h, diceInventory: boards.human.inventory, battleJournal: undefined}}
           busy={!interactive || moving || !!flame || !!panel}

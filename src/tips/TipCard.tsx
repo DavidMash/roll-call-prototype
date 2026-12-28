@@ -1,5 +1,6 @@
 import { Button, Group, Paper, Switch, Text } from '@mantine/core';
 import { useEffect, useState } from 'react';
+import { useCurrencyPlaybackActive } from '../components/CurrencyTransfers';
 import { RichDescription } from '../components/RichDescription';
 import type { TipPresentation } from './types';
 
@@ -42,7 +43,8 @@ export function TipCard({ tip, enabled, onEnabledChange, onAcknowledge }: {
   onAcknowledge: () => void;
 }) {
   const anchor = useAnchorRect(tip?.anchor);
-  if (!tip) return null;
+  const transferring = useCurrencyPlaybackActive();
+  if (!tip || (tip.topicId === 'item-storage' && transferring)) return null;
   return <div className="tips-layer" data-testid="tips-layer">
     {anchor && <div className="tip-highlight" data-testid="tip-highlight" style={{
       left: anchor.left - 5, top: anchor.top - 5, width: anchor.width + 10, height: anchor.height + 10,

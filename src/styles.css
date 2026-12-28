@@ -2605,3 +2605,14 @@ button.run-map-node:focus-visible { outline: 2px solid white; outline-offset: 3p
 @media (max-width: 374px) {
   .shop-stage-tabs[data-progressive] .mantine-Tabs-tab { padding-inline: 4px; font-size: .625rem; letter-spacing: 0; }
 }
+
+/* Keep the title and menu anchored at both ends while the wallet owns the center. */
+.top-hud[data-pockets="hidden"] .top-hud-row {
+  grid-template-columns: auto minmax(0, 1fr) 0 auto;
+}
+.top-hud[data-pockets="hidden"] .hud-resources { justify-self: center; }
+[data-pocket][data-receiving] > svg { visibility: hidden; }
+.first-item-flight {
+  pointer-events: none; position: fixed; top: 0; left: 0; z-index: 390;
+  color: #ffdb89; filter: drop-shadow(0 0 4px #ffbe4266);
+}
