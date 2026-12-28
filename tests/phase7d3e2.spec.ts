@@ -99,10 +99,12 @@ for (const key of cases)
         if (scene === 'full') await btn(/Select all/i).click();
         await btn(scene === 'refuse' ? /Refuse delivery/i : /Review delivery|Report loss/i).click();
       }
+      if(key!=='cartel-fail'){
       const confirm = btn(/Settle Quest|Confirm handover|Confirm delivery|Confirm refusal|Finish delivery/i);
       await confirm.waitFor();
       await shot(p, key + '-review');
       await confirm.click();
+      }
       if (speed !== 'instant' && id !== 'pilgrim' && scene !== 'fail' && key !== 'hunter-partial') {
         await p.locator('[data-quest-payment]').waitFor();
         await shot(p, key + '-payment', speed === 'sequenced' ? 235 : 65);

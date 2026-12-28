@@ -1,3 +1,4 @@
+import {presenterLine} from '../../game/assignmentLines';
 import { linkTerms } from '../../game/linkedCopy';
 import { text } from '../../game/richText';
 import { RichDescription } from '../RichDescription';
@@ -29,7 +30,7 @@ function ContractDetails({ q, round, content, state }: { state?: GameState; q: Q
       {q.stage!=='offer' && <h2>A HELPING HAND</h2>}
       <p>Play {r.label} {r.required===1?'once':r.required+' times'} {q.arrival?'by the final Camp':'before the Final Trial'}.</p>
       {q.stage!=='offer'&&<p>{r.label} · {q.progress[r.id]} / {r.required}</p>}
-      {q.stage==='settlement'?q.failure?<p>{q.failure}</p>:q.arrival?<RichDescription copy={linkTerms([text('Lesson complete. Choose 1 Item. The Wanderer will join you in the Final Trial.')],['finalTrial'])}/>:<p>You won together! Collect your Quest reward.</p>:<>
+      {q.stage==='settlement'?q.failure?<p>{q.failure}</p>:q.arrival?<p>Lesson complete. Choose 1 Item.</p>:<p>You won together! Collect your Quest reward.</p>:<>
       <RichDescription copy={linkTerms([text('Complete the lesson and the Wanderer joins you in the Final Trial.')],['finalTrial'])}/>
       <p className="quest-risk"><b>Losing together costs two Hearts in total.</b></p>
       <p>{q.arrival?'Finish teaching for':'Win together for'} {q.allowance} Item {q.allowance===1?'selection':'selections'}.</p></>}
@@ -94,8 +95,8 @@ export function QuestEncounter({ line, quest: q, round, state, submit, content, 
   }
   if (q.stage === 'encounter') {
     if (busy) return null;
-    const greeting = q.lesson ? 'Could you show me how to play ' + q.terms.requirements[0].label + '?'
-      : q.terms.dialogue?.[0] ?? opening[0];
+    const greeting = presenterLine(state,q,true) ?? (q.lesson ? 'Could you show me how to play ' + q.terms.requirements[0].label + '?'
+      : q.terms.dialogue?.[0] ?? opening[0]);
     return <EncounterIntro name={name} accent={accent} instant={instant} accelerated={accelerated}
       line={greeting} artwork={<CharacterEyes character={q.character} pose="entrance"/>}
       done={() => act('SHOW_QUEST_OFFER')}/>;

@@ -28,7 +28,7 @@ import { ShopScreen } from './components/ShopScreen';
 import { CampaignMenu, TopHud } from './components/TopHud';
 import { PeltDecision } from './components/characters/Hunt';
 import { QuestEncounter } from './components/characters/QuestEncounter';
-import { currentQuest } from './game/quests';
+import { currentQuest, questCommand } from './game/quests';
 import { roadside } from './game/roadside';
 import { RoadApproach } from './components/RoadApproach';
 import { RunMapTransition } from './components/RunMapTransition';
@@ -236,6 +236,17 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
   const visitor=runMode==='normal' && state.phase==='quest' && quest?.stage==='settlement' && !quest.lesson?.pending
     ? business(state,quest) : undefined;
   const visitKey=JSON.stringify([currentRun,quest?.id,state.historyV2TimelineId]);
+  // Instant playback can unmount the panel between the two journal commands.
+  // Only a live, accepted empty review authorizes the second command.
+  const reportedLoss=useRef<string | null>(null);
+  useEffect(()=>{
+    if(!reportedLoss.current || busy)return;
+    const report=reportedLoss.current;
+    reportedLoss.current=null;
+    const review=quest?.cartel?.review;
+    if(visitor && quest && report===visitKey && review?.decision==='handover' && !review.dice.length)
+      submit(questCommand(quest,'SETTLE_QUEST'));
+  });
   const lastLesson=runMode==='normal' && state.rulesRevision===29 && state.phase==='quest' &&
     quest?.lesson?.pending && quest.arrival && state.round===quest.chapter*ROUNDS_PER_CHAPTER-1;
   const reviewingGoods=quest?.delivery?.decision || quest?.collection?.review?.decision || quest?.cartel?.review?.decision;
@@ -347,6 +358,8 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
       // The journey already played during preparation. Keep the ledger intact.
       if(confirmed) resolution.events=resolution.events.filter(e=>!isChapterMapTransition(e));
       const next = resolution.state;
+      if(visitor && action.type==='REVIEW_HANDOVER' && quest?.cartel?.review?.dice.length===0)
+        reportedLoss.current=visitKey;
       if ((next.rulesRevision??1)>=27 && runMode==='normal') {
         const departure=action.type==='NEXT_ROUND'||action.type==='NEXT_CHAPTER';
         if (departure && speed!=='instant') {
@@ -362,7 +375,9 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
           setArrival('police');
         const last = next.quests?.contracts.at(-1);
         if(visitor && last?.settlement && (action.type==='SETTLE_QUEST'||action.type==='REFUSE_QUEST'))
-          pay({...visitor,run:currentRun,gold:last.settlement.gold});
+          pay({...visitor,run:currentRun,gold:last.settlement.gold,
+            debt: !!last.cartel && !last.cartel.surrendered && last.settlement.outcome!=='completed' &&
+              next.routing?.stops.some(stop=>stop.at==='map'&&stop.source==='cartel-debt'&&stop.round===next.round+1)});
         else if (last?.settlement && last.stage !== 'rewards' && (action.type === 'SETTLE_QUEST' || action.type === 'REFUSE_QUEST')
           && gate?.stop.source !== 'cartel-debt') setArrival('receipt');
       }
