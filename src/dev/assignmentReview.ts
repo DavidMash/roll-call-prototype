@@ -17,6 +17,7 @@ export function assignmentReview(
   stage: string,
   revision: 28 | 29 = 28,
   results = false,
+  disposition = 0,
 ) {
   const round = 24 + leg;
   // Use a multi-level Collector request for the proportional example.
@@ -30,7 +31,8 @@ export function assignmentReview(
     i++;
   const s = newRun('contract-' + i, undefined, { rulesRevision: revision }).state;
   s.quests = emptyQuestJournal();
-  s.npcProgression = initialProgression(5);
+  if(disposition)s.quests.favor[id]=disposition;
+  s.npcProgression = initialProgression(5,s.quests.favor);
   s.campLevel = 4;
   s.forgeUnlocked = true;
   s.round = round;
@@ -38,7 +40,7 @@ export function assignmentReview(
   r.enterChapterIfNeeded(round);
   s.chapterPlans[5]!.presenterOrder = [id];
   if (duePresenter(s, round) !== id) throw Error('Ineligible ' + id);
-  if (stage === 'depart' && leg > 1) {
+  if ((stage === 'depart' || stage==='wealth') && leg > 1) {
     s.round--;
     r.openShop();
     s.shop!.stage = availableShopStages(s).at(-1)!;
@@ -61,8 +63,22 @@ export function assignmentReview(
     bag = s.diceInventory;
   const units = full ? q.terms.requirements[0].required : some ? 1 : 0;
   const shipment = q.cartel ?? q.delivery;
+  // Controlled evidence for presentation review, not a simulated Police battle.
+  if(q.cartel && stage==='surrendered'){
+    q.cartel.surrendered=true;
+    q.stage='failed';
+    q.failure='Surrendered to Police';
+    s.quests.favor.cartel=-3;
+  }
+  if(q.cartel && stage==='seized')
+    r.emitV2({kind:'contraband',operation:'confiscation',removed:[...q.cartel.issued!]});
   if (shipment && !full)
     for (const die of shipment.issued!.slice(some ? 1 : 0)) {
+      if(q.cartel && stage==='sold')r.emitV2({kind:'shop_transaction',transaction:{
+        type:'dice_sold',dieId:die,effects:bag.instances[die].effects,
+        source:{area:'storage',index:bag.storage.indexOf(die)},
+        componentSalvage:0,complexityPremium:0,vintageAppreciation:0,proceeds:0
+      }});
       for (const slots of [bag.roster, bag.storage])
         if (slots.includes(die)) slots[slots.indexOf(die)] = null;
       delete bag.instances[die];

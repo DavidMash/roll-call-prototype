@@ -36,11 +36,13 @@ export async function campReview() {
   const id=issuers.find(i=>i===url.searchParams.get('assignment'));
   const leg=[1,2,3].find(l=>l===Number(url.searchParams.get('leg')))??1;
   const results=url.searchParams.has('results');
-  const scene=['merchant','police','forged','retry','packed','ordinary','depart','active','full','partial','fail'].find(k=>k===url.searchParams.get('scene'))??'offer';
+  const scene=['wealth','sold','seized','surrendered','merchant','police','forged','retry','packed','ordinary','depart','active','full','partial','fail'].find(k=>k===url.searchParams.get('scene'))??'offer';
   const preview=url.searchParams.has('pockets');
   const mode=['early','pelt','merchant','replacement','full','ally'].find(k=>k===url.searchParams.get('demo'));
   const until=(['settlement','merchant','reward','onroad','taught','second'] as const).find(k=>k===url.searchParams.get('until'));
-  const repo = preview ? new IndexedDbRunRepository('pockets-29-'+(until??mode??(id?id+leg+scene+(results?'results':''):stop))) : id ? new IndexedDbRunRepository('contract-28-'+id+leg+scene): new IndexedDbRunRepository('camp-review-' + (modern?27:url.searchParams.has('road') ? 26 : 25) + '-' + (example?'road-'+example:stop));
+  const mood=url.searchParams.get('mood');
+  const disposition=mood==='friendly'?2:mood==='unfriendly'?-2:mood==='wary'?-1:0;
+  const repo = preview ? new IndexedDbRunRepository('pockets-29-'+(disposition?disposition+'-':'')+(until??mode??(id?id+leg+scene+(results?'results':''):stop))) : id ? new IndexedDbRunRepository('contract-28-'+id+leg+scene): new IndexedDbRunRepository('camp-review-' + (modern?27:url.searchParams.has('road') ? 26 : 25) + '-' + (example?'road-'+example:stop));
   if (url.searchParams.has('reset')) {
     await repo.remove('normal');
     url.searchParams.delete('reset');
@@ -58,7 +60,8 @@ export async function campReview() {
     return repo;
   }
   if(id){
-    const s=scene==='retry' && preview ? (await import('../visitorRetry')).visitorRetry() : assignmentReview(id,leg,scene,preview?29:28,results);
+    const s=scene==='retry' && preview ? (await import('../visitorRetry')).visitorRetry() : assignmentReview(id,leg,scene,preview?29:28,results,preview?disposition:0);
+    if(scene==='wealth'&&preview){s.gold=123456789;s.temper=1234567;}
     await repo.commit('normal',sessionForState(s),[chunkForResolution(s,null,null,0)]);
     return repo;
   }

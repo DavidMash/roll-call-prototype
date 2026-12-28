@@ -380,3 +380,30 @@ test.each(['failed','collision'] as const)('roadside %s returns to the unresolve
   openEncounter(result,guardianLaunch(result));
   expect(result.battleJournal?.pending?.kind).toBe('finalTrial');
 },20000)
+
+test.each(['fail','sold','seized','partial','surrendered','forged'])('final Camp collection and castle continuation · %s',async scene=>{
+ const {assignmentReview}=await import('../dev/assignmentReview')
+ const {guardianLaunch}=await import('../dev/king')
+ let s=assignmentReview('cartel',2,scene,29,false,-1)
+ const refuse=scene==='forged'
+ if(scene!=='surrendered')s=portable(decide(s,refuse?'REVIEW_REFUSAL':'REVIEW_HANDOVER'))
+ const command=questCommand(currentQuest(s)!,refuse?'REFUSE_QUEST':'SETTLE_QUEST')
+ s=portable(move(s,command))
+ expect(dispatch(s,command).error).toBeTruthy()
+ expect(s.quests!.favor.cartel).toBe(refuse||scene==='surrendered'?-3:-2)
+ if(scene==='surrendered'){
+ expect(s.routing?.stops.some(x=>x.source==='cartel-debt')).toBeFalsy()
+ return
+ }
+ expect(s.routing?.stops.filter(x=>x.source==='cartel-debt')).toHaveLength(1)
+ if(s.shop!.arrival)s=move(s,{type:'ACK_CAMP',visitId:s.shop!.visitId!})
+ if(s.shop!.encounterIntro&&!s.shop!.encounterIntro.acknowledged)s=move(s,{type:'CONTINUE_BOSS_INTRO'})
+ if(!s.shop!.exitUnlocked)s=move(s,{type:'UNLOCK_SHOP_EXIT'})
+ s=portable(move(s,{type:'NEXT_ROUND'}))
+ expect(s.routing?.gate?.stop.source).toBe('cartel-debt')
+ const next=encounter(s)
+ expect(next.routing).toBeUndefined()
+ expect(next.shop?.road).toBe('enforcer')
+ openEncounter(next,guardianLaunch(next))
+ expect(next.battleJournal?.pending?.kind).toBe('finalTrial')
+},20000)
