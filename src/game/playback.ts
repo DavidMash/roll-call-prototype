@@ -6,7 +6,8 @@ export const SCORE_BREAKDOWN_HOLD_MS = 1000;
 
 /** Scoring dice receive short individual beats without slowing the rest of playback. */
 export const playbackTickMs = (event: GameEvent | null | undefined, speed: PlaybackSpeed): number =>
-  event?.type === 'HAND_SCORE_BREAKDOWN' ? (speed === 'accelerated' ? 420 : SCORE_BREAKDOWN_HOLD_MS)
+  event?.treasuryCredit && event.board.treasury?.pot ? (speed === 'instant' ? 0 : speed === 'accelerated' ? 565 : 1340)
+    : event?.type === 'HAND_SCORE_BREAKDOWN' ? (speed === 'accelerated' ? 420 : SCORE_BREAKDOWN_HOLD_MS)
     : event?.type === 'DIE_PIPS_RESOLVED' ? CONFIG.scoringDieTickMs[speed] : CONFIG.tickMs[speed];
 
 export const SCORE_SUMMARY_HOLD_MS = 420;

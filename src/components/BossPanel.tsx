@@ -103,7 +103,7 @@ export function BossPanel({ board }: { board: Board }) {
         {board.treasury?.id === 'archive' && !board.treasury.settledPreviously && <Text size="sm">
           {Math.min(RESERVE - board.treasury.bonus, STEP * (board.treasury.eligible.length - board.treasury.rewarded.length))} more Gold available from marked Hands.
         </Text>}
-        <EncounterBonus treasuryPaid={definition?.treasuryPaid} treasury={!!definition?.treasury} miniBoss={definition.mini} />
+        <EncounterBonus revision={board.rulesRevision} treasuryPaid={definition?.treasuryPaid} treasury={!!definition?.treasury} miniBoss={definition.mini} />
         {boss.type === 'magician' && !boss.returned && <Group gap={4} data-testid="magician-calls">
           {boss.calledHands.map(hand => <Badge key={hand} size="xs" variant="light"
             color={boss.completedHands.includes(hand) ? 'teal' : 'grape'}>{boss.completedHands.includes(hand) ? '✓ ' : ''}{HANDS[hand].name}</Badge>)}

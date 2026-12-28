@@ -16,6 +16,7 @@ import { recordRiveOpeningLanding } from '../riveFaceDiagnostics';
 
 interface Props {
   participant?: ParticipantScope;
+  mint?: boolean;
   die: PhysicalDie;
   animated?: boolean;
   rosterSlot?: number;
@@ -51,7 +52,7 @@ interface Props {
   onOpeningThrowEnded?: (key: string, dieId: number) => void;
 }
 
-export function Die({ participant, die, animated = false, rosterSlot, display, selected, highlighted, rolling, resolving = false, ability, flameAbility, disabled,
+export function Die({ mint, participant, die, animated = false, rosterSlot, display, selected, highlighted, rolling, resolving = false, ability, flameAbility, disabled,
   detailsDisabled = false, eligible, wardenLocked = false, wardenSelectable = false, ineligibleReason,
   lockedReason, allowIneligibleClick = false, onClick, onDetails, onDropOffer, fetchTarget, hotPotato = false, pipsPop,
   directActions, roundRuntime, event = null, riveSurface, presentationId, openingThrow, hiddenUntilOpening = false,
@@ -81,7 +82,7 @@ export function Die({ participant, die, animated = false, rosterSlot, display, s
   const triggered = ability || flameAbility;
   const animatedReady = animated && !!riveDice?.riveFile;
 
-  return <div className={`die-wrap die-slot${detailsDisabled ? ' details-disabled' : ''}${effectSuppressed ? ' effect-suppressed' : ''}${animatedReady && riveSurface === 'contained' ? ' rive-contained-die' : ''}`} data-die-id={die.id}
+  return <div className={`die-wrap die-slot${detailsDisabled ? ' details-disabled' : ''}${effectSuppressed ? ' effect-suppressed' : ''}${animatedReady && riveSurface === 'contained' ? ' rive-contained-die' : ''}`} data-mint={mint || undefined} data-die-id={die.id}
       data-mint-roll={event?.treasuryCredit && event.dieIds?.includes(die.id) ? event.board.treasury?.mintRoll?.face : undefined}
     data-opening-hidden={hiddenUntilOpening || undefined} aria-hidden={hiddenUntilOpening || undefined}
     data-tutorial={die.owner === 'player' ? `die-${(rosterSlot ?? 0) + 1}` : undefined}
@@ -98,7 +99,7 @@ export function Die({ participant, die, animated = false, rosterSlot, display, s
       data-effect-color-active={collectible?.effects.length ? activeEffectColor : undefined}
       disabled={interactionDisabled} aria-disabled={interactionDisabled} aria-pressed={selected}
       title={wardenLocked ? `${dieLabel} locked${wardenSelectable ? ' · choose as initial active die' : ' · next manual Hand Play releases one'}` : lockedReason ?? ineligibleReason}
-      aria-label={accessibilityLabel} data-resolving={resolving || undefined}
+      aria-label={mint ? accessibilityLabel + ' · Royal Mint target' : accessibilityLabel} data-resolving={resolving || undefined}
       onClick={() => { if (!interactionDisabled) onClick(); }}
       onDragOver={event => { if (!interactionDisabled && onDropOffer) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; } }}
       onDrop={event => {

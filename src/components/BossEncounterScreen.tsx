@@ -32,7 +32,7 @@ export function BossEncounterScreen({ board, busy, submit }: {
         {boss.treasury && <Text fs="italic" ta="center">{boss.treasury.flavor}</Text>}
         {(boss.kingdom || boss.treasury) && <Text>{boss.kingdom && (board.rulesRevision ?? 1) >= 19 ? 'End Zone' : 'Goal'} · {formatExactScore(scheduledStake(board,intro.round,targetForRound(intro.round, intro.boss, r => board.bossSchedule[r],
           startingTargetForScenario(board.scenario), board.rulesRevision)))}</Text>}
-        <Text className="boss-encounter-reward" fw={900}><EncounterBonus treasuryPaid={boss?.treasuryPaid} treasury={!!boss?.treasury} miniBoss={miniBoss} /></Text>
+        <Text className="boss-encounter-reward" fw={900}><EncounterBonus revision={board.rulesRevision} treasuryPaid={boss?.treasuryPaid} treasury={!!boss?.treasury} miniBoss={miniBoss} /></Text>
       </Stack>
     </Paper>
     <RunActionPortal><RunActionLayout className="boss-encounter-actions" right={<Button size="md" autoFocus

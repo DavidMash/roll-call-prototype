@@ -245,7 +245,7 @@ export default function App() {
   useLayoutEffect(() => {
     const awards = event?.dieGoldAward ? [{ ...event.dieGoldAward, dieId: event.dieIds?.[0] }] : event?.breakdownGold;
     if (event?.treasuryCredit && busy) {
-      currencyTransfers.presentTreasury(event);
+      currencyTransfers.presentTreasury(event, game.reducedMotion ? 0 : game.playbackSpeed === 'accelerated' ? 0.42 : 1);
       return;
     }
     if (awards?.length) {
@@ -701,7 +701,7 @@ export default function App() {
                 {board.phase === 'lost' && overallFeedback}</>}
           </Paper>
         </Stack>
-        : <RoundScreen guidance={guidance} board={board} event={event} busy={busy} openingRollPending={game.roundOpeningRollPending}
+        : <RoundScreen potMotion={!game.reducedMotion && !game.skipping} guidance={guidance} board={board} event={event} busy={busy} openingRollPending={game.roundOpeningRollPending}
           inputBlocked={busy || gameMenuOpen || itemInventoryOpen || questOpen || runInfoOpen || helpOpen || restoreLivesOpen || playtestNoteOpen || faceDetails !== null || flameDetails !== null}
           selection={selection} setSelection={setSelection} submit={submit} skip={game.skip} diceDisplay={diceDisplay} decisionTimer={decisionTimer}
           animatedDice={animatedDiceRequested}

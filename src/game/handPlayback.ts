@@ -93,6 +93,23 @@ export function projectHandEvents(input: readonly GameEvent[], submitted: Action
     if (event.board.phase !== 'round') scorecardHand = undefined;
     events.push(scorecardHand ? { ...event, scorecardHand } : event);
   }
+  // Let the winning Score land and pulse before the last contribution.
+  // Preserve the cleared board, including any intervening rerolls and Free Plays.
+  const win = events.findIndex(e => e.outcomeCue === 'win' && e.board.treasury?.pot);
+  if (win > 0) {
+    let last = win - 1;
+    while (last >= 0 && (!events[last].potDelta || events[last].board.score < events[last].board.target)) last--;
+    if (last >= 0) {
+      const [contribution] = events.splice(last,1);
+      const cleared = events[win-1].board;
+      for (let i=last; i<win; i++) {
+        const e = events[i];
+        if (e.board.treasury) events[i] = { ...e, board: { ...e.board,
+          treasury: { ...e.board.treasury, bonus: e.board.treasury.bonus - contribution.potDelta! } } };
+      }
+      events.splice(win,0,{ ...contribution, board: cleared });
+    }
+  }
   return events;
 }
 

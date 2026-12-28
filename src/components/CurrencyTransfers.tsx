@@ -303,7 +303,7 @@ export class CurrencyTransferController {
 
   prepareResolution(before: GameState, next: GameState, action: Action, events: GameEvent[], activation: Point | null, instant = false) {
     if (instant && before.infernoVisit && action.type === 'STOKE_FLAME') return this.cancelAndSnap(next.gold, next.temper);
-    this.treasuryCredits = new Map(events.filter(e => e.treasuryCredit).map(e => [e.board.treasury!.credited!, { treasuryCredit: e.treasuryCredit, amount: e.amount }]));
+    this.treasuryCredits = new Map(events.filter(e => e.treasuryCredit).map(e => [e.board.treasury!.credited ?? 0, { treasuryCredit: e.treasuryCredit, amount: e.amount }]));
     this.committed = { gold: next.gold, temper: next.temper };
     this.pendingDieGold = events.reduce((sum, event) => sum + (event.type === 'GOLD_ADDED' && (event.goldSource === 'golden' || event.goldSource === 'jackpot')
       ? Number(event.amount ?? 0) : 0), 0);
@@ -405,15 +405,15 @@ export class CurrencyTransferController {
     return amount;
   }
 
-  presentTreasury(event: GameEvent) {
+  presentTreasury(event: GameEvent, rate = 1) {
     const currency = event.treasuryCredit;
-    if (!currency || !this.treasuryCredits.delete(event.board.treasury!.credited!)) return;
+    if (!currency || !this.treasuryCredits.delete(event.board.treasury!.credited ?? 0)) return;
     const target = { ...this.presentationTarget };
     const amount = Number(event.amount);
     target[currency] += amount;
-    const selector = event.dieIds?.length ? `[data-die-id="${event.dieIds[0]}"]` : '.treasury-panel';
+    const selector = event.board.treasury?.pot ? '.pot-art' : event.dieIds?.length ? `[data-die-id="${event.dieIds[0]}"]` : '.treasury-panel';
     this.schedule([{ currency, direction: 'gain', amount, sourceName: 'treasury', source: { selector } }],
-      target.gold, target.temper);
+      target.gold, target.temper, event.board.treasury?.pot ? rate : 1);
   }
 
   settleSkippedDieGold() {

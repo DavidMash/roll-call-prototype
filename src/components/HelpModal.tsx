@@ -1,4 +1,4 @@
-import { treasuryRule, TREASURIES, TREASURY_IDS } from '../game/treasuries';
+import { POT_IDS, treasuryRule, TREASURIES, TREASURY_IDS } from '../game/treasuries';
 import { kingdomInfo, KINGDOM_IDS } from '../game/kingdoms';
 import { useRulesRevision } from './RulesRevisionContext';
 import { Modal, SimpleGrid, Stack, Tabs, Text, Title } from '@mantine/core';
@@ -30,7 +30,7 @@ export function HelpModal({ opened, onClose, board }: { opened: boolean; onClose
         <RuleSection title="PLAY HANDS">Select a Hand or Dice, then press PLAY.</RuleSection>
         <RuleSection title="PLAY, FREE PLAY, SCORE">A manual Play normally uses the Hand and rerolls selected Dice. A Free Play scores without spending a Hand use or AP and skips the usual reroll.</RuleSection>
         <RuleSection title="REACH THE ROUND GOAL">Reach the Goal before you run out of playable Hands and Manual Rerolls.</RuleSection>
-        <RuleSection title="MANUAL REROLLS">Normally you start with {CONFIG.manualRerollsPerRound} Manual Rerolls. Trials, Treasuries and upgrades can change this. Normally spend 1 per Die. Flywheel covers its own Die. A battle reroll still costs 1 AP.</RuleSection>
+        <RuleSection title="MANUAL REROLLS">Normally you start with {CONFIG.manualRerollsPerRound} Manual Rerolls. {revision >= 24 ? 'Trials and upgrades' : 'Trials, Treasuries and upgrades'} can change this. Normally spend 1 per Die. Flywheel covers its own Die. A battle reroll still costs 1 AP.</RuleSection>
         <RuleSection title="HEARTS">An ordinary Bust costs 1 Heart. Retry at Camp if you have Hearts left. Losing your final Heart normally ends the run.</RuleSection>
       </Stack></Tabs.Panel>
       <Tabs.Panel value="offers" pt="md"><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">{ordinaryItemsForRevision(revision).map(id => <div key={id} className="help-item">
@@ -60,7 +60,7 @@ export function HelpModal({ opened, onClose, board }: { opened: boolean; onClose
         </div>)}</SimpleGrid>
       </Stack></Tabs.Panel>
       <Tabs.Panel value="bosses" pt="md"><Stack gap="md">
-        <div><Title order={4}>{revision >= 13 ? 'TREASURIES' : 'MINI-BOSSES'}</Title><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" mt="xs"> {revision >= 13 ? TREASURY_IDS.map(id => <div key={id} className="help-item">
+        <div><Title order={4}>{revision >= 13 ? 'TREASURIES' : 'MINI-BOSSES'}</Title><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs" mt="xs"> {revision >= 13 ? (revision >= 24 ? POT_IDS : TREASURY_IDS).map(id => <div key={id} className="help-item">
           <Text size="sm" fw={700}>{TREASURIES[id].name}</Text><Text size="xs" c="dimmed">{treasuryRule(id,revision)}</Text>
         </div>) : MINI_BOSS_TYPES.filter(id => revision < 12 || id !== 'pendulum').map(id => <div key={id} className="help-item">
           <Text size="sm" fw={700}>{BOSSES[id].name}</Text><Text size="xs" c="dimmed">{BOSSES[id].shortRule}</Text>

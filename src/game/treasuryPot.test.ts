@@ -5,6 +5,15 @@ import { archiveTargets, bankGold, mintTarget, potHand } from './treasuryPot';
 import { dispatch, validateAction } from './engine';
 import { legalHandCombinations } from './selection';
 import { availableHandIds } from './hands';
+import { projectHandPlayback } from './handPlayback';
+import { scorePresentation } from './scorePresentation';
+import { Resolver } from './effects';
+import { placeFlameInstance } from './flames';
+import { unlockFixtureShop } from '../dev/kingdoms/fixtures';
+import { MemoryRunRepository } from './runRepository';
+import { chunkForResolution, sessionForState } from './ledger';
+import { dailyChallengeAt, replayDailyActions } from '../../server/dailyRunVerifier';
+import { POT_RULESET, CURRENT_RULESET, SUSTAINED_RULESET } from './rulesRevision';
 
 it('shuffles complete bags without boundary repeats and preserves historical Foundries', () => {
   for (let seed=0;seed<15;seed++) {
@@ -80,4 +89,75 @@ it('Vault spends only provisional Gold and never sells extra rolls',()=>{
   expect(r.state.treasury?.bonus).toBe(20); expect(r.state.gold).toBe(s.gold);
   expect(r.state.manualRerollsRemaining).toBe(s.manualRerollsRemaining-1);
   expect(availableHandIds(r.state)).toEqual(availableHandIds(s));
+});
+
+
+it('keeps default Daily at 23 and supports exact trusted replay on 24',()=>{
+  expect(CURRENT_RULESET).toBe(SUSTAINED_RULESET);
+  for(const rules of [CURRENT_RULESET,POT_RULESET]){
+    const daily=dailyChallengeAt(Date.now(),rules);
+    const initial=replayDailyActions(daily,[]).state;
+    const action={type:'MANUAL_REROLL' as const,dieIds:[initial.dice[0].id]};
+    const replay=replayDailyActions(daily,[action]);
+    expect(replay.state.rulesRevision).toBe(rules===POT_RULESET?24:23);
+    expect(replay.state.dice).toEqual(dispatch(initial,action).state.dice);
+  }
+});
+it('Archive targets survive a snapshot import and retry, never retaining forfeited Gold',async()=>{
+  const s=kingdomFixture('clockwork','treasury',false,'archive','fresh',false,true).state;
+  const initial=structuredClone(s.treasury!.eligible);
+  s.consumed=availableHandIds(s);
+  s.treasury!.bonus=5;
+  s.treasury!.rewarded=[initial[0]];
+  const repo=new MemoryRunRepository(), other=new MemoryRunRepository();
+  await repo.commit('normal',sessionForState(s),[chunkForResolution(s,null,null,0)]);
+  await other.importSnapshot((await repo.exportSnapshot('normal'))!,{replaceExisting:false});
+  const restored=(await other.load('normal'))!.session.state;
+  expect(restored.treasury).toEqual(s.treasury);
+  const back=dispatch(restored,{type:'RETREAT'}).state;
+  unlockFixtureShop(back);
+  const retry=dispatch(back,{type:'RETRY_ROUND'});
+  expect(retry.error).toBeUndefined();
+  expect(retry.state.treasury).toMatchObject({eligible:initial,rewarded:[],bonus:0});
+});
+it('does not reopen a completed accumulator for contributions or payment',()=>{
+  const s=kingdomFixture('clockwork','treasury-payout',false,'mine','fresh',false,true).state;
+  const win=dispatch(s,{type:'PLAY',hand:'chance',dieIds:legalHandCombinations(s,'chance')[0]});
+  const cues=win.events.filter(e=>e.potDelta||e.treasuryCredit);
+  expect(cues).toHaveLength(2);
+  for (const speed of ['sequenced','accelerated'] as const) {
+    const {events}=projectHandPlayback(win,true,speed);
+    const pulse=events.findIndex(e=>e.outcomeCue==='win');
+    expect(pulse).toBeGreaterThan(0);
+    expect(events[pulse+1].potDelta).toBeGreaterThan(0);
+    expect(events.findIndex(e=>e.treasuryCredit)).toBeGreaterThan(pulse+1);
+    expect(scorePresentation(events[pulse+1])).toBeNull();
+  }
+  for(const e of cues)expect(scorePresentation(e)).toBeNull();
+  expect(win.events.findIndex(e=>e.type==='ROUND_CLEARED')).toBeLessThan(win.events.indexOf(cues[1]));
+});
+it('resolves a Bank wager only on commitment, without reopening the opportunity',()=>{
+  const s=kingdomFixture('clockwork','treasury',false,'bank','fresh',false,true).state;
+  placeFlameInstance(s,'doubleOrNothing',50);
+  s.handLevels.pair=4;
+  s.dice.forEach(d=>d.value=6);
+  const offered=dispatch(s,{type:'PLAY',hand:'pair',dieIds:[0,1]}).state;
+  expect(offered.scoreWagers.pendingDoubleOrNothing).toBeTruthy();
+  expect(offered.treasury!.bonus).toBe(0);
+  const keep=dispatch(offered,{type:'DECLINE_DOUBLE_OR_NOTHING',reason:'ignored'});
+  expect(keep.state.treasury!.bonus).toBe(bankGold(offered.score,s.target));
+  expect(keep.state.treasury!.bonus).toBeGreaterThan(0);
+  const lost=dispatch(offered,{type:'ACCEPT_DOUBLE_OR_NOTHING'});
+  expect(lost.state.treasury).toMatchObject({bonus:0,bankScore:0n,bankPackage:offered.treasury!.bankPackage});
+});
+it('preserves the historical Foundry when restoring a revision 23 snapshot',async()=>{
+  const s=kingdomFixture('clockwork','treasury',false,'foundry','fresh',true).state;
+  s.rulesRevision=23;
+  new Resolver(s).startRound();
+  const repo=new MemoryRunRepository();
+  await repo.commit('normal',sessionForState(s),[chunkForResolution(s,null,null,0)]);
+  const restored=(await repo.load('normal'))!.session.state;
+  expect(restored.treasury?.id).toBe('foundry');
+  const play=dispatch(restored,{type:'PLAY',hand:'chance',dieIds:legalHandCombinations(restored,'chance')[0]});
+  expect(play.state.temper).toBe(restored.temper+1);
 });

@@ -25,6 +25,7 @@ import { RunActionLayout, RunActionPortal } from './RunActionRow';
 import { effectRuntime } from '../game/specialDice';
 import { DieTypeLabel } from './DieTypeLabel';
 import { bankReward, STEP as TREASURY_STEP } from '../game/treasuries';
+import { TreasuryPot } from './TreasuryPot';
 import { rightHand as isRightHand } from '../game/hands';
 import { canonicalPlayPreview } from '../game/playPreview';
 import {
@@ -36,9 +37,9 @@ import type { DiceDisplay } from '../uiSettings';
 import { DisabledActionReason } from './DisabledActionReason';
 import { RerollControl } from './RerollControl';
 
-export function RoundScreen({ guidance, board, event, busy, inputBlocked, openingRollPending = false, selection, setSelection, submit, skip, diceDisplay, animatedDice = false,
+export function RoundScreen({ potMotion=true, guidance, board, event, busy, inputBlocked, openingRollPending = false, selection, setSelection, submit, skip, diceDisplay, animatedDice = false,
   decisionTimer, onFlamePresentationChange }: {
-  guidance?: React.ReactNode; board: Board; event: GameEvent | null; busy: boolean; inputBlocked: boolean; openingRollPending?: boolean;
+  potMotion?:boolean; guidance?: React.ReactNode; board: Board; event: GameEvent | null; busy: boolean; inputBlocked: boolean; openingRollPending?: boolean;
   selection: Selection; setSelection: (selection: Selection) => void; submit: (action: Action) => void; skip: () => void;
   onFlamePresentationChange?: (presentation: FlamePresentation[]) => void;
   decisionTimer: DecisionTimer;
@@ -63,7 +64,8 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
   const [qualificationChoiceOpen, setQualificationChoiceOpen] = useState(false);
   const [rerollOpen, setRerollOpen] = useState(false);
   const [dareDevilOpen, setDareDevilOpen] = useState(false);
-  const blocked = inputBlocked || awaitingWardenChoice || qualificationChoiceOpen || rerollOpen || dareDevilOpen;
+  const [potOpen,setPotOpen] = useState(false);
+  const blocked = potOpen || inputBlocked || awaitingWardenChoice || qualificationChoiceOpen || rerollOpen || dareDevilOpen;
   const decisionMs = useDecisionClock(decisionTimer, board, speedDemonOwned, blocked || openingRollPending);
   const requiredDieIds = requiredEncounterDieIds(board);
   const unavailableHands = unavailableEncounterHands(board);
@@ -176,6 +178,7 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
     <div className="live-score-panel" data-testid="live-score-panel">
       <ScoreResolution event={event} busy={busy} onSkip={skip} idleText={idleText}
         scoreText={<RoundScoreFraction score={board.score} target={board.target} />} />
+      {board.treasury?.pot && <TreasuryPot pending={!!board.scoreWagers.pendingDoubleOrNothing} open={potOpen} setOpen={setPotOpen} t={board.treasury} event={event} motion={potMotion} goal={board.target} busy={roundBusy} preview={preview}/>}
     </div>
     {burn && <Paper withBorder p={5} className="burn-it-down-bar" data-testid="burn-it-down-bar">
       <Group justify="space-between" gap="xs" wrap="nowrap">
@@ -189,7 +192,7 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
       </Group>
     </Paper>}
     <BossPanel board={board} />
-    {board.treasury?.id === 'bank' && !board.treasury.bankPackage && preview && isRightHand(preview.hand) &&
+    {board.treasury?.id === 'bank' && !board.treasury.pot && !board.treasury.bankPackage && preview && isRightHand(preview.hand) &&
       <Text size="xs">Projected Treasury bonus · {bankReward(preview.score, board.target)} Gold</Text>}
     {guidance}
     {scorecardRefreshing && <ScorecardRefresh />}
@@ -235,7 +238,7 @@ export function RoundScreen({ guidance, board, event, busy, inputBlocked, openin
     </Paper>
     <RunActionPortal><Paper className="gameplay-actions-panel" p="xs">
         <div className="gameplay-actions">
-    {board.treasury?.id === 'vault' && <Button variant="light" size="compact-sm" disabled={roundBusy || board.treasury.bonus < TREASURY_STEP}
+    {board.treasury?.id === 'vault' && !board.treasury.pot && <Button variant="light" size="compact-sm" disabled={roundBusy || board.treasury.bonus < TREASURY_STEP}
       onClick={() => submit({ type: 'BUY_VAULT_REROLL', attemptKey: board.treasury!.attemptKey!, purchases: board.treasury!.progress })}>
       Buy Reroll · {TREASURY_STEP}G from reserve
     </Button>}

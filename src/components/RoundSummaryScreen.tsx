@@ -25,7 +25,7 @@ export function RoundSummaryScreen({ board, busy, submit, discoveredTemper = fal
     { label: 'Golden', amount: summary.sources.goldenGold },
     { label: 'Jackpot', amount: summary.sources.jackpotGold },
     { label: 'Other Gold', amount: summary.sources.otherGold },
-    ...(summary.treasury ? [
+    ...(summary.treasury?.trial.pot ? [{ label: 'Treasury pot', amount: summary.treasury.bonusGold }] : summary.treasury ? [
       { label: 'Treasury reward', amount: summary.treasury.guaranteedGold },
       { label: 'Treasury bonus Gold', amount: summary.treasury.bonusGold },
     ] : []),

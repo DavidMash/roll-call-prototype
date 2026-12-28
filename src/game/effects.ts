@@ -444,7 +444,7 @@ export class Resolver {
           chapter: record.chapterNumber, ...(this.state.chapterPlans[record.chapterNumber]?.merchantRound && {merchantRound:this.state.chapterPlans[record.chapterNumber]!.merchantRound}), ...(record.treasury && { treasury: record.treasury }), miniBoss: record.chapterMiniBoss, boss: record.chapterBoss, ...(record.kingdom && { kingdom: record.kingdom, finalTrial: KINGDOMS[record.kingdom].trial }) });
         break;
       case 'GOLD_ADDED':
-        if (!record.treasuryCredit && record.goldSource && ['roundBase', 'unusedRerolls', 'interest', 'bossReward', 'treasury'].includes(record.goldSource)) break;
+        if ((!record.treasuryCredit || this.state.treasury?.pot) && record.goldSource && ['roundBase', 'unusedRerolls', 'interest', 'bossReward', 'treasury'].includes(record.goldSource)) break;
         if (record.goldSource && typeof record.amount === 'number') this.emitV2({ kind: 'shop_transaction',
           transaction: { type: 'gold_earned', source: record.goldSource, amount: record.amount,
             ...(record.itemSale && { itemSale: record.itemSale }) } });
@@ -4844,7 +4844,7 @@ export class Resolver {
       const overkill = this.state.target > 0n
         ? Number(((this.state.score - this.state.target) * 5n) / this.state.target) : 0;
       this.addTemper(Math.max(0, Math.min(this.state.infernoRewards.upgrades.overkillTemperCap, overkill)), 'overkill', 'Overkill');
-      if (treasuryGold) this.addGold(treasuryGold, 'Treasury payout: +' + treasuryGold + ' Gold', 'treasury');
+      if (treasuryGold) this.addGold(treasuryGold, 'Treasury payout: +' + treasuryGold + ' Gold', 'treasury', undefined, undefined, !!trialState?.pot);
       if (treasuryTemper) this.addTemper(treasuryTemper, 'treasury', 'Treasury payout');
       if (bossType && !treasury) this.addTemper(bossTemperForEncounter(mini),
         mini ? 'miniBoss' : 'boss', mini ? 'Mini-Boss defeated' : trial ? 'Final Trial cleared' : 'Boss defeated');

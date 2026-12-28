@@ -288,7 +288,7 @@ export function RunMapTransition({ seed, event, onContinue, run, instant }: { ru
         <EncounterRule encounter={inspected}/>
         <Text>{world && inspecting==='trial'?'End Zone':'Goal'} · {formatExactScore(scheduledStake(event.board,trialNode.round,encounterTarget(trialNode, r => event.board.bossSchedule[r],
           startingTargetForScenario(event.board.scenario), false, event.board.rulesRevision)!))}</Text>
-        <EncounterBonus treasuryPaid={inspected?.treasuryPaid} treasury={!!inspected?.treasury} miniBoss={inspected.mini}/>
+        <EncounterBonus revision={event.board.rulesRevision} treasuryPaid={inspected?.treasuryPaid} treasury={!!inspected?.treasury} miniBoss={inspected.mini}/>
         <Button variant="default" onClick={() => setInspecting(null)}>Close</Button>
       </Stack>
     </Modal>}

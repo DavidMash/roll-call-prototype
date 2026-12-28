@@ -130,7 +130,7 @@ export function DiceDock({ board, event, busy, actionsEnabled, cinematic, displa
           </Button>
         </Group>
       </Group>}
-      <DiceRow dice={dice} animated={animated} display={display} event={event} disabled={busy || !actionsEnabled}
+      <DiceRow mintId={board.treasury?.targetId} dice={dice} animated={animated} display={display} event={event} disabled={busy || !actionsEnabled}
         openingThrow={openingThrow} openingThrowPending={openingThrowPending} beginOpeningThrow={beginOpeningThrow}
         completeOpeningThrow={completeOpeningThrow} cancelOpeningThrow={cancelOpeningThrow}
         roundState={board.dieRoundState}
