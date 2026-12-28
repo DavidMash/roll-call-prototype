@@ -146,8 +146,7 @@ export function Handover({
         {keep ? 0 : quote.gold} Gold · {!keep && quote.complete ? q.allowance : 0} Item picks
       </b>
       <small>
-        Only permanent Contraband earns payment. No appreciation. Full shipment pays double value, including
-        extras.
+        {q.arrival?'Only requested levels earn Gold. Entire selected Dice and their other effects leave your inventory.':'Only permanent Contraband earns payment. No appreciation. Full shipment pays double value, including extras.'}
       </small>
       {(keep || !quote.complete) && (
         <p className="quest-risk">

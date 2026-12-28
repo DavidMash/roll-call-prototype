@@ -54,6 +54,7 @@ export function HexerEncounterScreen({ state, animatedDice, submit, instant }: {
         {displaced && <Text size="sm" c="dimmed" data-testid="hexer-displacement">
           Your {displaced.effects.map(effect => SPECIAL_DICE[effect.type].name).join(' + ') || 'Normal'} Die was moved to Storage.
         </Text>}
+        {state.rulesRevision===28&&state.quests?.contracts.at(-1)?.curse&&<Text fw={700}>Keep this Cursed Die until the final Camp.<br/>{state.quests.contracts.at(-1)!.terms.expectedGold} Gold · Choose 1 Item</Text>}
         <Button size="md" data-testid="hexer-continue"
           onClick={() => submit({ type: 'CONTINUE_HEXER_ENCOUNTER', ...(encounter.chapter && { encounterId: encounter.id }) })}>CONTINUE</Button>
       </Stack>

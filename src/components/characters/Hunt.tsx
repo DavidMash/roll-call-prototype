@@ -13,6 +13,15 @@ import { ItemSaleReview } from '../ItemSaleReview';
 export function HuntDetails({ q, round, state }: { q: Quest; round: number; state?: GameState }) {
   const hunt = q.hunt!;
   const n = hunt.delivered ?? (state ? heldPelts(state) : 0);
+  if(q.arrival){
+    const minimum=q.terms.requirements[0].required;
+    return <section className="quest-contract hunter-contract">
+      {q.stage!=='offer'&&<h2>{q.terms.objective}</h2>}
+      {q.stage!=='settlement'&&<p>Play the Hand marked PREY to capture one Pelt per Round. Each takes one Item slot.</p>}
+      <p>20 Gold per Pelt · Choose 1 Item for {minimum} or more.</p>
+      {q.stage!=='offer'&&<p>Deliver all {n} Pelts for {20*n} Gold{n>=minimum?' and 1 Item':''}.</p>}
+    </section>
+  }
   const tier = hunterReward(n, hunt.favored);
   const prey = state?.prey;
   const active = q.stage === 'active';
