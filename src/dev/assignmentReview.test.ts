@@ -4,18 +4,21 @@ import { currentQuest, questCommand, type QuestAction } from '../game/quests';
 import { dispatch, normalizeGameState } from '../game/engine';
 import { suggested } from './campaign';
 import { assistance } from '../game/teaching';
-for (const id of issuers)
+for (const revision of [28, 29] as const) for (const id of issuers)
   for (const leg of [1, 2, 3]) {
-    it.each(['offer', 'active', 'full', 'partial', 'fail'])('%s ' + id + ' leg ' + leg, (stage) => {
+    it.each(['offer', 'active', 'full', 'partial', 'fail'])('%s ' + id + ' leg ' + leg + ' revision ' + revision, (stage) => {
       const restore = (state: GameState) =>
         normalizeGameState(
           decodePortableJson(JSON.parse(JSON.stringify(encodePortableJson(state)))) as GameState,
         );
-      let s = restore(assignmentReview(id, leg, stage));
+      let s = restore(assignmentReview(id, leg, stage, revision));
       const get = () => currentQuest(s)!;
       const q = get();
       expect(q.arrival).toBe(leg);
       expect(q.allowance).toBe(1);
+      if (revision === 29) {
+        expect(!!s.itemInventory.discovered).toBe(!!q.hunt && ['full','partial'].includes(stage));
+      }
       if (stage === 'offer' || stage === 'active') return;
       function step(type: QuestAction['type'], dieId?: number) {
         const result = dispatch(s, { ...questCommand(get(), type), ...(dieId !== undefined && { dieId }) });
@@ -32,6 +35,7 @@ for (const id of issuers)
       const t = s.quests!.contracts.at(-1)!;
       expect(s.gold - gold).toBe(t.settlement!.gold);
       expect(dispatch(s, repeat).error).toBeTruthy();
+      if (stage === 'partial' && q.cartel && revision === 29) expect(t.settlement!.gold).toBe(8);
       if (stage === 'partial' && q.collection) expect(t.settlement!.gold).toBe(q.collection.unitPrice);
       if (stage === 'full') {
         expect(s.phase).toBe('specialOffer');
@@ -50,6 +54,7 @@ for (const id of issuers)
         s = restore(r.state);
         expect(s.phase).toBe('shop');
         expect(dispatch(s, claim).error).toBeTruthy();
+        if (revision === 29) expect(s.itemInventory.discovered).toBe(true);
         if (t.lesson) expect(assistance(s).kind).toBe('quest');
       }
     });

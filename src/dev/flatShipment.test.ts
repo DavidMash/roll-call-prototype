@@ -4,7 +4,7 @@ import { assignWindow, contractGold } from '../game/assignment';
 import { currentQuest } from '../game/quests';
 import { normalizeGameState } from '../game/engine';
 
-it.each([1, 2, 3])('preserves earlier quotes and pays 15 per requested level on approach %i', leg => {
+it.each([1, 2, 3])('preserves earlier quotes and pays 15 per requested level on approach %i', (leg) => {
   for (const revision of [28, 29] as const) {
     const s = normalizeGameState(assignmentReview('cartel', leg, 'full', revision));
     const q = currentQuest(s)!;
@@ -18,6 +18,8 @@ it.each([1, 2, 3])('preserves earlier quotes and pays 15 per requested level on 
       expect(contractGold(q, { test: 99 }, true)).toBe(rate * required);
     }
     const cargo = currentQuest(assignmentReview('caravan', leg, 'offer', revision))!;
-    expect(cargo.terms.expectedGold).toBe(5 * (6 - leg) * cargo.terms.requirements.reduce((sum, row) => sum + row.required, 0));
+    expect(cargo.terms.expectedGold).toBe(
+      5 * (6 - leg) * cargo.terms.requirements.reduce((sum, row) => sum + row.required, 0),
+    );
   }
 });

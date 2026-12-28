@@ -3,11 +3,15 @@ import { availableHandIds } from '../../game/hands';
 import { canonicalPlayPreview } from '../../game/playPreview';
 import { newRun, dispatch, availableShopStages, validateAction } from '../../game/engine';
 import { guardianLaunch } from '../king';
-import { openBattle, acceptedBattleCommand, acknowledgeBattle } from '../../game/battlePersistence';
+import { TeamBattle } from '../../game/teamBattle';
+import { openEncounter, acceptedBattleCommand, acknowledgeBattle } from '../../game/battlePersistence';
 import { observeBattle } from '../../game/npcObservation';
 import { planNpc } from '../../game/npcController';
 import { battlePlays } from '../../game/battleAvailability';
 import { handScore } from '../../game/scoring';
+import { currentQuest, questCommand } from '../../game/quests';
+import { merchantError } from '../../game/merchant';
+import { roadside } from '../../game/roadside';
 import { suggested } from '../campaign';
 import { classifyForge, forgeCompatibilityError, previewForge } from '../../game/forge';
 import type { Action, Resolution, ShopStage } from '../../game/types';
@@ -18,11 +22,15 @@ export function journey(
   revision: 24 | 25 | 26 | 27 | 28 | 29,
   policy: (typeof policies)[number] | 'right',
   stop = 'study',
+  shopping?: 'buy' | 'pass',
+  until?: 'merchant' | 'reward' | 'onroad' | 'taught' | 'second',
 ) {
   let r = newRun(seed, undefined, { rulesRevision: revision }),
     s = r.state;
   const chunks = [r.ledgerChunk];
+  const installs: {round:number;source?:string;phase:string;count:number}[] = [];
   const metrics = {
+    installs,
     seed,
     revision,
     policy,
@@ -45,6 +53,12 @@ export function journey(
   function save(next: Resolution) {
     if (next.error || next.state.phase === 'error')
       throw Error(s.round + ' ' + s.phase + ' ' + (next.error ?? 'engine error'));
+    for (const item of next.state.itemInventory.slots) if(item && !s.itemInventory.slots.some(i=>i?.id===item.id)) {
+      const source = s.phase === 'specialOffer' ? s.specialOffer?.reward?.source ?? 'special' :
+        s.phase === 'merchant' ? 'merchant' : item.type === 'pelt' ? 'hunt' : 'stockpile';
+      installs.push({round:next.state.round,source,phase:s.phase,
+        count:next.state.itemInventory.slots.filter(Boolean).length});
+    }
     r = next;
     s = next.state;
     chunks.push(next.ledgerChunk);
@@ -65,7 +79,7 @@ export function journey(
     const gold = s.gold,
       temp = s.temper;
     const launch = guardianLaunch(s);
-    const { resolution, battle: b } = openBattle(s, launch);
+    const { resolution, battle: b } = openEncounter(s, launch);
     save(resolution);
     metrics.guardian++;
     for (let i = 0; i < 96 && !b.result; i++) {
@@ -81,6 +95,12 @@ export function journey(
         if (!die) throw Error('No supported policy action at Round ' + board.round);
         return { type: 'MANUAL_REROLL' as const, dieIds: [die.id] };
       };
+      if (b instanceof TeamBattle) {
+        if (b.active === 'human') b.human(b.ticket(), humanMove());
+        else b.step();
+        save(acceptedBattleCommand(s,b,b.lastCommand!));
+        continue;
+      }
       const move = b.active === 'opponent' ? planNpc(observeBattle(b), launch.controller).action : humanMove();
       const cmd = b.command(move);
       const reply = b.submit(cmd);
@@ -95,6 +115,11 @@ export function journey(
   }
   const destination = stop.startsWith('leg-') ? Number(stop.slice(4)) : 0;
   for (let step = 0; step < (destination?320:190); step++) {
+    if ((until === 'merchant' && s.phase === 'merchant') ||
+        (until === 'reward' && s.phase === 'specialOffer' && s.specialOffer?.reward) ||
+        (until === 'onroad' && s.round === 13 && s.phase === 'round') ||
+        (until === 'taught' && s.round === 2 && s.phase === 'round') ||
+        (until === 'second' && s.round === 7 && s.phase === 'round')) break;
     if (
       (stop === 'ordinary' && s.round === 10 && s.phase === 'shop') ||
       stop === 'fresh' ||
@@ -137,6 +162,11 @@ export function journey(
         ] === s.round
       )
         break;
+      if (shopping && shop.road) {
+        if (s.round % 6 === 5) trial();
+        else act({type:'NEXT_ROUND'});
+        continue;
+      }
       if (shop.arrival) act({ type: 'ACK_CAMP', visitId: shop.visitId! });
       if (s.shop?.encounterIntro && !s.shop.encounterIntro.acknowledged && !s.bust)
         act({ type: 'CONTINUE_BOSS_INTRO' });
@@ -183,21 +213,42 @@ export function journey(
         for (let n = 0; n < 50; n++) {
           const hand = right.reduce((x, y) => (s.handLevels[x] <= s.handLevels[y] ? x : y));
           const buy = { type: 'TRAIN_HAND', hand } as const;
-          if (validateAction(s, buy)) break;
+          if ((shopping && s.round >= 12 && s.gold <= 50) || validateAction(s, buy)) break;
           act(buy);
           metrics.trained++;
         }
       }
       if (revision === 24) stage(stages.at(-1)!);
       if (stop === 'later' && s.round === 12 && !s.bust) break;
-      if ((s.round + Number(!s.bust)) % 6 === 0) {
+      if ((s.round + Number(!s.bust)) % 6 === 0 && !(shopping && roadside(s))) {
         trial();
         continue;
       }
       act({ type: s.bust ? 'RETRY_ROUND' : shop.kind === 'post_boss' ? 'NEXT_CHAPTER' : 'NEXT_ROUND' });
       continue;
     }
-    let a = suggested(s, false);
+    const q = currentQuest(s);
+    if (shopping && s.phase === 'merchant' && !s.merchant!.purchases && shopping === 'buy') {
+      const v = s.merchant!;
+      const offer = v.offers.find(o => !merchantError(s, {kind:'buy', offerId:o.id}));
+      if (offer) {
+        act({type:'MERCHANT',chapter:v.chapter,generation:v.generation,expectedActionId:s.nextActionId,
+          decision:{kind:'buy',offerId:offer.id}});
+        continue;
+      }
+    }
+    if (shopping && s.phase === 'quest' && q) {
+      if (q.lesson?.pending) { act(questCommand(q,'ACK_LESSON')); continue; }
+      if (q.stage === 'settlement') {
+        const review=q.collection?.review;
+        const die=review?.dice.find(d=>!review.selected.includes(d.id));
+        if(die && !review?.decision){act({...questCommand(q,'SELECT_SPECIMEN'),dieId:die.id});continue;}
+        const confirm=questCommand(q,'REVIEW_HANDOVER');
+        act(!validateAction(s,confirm)?confirm:questCommand(q,'SETTLE_QUEST'));
+        continue;
+      }
+    }
+    let a = suggested(s, !!shopping);
     if (s.phase === 'flameSelection' && policy === 'right') {
       const f = s.flameSelection!.offers.find((o) =>
         ['speedDemon', 'jumpStart', 'casual', 'highRoller', 'heavyHitters', 'hotStreak'].includes(o.flame),
