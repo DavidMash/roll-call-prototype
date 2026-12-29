@@ -41,4 +41,3 @@ for key in ('prior-dealer','dealer-ready'):
         if key=='dealer-ready':
             assert palette.get(bytes.fromhex('ffdb47'),0)>100
             assert other==0
-

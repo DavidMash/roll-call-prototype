@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roll Call • Hybrid artwork</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:clamp(12px,3vw,56px);max-width:1560px;background:#090e14;color:#e5f1fa;font:16px/1.45 system-ui}h1{font-size:clamp(26px,4vw,52px);margin:8px 0;letter-spacing:-.04em}small,label,figcaption,a{color:#83e2d0}small,figcaption{font:700 14px/1.6 monospace}p{color:#b8cddd;max-width:75ch}nav{display:flex;align-items:center;flex-wrap:wrap;gap:12px;background:#101e29;padding:14px;border-top:1px solid #27495b}select{background:#06111a;color:white;border:1px solid #335666;border-radius:4px;padding:8px;font:inherit;max-width:100%}section{display:flex;align-items:start;flex-wrap:wrap;gap:18px;margin:18px auto 40px}figure{margin:0;min-width:0;flex:1 1 320px}figure div{overflow:auto;max-height:84vh;background:black}figcaption{padding:8px 0}img{display:block;image-rendering:pixelated;max-width:none}video{display:block;max-width:100%;max-height:72vh}a{padding-right:12px}summary{cursor:pointer;padding:8px 0}
+</style>
+<header><small>ROLL CALL &nbsp; / &nbsp; INFERNO &nbsp; • &nbsp; 7F.4D</small>
+<h1>Light around the edges</h1>
+<p>Compare the contours at native size. At higher magnifications, scroll either pane to move both. Open a label for the original lossless capture.</p></header>
+<nav><label>Study <select id="pair"></select></label><label>Scale <select id="zoom"><option value="1">1×</option><option value="4">4×</option><option value="8">8×</option></select></label><a href="Pixel.pdf">Review brief</a> <a href="README.md">Technical notes</a></nav>
+<section id="images"></section>
+<h2>Campaign recordings</h2>
+<p>Each take starts in an isolated campaign. Use the PNGs above for color checks. The recordings show timing, movement and handoffs.</p>
+<nav><label>Take <select id="take"></select></label><a id="direct">Open WebM</a></nav>
+<video controls playsinline preload="metadata"></video>
+<details><summary>All lossless captures and material plates</summary>LINKS</details>
+<script>
+const pairs=[
+ ['Opening • 4B and Hybrid','prior-title','title'],
+ ['Home identity','prior-home','home'],
+ ['Starting geography','prior-map','map'],
+ ['Equipment • 4C and native','detail-old','detail-new'],
+ ['Dealer • pupil and brow','detail-prior','detail-dealer'],
+ ['Material proof • 1 and 2 DPR','plate-one','plate-two'],
+ ['Six legs • controlled propagation','leg-1','leg-6'],
+ ['Damage silhouettes','detail-map','detail-ruins'],
+ ['White fire • 320 × 568','prior-white','small-white'],
+ ['Chapter 5 • conquest','peace-flag','win-flag'],
+ ['Final approach and ignition','road','win-fire'],
+ ['Camp • moon and watchers','camp-camp','severe-camp'],
+ ['Trainer • book','receipt-camp','receipt-ready'],
+ ['Dealer • sack','dealer-camp','dealer-ready'],
+ ['Smith • hammer','smith-camp','smith-ready'],
+ ['Inferno • fire','opening-camp','opening-ready'],
+ ['Visitor • Caravan','caravan-approach','caravan-settlement'],
+ ['Visitor • Wanderer','pilgrim-approach','pilgrim-settlement'],
+ ['Competitive • Guardian','turn','power'],
+ ['Engulfment and return','engulf','return'],
+ ['Landscape','wide-moving','wide-hold'],
+ ['Reduced motion and Instant','reduced-hold','instant-round']
+]
+const get=id=>document.getElementById(id),pair=get('pair'),zoom=get('zoom'),take=get('take')
+pairs.forEach(([name],i)=>pair.add(new Option(name,i)))
+function compare(){
+ const root=get('images')
+ root.replaceChildren()
+ const panes=[]
+ for(const key of pairs[pair.value].slice(1)){
+  const fig=document.createElement('figure'),link=document.createElement('a'),caption=document.createElement('figcaption'),pane=document.createElement('div'),im=new Image()
+  link.href='shots/'+key+'.png'
+  link.textContent=key+' ↗'
+  im.alt=key
+  im.onload=()=>im.width=im.naturalWidth*Number(zoom.value)
+  im.src=link.href
+  caption.append(link)
+  pane.append(im)
+  panes.push(pane)
+  pane.onscroll=()=>{for(const target of panes)if(target!==pane&&target.scrollWidth===pane.scrollWidth&&target.clientWidth===pane.clientWidth)target.scrollTo(pane.scrollLeft,pane.scrollTop)}
+  fig.append(caption,pane)
+  root.append(fig)
+ }
+}
+pair.onchange=zoom.onchange=compare
+compare()
+for(const name of TAKES)take.add(new Option(name,name))
+take.onchange=()=>{document.querySelector('video').src=get('direct').href='clips/'+take.value+'.webm'}
+take.value='new'
+take.onchange()
+</script></html>
