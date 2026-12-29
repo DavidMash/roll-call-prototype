@@ -30,7 +30,7 @@ export function playTeachingLoss(s: GameState, launch: ReturnType<typeof guardia
   return { s, b };
 }
 
-export function visitorRetry(revision:29|30=29) {
+export function visitorRetry(revision:29|30=29, showResult=false) {
   let s = assignmentReview('pilgrim', 3, 'full', revision);
   function act(a: Action) {
     const result = dispatch(s, a);
@@ -45,6 +45,7 @@ export function visitorRetry(revision:29|30=29) {
   s.quests!.favor.hunter = 3;
   s = playTeachingLoss(s, guardianLaunch(s)).s;
   if (!s.battleJournal?.retry) throw Error('Expected a retry');
+  if (showResult) return s;
   acknowledgeBattle(s, s.battleJournal!.awaiting!);
   return normalizeGameState(s);
 }

@@ -14,8 +14,8 @@ import './engulfFilm.css';
 
 type Deal=NonNullable<Board['infernoEvaluation']>;
 const short=(n:bigint)=>n<1000000000n?formatExactScore(n):compactScore(n);
-export function EngulfFilm({deal,live,speed,still,advance}:{
-  deal:Deal;live:boolean;speed:PlaybackSpeed;still:boolean;advance:()=>void;
+export function EngulfFilm({deal,dieName,live,speed,still,advance}:{
+  deal:Deal;dieName?:string;live:boolean;speed:PlaybackSpeed;still:boolean;advance:()=>void;
 }){
   const modal=useRef<HTMLDialogElement>(null), sent=useRef(false);
   const [finished,finish]=useState(!live||speed==='instant');
@@ -57,7 +57,7 @@ export function EngulfFilm({deal,live,speed,still,advance}:{
     if(t>=4800) finish(true);
   });
   const names=deal.flamesSnuffed.map(a=>FLAMES[a.flame].name+' · '+(a.kind==='bonfire'?'Bonfire':'Ember'));
-  if(deal.requestedDieId!==null) names.push('Requested Die');
+  if(deal.requestedDieId!==null) names.push(dieName ? dieName+' Die' : 'Requested Die');
   return <dialog ref={modal} className="engulf-film" data-testid="engulfment-success"
     {...fireIdentity(deal.infernoLevelAfter)} data-settled={settled} aria-label="Engulfment"
     onKeyDown={e=>{if(e.repeat&&['Enter',' '].includes(e.key))e.preventDefault();}}

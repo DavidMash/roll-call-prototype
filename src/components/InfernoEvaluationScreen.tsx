@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { EngulfFilm } from './EngulfFilm';
 import { DealLight } from './DealLight';
 import type { PlaybackSpeed } from '../game/playback';
@@ -22,8 +23,13 @@ export function InfernoEvaluationScreen({ board, inventory, submit, live, speed=
   const deal = board.infernoEvaluation!;
   const requestedDie = deal.requestedDieId === null ? null : inventory.instances[deal.requestedDieId];
 
+  // Only the frozen request survives deletion of the Die. Keep its offer label for this live view.
+  const offered = useRef(requestedDie);
+  const shown = requestedDie ?? (offered.current?.id === deal.requestedDieId ? offered.current : null);
+  const dieName = shown?.effects.length ? shown.effects.map(effect =>
+    `${SPECIAL_DICE[effect.type].name} ${formatEffectLevel(effect.level)}`).join(' + ') : shown ? 'Basic I' : undefined;
   const ink=fireIdentity(board.engulfmentLevel);
-  if (deal.engulfed) return <EngulfFilm deal={deal} speed={speed} still={still}
+  if (deal.engulfed) return <EngulfFilm dieName={dieName} deal={deal} speed={speed} still={still}
     live={!!live && board.engulfmentLevel===deal.infernoLevelAfter}
     advance={()=>submit({type:'CONTINUE_INFERNO_EVALUATION'})}/>;
   const fire=<DealLight level={board.engulfmentLevel} speed={speed} still={still}/>;
@@ -52,8 +58,7 @@ export function InfernoEvaluationScreen({ board, inventory, submit, live, speed=
         <Text fw={900}>{inventory.roster.includes(requestedDie.id)
           ? 'Roster · Die '+(inventory.roster.indexOf(requestedDie.id)+1)
           : 'Storage · Slot '+(inventory.storage.indexOf(requestedDie.id)+1)}</Text>
-        <Text size="sm">{requestedDie.effects.length ? requestedDie.effects.map(effect =>
-          `${SPECIAL_DICE[effect.type].name} ${formatEffectLevel(effect.level)}`).join(' + ') : 'Basic I'}</Text>
+        <Text size="sm">{dieName}</Text>
       </Paper>}
       <Stack gap={3} mt="md">
         <Text fw={950} data-testid="inferno-result-multiplier">Inferno ×{formatExactScore(deal.infernoMultiplierBefore)} → ×{formatExactScore(deal.infernoMultiplierAfter)}</Text>

@@ -120,6 +120,8 @@ export default function KingTrial({
   if (!initial)
     return (
       <Container py="xl">
+        {receipt?.intervention?.selected === 'Wanderer' && receipt.result.outcome !== 'escape' &&
+          <div style={{width:180,margin:'auto'}}><CharacterEyes character="pilgrim" pose={receipt.result.outcome==='victory'?'pleased':'displeased'}/></div>}
         <h2>
           {receipt?.opponentName.toUpperCase()} · {receipt?.result.outcome.toUpperCase()}
         </h2>
