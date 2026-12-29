@@ -1,3 +1,5 @@
+import {fireIdentity} from './infernoPalette';
+import './livingMark.css';
 import { Alert, Button, Group, Modal, Paper, Stack, Tabs, Text, Title, UnstyledButton } from '@mantine/core';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { chapterPosition } from '../game/chapters';
@@ -28,8 +30,10 @@ export function LandingMark() {
   </>;
 }
 
-export function LandingScreen({ unavailable, failedLoads, resumableRun, records, daily, accountId, admin, gate, freePlayChoice, scenarioChoice,
+export function LandingScreen({ identityLevel, quiet, unavailable, failedLoads, resumableRun, records, daily, accountId, admin, gate, freePlayChoice, scenarioChoice,
   onDaily, onContinue, onNewRun, onScenarios, onDiceAnimationTester, onOpenPlayer }: {
+  identityLevel?: number;
+  quiet?: boolean;
   unavailable?: { normal: boolean; daily: boolean; scenario: boolean };
   failedLoads?: string[];
   resumableRun: GameState | null;
@@ -47,6 +51,12 @@ export function LandingScreen({ unavailable, failedLoads, resumableRun, records,
   onDiceAnimationTester: () => void;
   onOpenPlayer: (playerId: string) => void;
 }) {
+  const [hidden,setHidden] = useState(()=>typeof document!=='undefined' && document.hidden);
+  useEffect(()=>{
+    const update=()=>setHidden(document.hidden);
+    document.addEventListener('visibilitychange',update);
+    return ()=>document.removeEventListener('visibilitychange',update);
+  },[]);
   const [confirmingNewRun, setConfirmingNewRun] = useState(false);
   const [dailyDetailsOpen, setDailyDetailsOpen] = useState(false);
   const [dailyTab, setDailyTab] = useState<string | null>('today');
@@ -97,7 +107,8 @@ export function LandingScreen({ unavailable, failedLoads, resumableRun, records,
 
   return <>
     <main className="landing-screen" aria-labelledby="landing-title">
-      <header className="landing-title-block">
+      <header className="landing-title-block" data-logo={identityLevel===undefined?undefined:'B'}
+        data-quiet={hidden||quiet} {...(identityLevel===undefined?{}:fireIdentity(identityLevel))}>
         <Text className="landing-kicker" aria-hidden="true">HOW FAR WILL YOU GO?</Text>
         <Title id="landing-title" order={1} aria-label="Roll Call Inferno">
           <LandingMark />

@@ -202,6 +202,12 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
     : runMode === 'daily' ? dailyGame : normalGame;
   const [currencyTransfers] = useState(() => new CurrencyTransferController(game.state.gold, game.state.temper));
   const { board, state, busy, event, events, progress } = game;
+  // A shared local slot alone cannot identify the owner during an account change.
+  const signedInRun = useRef<string | null>(null);
+  const normalId = normalGame.session.ledger.runId;
+  useLayoutEffect(() => {
+    if (cloudAccount.user && normalGame.hasStoredRun) signedInRun.current = normalId;
+  }, [cloudAccount.user, normalGame.hasStoredRun, normalId]);
   const resumableRun = normalGame.hasStoredRun && isResumableRun(normalGame.state) ? normalGame.state : null;
   // The gate belongs to committed Shop state, never a historical playback snapshot.
   const showingBossIntro = !state.shop?.arrival && event === null && state.phase === 'shop' && !state.bust && !!state.shop?.encounterIntro
@@ -569,6 +575,12 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
       if (selector) document.querySelector<HTMLElement>(selector)?.focus();
     }, 0);
   }
+  const account = cloudAccount.user?.id;
+  const resolvedOwner = cloudAccount.configured !== null && !cloudAccount.sessionFailed && !cloudAccount.signingIn &&
+    !cloudAccount.sync.conflict && normalGame.storageReady && canPlay &&
+    (account ? cloudAccount.sync.accountId===account && cloudAccount.sync.status!=='checking' &&
+      cloudAccount.diagnostics(normalId).acknowledged!==null :
+      !cloudAccount.sync.accountId && signedInRun.current!==normalId);
   const welcomeReady = cloudAccount.sync.accountId === cloudAccount.user?.id
     && cloudAccount.sync.status !== 'checking';
   const gate = !canPlay ? <Stack gap="sm" align="stretch" ta="center">
@@ -592,7 +604,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
     signInPrompt={dailySignInPromptOpen ? 'Sign in to play the Daily Run and to save your progress.' : null}
     onSignInPromptClose={() => setDailySignInPromptOpen(false)} />}
     <Container size={1180} px={{ base: 6, sm: 'sm' }} py={8} className="landing-container" inert={welcome.needed}>
-      <LandingScreen unavailable={{
+      <LandingScreen identityLevel={resolvedOwner ? resumableRun?.engulfmentLevel ?? 0 : 0} quiet={game.reducedMotion} unavailable={{
         normal: !normalGame.storageReady, daily: !dailyGame.storageReady, scenario: !scenarioGame.storageReady,
       }} failedLoads={[normalGame, dailyGame, scenarioGame].flatMap((mode, i) =>
         mode.persistenceStatus.kind === 'loadFailed' ? [['Free Play','Daily Run','Scenarios'][i]] : [])}

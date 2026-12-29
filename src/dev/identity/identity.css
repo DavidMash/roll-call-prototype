@@ -138,68 +138,6 @@
 .id-frame[data-study='logo'] h1 {
   font-size: min(13cqw, 19cqh, 5rem);
 }
-.id-frame:not([data-logo='original']) .landing-title-word {
-  opacity: var(--ivory);
-  animation: none;
-}
-.id-frame:not([data-logo='original']) .landing-inferno {
-  position: relative;
-  opacity: var(--ignite);
-  color: var(--id-letter);
-}
-.id-frame:not([data-logo='original']) .landing-inferno > span {
-  opacity: 1;
-  position: relative;
-  transform: none;
-  animation: id-coal var(--inferno-flicker-duration) calc(-4 * var(--inferno-delay)) ease-in-out infinite
-    alternate;
-  text-shadow:
-    0 -0.065em 0.34em var(--id-body),
-    0 0 0.1em var(--id-middle);
-}
-@keyframes id-coal {
-  from {
-    color: var(--id-letter);
-  }
-  to {
-    color: color-mix(in srgb, var(--id-letter), var(--id-hot) 26%);
-  }
-}
-.id-frame[data-logo='B'] .landing-inferno > span:before,
-.id-frame[data-logo='B'] .landing-inferno > span:nth-child(odd):after,
-.id-frame[data-logo='C'] .landing-inferno > span:after {
-  content: '';
-  position: absolute;
-  bottom: 87%;
-  left: 10%;
-  background: var(--id-core);
-  height: 0.13em;
-  width: 0.13em;
-  box-shadow: 0 0 0.17em var(--id-body);
-  animation: id-rise var(--inferno-flicker-duration) calc(-9 * var(--inferno-delay)) steps(12) infinite;
-}
-.id-frame[data-logo='B'] .landing-inferno > span:nth-child(odd):after {
-  left: 68%;
-  animation-duration: 2.4s;
-  background: var(--id-spark);
-  width: 0.09em;
-  height: 0.09em;
-}
-@keyframes id-rise {
-  0%,
-  68%,
-  100% {
-    opacity: 0;
-    transform: translateY(0);
-  }
-  12% {
-    opacity: 0.95;
-  }
-  66% {
-    opacity: 0;
-    transform: translate(0.09em, -0.84em);
-  }
-}
 .id-frame[data-logo='C'] .landing-inferno {
   background: radial-gradient(
     ellipse 64% 32% at 50% 100%,
