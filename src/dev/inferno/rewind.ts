@@ -29,7 +29,7 @@ export function lessonCamp(graduate = false) {
 }
 
 export function rewindCamp() {
-  const s = newRun('chapter-rewind').state;
+  const s = newRun('chapter-rewind', undefined, { rulesRevision: 23 }).state;
   s.gold += 100;
   grantItem(s, 'timeMachine');
   new Resolver(s).openShop();

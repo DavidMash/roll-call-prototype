@@ -21,7 +21,7 @@ import type { GameState, SpecialDieType } from './types';
 
 type Composition = [SpecialDieType, number][];
 function board(...slots: Composition[]) {
-  return buildBoard(newRun('contraband-test').state,...slots);
+  return buildBoard(newRun('contraband-test', undefined, { rulesRevision: 23 }).state,...slots);
 }
 function buildBoard(state: ReturnType<typeof newRun>['state'], ...slots: Composition[]) {
   for (const [id, parts] of slots.entries()) state.diceInventory.instances[id].effects =
@@ -260,7 +260,7 @@ describe('Contraband encounter integration', () => {
       }
     }
     expect(seed).not.toBe('');
-    let state = newRun(seed).state;
+    let state = newRun(seed, undefined, { rulesRevision: 23 }).state;
     state.round = (chapter - 1) * 6 + (trial ? 6 : 3);
     state.diceInventory.instances[0].effects = [createDieEffect(0, 'bootleg', 2)];
     state.diceInventory.instances[1].effects = [createDieEffect(1, 'kingpin'), createDieEffect(1, 'blackMarket')];

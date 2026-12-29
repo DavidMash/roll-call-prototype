@@ -5,7 +5,7 @@ import type { GameState, InfernoRewardOfferId, ItemType } from '../src/game/type
 import { enterRun, installRunState, readRunState } from './uiHelpers';
 
 function itemOffer(seed: string, itemType: ItemType): GameState {
-  const state = newRun(seed).state;
+  const state = newRun(seed, undefined, { rulesRevision: 23 }).state;
   state.phase = 'specialOffer';
   state.round = 3;
   state.shop = null;
@@ -17,7 +17,7 @@ function itemOffer(seed: string, itemType: ItemType): GameState {
 }
 
 function infernoOffer(seed: string, offers: InfernoRewardOfferId[]): GameState {
-  const state = newRun(seed).state;
+  const state = newRun(seed, undefined, { rulesRevision: 23 }).state;
   state.phase = 'infernoReward';
   state.infernoRewards.screenCount = 1;
   state.infernoRewards.pending = { screenNumber: 1, offers, recycledOfferIds: [], makeRoomOfferId: null,

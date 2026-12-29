@@ -93,6 +93,7 @@ test('Live Cargo rolls on three Hands, stops at zero, and restores the exhausted
   const live = die(page,0);
   await expect.poll(async () => (await pixels(live)).visible).toBeGreaterThan(150);
   for (const use of [1,2,3]) {
+    const priorInstance = await live.getAttribute('data-rive-instance-id');
     const priorRoll = await applied(live,'rollId');
     const button = page.getByRole('button',{name:/^Play (?!to |Chance)/}).filter({visible:true}).first();
     await button.click();
@@ -100,7 +101,9 @@ test('Live Cargo rolls on three Hands, stops at zero, and restores the exhausted
     await ready(page);
     expect(await applied(live,'liveCargoUsesRemaining')).toBe(3-use);
     expect(await applied(live,'liveCargoLevel')).toBe(1);
-    expect(await applied(live,'rollId')).toBeGreaterThan(priorRoll);
+    // The Rive roll counter is local to the mounted instance.
+    const sameInstance = await live.getAttribute('data-rive-instance-id') === priorInstance;
+    expect(await applied(live,'rollId')).toBeGreaterThan(sameInstance ? priorRoll : 0);
   }
   await page.reload(); await ready(page);
   await expect.poll(() => applied(live,'liveCargoUsesRemaining')).toBe(0);

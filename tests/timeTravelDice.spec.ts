@@ -185,6 +185,7 @@ function faceTrace(page: Page) {
 
 test('reloading the settled Time Travel round displays its faces without another throw', async ({ page }) => {
   await loadDecember6(page);
+  await page.goto('/?speed=sequenced');
   await chooseTimeTravel(page);
   const commands = (await faceTrace(page)).filter(entry => entry.kind === 'opening_command' && entry.initialRollPublished);
   expect(commands.map(entry => entry.dieId)).toEqual(december6Ids);

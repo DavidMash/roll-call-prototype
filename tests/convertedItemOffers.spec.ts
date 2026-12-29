@@ -7,7 +7,7 @@ import { enterRun, installRunState, readRunState } from './uiHelpers';
 for (const width of [320, 390, 1280]) test(`take, replace, reload, and use Fairy in a Bottle at ${width}px`, async ({ page }, info) => {
   await page.setViewportSize({ width, height: 840 });
   await page.addInitScript(key => localStorage.setItem(key, 'false'), TIPS_ENABLED_STORAGE_KEY);
-  const state = newRun('fairy-offer-browser').state;
+  const state = newRun('fairy-offer-browser', undefined, { rulesRevision: 23 }).state;
   state.lives = 1;
   state.phase = 'specialOffer';
   state.shop = null; state.round = 3;

@@ -65,7 +65,7 @@ it.each([30, 31] as const)('reconstructs revision %i', (rev) => {
   expect(restored.inspect('human').board.boss).toMatchObject({
     activeDieIds: rev === 30 ? [36, 41] : [41, 9],
   });
-  expect(CURRENT_RULES_REVISION).toBe(23);
+  expect(CURRENT_RULES_REVISION).toBe(34);
   expect(rulesRevision(snapshotRuleset(rev))).toBe(rev);
 });
 it.each([30, 31] as const)(

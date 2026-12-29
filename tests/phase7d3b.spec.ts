@@ -150,6 +150,7 @@ for (const name of [
             await ack.click();
           } else {
             await p.locator('.encounter-intro').waitFor();
+            await p.getByRole('button',{name:/Skip dialogue/}).click();
           }
           const gift = p.getByText('SELECT FLAME', { exact: true }).first();
           const finish = p.getByText(/^(FINISH INVESTING|Not now)$/i).first();

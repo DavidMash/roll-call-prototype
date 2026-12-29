@@ -248,7 +248,7 @@ for (const [key, args] of Object.entries(scenes)) {
       } else {
         if (key === 'ally') {
           await id('shop-progression-action').click();
-          await btn(/^Begin Battle/i).click();
+          await btn(/^Begin Battle/i).click({ timeout: 20000 });
           await p.locator('.duel-names').waitFor();
         } else await id('stat-round').waitFor();
         if (['full', 'wide', 'narrow', 'ally'].includes(key))

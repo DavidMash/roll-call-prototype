@@ -18,7 +18,7 @@ describe('Boss encounter screen', () => {
       submit={() => undefined} /></MantineProvider>);
     expect(html).toContain('boss-encounter-screen');
     expect(html).toContain('MINI-BOSS');
-    expect(html).toContain('C1 R3');
+    expect(html).toContain('Round 3');
     expect(html).toContain('+15');
     expect(html).toContain('+2');
     expect(html).toContain('Explain Gold');

@@ -10,7 +10,7 @@ import type { GameState, RandomSource } from './types';
 
 const constant = (value = 0): RandomSource => ({ next: () => value });
 function shopGame(random: RandomSource = constant(.1)): GameState {
-  const state = newRun('dice-economy', constant()).state;
+  const state = newRun('dice-economy', constant(), { rulesRevision: 23 }).state;
   state.gold = 500;
   new Resolver(state, random).openShop();
   state.shop!.exitUnlocked = true;
@@ -80,7 +80,8 @@ describe('Forge math and sale economy', () => {
     expect(effects.map(effect => [effect.type, effect.level])).toEqual([['weighted', 6], ['bonus', 1]]);
     expect(effects[0].id).toBe('1:weighted');
     expect(effects[0].persistent.weightedFace).toBe(3);
-    expect(previewForge(a, b).cost).toBe(7n);
+    expect(previewForge(a, b, 23).cost).toBe(7n);
+    expect(previewForge(a, b).cost).toBe(14n);
   });
 
   it('classifies incomparable sets as a true Forge and charges the input rating product', () => {

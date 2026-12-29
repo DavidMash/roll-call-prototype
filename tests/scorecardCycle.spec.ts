@@ -59,12 +59,18 @@ test('filled scorecard reactivates Used rows and shows the exact accessible cele
 });
 
 for (const speed of ['sequenced', 'instant'] as const) {
-  test(`${speed} playback still presents the scorecard refresh moment`, async ({ page }) => {
+  test(`${speed} playback respects the refresh hold`, async ({ page }) => {
     await install(page, cycleState(`scorecard-cycle-${speed}`), speed);
     await page.clock.install();
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
     await playFinalHand(page);
     const celebration = page.getByTestId('scorecard-refresh-celebration');
+    if (speed === 'instant') {
+      await expect(celebration).toHaveCount(0);
+      await expect(page.getByTestId('scorecard-row-ones')).toBeEnabled();
+      await expect(page.getByTestId('round-score-progress')).toContainText('74');
+      return;
+    }
     for (let step = 0; step < 100 && await celebration.count() === 0; step++) await page.clock.runFor(50);
     await expect(celebration).toHaveText('BOARD REFRESH+2T · ALL HANDS REFRESHED');
     await page.clock.runFor(1000);
@@ -74,7 +80,7 @@ for (const speed of ['sequenced', 'instant'] as const) {
 
 test('reduced motion keeps the refresh announcement while removing sweep animation', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await install(page, cycleState('scorecard-cycle-reduced-motion'), 'instant');
+  await install(page, cycleState('scorecard-cycle-reduced-motion'), 'sequenced');
   await playFinalHand(page);
   const refreshSnapshot = await page.waitForFunction(() => {
     const celebration = document.querySelector<HTMLElement>('[data-testid="scorecard-refresh-celebration"]');

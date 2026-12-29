@@ -181,7 +181,7 @@ test('strategic single-die and multi-die rerolls cost charges, clear selection a
   await page.goto('/?seed=manual-browser&speed=instant');
   await page.locator('main').waitFor();
   await enterRun(page);
-  await page.getByTestId('chapter-splash').click();
+  await expect(page.getByTestId('play-action')).toBeVisible();
   await matchRound(page, game);
   await expect(page.getByTestId('manual-reroll')).toHaveAccessibleName('REROLL · 3 REROLLS LEFT');
   await expect(page.getByTestId('manual-reroll')).toHaveAttribute('data-normal-fill-percent', '100');
@@ -412,7 +412,7 @@ for (const playbackSpeed of ['sequenced', 'instant'] as const) test(`dead board 
   }
   await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByTestId('bust-shop-banner')).toBeVisible({ timeout: 15000 });
-  await expect(page.getByText(/C\d+ R\d+ BUST/)).toBeVisible();
+  await expect(page.getByText(/Round 1 BUST/)).toBeVisible();
   await expect(page.getByText(/^1 Heart lost · \d remaining$/)).toBeVisible();
   await expect(page.getByRole('button', { name: `RETRY ROUND ${game.round}`, exact: true })).toHaveCount(0);
   expect(game.phase).toBe('shop');

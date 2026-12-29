@@ -17,7 +17,7 @@ async function installRun(page: import('@playwright/test').Page, state: GameStat
 test('Chapter splash leads into one complete current-Chapter map without revealing encounters', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const seed = 'chapter-presentation';
-  const expected = newRun(seed).state.chapterPlans[1]!;
+  const expected = newRun(seed, undefined, {rulesRevision:19}).state.chapterPlans[1]!;
   await page.goto(`/?seed=${seed}&speed=sequenced&legacyCampaign=19`);
   await enterRun(page);
 
@@ -257,7 +257,7 @@ test('the post-Boss Shop stays in the completed Chapter until NEXT CHAPTER start
   await expect(page.locator('.shop-summary')).toHaveCount(0);
   await expect(page.getByTestId('shop-stage-indicator')).toBeVisible();
   await expect(page.getByTestId('shop-encounter-badge')).toBeVisible();
-  await expect(page.getByTestId('stat-round')).toContainText('C1 R6');
+  await expect(page.getByTestId('stat-round')).toHaveText('R6');
   await goToShopStage(page, 'flames');
   await page.getByRole('button', { name: 'GOT IT', exact: true }).click();
   await expect(page.getByRole('button', { name: 'NEXT CHAPTER', exact: true })).toBeVisible();

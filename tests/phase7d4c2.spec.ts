@@ -194,6 +194,7 @@ test('six owners across actual campaign surfaces', async ({ page: p }) => {
     await shot(p, 'map' + i);
     await p.goto(url('win', i, 'instant'));
     await enter(p);
+    await p.locator('.resolution-film[data-phase=ready] footer button').click();
     await expect(p.locator('.cq-lab')).toHaveAttribute('data-hue', hues[i], { timeout: 9700 });
     await expect(p.locator('.cq-action')).toHaveText('CONTINUE');
     await wait(p, 340);
@@ -255,8 +256,8 @@ test('rotating app surfaces', async ({ page: p }) => {
   await p.locator('header[data-hue]').waitFor();
   await sweep('home', '.landing-inferno');
   await click(p, 'FREE PLAY');
-  await p.locator('.id-mark').waitFor();
-  await sweep('opening', '.id-mark h1');
+  await p.locator('.fire-title').waitFor();
+  await sweep('opening', '.fire-title h1');
   await p.locator('.prologue > button').press('Enter');
   await p.getByTestId('play-action').waitFor({ timeout: 13000 });
   await sweep('board', '[data-testid=play-action]');
@@ -268,6 +269,7 @@ test('rotating app surfaces', async ({ page: p }) => {
   ]) {
     await p.goto(url(id, 4, id === 'win' ? 'instant' : 'sequenced'));
     await enter(p);
+    if (id === 'win') await p.locator('.resolution-film[data-phase=ready] footer button').click();
     await p.locator(sel).waitFor({ timeout: 13000 });
     await sweep(id, sel);
     if (id === 'meter') {

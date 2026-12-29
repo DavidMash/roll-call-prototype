@@ -311,6 +311,7 @@ test('production assets ignore the experimental path and portrait switch', async
   for (const path of ['/pixel-lab?guest=1', '/camp-review?guest=1&pixelArt=medium']) {
     await page.goto(path);
     await expect(page.getByText(/Free Play/i).first()).toBeVisible();
-    await expect(page.locator('.px-lab,filter[id^=grid]')).toHaveCount(0);
+    await expect(page.locator('.px-lab,#proof')).toHaveCount(0);
+    await expect(page.locator('body')).toHaveAttribute('data-campaign-art', 'hybrid');
   }
 });

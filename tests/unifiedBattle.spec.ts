@@ -76,7 +76,8 @@ for (const build of ['standard', 'developed']) {
           expect(m.resources).toBe(prior.resources);
           expect(m.faces).toEqual(prior.faces);
           expect(m.header[3]).toBeGreaterThanOrEqual(prior.header[3] - 5);
-          expect(Math.abs(m.play[1] - prior.play[1])).toBeLessThanOrEqual(12);
+          // The two docks have different button heights. Compare the anchored bottom edges.
+          expect(Math.abs(m.play[1] + m.play[3] - prior.play[1] - prior.play[3])).toBeLessThanOrEqual(12);
           expect(Math.abs(m.die[2] - prior.die[2])).toBeLessThanOrEqual(6);
           await expect(p.locator('.duel-board:visible')).toHaveCount(1);
         }

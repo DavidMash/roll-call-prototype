@@ -379,6 +379,7 @@ test('scorecard Ultimate badges require the Flame or Bonfire and match the domai
 test('Warden rolls before locking the roster and selects the first die’s numbered hand', async ({ page }) => {
   let game = await reachBossShop(page, 'warden');
   await expectBossReminder(page, 'warden');
+  await setPlaybackSpeed(page, 'SEQUENCED');
   await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
   game = dispatch(game, { type: 'NEXT_ROUND' }).state;
   const dock = page.getByTestId('dice-dock');

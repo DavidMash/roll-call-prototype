@@ -8,7 +8,7 @@ import { enterRun, installRunState } from './uiHelpers';
 const constant = { next: () => 0 };
 
 function pendingOfferState(): GameState {
-  const state = newRun('flame-pass-3b-offer', constant).state;
+  const state = newRun('flame-pass-3b-offer', constant, { rulesRevision: 23 }).state;
   state.target = 1_000_000n;
   state.stats.rounds.at(-1)!.target = state.target;
   placeFlameInstance(state, 'doubleOrNothing', 100);
@@ -21,7 +21,7 @@ function pendingOfferState(): GameState {
 }
 
 function allInState(): GameState {
-  const state = newRun('flame-pass-3b-all-in', constant).state;
+  const state = newRun('flame-pass-3b-all-in', constant, { rulesRevision: 23 }).state;
   state.target = 1_000_000n;
   state.stats.rounds.at(-1)!.target = state.target;
   placeFlameInstance(state, 'allIn', 100);
@@ -46,7 +46,7 @@ test('Double or Nothing presents a persistent scorecard wager and accepts it', a
   await wager.click();
   await expect(wager).toHaveCount(0);
   await expect(page.getByTestId('score-wager-status')).toContainText('DOUBLE OR NOTHING · REPLAY ONES ×9');
-  await expect(page.getByTestId('round-score-progress')).toContainText('0 / 1,000,000');
+  await expect(page.getByTestId('round-score-progress')).toContainText('0 / 1M');
 });
 
 for (const speed of ['sequenced', 'instant'] as const) {

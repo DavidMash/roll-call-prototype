@@ -16,7 +16,7 @@ import type { Action, GameState } from './types';
 import { TeamBattle } from './teamBattle';
 import { activeEncounterDice } from './bosses';
 import { dailyChallengeAt, replayDailyActions, verifyDailySave, type DailySetupFactory } from '../../server/dailyRunVerifier';
-import { CARTEL_RULESET } from './rulesRevision';
+import { CARTEL_RULESET, SUSTAINED_RULESET } from './rulesRevision';
 import { MemoryRunRepository } from './runRepository';
 import { sessionForState, cloneGameState } from './ledger';
 
@@ -198,12 +198,12 @@ function travel(s: GameState, delivery = false) {
   return s;
 }
 test.each(['dispatch-147', 'clock-22', 'castle-87', 'castle-44', 'roll-1ulvv9w-1gxjgop'])('release campaign replays from the issued revision 23 start for %s', async seed => {
-  const result = travel(newRun(seed).state);
+  const result = travel(newRun(seed,undefined,{rulesRevision:23}).state);
   expect(result.rulesRevision).toBe(23);
   if (seed === 'dispatch-147') expect([result.round, result.phase]).toEqual([9, 'lost']);
   else if (seed === 'roll-1ulvv9w-1gxjgop') expect([result.round, result.phase]).toEqual([8, 'lost']);
   else expect(result.round).toBe(25);
-  const daily = { ...dailyChallengeAt(), seed };
+  const daily = { ...dailyChallengeAt(Date.now(),SUSTAINED_RULESET), seed };
   const replay = replayDailyActions(daily, result.actionJournal);
   expect(replay.state.quests).toEqual(result.quests);
   expect(replay.state.npcProgression).toEqual(result.npcProgression);

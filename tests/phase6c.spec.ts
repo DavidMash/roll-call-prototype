@@ -102,7 +102,7 @@ test(kind+' inspection at Camp and arrival',async ({page})=>{
     await expect(page.getByTestId('boss-panel')).toBeVisible();
   } else {
     await expect(page.locator('.encounter-intro strong')).toContainText('KING HORATIO');
-    await capture(page,'king');
+    await capture(page,'king'); await page.getByRole('button',{name:/Skip dialogue/}).click();
     await expect(page.getByTestId('trial-arrival')).toContainText('KING HORATIO');
     await expect(page.locator('.duel')).toHaveCount(0);
     await capture(page,'trial');

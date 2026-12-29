@@ -38,7 +38,7 @@ export function appendClear(state: GameState, round: number): void {
 
 export const infernoScenes=['first','unused','return','campRail','rail','noGold','developed','cooldown','weak','tier1','tier2','tier3','tier4','tier5','tier6','partialRewards','rewardPlacement','die','multiple','full','poor','bonfire','finalCamp','collector','rewind','late'] as const;
 export function infernoFixture(scene:string='first', seed = 'inferno-visit-'+scene) {
-  const state=newRun(seed,undefined,scene==='rewind'?{rulesRevision:17}:undefined).state;
+  const state=newRun(seed,undefined,{rulesRevision: scene==='rewind' ? 17 : 23}).state;
   const chapter=scene==='first'?1:scene==='late'?12:scene==='return'?3:2;
   state.round=chapter*6;
   ensureChapterPlan(state,chapter);

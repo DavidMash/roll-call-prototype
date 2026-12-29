@@ -34,7 +34,7 @@ describe('revision 13 Treasuries',()=>{
       pairs.add(kingdomForChapter(key,1)+'/'+ids[0]);
     }
     expect(pairs.size).toBe(3*7);
-    const state=newRun('plan-before-actions').state;
+    const state=newRun('plan-before-actions', undefined, { rulesRevision: 23 }).state;
     new Resolver(state).manualReroll([0]);
     const frozen=ensureChapterPlan(state,11);
     expect(frozen.treasury).toBe(treasuryForChapter(state.seed,11));
@@ -189,7 +189,7 @@ describe('revision 13 Treasuries',()=>{
     expect(next.treasury!.bonus).toBe(id==='tax'?25:id==='mine'?5:bankReward(next.treasury!.bankScore!,next.target));
   });
   it('freezes Archive eligibility from both cleared prior Rounds, including a genuine Free Play', () => {
-    let { state } = newRun(start('archive').seed);
+    let { state } = newRun(start('archive').seed, undefined, { rulesRevision: 23 });
     state.dice[0].value = 1;
     new Resolver(state).play('ones', [0], 'freePlay');
     expect(state.attemptHands).toEqual(['ones']);

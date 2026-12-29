@@ -73,7 +73,7 @@ test('mandatory encounter allows refusal at settlement', async ({page}) => {
   await start(page,'Mandatory encounter');
   await button(page,'Continue · Skip dialogue').click();
   await expect(button(page,'Decline')).toHaveCount(0);
-  await button(page,'Accept Quest').click();
+  await button(page,'Receive shipment').click();
   await continueMap(page);
   await button(page,'Play to settlement').click();
   await button(page,'Refuse settlement').click();

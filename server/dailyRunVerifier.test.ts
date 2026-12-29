@@ -4,7 +4,7 @@ import { questRandom } from '../src/game/quests';
 import { hexerChapterStart } from '../src/dev/characters/hexerChapterFixtures';
 import { emptyQuestJournal } from '../src/game/quests';
 import { merchantPrice } from '../src/game/merchant';
-import { CARTEL_RULESET, SUSTAINED_RULESET, IMMEDIATE_TREASURY_RULESET, rulesRevision, MERCHANT_RULESET, KINGDOM_RULESET, HEXER_RULESET, CURRENT_RULESET, HUNTER_RULESET, ITEM_SALES_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, COLLECTOR_RULESET, CARGO_ECONOMY_RULESET, CARAVAN_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET } from '../src/game/rulesRevision';
+import { CARTEL_RULESET, SUSTAINED_RULESET, IMMEDIATE_TREASURY_RULESET, rulesRevision, MERCHANT_RULESET, KINGDOM_RULESET, HEXER_RULESET, HUNTER_RULESET, ITEM_SALES_RULESET, COLLECTOR_CHAPTER_TWO_RULESET, COLLECTOR_RULESET, CARGO_ECONOMY_RULESET, CARAVAN_RULESET, ITEM_OFFERS_RULESET, REWARD_SESSIONS_RULESET } from '../src/game/rulesRevision';
 import { standardDailySetup } from './dailyRunVerifier';
 import { grantItem } from '../src/game/items';
 import { itemRewardScope } from '../src/game/itemRewards';
@@ -23,7 +23,7 @@ import {
 } from './dailyRunVerifier';
 
 it('verifies the Chapter-end gift, stoke and transition under the issued Inferno ruleset',()=>{
-  const daily=challenge({ruleset:CURRENT_RULESET});
+  const daily=challenge({ruleset:SUSTAINED_RULESET});
   const setup=fixedSetup(s=>{
     s.round=6;s.gold=100;
     const r=new Resolver(s);r.startRound();s.score=s.target;r.evaluate();r.continueRoundSummary();
@@ -162,7 +162,7 @@ function automaticAction(game: GameState): Action | null {
 }
 
 function automaticStream(seed: string, limit: number): Action[] {
-  let state = newRun(seed).state;
+  let state = newRun(seed, undefined, { rulesRevision: 23 }).state;
   const actions: Action[] = [];
   while (actions.length < limit) {
     const action = automaticAction(state);
@@ -282,7 +282,7 @@ describe('Daily Run authoritative replay', () => {
   });
 
   it('measures whole replay and continuation from the last verified checkpoint', () => {
-    const definition = challenge({ seed: 'daily-performance-stream' });
+    const definition = challenge({ seed: 'daily-performance-stream', ruleset: SUSTAINED_RULESET });
     const actions = automaticStream(definition.seed, 250);
     expect(actions.length).toBeGreaterThan(30);
     const early = measureDailyReplay(definition, actions.slice(0, 12), 10);
@@ -343,14 +343,14 @@ describe('Daily Run authoritative replay', () => {
     }
   });
 
-  it.each([HEXER_RULESET, KINGDOM_RULESET, CURRENT_RULESET])('replays Chapter plans under the issued ruleset %s', ruleset => {
+  it.each([HEXER_RULESET, KINGDOM_RULESET, SUSTAINED_RULESET])('replays Chapter plans under the issued ruleset %s', ruleset => {
     const daily = challenge({ruleset});
     const actions: Action[] = [{type:'NEXT_CHAPTER'}];
     const replay = () => replayDailyActions(daily, actions, finalShop(6)).state;
     const first = replay();
     expect(first.chapterPlans[2]).toBeDefined();
     expect(Boolean(first.chapterPlans[2]?.kingdom)).toBe(ruleset !== HEXER_RULESET);
-    expect(Boolean(first.chapterPlans[2]?.treasury)).toBe(ruleset === CURRENT_RULESET);
+    expect(Boolean(first.chapterPlans[2]?.treasury)).toBe(ruleset === SUSTAINED_RULESET);
     expect(replay().chapterPlans).toEqual(first.chapterPlans);
     expect(replay().bossSchedule).toEqual(first.bossSchedule);
     expect(replay().dice).toEqual(first.dice);
@@ -358,7 +358,7 @@ describe('Daily Run authoritative replay', () => {
 
   it('replays a Chapter Hexer reveal and its opening roll under the issued rules', () => {
     const seed = hexerChapterStart('hexerChapter').state.seed;
-    const daily = challenge({seed}), setup = finalShop(6);
+    const daily = challenge({seed, ruleset:SUSTAINED_RULESET}), setup = finalShop(6);
     const pending = replayDailyActions(daily,[{type:'NEXT_CHAPTER'}],setup).state;
     const encounter = pending.hexer.pendingEncounter!;
     expect(encounter.chapter).toBe(2);

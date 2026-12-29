@@ -1,3 +1,4 @@
+import { SUSTAINED_RULESET as issuedRules } from './rulesRevision';
 import { placeFlameInstance } from './flames';
 import { it, expect } from 'vitest';
 import { powerAction, powerFixture, powerCamp, powerBattle } from '../dev/inferno/powers';
@@ -89,7 +90,7 @@ it('restores a frozen multi-claim and replays the same two choices in a trusted 
   expect(() => claim(copy, 'flurry')).toThrow();
   const second = { ...action, offerId: 'quicken5', infernoActionId: copy.nextActionId } as const;
   const next = dispatch(copy, second).state;
-  const replay = replayDailyActions({ ...dailyChallengeAt(), seed: s.seed }, [action, second], () => {
+  const replay = replayDailyActions({ ...dailyChallengeAt(Date.now(), issuedRules), seed: s.seed }, [action, second], () => {
     const state = cloneGameState(s);
     return {
       state,
@@ -102,7 +103,7 @@ it('restores a frozen multi-claim and replays the same two choices in a trusted 
   expect(powers(next.infernoRewards)).toEqual({ quicken: 5, flurry: true });
 });
 it('preserves ordinary Pair preview, scoring and the next roll after earning both powers', () => {
-  const s = newRun('ordinary-pair', { next: () => 0.95 }).state;
+  const s = newRun('ordinary-pair', { next: () => 0.95 }, { rulesRevision: 23 }).state;
   const ids = handOptions(s.dice, [], [], s.dieRoundState, ['pair'])[0].combinations[0];
   const action = { type: 'PLAY', hand: 'pair', dieIds: ids } as const;
   const baseline = dispatch(s, action);
@@ -162,7 +163,7 @@ it.each(['retry', 'trialEscape'] as const)('preserves earned powers through %s',
 });
 
 it('advances a single ledger through five sequential claims and one Flurry', () => {
-  let s = newRun('chain').state;
+  let s = newRun('chain', undefined, { rulesRevision: 23 }).state;
   s.infernoRewards.competitivePowers = true;
   for (const [i, id] of [...quickenOffers, 'flurry' as const].entries()) {
     // Isolate the transaction from Chapter scheduling, retaining every previous claim.
@@ -181,7 +182,7 @@ it('advances a single ledger through five sequential claims and one Flurry', () 
   expect(s.infernoRewards.claimedOfferIds).toEqual([...quickenOffers, 'flurry']);
 });
 it('compares matched Pair previews, committed scores and AP across tiers', () => {
-  const rewards = newRun('matched-pair').state.infernoRewards;
+  const rewards = newRun('matched-pair', undefined, { rulesRevision: 23 }).state.infernoRewards;
   rewards.competitivePowers = true;
   for (let q = 0; q <= 5; q++)
     for (const flurry of [false, true]) {
@@ -203,7 +204,7 @@ it('samples successive one-claim screens with actual deferral and recycling', ()
   const reached = [0, 0, 0, 0, 0];
   let withFlurry = 0;
   for (let i = 0; i < 40; i++) {
-    let s = newRun('powers-study-' + i).state;
+    let s = newRun('powers-study-' + i, undefined, { rulesRevision: 23 }).state;
     s.infernoRewards.competitivePowers = true;
     for (let n = 1; n <= 16; n++) {
       const r = s.infernoRewards;
@@ -258,7 +259,7 @@ it('restores and replays the same revision 23 Flame award', () => {
   const next = dispatch(s, action);
   expect(next.error).toBeFalsy();
   expect(next.state.score).toBe(expected.score);
-  const replay = replayDailyActions({...dailyChallengeAt(), seed:s.seed},[action],()=>({
+  const replay = replayDailyActions({...dailyChallengeAt(Date.now(), issuedRules), seed:s.seed},[action],()=>({
     state:cloneGameState(s),session:sessionForState(s),ledgerChunk:chunkForResolution(s,null,null,0),events:[]
   }));
   let json = '';

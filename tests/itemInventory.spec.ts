@@ -20,7 +20,7 @@ function openShop(state: GameState): void {
   state.shop!.exitUnlocked = true;
 }
 
-function validItemState(type: ItemType, seed = `item-interface-${type}`, rulesRevision?: GameState['rulesRevision']): { state: GameState; item: ItemInstance } {
+function validItemState(type: ItemType, seed = `item-interface-${type}`, rulesRevision: GameState['rulesRevision'] = 23): { state: GameState; item: ItemInstance } {
   const state = newRun(seed, fixed, { rulesRevision: type === 'hexerLure' ? 10 : type === 'infernoLure' ? 14 : rulesRevision }).state;
   state.target = 1_000_000n;
   state.stats.rounds.at(-1)!.target = state.target;
@@ -243,7 +243,7 @@ test('reduced motion removes active glow animation while preserving active treat
 });
 
 function visualState(capacity: 3 | 4 | 5, occupancy: 'empty' | 'partial' | 'full'): GameState {
-  const state = newRun(`item-visual-${capacity}-${occupancy}`, fixed).state;
+  const state = newRun(`item-visual-${capacity}-${occupancy}`, fixed, { rulesRevision: 23 }).state;
   while (state.itemInventory.capacity < capacity) increaseItemCapacity(state);
   const types: ItemType[] = occupancy === 'empty' ? [] : occupancy === 'partial'
     ? ['batteryPack', 'lifeInsurance'] : ['batteryPack', 'lifeInsurance', 'cherryBomb', 'growthHormone', 'firewood'];
@@ -300,8 +300,10 @@ test('stressed header and modal remain usable at 320/375/430/768/1440 widths', a
       await expect(page.getByTestId('item-slot-1')).toBeHidden();
       const mobileInventory = page.getByTestId('item-inventory-mobile');
       await expect(mobileInventory).toBeVisible();
-      await expect(mobileInventory.locator('.mobile-item-indicator')).toHaveCount(3);
-      await expect(mobileInventory.locator('.mobile-item-indicator.overflow')).toHaveText('+');
+      await expect(mobileInventory.locator('.mobile-item-indicator')).toHaveCount(width===320 ? 3 : width===375 ? 4 : 5);
+      const overflow = mobileInventory.locator('.mobile-item-indicator.overflow');
+      if(width<=375) await expect(overflow).toHaveText('+');
+      else await expect(overflow).toHaveCount(0);
       expect(headerLayout.height).toBeLessThanOrEqual(60);
       await mobileInventory.click();
     } else {
@@ -326,10 +328,12 @@ test('playback blocks a second item while the first authoritative result is anim
   grantItem(state, 'emergencyPack');
   await load(page, state, 'sequenced');
   let modal = await openFirstItem(page);
+  await page.clock.install();
+  await page.clock.pauseAt(await page.evaluate(() => Date.now()+500));
   await modal.getByRole('button', { name: 'Use Cherry Bomb' }).click();
   await page.getByTestId('item-slot-2').click();
   modal = page.getByTestId('item-inventory-modal');
-  await expect(modal.getByTestId('inventory-item-emergencyPack')).toContainText('Wait for the current action and animation to finish');
+  await expect(modal.getByTestId('inventory-item-emergencyPack')).toContainText('Wait for the action to finish.');
   await expect(modal.getByRole('button', { name: 'Use Emergency Pack' })).toBeDisabled();
 });
 

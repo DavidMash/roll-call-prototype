@@ -20,7 +20,7 @@ const fixed = { next: () => .2 };
 const wrap = (node: React.ReactNode) => renderToStaticMarkup(<MantineProvider>{node}</MantineProvider>);
 
 function openShop(seed: string): GameState {
-  const state = newRun(seed, fixed).state;
+  const state = newRun(seed, fixed, { rulesRevision: 23 }).state;
   state.gold = 100;
   new Resolver(state, fixed).openShop();
   state.shop!.exitUnlocked = true;
@@ -61,7 +61,7 @@ describe('collectible Dice presentation', () => {
   });
 
   it('leaves Normal dice unlabeled while naming special dice without a side-count suffix', () => {
-    const state = newRun('die-presentation', fixed).state;
+    const state = newRun('die-presentation', fixed, { rulesRevision: 23 }).state;
     const normal = state.dice[0];
     const props = { rosterSlot: 0, display: 'pips' as const, selected: false, highlighted: false, rolling: false,
       disabled: false, onClick: () => {}, onDetails: () => {} };
@@ -85,7 +85,7 @@ describe('collectible Dice presentation', () => {
     expect(specialVisual).not.toContain('collectible-die-mark');
     expect(specialVisual.match(/class="pip pip-/g)).toHaveLength(5);
 
-    const state = newRun('selected-presentation', fixed).state;
+    const state = newRun('selected-presentation', fixed, { rulesRevision: 23 }).state;
     const props = { rosterSlot: 0, display: 'pips' as const, highlighted: false, rolling: false,
       disabled: false, onClick: () => {}, onDetails: () => {} };
     expect(wrap(<Die die={state.dice[0]} {...props} selected />)).toContain('is-die-selected');
@@ -94,7 +94,7 @@ describe('collectible Dice presentation', () => {
   });
 
   it('keeps the permanent finish when round uses are exhausted', () => {
-    const die = rosterDice(newRun('exhausted-die-color', fixed).state)[0];
+    const die = rosterDice(newRun('exhausted-die-color', fixed, { rulesRevision: 23 }).state)[0];
     die.effects = [createDieEffect(die.id, 'magic', 2)];
     const runtime = initialDieRoundRuntime(die);
     runtime.effects[die.effects[0].id].invocationsRemaining = 0;

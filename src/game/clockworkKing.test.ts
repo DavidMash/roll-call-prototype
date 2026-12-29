@@ -115,7 +115,7 @@ test('allied scoring leaves the request on the human board alone', () => {
   expect(b.inspect('human').board.boss).toEqual(right);
 });
 test('qualifying Curtain Call Free Play switches exactly once', () => {
-  const s = camp(newRun('clock-5').state);
+  const s = camp(newRun('clock-5', undefined, { rulesRevision: 23 }).state);
   const die = rosterDice(s)[0];
   die.effects = [createDieEffect(die.id, 'freePlay')];
   const b = openBattle(s, clockworkLaunch(s)).battle;
@@ -156,7 +156,7 @@ test('defeat preserves the King and the Pendulum for a mandatory retry', () => {
   expect(again.inspect('human').board.boss).toEqual(right);
 });
 test('Quicken halves the already penalized Right Hand and Flurry uses the resulting score', () => {
-  const s = camp(newRun('clock-5').state);
+  const s = camp(newRun('clock-5', undefined, { rulesRevision: 23 }).state);
   s.battleUpgrades = { quicken: 1, flurry: true };
   const b = openBattle(s, clockworkLaunch(s)).battle;
   const preview = b.preview('human', 'pair', [1, 2]);

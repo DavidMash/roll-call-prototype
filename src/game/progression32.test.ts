@@ -18,7 +18,7 @@ import type { GameState } from './types';
 const restore = (s: GameState) =>
   normalizeGameState(decodePortableJson(JSON.parse(JSON.stringify(encodePortableJson(s)))) as GameState);
 it('separates historical snapshots and the production default', () => {
-  expect(CURRENT_RULES_REVISION).toBe(23);
+  expect(CURRENT_RULES_REVISION).toBe(34);
   for (const r of [23, 31, 32]) expect(rulesRevision(snapshotRuleset(r))).toBe(r);
   expect(roundReward(1, 31)).toBe(5);
   expect(interestForGoldAtCap(50, 10, 1, 31)).toBe(10);

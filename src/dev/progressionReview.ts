@@ -7,10 +7,10 @@ import { rosterDice, syncActiveDiceProjection } from '../game/inventory';
 import { appendEvidenceRound } from './evidenceRound';
 
 // Synthetic inputs only. The real resolver owns evaluation, settlement and subsequent play.
-export function progressionReview(key: string) {
+export function progressionReview(key: string, revision?: 34) {
   const current = key.startsWith('savings-');
   if (current) key = key.slice('savings-'.length);
-  const s = newRun('progression-' + key, undefined, { rulesRevision: current ? 33 : 32 }).state;
+  const s = newRun('progression-' + key, undefined, { rulesRevision: revision ?? (current ? 33 : 32) }).state;
   if (current && ['one', 'two', 'offer2'].includes(key)) s.infernoRewards.claimedOfferIds.push('higherInterest');
   if (current && key === 'two') s.infernoRewards.claimedOfferIds.push('higherInterest2');
   if (current && (key === 'offer1' || key === 'offer2')) {

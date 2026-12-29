@@ -123,7 +123,7 @@ describe('Cargo gameplay', () => {
     const inv = s.diceInventory;
     const spare = inv.storage[0]!;
     expect(cargoInventory(inv, undefined, s.rulesRevision)).toEqual({ levels:{live:2,heavy:3,fragile:1},totalLevels:6,physicalDice:5,value:90 });
-    expect(previewForge(inv.instances[0], inv.instances[spare])).toMatchObject({kind:'fusion',cost:2n});
+    expect(previewForge(inv.instances[0], inv.instances[spare], s.rulesRevision)).toMatchObject({kind:'fusion',cost:2n});
     expect(previewForge(inv.instances[0], inv.instances[3])).toMatchObject({kind:'forge',combinedHollowLevel:1});
     expect(saleFailsDelivery(inv, spare, currentQuest(s))).toBe(false);
     expect(saleFailsDelivery(inv, 1, currentQuest(s))).toBe(true);

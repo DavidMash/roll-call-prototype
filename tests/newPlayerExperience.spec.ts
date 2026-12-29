@@ -72,8 +72,8 @@ test('Instant entry paints all five physical targets without a resize', async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/?seed=review&speed=instant');
   await page.getByRole('button', { name: 'FREE PLAY', exact: true }).click();
-  await page.getByTestId('chapter-splash').click();
-  await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByTestId('play-action')).toBeVisible();
+  await expect(page.getByTestId('chapter-splash')).toHaveCount(0);
   const tip = page.getByTestId('tip-card');
   await expect(tip).toContainText('WELCOME');
   await expect(page.locator('.die:visible')).toHaveCount(5);
@@ -85,7 +85,7 @@ test('Instant entry paints all five physical targets without a resize', async ({
 for (const speed of ['normal', 'fast', 'instant']) test(`first decision in a fresh guest profile at ${speed} speed`, async ({ page }) => {
   await page.goto('/?seed=' + journal.seed + '&speed=' + speed);
   await page.getByRole('button', { name: 'FREE PLAY', exact: true }).click();
-  await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
+  if (speed !== 'instant') await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
   const card = page.getByTestId('tip-card');
   await expect(card).toContainText('WELCOME');
   await card.getByRole('button', { name: 'GOT IT' }).click();

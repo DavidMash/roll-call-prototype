@@ -1,3 +1,4 @@
+import { SUSTAINED_RULESET as issuedRules } from './rulesRevision';
 import { expect, it } from 'vitest';
 import { dispatch, newRun } from './engine';
 import { Resolver } from './effects';
@@ -41,7 +42,7 @@ function reload(s: GameState) {
 }
 it('repeats Chapter one, item consumption, local and Daily replay and defers the greeting', async () => {
   const camp = rewindCamp(),
-    first = newRun(camp.seed).state;
+    first = newRun(camp.seed, undefined, { rulesRevision: 23 }).state;
   const command = use(camp.itemInventory.slots[0]!.id);
   const repository = new MemoryRunRepository();
   await repository.commit('normal', sessionForState(camp), [chunkForResolution(camp, null, null, 0)]);
@@ -66,7 +67,7 @@ it('repeats Chapter one, item consumption, local and Daily replay and defers the
   expect(dispatch(copy, command).error).toBeTruthy();
   new Resolver(first).openShop();
   expect(copy.shop).toEqual(first.shop);
-  const replay = replayDailyActions({ ...dailyChallengeAt(), seed: camp.seed }, [command], () => {
+  const replay = replayDailyActions({ ...dailyChallengeAt(Date.now(), issuedRules), seed: camp.seed }, [command], () => {
     const state = cloneGameState(camp);
     return {
       state,
@@ -160,7 +161,7 @@ it('reissues the same interception with a fresh command identity', () => {
 });
 
 it('repeats Item offers but rejects stale selections and discards earlier Flame evidence', () => {
-  let s = newRun('repeat-rewards').state;
+  let s = newRun('repeat-rewards', undefined, { rulesRevision: 23 }).state;
   const machine = grantItem(s, 'timeMachine');
   const reward = () =>
     new Resolver(s).openItemReward({
@@ -203,7 +204,7 @@ it('reverses four delivered Pelts, their Growth and the claimed reward', () => {
 
 it('rejects a mismatched checkpoint without consuming the machine or leaking a partial restore', () => {
   const s = rewindCamp();
-  s.chapterOpening!.payload = newRun('other').state.chapterOpening!.payload;
+  s.chapterOpening!.payload = newRun('other', undefined, { rulesRevision: 23 }).state.chapterOpening!.payload;
   const result = dispatch(s, use(s.itemInventory.slots[0]!.id));
   expect(result.error).toMatch(/checkpoint/i);
   expect(result.state).toBe(s);

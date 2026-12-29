@@ -15,7 +15,7 @@ import type { GameState, RandomSource, ShopStage } from './types';
 const constant = (value = .25): RandomSource => ({ next: () => value });
 
 function flywheelRound(levels: number[]): GameState {
-  const state = newRun('automatic-flywheel', constant()).state;
+  const state = newRun('automatic-flywheel', constant(), { rulesRevision: 23 }).state;
   state.target = 1_000_000n;
   state.stats.rounds.at(-1)!.target = state.target;
   levels.forEach((level, index) => {
@@ -77,7 +77,7 @@ describe('automatic Flywheel Manual Rerolls', () => {
 });
 
 function shop(seed = 'immediate-shop'): GameState {
-  const state = newRun(seed, constant()).state;
+  const state = newRun(seed, constant(), { rulesRevision: 23 }).state;
   state.gold = 1_000; state.temper = 1_000;
   new Resolver(state, constant()).openShop();
   state.shop!.exitUnlocked = true;
@@ -163,7 +163,7 @@ describe('Shop-local navigation history', () => {
 });
 
 function fetchState(seed = 'fetch-targeting'): GameState {
-  const state = newRun(seed, constant()).state;
+  const state = newRun(seed, constant(), { rulesRevision: 23 }).state;
   placeFlameInstance(state, 'fetch', 100);
   new Resolver(state, constant()).setFetchTarget(null);
   return state;

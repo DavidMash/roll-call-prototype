@@ -58,7 +58,7 @@ test('returning Caravan speaks the saved greeting and still presents its shipmen
   await page.emulateMedia({reducedMotion:'reduce'});
   await installRunState(page,next.state,'sequenced');
   await enterRun(page);
-  const greeting = page.locator('.encounter-intro').getByText(quest.terms.dialogue![0], {exact:true});
+  const greeting = page.locator('.encounter-intro q').filter({hasText:quest.terms.dialogue![0]});
   await expect(greeting).toBeVisible();
   await page.reload();
   await enterRun(page);

@@ -177,7 +177,7 @@ it.each([26, 27, 28, 29, 30, 31] as const)(
         ).replaceAll(ledgerForState(s).runId, '<ledger>'),
       );
     expect(normalized(replay)).toEqual(normalized(opening));
-    expect(CURRENT_RULES_REVISION).toBe(23);
+    expect(CURRENT_RULES_REVISION).toBe(34);
   },
   20000,
 );

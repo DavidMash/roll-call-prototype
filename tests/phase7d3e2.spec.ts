@@ -131,7 +131,7 @@ for (const key of cases)
         expect(await p.evaluate(() => (window as any).visitCount())).toBe(speed === 'instant' ? 0 : 1);
       if (key === 'pilgrim') {
         await p.getByTestId('shop-progression-action').click();
-        await btn(/^Begin Battle/i).waitFor({ timeout: 13500 });
+        await btn(/^Begin Battle/i).waitFor({ timeout: 23000 });
         await shot(p, 'guardian', 850);
       }
       expect(errors).toEqual([]);

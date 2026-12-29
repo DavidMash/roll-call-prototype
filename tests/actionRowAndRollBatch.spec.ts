@@ -35,7 +35,7 @@ async function roundButtonGeometry(page: Page) {
 
 test('shared action row keeps manipulation left and progression right on narrow screens', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
-  const round = newRun('shared-action-row-round').state;
+  const round = newRun('shared-action-row-round', undefined, { rulesRevision: 23 }).state;
   await installRun(page, round);
 
   const roundLayout = await actionGeometry(page);
@@ -88,7 +88,7 @@ test('shared action row keeps manipulation left and progression right on narrow 
 });
 
 test('sequenced multi-die reroll starts one simultaneous visual batch and settles together', async ({ page }) => {
-  const state = newRun('simultaneous-sequenced').state;
+  const state = newRun('simultaneous-sequenced', undefined, { rulesRevision: 23 }).state;
   await installRun(page, state, 'sequenced');
   const ids = [0, 2, 4];
   for (const id of ids) await die(page, id).click();
@@ -108,7 +108,7 @@ test('sequenced multi-die reroll starts one simultaneous visual batch and settle
 });
 
 test('Shop has no physical-dice reroll while offer rerolls remain available', async ({ page }) => {
-  const state = newRun('no-shop-physical-reroll').state;
+  const state = newRun('no-shop-physical-reroll', undefined, { rulesRevision: 23 }).state;
   state.phase = 'shop';
   state.gold = 100;
   state.shop = { kind: 'between_rounds', offers: [], offerRerolls: 0, lifeRestores: 0 };

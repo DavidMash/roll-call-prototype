@@ -123,7 +123,7 @@ test('grouped and solo banners fit short, tall and wide boards', async ({ page: 
     await expect(banner).toHaveAttribute('data-mood', 'stressed');
     await expect(banner).toContainText('THE ' + name.toUpperCase() + '’S TURN');
     await expect(banner.locator('[data-lead]')).toHaveCount(
-      name === 'Police' ? 3 : name === 'Wanderer' ? 2 : 1,
+      name === 'Police' ? 3 : 1,
     );
     await expect(p.locator('.duel-board .character-art')).toHaveCount(0);
     await expectPaintedTray(p);

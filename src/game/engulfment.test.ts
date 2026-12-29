@@ -18,7 +18,7 @@ const constant: RandomSource = { next: () => .5 };
 
 import {appendEvidenceRound} from '../dev/evidenceRound';
 function readyState(factors: readonly number[] = [20, 20, 20]): GameState {
-  const state = newRun('inferno-deal', constant).state;
+  const state = newRun('inferno-deal', constant, { rulesRevision: 23 }).state;
   const flame = placeFlameInstance(state, 'ultimate', 100);
   factors.forEach((factor, index) => appendEvidenceRound(state, index + 1, [{ instanceId: flame.instanceId, factor }]));
   return state;
@@ -53,7 +53,7 @@ describe('deterministic Flame deal calculation', () => {
   });
 
   it('exhaustively selects the fewest qualifying instances, then strongest and stable slot order', () => {
-    const state = newRun('subset', constant).state;
+    const state = newRun('subset', constant, { rulesRevision: 23 }).state;
     const a = placeFlameInstance(state, 'ultimate', 100, 0);
     const b = placeFlameInstance(state, 'minigun', 100, 1);
     const c = placeFlameInstance(state, 'vineyard', 100, 2);
@@ -63,7 +63,7 @@ describe('deterministic Flame deal calculation', () => {
     expect(selectRequestedFlameSubset(state, ownedEngulfmentAssets(state))?.assets.map(asset => asset.instanceId))
       .toEqual([a.instanceId, b.instanceId]);
 
-    const tie = newRun('subset-tie', constant).state;
+    const tie = newRun('subset-tie', constant, { rulesRevision: 23 }).state;
     const first = placeFlameInstance(tie, 'ultimate', 100, 0);
     const second = placeFlameInstance(tie, 'minigun', 100, 1);
     for (let round = 1; round <= 3; round++) appendEvidenceRound(tie, round,
@@ -73,7 +73,7 @@ describe('deterministic Flame deal calculation', () => {
   });
 
   it('is synergy-sensitive when only the joint factual contribution qualifies', () => {
-    const state = newRun('synergy', constant).state;
+    const state = newRun('synergy', constant, { rulesRevision: 23 }).state;
     const a = placeFlameInstance(state, 'ultimate', 100, 0);
     const b = placeFlameInstance(state, 'minigun', 100, 1);
     for (let round = 1; round <= 3; round++) appendEvidenceRound(state, round,

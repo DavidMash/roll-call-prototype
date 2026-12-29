@@ -7,7 +7,7 @@ import { handOptions } from '../src/game/hands';
 import { enterRun, installRunState, openGameMenu, readRunState } from './uiHelpers';
 
 function openingShopState(seed: string) {
-  let state = newRun(seed).state;
+  let state = newRun(seed, undefined, {rulesRevision:23}).state;
   state.target = 1n;
   state.stats.rounds.at(-1)!.target = 1n;
   const chance = handOptions(state.dice, state.consumed).find(option => option.id === 'chance')!;

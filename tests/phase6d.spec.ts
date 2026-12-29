@@ -21,7 +21,7 @@ test('recorded Box Set',async({page})=>{
   await expect(page.locator('.encounter-intro p').first()).toHaveText('Your campfire suddenly flares up.');
   await expect(page.locator('.encounter-intro p').last()).toContainText('offering you power');
   await expect(page.locator('.inferno-eyes')).toHaveCount(0);
-  await shot(page,'discovery');
+  await shot(page,'discovery'); await page.getByRole('button',{name:/Skip dialogue/}).click();
   await expect(page.getByTestId('flame-offer-boxSet')).toBeVisible();
   await shot(page,'selection');
   await page.getByTestId('flame-offer-boxSet').getByText('SELECT FLAME').click();
@@ -47,6 +47,7 @@ test('campfire '+scene,async({page})=>{
     await expect(page.locator('.encounter-intro strong')).toHaveText('THE INFERNO');
     await shot(page,'reveal');
   }
+  await page.getByRole('button',{name:/Skip dialogue/}).click();
   const meter=page.getByTestId('inferno-meter-screen');
   await expect(meter).toBeVisible();
   await expect(meter.locator('.inferno-eyes')).toHaveCount(scene==='unused'?0:1);
@@ -107,6 +108,7 @@ test('frozen meter and accelerated discovery',async({page})=>{
   await expect(page.getByTestId('inferno-meter-screen')).toHaveAttribute('data-dormant','true');
   await page.goto('/inferno-lab?scene=first&fast');
   await expect(page.locator('.encounter-intro p').first()).toBeVisible();
+  await page.getByRole('button',{name:/Skip dialogue/}).click();
   await expect(button(page,'SELECT FLAME').first()).toBeVisible({timeout:3500});
 });
 test('lab Bonfire pays Temper and finishes before continuation',async({page})=>{

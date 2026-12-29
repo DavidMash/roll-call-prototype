@@ -124,7 +124,7 @@ test('travel playback', async ({ browser, baseURL }) => {
 test('short viewport, reduced motion and keyboard inspection', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/?seed=castle-44');
+  await page.goto('/?seed=castle-44&legacyCampaign=22');
   await enterRun(page);
   const intro = page.getByTestId('chapter-splash');
   await intro.press('Space');

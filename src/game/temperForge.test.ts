@@ -17,7 +17,7 @@ function shop(state: GameState) {
 
 describe('Temper economy', () => {
   it('reveals only with Temper and two special dice, then stays revealed', () => {
-    const state = newRun('temper-start', constant()).state;
+    const state = newRun('temper-start', constant(), { rulesRevision: 23 }).state;
     expect(state).toMatchObject({ temper: 0, forgeUnlocked: false });
     new Resolver(state, constant()).addTemper(2, 'boardRefresh', 'BOARD REFRESH');
     expect(state).toMatchObject({ temper: 2, forgeUnlocked: false });
@@ -30,7 +30,7 @@ describe('Temper economy', () => {
   });
 
   it('uses the full two-special-dice plus positive-Temper reveal condition', () => {
-    const base = newRun('forge-reveal-matrix', constant()).state;
+    const base = newRun('forge-reveal-matrix', constant(), { rulesRevision: 23 }).state;
     base.diceInventory.instances[0].effects = [createDieEffect(0, 'bonus')];
     base.temper = 1;
     expect(normalizeGameState(base).forgeUnlocked).toBe(false);
@@ -39,7 +39,7 @@ describe('Temper economy', () => {
     expect(normalizeGameState(base).forgeUnlocked).toBe(false);
     base.temper = 1;
     expect(base.diceInventory.instances[2].effects).toEqual([]);
-    expect(normalizeGameState(newRun('normal-only-reveal', constant()).state).forgeUnlocked).toBe(false);
+    expect(normalizeGameState(newRun('normal-only-reveal', constant(), { rulesRevision: 23 }).state).forgeUnlocked).toBe(false);
     const revealed = normalizeGameState(base);
     expect(revealed.forgeUnlocked).toBe(true);
     revealed.temper = 0;
@@ -49,7 +49,7 @@ describe('Temper economy', () => {
   });
 
   it('awards exact clamped overkill and Boss Temper at clear', () => {
-    const state = newRun('temper-clear', constant()).state;
+    const state = newRun('temper-clear', constant(), { rulesRevision: 23 }).state;
     state.target = 100n; state.score = 150n;
     state.stats.rounds.at(-1)!.target = state.target;
     new Resolver(state, constant()).evaluate();
@@ -59,7 +59,7 @@ describe('Temper economy', () => {
   });
 
   it('awards +10 once on the Ember-to-Bonfire transition', () => {
-    const state = newRun('temper-bonfire', constant()).state;
+    const state = newRun('temper-bonfire', constant(), { rulesRevision: 23 }).state;
     shop(state); state.gold = 10;
     const flame = placeFlameInstance(state, 'ultimate', 99);
     state.shop!.stage = 'flames';
@@ -77,7 +77,7 @@ describe('Temper economy', () => {
 
 describe('authoritative Forge actions', () => {
   function forgeState(): GameState {
-    const state = newRun('forge-actions', constant()).state;
+    const state = newRun('forge-actions', constant(), { rulesRevision: 23 }).state;
     state.diceInventory.instances[0].effects = [createDieEffect(0, 'weighted', 2)];
     state.diceInventory.instances[0].effects[0].persistent.weightedFace = 3;
     state.diceInventory.instances[1].effects = [createDieEffect(1, 'weighted', 1), createDieEffect(1, 'bonus', 1)];
@@ -172,7 +172,7 @@ describe('authoritative Forge actions', () => {
   });
 
   it('commits a Normal + Normal result to an explicit valid destination and leaves invalid placement untouched', () => {
-    let state = newRun('basic-placement', constant()).state;
+    let state = newRun('basic-placement', constant(), { rulesRevision: 23 }).state;
     shop(state); state.temper = 10; state.forgeUnlocked = true; state.shop!.stage = 'forge';
     state = dispatch(state, { type: 'SET_FORGE_INGREDIENT', socket: 'A', dieId: 0 }).state;
     state = dispatch(state, { type: 'SET_FORGE_INGREDIENT', socket: 'B', dieId: 1 }).state;

@@ -5,7 +5,7 @@ import type { Flame, GameState } from '../src/game/types';
 import { enterRun, goToShopStage, installRunState, readRunState } from './uiHelpers';
 
 function reward(flame: Flame = 'ultimate'): GameState {
-  const state = newRun(`global-flame-reward-${flame}`).state;
+  const state = newRun(`global-flame-reward-${flame}`, undefined, { rulesRevision: 23 }).state;
   state.phase = 'flameSelection';
   state.shop = null;
   state.flameSelection = { offers: [{ id: 51, flame }], acquired: false };
@@ -78,7 +78,7 @@ test('a full fire requires an explicit replacement confirmation and leaves a hol
 
 test('Fire Keeping renders only owned Flames and stokes an instance in place into Bonfire', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const state = newRun('global-fire-keeping').state;
+  const state = newRun('global-fire-keeping', undefined, { rulesRevision: 23 }).state;
   state.gold = 10;
   const flame = placeFlameInstance(state, 'doubleDown', 99, 3);
   state.phase = 'shop';
@@ -107,7 +107,7 @@ test('Fire Keeping renders only owned Flames and stokes an instance in place int
   await expect(page.getByTestId('fire-keeping-shop')).not.toContainText('EMPTY');
   const card = page.getByTestId(`fire-keeping-flame-${flame.instanceId}`);
   await expect(card).toContainText('EMBER');
-  await expect(card).toContainText('Complete this Bonfire: +10T');
+  await expect(card).toContainText('Bonfire · +10T at 100G');
   const grid = page.getByTestId('global-flame-slots');
   const mobileWidths = await Promise.all([grid, card].map(async element => (await element.boundingBox())!.width));
   expect(Math.abs(mobileWidths[0] - mobileWidths[1])).toBeLessThan(2);
@@ -141,7 +141,7 @@ test('Fire Keeping renders only owned Flames and stokes an instance in place int
 });
 
 function fireKeepingState(seed: string, investedGold: number, gold: number) {
-  const state = newRun(seed).state;
+  const state = newRun(seed, undefined, { rulesRevision: 23 }).state;
   state.gold = gold;
   const flame = placeFlameInstance(state, 'doubleDown', investedGold, 0);
   state.phase = 'shop';
@@ -247,7 +247,7 @@ test('either 1G control can independently finish a Flame at 99/100', async ({ pa
 });
 
 test('global Flame details remain available during a Round without appearing on a die', async ({ page }, info) => {
-  const state = newRun('global-flame-round-details').state;
+  const state = newRun('global-flame-round-details', undefined, { rulesRevision: 23 }).state;
   placeFlameInstance(state, 'momentum', 25, 4);
   await installRunState(page, state);
   await enterRun(page);
@@ -271,7 +271,7 @@ test('global Flame details remain available during a Round without appearing on 
 
 test('global Flame state survives a responsive reload with exact instance identity and slot', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const state = newRun('global-flame-reload').state;
+  const state = newRun('global-flame-reload', undefined, { rulesRevision: 23 }).state;
   const flame = placeFlameInstance(state, 'fetch', 44, 2);
   state.fetchTarget = { dieId: state.dice[1].id, physicalFace: 4 };
   await installRunState(page, state);

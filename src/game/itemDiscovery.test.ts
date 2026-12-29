@@ -59,8 +59,7 @@ import { SCENARIOS } from './scenarios';
 import { MemoryRunRepository } from './runRepository';
 import { sessionForState, chunkForResolution } from './ledger';
 it('keeps the authored Scenario inventory presentation and production default', () => {
-  const old = newRun('old').state;
-  expect(old.rulesRevision).toBe(23);
+  expect(newRun('production').state.rulesRevision).toBe(34);
   for (const scenario of SCENARIOS) {
     const s = newRun('scenario', { next: () => 0.5 }, { scenario }).state;
     expect(inventoryVisible(s)).toBe(true);

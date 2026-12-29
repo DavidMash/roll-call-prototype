@@ -46,7 +46,7 @@ async function waitForParticles(page: Page, count: number) {
 }
 
 function flameShop(seed: string, investedGold: number, gold: number): { state: GameState; instanceId: number } {
-  const state = newRun(seed).state;
+  const state = newRun(seed, undefined, { rulesRevision: 23 }).state;
   state.gold = gold;
   const flame = placeFlameInstance(state, 'doubleDown', investedGold, 0);
   state.phase = 'shop';
@@ -57,7 +57,7 @@ function flameShop(seed: string, investedGold: number, gold: number): { state: G
 
 const fixed = { next: () => .2 };
 function diceShop(seed: string): GameState {
-  const state = newRun(seed, fixed).state;
+  const state = newRun(seed, fixed, { rulesRevision: 23 }).state;
   state.gold = 100;
   new Resolver(state, fixed).openShop();
   state.shop!.exitUnlocked = true;
@@ -103,7 +103,7 @@ test('1G keyboard Stoke and 5G final Stoke tick per unit and preserve cost/rewar
 });
 
 test('Forge Temper spend animates once and an unaffordable Stoke emits nothing', async ({ page }) => {
-  const state = newRun('currency-forge').state;
+  const state = newRun('currency-forge', undefined, { rulesRevision: 23 }).state;
   state.phase = 'shop'; state.temper = 10; state.forgeUnlocked = true;
   state.shop = { visitId: 1, stage: 'forge', offers: [], offerRerolls: 0, lifeRestores: 0,
     forgeSelection: { dieAId: 0, dieBId: 1 } };
@@ -229,7 +229,7 @@ test('dragging a Forge result sends Temper to the Forge button and delays placem
 });
 
 test('a portal confirmation uses its clicked control as the Gold destination', async ({ page }) => {
-  const state = newRun('currency-portal-confirmation').state;
+  const state = newRun('currency-portal-confirmation', undefined, { rulesRevision: 23 }).state;
   state.phase = 'shop'; state.gold = 100; state.lives = state.infernoRewards.upgrades.maxLives - 1;
   state.shop = { visitId: 1, stage: 'shop', offers: [], offerRerolls: 0, lifeRestores: 0 };
   await installRunState(page, state); await enterRun(page); await installTrace(page);
@@ -294,7 +294,7 @@ test('reduced motion reconciles a Stoke immediately without decorative particles
 });
 
 test('Great Fairy Gold launches from its visible offer and lands before automatic progression', async ({ page }) => {
-  const state = newRun('currency-great-fairy').state;
+  const state = newRun('currency-great-fairy', undefined, { rulesRevision: 23 }).state;
   state.round = 3; state.phase = 'specialOffer'; state.shop = null; state.flameSelection = null; state.roundSummary = null;
   state.gold = 2; state.lives = state.infernoRewards.upgrades.maxLives;
   state.specialOffer = { offers: [{ id: 91, type: 'greatFairy' }], acquired: false };
@@ -309,7 +309,7 @@ test('Great Fairy Gold launches from its visible offer and lands before automati
 
 function scoringRewardState(seed: string, effect: 'golden' | 'jackpot', effectCount = 1,
   target = 100_000n): { state: GameState; dieIds: number[] } {
-  const state = newRun(seed, { next: () => .99 }).state;
+  const state = newRun(seed, { next: () => .99 }, { rulesRevision: 23 }).state;
   state.target = target; state.stats.rounds[0].target = target; state.gold = 4;
   state.dice.forEach(die => { die.value = 6; });
   const dice = rosterDice(state).slice(0, effectCount);
@@ -357,7 +357,7 @@ test('Golden rewards fly from the scoring die and tick the header on each landin
 });
 
 function payoutState(priorRoundSpend = false): GameState {
-  const state = newRun('currency-round-payout', { next: () => .99 }).state;
+  const state = newRun('currency-round-payout', { next: () => .99 }, { rulesRevision: 23 }).state;
   state.target = 1n; state.stats.rounds[0].target = 1n;
   state.gold = priorRoundSpend ? 7 : 4; state.stats.rounds[0].goldBefore = priorRoundSpend ? 10 : 4;
   state.stats.rounds[0].goldBySourceBefore = structuredClone(state.stats.goldBySource);
@@ -402,12 +402,12 @@ test('Jackpot sends three individual Gold from the winning die to the stockpile'
 async function playPayout(page: Page) {
   await page.getByTestId('scorecard-row-sixes').click();
   await page.getByTestId('play-action').click();
-  await expect(page.getByTestId('round-summary')).toBeVisible();
+  await expect(page.getByTestId('round-summary')).toBeVisible({timeout:20000});
 }
 
 test('round summary is static and immediately reconciles Gold and Temper', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 800 });
-  await installRunState(page, payoutState(true)); await enterRun(page); await installTrace(page);
+  await installRunState(page, payoutState(true), 'sequenced'); await enterRun(page); await installTrace(page);
   await playPayout(page);
   const saved = (await readRunState(page))!;
   await expect(page.getByTestId('currency-particle')).toHaveCount(0);

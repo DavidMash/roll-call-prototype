@@ -16,7 +16,7 @@ import { canonicalPlayPreview } from './playPreview';
 
 const constant = (value = 0): RandomSource => ({ next: () => value });
 function game(): GameState {
-  const state = newRun('composable-special-dice', constant(0)).state;
+  const state = newRun('composable-special-dice', constant(0), { rulesRevision: 23 }).state;
   state.target = 1_000_000n;
   state.consumed = [];
   state.scorecardCycleConsumed = [];

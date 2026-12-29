@@ -33,7 +33,9 @@ for (const width of [320, 390, 430, 768, 1280]) {
     await expect(visit.getByRole('button',{name:'Next Chapter'})).toBeVisible();
     await expect.poll(async()=>(await readRunState(page))?.gold).toBe(50);
     await visit.getByRole('button',{name:'Next Chapter'}).click();
-    await expect(page.getByTestId('chapter-splash')).toHaveAttribute('data-chapter','2');
+    // This issued seed enters the Hunter encounter on the Chapter boundary.
+    await expect.poll(async () => (await readRunState(page))?.round).toBe(7);
+    await expect(page.getByRole('dialog',{name:'Introduction'})).toContainText('Hunter');
   });
 }
 test.describe('Deal recording',()=>{
@@ -42,6 +44,7 @@ test.describe('Deal recording',()=>{
   await page.goto('/inferno-lab?scene=die');
   await expect(page.getByRole('button',{name:'Skip dialogue'})).toBeVisible();
   await expect(page.locator('.encounter-intro strong')).toHaveText('THE INFERNO');
+  await page.getByRole('button',{name:/Skip dialogue/}).click();
   await expect(page.getByTestId('inferno-meter-screen')).toBeVisible();
   await page.getByRole('button',{name:'Continue',exact:true}).click();
   await expect(page.getByTestId('inferno-deal')).toBeVisible();

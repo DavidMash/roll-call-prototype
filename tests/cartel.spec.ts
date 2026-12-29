@@ -4,7 +4,7 @@ const dir = 'artifacts/phase-6c/cartel/';
 test('free play uses the development campaign', async ({ page }) => {
   await page.goto('/?seed=dispatch-147&speed=instant');
   await enterRun(page);
-  await expect.poll(async () => (await readRunState(page))?.rulesRevision).toBe(23);
+  await expect.poll(async () => (await readRunState(page))?.rulesRevision).toBe(34);
 });
 test('Cartel, patrol and debt review', async ({ browser, baseURL }) => {
   const context = await browser.newContext({
@@ -43,7 +43,7 @@ test('Cartel, patrol and debt review', async ({ browser, baseURL }) => {
     await button('Refuse delivery').click();
     await button('Confirm refusal').click();
     await expect(page.locator('.encounter-intro q')).toHaveText('We had an agreement.');
-    await expect(page.getByText('comes to collect.')).toBeVisible();
+    await expect(page.getByText('comes to collect.', {exact:true})).toBeVisible();
     await shot('debt');
     expect(errors).toEqual([]);
   } finally {

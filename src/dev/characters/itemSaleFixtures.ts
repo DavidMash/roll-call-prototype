@@ -18,7 +18,7 @@ export function isItemSaleFixture(id: string): id is ItemSaleFixture {
 }
 
 export function itemSaleStart(preset: ItemSaleFixture) {
-  const initial = newRun('item-sales-' + preset,undefined,preset==='saleStockpile'?{rulesRevision:17}:undefined);
+  const initial = newRun('item-sales-' + preset,undefined,{rulesRevision:preset==='saleStockpile'?17:23});
   const state = initial.state;
   const resolver = new Resolver(state);
   if (preset === 'saleShop' || preset === 'saleQuest') resolver.openShop();

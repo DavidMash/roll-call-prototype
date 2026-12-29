@@ -166,10 +166,11 @@ async function playFirstHand(browser: Browser, tipsEnabled: boolean) {
   const settled = (await readRunState(page))!;
   await expect(page.getByTestId('round-score-progress')).toHaveText(
     `${settled.score} / ${settled.target}`, { timeout: 10_000 });
+  await expect(page.getByTestId('stat-temper')).toHaveCount(0);
   const projection = {
     score: await page.getByTestId('round-score-progress').textContent(),
     gold: await page.getByTestId('stat-gold').getAttribute('aria-label'),
-    temper: await page.getByTestId('stat-temper').getAttribute('aria-label'),
+    temper: settled.temper,
     lives: await page.getByTestId('stat-lives').getAttribute('aria-label'),
     rerolls: await page.getByTestId('manual-reroll').getAttribute('aria-label'),
     consumed: await page.locator('.scorecard-row[data-state="used"]').evaluateAll(rows => rows.map(row => row.getAttribute('aria-label'))),

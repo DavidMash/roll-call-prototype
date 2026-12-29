@@ -15,7 +15,7 @@ import { unlockFixtureShop } from '../dev/kingdoms/fixtures';
 import { MemoryRunRepository } from './runRepository';
 import { chunkForResolution, sessionForState } from './ledger';
 import { dailyChallengeAt, replayDailyActions } from '../../server/dailyRunVerifier';
-import { POT_RULESET, CURRENT_RULESET, SUSTAINED_RULESET } from './rulesRevision';
+import { POWER_RULESET, POT_RULESET, CURRENT_RULESET, SUSTAINED_RULESET } from './rulesRevision';
 
 it('shuffles complete bags without boundary repeats and preserves historical Foundries', () => {
   for (let seed=0;seed<15;seed++) {
@@ -94,14 +94,14 @@ it('Vault spends only provisional Gold and never sells extra rolls',()=>{
 });
 
 
-it('keeps default Daily at 23 and supports exact trusted replay on 24',()=>{
-  expect(CURRENT_RULESET).toBe(SUSTAINED_RULESET);
-  for(const rules of [CURRENT_RULESET,POT_RULESET]){
+it('defaults Daily to 34 and replays issued revisions 23 and 24',()=>{
+  expect(CURRENT_RULESET).toBe(POWER_RULESET);
+  for(const rules of [CURRENT_RULESET,SUSTAINED_RULESET,POT_RULESET]){
     const daily=dailyChallengeAt(Date.now(),rules);
     const initial=replayDailyActions(daily,[]).state;
     const action={type:'MANUAL_REROLL' as const,dieIds:[initial.dice[0].id]};
     const replay=replayDailyActions(daily,[action]);
-    expect(replay.state.rulesRevision).toBe(rules===POT_RULESET?24:23);
+    expect(replay.state.rulesRevision).toBe(rules===POWER_RULESET?34:rules===POT_RULESET?24:23);
     expect(replay.state.dice).toEqual(dispatch(initial,action).state.dice);
   }
 });

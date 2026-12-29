@@ -92,7 +92,7 @@ describe('Curses and economy Run History audit', () => {
   });
 
   it('records ordinary Hollow Forge cost, rating, divisor, ceiling, and actual Temper spend', () => {
-    let state = newRun('hollow-forge-history', constant(.2)).state;
+    let state = newRun('hollow-forge-history', constant(.2), { rulesRevision: 23 }).state;
     state.diceInventory.instances[0].effects = [createDieEffect(0, 'hollow')];
     state.diceInventory.instances[1].effects = [createDieEffect(1, 'jackpot')];
     syncActiveDiceProjection(state);
@@ -111,7 +111,7 @@ describe('Curses and economy Run History audit', () => {
   });
 
   it('itemizes Golden and Jackpot in canonical earnings and reconciles both wallets', () => {
-    const state = newRun('canonical-economy-audit', constant(.99)).state;
+    const state = newRun('canonical-economy-audit', constant(.99), { rulesRevision: 23 }).state;
     state.target = 1n; state.stats.rounds[0].target = 1n;
     rosterDice(state)[0].effects = [createDieEffect(0, 'golden')];
     rosterDice(state)[1].effects = [createDieEffect(1, 'jackpot')];
@@ -133,7 +133,7 @@ describe('Curses and economy Run History audit', () => {
   });
 
   it('rolls back Greedy spend, Golden earnings, Vintage growth, and wallet state on Bust', () => {
-    const state = newRun('bust-cursed-economy-audit', constant(0)).state;
+    const state = newRun('bust-cursed-economy-audit', constant(0), { rulesRevision: 23 }).state;
     state.gold = 10; state.lives = 2; state.target = 1_000_000n;
     state.stats.rounds[0].target = state.target;
     const die = rosterDice(state)[0];
@@ -204,7 +204,7 @@ describe('Curses and economy Run History audit', () => {
   });
 
   it('labels Grease spend, activation multiplier, accumulated Charge, armed state, and consumption separately', () => {
-    const state = newRun('grease-history-audit', constant(.8)).state;
+    const state = newRun('grease-history-audit', constant(.8), { rulesRevision: 23 }).state;
     placeFlameInstance(state, 'greaseTheEngine', 100); recalculateMaxCharge(state); state.gold = 5;
     const activated = dispatch(state, { type: 'ACTIVATE_GREASE_THE_ENGINE' }, constant(.8)).state;
     const event = activated.historyV2.find(item => item.kind === 'flame_action'

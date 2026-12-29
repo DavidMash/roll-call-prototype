@@ -17,7 +17,7 @@ function restore(s: GameState) {
 }
 
 it.each([31, 32, 33, 34] as const)('claims and replays both rewards at revision %i', (revision) => {
-  expect(CURRENT_RULES_REVISION).toBe(23);
+  expect(CURRENT_RULES_REVISION).toBe(34);
   expect(rulesRevision(snapshotRuleset(revision))).toBe(revision);
   let s = newRun('interest', undefined, { rulesRevision: revision }).state;
   expect(infernoRewardEligible(s, 'higherInterest2')).toBe(false);

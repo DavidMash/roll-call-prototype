@@ -12,7 +12,7 @@ import { hunterReward } from './hunter';
 function contextualRun(speaker: string, chapter: number, due = true) {
   let n = 0;
   while (observationDue(String(n), speaker, chapter) !== due) n++;
-  const state = newRun(String(n)).state;
+  const state = newRun(String(n), undefined, { rulesRevision: 23 }).state;
   state.quests = emptyQuestJournal();
   return state;
 }

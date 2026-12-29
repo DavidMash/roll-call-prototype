@@ -134,7 +134,8 @@ test('skip, visibility and reload at each beat', async ({ page: p }) => {
       await p.keyboard.press('Enter');
       await expect(a).toHaveCount(0);
       await p.reload();
-      await enter(p);
+      await p.getByRole('button', { name: /^Continue Free Play/ }).click();
+      await expect(p.locator('.camp-film,.chapter-name').first()).toBeVisible();
       await p.waitForTimeout(800);
       await expect(a).toHaveCount(0);
       break;

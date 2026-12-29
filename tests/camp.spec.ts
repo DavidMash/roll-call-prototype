@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test';
-import { CURRENT_RULES_REVISION } from '../src/game/rulesRevision';
 import { newRun } from '../src/game/engine';
 import { Resolver } from '../src/game/effects';
 import { grantItem } from '../src/game/items';
@@ -9,7 +8,7 @@ import { enterRun, installRunState, readRunState } from './uiHelpers';
 test('Camp navigation, linked Tip and Dice offer refresh retain the same run', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript((key) => localStorage.setItem(key, 'true'), TIPS_ENABLED_STORAGE_KEY);
-  const { state } = newRun('camp-terminology');
+  const { state } = newRun('camp-terminology', undefined, { rulesRevision: 23 });
   state.gold = 100;
   new Resolver(state).openShop();
   grantItem(state, 'timeMachine');
@@ -40,5 +39,5 @@ test('Camp navigation, linked Tip and Dice offer refresh retain the same run', a
   await expect(page.getByRole('dialog', { name: 'Time Machine' })).toContainText('Use at Camp');
   const saved = await readRunState(page);
   expect(saved?.phase).toBe('shop');
-  expect(saved?.rulesRevision).toBe(CURRENT_RULES_REVISION);
+  expect(saved?.rulesRevision).toBe(state.rulesRevision);
 });

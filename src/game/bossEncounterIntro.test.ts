@@ -7,7 +7,7 @@ import type { GameState, RandomSource, RunMode } from './types';
 const constant = (value = .2): RandomSource => ({ next: () => value });
 
 function openShopBeforeRound(seed: string, currentRound: number, runMode: RunMode = 'normal'): GameState {
-  const state = newRun(seed, constant()).state;
+  const state = newRun(seed, constant(), { rulesRevision: 23 }).state;
   state.runMode = runMode;
   state.round = currentRound;
   new Resolver(state, constant()).openShop();

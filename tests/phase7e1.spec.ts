@@ -136,6 +136,7 @@ for(const k of movies) test('review '+k,async({browser,baseURL})=>{
 test('campaign receipts, assisted arrival and Pelt inspection',async({page:p})=>{
   await p.setViewportSize({width:390,height:844});
   await visit(p,'victory=ally','instant');
+  await p.locator('.resolution-film[data-phase=ready] footer button').click();
   await expect(p.locator('.cq-copy [data-character=pilgrim]')).toHaveAttribute('data-pose','pleased',{timeout:18000});
   await shot(p,'ally');
   await visit(p,'pockets&assignment=pilgrim&scene=lostLesson','instant');
