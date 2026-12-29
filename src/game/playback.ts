@@ -32,6 +32,7 @@ export const nextScorecardRefreshIndex = (events: GameEvent[], fromIndex: number
  */
 export function isPresentationSilentEvent(event: GameEvent | null | undefined): boolean {
   if (!event) return false;
+  if (event.treasuryCredit && event.board.treasury?.pot && (event.board.rulesRevision??1)>=30) return true;
   if (event.goldSource === 'treasury' || event.temperSource === 'treasury') return !event.treasuryCredit;
   if (event.type === 'DIE_ROLLED' || event.type === 'BOSS_CLEARED') return true;
   if (event.type === 'GOLD_ADDED') return event.goldSource === 'roundBase'

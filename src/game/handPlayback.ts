@@ -46,6 +46,7 @@ export function projectHandEvents(input: readonly GameEvent[], submitted: Action
   if (action === 'PLAY' && speed === 'instant') source = { ...source, events: settledHandTallies(source.events) };
   if (action === 'MANUAL_REROLL' || action === 'ACTIVATE_LIGHTNING_STRIKE')
     source = { ...source, events: manualRollFirst(source.events) };
+  source.events = winningFaces(source.events);
   const resolution = animated ? projectRiveDicePlayback(source) : source;
   const raw = resolution.events;
   const events: GameEvent[] = [];
@@ -132,3 +133,22 @@ export function projectHandEvents(input: readonly GameEvent[], submitted: Action
   return events;
 }
 
+
+// Keep the authoritative settle in the journal. Only hide the closing batch,
+// never an intervening roll that a later scoring package or mutation needs.
+function winningFaces(events: GameEvent[]) {
+  if ((events.at(-1)?.board.rulesRevision ?? 1) < 30 ||
+      !events.some(e => e.type === 'ROUND_SUMMARY_SHOWN')) return events;
+  let start = events.length - 1;
+  while (start > 0 && events[start].type !== 'DICE_REROLL_STARTED') start--;
+  if (!start || events[start].rollReason !== 'winning_settle' ||
+      events.slice(start + 1).some(e => e.handScore || e.type === 'DIE_FLIPPED')) return events;
+  const faces = new Map(events[start - 1].board.dice.map(d => [d.id, d.value]));
+  const ids = new Set(events[start].dieIds);
+  return events.flatMap((event, index) => {
+    if (index < start) return [event];
+    if (index === start || event.type === 'DIE_ROLLED') return [];
+    const dice = event.board.dice.map(d => ids.has(d.id) ? { ...d, value: faces.get(d.id) ?? d.value } : d);
+    return [{ ...event, board: { ...event.board, dice } }];
+  });
+}
