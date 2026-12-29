@@ -45,7 +45,7 @@ export function HexerEncounterScreen({ state, animatedDice, submit, instant, acc
   const assignment=state.quests?.contracts.at(-1);
   if (introduce) return <EncounterIntro accelerated={accelerated} name="THE HEXER" accent="#b4d798" line={(assignment?.curse && assignment.id===encounter.id ? presenterLine(state,assignment,true) : undefined) ?? encounter.firstLine}
     artwork={<div className="stage-second"><HexerEyes/></div>} done={() => setIntroduce(false)} instant={instant}/>;
-  if((state.rulesRevision??1)>=28&&assignment?.curse)return <EncounterDetails category="Quest · THE HEXER" color="#b4d798"
+  if((state.rulesRevision??1)>=28&&assignment?.curse)return <EncounterDetails questOffer category="Quest · THE HEXER" color="#b4d798"
     title="A Cursed Bargain" actions={<Button data-testid="hexer-continue" onClick={()=>submit({type:'CONTINUE_HEXER_ENCOUNTER',encounterId:encounter.id})}>CONTINUE</Button>}>
     <div className="quest-contract" data-testid="hexer-encounter">
       <button className="collector-sample" onClick={()=>setInspect(true)} aria-label="Inspect Cursed Die">

@@ -92,7 +92,7 @@ export function fusionEffectSummary(type: SpecialDieType, fromLevel: number, toL
       case 'workout': return `+${CONFIG.workoutPipsPerScore * level} PIPS per Score`;
       case 'blackMarket': return `+${10 * level} Gold per Hand, max +${100 * level}`;
       case 'bootleg': return `×${level} copied levels`;
-      case 'kingpin': return level===1?'Adds your current PIPS':`Adds ${level} times your current PIPS`;
+      case 'kingpin': return `Running PIPS ×${level+1}, including this Die`;
       case 'vintage': return `+${level} Gold per Score, max +${90 * level}`;
       case 'golden': return `${3 * level} Gold/Round`;
       case 'clockwork': return `${3 * level} controlled Rerolls`;

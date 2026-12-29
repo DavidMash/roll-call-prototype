@@ -105,7 +105,7 @@ export function QuestEncounter({ line, quest: q, round, state, submit, content, 
       done={() => act('SHOW_QUEST_OFFER')}/>;
   }
   if(q.stage==='offer' && !shipment?.room){
-    return <EncounterDetails category={'Quest · '+name.toUpperCase()} color={accent}
+    return <EncounterDetails questOffer category={'Quest · '+name.toUpperCase()} color={accent}
       title={q.lesson?'A Helping Hand':q.cartel?'Special Delivery':q.delivery?'Deliver the Cargo':q.terms.objective}
       actions={<>
         {!mandatoryQuest(q) && <Button variant="default" disabled={busy} onClick={()=>act('DECLINE_QUEST')}>Decline</Button>}

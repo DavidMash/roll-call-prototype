@@ -29,7 +29,8 @@ export function specialDieVerboseDescription(type: SpecialDieType, level: number
     heavyCargo: cargoDescription('Heavy', count),
     blackMarket: [text(`Gain ${10 * count}G in `), term('sellValue'), text(' whenever this Die is '), term('play', 'played'), text(`, up to ${100 * count}G in appreciation.`)],
     bootleg: [text(`At Round start, copy the effects of the Die immediately to the right at ×${count} their levels for this Round.`)],
-    kingpin: [text('When this Die '), term('score', 'Scores'), text(count===1?', add bonus PIPS equal to your current ':', add bonus PIPS equal to '+count+' times your current '), term('pips'), text('. Count this Die’s own PIPS before applying the bonus.')],
+    kingpin: [text('Scoring Dice resolve from left to right. Place Kingpin later in your Roster to multiply more '), term('pips'),
+      text(`. With 12 PIPS already scored and 4 from this Die, (12 + 4) ×${count+1} = ${16*(count+1)} PIPS. Later contributions miss this multiplier. Brittle increases the bonus when Forged with Kingpin.`)],
     fragileCargo: cargoDescription('Fragile', count),
     basic: [text(`This die's raw `), term('exposedFace'), text(` PIPS are multiplied by ${count}. Other PIPS bonuses are added afterward.`)],
     bonus: [text('Whenever this Die '), term('score', 'Scores'), text(`, it adds +${CONFIG.bonusPips * count} `), term('pips'), text(' to its contribution.')],
@@ -313,7 +314,7 @@ export function dieSummary(type: SpecialDieType, n: number, revision: RulesRevis
     fragileCargo: Math.min(100,n*5)+'% chance for Fragile Cargo to permanently become Basic when played in a Left Hand. Right Hands are safe.',
     blackMarket: 'Gains '+10*n+' Gold in sale value per Play. Up to +'+100*n+' Gold.',
     bootleg: 'Copies the Die to its right for the Round at ×'+n+' effect levels.',
-    kingpin: 'Adds bonus PIPS equal to '+(n===1?'':n+' times ')+'your current PIPS, including this Die’s own.',
+    kingpin: (n===1?'Doubles all':n===2?'Triples all':`Applies ×${n+1} to all`)+' PIPS accumulated so far, including this Die’s PIPS.',
   };
   return copy[type].trim();
 }

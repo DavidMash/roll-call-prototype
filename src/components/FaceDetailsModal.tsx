@@ -1,3 +1,5 @@
+import { policy } from '../game/cartel';
+import { contrabandTypes } from '../game/specialDice';
 import { Badge, Button, Group, Modal, Paper, ScrollArea, SimpleGrid, Stack, Text } from '@mantine/core';
 import { useEffect, useState } from 'react';
 import { activeFace, scoringPips } from '../game/dice';
@@ -22,11 +24,14 @@ function EffectPanel({ board, die, effect }: {
   board: Board; die: CollectibleDie; effect: DieEffectInstance;
 }) {
   const definition = SPECIAL_DICE[effect.type];
+  const permanent = die.effects.find(e=>e.type===effect.type);
   const details = effectDetails(die, effect, board.dieRoundState[die.id], board.rulesRevision ?? 1);
   return <Paper withBorder p="sm" className="die-details-effect" data-effect-id={effect.id}>
     <Group justify="space-between" align="center"><Text fw={900}><DieTypeLabel type={effect.type} level={effect.level} /></Text>
       <Badge size="sm" variant="light" className={`rarity-badge rarity-${definition.rarity}`}>{definition.rarity}</Badge></Group>
     <Text size="sm">{dieSummary(effect.type,effect.level,board.rulesRevision??1,!!effectOf(die,'pandora'))}</Text>
+    {(board.rulesRevision??1)>=21 && contrabandTypes.some(t=>t===effect.type) && permanent &&
+      <Text size="sm">If equipped · Police Detection +{policy.component+permanent.level*policy.perLevel}%. Storage adds nothing.</Text>}
     {board.participant?.hexer && effect.type==='greedy' && <Text size="sm">The Hexer takes up to 5 Gold from your wallet across this battle, then uses her own reserve. Win or escape to recover stolen Gold.</Text>}
     <details><summary>How it works</summary><RichDescription copy={definition.verboseDescription(effect.level, board.rulesRevision ?? 1)} /></details>
     {effect.type === 'chameleon' && <RichDescription copy={chameleonTieDetail} size="xs" className="die-effect-detail" />}

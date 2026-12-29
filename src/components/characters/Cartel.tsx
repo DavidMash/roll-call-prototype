@@ -1,5 +1,3 @@
-import { RichDescription } from '../RichDescription';
-import { term } from '../../game/richText';
 import { Button, Group, FocusTrap, Stack } from '@mantine/core';
 import { createCollectibleDie } from '../../game/dice';
 import { CollectibleDieVisual } from '../CollectibleDieVisual';
@@ -43,23 +41,24 @@ function label(d: ReturnType<typeof manifest>[number], includeId=true) {
 export function Risk({ state: s }: { state: GameState }) {
   if ((s.rulesRevision ?? 1) < 21) return null;
   const { goods, tax, chance } = risk(s);
-  if (!goods && !tax && !manifest(s).length && !currentQuest(s)?.cartel) return null;
+  const dice = manifest(s);
+  if (!goods && !tax && !dice.length && !currentQuest(s)?.cartel) return null;
+  const adjustment = -(s.quests?.favor.police ?? 0) * policy.favor;
+  const stopped = s.npcProgression.patrol?.suppressed;
   return (
     <details className="quest-contract camp-risk">
-      <summary>Police detection · {chance}%</summary>
-      <p>
-        {goods>0 && <>Roster +{goods}% · </>}{tax>0 && <>Tax Evasion +{tax}% · </>}Storage +0%
-      </p>
-      <p>
-        {s.npcProgression.patrol?.suppressed
-          ? 'Patrols have stopped for this Chapter.'
-          : <>Police relations affect the total. {manifest(s).length>0 && <>Each permanent Contraband <RichDescription copy={[term('diceEffect','effect')]}/> on your Roster adds 20% at Level I and 10% per extra level. Forged effects count separately. Clones count, temporary copies don’t.</>}</>}
-      </p>
-      {manifest(s).map((d) => (
-        <div key={d.id}>
-          {label(d,false)} {d.slot === 'storage' ? '· protected' : ''}
-        </div>
-      ))}
+      <summary>Police Detection — {chance}%</summary>
+      <p>Chance of being stopped by Police when traveling.</p>
+      {dice.map(d => <div key={d.id}>
+        {contrabandTypes.filter(type=>d.levels[type]).map(type=><div key={type}>
+          {SPECIAL_DICE[type].name} · Lv. {d.levels[type]} · {d.slot==='storage' ? 'Storage +0%' :
+            'D'+(d.index+1)+' +'+(policy.component+policy.perLevel*d.levels[type])+'%'}
+        </div>)}
+      </div>)}
+      {tax>0 && <div>Tax Evasion +{tax}%</div>}
+      {!stopped && !!(goods+tax) && !!adjustment && <div>Police relations {adjustment>0?'+':''}{adjustment}%</div>}
+      {stopped && <p>Police defeated this Chapter. Detection resumes next Chapter.</p>}
+      <strong>Total {chance}%</strong>
     </details>
   );
 }

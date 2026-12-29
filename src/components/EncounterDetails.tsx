@@ -8,12 +8,12 @@ import { formatExactScore } from '../game/copy';
 import { RichDescription } from './RichDescription';
 import { term } from '../game/richText';
 
-export function EncounterDetails({category,title,color,children,actions}:{
-  category:string; title:string; color:string; children:ReactNode; actions:ReactNode;
+export function EncounterDetails({category,title,color,children,actions,questOffer}:{
+  questOffer?:boolean; category:string; title:string; color:string; children:ReactNode; actions:ReactNode;
 }) {
   const heading=useRef<HTMLHeadingElement>(null);
   useEffect(()=>{heading.current?.focus({preventScroll:true});},[]);
-  return <section className="encounter-details" aria-label={category} data-testid="encounter-details">
+  return <section className="encounter-details" data-quest-offer={questOffer} aria-label={category} data-testid="encounter-details">
     <strong style={{color}}>{category}</strong>
     <h1 data-autofocus ref={heading} tabIndex={-1}>{title}</h1>
     {children}

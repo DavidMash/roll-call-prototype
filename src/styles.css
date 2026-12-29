@@ -2661,3 +2661,41 @@ button.run-map-node:focus-visible { outline: 2px solid white; outline-offset: 3p
 }
 @keyframes golden-breath { to { box-shadow: 0 0 0 1px #ffe693, 0 0 calc(9px + 22px * var(--light)) calc(1px + 4px * var(--light)) var(--halo); } }
 @keyframes gold-drift { 15% { opacity:.95; } 60%,100% { transform:translate(5px,-13px); opacity:0; } }
+
+/* Keep the decision in sight while the player reads a long Quest manifest. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .encounter-details[data-quest-offer] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr);
+    grid-template-rows: auto 1fr auto;
+    gap: 6px 12px;
+    margin: 0 auto;
+    width: min(100%, 62rem);
+    padding: 4px 8px max(4px, env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 104px);
+  }
+  .encounter-details[data-quest-offer] > .quest-contract {
+    grid-area: 1 / 2 / 4;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 10px;
+  }
+  .encounter-details[data-quest-offer] h1 { font-size: 1.12rem; margin: auto; }
+  .encounter-details[data-quest-offer] footer { margin: 0; gap: 5px; }
+  .encounter-details[data-quest-offer] footer button { flex: 1 0 auto; padding-inline: 8px; }
+  .quest-encounter .encounter-copy > .mantine-Group-root:last-child {
+    position: sticky;
+    bottom: 0;
+    background: #020202;
+    padding: 5px;
+  }
+}
+
+.item-target-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-block: 6px;
+  background: var(--mantine-color-body);
+}
+.item-target-actions button { min-height: 44px; flex: 1 0 auto; }

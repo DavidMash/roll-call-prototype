@@ -1,3 +1,5 @@
+import { dungeonReview } from './dungeonReview';
+import { pocketReview } from './pocketReview';
 import { createBossRuntime } from '../game/bosses';
 import { createCollectibleDie } from '../game/dice';
 import { visitorRetry } from './visitorRetry';
@@ -12,6 +14,22 @@ import { assignmentReview } from './assignmentReview';
 
 // Controlled checkpoints, never loaded from a player's slot.
 export function overkillReview(key: string) {
+  if (key === 'dungeon-camp') return dungeonReview();
+  if (key === 'mature') {
+    const s = pocketReview('ally',30);
+    placeFlameInstance(s,'sixPack',20);
+    const [first,second]=rosterDice(s);
+    first.effects=[createDieEffect(first.id,'kingpin',2)];
+    second.effects=[createDieEffect(second.id,'bootleg')];
+    syncActiveDiceProjection(s);
+    return s;
+  }
+  if (key === 'items') {
+    const s = newRun('items-31',undefined,{rulesRevision:31}).state;
+    grantItem(s,'littleInferno');
+    grantItem(s,'emergencyPack');
+    return s;
+  }
   if (key === 'teaching') return visitorRetry(30, false, true);
   if (key.startsWith('pelt')) {
     const s = assignmentReview('hunter', 1, 'active', 30);
