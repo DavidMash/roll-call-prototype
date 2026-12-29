@@ -136,7 +136,7 @@ export function Celebration({
         <header>
           <h1>KINGDOM CONQUERED</h1>
           <h2>{s.g.name}</h2>
-          <div>CHAPTER {s.chapter} COMPLETE</div>
+          {s.chapter>1 && <div>CHAPTER {s.chapter} COMPLETE</div>}
         </header>
         <div className="cq-facts">
           {s.hand && (

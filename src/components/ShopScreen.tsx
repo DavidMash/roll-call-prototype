@@ -129,7 +129,8 @@ export function ShopScreen({ risk, quest, guidance, board: resolvedBoard, invent
   const preparationRound = returnedFromBust ? board.round : board.round + 1;
   const upcomingBoss = board.bossSchedule[preparationRound];
   const upcoming = upcomingBoss && encounterInfo(board, preparationRound, upcomingBoss);
-  const preparationName = upcoming?.name ?? chapterLabel(preparationRound);
+  const roundHeading = (round:number) => board.runMode!=='scenario' && round<=6 ? `Round ${round}` : chapterLabel(round);
+  const preparationName = upcoming?.name ?? roundHeading(preparationRound);
   const retryRound = chapterRoundForRound(board.round);
   const [selectedSlot, setSelectedSlot] = useState<DiceSlotRef | null>(null);
   const [draggingSlot, setDraggingSlot] = useState<DiceSlotRef | null>(null);
@@ -306,7 +307,7 @@ export function ShopScreen({ risk, quest, guidance, board: resolvedBoard, invent
 
   return <Stack gap="xs" className="shop-screen">
     {returnedFromBust && <div className="shop-summary phase-sticky-header"><Paper px="sm" py={6} className="bust-shop-banner" data-testid="bust-shop-banner">
-      <Group justify="space-between" gap="xs" wrap="wrap"><div><Text size="sm" fw={850} c="red">{chapterLabel(returnedFromBust.round)} {recoveryCopy(returnedFromBust).title}</Text><Text size="xs" c="dimmed">{recoveryCopy(returnedFromBust).result}</Text></div>
+      <Group justify="space-between" gap="xs" wrap="wrap"><div><Text size="sm" fw={850} c="red">{roundHeading(returnedFromBust.round)} {recoveryCopy(returnedFromBust).title}</Text><Text size="xs" c="dimmed">{recoveryCopy(returnedFromBust).result}</Text></div>
         <Text fw={800} c="red" aria-label={`${board.lives} of ${maxLives} Hearts`}>{hearts(board.lives, maxLives)}</Text></Group></Paper>
     </div>}
     <Paper p="xs" className="shop-stage-shell" data-testid="shop-stage-indicator"><Group className="shop-stage-row" justify="space-between" gap="xs" wrap="nowrap">
@@ -470,13 +471,13 @@ export function ShopScreen({ risk, quest, guidance, board: resolvedBoard, invent
         {returnedFromBust ? `RETRY ROUND ${formatPlayerNumber(retryRound)}` : nextChapter ? departure : 'NEXT ROUND'} →</Button>} /></RunActionPortal>
 
     <Modal opened={bossDetailsOpen && !!upcomingBoss} onClose={() => setBossDetailsOpen(false)} centered
-      title={upcoming?.treasury || (upcoming?.kingdom && (board.rulesRevision??1)>=19) ? chapterLabel(preparationRound) : upcoming ? `${upcoming.tier} · ${upcoming.name}` : 'ENCOUNTER DETAILS'}
+      title={upcoming?.treasury || (upcoming?.kingdom && (board.rulesRevision??1)>=19) ? roundHeading(preparationRound) : upcoming ? `${upcoming.tier} · ${upcoming.name}` : 'ENCOUNTER DETAILS'}
       data-testid="shop-encounter-modal">
       {upcomingBoss && upcoming && (upcoming.treasury || (upcoming.kingdom && (board.rulesRevision??1)>=19)) ?
         <SpecialDetails preview info={upcoming} revision={board.rulesRevision??1} silenced={board.specialOfferEffects.silence}
           goal={scheduledStake(board,preparationRound,getEncounterGoalBreakdown(preparationRound,upcomingBoss,board.specialOfferEffects.silence,r=>board.bossSchedule[r],startingTargetForScenario(board.scenario),board.rulesRevision).finalGoal)}
           proceed={()=>setBossDetailsOpen(false)}/> : upcomingBoss && <Stack gap="sm">
-        <Text size="xs" fw={900} tt="uppercase" c="dimmed">Incoming · {chapterLabel(preparationRound)}</Text>
+        <Text size="xs" fw={900} tt="uppercase" c="dimmed">Incoming · {roundHeading(preparationRound)}</Text>
         <Text>{upcoming && <EncounterRule encounter={upcoming}/>}</Text>
         {upcoming && <Text size="sm">{upcoming.kingdom && (board.rulesRevision ?? 1) >= 19 ? "End Zone" : "Goal"} · {formatExactScore(targetForRound(preparationRound, upcomingBoss,
           r => board.bossSchedule[r], startingTargetForScenario(board.scenario), board.rulesRevision))}</Text>}

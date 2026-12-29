@@ -178,7 +178,7 @@ export function GameplayHeader({ board, seed, event, flamePresentation = [], dec
   const opening = (board.rulesRevision ?? 1) >= 26 ? chapterPosition(board.round).chapterRound === 6 && (!!board.infernoVisit || (board.shop?.kind === 'post_boss' && !board.bust)) : progressive(board) && board.round === 6 && (board.infernoVisit?.chapter === 1 || board.shop?.kind === 'post_boss');
   const chapter = chapterPosition(board.round + Number(opening));
   const stageLabel = board.runMode === 'scenario' ? `Scenario Round ${formatPlayerNumber(board.round)}`
-    : `Chapter ${formatPlayerNumber(chapter.chapterNumber)}, Round ${formatPlayerNumber(chapter.chapterRound)}`;
+    : chapter.chapterNumber===1 ? `Round ${formatPlayerNumber(chapter.chapterRound)}` : `Chapter ${formatPlayerNumber(chapter.chapterNumber)}, Round ${formatPlayerNumber(chapter.chapterRound)}`;
   const presentationByInstance = new Map(flamePresentation.map(item => [item.instanceId, item]));
   function resolvedContribution(instanceId: number, flameType: import('../game/types').Flame): { text: string; eventId: number } | null {
     if (!event) return null;
@@ -193,7 +193,7 @@ export function GameplayHeader({ board, seed, event, flamePresentation = [], dec
     <strong className="hud-stage-value">
       {board.runMode === 'scenario' ? <><span className="hud-stage-segment"><span className="hud-stage-letter">S</span></span>{' '}
         <span className="hud-stage-segment"><span className="hud-stage-letter">R</span>{formatPlayerNumber(board.round)}</span></>
-        : <><span className="hud-stage-segment"><span className="hud-stage-letter">C</span>{formatPlayerNumber(chapter.chapterNumber)}</span>{' '}
+        : <>{chapter.chapterNumber>1 && <span className="hud-stage-segment"><span className="hud-stage-letter">C</span>{formatPlayerNumber(chapter.chapterNumber)}</span>}
           <span className="hud-stage-segment"><span className="hud-stage-letter">R</span>{formatPlayerNumber(chapter.chapterRound)}</span></>}
     </strong>
   </span>;

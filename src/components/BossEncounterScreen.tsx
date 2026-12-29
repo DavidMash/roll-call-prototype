@@ -25,7 +25,7 @@ export function BossEncounterScreen({ board, busy, submit }: {
     <div className="boss-encounter-light" aria-hidden="true" />
     <Paper className="boss-encounter-card">
       <Stack align="center" gap="md">
-        <Badge className="boss-encounter-tier" variant="light">{tier} · {chapterLabel(intro.round)}</Badge>
+        <Badge className="boss-encounter-tier" variant="light">{tier} · {board.runMode!=='scenario' && intro.round<=6 ? `Round ${intro.round}` : chapterLabel(intro.round)}</Badge>
         <Text className="boss-encounter-kicker">ENCOUNTER AHEAD</Text>
         <Title id="boss-encounter-name" order={1}>{boss.name}</Title>
         <Text className="boss-encounter-rule" ta="center">{boss.treasury?.mechanic === 'juggler' ? 'Manually Play a Left Hand to roll an extra available Die and earn Gold. Up to 25 Gold.' : <EncounterRule encounter={boss}/>}</Text>

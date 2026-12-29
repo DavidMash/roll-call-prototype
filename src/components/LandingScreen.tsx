@@ -65,9 +65,9 @@ export function LandingScreen({ identityLevel, quiet, unavailable, failedLoads, 
     ((resumableRun.rulesRevision ?? 1) >= 26 && chapterPosition(resumableRun.round).chapterRound === 6 && (resumableRun.infernoVisit ||
       (resumableRun.shop?.kind === 'post_boss' && !resumableRun.bust)) ? 1 : 0)) : null;
   const summary = resumableRun && position
-    ? `C${position.chapterNumber} R${position.chapterRound} · ${formatPlayerNumber(resumableRun.gold)}G · ${lifeDisplay(resumableRun.lives)}` : '';
+    ? `${position.chapterNumber>1?`C${position.chapterNumber} `:""}R${position.chapterRound} · ${formatPlayerNumber(resumableRun.gold)}G · ${lifeDisplay(resumableRun.lives)}` : '';
   const continueLabel = resumableRun && position
-    ? `Continue Free Play, Chapter ${position.chapterNumber} Round ${position.chapterRound}, ${formatPlayerNumber(resumableRun.gold)} Gold, ${formatPlayerNumber(resumableRun.lives)} ${resumableRun.lives === 1 ? 'life' : 'lives'}` : '';
+    ? `Continue Free Play, ${position.chapterNumber>1?`Chapter ${position.chapterNumber} `:""}Round ${position.chapterRound}, ${formatPlayerNumber(resumableRun.gold)} Gold, ${formatPlayerNumber(resumableRun.lives)} ${resumableRun.lives === 1 ? 'life' : 'lives'}` : '';
   const showHighestScore = records.highestScore !== null && BigInt(records.highestScore) > 0n;
   const showFurthestRound = records.furthestRoundReached !== null && records.furthestRoundReached > 1;
   const hasSecondaryFreePlay = resumableRun !== null && !freePlayChoice;

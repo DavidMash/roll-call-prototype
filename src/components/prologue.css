@@ -9,42 +9,17 @@
   padding: 8px 8px 52px;
   text-align: center;
 }
-.prologue h1 {
+.prologue h1.chapter-name {
   margin: 0;
   font: 950 min(14vw, 22dvh, 110px) / 1.12 var(--mantine-font-family, system-ui);
   letter-spacing: 0.025em;
 }
-.prologue h1 > span:first-child {
+.prologue .chapter-name > span:first-child {
   display: block;
   animation: prologue-light calc(var(--length) * 0.15) calc(var(--length) * 0.055) both;
 }
-.title-heat {
-  position: relative;
-  margin: 0.15em 0.06em 0;
-  display: flex;
-  justify-content: space-between;
-  color: #ff4824;
-  font-size: 0.52em;
-}
-.title-heat span,
 .chapter-name strong {
   animation: prologue-light calc(var(--length) * 0.18) calc(var(--length) * 0.32) both;
-}
-.prologue:not([data-treatment='A']) .title-heat span {
-  animation-name: prologue-ignite;
-}
-.prologue[data-treatment='C'] .title-heat span {
-  animation-delay: calc(var(--length) * (0.27 + var(--i) * 0.036));
-}
-.title-heat i {
-  position: absolute;
-  background: #ffb534;
-  width: 0.074em;
-  aspect-ratio: 1;
-  animation: prologue-ash calc(var(--length) * 0.29) ease-out both;
-}
-.title-heat i:nth-child(odd) {
-  background: #ff5920;
 }
 .prologue .chapter-name {
   font:
@@ -61,7 +36,7 @@
   font-size: 1.03em;
   text-wrap: balance;
 }
-.prologue button {
+.prologue > button {
   position: absolute;
   bottom: max(10px, env(safe-area-inset-bottom));
   background: #080b0c;
@@ -79,28 +54,47 @@
     opacity: 1;
   }
 }
-@keyframes prologue-ignite {
-  0% {
-    opacity: 0;
-  }
-  50% {
-    color: #ffcb63;
-    text-shadow: 0 0 0.38em #ff6500;
+
+.first-title,
+.first-title :is(.opening-away, .id-layer, .id-mark) {
+  position: absolute;
+  inset: 0;
+}
+.first-title .opening-away {
+  background: #080b0e;
+  overflow: hidden;
+  pointer-events: none;
+}
+.first-title .id-mark {
+  display: grid;
+  place-items: center;
+}
+.first-title .id-mark h1 {
+  font-size: min(23vw, 26dvh, 11rem);
+}
+.first-title .id-mark .landing-inferno {
+  filter: drop-shadow(0 0 calc(var(--heat) * 0.32em) var(--id-core));
+}
+.first-title .id-ash {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  background: var(--id-spark);
+  box-shadow: 0 0 7px var(--id-body);
+}
+.prologue .chapter-name {
+  color: #fff3d6;
+  animation: chapter-out var(--length) both;
+}
+@keyframes chapter-out {
+  0%,
+  85% {
+    opacity: 1;
   }
   100% {
-    opacity: 1;
-    text-shadow: 0 0 0.2em #fd421e88;
+    opacity: 0;
   }
 }
-@keyframes prologue-ash {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  20% {
-    opacity: 0.9;
-  }
-  100% {
-    transform: translate(var(--drift), -1.3em);
-  }
+.prologue > button {
+  z-index: 1;
 }

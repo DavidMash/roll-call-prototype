@@ -1,3 +1,5 @@
+import { fireIdentity, ramp } from './infernoPalette';
+import { OpeningMark } from './OpeningMark';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { PlaybackSpeed } from '../game/playback';
 import { guardian, type KingdomId } from '../game/kingdoms';
@@ -15,6 +17,7 @@ export function Prologue({
   done,
   run,
   treatment = 'B',
+  backdrop,
 }: {
   chapter: number;
   id: KingdomId;
@@ -23,13 +26,15 @@ export function Prologue({
   done: () => void;
   run?: GameState;
   treatment?: string;
+  backdrop?: React.ReactNode;
 }) {
   const title = chapter === 1;
+  const [progress, advance] = useState(0);
   const [visit, setVisit] = useState(false);
   const completed = useRef(false);
   const callback = useRef(done);
   callback.current = done;
-  const duration = (title ? 2500 : 2250) * (speed === 'accelerated' ? 0.5 : 1);
+  const duration = (title ? 3500 : 2000) * (speed === 'accelerated' ? 0.5 : 1);
   const g = guardian(id);
   function finish() {
     if (completed.current) return;
@@ -42,8 +47,23 @@ export function Prologue({
       finish();
       return;
     }
-    const token = setTimeout(finish, duration);
-    return () => clearTimeout(token);
+    if (!title) {
+      const token = setTimeout(finish, duration);
+      return () => clearTimeout(token);
+    }
+    const start = performance.now();
+    let token = 0;
+    function tick(now: number) {
+      const x = (now - start) / duration;
+      if (x >= 1) {
+        finish();
+        return;
+      }
+      advance(x);
+      token = requestAnimationFrame(tick);
+    }
+    token = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(token);
   }, [duration, speed]);
   if (visit && run)
     return (
@@ -57,32 +77,14 @@ export function Prologue({
       style={{ '--length': duration + 'ms', '--primary': g.primary } as CSSProperties}
     >
       {title ? (
-        <h1 aria-label="Roll Call Inferno">
-          <span>ROLL CALL</span>
-          <span className="title-heat">
-            {Array.from('INFERNO', (c, i) => (
-              <span key={i} style={{ '--i': i } as CSSProperties}>
-                {c}
-              </span>
-            ))}
-            {!still &&
-              treatment !== 'A' &&
-              Array.from({ length: treatment === 'C' ? 27 : 14 }, (_, i) => (
-                <i
-                  aria-hidden
-                  key={i}
-                  style={
-                    {
-                      left: ((i * 37) % 97) + '%',
-                      bottom: ((i * 7) % 34) + '%',
-                      animationDelay: duration * (0.32 + (i % 6) * 0.021) + 'ms',
-                      '--drift': ((i % 5) - 2) * 0.28 + 'em',
-                    } as CSSProperties
-                  }
-                />
-              ))}
-          </span>
-        </h1>
+        <div className="first-title" data-logo="B" data-quiet={still} {...fireIdentity()}>
+          {progress < 0.16 && backdrop && (
+            <div inert className="opening-away" style={{ opacity: 1 - ramp(progress, 0, 0.16) }}>
+              {backdrop}
+            </div>
+          )}
+          <OpeningMark x={progress} still={still} />
+        </div>
       ) : (
         <h1 className="chapter-name">
           <span>CHAPTER {formatPlayerNumber(chapter)}</span>

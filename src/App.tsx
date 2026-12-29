@@ -598,17 +598,17 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
     </Button>}
     {cloudAccount.accountError && <Alert color="red" role="alert">{cloudAccount.accountError}</Alert>}
   </Stack> : undefined;
-  if (atLanding || !canPlay) return <>{canPlay && <CloudAccountControl account={cloudAccount} profile={playerProfiles.ownerProfile}
+  const landing = (opening=false) => <>{canPlay && <CloudAccountControl account={cloudAccount} profile={playerProfiles.ownerProfile}
     disabled={welcome.needed}
     onOpenProfile={() => void playerProfiles.openOwner()}
     signInPrompt={dailySignInPromptOpen ? 'Sign in to play the Daily Run and to save your progress.' : null}
     onSignInPromptClose={() => setDailySignInPromptOpen(false)} />}
     <Container size={1180} px={{ base: 6, sm: 'sm' }} py={8} className="landing-container" inert={welcome.needed}>
-      <LandingScreen identityLevel={resolvedOwner ? resumableRun?.engulfmentLevel ?? 0 : 0} quiet={game.reducedMotion} unavailable={{
+      <LandingScreen identityLevel={!opening && resolvedOwner ? resumableRun?.engulfmentLevel ?? 0 : 0} quiet={game.reducedMotion} unavailable={{
         normal: !normalGame.storageReady, daily: !dailyGame.storageReady, scenario: !scenarioGame.storageReady,
       }} failedLoads={[normalGame, dailyGame, scenarioGame].flatMap((mode, i) =>
         mode.persistenceStatus.kind === 'loadFailed' ? [['Free Play','Daily Run','Scenarios'][i]] : [])}
-      freePlayChoice={!!cloudAccount.sync.conflict} scenarioChoice={!!scenarioSave.sync.conflict} resumableRun={resumableRun} gate={gate}
+      freePlayChoice={!!cloudAccount.sync.conflict} scenarioChoice={!!scenarioSave.sync.conflict} resumableRun={opening?null:resumableRun} gate={gate}
       records={playerRecordSync.records} daily={dailyRun} accountId={cloudAccount.user?.id ?? null}
       admin={cloudAccount.admin}
       onDaily={() => { void startDailyFromLanding(); }}
@@ -627,6 +627,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
     </Container>{canPlay && <PlayerProfileModal controller={playerProfiles} account={cloudAccount} />}
     {welcome.needed && welcomeReady && <PlaytestWelcome key={cloudAccount.user?.id} onDismiss={welcome.dismiss} />}
     {canPlay && !welcome.needed && <AchievementNotification controller={playerProfiles} />}</>;
+  if (atLanding || !canPlay) return landing();
   const stop = state.routing?.gate?.stop;
   const street = (state.rulesRevision??1)>=21 && (stop?.at==='patrol'||(state.shop?.road==='police'&&stop?.source==='police')||stop?.source==='cartel-debt'||stop?.source==='hexer-revenge');
   const runDialogs = <>
@@ -640,8 +641,8 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
       context={playtestNoteContext} ensureArchived={ensureCurrentRunArchived}
       onClose={() => setPlaytestNoteContext(null)} />}
   </>;
-  if (event?.type==='CHAPTER_STARTED' && event.kingdom && (state.rulesRevision ?? 1) >= 26 && runMode==='normal')
-    return <Prologue key={event.id} chapter={event.chapterNumber??1} id={event.kingdom} speed={state.chapterOpening?.rewinds?'instant':speed} still={game.reducedMotion} done={game.continuePlayback} run={state}/>
+  if (event?.type==='CHAPTER_STARTED' && runMode!=='scenario' && (event.kingdom || event.chapterNumber===1))
+    return <Prologue key={event.id} chapter={event.chapterNumber??1} backdrop={event.chapterNumber===1?landing(true):undefined} id={event.kingdom??'clockwork'} speed={state.chapterOpening?.rewinds || (event.chapterNumber===1&&!freshRunEntry)?'instant':speed} still={game.reducedMotion} done={game.continuePlayback} run={runMode==='normal'&&(state.rulesRevision??1)>=26?state:undefined}/>
   // A lesson completed on the last play has a journal acknowledgment but no decision.
   // Its guarantee is presented by the same identified visitor as an earlier lesson.
   if(!busy && lastLesson && quest)
@@ -810,7 +811,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
         : board.phase === 'lost' || board.phase === 'error' ? <Stack gap="sm">
           <Paper p="xl" ta="center" className="end-state">
             <Title order={2}>{board.phase === 'lost' ? 'Run Over' : 'Resolution stopped'}</Title>
-            <Text mt="sm">{board.phase === 'lost' && board.bust ? `Bust on ${chapterLabel(board.bust.round)}: ${formatScoreProgress(board.bust.score, board.bust.target)}. No lives remain.` : state.stats.resolutionError}</Text>
+            <Text mt="sm">{board.phase === 'lost' && board.bust ? `Bust on ${board.runMode!=='scenario'&&board.bust.round<=6?`Round ${board.bust.round}`:chapterLabel(board.bust.round)}: ${formatScoreProgress(board.bust.score, board.bust.target)}. No lives remain.` : state.stats.resolutionError}</Text>
             <Text size="sm" c="dimmed" mt="sm">Run details and event history are available in Run Info.</Text>
             {runMode === 'scenario' ? <><Group justify="center" mt="lg"><Button onClick={() => restart(`scenario-${state.scenario?.id}-${freshSeed()}`)}>TRY AGAIN</Button>
               <Button variant="default" onClick={() => setScenarioView('browser')}>BACK TO SCENARIOS</Button></Group>
