@@ -24,6 +24,7 @@ export function journey(
   stop = 'study',
   shopping?: 'buy' | 'pass',
   until?: 'settlement' | 'merchant' | 'reward' | 'onroad' | 'taught' | 'second',
+  study?: { observe: (state: Resolution['state']) => void; invest?: boolean },
 ) {
   let r = newRun(seed, undefined, { rulesRevision: revision }),
     s = r.state;
@@ -62,6 +63,7 @@ export function journey(
     r = next;
     s = next.state;
     chunks.push(next.ledgerChunk);
+    study?.observe(s);
   }
   function act(a: Action) {
     const gold = s.gold,
@@ -181,6 +183,15 @@ export function journey(
       if(destination===s.round+1&&!s.bust)break;
       if (stop === 'full' && s.round === 9) break;
       const stages = availableShopStages(s);
+      if (study?.invest && !s.bust && stages.includes('flames')) {
+        const ember = s.flameSlots.find(f => f?.stage === 'ember');
+        if (ember && s.gold > 0) {
+          stage('flames');
+          const buy = { type: 'STOKE_FLAME', flameInstanceId: ember.instanceId,
+            amount: Math.min(100 - ember.investedGold, s.gold) } as const;
+          if (!validateAction(s, buy)) act(buy);
+        }
+      }
       if (
         !s.bust &&
         stages.includes('shop') &&
