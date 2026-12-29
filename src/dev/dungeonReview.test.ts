@@ -10,7 +10,11 @@ import { battlePlays } from '../game/battleAvailability';
 import { TeamBattle } from '../game/teamBattle';
 import { Resolver } from '../game/effects';
 import { snapshotRuleset, rulesRevision, CURRENT_RULES_REVISION } from '../game/rulesRevision';
-import { dispatch } from '../game/engine';
+import { dispatch, validateAction } from '../game/engine';
+import { acknowledgeBattle } from '../game/battlePersistence';
+import { observeBattle } from '../game/npcObservation';
+import { planNpc } from '../game/npcController';
+import { unlockFixtureShop } from './kingdoms/fixtures';
 import { syncActiveDiceProjection } from '../game/inventory';
 import { activeEncounterDice } from '../game/bosses';
 import { journey } from './camp/journey';
@@ -98,4 +102,31 @@ it('keeps unlocked identities through a reorder and ignores Free Plays', () => {
   const hand = encounterHandIds(s).find((h) => h !== 'chance' && legalHandCombinations(s, h).length)!;
   r.play(hand, [41]);
   expect(s.boss).toMatchObject({ activeDieIds: [41, 18] });
+});
+
+it('recovers the opening before playback and resets physical locks on a compulsory retry', () => {
+  const s = dungeonReview(2);
+  const launch = guardianLaunch(s);
+  const { battle: b } = openEncounter(s, launch);
+  if (b instanceof TeamBattle) throw Error('unexpected ally');
+  expect(restoreBattle(s).inspect('human').board.boss).toMatchObject({ activeDieIds: [41] });
+  for (let i = 0; i < 96 && !b.result; i++) {
+    const board = b.inspect('human').board;
+    const reroll = board.dice
+      .map((d) => ({ type: 'MANUAL_REROLL' as const, dieIds: [d.id] }))
+      .find((a) => !validateAction(board, a));
+    const move =
+      b.active === 'opponent'
+        ? planNpc(observeBattle(b), launch.controller).action
+        : (battlePlays(board)[0] ?? reroll);
+    if (!move) throw Error('No legal move');
+    const cmd = b.command(move);
+    expect(b.submit(cmd).error).toBeFalsy();
+    acceptedBattleCommand(s, b, cmd);
+  }
+  expect(b.result?.outcome).toBe('defeat');
+  acknowledgeBattle(s, b.result!.id);
+  unlockFixtureShop(s);
+  const retry = openEncounter(s, guardianLaunch(s)).battle;
+  expect(retry.inspect('human').board.boss).toMatchObject({ activeDieIds: [41], startingDieId: 41 });
 });

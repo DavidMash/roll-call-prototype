@@ -2683,9 +2683,11 @@ button.run-map-node:focus-visible { outline: 2px solid white; outline-offset: 3p
   .encounter-details[data-quest-offer] h1 { font-size: 1.12rem; margin: auto; }
   .encounter-details[data-quest-offer] footer { margin: 0; gap: 5px; }
   .encounter-details[data-quest-offer] footer button { flex: 1 0 auto; padding-inline: 8px; }
+  .quest-encounter .caravan-decision > .mantine-Group-root:last-child,
   .quest-encounter .encounter-copy > .mantine-Group-root:last-child {
     position: sticky;
-    bottom: 0;
+    bottom: max(4px, env(safe-area-inset-bottom));
+    z-index: 1;
     background: #020202;
     padding: 5px;
   }
