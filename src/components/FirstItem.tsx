@@ -1,27 +1,43 @@
-import { useLayoutEffect, useRef } from 'react';
+import { ScoreInTransit } from './RoundScoreTransfer';
+import { useContext, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { ItemInstance } from '../game/types';
 import { ItemIcon } from './ItemIcon';
 import { ITEMS } from '../game/items';
 
 export interface FirstReceipt {
+  reveal?: boolean;
   run: string;
   item: ItemInstance;
   origin: { x: number; y: number } | null;
 }
 
 // The transaction is already complete. Never submit from an animation callback.
-export function FirstItem({
-  receipt,
-  still,
-  fast,
-  finish,
-}: {
+export function FirstItem(props: FlightProps & {busy: boolean}) {
+  const moving = useContext(ScoreInTransit);
+  const pending = props.receipt.item.type === 'pelt' && (props.busy || moving);
+  useLayoutEffect(() => {
+    if (!pending || props.still) return;
+    const slots = document.querySelectorAll<HTMLElement>(`[data-pocket="${props.receipt.item.id}"]`);
+    slots.forEach(slot => slot.dataset.receiving = 'true');
+    return () => slots.forEach(slot => { delete slot.dataset.receiving; });
+  }, [pending, props.receipt, props.still]);
+  return pending ? null : <ItemFlight {...props} />;
+}
+
+interface FlightProps {
   receipt: FirstReceipt;
   still: boolean;
   fast: boolean;
   finish: () => void;
-}) {
+}
+
+function ItemFlight({
+  receipt,
+  still,
+  fast,
+  finish,
+}: FlightProps) {
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const slot = [...document.querySelectorAll<HTMLElement>(`[data-pocket="${receipt.item.id}"]`)].find(
@@ -35,7 +51,7 @@ export function FirstItem({
     const duration = fast ? 210 : 470;
     const tracks: Animation[] = [];
     const area = slot.closest('.header-item-inventory')!;
-    tracks.push(area.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: duration * 0.45 }));
+    if (receipt.reveal !== false) tracks.push(area.animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: duration * 0.45 }));
     if (!still) {
       const box = slot.getBoundingClientRect();
       const x = box.x + box.width / 2,
@@ -47,10 +63,10 @@ export function FirstItem({
       const flight = ghost.animate(
         [
           { transform: at(start.x, start.y, 1), opacity: 0 },
-          { transform: at(start.x, start.y, 1), opacity: 1, offset: 0.12 },
+          { opacity: 1, offset: 0.12 },
           { transform: at(x, y, 0.68), opacity: 1 },
         ],
-        { duration, easing: 'cubic-bezier(.25,.35,.25,1)' },
+        { duration, easing: 'cubic-bezier(.333,.08,.667,.41333)' },
       );
       flight.onfinish = () => {
         delete slot.dataset.receiving;

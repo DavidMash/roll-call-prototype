@@ -207,6 +207,11 @@ function signedAmount(plan: TransferPlan): number {
   return plan.direction === 'gain' ? plan.amount : -plan.amount;
 }
 
+// Also supports future presentation-only counters without owning their balance.
+export function flightEndpoints(source: Anchor | undefined, destination: Anchor | undefined) {
+  return { from: resolveAnchor(source), to: resolveAnchor(destination) };
+}
+
 function hasUsableFlight(plan: TransferPlan): boolean {
   const header = resolveAnchor({ selector: `[data-testid="stat-${plan.currency}"]` });
   return plan.direction === 'spend'
@@ -302,7 +307,7 @@ export class CurrencyTransferController {
   }
 
   prepareResolution(before: GameState, next: GameState, action: Action, events: GameEvent[], activation: Point | null, instant = false) {
-    if (instant && before.infernoVisit && action.type === 'STOKE_FLAME') return this.cancelAndSnap(next.gold, next.temper);
+    if (instant) return this.cancelAndSnap(next.gold, next.temper);
     this.treasuryCredits = new Map(events.filter(e => e.treasuryCredit).map(e => [e.board.treasury!.credited ?? 0, { treasuryCredit: e.treasuryCredit, amount: e.amount }]));
     this.committed = { gold: next.gold, temper: next.temper };
     this.pendingDieGold = events.reduce((sum, event) => sum + (event.type === 'GOLD_ADDED' && (event.goldSource === 'golden' || event.goldSource === 'jackpot')
@@ -458,10 +463,12 @@ export class CurrencyTransferController {
       return;
     }
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    const resolved = plans.map(plan => ({ plan,
-      from: plan.direction === 'spend' ? resolveAnchor({ selector: `[data-testid="stat-${plan.currency}"]` }) : resolveAnchor(plan.source),
-      to: plan.direction === 'spend' ? resolveAnchor(plan.destination) : resolveAnchor({ selector: `[data-testid="stat-${plan.currency}"]` }),
-    }));
+    const resolved = plans.map(plan => {
+      const wallet = { selector: `[data-testid="stat-${plan.currency}"]` };
+      const endpoints = plan.direction === 'spend'
+        ? flightEndpoints(wallet, plan.destination) : flightEndpoints(plan.source, wallet);
+      return { plan, ...endpoints };
+    });
     const animated = reducedMotion ? [] : resolved.filter(item => item.from && item.to);
     const immediate = resolved.filter(item => reducedMotion || !item.from || !item.to);
     if (immediate.length) {
@@ -473,7 +480,10 @@ export class CurrencyTransferController {
       }
       this.publish({ gold: nextGold, temper: nextTemper });
     }
-    const total = animated.reduce((sum, item) => sum + item.plan.amount, 0);
+    // Preserve unit arrivals for everyday transfers. Large balances travel in
+    // bounded groups, with the remainder distributed exactly across arrivals.
+    const count = (plan: TransferPlan) => Math.min(plan.amount, 96);
+    const total = animated.reduce((sum, item) => sum + count(item.plan), 0);
     if (!total) { this.publish({ gold, temper, active: false }); return; }
     const stagger = total <= 1 ? 0 : Math.max(TRANSFER_TIMING.minStaggerMs,
       Math.min(TRANSFER_TIMING.maxStaggerMs, TRANSFER_TIMING.burstWindowMs / (total - 1)));
@@ -483,7 +493,9 @@ export class CurrencyTransferController {
     let ordinal = 0;
     this.pendingTicks += total;
     this.publish({ active: true });
-    for (const item of animated) for (let unit = 0; unit < item.plan.amount; unit++) {
+    for (const item of animated) for (let unit = 0; unit < count(item.plan); unit++) {
+      const size = count(item.plan);
+      const value = Math.floor(item.plan.amount / size) + Number(unit < item.plan.amount % size);
       // Each Jackpot level launches three coins together. Keep the individual landing ticks.
       const jackpot = item.plan.sourceName === 'jackpot';
       const lane = jackpot ? unit % 3 : 0;
@@ -494,15 +506,19 @@ export class CurrencyTransferController {
         const particle: CurrencyParticle = { id: this.nextParticleId++, currency: item.plan.currency,
           direction: item.plan.direction, from: item.from!, to: item.to!, duration: flightDuration, sourceName: item.plan.sourceName,
           ...(jackpot ? { arcX: (lane - 1) * 24 } : {}) };
-        if (item.plan.direction === 'spend') this.tick(item.plan.currency, -1);
+        if (item.plan.direction === 'spend') this.tick(item.plan.currency, -value);
         this.publish({ particles: [...this.snapshot.particles, particle] });
         this.timeout(() => {
           if (generation !== this.generation) return;
-          if (item.plan.direction === 'gain') this.tick(item.plan.currency, 1);
+          if (item.plan.direction === 'gain') {
+            this.tick(item.plan.currency, value);
+            if (unit === size - 1) document.querySelector('[data-testid="stat-' + item.plan.currency + '"]')
+              ?.animate?.([{ filter: 'brightness(1.6)' }, { filter: 'none' }], 160);
+          }
           const particles = this.snapshot.particles.filter(current => current.id !== particle.id);
           const pendingSpend = this.snapshot.pendingSpend;
           const landedSpend = pendingSpend && item.plan.spendTargetId === pendingSpend.targetId
-            ? { ...pendingSpend, landed: Math.min(pendingSpend.total, pendingSpend.landed + 1) } : pendingSpend;
+            ? { ...pendingSpend, landed: Math.min(pendingSpend.total, pendingSpend.landed + value) } : pendingSpend;
           const spendComplete = !!landedSpend && landedSpend.landed >= landedSpend.total;
           this.publish({ particles, active: this.pendingTicks > 0 || particles.length > 0 || spendComplete,
             pendingSpend: landedSpend });

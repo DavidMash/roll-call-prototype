@@ -391,10 +391,20 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
         else if (last?.settlement && last.stage !== 'rewards' && (action.type === 'SETTLE_QUEST' || action.type === 'REFUSE_QUEST')
           && next.routing?.gate?.stop.source !== 'cartel-debt') setArrival('receipt');
       }
-      if (speed !== 'instant' && !inventoryVisible(before) && next.itemInventory.discovered) {
-        // Immediate purchases omit cosmetic events. Only the installed slot is authoritative.
-        const item = next.itemInventory.slots.find(i => i !== null);
-        if (item) setFirst({run: currentRun, item, origin: activation});
+      if (speed !== 'instant') {
+        // Hunt receipts require a new installed identity. A sale or rewind is not a capture.
+        const reveal = !inventoryVisible(before) && next.itemInventory.discovered;
+        const item = next.itemInventory.slots.find(i => i && (reveal || (i.type === 'pelt'
+          && !before.itemInventory.slots.some(old => old?.id === i.id)
+          && (action.type === 'RESOLVE_PELT' || resolution.events.some(e =>
+            e.itemDetails?.source === 'hunt' && e.itemId === i.id)))));
+        if (item) {
+          const row = item.type === 'pelt' && before.prey
+            ? document.querySelector('[data-testid="scorecard-row-' + before.prey.hand + '"]')?.getBoundingClientRect() : null;
+          const origin = row?.width && row.top >= 0 && row.bottom <= innerHeight
+            ? { x: row.left + row.width / 2, y: row.top + row.height / 2 } : activation;
+          setFirst({run: currentRun, item, origin, reveal});
+        }
       }
       tips.advance(action);
       if(visitor && (action.type==='SETTLE_QUEST'||action.type==='REFUSE_QUEST'))
@@ -744,7 +754,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
       quest={!showingMap && (board.phase === 'round' || board.phase === 'shop' || ((state.rulesRevision ?? 1) >= 29 && board.phase === 'merchant')) && quest && ['active', 'failed'].includes(quest.stage) ? quest : undefined}
       onQuestOpenChange={setQuestOpen} onItemInventoryOpenChange={setItemInventoryOpen} busy={busy || reviewing || !!leaving} submit={submit} returnToTitle={returnToTitle}
       tipsEnabled={tipsEnabled} setTipsEnabled={tips.toggle} />}
-    {first && !cancelItem && inventoryVisible(board) && <FirstItem receipt={first} still={game.reducedMotion}
+    {first && !cancelItem && inventoryVisible(board) && <FirstItem busy={busy} receipt={first} still={game.reducedMotion}
       fast={speed === 'accelerated'} finish={finishItem}/>}
     {!busy && !showingMap && quest?.hunt?.pendingRound !== undefined && <PeltDecision state={state} quest={quest} submit={submit}/>}
     {game.error && <Alert color="orange" withCloseButton onClose={game.clearError} my="xs" py={5} title="Action unavailable">{game.error}</Alert>}
