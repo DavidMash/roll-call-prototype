@@ -117,3 +117,29 @@
 .engulfment-result-success[data-hue] {
   animation: none;
 }
+
+@media (max-height: 730px) {
+  .inferno-meter-screen[data-hue] {
+    min-height: 0;
+    padding-block: 4px;
+  }
+  .inferno-meter-screen .inferno-meter-content { gap: 6px; }
+  .inferno-meter-screen .inferno-eyes { width: min(22vw, 13svh); }
+  .inferno-meter-screen .inferno-meter-heading h1 { font-size: 1.4rem; }
+  .inferno-meter-screen .inferno-meter-stage-copy { min-height: 1.6em; }
+  .inferno-meter-screen .inferno-meter-shell { padding-block: 30px 6px; }
+}
+@media (orientation: landscape) and (max-height: 460px) {
+  .inferno-meter-screen .inferno-meter-content {
+    display: grid;
+    grid-template-columns: 18% 1fr;
+    place-items: center;
+    gap: 3px;
+  }
+  .inferno-meter-screen .inferno-eyes { grid-row: 1 / 4; width: min(100%, 21svh); }
+  .inferno-meter-screen :is(.inferno-meter-heading, .inferno-meter-stage-copy, .inferno-meter-shell) {
+    grid-column: 2;
+  }
+  .inferno-meter-screen .inferno-meter-track { height: 24px; }
+  .inferno-meter-screen p { font-size: .85rem; line-height: 1.25; }
+}

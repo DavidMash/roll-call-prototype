@@ -98,3 +98,8 @@
 .prologue > button {
   z-index: 1;
 }
+
+/* Leave room for a wrapped Kingdom and the fixed Skip target on short screens. */
+@media (orientation: landscape) and (max-height: 730px) {
+  .prologue h1.chapter-name { font-size: min(8vw, 12dvh); }
+}

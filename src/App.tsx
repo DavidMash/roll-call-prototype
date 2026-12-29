@@ -641,7 +641,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
       context={playtestNoteContext} ensureArchived={ensureCurrentRunArchived}
       onClose={() => setPlaytestNoteContext(null)} />}
   </>;
-  if (event?.type==='CHAPTER_STARTED' && runMode!=='scenario' && (event.kingdom || event.chapterNumber===1))
+  if (event?.type==='CHAPTER_STARTED' && (state.rulesRevision??1)>=23 && runMode!=='scenario' && (event.kingdom || event.chapterNumber===1))
     return <Prologue key={event.id} chapter={event.chapterNumber??1} backdrop={event.chapterNumber===1?landing(true):undefined} id={event.kingdom??'clockwork'} speed={state.chapterOpening?.rewinds || (event.chapterNumber===1&&!freshRunEntry)?'instant':speed} still={game.reducedMotion} done={game.continuePlayback} run={runMode==='normal'&&(state.rulesRevision??1)>=26?state:undefined}/>
   // A lesson completed on the last play has a journal acknowledgment but no decision.
   // Its guarantee is presented by the same identified visitor as an earlier lesson.

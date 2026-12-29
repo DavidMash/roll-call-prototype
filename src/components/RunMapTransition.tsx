@@ -229,7 +229,7 @@ export function RunMapTransition({ seed, event, onContinue, run, instant, speed,
     style={{ ...ink.style, '--map-exit-duration': `${MAP_EXIT_MS}ms`, '--chapter-mini': miniBossColor,
       '--chapter-boss': bossColor } as React.CSSProperties}>
     <div className="map-toolbar">
-      <div className="map-kicker">{run?.runMode!=='scenario'&&chapterNumber===1?'':<>CHAPTER {chapterNumber}{kingdom && ` · ${kingdom.name}`}</>}</div>
+      <div className="map-kicker">{(event.board.rulesRevision??1)>=23&&run?.runMode!=='scenario'&&chapterNumber===1?'':<>CHAPTER {chapterNumber}{kingdom && ` · ${kingdom.name}`}</>}</div>
       <RunActionPortal><div className="run-action-primary"><div className="map-continue"
         style={{ '--map-auto-continue-duration': `${auto}ms` } as React.CSSProperties}>
         <span className="map-continue-fill" aria-hidden="true" />
