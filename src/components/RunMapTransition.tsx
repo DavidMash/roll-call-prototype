@@ -2,6 +2,8 @@ import {fireIdentity} from './infernoPalette';
 import {guardIntroSkip} from './characters/EncounterIntro';
 import {fireTrail,type Trail} from './fireTrail'
 import {departure} from '../dev/departure'
+import {campaignArt} from './pixel/CampaignArt'
+import {layout,projected} from './pixel/land'
 import {RoadArt} from '../dev/RoadArt'
 import { scheduledStake } from '../game/battleTerms';
 import { SpecialDetails } from './EncounterDetails';
@@ -207,11 +209,13 @@ export function RunMapTransition({ seed, event, onContinue, run, instant, speed,
 
   const id=plan?.kingdom;
   const revised=useMemo(()=>modern&&id?departure(seed,chapterNumber,id):undefined,[modern,id,seed,chapterNumber]);
-  const world=useMemo(()=>revised??(id && (event.board.rulesRevision??1)>=20 ? landscape(geography(seed,chapterNumber,id),id):undefined),[revised,id,event.board.rulesRevision,seed,chapterNumber]);
+  const art=campaignArt(run?.rulesRevision)
+  const selected=useMemo(()=>revised && art ? layout(revised,'B'):undefined,[revised,art])
+  const world=useMemo(()=>selected?.view??revised??(id && (event.board.rulesRevision??1)>=20 ? landscape(geography(seed,chapterNumber,id),id):undefined),[selected,revised,id,event.board.rulesRevision,seed,chapterNumber]);
   const damage=useMemo(()=>world && run ? [...(modern?[0]:[]),...chapterDamage(run,chapterNumber,modern)]:[],[modern,run,world,chapterNumber]);
   const stops=nodes.filter(n=>n.type!=='shop');
   const step=stops.findIndex(n=>n.id===destination);
-  const trail=useMemo(()=>revised?fireTrail(revised.map,damage,step+1):undefined,[revised,damage,step])
+  const trail=useMemo(()=>revised?(selected?projected(revised,selected,damage,step+1,false):fireTrail(revised.map,damage,step+1)):undefined,[revised,selected,damage,step])
   const goal=step<0?null:encounterTarget(stops[step],r=>event.board.bossSchedule[r]??null,
     startingTargetForScenario(event.board.scenario),event.board.bossSilenced && !event.board.silencerUsed,event.board.rulesRevision);
   function inspect(what:'trial'|'treasury'){
@@ -247,7 +251,7 @@ export function RunMapTransition({ seed, event, onContinue, run, instant, speed,
       </div>
       <div className="travel-space">
         <WorldMap map={world.map} scales={world.scales} treasuryColor={treasury.primary} id={id} chapter={chapterNumber} step={step+Number(modern)} damage={damage} instant={instant||!!(modern&&reducedMotion)}
-          trail={trail} roadLayer={revised?<CampaignLeg split={split} trail={trail} key={event.id} view={revised} step={step+1} damage={damage} duration={split==='resume'?duration/2:duration} settled={!!(instant||reducedMotion||exiting)}/>:undefined}
+          trail={trail} roadLayer={revised?<CampaignLeg split={split} trail={trail} key={event.id} view={selected?.view??revised} step={step+1} damage={damage} duration={split==='resume'?duration/2:duration} settled={!!(instant||reducedMotion||exiting)}/>:undefined}
           merchant={plan.merchantRound ? chapterRoundForRound(plan.merchantRound)-1:undefined}
           visited={event.board.merchant?.chapter===chapterNumber && event.board.merchant.complete}
           inspect={inspect} treasury={treasury.name}/>

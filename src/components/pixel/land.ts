@@ -1,7 +1,7 @@
 import { clearance, distance } from '../../game/worldMap';
-import { radius } from '../../components/mapLandscape';
-import { fireTrail } from '../../components/fireTrail';
-import { point, type departure } from '../departure';
+import { radius } from '../mapLandscape';
+import { fireTrail } from '../fireTrail';
+import { point, type departure } from '../../dev/departure';
 
 export type View = ReturnType<typeof departure>;
 export type Density = 'A' | 'B' | 'C';

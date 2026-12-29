@@ -1,17 +1,16 @@
 import { createContext, useContext, useState, useMemo, useLayoutEffect, useRef, memo } from 'react';
-import { grids, useGrid, type Grid } from './Grid';
-import { layout, projected, type Density } from './land';
+import { grids, useGrid, type Grid } from '../../components/pixel/Grid';
+import { layout, projected, type Density } from '../../components/pixel/land';
 import { departure, roadside } from '../departure';
 import { RoadArt, signs } from '../RoadArt';
 import { WorldMap } from '../../components/WorldMap';
 import { KINGDOM_IDS, guardian, kingdomForChapter } from '../../game/kingdoms';
 import { TREASURIES, treasuryForChapter } from '../../game/treasuries';
 import { outskirts } from '../../game/worldMap';
-import { hues, hearth, inkStyle, palette, ramp } from '../../components/infernoPalette';
-import { OpeningMark } from '../../components/OpeningMark';
-import { LandingMark } from '../../components/LandingScreen';
-import { Scene } from '../camp/Scene';
-import { names, clearing, campGround } from '../camp/clearing';
+import { hues, inkStyle, palette, ramp } from '../../components/infernoPalette';
+import { Opening, Clearing } from '../../components/pixel/Opening';
+
+import { names, clearing } from '../camp/clearing';
 import { Cinema } from '../camp/Cinema';
 import { visitors } from '../camp/visitor';
 import { VisitorPreview } from '../camp/VisitorPreview';
@@ -64,6 +63,8 @@ const sets: Record<string, readonly string[]> = {
   hue: hues,
   heat: ['0', '1', '2', '3'],
   gear: ['on', 'off'],
+  letters: ['tall', 'classic'],
+  outlines: ['refined', 'baseline'],
   moon: ['1', '2', '3', '4', '5', '6'],
   state: ['0', '1', '2', '3', '4'],
   actor: casts,
@@ -173,6 +174,7 @@ function Route({ p, a, time }: { p: Settings; a: Art; time: number }) {
   return (
     <div
       className="px-map"
+      data-refined={p.outlines === 'refined' && p.density === 'B'}
       data-density={p.density}
       data-count={view.map.scenery.length}
       data-fire={trail.affected}
@@ -249,40 +251,18 @@ const Still = memo(function Still({
   const sides = clearing(a.source.map, opening ? 1 : Math.max(1, +p.leg || 6));
   const speed = p.speed === 'accelerated' ? 'accelerated' : p.speed === 'instant' ? 'instant' : 'sequenced';
   const scene = (
-    <Scene
-      variant="B"
+    <Clearing
+      map={a.source.map}
+      id={a.id}
       sides={sides}
-      uniform={a.id === 'hypnotized'}
-      guides={false}
-      surround={{
-        frame: 'F2',
-        reach: 1,
-        ambient: 1.15,
-        fuller: true,
-        shade: 1,
-        warmth: 1,
-        ink: guardian(a.id).primary,
-        far: sides.some((x) => x.district)
-          ? a.source.map.scenery.find(
-              (l, i) =>
-                l.district &&
-                !sides.some((x) => x.index === i) &&
-                ['watch', 'gate', 'clock', 'mill', 'houses', 'flag'].includes(l.kind),
-            )?.kind
-          : undefined,
-      }}
       moon={opening ? 1 : +p.moon}
-      light={1}
-      visible={names.map((_, i) => !opening && i < +p.state)}
-      alt={false}
-      eyes={1}
-      scale={1}
-      density={1}
-      fire={hearth(heat, palette(opening ? 'orange' : hues.find((h) => h === p.hue)!, heat))}
-      zoom={1}
-      blink={!still}
-      paused={paused || still}
+      count={opening ? 0 : +p.state}
+      heat={heat}
+      hue={opening ? 'orange' : hues.find((h) => h === p.hue)!}
+      still={still}
+      paused={paused}
       frame={start / 1000}
+      far
     />
   );
   if (p.scene === 'discovery')
@@ -320,64 +300,6 @@ const Still = memo(function Still({
     );
   return scene;
 });
-function Opening({ p, time, width, height }: { p: Settings; time: number; width: number; height: number }) {
-  const title = useRef<HTMLDivElement>(null);
-  const still = p.motion === 'reduced';
-  useLayoutEffect(() => {
-    const el = title.current;
-    if (!el || p.opening !== 'C') return;
-    const aspect = width / height;
-    const core =
-      campGround(aspect) * height -
-      ((32 * width) / Math.min(960, Math.max(560, aspect * 525))) *
-        Math.min(1, Math.min(960, Math.max(560, aspect * 525)) / aspect / 465);
-    const letters = el.querySelectorAll<HTMLElement>('.landing-inferno span');
-    const centers = Array.from(letters, (l) => [
-      l.offsetLeft + l.offsetWidth / 2 + el.offsetLeft,
-      l.offsetTop + l.offsetHeight / 2 + el.offsetTop - el.offsetHeight / 2,
-    ]);
-    letters.forEach((l, i) => {
-      const u = Math.max(0, Math.min(1, (time - 900 - i * +p.stagger) / +p.flight));
-      const d = (1 - u) ** 2;
-      l.style.opacity = String(still ? ramp(time, 900, 1800) : Math.min(1, u * 6));
-      l.style.transformOrigin = 'center';
-      l.style.transform = still
-        ? 'none'
-        : 'translate(' +
-          d * (width * 0.65 - centers[i][0]) +
-          'px,' +
-          d * (core - centers[i][1]) +
-          'px) scale(' +
-          (1 - 0.84 * d) +
-          ')';
-    });
-  }, [time, width, height, p, still]);
-  if (p.opening === 'A')
-    return (
-      <div className="first-title" data-logo="B" data-quiet={still}>
-        <OpeningMark x={time / 3500} still={still} />
-      </div>
-    );
-  return (
-    <div
-      className="px-title"
-      ref={title}
-      style={
-        {
-          top: +p.top + (width > height ? 4 : 0) + '%',
-          '--ivory': ramp(time, 600, 1200),
-          '--ignite': p.opening === 'B' ? ramp(time, 900, 1800) : 1,
-        } as React.CSSProperties
-      }
-      data-logo="B"
-      data-quiet={still}
-    >
-      <h1>
-        <LandingMark />
-      </h1>
-    </div>
-  );
-}
 const Field = memo(function Field({
   p,
   time,
@@ -451,7 +373,21 @@ const Field = memo(function Field({
           }}
         >
           {(!opening || p.opening !== 'A') && <Still p={p} a={a} paused={paused} start={start} />}
-          {opening && <Opening p={p} time={time} width={width} height={height} />}
+          {opening && (
+            <Opening
+              p={{
+                motion: p.motion,
+                opening: p.opening,
+                top: p.top,
+                stagger: p.stagger,
+                flight: p.flight,
+                letters: p.letters,
+              }}
+              time={time}
+              width={width}
+              height={height}
+            />
+          )}
         </div>
       )}
     </div>

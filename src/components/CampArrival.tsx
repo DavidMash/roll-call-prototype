@@ -1,16 +1,16 @@
 import { VisitorFilm } from '../dev/camp/VisitorFilm';
 import { chooseSide, type Visitor } from '../dev/camp/visitor';
-import { names } from '../dev/camp/clearing';
+import {Clearing} from './pixel/Opening';
 import { chapterDamage } from '../game/engulfment';
-import {fireIdentity, hearth, palette} from './infernoPalette';
+import {fireIdentity} from './infernoPalette';
 import { Cinema } from '../dev/camp/Cinema';
-import { Scene } from '../dev/camp/Scene';
+
 import { clearing } from '../dev/camp/clearing';
 import '../dev/camp/camp.css';
 import { departure } from '../dev/departure';
 import { landscape } from './mapLandscape';
 import { geography } from '../game/worldMap';
-import { guardian, kingdomForChapter } from '../game/kingdoms';
+import { kingdomForChapter } from '../game/kingdoms';
 import { chapterNumberForRound, chapterRoundForRound } from '../game/chapters';
 import type { GameState, Action } from '../game/types';
 import type { PlaybackSpeed } from '../game/playback';
@@ -42,35 +42,8 @@ export function CampArrival({
   const sides = clearing(map, opening ? 1 : local + Number(modern));
   const ink = fireIdentity(run.engulfmentLevel);
   const heat = modern && !opening && !run.bust ? chapterDamage(run, chapter, true)[local - 1] : 0;
-  const scene = (
-    <Scene
-      variant="B"
-      sides={sides}
-      uniform={id === 'hypnotized'}
-      guides={false}
-      surround={{
-        frame: 'F2',
-        fuller: true,
-        reach: 1,
-        ambient: 1.15,
-        shade: 1,
-        warmth: 1,
-        ink: guardian(id).primary,
-      }}
-      moon={(local % 6) + 1}
-      light={1}
-      visible={names.map((_, i) => i < (run.campLevel ?? 0))}
-      alt={false}
-      eyes={1}
-      scale={1}
-      density={1}
-      fire={hearth(heat, palette(ink['data-hue'], heat))}
-      zoom={1}
-      blink={!still}
-      paused={still}
-      frame={0}
-    />
-  );
+  const scene = <Clearing map={map} id={id} sides={sides} moon={(local%6)+1} count={run.campLevel??0}
+    heat={heat} hue={ink['data-hue']} still={still}/>;
   return (
     <main className="night-lab clean" {...ink}>
       <section className="night-stage">

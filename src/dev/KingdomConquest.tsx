@@ -1,3 +1,5 @@
+import {campaignArt} from '../components/pixel/CampaignArt';
+import {layout,projected} from '../components/pixel/land';
 import {fireIdentity} from '../components/infernoPalette';
 import { createContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PlayerProfilesController } from '../cloud/usePlayerProfiles';
@@ -66,7 +68,13 @@ export function KingdomConquest({
   saving: boolean;
   review?: Partial<Scene>;
 }) {
-  const base = useMemo(() => completedScene(run), [run]);
+  const base = useMemo(() => {
+    const scene=completedScene(run)
+    if(!campaignArt(run.rulesRevision)||run.runMode!=='normal')return scene
+    const selected=layout(scene.view,'B')
+    return {...scene,view:selected.view,initial:projected(scene.view,selected,scene.bands,6,false),
+      final:projected(scene.view,selected,scene.bands,6,true)}
+  }, [run]);
   const profile = profiles.accountId ? profiles.ownerProfile : null;
   const scene = useMemo(
     () => ({ ...base, badges: recapBadges(run, profile), ...review }),

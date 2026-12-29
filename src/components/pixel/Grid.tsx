@@ -1,4 +1,4 @@
-import { useId, useMemo, type CSSProperties } from 'react';
+import { useLayoutEffect, useState, useId, useMemo, type CSSProperties } from 'react';
 export const grids = { original: 0, fine: 1.5, medium: 2, coarse: 3 };
 export type Grid = keyof typeof grids;
 export function pitch(grid: Grid, width: number, dpr: number) {
@@ -11,8 +11,9 @@ function offsets(step: number) {
   const n = step * 8;
   const c = document.createElement('canvas');
   c.width = c.height = n;
-  const g = c.getContext('2d')!,
-    data = g.createImageData(n, n);
+  const g = c.getContext('2d');
+  if (!g) return '';
+  const data = g.createImageData(n, n);
   const channel = (x: number) =>
     128 + Math.round(((Math.floor((Math.floor(x / step) + 0.5) * step) - x) * 254) / (2 * step));
   for (let i = 0; i < n * n; i++)
@@ -28,7 +29,13 @@ export function useGrid(width: number, height: number, dpr: number, env: Grid, f
     const cache = new Map<number, string>();
     for (const layer of [env, front, eyes]) {
       const size = Math.round(pitch(layer, span, dpr) * dpr * 2) / 2;
-      if (size && !cache.has(size)) cache.set(size, offsets(size));
+      if (size && !cache.has(size)) {
+        try {
+          cache.set(size, offsets(size));
+        } catch {
+          cache.set(size, '');
+        } // A restricted canvas must leave the vector original visible.
+      }
     }
     return cache;
   }, [span, dpr, env, front, eyes]);
@@ -48,7 +55,10 @@ export function useGrid(width: number, height: number, dpr: number, env: Grid, f
       k === 'map' || k === 'road' ? 560 / Math.min(width, height) : k === 'face' || k === 'title' ? 1 : unit;
     const url = texture.get(Math.round((p / scale) * dpr * 2) / 2);
     css['--px-' + k] = p ? 'url(#' + id + ')' : 'none';
-    if (!p) return null;
+    if (!p || !url) {
+      css['--px-' + k] = 'none';
+      return null;
+    }
     return (
       <filter key={id} id={id} colorInterpolationFilters="sRGB" x="-10%" y="-10%" width="120%" height="120%">
         <feImage href={url} x="0" y="0" width={8 * p} height={8 * p} preserveAspectRatio="none" />
@@ -79,4 +89,15 @@ export function useGrid(width: number, height: number, dpr: number, env: Grid, f
       </svg>
     ),
   };
+}
+
+export function useViewport() {
+  const size = () => [innerWidth, innerHeight, devicePixelRatio];
+  const [viewport, set] = useState(size);
+  useLayoutEffect(() => {
+    const resize = () => set(size());
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
+  return viewport;
 }

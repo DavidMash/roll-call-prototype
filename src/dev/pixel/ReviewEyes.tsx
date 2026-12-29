@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from 'react';
-import { grids, useGrid, type Grid } from './Grid';
+import { grids, useGrid, type Grid } from '../../components/pixel/Grid';
 // Sibling of the isolated review app. Portalled portraits share this document.
 // No filter is applied to a board, label, Rive surface or action.
 export function ReviewEyes() {

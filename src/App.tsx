@@ -15,6 +15,7 @@ import { MerchantIntro, MerchantScreen } from './components/merchant/MerchantScr
 import { interestStart } from './game/config';
 import { InterestStartContext, RulesRevisionContext } from './components/RulesRevisionContext';
 import { Alert, Button, Container, Group, Paper, Stack, Text, Title } from '@mantine/core';
+import {CampaignArt, campaignArt, useArtScope} from './components/pixel/CampaignArt';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { RunInfoModal } from './components/DebugPanel';
 import { DiceDock } from './components/DiceDock';
@@ -104,7 +105,10 @@ const initialDebugTraceMode = import.meta.env.DEV && query.get('debugTrace') ===
 
 const KingTrial = lazy(() => import('./dev/KingTrial'));
 
-export default function App({reviewRepository}: {reviewRepository?:import('./game/runRepository').RunRepository} = {}) {
+export default function App(props:{reviewRepository?:import('./game/runRepository').RunRepository}={}) {
+  return <>{import.meta.env.DEV && <CampaignArt/>}<Session {...props}/></>
+}
+function Session({reviewRepository}: {reviewRepository?:import('./game/runRepository').RunRepository} = {}) {
   const isolated = import.meta.env.DEV ? reviewRepository : undefined;
   const [enterKing, setEnterKing] = useState<Launch|boolean>(false);
   const [review,setReview]=useState(()=>{
@@ -205,6 +209,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
     : runMode === 'daily' ? dailyGame : normalGame;
   const [currencyTransfers] = useState(() => new CurrencyTransferController(game.state.gold, game.state.temper));
   const { board, state, busy, event, events, progress } = game;
+  useArtScope(atLanding || (runMode==='normal' && campaignArt(state.rulesRevision)));
   const [readingPayout,reading]=useState(false);
   const ledger=useMemo(()=>board.phase==='roundSummary'?collection(state):null,[state,board.phase]);
   const failure=runMode==="normal" && (board.rulesRevision??1)>=30 && (board.phase==='bust'||board.phase==='lost') && board.bust?.reason!=='retreat' ? board.bust : null;

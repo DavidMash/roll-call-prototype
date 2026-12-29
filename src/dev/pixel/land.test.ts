@@ -5,8 +5,8 @@ import { fireTrail } from '../../components/fireTrail';
 import { radius } from '../../components/mapLandscape';
 import { clearing } from '../camp/clearing';
 import { departure, roadside, validDeparture } from '../departure';
-import { layout, projected } from './land';
-import { pitch } from './Grid';
+import { layout, projected } from '../../components/pixel/land';
+import { pitch } from '../../components/pixel/Grid';
 it('quantizes physical pitches and distinguishes phone samples', () => {
   for (const dpr of [1, 1.25, 2, 3])
     for (const width of [320, 390, 412.5, 768, 1920]) {

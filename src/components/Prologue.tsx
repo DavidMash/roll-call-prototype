@@ -1,4 +1,6 @@
 import { fireIdentity, ramp } from './infernoPalette';
+import { CampaignTitle } from './pixel/Opening';
+import { campaignArt } from './pixel/CampaignArt';
 import { OpeningMark } from './OpeningMark';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { PlaybackSpeed } from '../game/playback';
@@ -76,7 +78,9 @@ export function Prologue({
       data-treatment={still ? 'A' : treatment}
       style={{ '--length': duration + 'ms', '--primary': g.primary } as CSSProperties}
     >
-      {title ? (
+      {import.meta.env.DEV && title && run && campaignArt(run.rulesRevision) ? (
+        <CampaignTitle seed={run.seed} id={run.chapterPlans[1]?.kingdom??id} still={still} time={progress*3500}/>
+      ) : title ? (
         <div className="first-title" data-logo="B" data-quiet={still} {...fireIdentity()}>
           {progress < 0.16 && backdrop && (
             <div inert className="opening-away" style={{ opacity: 1 - ramp(progress, 0, 0.16) }}>

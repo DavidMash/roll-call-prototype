@@ -1,3 +1,4 @@
+@import '../../components/pixel/art.css';
 .px-lab {
   display: flex;
   height: 100dvh;
@@ -90,81 +91,6 @@
   max-width: none;
   margin: auto;
 }
-.px-map [data-feature] {
-  filter: var(--px-map);
-}
-.px-map
-  :is(
-    [data-segment],
-    [data-location='0'],
-    [data-location='6'],
-    [data-location] > g:first-child:not(.road-glow)
-  ) {
-  filter: var(--px-road);
-}
-.px-map[data-density='B'] .terrain {
-  stroke-width: 1.7 !important;
-}
-.px-map[data-density='C'] .terrain {
-  stroke-width: 1.95 !important;
-}
-.px-map:not([data-density='A']) [data-feature='pines']:not([data-scar='3'], [data-scar='4']) .terrain {
-  d: path('M-11 12V6H-19L-14 -2H-17L-11 -15L-5 -2H-8L-3 6H-11M7 13V7H-1L4 -2H1L7 -19L14 -2H11L17 7H7');
-}
-.px-map:not([data-density='A']) [data-feature='houses']:not([data-scar='3'], [data-scar='4']) .terrain {
-  d: path(
-    'M-19 -2L-9 -12L1 -2H-19M-16 -2V10H-2V-2M-10 10V4H-7V10M1 -5L10 -14L19 -5H1M4 -5V7H16V-5M9 0H12V2H9Z'
-  );
-}
-.px-field [data-layer='surroundings'],
-.px-field [data-layer='night'] > g > path {
-  filter: var(--px-land) !important;
-}
-.px-field:not([data-grid='original']) [data-layer='surroundings'] path {
-  stroke-width: 2.65;
-}
-.px-field [data-layer='hearth'] > g:not([data-light]) {
-  filter: var(--px-gear) !important;
-}
-.px-field [data-layer='watchers'],
-.px-field [data-rise] {
-  filter: var(--px-watch);
-}
-.px-field[data-light='stepped']
-  :is([data-light], [data-layer='night'], .atlas > svg > g:not([data-feature], [data-travel])) {
-  filter: var(--px-land);
-}
-.px-field :is(.character-art, .px-watcher, .inferno-eyes, .merchant-eyes, .royal-crown) {
-  filter: var(--px-face) drop-shadow(0 0 5px #ffd29d1a);
-}
-.px-title {
-  position: absolute;
-  width: 100%;
-  left: 0;
-  translate: 0 -50%;
-  text-align: center;
-}
-.px-title h1 {
-  display: inline-flex;
-  flex-direction: column;
-  font-size: min(24cqw, 16cqh, 11rem);
-  margin: 0;
-  line-height: 0.95;
-  font-weight: 950;
-  letter-spacing: 0.045em;
-  color: #fff;
-}
-.px-title .landing-title-main,
-.px-title .landing-inferno > span,
-.px-field .id-mark h1 {
-  filter: var(--px-title);
-}
-.px-title .landing-inferno {
-  position: static !important;
-}
-.px-title h1 {
-  position: static;
-}
 .px-skip {
   position: fixed;
   bottom: 12px;
@@ -210,31 +136,6 @@
     grid-template-columns: repeat(2, 1fr);
   }
 }
-.px-field:not([data-grid='original']) [data-object] {
-  stroke-width: 3;
-}
-.px-field[data-grid='coarse'] [data-object] {
-  stroke-width: 3.7;
-}
-.px-field:not([data-grid='original']) [data-layer='night'] > g > path {
-  stroke: #e3f2ff;
-  stroke-width: 1;
-}
-.px-field[data-grid='coarse'] [data-layer='surroundings'] path {
-  stroke-width: 3.5;
-}
-.px-map:not([data-density='A']) [data-feature='pine']:not([data-scar='3'], [data-scar='4']) .terrain {
-  d: path('M0 16V9H-13L-7 1H-11L-5 -7H-8L0 -18L8 -7H5L11 1H7L13 9H0');
-}
-.px-map:not([data-density='A']) [data-feature='field']:not([data-scar='3'], [data-scar='4']) .terrain {
-  d: path('M-17-10H17V10H-17ZM-16 8L-4-9M-5 9L7-9M6 9L16-5');
-}
-.px-map:not([data-density='A']) [data-feature='prison']:not([data-scar='3'], [data-scar='4']) .terrain {
-  d: path('M-17 10V-9H17V10ZM-9-9V10M0-9V10M9-9V10M-20-14H20');
-}
-.px-map:not([data-density='A']) [data-feature='mill']:not([data-scar='3'], [data-scar='4']) .terrain {
-  d: path('M-9 16L-5-3H5L9 16ZM-14-15L13 8M-13 9L12-17M-17-12L-12-18M9-19L15-14M11 11L16 5M-16 6L-10 12');
-}
 .px-lab aside a {
   display: block;
   padding-block: 6px;
@@ -266,11 +167,6 @@
   min-width: min(310px, 100%);
 }
 
-@container (orientation:landscape) {
-  .px-title h1 {
-    font-size: min(23cqw, 14cqh, 11rem);
-  }
-}
 .px-field[data-gear='off'] [data-object]:not([data-object='logs']) {
   display: none;
 }
