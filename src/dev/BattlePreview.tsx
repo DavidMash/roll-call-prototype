@@ -50,6 +50,8 @@ import { RichDescription } from '../components/RichDescription';
 import { ScoreResolution } from '../components/ScoreResolution';
 import { RiveDiceProvider, type useSharedRiveDiceFile } from '../RiveDice';
 import { text, term } from '../game/richText';
+import {useContext} from 'react';
+import {ConquestReady,AfterScoring} from './KingdomConquest';
 import { BattleFinish, ZoneBurst } from './BattleFinish';
 import { compact, zoneImpact } from './battleClimax';
 import { useEnergy } from './battleEnergy';
@@ -424,6 +426,7 @@ export function BattlePreview(p: PreviewProps) {
   const label = (id: Side) =>
     id === 'human' ? 'YOU' : id==='opponent'&&g?g.king:'THE ' + (id === 'ally' ? p.ally! : name).toUpperCase();
   const energy = useEnergy(p, actor, apSources(ap, now.bonus), reduced);
+  const conquest=useContext(ConquestReady);
   const result = locked ? null : b.result;
   const [restored] = useState(() => !!b.result);
   const [recovery, recover] = useState<Side>();
@@ -1865,7 +1868,7 @@ export function BattlePreview(p: PreviewProps) {
           {label(recovery)} · RECOVERED
         </div>
       )}
-      {result && !scene.busy && (
+      {result && !scene.busy && (conquest ? <AfterScoring ready={conquest}/> :
         <BattleFinish
           key={result.id}
           battle={engine}

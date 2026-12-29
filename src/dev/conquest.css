@@ -302,14 +302,14 @@
   gap: 1em;
 }
 .cq-C h1 {
-  font-size: min(6.7cqw, 6cqh);
+  font-size: min(7.6cqw, 6.6cqh);
 }
 .cq-C h2 {
   font-size: 1.1em;
   margin: 0.35em 0;
 }
 .cq-C .cq-facts {
-  font-size: 0.89em;
+  font-size: clamp(.9em, 4cqw, 1em);
   gap: 0.6em;
 }
 .cq-C .cq-facts > div:not(.cq-badges) > span {
@@ -330,7 +330,7 @@
     gap: 4cqh;
   }
   .cq-C h1 {
-    font-size: min(4cqw, 6cqh);
+    font-size: min(4.2cqw, 6.5cqh);
   }
   .cq-C[data-local='true'] .cq-shade {
     background: linear-gradient(90deg, #0002 32%, black 60%);

@@ -86,6 +86,7 @@ import { FirstItem, type FirstReceipt } from './components/FirstItem';
 import { inventoryVisible } from './game/items';
 import { TipCard } from './tips/TipCard';
 import { useAnyDialogOpen, useTips } from './tips/useTips';
+import { conquered } from './game/conquest';
 import { usePlayerProfiles } from './cloud/usePlayerProfiles';
 import { AchievementNotification, PlayerProfileModal } from './components/PlayerProfileModal';
 import { useTipProgressSync } from './cloud/tipProgressSync';
@@ -641,6 +642,12 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
   if(!leaving&&!busy&&!state.battleJournal?.pending&&!state.battleJournal?.awaiting&&
     ((state.phase==='shop'&&state.shop?.arrival)||(state.phase==='infernoVisit'&&firstGift(state)&&state.infernoVisit?.stage==='intro')))
     return <CampArrival key={state.nextActionId} run={state} submit={submit} speed={speed} still={game.reducedMotion}/>;
+  // The existing persisted battle acknowledgment authorizes the ordinary summary continuation.
+  // A reload between these commands resumes here, without replaying settlement.
+  const lastAction=state.actionJournal.at(-1);
+  if(runMode==='normal' && !state.routing?.gate && lastAction?.type==='BATTLE' && lastAction.op==='ack' &&
+     conquered(state)?.result.id===lastAction.id && !state.battleJournal?.awaiting)
+    return busy ? null : <ResumeRoad key={reviewKey} resume={()=>submit({type:'CONTINUE_ROUND_SUMMARY'})}/>;
   const receiptSource=state.battleJournal?.awaiting && state.battleJournal.receipts.at(-1)?.source;
   const dismiss = () => setArrival(undefined);
   if(approach && (state.rulesRevision??1)>=27 && busy && !event) return null;
@@ -684,7 +691,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
         returnToTitle,
       }}>
       {runDialogs}
-      <KingTrial accelerated={(state.rulesRevision??1)>=27?speed==='accelerated':undefined} prepared={typeof enterKing==='object'?enterKing:undefined} run={state} saving={game.busy} instant={speed === 'instant'} commit={next => {
+      <KingTrial profiles={runMode==='normal'?playerProfiles:undefined} still={game.reducedMotion} accelerated={(state.rulesRevision??1)>=27?speed==='accelerated':undefined} prepared={typeof enterKing==='object'?enterKing:undefined} run={state} saving={game.busy} instant={speed === 'instant'} commit={next => {
         if (!game.commitBattle?.(next)) return;
         // Entry persists before its pending journal is published. Keep the same
         // battle mounted through that save so its introduction is not discarded.

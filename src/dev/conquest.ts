@@ -124,4 +124,11 @@ export function fixture(q: URLSearchParams) {
     historical,
   };
 }
-export type Scene = ReturnType<typeof fixture>;
+export type Scene = Omit<ReturnType<typeof fixture>, 'gold' | 'historical' | 'key'> & { gold?: bigint };
+
+export function reviewOverlay(key: string): Partial<Scene> | undefined {
+  const count = Number(key.match(/^badges(\d+)$/)?.[1] ?? 0);
+  if (key === 'guardian' || key === 'acknowledged')
+    return { badges: publicBadges.filter((b) => b.key === 'chapter-1') };
+  if (count || key === 'extreme') return { badges: publicBadges.slice(0, count || 16) };
+}
