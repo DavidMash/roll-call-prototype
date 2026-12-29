@@ -41,7 +41,7 @@ export function InfernoEvaluationScreen({ board, inventory, submit, busy=false, 
     <div>
       <Text fw={950} tt="uppercase" lts=".18em" c="orange">THE INFERNO HAS AN OFFER</Text>
       <Title order={1}>TAKE THE DEAL?</Title>
-      <Text c="dimmed" ta="center">{board.infernoVisit ? 'Give up the listed assets for a permanent run multiplier and rewards. Decline to keep them and choose a Flame instead.' : 'This offer is frozen. Keep playing and the next one may be different.'}</Text>
+      <Text c="dimmed" ta="center">{board.infernoVisit ? `Give up the listed assets for a permanent run multiplier and ${deal.rewardClaimCount === 1 ? 'a reward' : 'rewards'}. Decline to keep them and choose a Flame instead.` : 'This offer is frozen. Keep playing and the next one may be different.'}</Text>
     </div>
     <Paper className="inferno-ready-consequences" p="md" withBorder w="100%" maw={720}>
       <Text size="xs" fw={900} tt="uppercase" c="red">The Inferno wants</Text>
@@ -62,7 +62,7 @@ export function InfernoEvaluationScreen({ board, inventory, submit, busy=false, 
       </Paper>}
       <Stack gap={3} mt="md">
         <Text fw={950} data-testid="inferno-result-multiplier">Inferno ×{formatExactScore(deal.infernoMultiplierBefore)} → ×{formatExactScore(deal.infernoMultiplierAfter)}</Text>
-        {board.runMode !== 'scenario' && <Text c="orange" fw={900}>{claimLabel(deal.rewardClaimCount)} INFERNO REWARDS</Text>}
+        {board.runMode !== 'scenario' && <Text c="orange" fw={900}>{claimLabel(deal.rewardClaimCount)} INFERNO REWARD{deal.rewardClaimCount === 1 ? '' : 'S'}</Text>}
         <Text size="xs" c="red.3" fw={800} mt={5}>Accepting cannot be undone.</Text>
       </Stack>
     </Paper>

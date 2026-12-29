@@ -1,3 +1,4 @@
+import { interestStart } from '../game/config';
 import {collectionOnly,showTemper,progressive} from '../game/campProgress';
 import { currentlyPlayableManualHands } from '../game/bosses';
 import { validateAction } from '../game/engine';
@@ -143,7 +144,7 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     eligibility: facts => facts.state.phase === 'roundSummary' && !!facts.state.roundSummary,
     anchor: '[data-tutorial="payout"]',
     variants: [{ id: 'default', message: ({ state }) => (state.rulesRevision??1)>=32
-      ? 'Earn 10G per clear and 1G per unused reroll. Interest starts at 5G held, then every doubling. Select a row for details.'
+      ? `Earn 10G per clear and 1G per unused reroll. Interest starts at ${interestStart(state)}G held, then every doubling. Select a row for details.`
       : (state.rulesRevision??1)>=30
       ? 'Each unused reroll pays 1 Gold. Held Gold earns Interest. Beat the Goal by 20% per Temper. Select a row for details.'
       : activeItems(state, 'taxEvasion').length

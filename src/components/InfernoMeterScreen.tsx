@@ -163,7 +163,7 @@ export function InfernoMeterScreen({ board, run, submit, autoContinue = true }: 
             {board.infernoVisit ? (tier ? assisted ? 'Your Flames and a Die earned a Deal.' : 'Your Flames earned a Deal.' : known ? 'No Deal this time.' : 'Play Hands that put your Flames to use.') : 'Flame power from scoring'}
           </Text>
           {hasDie && <Text className={`inferno-dice-stage-text ${diceTextVisible ? 'is-visible' : ''}`} aria-hidden={!diceTextVisible}>
-            {assisted ? 'This Die brings you to the Deal.' : 'A powerful Die increases the offer.'}
+            {assisted ? 'The Inferno has taken an interest in one of your Dice.' : 'A powerful Die increases the offer.'}
           </Text>}
         </>}
       </div>

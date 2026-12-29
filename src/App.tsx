@@ -12,7 +12,8 @@ import { ChapterInferno } from './components/ChapterInferno';
 import { caravanLine } from './game/caravan';
 import { collectorReply } from './game/collector';
 import { MerchantIntro, MerchantScreen } from './components/merchant/MerchantScreen';
-import { RulesRevisionContext } from './components/RulesRevisionContext';
+import { interestStart } from './game/config';
+import { InterestStartContext, RulesRevisionContext } from './components/RulesRevisionContext';
 import { Alert, Button, Container, Group, Paper, Stack, Text, Title } from '@mantine/core';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { RunInfoModal } from './components/DebugPanel';
@@ -746,7 +747,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
   // It must never expose that shop while a choice or the next leg is saving.
   if ((state.rulesRevision??1)>=27 && busy && board.phase === 'shop' && state.shop?.road && !showingMap)
     return null;
-  return <RulesRevisionContext.Provider value={board.rulesRevision ?? 1}><PlayerProfileModal controller={playerProfiles} account={modeAccount} />
+  return <RulesRevisionContext.Provider value={board.rulesRevision ?? 1}><InterestStartContext.Provider value={interestStart(board)}><PlayerProfileModal controller={playerProfiles} account={modeAccount} />
     <AchievementNotification controller={playerProfiles} /><RiveDiceProvider riveFile={riveEnabled ? riveFile.riveFile : null}
     status={riveUnavailable ? 'failed' : riveFile.status} activePoses={activeRivePoses}
     expandedTray={closing || board.phase === 'round' || (board.phase === 'flameSelection' && !board.infernoVisit)}
@@ -883,7 +884,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
       onClose={closeFlameDetails} submit={submit} />
         <CurrencyTransferLayer />
     </RoundScoreTransfer>
-  </Container></RunActionRowContext.Provider></CurrencyTransferProvider></RiveDiceProvider></RulesRevisionContext.Provider>;
+  </Container></RunActionRowContext.Provider></CurrencyTransferProvider></RiveDiceProvider></InterestStartContext.Provider></RulesRevisionContext.Provider>;
 }
 
 function ResumeRoad({resume}:{resume:()=>boolean}){

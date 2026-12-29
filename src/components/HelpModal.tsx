@@ -1,6 +1,6 @@
 import { POT_IDS, treasuryRule, TREASURIES, TREASURY_IDS } from '../game/treasuries';
 import { kingdomInfo, KINGDOM_IDS } from '../game/kingdoms';
-import { useRulesRevision } from './RulesRevisionContext';
+import { useInterestStart, useRulesRevision } from './RulesRevisionContext';
 import { Modal, SimpleGrid, Stack, Tabs, Text, Title } from '@mantine/core';
 import { CONFIG } from '../game/config';
 import { FLAMES, FLAME_IDS } from '../game/flames';
@@ -23,6 +23,7 @@ function RuleSection({ title, children }: { title: string; children: React.React
 
 export function HelpModal({ opened, onClose, board }: { opened: boolean; onClose: () => void; board?: Board }) {
   const revision = useRulesRevision();
+  const start = useInterestStart();
   return <Modal opened={opened} onClose={() => { if (!document.querySelector('.definition-popup')) onClose(); }} title="How to Play" size="xl" centered transitionProps={{ duration: 0 }}>
     <Tabs defaultValue="play">
       <Tabs.List grow><Tabs.Tab value="play">How to Play</Tabs.Tab><Tabs.Tab value="scoring">Scoring</Tabs.Tab><Tabs.Tab value="hands">Hands</Tabs.Tab><Tabs.Tab value="dice">Dice</Tabs.Tab><Tabs.Tab value="flames">Flames</Tabs.Tab><Tabs.Tab value="offers">Offers</Tabs.Tab><Tabs.Tab value="bosses">{revision >= 12 ? 'Encounters' : 'Bosses'}</Tabs.Tab><Tabs.Tab value="shop">Camp</Tabs.Tab></Tabs.List>
@@ -38,7 +39,7 @@ export function HelpModal({ opened, onClose, board }: { opened: boolean; onClose
       </div>)}</SimpleGrid></Tabs.Panel>
       <Tabs.Panel value="scoring" pt="md"><Stack gap="xs">
         <Title order={3}>PIPS × MULT × XMULT = Score</Title>
-        {revision >= 32 && <Text size="sm">Clearing a Round earns 10G. Interest pays 1G at 5G held and another 1G each time your savings double, up to your limit. Each full 20% above the Goal earns 1 Temper. The limit starts at 10 Temper.</Text>}
+        {revision >= 32 && <Text size="sm">Clearing a Round earns 10G. Interest pays 1G at {start}G held and another 1G each time your savings double, up to {revision >= 33 ? '10G' : 'your limit'}. {revision >= 33 && 'Tax Evasion doubles Interest and its limit. '} Each full 20% above the Goal earns 1 Temper. The limit starts at 10 Temper.</Text>}
         <Text size="sm">Dice contribute PIPS. Training raises the Hand’s MULT.</Text>
         <Text size="sm">Flames and other effects can add XMULT.</Text>
       </Stack></Tabs.Panel>
