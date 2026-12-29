@@ -14,8 +14,8 @@ import { InfernoEyes } from './EncounterEyes';
 
 const claimLabel = (count: number): string => count >= 3 ? 'CLAIM ALL 3' : `CHOOSE ${count}`;
 
-export function InfernoEvaluationScreen({ board, inventory, submit, live, speed="sequenced", still=false }: {
-  live?:boolean; speed?:PlaybackSpeed; still?:boolean;
+export function InfernoEvaluationScreen({ board, inventory, submit, busy=false, live, speed="sequenced", still=false }: {
+  busy?:boolean; live?:boolean; speed?:PlaybackSpeed; still?:boolean;
   board: Board;
   inventory: DiceInventory;
   submit: (action: Action) => void;
@@ -29,7 +29,7 @@ export function InfernoEvaluationScreen({ board, inventory, submit, live, speed=
   const dieName = shown?.effects.length ? shown.effects.map(effect =>
     `${SPECIAL_DICE[effect.type].name} ${formatEffectLevel(effect.level)}`).join(' + ') : shown ? 'Basic I' : undefined;
   const ink=fireIdentity(board.engulfmentLevel);
-  if (deal.engulfed) return <EngulfFilm dieName={dieName} deal={deal} speed={speed} still={still}
+  if (deal.engulfed) return <EngulfFilm busy={busy} dieName={dieName} deal={deal} speed={speed} still={still}
     live={!!live && board.engulfmentLevel===deal.infernoLevelAfter}
     advance={()=>submit({type:'CONTINUE_INFERNO_EVALUATION'})}/>;
   const fire=<DealLight level={board.engulfmentLevel} speed={speed} still={still}/>;

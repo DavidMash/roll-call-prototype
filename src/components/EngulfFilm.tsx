@@ -14,10 +14,10 @@ import './engulfFilm.css';
 
 type Deal=NonNullable<Board['infernoEvaluation']>;
 const short=(n:bigint)=>n<1000000000n?formatExactScore(n):compactScore(n);
-export function EngulfFilm({deal,dieName,live,speed,still,advance}:{
-  deal:Deal;dieName?:string;live:boolean;speed:PlaybackSpeed;still:boolean;advance:()=>void;
+export function EngulfFilm({deal,dieName,busy,live,speed,still,advance}:{
+  deal:Deal;busy:boolean;dieName?:string;live:boolean;speed:PlaybackSpeed;still:boolean;advance:()=>void;
 }){
-  const modal=useRef<HTMLDialogElement>(null), sent=useRef(false);
+  const modal=useRef<HTMLDialogElement>(null);
   const [finished,finish]=useState(!live||speed==='instant');
   const settled=finished||speed==='instant';
   const [inspect,toggle]=useState(false);
@@ -36,9 +36,9 @@ export function EngulfFilm({deal,dieName,live,speed,still,advance}:{
       modal.current!.style.opacity="1";
       finish(true);
       progress.current=1;
-      modal.current!.querySelector<HTMLButtonElement>('footer button')?.focus();
+      if(!busy) modal.current!.querySelector<HTMLButtonElement>('footer button')?.focus();
     }
-  },[settled]);
+  },[settled,busy]);
   useVisibleTime(!settled,elapsed=>{
     const t=elapsed/rate, el=modal.current!;
     el.style.opacity=String(.1+.9*ramp(t,0,180));
@@ -88,7 +88,7 @@ export function EngulfFilm({deal,dieName,live,speed,still,advance}:{
         </div>
       </div>
     </main>
-    {settled?<footer><Button onClick={()=>{if(!sent.current){sent.current=true;advance();}}}>CONTINUE</Button></footer>:
+    {settled?<footer><Button disabled={busy} onClick={advance}>CONTINUE</Button></footer>:
       <button className="deal-skip" onClick={e=>{guardIntroSkip(e.detail?{x:e.clientX,y:e.clientY}:'key');finish(true)}}>Skip</button>}
   </dialog>
 }

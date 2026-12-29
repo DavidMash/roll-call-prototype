@@ -777,7 +777,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
         : board.phase === 'infernoVisit' && state.infernoVisit ? <ChapterInferno key={state.infernoVisit.chapter} board={state} instant={speed==='instant'} openFlameDetails={openFlameDetails} busy={busy} submit={submit}/>
         : board.phase === 'infernoMeter' && board.infernoMeter.current ? <InfernoMeterScreen board={board} run={state}
           submit={submit} autoContinue={!anyDialogOpen && tips.applicableTopic !== 'inferno'} />
-        : board.phase === 'inferno' && board.infernoEvaluation ? <InfernoEvaluationScreen live={game.events.some(e=>e.type==='INFERNO_EVALUATED' ) && !!state.infernoEvaluation?.engulfed}
+        : board.phase === 'inferno' && board.infernoEvaluation ? <InfernoEvaluationScreen busy={busy} live={game.events.some(e=>e.type==='INFERNO_EVALUATED' ) && !!state.infernoEvaluation?.engulfed}
           speed={speed} still={game.reducedMotion} board={board} inventory={state.diceInventory} submit={submit} />
         : board.phase === 'infernoReward' && board.infernoRewards.pending ? <InfernoRewardScreen board={board}
           inventory={state.diceInventory} busy={busy} animatedDice={animatedDiceRequested} submit={submit} />
