@@ -1,3 +1,4 @@
+import { overkillTemper } from './overkill';
 import { greedyFunding } from './participantScope';
 import { retaliation } from './retaliation';
 import {firstGift,prepareServices,progressive,services} from './campProgress';
@@ -4929,9 +4930,7 @@ export class Resolver {
       if (payout.unusedRerollGold) this.addGold(payout.unusedRerollGold, `Unused rerolls: +${this.format(payout.unusedRerollGold)} gold`, 'unusedRerolls');
       if (payout.interestGold) this.addGold(payout.interestGold, `Interest on ${this.format(heldGoldSnapshot)} held Gold: +${this.format(payout.interestGold)}`, 'interest');
       if (payout.bossRewardGold) this.addGold(payout.bossRewardGold, `${bossRewardLabel}: +${this.format(payout.bossRewardGold)} gold`, 'bossReward');
-      const overkill = this.state.target > 0n
-        ? Number(((this.state.score - this.state.target) * 5n) / this.state.target) : 0;
-      this.addTemper(Math.max(0, Math.min(this.state.infernoRewards.upgrades.overkillTemperCap, overkill)), 'overkill', 'Overkill');
+      this.addTemper(overkillTemper(this.state.score, this.state.target, this.state.infernoRewards.upgrades.overkillTemperCap), 'overkill', 'Overkill');
       if (treasuryGold) this.addGold(treasuryGold, 'Treasury payout: +' + treasuryGold + ' Gold', 'treasury', undefined, undefined, !!trialState?.pot);
       if (treasuryTemper) this.addTemper(treasuryTemper, 'treasury', 'Treasury payout');
       if (bossType && !treasury) this.addTemper(bossTemperForEncounter(mini),
