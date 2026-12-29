@@ -22,7 +22,7 @@ export function guardCamp(
   ally?: Volunteer,
   chapter: number = KINGDOMS[id].chapter,
   exactSeed?: string,
-  rulesRevision: 19 | 23 | 30 | 31 = 19,
+  rulesRevision: 19 | 23 | 30 | 31 | 33 = 19,
 ) {
   for (let n = 0; n < (exactSeed ? 1 : 5000); n++) {
     const seed = exactSeed ?? ('guard-' + index + '-' + n);

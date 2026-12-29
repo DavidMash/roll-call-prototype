@@ -25,7 +25,10 @@ export function greedyFunding(request:number, available:number, reserve:number, 
   return {fromHuman, reserve:Math.min(request-fromHuman,reserve)};
 }
 
+// Ephemeral lab data. Never supplied by scheduled encounters.
+export interface ReviewPower { numerator: bigint; denominator: bigint; exact: string; color: string }
 export interface ParticipantBoardScope extends ParticipantScope {
+  reviewPower?: ReviewPower;
   hexer?: HexerAccount;
   readonly referenceGoal?: bigint;
   readonly additional?: boolean;
