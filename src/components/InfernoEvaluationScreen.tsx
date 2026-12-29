@@ -1,6 +1,6 @@
 import { DealLight } from './DealLight';
 import type { PlaybackSpeed } from '../game/playback';
-import { fireIdentity } from './infernoPalette';
+import { fireIdentity, palette } from './infernoPalette';
 import { Badge, Button, Group, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { formatExactScore } from '../game/copy';
 import { formatEffectLevel } from '../game/effectLevel';
@@ -42,7 +42,7 @@ export function InfernoEvaluationScreen({ board, inventory, submit, live, speed=
   return <Stack gap="lg" align="center" justify="center"
     className="inferno-evaluation-screen inferno-ready" data-testid="inferno-deal" {...ink}>
     {fire}
-    {board.infernoVisit && <InfernoEyes pose="offer" tier={deal.tier}/>}
+    {board.infernoVisit && <InfernoEyes pose="offer" tier={deal.tier} fire={ink['data-hue']==='orange'?undefined:palette(ink['data-hue'],0).slice(0,5)}/>}
     <div>
       <Text fw={950} tt="uppercase" lts=".18em" c="orange">THE INFERNO HAS AN OFFER</Text>
       <Title order={1}>TAKE THE DEAL?</Title>

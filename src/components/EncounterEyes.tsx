@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import infernoGaze from '../assets/encounters/inferno-gaze.webp';
 import closedLids from '../assets/encounters/inferno-lids.webp';
 import tier1 from '../assets/encounters/inferno-tier-1.webp';
@@ -12,7 +13,10 @@ import './encounterEyes.css';
 const offerFlares = [tier1, tier2, tier3, tier4, tier5, tier6];
 export type InfernoEyePose = 'closed' | 'watching' | 'offer' | 'dormant';
 
-export function InfernoEyes({ pose, tier }: { pose: InfernoEyePose; tier?: number }) {
+export function InfernoEyes({ pose, tier, fire }: { pose: InfernoEyePose; tier?: number; fire?: string[] }) {
+  const id = useId();
+  // Remap the existing transparent tier artwork by luminance. Never tint the gaze or lids.
+  const channel = (index:number) => fire?.map(c => parseInt(c.slice(index,index+2),16)/255).join(' ');
   const flare = tier === undefined ? undefined : offerFlares[tier - 1];
   return <div className="inferno-eyes" data-pose={pose} data-tier={tier} aria-hidden="true">
     <img className="inferno-lids" src={closedLids} alt="" />
@@ -26,7 +30,17 @@ export function InfernoEyes({ pose, tier }: { pose: InfernoEyePose; tier?: numbe
           </g>
         </svg>
       </div>
-      {flare && <div className="inferno-fire">
+      {flare && <div className="inferno-fire" style={fire ? {filter:'url(#'+id+')'} : undefined}>
+        {fire && <svg width="0" height="0" style={{position:'absolute'}}>
+          <filter id={id} colorInterpolationFilters="sRGB">
+            <feColorMatrix type="saturate" values="0"/>
+            <feComponentTransfer>
+              <feFuncR type="table" tableValues={channel(1)}/>
+              <feFuncG type="table" tableValues={channel(3)}/>
+              <feFuncB type="table" tableValues={channel(5)}/>
+            </feComponentTransfer>
+          </filter>
+        </svg>}
         <img className="inferno-fire-left" src={flare} alt="" />
         <img className="inferno-fire-right" src={flare} alt="" />
       </div>}

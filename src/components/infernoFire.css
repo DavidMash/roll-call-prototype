@@ -132,14 +132,22 @@
 @media (orientation: landscape) and (max-height: 460px) {
   .inferno-meter-screen .inferno-meter-content {
     display: grid;
-    grid-template-columns: 18% 1fr;
+    grid-template-columns: 14% 39% 1fr;
     place-items: center;
     gap: 3px;
   }
-  .inferno-meter-screen .inferno-eyes { grid-row: 1 / 4; width: min(100%, 21svh); }
-  .inferno-meter-screen :is(.inferno-meter-heading, .inferno-meter-stage-copy, .inferno-meter-shell) {
-    grid-column: 2;
+  .inferno-meter-screen .inferno-eyes { grid-row: 1 / 3; width: min(100%, 19svh); }
+  .inferno-meter-screen .inferno-meter-heading { grid-area: 1 / 2 / 3 / 3; }
+  .inferno-meter-screen .inferno-meter-heading h1 { font-size: 1rem; }
+  .inferno-meter-screen .inferno-meter-stage-copy { grid-area: 1 / 3; }
+  .inferno-meter-screen .inferno-meter-shell { grid-area: 2 / 3; width: 94%; }
+  .inferno-evaluation-screen.engulfment-result-success {
+    min-height: 0;
+    gap: 6px;
+    padding-block: 8px;
   }
+  .engulfment-result-success h1 { font-size: 1rem; }
+  .engulfment-result-success .engulfment-new-multiplier { font-size: 1.8rem; }
   .inferno-meter-screen .inferno-meter-track { height: 24px; }
   .inferno-meter-screen p { font-size: .85rem; line-height: 1.25; }
 }

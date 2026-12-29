@@ -151,7 +151,7 @@ export function InfernoMeterScreen({ board, run, submit, autoContinue = true }: 
     data-actual-power={meter.actualFlamePower} data-checkpoint-count={meter.checkpointCount}
     aria-labelledby="inferno-meter-title" style={style}>
     <Stack align="center" gap="md" className="inferno-meter-content">
-      {known && <InfernoEyes pose={dormant ? 'dormant' : reducedMotion ? (tier ? 'offer' : 'closed') : eyePose} tier={tier} />}
+      {known && <InfernoEyes pose={dormant ? 'dormant' : reducedMotion ? (tier ? 'offer' : 'closed') : eyePose} tier={tier} fire={colors} />}
       <div className="inferno-meter-heading">
         <Title order={1} id="inferno-meter-title">{known?'THE INFERNO':'FLAME POWER'}</Title>
         <Text>{board.infernoVisit ? 'How much your Flames boosted scoring in this Kingdom' : 'Utilize your Flames to impress The Inferno.'}</Text>
