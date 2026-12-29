@@ -1,4 +1,4 @@
-import { CONFIG, interestThreshold } from '../game/config';
+import { CONFIG, interestStart, interestThreshold } from '../game/config';
 import { activeItems } from '../game/items';
 import type { GameState } from '../game/types';
 import { TREASURIES } from '../game/treasuries';
@@ -54,7 +54,8 @@ export function collection(s: GameState) {
         e.transition === 'applied',
     );
   const held = s.lastRoundPayout?.heldGoldSnapshot;
-  const next = interestThreshold(a.interestGold / (tax ? 2 : 1) + 1);
+  const start = interestStart(s);
+  const next = interestThreshold(a.interestGold / (tax ? 2 : 1) + 1, start);
   const maximum = u.interestCap * (tax ? 2 : 1);
   const rows: Row[] = [];
   const bar = '.live-score-panel, .duel-field';
@@ -94,7 +95,8 @@ export function collection(s: GameState) {
     '[data-testid="stat-gold"]',
     (tax ? 'Tax Evasion doubles Interest and its limit. ' : '') +
       ((s.rulesRevision ?? 1) >= 32 && held !== undefined
-        ? `Gold held ${held}G.` +
+        ? ((s.rulesRevision ?? 1) >= 33 ? `Interest starts at ${start}G. Each threshold doubles. ` : '') +
+          `Gold held ${held}G.` +
           (a.interestGold < maximum ? ` Next Interest at ${next}G (${next - held}G more).` : '')
         : (tax ? 2 : 1) + ' Gold per ' + CONFIG.interestInterval + ' held before payout.'),
     maximum,

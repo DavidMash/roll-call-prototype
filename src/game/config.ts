@@ -1,3 +1,4 @@
+import type { Board } from './types';
 import type { RulesRevision } from './rulesRevision';
 
 export function doubleTimeScores(level: number, revision: RulesRevision) {
@@ -45,12 +46,19 @@ export const BOSS_REWARD_GOLD = 20;
 export const bossRewardForEncounter = (miniBoss: boolean) =>
   miniBoss ? MINI_BOSS_REWARD_GOLD : BOSS_REWARD_GOLD;
 export const bossTemperForEncounter = (miniBoss: boolean) => miniBoss ? 2 : 3;
-export const interestThreshold = (level: number) => CONFIG.interestInterval * 2 ** (level - 1);
-export function interestForGoldAtCap(heldGold: number, cap: number, multiplier = 1, revision = 1) {
+// The surviving reward claims already follow Chapter rewind and portable restoration.
+export function interestStart(board: Pick<Board, 'rulesRevision' | 'infernoRewards'>): number {
+  if ((board.rulesRevision ?? 1) < 33) return CONFIG.interestInterval;
+  const claims = board.infernoRewards.claimedOfferIds;
+  return claims.includes('higherInterest2') ? 2 : claims.includes('higherInterest') ? 3 : CONFIG.interestInterval;
+}
+export const interestThreshold = (level: number, start: number = CONFIG.interestInterval) => start * 2 ** (level - 1);
+export function interestForGoldAtCap(heldGold: number, cap: number, multiplier = 1, revision = 1, start: number = CONFIG.interestInterval) {
   if (revision < 32) return Math.min(cap * multiplier,
     Math.floor(Math.max(0, heldGold) / CONFIG.interestInterval) * multiplier);
+  if (revision >= 33) cap = CONFIG.interestCap;
   let level = 0;
-  while (level < cap && heldGold >= interestThreshold(level + 1)) level++;
+  while (level < cap && heldGold >= interestThreshold(level + 1, revision >= 33 ? start : CONFIG.interestInterval)) level++;
   return level * multiplier;
 }
 export const interestForGold = (heldGold: number, revision = 1) =>

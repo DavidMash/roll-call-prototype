@@ -18,7 +18,7 @@ import { stockMerchant, rememberShelf, merchantPrice, merchantRefreshPrice, type
 import { archiveTargets, bankGold, mintTarget, potHand } from './treasuryPot';
 import { beginTreasury, recordMintRoll, recordTreasuryHand, STEP, TREASURY_GOLD, TREASURY_TEMPER, treasuryAt, TREASURIES, treasuryStatus } from './treasuries';
 import { KINGDOMS, trialAt } from './kingdoms';
-import { bossRewardForEncounter, bossTemperForEncounter, doubleTimeScores, CONFIG, HEXER_CONFIG, interestForGoldAtCap, roundReward } from './config';
+import { bossRewardForEncounter, bossTemperForEncounter, doubleTimeScores, CONFIG, HEXER_CONFIG, interestForGoldAtCap, interestStart, roundReward } from './config';
 import { activeFace, availableRanks, createCollectibleDie, faceOutcomeIdentity, lowestAvailableRank,
   reconcileDieRankPool, rollPhysicalDie, sameOutcomeIdentity, scoringPips, wholeDieEffectSuppressed } from './dice';
 import {
@@ -94,7 +94,7 @@ import { createDieEffect, effectMaximumLevel, effectOf, effectRuntime, hasEffect
   requireEffect, resetDieRoundState, runtimeFor, SPECIAL_DICE } from './specialDice';
 import {
   applyStructuralInfernoReward, createCuratedRewardDie, CURATED_DIE_BUILDS, generateInfernoRewardSelection,
-  INFERNO_HAND_BY_OFFER, INFERNO_REWARD_OFFERS, placeCuratedRewardDie, isBattlePower, infernoRewardEligible,
+  INFERNO_HAND_BY_OFFER, INFERNO_REWARD_OFFERS, infernoOffer, placeCuratedRewardDie, isBattlePower, infernoRewardEligible,
 } from './infernoRewards';
 import { availableCargoSlots } from './caravan';
 import { breakFragileCargo, cargoInventory, heavyRestraints } from './cargo';
@@ -4325,7 +4325,7 @@ export class Resolver {
         this.state.infernoEvaluation.rewardClaimCount);
       this.state.infernoRewards.pending = selection;
       this.state.infernoRewards.screenCount = selection.screenNumber;
-      const offers = selection.offers.map(id => ({ ...INFERNO_REWARD_OFFERS[id],
+      const offers = selection.offers.map(id => ({ ...infernoOffer(id, this.state.rulesRevision),
         recycled: selection.recycledOfferIds.includes(id) }));
       this.emitV2({ kind: 'inferno_reward_offered', screenNumber: selection.screenNumber, offers });
       this.emit({ type: 'INFERNO_REWARD_OFFERED',
@@ -4352,8 +4352,11 @@ export class Resolver {
       case 'maxHeart': case 'maxHeart2':
         upgrades.maxLives++; this.state.lives = Math.min(upgrades.maxLives, this.state.lives + 1);
         return `Maximum Hearts increased to ${upgrades.maxLives}; current Hearts increased to ${this.state.lives}.`;
-      case 'higherInterest': upgrades.interestCap += 5; return `Maximum Interest payout increased to ${upgrades.interestCap} Gold.`;
-      case 'higherInterest2': upgrades.interestCap += 10; return `Maximum Interest payout increased to ${upgrades.interestCap} Gold.`;
+      case 'higherInterest':
+      case 'higherInterest2':
+        if ((this.state.rulesRevision ?? 1) >= 33) return infernoOffer(offerId, this.state.rulesRevision).description;
+        upgrades.interestCap += offerId === 'higherInterest' ? 5 : 10;
+        return `Maximum Interest payout increased to ${upgrades.interestCap} Gold.`;
       case 'freeShopReroll': upgrades.freeShopRerolls = 1; return 'The first Dice offer refresh at each Camp is free.';
       case 'freeShopReroll2': upgrades.freeShopRerolls = 2; return 'The first 2 Dice offer refreshes at each Camp are free.';
       case 'temperCapacity': upgrades.overkillTemperCap += 5; return `Maximum Overkill Temper increased to ${upgrades.overkillTemperCap}.`;
@@ -4429,7 +4432,7 @@ export class Resolver {
   }
   private finalizeInfernoReward(offerId: InfernoRewardOfferId, effect: string): void {
     const selection = this.state.infernoRewards.pending!;
-    const definition = INFERNO_REWARD_OFFERS[offerId];
+    const definition = infernoOffer(offerId, this.state.rulesRevision);
     selection.claimedOnScreen.push(offerId);
     const targetClaims = Math.min(selection.claimCount, selection.offers.length);
     const complete = selection.claimedOnScreen.length >= targetClaims;
@@ -4928,7 +4931,7 @@ export class Resolver {
       const heldGoldSnapshot = this.state.gold;
       const payout = { ...(treasury && { treasuryGold }), baseGold: roundReward(this.state.round, this.state.rulesRevision), unusedRerollGold: this.state.manualRerollsRemaining,
         interestGold: interestForGoldAtCap(heldGoldSnapshot, this.state.infernoRewards.upgrades.interestCap,
-          this.state.specialOfferEffects.taxEvasionRounds > 0 || taxPolicy ? 2 : 1, this.state.rulesRevision),
+          this.state.specialOfferEffects.taxEvasionRounds > 0 || taxPolicy ? 2 : 1, this.state.rulesRevision, interestStart(this.state)),
         bossRewardGold: bossType && !treasury ? bossRewardForEncounter(mini) : 0,
         heldGoldSnapshot, totalRoundRewardGold: 0 };
       payout.totalRoundRewardGold = payout.baseGold + payout.unusedRerollGold + payout.interestGold + payout.bossRewardGold + treasuryGold;

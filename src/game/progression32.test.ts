@@ -145,7 +145,7 @@ import {
   evaluateEngulfmentOffering,
   ownedEngulfmentAssets,
 } from './engulfment';
-it.each([31, 32] as const)('replays a real first clear at revision %i', (rev) => {
+it.each([31, 32, 33] as const)('replays a real first clear at revision %i', (rev) => {
   const { chunks, run } = journey('clock-22', rev, 'train', 'receipt');
   let s = newRun('clock-22', undefined, { rulesRevision: rev }).state;
   for (const chunk of chunks.slice(1)) {
@@ -155,7 +155,7 @@ it.each([31, 32] as const)('replays a real first clear at revision %i', (rev) =>
     s = r.state;
   }
   expect(s.gold).toEqual(run.state.gold);
-  expect(s.lastRoundPayout!.baseGold).toBe(rev === 32 ? 10 : 5);
+  expect(s.lastRoundPayout!.baseGold).toBe(rev >= 32 ? 10 : 5);
   expect(restore(s).gold).toBe(s.gold);
 });
 it.each([31, 32] as const)('keeps the second upgrade useful and caps at 20 on %i', (rev) => {

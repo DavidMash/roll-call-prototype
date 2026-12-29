@@ -261,7 +261,7 @@ function normalizeInfernoRewards(state: Board, inventory?: DiceInventory): void 
   upgrades.rosterCap = Math.max(5, Math.min(7, Math.floor(upgrades.rosterCap ?? 5)));
   upgrades.manualRerolls = Math.max(3, Math.min(5, Math.floor(upgrades.manualRerolls ?? 3)));
   upgrades.maxLives = Math.max(3, Math.min(5, Math.floor(upgrades.maxLives ?? 3)));
-  upgrades.interestCap = Math.max(10, Math.min(25, Math.floor(upgrades.interestCap ?? 10)));
+  upgrades.interestCap = (state.rulesRevision ?? 1) >= 33 ? 10 : Math.max(10, Math.min(25, Math.floor(upgrades.interestCap ?? 10)));
   upgrades.freeShopRerolls = Math.max(0, Math.min(2, Math.floor(upgrades.freeShopRerolls ?? 0)));
   upgrades.overkillTemperCap = Math.max(defaults.upgrades.overkillTemperCap, Math.min(20, Math.floor(upgrades.overkillTemperCap ?? defaults.upgrades.overkillTemperCap)));
   state.infernoRewards.screenCount = Math.max(0, Math.floor(state.infernoRewards.screenCount ?? 0));
