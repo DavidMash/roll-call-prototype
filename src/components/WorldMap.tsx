@@ -1,3 +1,5 @@
+import {useHybrid} from './pixel/ink';
+import {landmark} from './pixel/sprites';
 import { useId } from 'react';
 import { Blaze, Firelight } from './TrailArt';
 import type { Trail } from './fireTrail';
@@ -119,6 +121,7 @@ export function WorldMap({
   treasury,
   chapter,
 }: Props) {
+  const hybrid=useHybrid();
   const glow = useId();
   const { path, scenery } = map;
   const g = guardian(id);
@@ -170,7 +173,9 @@ export function WorldMap({
               data-feature={kind}
               data-scar={level || undefined}
             >
-              <path
+              {hybrid ? <g className={'terrain '+(district?'capital ':'')+(level?'scorched':'')} transform={'scale('+scale+')'}>
+                <path shapeRendering="crispEdges" stroke="none" fill="var(--terrain-ink)" d={landmark(kind,level)} />
+              </g> : <path
                 className={'terrain ' + (district ? 'capital ' : '') + (level ? 'scorched' : '')}
                 transform={'scale(' + scale + ')'}
                 style={{ strokeWidth: 1.7 / scale }}
@@ -179,8 +184,8 @@ export function WorldMap({
                 strokeDasharray={
                   level === 2 ? '42 4 54' : level >= 3 && !snapped ? '22 8 32 6 32' : undefined
                 }
-              />
-              {trail && !baseline && level === 4 && snapped &&
+              />}
+              {!hybrid && trail && !baseline && level === 4 && snapped &&
                 <path d={shape} transform={'scale(' + scale + ')'} fill="none" stroke="#b89985"
                   opacity=".38" strokeWidth={1.45/scale} pathLength="100" strokeDasharray="8 13 6 19 12 17 8 17" />}
               {trail && level === 4 && <path d="M-12 9h4m7 1h3m7-4h3" stroke="#dc5925" />}

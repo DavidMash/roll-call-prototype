@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { stamp, atlas, sprite } from './sprites';
+import { stamp, atlas, sprite, damaged, landmark } from '../../components/pixel/sprites';
 import { outskirts } from '../../game/worldMap';
 import { KINGDOM_IDS } from '../../game/kingdoms';
 import { departure } from '../departure';
@@ -27,4 +27,16 @@ it('provides finite physical sprites without altering geography', () => {
   expect(sprite('houses', 4)).toBe(atlas.ruin);
   expect(sprite('pines', 3)).toBe(atlas.dead);
   expect(sprite('pond', 0)).toBe(sprite('pond', 4));
+});
+
+it('keeps damaged landmarks distinct and stable through charring', () => {
+  const keys = Object.keys(damaged);
+  expect(keys).toHaveLength(11);
+  expect(new Set(Object.values(damaged)).size).toBe(keys.length);
+  for (const key of keys) {
+    expect(landmark(key, 2)).toBe(atlas[key]);
+    expect(landmark(key, 3)).not.toBe(atlas[key]);
+    expect(landmark(key, 4)).toBe(damaged[key]);
+    expect(landmark(key, 3)).toMatch(/^M[-0-9 hvHZM]+$/);
+  }
 });

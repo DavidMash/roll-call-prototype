@@ -15,6 +15,7 @@ import { MerchantIntro, MerchantScreen } from './components/merchant/MerchantScr
 import { interestStart } from './game/config';
 import { InterestStartContext, RulesRevisionContext } from './components/RulesRevisionContext';
 import { Alert, Button, Container, Group, Paper, Stack, Text, Title } from '@mantine/core';
+import {Hybrid} from './components/pixel/ink';
 import {CampaignArt, campaignArt, useArtScope} from './components/pixel/CampaignArt';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { RunInfoModal } from './components/DebugPanel';
@@ -209,7 +210,7 @@ function Session({reviewRepository}: {reviewRepository?:import('./game/runReposi
     : runMode === 'daily' ? dailyGame : normalGame;
   const [currencyTransfers] = useState(() => new CurrencyTransferController(game.state.gold, game.state.temper));
   const { board, state, busy, event, events, progress } = game;
-  useArtScope(atLanding || (runMode==='normal' && campaignArt(state.rulesRevision)));
+  const hybrid = useArtScope(atLanding || (runMode==='normal' && campaignArt(state.rulesRevision)));
   const [readingPayout,reading]=useState(false);
   const ledger=useMemo(()=>board.phase==='roundSummary'?collection(state):null,[state,board.phase]);
   const failure=runMode==="normal" && (board.rulesRevision??1)>=30 && (board.phase==='bust'||board.phase==='lost') && board.bust?.reason!=='retreat' ? board.bust : null;
@@ -553,6 +554,8 @@ function Session({reviewRepository}: {reviewRepository?:import('./game/runReposi
     : Promise.reject(new Error('No run is active.'));
   const overallFeedback = cloudAccount.user && runMode ? <EndRunFeedback diagnostics={noteDiagnostics} accountId={cloudAccount.user.id}
     runId={game.runSession.ledger.runId} ensureArchived={ensureCurrentRunArchived} /> : null;
+  return <Hybrid.Provider value={hybrid}>{renderSession()}</Hybrid.Provider>;
+  function renderSession(){
   if (window.location.pathname.startsWith('/admin/runs')) return <RunExplorer account={cloudAccount} />;
   const choiceMode = runMode ?? requestedMode;
   const activeSave = choiceMode === 'scenario' ? scenarioSave : cloudAccount;
@@ -890,6 +893,7 @@ function Session({reviewRepository}: {reviewRepository?:import('./game/runReposi
         <CurrencyTransferLayer />
     </RoundScoreTransfer>
   </Container></RunActionRowContext.Provider></CurrencyTransferProvider></RiveDiceProvider></InterestStartContext.Provider></RulesRevisionContext.Provider>;
+  }
 }
 
 function ResumeRoad({resume}:{resume:()=>boolean}){

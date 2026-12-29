@@ -41,11 +41,13 @@
   }
 }
 .atlas [data-scar='4'] .terrain {
-  stroke: #a68475;
+  --terrain-ink: #a68475;
+  stroke: var(--terrain-ink);
   opacity: 0.46;
 }
 .atlas [data-reflected] .terrain {
-  stroke: color-mix(in srgb, var(--ink), #ff8a51 45%);
+  --terrain-ink: color-mix(in srgb, var(--ink), #ff8a51 45%);
+  stroke: var(--terrain-ink);
 }
 .atlas-static :is(.cinder, .wisp, .fire-tip, .hoist, .pennant) {
   animation: none !important;
@@ -60,7 +62,8 @@
   stroke-width: 6.8;
 }
 .atlas.wildfire [data-scar='4'] .terrain {
-  stroke: #b2998c;
+  --terrain-ink: #b2998c;
+  stroke: var(--terrain-ink);
   opacity: .56;
 }
 .atlas.wildfire [data-pennant] {

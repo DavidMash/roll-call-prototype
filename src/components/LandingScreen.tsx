@@ -1,3 +1,4 @@
+import {useHybrid,words} from './pixel/ink';
 import {fireIdentity} from './infernoPalette';
 import './livingMark.css';
 import { Alert, Button, Group, Modal, Paper, Stack, Tabs, Text, Title, UnstyledButton } from '@mantine/core';
@@ -16,6 +17,7 @@ const infernoLetters = [...'INFERNO'];
 const lifeDisplay = (lives: number) => '♥'.repeat(Math.max(0, lives));
 
 export function LandingMark() {
+  const native=useHybrid();
   return <>
     <span className="landing-title-main" aria-hidden="true" data-testid="landing-roll-call-title">
       <span className="landing-title-word landing-title-roll">ROLL</span>
@@ -25,7 +27,7 @@ export function LandingMark() {
       {infernoLetters.map((letter, index) => <span key={`${letter}-${index}`} style={{
         '--inferno-delay': `${.88 + index * .06}s`,
         '--inferno-flicker-duration': `${1.55 + index * .08}s`,
-      } as CSSProperties}>{letter}</span>)}
+      } as CSSProperties}>{letter}{native&&<svg aria-hidden="true" viewBox="0 0 7 10" preserveAspectRatio="none"><path d={words[letter]} fill="currentColor"/></svg>}</span>)}
     </span>
   </>;
 }

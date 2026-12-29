@@ -1,3 +1,5 @@
+import {NativeGear,NativeLogs} from '../../components/pixel/Equipment'
+import {useHybrid} from '../../components/pixel/ink'
 import { useId } from 'react';
 import gaze from '../../assets/encounters/inferno-gaze.webp';
 import { mapArt, grouped, row } from '../../components/WorldMap';
@@ -48,6 +50,7 @@ export function Border({
 }
 
 export function Gear() {
+  if(useHybrid()) return <NativeGear/>;
   return (
     <g strokeWidth="2.35" strokeLinejoin="round" strokeLinecap="round" fill="#090604">
       <g data-object="sack" style={{ transformOrigin: '0 0' }} stroke="#c4925f">
@@ -81,6 +84,7 @@ export function Gear() {
 }
 
 export function Logs() {
+  if(useHybrid()) return <NativeLogs/>;
   return (
     <g data-object="logs" fill="#170a04" stroke="#b3693c" strokeWidth="2.2">
       {[-1, 1].map((d) => (
@@ -112,7 +116,7 @@ export function Eyes({ index, alt }: { index: number; alt: boolean }) {
     );
   const ink = ['#54e8ff', '#ffdb47', '', '#ff852d'][index];
   return (
-    <g fill={ink}>
+    <g fill={ink} data-dealer={index===1 || undefined}>
       {[-1, 1].map((d) => (
         <g key={d} transform={'scale(' + d + ' 1)'}>
           {index === 0 ? (

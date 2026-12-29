@@ -1,3 +1,5 @@
+import {useHybrid} from '../components/pixel/ink';
+import {atlas} from '../components/pixel/sprites';
 import '../components/roadArt.css';
 import { CastleFire, Site } from '../components/TrailArt';
 import type { Trail } from '../components/fireTrail';
@@ -69,6 +71,7 @@ export function RoadArt({
   highlight?: boolean;
   logs?: boolean;
 }) {
+  const native=useHybrid();
   const { map } = view;
   const { path } = map;
   const at = point(path[step - 1], path[step], t);
@@ -137,6 +140,8 @@ export function RoadArt({
               </g>
             ) : i === 0 ? (
               <Origin />
+            ) : native && i===6 ? (
+              <path className="road-glow" d={atlas.castle} stroke="none" fill={trail?.castle?'#fff4b7':'currentColor'} shapeRendering="crispEdges"/>
             ) : special ? (
               <path
                 d={

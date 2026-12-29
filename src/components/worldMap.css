@@ -96,17 +96,20 @@
   opacity: 0.54;
 }
 .terrain {
-  stroke: color-mix(in srgb, var(--shade) 63%, #b4d3dc);
+  --terrain-ink: color-mix(in srgb, var(--shade) 63%, #b4d3dc);
+  stroke: var(--terrain-ink);
   opacity: 0.73;
   stroke-width: 1.7;
   stroke-linejoin: round;
 }
 .terrain.capital {
-  stroke: var(--ink);
+  --terrain-ink: var(--ink);
+  stroke: var(--terrain-ink);
   opacity: 0.74;
 }
 .terrain.charred {
-  stroke: #a87156;
+  --terrain-ink: #a87156;
+  stroke: var(--terrain-ink);
 }
 .atlas-stop {
   position: absolute;
@@ -287,11 +290,13 @@ button.atlas-stop:before {
   border-radius: 50%;
 }
 .terrain.scorched {
-  stroke: color-mix(in srgb, var(--ink) 45%, #bc7956);
+  --terrain-ink: color-mix(in srgb, var(--ink) 45%, #bc7956);
+  stroke: var(--terrain-ink);
   opacity: 0.56;
 }
 [data-scar='3'] .terrain {
-  stroke: #ae7962;
+  --terrain-ink: #ae7962;
+  stroke: var(--terrain-ink);
   opacity: 0.48;
 }
 

@@ -1,3 +1,5 @@
+import { useHybrid } from './pixel/ink';
+import { atlas } from './pixel/sprites';
 import { useId } from 'react';
 import type { Trail } from './fireTrail';
 import './trail.css';
@@ -82,6 +84,7 @@ export function Site({
   highlight?: boolean;
   logs?: boolean;
 }) {
+  const native = useHybrid();
   const alive = current ? Math.max(0, 1 - t * 3.6) : 0;
   return (
     <g data-site={power} data-current={current || undefined} stroke="none">
@@ -94,14 +97,30 @@ export function Site({
         />
       )}
       {(logs || power || alive > 0) && (
-        <g data-ash={(!power && !alive) || undefined} opacity={power || current ? 1 : 0.82}>
-          <path fill="#867972" d="M-21 12h5v3h-5zM12 14h7v3h-7zM-5 14h8v3h-8zM-14-5h4v3h-4zM11-3h3v3h-3z" />
-          <path
-            d="M-15-1L15 13M15-1L-15 13"
-            stroke={power || alive ? '#ffb45c' : '#ae9586'}
-            strokeWidth="6"
-            strokeLinecap="round"
-          />
+        <g
+          data-crossed={native || undefined}
+          data-ash={(!power && !alive) || undefined}
+          opacity={power || current ? 1 : 0.82}
+        >
+          {native ? (
+            <g shapeRendering="crispEdges">
+              <path fill="#867972" d={atlas.ash} />
+              <path fill={power || alive ? '#ffb45c' : '#ceb6a4'} d={atlas.logs} />
+            </g>
+          ) : (
+            <>
+              <path
+                fill="#867972"
+                d="M-21 12h5v3h-5zM12 14h7v3h-7zM-5 14h8v3h-8zM-14-5h4v3h-4zM11-3h3v3h-3z"
+              />
+              <path
+                d="M-15-1L15 13M15-1L-15 13"
+                stroke={power || alive ? '#ffb45c' : '#ae9586'}
+                strokeWidth="6"
+                strokeLinecap="round"
+              />
+            </>
+          )}
           <path d="M-15-1L15 13M15-1L-15 13" stroke="#352720" strokeWidth="2.5" />
         </g>
       )}
@@ -122,6 +141,7 @@ export function Site({
   );
 }
 export function CastleFire({ heat, flag }: { heat: number; flag: boolean }) {
+  const native = useHybrid();
   return (
     <g data-castle={heat}>
       {heat > 0 && (
@@ -143,7 +163,12 @@ export function CastleFire({ heat, flag }: { heat: number; flag: boolean }) {
         <g data-pennant="" stroke="none" fill="#ffe99a">
           <path d="M0-8V-57" stroke="#fff3bf" strokeWidth="2.6" />
           <g className="hoist">
-            <path className="pennant" d="M1-57L26-50L1-42Z" stroke="#fff9e0" />
+            <path
+              className="pennant"
+              d={native ? atlas.pennant : 'M1-57L26-50L1-42Z'}
+              stroke={native ? 'none' : '#fff9e0'}
+              shapeRendering={native ? 'crispEdges' : undefined}
+            />
           </g>
         </g>
       )}
