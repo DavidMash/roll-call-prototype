@@ -1,0 +1,203 @@
+.night-lab {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 325px;
+  background: black;
+  color: #e0ecfc;
+  font:
+    14px/1.5 ui-monospace,
+    Consolas,
+    monospace;
+}
+.night-stage {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.night-stage > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+.night-stage .survey {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  pointer-events: none;
+}
+.night-stage .origin {
+  position: relative;
+  width: min(48%, 90dvh);
+}
+.night-stage .atlas * {
+  animation: none !important;
+}
+.night-lab aside {
+  overflow: auto;
+  background: #0a1018;
+  border-left: 1px solid #1f3343;
+  padding: 20px;
+}
+.night-lab header {
+  font-size: 20px;
+  margin-bottom: 14px;
+  color: #ffc06b;
+}
+.night-lab header span,
+.night-lab output {
+  color: #95a9be;
+}
+.night-lab output {
+  display: block;
+  font-size: 12px;
+  margin: 10px 0;
+}
+.night-lab nav,
+.night-lab label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin: 6px 0;
+}
+.night-lab label:not(:has(input[type='checkbox'])) {
+  justify-content: space-between;
+}
+.night-lab h3 {
+  font: inherit;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #86e2de;
+  margin: 20px 0 6px;
+}
+.night-lab :is(select, input, button) {
+  border: 1px solid #2d4257;
+  background: #111e2c;
+  color: inherit;
+  font: inherit;
+  border-radius: 4px;
+  padding: 5px;
+  accent-color: #eeb566;
+}
+.night-lab :is(select, input:not([type='checkbox'])) {
+  width: 135px;
+}
+.night-lab button:hover {
+  border-color: #ffc06b;
+}
+@media (max-width: 760px) {
+  .night-lab {
+    grid-template-columns: 1fr;
+    grid-template-rows: 54dvh minmax(0, 1fr);
+  }
+  .night-stage.Map {
+    flex-direction: column;
+  }
+  .night-stage .origin {
+    width: min(90vw, 24dvh);
+  }
+}
+.night-lab.clean {
+  grid-template-columns: 100%;
+  grid-template-rows: 100%;
+}
+.night-stage {
+  container-type: inline-size;
+}
+.night-stage [data-layer='surroundings'] path {
+  vector-effect: non-scaling-stroke;
+  stroke-width: clamp(1.25px, 0.19cqw, 3px);
+}
+.night-stage.Compare [data-layer='surroundings'] path,
+.night-stage.Map [data-layer='surroundings'] path {
+  stroke-width: 1.4px;
+}
+
+.camp-film {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: black;
+  container-type: size;
+  text-align: center;
+}
+.camp-film svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.camp-film .camp-title {
+  position: absolute;
+  top: 44%;
+  inset-inline: 4%;
+  font-size: clamp(1rem, min(4.8cqw, 3.6cqh), 1.5rem);
+  line-height: 1.38;
+  text-wrap: balance;
+}
+.camp-title h1 {
+  color: inherit;
+  font:
+    bold clamp(1.4rem, min(8.3cqw, 7cqh), 3.3rem) / 1.15 Consolas,
+    monospace;
+  letter-spacing: 0.085em;
+  text-shadow: 0 0 15px color-mix(in srgb, currentColor 38%, transparent);
+  margin: 0 0 2.5cqh;
+}
+.camp-title [data-service] {
+  color: #edf1ff;
+}
+.camp-title p {
+  margin: 1.8cqh 0 0;
+  color: #ffc3b7;
+}
+.night-lab .camp-film button {
+  position: absolute;
+  bottom: max(4cqh, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  background: black;
+  border: 1px solid currentColor;
+  min-height: 48px;
+  width: min(78%, 320px);
+  font:
+    bold 1.1rem Consolas,
+    monospace;
+  letter-spacing: 0.14em;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.camp-film button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 3px;
+}
+.camp-film[data-ready]:not(.quiet) [data-lids] {
+  animation: camp-lid 5.1s infinite;
+}
+@keyframes camp-lid {
+  0%,
+  71%,
+  75%,
+  100% {
+    transform: scaleY(1);
+  }
+  73% {
+    transform: scaleY(0.06);
+  }
+}
+@container (max-height:480px) {
+  .camp-film .camp-title {
+    top: 37%;
+    font-size: 1rem;
+  }
+  .camp-title h1 {
+    font-size: 1.4rem;
+    margin-bottom: 1.3cqh;
+  }
+}

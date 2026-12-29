@@ -530,20 +530,26 @@ interface RiveDieVisualProps {
 
 export function RiveDieVisual(props: RiveDieVisualProps) {
   const shared = useRiveDiceContext();
+  const [generation, reseed] = useState(0);
+  const owner = props.participant;
+  const scope = JSON.stringify([owner?.encounterId, owner?.attempt, owner?.participantId, props.die.id, generation]);
   if (!shared?.riveFile || shared.status !== 'success') return <span className="rive-die-visual" role="img" aria-label={props.label}
     data-testid={`rive-die-${props.presentationId ?? props.die.id}`} data-rive-file-status={shared?.status ?? 'idle'} data-rive-instance="loading" />;
   const expandedTray = props.surface === 'tray'
     || (props.surface === undefined && shared.expandedTray && !props.preview);
-  return <LoadedRiveDieVisual {...props} event={eventForDieSurface(props.event, props.participant)}
+  return <LoadedRiveDieVisual key={scope} {...props} repair={() => reseed(n => n === generation ? n + 1 : n)}
+    settledSeed={generation > 0} event={eventForDieSurface(props.event, props.participant)}
     openingThrow={sameParticipant(props.openingThrow?.participant, props.participant) ? props.openingThrow : undefined}
     showNumbers={props.showNumbers ?? shared.showNumbers}
     riveFile={shared.riveFile} status={shared.status}
     expandedTray={expandedTray} />;
 }
 
-function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, locked = false, fetchActive = false,
+function LoadedRiveDieVisual({ repair, settledSeed, die, runtime, event = null, selected = false, locked = false, fetchActive = false,
   hotPotatoActive = false, poses = [], preview = false, previewMode, surface, presentationId, openingThrow, initialRoll = true,
   showNumbers = false, riveSize = 100, onOpeningThrowReady, label, riveFile, status, expandedTray }: RiveDieVisualProps & {
+  repair: () => void;
+  settledSeed: boolean;
   riveFile: RiveFile;
   status: RiveDiceContextValue['status'];
   expandedTray: boolean;
@@ -576,6 +582,9 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
   // detached instance below, then attach and bind it explicitly.
   const instance = useViewModelInstance(viewModel, { useNew: true });
   const currentEngineFace = activeFace(die).rank;
+  // The asset stores the displayed face privately. A target write is not a
+  // landing command. Track only seeds and delivered edges for this instance.
+  const commandedFace = useRef<number | null>(null);
   const ownRollResult = event?.type === 'DICE_REROLL_STARTED'
     ? event.rollResults?.find(result => result.dieId === die.id) : undefined;
   const initialFaceSeed = useRef<{ instance: ViewModelInstance; face: number } | null>(null);
@@ -597,7 +606,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
     // future contained surface that needs live playback.
     const settledPreview = previewMode ?? (preview || surface === 'contained');
     const values = riveDieBindings({ die, runtime, selected, locked, fetchActive, hotPotatoActive, poses, preview,
-      previewMode: settledPreview, showNumbers, riveSize });
+      previewMode: settledPreview || (settledSeed && !event && !openingThrow), showNumbers, riveSize });
     // This is a one-time seed for Luau's private displayed-face state. All
     // later face changes use targetFace.
     values.initialFace = seededInitialFace;
@@ -769,6 +778,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
     if (initializedInstance.current !== instance) {
       if (openingCommand.current?.retryFrame) window.cancelAnimationFrame(openingCommand.current.retryFrame);
       initializedInstance.current = instance;
+      commandedFace.current = seededInitialFace;
       applied.current = {};
       pending.current = {};
       previousBeat.current = null;
@@ -843,6 +853,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
         const result = writeRiveBinding(instance, 'rollId', nextRollId);
         diagnosticWrite(result, undefined, ownRollResult?.resultFace);
         if (result.success) {
+          commandedFace.current = ownRollResult?.resultFace ?? currentEngineFace;
           rollId.current = nextRollId;
           applied.current.rollId = nextRollId;
         }
@@ -904,6 +915,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
         });
         if (result.published) {
           command.published = true;
+          commandedFace.current = command.targetFace;
           openingTargetLatch.current = { instance, key: command.key, targetFace: command.targetFace };
           registerAcceptedOpeningCommand({
             dieId: die.id,
@@ -941,6 +953,15 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
       }
       lastTriggeredBeat.current = beatKey;
     }
+    if (event?.type === 'DIE_FLIPPED' && event.dieIds?.includes(die.id) && event.resultFace !== undefined)
+      commandedFace.current = event.resultFace;
+    if (!event && !openingThrow && initialRoll && !preview && !previewMode && !needsInitialBind &&
+        commandedFace.current !== currentEngineFace) {
+      // Cancellation/Instant may bypass every roll frame. Seed only the
+      // affected surface, without publishing a decorative roll or a timer.
+      repair();
+      return;
+    }
     if (startedRive.current !== riveState.rive && riveState.rive) {
       const result = writeRiveBinding(instance, 'rollId', rollId.current);
       diagnosticWrite(result);
@@ -951,7 +972,7 @@ function LoadedRiveDieVisual({ die, runtime, event = null, selected = false, loc
     if (boundInstance.current === instance && boundRive.current === riveState.rive
       && startedRive.current === riveState.rive) setStartedInstance(instance);
     setAppliedSignature(JSON.stringify(applied.current));
-  }, [instance, riveState.rive, beatKey, bindingSignature, event, die.id, cues.join('|'), openingRetryTick]);
+  }, [instance, riveState.rive, beatKey, bindingSignature, event, die.id, currentEngineFace, openingThrow?.phase, cues.join('|'), openingRetryTick]);
 
   useEffect(() => () => {
     if (openingCommand.current?.retryFrame) window.cancelAnimationFrame(openingCommand.current.retryFrame);

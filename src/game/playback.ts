@@ -6,11 +6,12 @@ export const SCORE_BREAKDOWN_HOLD_MS = 1000;
 
 /** Scoring dice receive short individual beats without slowing the rest of playback. */
 export const playbackTickMs = (event: GameEvent | null | undefined, speed: PlaybackSpeed): number =>
-  event?.type === 'HAND_SCORE_BREAKDOWN' ? SCORE_BREAKDOWN_HOLD_MS
+  event?.treasuryCredit && event.board.treasury?.pot ? (speed === 'instant' ? 0 : speed === 'accelerated' ? 565 : 1340)
+    : event?.type === 'HAND_SCORE_BREAKDOWN' ? (speed === 'accelerated' ? 420 : SCORE_BREAKDOWN_HOLD_MS)
     : event?.type === 'DIE_PIPS_RESOLVED' ? CONFIG.scoringDieTickMs[speed] : CONFIG.tickMs[speed];
 
 export const SCORE_SUMMARY_HOLD_MS = 420;
-export const SCORECARD_REFRESH_HOLD_MS = { sequenced: 720, instant: 420 } as const;
+export const SCORECARD_REFRESH_HOLD_MS = { sequenced: 720, accelerated: 302, instant: 0 } as const;
 
 export const isChapterMapTransition = (event: GameEvent | null | undefined) => event?.type === 'MAP_TRANSITION'
   && event.nodeType !== 'special_offer' && event.nodeType !== 'flame_selection';
@@ -31,6 +32,7 @@ export const nextScorecardRefreshIndex = (events: GameEvent[], fromIndex: number
  */
 export function isPresentationSilentEvent(event: GameEvent | null | undefined): boolean {
   if (!event) return false;
+  if (event.treasuryCredit && event.board.treasury?.pot && (event.board.rulesRevision??1)>=30) return true;
   if (event.goldSource === 'treasury' || event.temperSource === 'treasury') return !event.treasuryCredit;
   if (event.type === 'DIE_ROLLED' || event.type === 'BOSS_CLEARED') return true;
   if (event.type === 'GOLD_ADDED') return event.goldSource === 'roundBase'

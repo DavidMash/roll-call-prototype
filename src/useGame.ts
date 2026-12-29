@@ -1,3 +1,4 @@
+import { tracePackage, traceBeat } from './scoreTrace';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from '@mantine/hooks';
 import { CONFIG } from './game/config';
@@ -9,10 +10,10 @@ import { browserRunRepository, type PersistenceStatus, type RunRepository, type 
 import { chunkForResolution, compactRuntimeLedger } from './game/ledger';
 import { stringifyExactJson } from './game/scoreMath';
 import { firstPresentedEventIndex, isChapterMapTransition, isPlaybackBarrier, isPlaybackCheckpoint,
-  nextPresentedEventIndex, nextScorecardRefreshIndex, playbackBoard, playbackTickMs,
+  nextPresentedEventIndex, playbackBoard, playbackTickMs,
   SCORECARD_REFRESH_HOLD_MS, SCORE_SUMMARY_HOLD_MS, scoreSummaryJump,
   type ScoreSummaryJump } from './game/playback';
-import { nextRiveInstantEventIndex, rivePlaybackDelay } from './game/riveDicePresentation';
+import { rivePlaybackDelay } from './game/riveDicePresentation';
 import { projectHandPlayback, usesSequencedPlayback } from './game/handPlayback';
 import { isRoundOpeningRoll, settledOpeningRollBoard } from './game/openingThrow';
 import { useOpeningThrowPlayback } from './useOpeningThrowPlayback';
@@ -35,11 +36,11 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
   // Keep recorded pre-Guardian journeys playable from the development title screen.
   const legacy = import.meta.env.DEV && new URLSearchParams(location.search).get('legacyCampaign');
   const campaignRevision = import.meta.env.DEV && slot === 'normal'
-    ? legacy === '18' ? 18 as const : legacy === '19' ? 19 as const : legacy === '20' ? 20 as const : legacy === '21' ? 21 as const : legacy === '22' ? 22 as const : 23 as const
+    ? legacy === '18' ? 18 as const : legacy === '19' ? 19 as const : legacy === '20' ? 20 as const : legacy === '21' ? 21 as const : legacy === '22' ? 22 as const : legacy === '23' ? 23 as const : legacy === '24' ? 24 as const : legacy === '25' ? 25 as const : legacy === '26' ? 26 as const : legacy === '27' ? 27 as const : legacy === '28' ? 28 as const : legacy === '29' ? 29 as const : legacy === '30' ? 30 as const : legacy === '31' ? 31 as const : legacy === '32' ? 32 as const : legacy === '33' ? 33 as const : 34 as const
     : undefined;
   const [initial] = useState(() => newRun(requestedSeed ?? fallbackSeed, undefined, { debugTraceMode, ...(campaignRevision && { rulesRevision: campaignRevision }) }));
   const [result, setResult] = useState<Resolution>(() => projectHandPlayback(initial, rivePresentation));
-  const speed = usesSequencedPlayback(result.ledgerChunk.action) ? 'sequenced' : preferredSpeed;
+  const speed = preferredSpeed;
   const [hasStoredRun, setHasStoredRun] = useState(false);
   const [persistenceStatus, setPersistenceStatus] = useState<PersistenceStatus>({ kind: 'loading' });
   const [saving, setSaving] = useState(false);
@@ -47,6 +48,10 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
   const [summaryJump, setSummaryJump] = useState<ScoreSummaryJump | null>(null);
   const [error, setError] = useState<string | null>(null);
   const submitting = useRef(false);
+  const durable = useRef<{runId:string; action:number} | null>(null);
+  function remember(session: Resolution["session"]) {
+    durable.current = {runId:session.ledger.runId, action:session.ledger.committedActionId};
+  }
   const pendingChunks = useRef<RunLedgerChunk[]>([]);
   const retryAttempt = useRef(0);
   const initialSaveStarted = useRef(false);
@@ -63,7 +68,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     });
   }, []);
   const currentEvent = playbackBusy ? result.events[index] : null;
-  const openingPlayback = useOpeningThrowPlayback({ active, enabled: rivePresentation, reducedMotion,
+  const openingPlayback = useOpeningThrowPlayback({ active, enabled: rivePresentation && speed !== 'instant', reducedMotion,
     event: currentEvent, events: result.events, eventIndex: index,
     runId: result.session.ledger.runId, state: result.state, advance: advancePresentedEvent });
 
@@ -72,7 +77,8 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     void repository.load(slot).then(stored => {
       if (cancelled) return;
       if (stored && (!requestedSeed || stored.session.state.seed === requestedSeed)) {
-        const state = stored.session.state;
+        remember(stored.session);
+      const state = stored.session.state;
         setResult({ state, session: stored.session, events: [],
           ledgerChunk: chunkForResolution(state, null, null, state.nextHistorySeq) });
         setHasStoredRun(true);
@@ -90,6 +96,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     pendingChunks.current = [result.ledgerChunk];
     setSaving(true);
     void repository.commit(slot, result.session, pendingChunks.current).then(() => {
+      remember(result.session);
       pendingChunks.current = [];
       setHasStoredRun(true);
       onCommitted?.();
@@ -112,10 +119,18 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
   useEffect(() => {
     if (!active || !playbackBusy) return;
     const currentEvent = result.events[index];
+    traceBeat('enter-'+speed,currentEvent);
     if (currentEvent?.outcomeCue && speed !== 'instant') return; // The score transfer and outcome pulse own this beat.
+    if (speed === 'instant' && !isPlaybackBarrier(currentEvent)) {
+      const next = result.events.findIndex((e, i) => i > index && isPlaybackBarrier(e));
+      setSummaryJump(null);
+      setIndex(next < 0 ? result.events.length : next);
+      return;
+    }
     if (summaryJump && index === summaryJump.summaryIndex) {
       const timeout = window.setTimeout(() => {
-        setIndex(summaryJump.boundaryIndex);
+        if (resultRef.current !== result) return;
+        setIndex(current => current === index ? summaryJump.boundaryIndex : current);
         setSummaryJump(null);
       }, SCORE_SUMMARY_HOLD_MS);
       return () => window.clearTimeout(timeout);
@@ -129,42 +144,44 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
       return;
     }
     if (currentEvent?.type === 'SCORECARD_REFRESHED') {
-      const timeout = window.setTimeout(() => setIndex(current => nextPresentedEventIndex(result.events, current)), SCORECARD_REFRESH_HOLD_MS[speed]);
+      const timeout = window.setTimeout(() => setIndex(current => resultRef.current === result && current === index ? nextPresentedEventIndex(result.events, current) : current), SCORECARD_REFRESH_HOLD_MS[speed]);
       return () => window.clearTimeout(timeout);
     }
     if (openingPlayback.openingThrow) return;
     if (isPlaybackBarrier(currentEvent)) return;
-    if (speed === 'instant' && rivePresentation) {
-      const frame = window.requestAnimationFrame(() =>
-        setIndex(current => nextRiveInstantEventIndex(result.events, current)));
-      return () => window.cancelAnimationFrame(frame);
-    }
-    if (speed === 'instant') {
-      const jump = scoreSummaryJump(result.events, index);
-      if (jump && jump.summaryIndex >= index) {
-        setSummaryJump(jump);
-        setIndex(jump.summaryIndex);
-      } else {
-        const nextBarrier = result.events.findIndex((candidate, candidateIndex) => candidateIndex > index && isPlaybackCheckpoint(candidate));
-        setIndex(nextBarrier === -1 ? result.events.length : nextBarrier);
-      }
-      return;
-    }
     const baseDelay = rivePresentation
       ? rivePlaybackDelay(currentEvent, speed, reducedMotion)
       : playbackTickMs(currentEvent, speed);
     const delay = !reducedMotion && currentEvent?.type === 'ROUND_BUST'
       ? Math.max(baseDelay, 1200) : baseDelay;
-    const timeout = window.setTimeout(() => setIndex(current => nextPresentedEventIndex(result.events, current)), delay);
-    return () => window.clearTimeout(timeout);
+    traceBeat('schedule',currentEvent);
+    let fired=false;
+    const timeout = window.setTimeout(() => {
+      fired=true;
+      traceBeat('fire',currentEvent);
+      setIndex(current => resultRef.current === result && current === index ? nextPresentedEventIndex(result.events, current) : current);
+    }, delay);
+    return () => {
+      if (!fired) traceBeat('cancel',currentEvent);
+      window.clearTimeout(timeout);
+    };
   }, [result, index, speed, playbackBusy, reducedMotion, active, summaryJump, rivePresentation,
     openingPlayback.openingThrow?.key]);
 
   function publish(next: Resolution) {
     setError(null);
-    const presented = projectHandPlayback(next, rivePresentation, preferredSpeed);
+    let presented = projectHandPlayback(next, rivePresentation, preferredSpeed);
+    if ((next.state.rulesRevision ?? 1) >= 26 && next.state.infernoVisit?.stage === 'intro'
+        && presented.events.some(e => e.type === 'CHAPTER_STARTED')) {
+      // The opening cinematic already shows this arrival. Keep the original journal intact.
+      presented = {...presented, events: presented.events.filter(e =>
+        e.type !== 'SPECIAL_EFFECT_TRIGGERED' || e.message !== 'You approach the campfire.')};
+    }
+    tracePackage(next.events, presented.events, next.state.nextActionId, rivePresentation);
     setResult(presented);
-    setIndex(firstPresentedEventIndex(presented.events));
+    const barrier = preferredSpeed === 'instant' ? presented.events.findIndex(isPlaybackBarrier) : -1;
+    setIndex(preferredSpeed === 'instant' ? (barrier < 0 ? presented.events.length : barrier)
+      : firstPresentedEventIndex(presented.events));
     setSummaryJump(null);
   }
 
@@ -195,6 +212,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     const partial = enforcePendingLimit(next);
     setSaving(true);
     void repository.commit(slot, next.session, pendingChunks.current).then(() => {
+      remember(next.session);
       pendingChunks.current = [];
       retryAttempt.current = 0;
       compactRuntimeLedger(next.state);
@@ -221,6 +239,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     submitting.current = true;
     setSaving(true);
     void repository.commit(slot, result.session, pendingChunks.current).then(() => {
+      remember(result.session);
       pendingChunks.current = [];
       retryAttempt.current = 0;
       compactRuntimeLedger(result.state);
@@ -232,6 +251,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
       .finally(() => { submitting.current = false; setSaving(false); });
   }
   return {
+    durability: () => ({saving, storage:persistenceStatus.kind, durable:durable.current?.runId===result.session.ledger.runId ? durable.current.action : null}),
     storageReady,
     state: result.state,
     board: playbackBusy
@@ -284,6 +304,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     reloadStored: async () => {
       const stored = await repository.load(slot);
       if (!stored) { setHasStoredRun(false); return false; }
+      remember(stored.session);
       const state = stored.session.state;
       setResult({ state, session: stored.session, events: [],
         ledgerChunk: chunkForResolution(state, null, null, state.nextHistorySeq) });
@@ -295,9 +316,11 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
     },
     clearStored: () => repository.remove(slot),
     skip: () => {
+      traceBeat('skip',currentEvent);
+      if (resultRef.current !== result || !playbackBusy || isPlaybackBarrier(currentEvent ?? undefined)) return;
       const jump = scoreSummaryJump(result.events, index);
       if (result.events[index]?.outcomeCue) {
-        setIndex(current => nextPresentedEventIndex(result.events, current));
+        advancePresentedEvent(result.events[index].id);
       } else if (jump && jump.summaryIndex < index) {
         setIndex(jump.boundaryIndex);
       } else if (jump) {
@@ -308,7 +331,7 @@ export function useGame(requestedSeed: string | null, fallbackSeed: string, pref
         }
       }
       else {
-        const refreshIndex = nextScorecardRefreshIndex(result.events, index);
+        const refreshIndex = result.events.findIndex((e, i) => i > index && isPlaybackCheckpoint(e));
         setIndex(refreshIndex === -1 ? result.events.length : refreshIndex);
       }
     },

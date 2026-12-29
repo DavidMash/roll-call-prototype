@@ -64,13 +64,11 @@ test('Mini-Boss map, preview, encounter label, and Neglected badges reuse the bo
   expect(new Set(routeGeometry.map(segment => segment.width)).size).toBe(1);
   expect(new Set(routeGeometry.map(segment => segment.cap)).size).toBe(1);
   await expect(map.locator('.map-route-progress.completed')).toHaveCount(4);
-  expect(await page.evaluate(() => {
+  await expect.poll(() => page.evaluate(() => {
     const mapRect = document.querySelector<HTMLElement>('[data-testid="run-map-transition"]')!.getBoundingClientRect();
     const dockRect = document.querySelector<HTMLElement>('[data-testid="dice-dock"]')!.getBoundingClientRect();
-    return document.documentElement.scrollWidth <= innerWidth
-      && document.documentElement.scrollHeight <= innerHeight
-      && mapRect.bottom <= dockRect.top + 1;
-  })).toBe(true);
+    return [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight, Math.max(0,mapRect.bottom - dockRect.top - 1)];
+  })).toEqual([0,0,0]);
   await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).evaluate(element => (element as HTMLElement).click());
   await expect(map).toHaveCount(0);
 

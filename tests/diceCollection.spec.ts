@@ -11,7 +11,7 @@ import { enterRun, goToShopStage, installRunState } from './uiHelpers';
 
 const fixed = { next: () => .2 };
 function shopState(seed: string): GameState {
-  const state = newRun(seed, fixed).state;
+  const state = newRun(seed, fixed, { rulesRevision: 23 }).state;
   state.gold = 100;
   new Resolver(state, fixed).openShop();
   state.shop!.exitUnlocked = true;
@@ -96,7 +96,7 @@ for (const viewport of [{ name: 'desktop', width: 1280, height: 900 }, { name: '
 
   test(`${viewport.name} selected Normal and multi-effect dice use the same lift primitive`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    const round = newRun(`selection-${viewport.name}`, fixed).state;
+    const round = newRun(`selection-${viewport.name}`, fixed, { rulesRevision: 23 }).state;
     setEffect(round, 1, 'magnetic');
     round.diceInventory.instances[1].effects.push(createDieEffect(1, 'golden'));
     syncActiveDiceProjection(round); round.dieRoundState = resetDieRoundState(rosterDice(round));

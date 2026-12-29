@@ -2,7 +2,7 @@ import type { GamePreferences } from '../src/uiSettings.ts';
 import type Database from 'better-sqlite3';
 
 // SQLite and D1 use the original speed codes. Translate at the storage boundary for existing accounts.
-const columns = "case speed when 'instant' then 'instant' else 'sequenced' end as speed, dice_renderer as diceRenderer, dice_display as diceDisplay";
+const columns = "case speed when 'fast' then 'accelerated' when 'instant' then 'instant' else 'sequenced' end as speed, dice_renderer as diceRenderer, dice_display as diceDisplay";
 type Query = (sql: string, values: (string | null)[]) => GamePreferences | undefined | Promise<GamePreferences | undefined>;
 
 export function sqliteGamePreferences(db: Database.Database) {
@@ -20,7 +20,7 @@ export class GamePreferenceStore {
   async save(userId: string, patch: Partial<GamePreferences>, initialize: boolean) {
     const onConflict = initialize ? 'do nothing' : `do update set
       speed = coalesce(?, speed), dice_renderer = coalesce(?, dice_renderer), dice_display = coalesce(?, dice_display)`;
-    const storedSpeed = patch.speed === 'sequenced' ? 'normal' : patch.speed ?? null;
+    const storedSpeed = patch.speed === 'sequenced' ? 'normal' : patch.speed === 'accelerated' ? 'fast' : patch.speed ?? null;
     const fields = [storedSpeed, patch.diceRenderer ?? null, patch.diceDisplay ?? null];
     const updated = await this.query(`insert into player_game_preferences (user_id, speed, dice_renderer, dice_display)
       values (?, coalesce(?, 'normal'), coalesce(?, 'animated'), coalesce(?, 'pips'))

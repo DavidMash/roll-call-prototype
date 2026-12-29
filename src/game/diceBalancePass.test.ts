@@ -16,7 +16,7 @@ import type { GameState, RandomSource, Rank, SpecialDieType } from './types';
 const constant = (value = .99): RandomSource => ({ next: () => value });
 
 function game(ranks: Rank[] = [1, 2, 3, 4, 5]): GameState {
-  const state = newRun('post-base-pips-balance', constant()).state;
+  const state = newRun('post-base-pips-balance', constant(), { rulesRevision: 23 }).state;
   state.target = 1_000_000n;
   state.stats.rounds.at(-1)!.target = state.target;
   state.consumed = [];
@@ -271,7 +271,7 @@ describe('independent die economy metadata and offers', () => {
   });
 
   it('summarizes offers, purchases, roster placement, and scoring participation by effect', () => {
-    const state = newRun('special-die-telemetry', constant(0)).state;
+    const state = newRun('special-die-telemetry', constant(0), { rulesRevision: 23 }).state;
     state.target = 1_000_000n; state.stats.rounds.at(-1)!.target = state.target;
     new Resolver(state, constant(0)).openShop();
     const offer = state.shop!.offers[0];

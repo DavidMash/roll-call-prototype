@@ -8,7 +8,7 @@ import { enterRun, installRunState, readRunState } from './uiHelpers';
 async function openFixture(page: Page, width: number, allowance: 2 | 3) {
   await page.setViewportSize({ width, height: 840 });
   await page.addInitScript(key => localStorage.setItem(key, 'false'), TIPS_ENABLED_STORAGE_KEY);
-  const state = newRun('multi-item-reward-15').state;
+  const state = newRun('multi-item-reward-15', undefined, { rulesRevision: 23 }).state;
   const resolver = new Resolver(state);
   resolver.openShop();
   if (allowance === 2) {
@@ -101,7 +101,7 @@ for (const width of [320, 390, 1280]) {
 test('an all-active inventory explains the restriction and can skip the whole reward', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 840 });
   await page.addInitScript(key => localStorage.setItem(key, 'false'), TIPS_ENABLED_STORAGE_KEY);
-  const state = newRun('all-active-item-reward').state;
+  const state = newRun('all-active-item-reward', undefined, { rulesRevision: 23 }).state;
   for (let slot = 0; slot < state.itemInventory.capacity; slot++) {
     const book = grantItem(state, 'playbook');
     book.state = 'active';

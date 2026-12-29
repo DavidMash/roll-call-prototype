@@ -190,3 +190,29 @@ test('pending Special Offer crosses the mocked account boundary and applies once
     await destinationContext.close();
   }
 });
+test('transformed Free Play follows its resolved cloud owner across devices',async({browser})=>{
+ const cloud:{save:MockCloudSave|null}={save:null};
+ for(const source of [true,false]){
+ const c=await browser.newContext();
+ try{
+ await installAccountRoutes(c,cloud);
+ const p=await c.newPage();
+ if(source){
+ await p.goto('/@vite/client');
+ const s=liveMerchantFixture(4,'partial');
+ s.engulfmentLevel=2;
+ s.infernoMultiplier=625n;
+ await seedRunSession(p,s);
+ }
+ await p.goto('/');
+ await expect.poll(()=>cloud.save?.revision).toBe(1);
+ await expect(p.locator('header[data-hue]')).toHaveAttribute('data-hue','blue',{timeout:8000});
+ await p.getByRole('button',{name:'PLAY SCENARIOS'}).click({timeout:4000});
+ await p.getByRole('button',{name:'BACK HOME'}).click({timeout:4000});
+ await expect(p.locator('header[data-hue]')).toHaveAttribute('data-hue','blue');
+ await c.route('**/api/account/session',r=>r.abort());
+ await p.reload();
+ await expect(p.locator('header[data-hue]')).toHaveAttribute('data-hue','orange');
+ }finally{await c.close()}
+ }
+})

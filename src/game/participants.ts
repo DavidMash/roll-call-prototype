@@ -1,5 +1,5 @@
 import { cleanupTemporaryBossFaces } from './bosses';
-import { recalculateMaxCharge } from './flames';
+import { placeFlameInstance, recalculateMaxCharge } from './flames';
 import { livesAfterLoss } from './config';
 import { clearBootlegCopies } from './contraband';
 import { Resolver } from './effects';
@@ -15,6 +15,8 @@ import type { Action, DiceInventory, FlameSlots, GameEvent, GameState, HandId, H
 import type { RunHistoryV2Event } from './runHistoryV2';
 
 export interface ParticipantLoadout {
+  reviewPair?: boolean;
+  npcPower?: import('./participantScope').NpcPower;
   /** Presentation metadata captured with the opponent. Scoring uses levels alone. */
   signature?: { kingdom: import('./kingdoms').KingdomId; hand: HandId };
   inventory: DiceInventory;
@@ -95,6 +97,7 @@ function openBoard(seed: string, round: number, sequence: number, scope: Partici
   if (human?.precedingShopDiePurchase === true) state.precedingShopDiePurchase = true;
   if (human?.quests) state.quests = structuredClone(human.quests);
   if (human?.prey) state.prey = structuredClone(human.prey);
+  if (import.meta.env?.DEV && scope.encounterId.startsWith('power-lab/') && scope.npcPower && loadout.reviewPair) placeFlameInstance(state, 'missingPair', 100);
   if (human?.flames) {
     state.flameSlots = structuredClone(human.flames);
     if(scope.referenceGoal) recalculateMaxCharge(state);
@@ -131,7 +134,8 @@ export class ParticipantEncounter {
     if (!Number.isSafeInteger(round) || round < 1) throw Error('Invalid encounter Round.');
     if (!id) throw Error('An encounter needs an identity.');
     const open = (participantId: MemberId, loadout: ParticipantLoadout) => {
-      const scope = {encounterId: id, participantId, ...(attempt && {attempt}),
+      const scope = {encounterId: id, participantId,
+        ...(participantId !== 'human' && loadout.npcPower && (((human.origin?.state.rulesRevision ?? 1) >= 34 && round > 6) || (import.meta.env?.DEV && id.startsWith('power-lab/'))) && {npcPower:loadout.npcPower}), ...(attempt && {attempt}),
         ...(referenceGoal && participantId === 'human' && human.upgrades?.quicken && {quicken: human.upgrades.quicken}),
         ...(referenceGoal !== undefined && {referenceGoal}), availableHands: [...loadout.hands]};
       const {state, events} = openBoard(seed, round, this.sequence, scope, loadout, participantId === 'human' ? human : undefined);
@@ -140,6 +144,9 @@ export class ParticipantEncounter {
     };
     this.boards = {human: open('human', human), opponent: open('opponent', opponent),
       ...(ally && { ally: open('ally', ally) })};
+    const origin = human.origin;
+    if (origin?.additional && (origin.state.rulesRevision ?? 1) >= 30 && origin.state.shop?.road === 'hexer')
+      this.boards.opponent.participant!.hexer = {available:this.boards.human.gold, stolen:0, refund:0, charges:[]};
     // Opening rolls can already contain genuine Free Plays.
     for(const pkg of this.boards.human.scoreWagers.packages)
       if(pkg.tribute) this.boards.opponent.score+=pkg.tribute;
@@ -193,8 +200,13 @@ export class ParticipantEncounter {
   }
 
   /** End temporary board ownership without running any ordinary Round settlement. */
-  close(lifeCost:0|1|2 = 0): void {
+  close(lifeCost:0|1|2 = 0, restoreGold = false): void {
     if (this.closed) return;
+    const account=this.boards.opponent.participant?.hexer;
+    if (account && restoreGold) {
+      account.refund=account.stolen;
+      this.boards.human.gold+=account.refund;
+    }
     for (const board of Object.values(this.boards)) {
       if (board.participant?.referenceGoal) {
         // Keep the final visible tray even if removing a borrowed face shrinks a permanent Die.
@@ -250,14 +262,14 @@ export class ParticipantEncounter {
   }
 
   preview(scope: ParticipantScope, hand: HandId, dice: readonly ParticipantDieRef[],
-    qualificationClaims?:Extract<ParticipantAction,{type:'PLAY'}>['qualificationClaims']) {
+    qualificationClaims?:Extract<ParticipantAction,{type:'PLAY'}>['qualificationClaims'], decisionMs = 0) {
     const board = this.lookup(scope);
     if (this.closed) throw Error('Encounter is closed.');
     if (!board || dice.some(ref => !sameParticipant(scope, ref))) throw Error('Invalid participant reference.');
     const dieIds = dice.map(ref => ref.dieId);
     const error = validateAction(board, {type: 'PLAY', hand, dieIds,qualificationClaims});
     if (error) throw Error(error);
-    const preview = canonicalPlayPreview(board, hand, dieIds, 0, qualificationClaims);
+    const preview = canonicalPlayPreview(board, hand, dieIds, decisionMs, qualificationClaims);
     const pressure = board.participant?.pressure;
     const tribute=board.boss?.type==='marathon' && board.boss.share && !board.bossSilenced ? preview.score/10n : 0n;
     const grossScore=preview.score;
@@ -328,7 +340,11 @@ export class ParticipantEncounter {
         action, events: resolver.events, history: next.historyV2.splice(0)};
 
       if (actor==='human' && resolver.tributeDelta) this.boards.opponent.score += resolver.tributeDelta;
+      // Publish both wallets only after the whole chain (including Free Plays) validates.
+      const previous=this.boards.opponent.participant?.hexer;
+      if (previous && actor==='opponent') this.boards.human.gold-=next.participant!.hexer!.stolen-previous.stolen;
       this.boards[actor] = next;
+      if (previous) this.boards.opponent.participant!.hexer!.available=this.boards.human.gold;
       this.selections[actor] = emptySelection();
       this.receipts.push(receipt);
       this.sequence++;

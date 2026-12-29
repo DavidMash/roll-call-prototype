@@ -7,7 +7,7 @@ import { handOptions } from '../src/game/hands';
 import { enterRun, installRunState, openGameMenu, readRunState } from './uiHelpers';
 
 function openingShopState(seed: string) {
-  let state = newRun(seed).state;
+  let state = newRun(seed, undefined, {rulesRevision:23}).state;
   state.target = 1n;
   state.stats.rounds.at(-1)!.target = 1n;
   const chance = handOptions(state.dice, state.consumed).find(option => option.id === 'chance')!;
@@ -88,7 +88,7 @@ async function continueMap(page: Page) {
 test('fresh round throws resolved Rive dice once and preserves ordinary rerolls', async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1392 });
   const fixture = openingShopState('opening-throw-clockwork');
-  await installRunState(page, fixture.state, 'instant');
+  await installRunState(page, fixture.state, 'sequenced');
   await enterRun(page);
   await installOpeningTrace(page);
   const diagnosticStart = await page.evaluate(() => (window as typeof window & {
@@ -243,7 +243,7 @@ test('fresh round throws resolved Rive dice once and preserves ordinary rerolls'
 test('refresh during the throw resumes settled without replay or horizontal overflow', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const fixture = openingShopState('opening-throw-refresh');
-  await installRunState(page, fixture.state, 'instant');
+  await installRunState(page, fixture.state, 'sequenced');
   await enterRun(page);
   await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
   await expect(page.locator('.scorecard-row[data-state="playable"]')).toHaveCount(0);
@@ -271,10 +271,10 @@ test('refresh during the throw resumes settled without replay or horizontal over
   }
 });
 
-test('reduced motion renders the resolved opening faces directly', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+for (const speed of ['instant','sequenced'] as const) test(`direct opening faces with ${speed} and suppressed motion`, async ({ page }) => {
+  if (speed === 'sequenced') await page.emulateMedia({ reducedMotion: 'reduce' });
   const fixture = openingShopState('opening-throw-reduced');
-  await installRunState(page, fixture.state, 'instant');
+  await installRunState(page, fixture.state, speed);
   await enterRun(page);
   await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
   await expect(page.locator('.scorecard-row[data-state="playable"]')).toHaveCount(0);
@@ -298,7 +298,7 @@ test('reduced motion renders the resolved opening faces directly', async ({ page
 test('an unavailable Rive asset settles the opening roll without a flight', async ({ page }) => {
   await page.route('**/*.riv', route => route.abort());
   const fixture = openingShopState('opening-throw-fallback');
-  await installRunState(page, fixture.state, 'instant');
+  await installRunState(page, fixture.state, 'sequenced');
   await enterRun(page);
   await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
   await continueMap(page);
@@ -326,7 +326,7 @@ test('Skip cancels pending throws and settles immediately', async ({ page }) => 
 
 test('leaving the round cancels the throw and resume stays settled', async ({ page }) => {
   const fixture = openingShopState('opening-throw-leave');
-  await installRunState(page, fixture.state, 'instant');
+  await installRunState(page, fixture.state, 'sequenced');
   await enterRun(page);
   await page.getByRole('button', { name: 'NEXT ROUND', exact: true }).click();
   await continueMap(page);
@@ -343,7 +343,7 @@ test('leaving the round cancels the throw and resume stays settled', async ({ pa
 });
 
 test('a newly started Scenario uses the same opening throw', async ({ page }) => {
-  await page.goto('/?speed=instant');
+  await page.goto('/?speed=sequenced');
   await page.getByRole('button', { name: 'PLAY SCENARIOS', exact: true }).click();
   await page.getByRole('button', { name: 'View Extra Die! Scenario', exact: true }).click();
   await page.getByRole('button', { name: 'Start Extra Die!', exact: true }).click();

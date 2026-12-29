@@ -21,11 +21,11 @@ test('recorded Box Set',async({page})=>{
   await expect(page.locator('.encounter-intro p').first()).toHaveText('Your campfire suddenly flares up.');
   await expect(page.locator('.encounter-intro p').last()).toContainText('offering you power');
   await expect(page.locator('.inferno-eyes')).toHaveCount(0);
-  await shot(page,'discovery');
+  await shot(page,'discovery'); await page.getByRole('button',{name:/Skip dialogue/}).click();
   await expect(page.getByTestId('flame-offer-boxSet')).toBeVisible();
   await shot(page,'selection');
   await page.getByTestId('flame-offer-boxSet').getByText('SELECT FLAME').click();
-  await page.getByRole('slider').fill('5');
+  await page.getByRole('spinbutton',{name:'Gold to invest'}).fill('5');
   await shot(page,'investment');
   await button(page,'Stoke Flame · 5G').click();
   await expect(button(page,'Next Chapter')).toBeVisible();
@@ -47,6 +47,7 @@ test('campfire '+scene,async({page})=>{
     await expect(page.locator('.encounter-intro strong')).toHaveText('THE INFERNO');
     await shot(page,'reveal');
   }
+  await page.getByRole('button',{name:/Skip dialogue/}).click();
   const meter=page.getByTestId('inferno-meter-screen');
   await expect(meter).toBeVisible();
   await expect(meter.locator('.inferno-eyes')).toHaveCount(scene==='unused'?0:1);
@@ -69,7 +70,7 @@ test('same Third Rail card in both contexts',async({page})=>{
   for(const scene of ['campRail','rail']){
     await installRunState(page,openInfernoFixture(scene),'sequenced');await enterRun(page);
     const card=page.locator('.fire-keeping-card');
-    await card.getByRole('slider').fill('45');
+    await card.getByRole('spinbutton',{name:'Gold to invest'}).fill('45');
     await expect(card).toContainText('95G → 50G');
     await expect(card).toContainText('×1.1125 Charge');
     if(comparison) expect(await card.innerText()).toBe(comparison);
@@ -84,7 +85,7 @@ test('same Third Rail card in both contexts',async({page})=>{
 test('no Gold bypasses investment',async({page})=>{
   await page.goto('/inferno-lab?scene=noGold');
   await expect(button(page,'Next Chapter')).toBeVisible();
-  await expect(page.getByRole('slider')).toHaveCount(0);
+  await expect(page.getByRole('spinbutton',{name:'Gold to invest'})).toHaveCount(0);
 });
 test('large wallet and developed choices',async({page})=>{
   await page.setViewportSize({width:430,height:932});
@@ -95,7 +96,7 @@ test('large wallet and developed choices',async({page})=>{
   await shot(page,'developed');
   await button(page,'SELECT FLAME').first().click();
   await expect(page.locator('.fire-keeping-card')).toHaveCount(1);
-  await page.getByRole('slider').press('End');
+  await page.getByRole('spinbutton',{name:'Gold to invest'}).press('End');
   await expect(page.locator('.fire-keeping-card')).toContainText('1234567G → 1234467G');
   await shot(page,'large');
   await button(page,'Not now').click();
@@ -107,13 +108,14 @@ test('frozen meter and accelerated discovery',async({page})=>{
   await expect(page.getByTestId('inferno-meter-screen')).toHaveAttribute('data-dormant','true');
   await page.goto('/inferno-lab?scene=first&fast');
   await expect(page.locator('.encounter-intro p').first()).toBeVisible();
+  await page.getByRole('button',{name:/Skip dialogue/}).click();
   await expect(button(page,'SELECT FLAME').first()).toBeVisible({timeout:3500});
 });
 test('lab Bonfire pays Temper and finishes before continuation',async({page})=>{
   await page.setViewportSize({width:768,height:1024});
   await page.goto('/inferno-lab?scene=first');
   await button(page,'SELECT FLAME').first().click();
-  await page.getByRole('slider').press('End');
+  await page.getByRole('spinbutton',{name:'Gold to invest'}).press('End');
   await button(page,'Stoke Flame · 100G').click();
   await expect(page.getByTestId('currency-particle').first()).toBeVisible();
   await shot(page,'bonfire');
@@ -125,7 +127,7 @@ test('lab Bonfire pays Temper and finishes before continuation',async({page})=>{
 test('gift spends the last Gold once and restores the receipt',async({page})=>{
   const state=openInfernoFixture('rail');
   await installRunState(page,state,'sequenced');await enterRun(page);
-  await page.getByRole('slider').press('End');
+  await page.getByRole('spinbutton',{name:'Gold to invest'}).press('End');
   await expect(page.locator('.stoke-compare')).toContainText('After +95G · 95G');
   await button(page,'Stoke Flame · 95G').dblclick();
   await expect(button(page,'Next Chapter')).toBeEnabled();

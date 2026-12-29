@@ -335,11 +335,11 @@ export function hexerCurseName(curse: HexerCurseType): string {
 }
 
 /** Reveal-only copy: drawbacks remain accurate while secret benefits stay in ordinary details. */
-export function hexerDrawbackDescription(die: CollectibleDie): string {
+export function hexerDrawbackDescription(die: CollectibleDie, contract=false): string {
   const effects = die.effects.filter(effect => HEXER_CURSES.includes(effect.type as HexerCurseType));
   const lines: string[] = [];
   for (const effect of effects) {
-    if (effect.type === 'jealous') lines.push('Must be included in every played Hand.');
+    if (effect.type === 'jealous') lines.push('Required in every manual Hand while available. Automatic Free Plays are exempt.');
     else if (effect.type === 'brittle')
       lines.push('Breaks after being played once, rendering it unusable until the end of the Round.');
     else if (effect.type === 'greedy')
@@ -355,5 +355,6 @@ export function hexerDrawbackDescription(die: CollectibleDie): string {
       : ranks.length === 1 ? `rank ${ranks[0]}` : `ranks ${ranks.join(', ')}`;
     lines.push(`${diminished ? 'Can only roll' : 'Can roll any of'} ${range}.`);
   }
+  if(contract)return lines.join('\n\n');
   return `${lines.join('\n\n')}\n\nThis die cannot be removed from the Roster.`;
 }

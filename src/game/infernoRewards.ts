@@ -65,6 +65,14 @@ export const INFERNO_REWARD_OFFERS: Record<InfernoRewardOfferId, InfernoRewardOf
   biggerBackpack: offer('biggerBackpack', 'Bigger Backpack', 'upgrade', 'uncommon', '+1 Item slot for this run.'),
 };
 
+export function infernoOffer(id: InfernoRewardOfferId, revision = 1): InfernoRewardOffer {
+  const base = INFERNO_REWARD_OFFERS[id];
+  if (revision < 33 || (id !== 'higherInterest' && id !== 'higherInterest2')) return base;
+  const first = id === 'higherInterest';
+  return { ...base, name: first ? 'Higher Interest I' : base.name,
+    description: `Start earning Interest at ${first ? '3G instead of 5G' : '2G instead of 3G'}. Each following threshold doubles.` };
+}
+
 export const INFERNO_REWARD_IDS = Object.keys(INFERNO_REWARD_OFFERS) as InfernoRewardOfferId[];
 export const REPEATABLE_INFERNO_REWARD_IDS: readonly InfernoRewardOfferId[] = ['itemStockpile', 'biggerBackpack'];
 export const infernoRewardIsRepeatable = (id: InfernoRewardOfferId): boolean =>
@@ -86,18 +94,18 @@ export const CURATED_DIE_BUILDS: Partial<Record<InfernoRewardOfferId, readonly [
   diePopcornMachine: [['jumpingBean', 5], ['flywheel', 2], ['chameleon', 3]],
 };
 
-export const initialInfernoPermanentUpgrades = (): InfernoPermanentUpgrades => ({
+export const initialInfernoPermanentUpgrades = (revision = 1): InfernoPermanentUpgrades => ({
   rosterCap: CONFIG.diceCount,
   manualRerolls: CONFIG.manualRerollsPerRound,
   maxLives: CONFIG.maxLives,
   interestCap: CONFIG.interestCap,
   freeShopRerolls: 0,
-  overkillTemperCap: 5,
+  overkillTemperCap: revision >= 32 ? 10 : 5,
 });
 
-export const initialInfernoRewardState = (): InfernoRewardState => ({
+export const initialInfernoRewardState = (revision = 1): InfernoRewardState => ({
   claimedOfferIds: [], deferredOffers: {}, screenCount: 0, pending: null,
-  upgrades: initialInfernoPermanentUpgrades(), unlockedHands: [],
+  upgrades: initialInfernoPermanentUpgrades(revision), unlockedHands: [],
 });
 
 const claimed = (state: Pick<GameState, 'infernoRewards'>, id: InfernoRewardOfferId) =>

@@ -1,3 +1,4 @@
+import { compactScore } from '../src/game/copy';
 import { expect, test } from '@playwright/test';
 import { newRun, dispatch } from '../src/game/engine';
 import { placeFlameInstance } from '../src/game/flames';
@@ -9,7 +10,7 @@ import { rosterDice, syncActiveDiceProjection } from '../src/game/inventory';
 import { rivePlaybackDelay } from '../src/game/riveDicePresentation';
 import { createDieEffect, resetDieRoundState } from '../src/game/specialDice';
 import type { Rank } from '../src/game/types';
-import { enterRun, installRunState } from './uiHelpers';
+import { enterRun, installRunState, readRunState } from './uiHelpers';
 
 function straight(seed: string) {
   const state = newRun(seed).state;
@@ -29,7 +30,7 @@ function straight(seed: string) {
   return state;
 }
 
-test('Instant opens on the settled breakdown and sends the post-hand faces during the merge', async ({ page }) => {
+test('Instant settles score and faces without waiting for the save acknowledgement', async ({ page }) => {
   const state = straight('straight-audit-0');
   state.engulfmentLevel = 1;
   state.infernoMultiplier = 25n;
@@ -54,27 +55,18 @@ test('Instant opens on the settled breakdown and sends the post-hand faces durin
       } });
   });
   await page.getByTestId('play-action').click();
-  await expect(page.getByTestId('hand-pips')).toHaveText(String(final.pips));
-  await expect(page.getByTestId('hand-multiplier')).toHaveText(String(final.multiplier));
-  await expect(page.getByTestId('hand-xmult')).toHaveText(String(final.xMult));
-  await expect(page.getByTestId('score-box-inferno')).toContainText('25');
-  await expect(page.getByTestId('hand-final-score')).toHaveCount(0);
-  await page.clock.runFor(999);
-  await expect(page.getByTestId('hand-final-score')).toHaveCount(0);
-  await page.clock.runFor(1);
-  await expect(page.locator('.is-merging .score-box')).toHaveCount(4);
+  await expect(page.locator('.score-flight, .is-merging, .die.rolling')).toHaveCount(0);
+  await expect(page.getByTestId('round-score-progress')).toHaveText(`${result.state.score.toLocaleString('en-US')} / 1M`);
+  await page.clock.runFor(750);
   for (const { dieId, resultFace } of roll.rollResults!) {
-    const values = await page.getByTestId(`rive-die-${dieId}`).getAttribute('data-rive-applied-values');
-    expect(JSON.parse(values!)).toMatchObject({ targetFace: resultFace, rollId: 1 });
+    await expect.poll(async () => JSON.parse(await page.getByTestId(`rive-die-${dieId}`).getAttribute('data-rive-applied-values') ?? '{}').targetFace).toBe(resultFace);
   }
-  await page.clock.runFor(600);
-  await expect(page.locator('.score-flight')).toBeAttached();
-  await expect(page.locator('.die-selection-target').first()).toBeEnabled();
+  await expect.poll(async () => (await readRunState(page))?.score).toBe(result.state.score);
+  expect(final.amount).toBe(result.state.score);
   await page.getByRole('button', { name: 'ARM CHARGE' }).click();
   await expect(page.getByRole('button', { name: 'DISARM' })).toBeVisible();
-  await expect(page.locator('.score-flight')).toBeAttached();
-  await page.clock.runFor(650);
-  await expect(page.getByTestId('round-score-progress')).toHaveText(`${result.state.score.toLocaleString('en-US')} / 1,000,000`);
+  await expect(page.locator('.score-flight')).toHaveCount(0);
+  await expect(page.getByTestId('round-score-progress')).toHaveText(`${result.state.score.toLocaleString('en-US')} / 1M`);
 });
 
 for (const [seed, ms] of [['straight-audit-0', 6400], ['straight-audit-1', 6400]] as const) {
@@ -164,7 +156,7 @@ for (const [seed, ms] of [['straight-audit-0', 6400], ['straight-audit-1', 6400]
     await page.getByTestId('manual-reroll').click();
     await expect(page.locator('.die.rolling,.resolution.active').first()).toBeAttached();
     await page.clock.runFor(700);
-    await expect(page.getByTestId('round-score-progress')).toHaveText(`${result.state.score.toLocaleString('en-US')} / 1,000,000`);
+    await expect(page.getByTestId('round-score-progress')).toHaveText(`${result.state.score.toLocaleString('en-US')} / 1M`);
   });
 }
 
@@ -238,6 +230,16 @@ test('spending Charge after the award keeps the breakdown closed, including when
   await page.getByTestId('scorecard-row-largeStraight').click();
   await page.clock.install();
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  const transitions = await page.evaluateHandle(() => {
+    const phases: string[] = [];
+    const monitor = new MutationObserver(() => {
+      const formula = document.querySelector('.score-formula');
+      const phase = !formula ? 'gone' : formula.classList.contains('is-merging') ? 'merge' : 'tiles';
+      if (phase !== phases.at(-1)) phases.push(phase);
+    });
+    monitor.observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:['class']});
+    return {monitor, phases};
+  });
   await page.getByTestId('play-action').click();
   for (const event of events.slice(0, awardIndex)) await page.clock.runFor(rivePlaybackDelay(event, 'sequenced', false));
   await expect(page.getByTestId('hand-final-score')).toBeVisible();
@@ -252,7 +254,10 @@ test('spending Charge after the award keeps the breakdown closed, including when
   await page.getByRole('button', { name: 'Skip playback' }).click();
   await expect(page.getByTestId('hand-accumulator')).toHaveCount(0);
   await page.clock.runFor(700);
-  await expect(page.getByTestId('round-score-progress')).toHaveText(`${result.state.score.toLocaleString('en-US')} / 1,000,000`);
+  await expect(page.getByTestId('round-score-progress')).toHaveText(`${result.state.score.toLocaleString('en-US')} / 1M`);
+  const trace = await transitions.evaluate(({monitor, phases}) => { monitor.disconnect(); return phases; });
+  expect(trace).toContain('merge');
+  expect(trace.slice(trace.indexOf('merge'))).toEqual(['merge','gone']);
 });
 
 for (const lives of [1, 2]) {
@@ -272,10 +277,11 @@ for (const lives of [1, 2]) {
     const pulse = page.locator('[data-outcome="bust"]');
     for (let i = 0; i < 100 && !await pulse.count(); i++) await page.clock.runFor(150);
     await expect(pulse).toBeAttached();
-    await expect(page.getByTestId('round-score-progress')).toHaveText(`${committed.state.bust!.score.toLocaleString('en-US')} / 1,000,000`);
+    await expect(page.getByTestId('round-score-progress')).toHaveText(`${committed.state.bust!.score.toLocaleString('en-US')} / 1M`);
     await expect(page.getByTestId('play-action')).toBeDisabled();
-    await page.clock.runFor(360);
-    await expect(page.locator('.bust-state')).toBeVisible();
+    await page.clock.runFor(2500);
+    await expect(page.locator('.resolution-film')).toContainText('BUST');
+    await expect(page.getByRole('img',{name:new RegExp((lives-1)+' remaining')})).toBeVisible();
   });
 }
 
@@ -297,9 +303,15 @@ for (const speed of ['instant', 'sequenced'] as const) test(`Classic reduced mot
   await page.clock.install();
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await page.getByTestId('play-action').click();
+  if (speed === 'instant') {
+    await expect(page.locator('.score-flight, .is-merging')).toHaveCount(0);
+    await expect(page.getByTestId('round-summary')).toBeVisible();
+    await expect.poll(async () => (await readRunState(page))?.score).toBe(state.target);
+    return;
+  }
   const award = page.getByTestId('hand-final-score');
   for (let i = 0; i < 35 && !await award.count(); i++) await page.clock.runFor(50);
-  await expect(award).toContainText(state.infernoMultiplier.toLocaleString('en-US'));
+  await expect(award).toContainText(compactScore(state.infernoMultiplier));
   await expect(award).toHaveCSS('animation-name', 'none');
   await expect(award).toHaveCSS('background-color', 'rgb(112, 64, 200)');
   await expect(page.getByTestId('score-box-xmult')).toHaveCount(0);
@@ -307,7 +319,7 @@ for (const speed of ['instant', 'sequenced'] as const) test(`Classic reduced mot
   await expect(page.locator('[data-outcome="win"]')).toBeAttached();
   await expect(page.locator('.score-flight')).toHaveCount(0);
   await expect(page.getByTestId('round-score-progress')).toHaveText(
-    `${state.target.toLocaleString('en-US')} / ${state.target.toLocaleString('en-US')}`);
+    `${compactScore(state.target)} / ${compactScore(state.target)}`);
   await page.clock.runFor(150);
   await expect(page.getByTestId('round-summary')).toBeVisible();
 });
@@ -335,6 +347,12 @@ for (const speed of ['instant', 'sequenced'] as const) test(`a chained free hand
   await page.clock.install();
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   await page.getByTestId('play-action').click();
+  if (speed === 'instant') {
+    await expect(page.locator('.resolution.active, .score-flight')).toHaveCount(0);
+    await expect.poll(async () => (await readRunState(page))?.historyV2.filter(e => e.kind === 'hand_scored').map(e => e.hand)).toEqual(expected.map(e => e.hand));
+    await expect(page.getByTestId('round-score-progress')).toHaveText('0 / 1M');
+    return;
+  }
   const totals: string[] = [];
   let last = '';
   for (let i = 0; i < 150; i++) {
@@ -353,5 +371,5 @@ for (const speed of ['instant', 'sequenced'] as const) test(`a chained free hand
   expect(totals).toEqual(expected.map(event => `FINAL SCORE+${event.amount}`));
   await expect(page.locator('.resolution.active')).toHaveCount(0);
   await page.clock.runFor(650);
-  await expect(page.getByTestId('round-score-progress')).toHaveText('0 / 1,000,000');
+  await expect(page.getByTestId('round-score-progress')).toHaveText('0 / 1M');
 });

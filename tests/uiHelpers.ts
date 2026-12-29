@@ -103,9 +103,9 @@ export async function installRunState(page: Page, state: GameState, speed: 'sequ
 }
 
 export async function enterRun(page: Page) {
-  const title = page.getByRole('heading', { name: 'Roll Call Inferno', exact: true });
+  const title = page.locator('#landing-title');
   if (!await title.count()) return;
-  const continueButton = page.getByRole('button', { name: /^Continue Free Play, Chapter / });
+  const continueButton = page.getByRole('button', { name: /^Continue Free Play, (?:Chapter [0-9,]+ )?Round / });
   await continueButton.or(page.getByRole('button', { name: 'FREE PLAY', exact: true })).click();
   await title.waitFor({ state: 'detached' });
 }
@@ -117,7 +117,7 @@ export async function openGameMenu(page: Page) {
 
 export async function setPlaybackSpeed(page: Page, speed: 'SEQUENCED' | 'INSTANT') {
   const menu = await openGameMenu(page);
-  await menu.getByText(speed, { exact: true }).click();
+  await menu.getByText(speed === 'SEQUENCED' ? 'STANDARD' : speed, { exact: true }).click();
   await page.keyboard.press('Escape');
 }
 

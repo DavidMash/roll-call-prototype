@@ -104,7 +104,7 @@ describe('Inferno Reward effects and persistence', () => {
   });
 
   it('applies roster, reroll, Heart, Interest, Shop reroll, Temper, and windfall upgrades', () => {
-    let state = newRun('inferno-upgrades', constant()).state;
+    let state = newRun('inferno-upgrades', constant(), { rulesRevision: 23 }).state;
     state = claim(state, 'expandedRoster');
     state = claim(state, 'expandedRoster2');
     expect(state.diceInventory.roster).toHaveLength(7);
@@ -125,7 +125,7 @@ describe('Inferno Reward effects and persistence', () => {
   });
 
   it('uses free Shop rerolls before the unchanged first paid-reroll price', () => {
-    let state = newRun('inferno-free-rerolls', constant()).state;
+    let state = newRun('inferno-free-rerolls', constant(), { rulesRevision: 23 }).state;
     state.infernoRewards.upgrades.freeShopRerolls = 2;
     state.phase = 'shop';
     state.gold = 100;

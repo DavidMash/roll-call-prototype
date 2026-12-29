@@ -74,13 +74,13 @@ export function GuardianIntro({
   g,
   run,
   ally,
-  allyOnly,
+  allyOnly, instant, accelerated,
   done,
 }: {
   g?: Guardian;
   run: GameState;
   ally?: Volunteer;
-  allyOnly?: boolean;
+  allyOnly?: boolean; instant?:boolean; accelerated?: boolean;
   done: () => void;
 }) {
   const [beat, next] = useState(allyOnly ? 1 : 0);
@@ -88,10 +88,10 @@ export function GuardianIntro({
   const eyes = guest === 'Hunter' ? 'hunter' : 'pilgrim';
   const [line, subtitle] = guest ? interjection(run, guest) : g ? [g.line, g.subtitle] : ['We had an agreement.', 'comes to collect.'];
   const color = guest ? characters[eyes][2] : g?.primary ?? characters.enforcer[2];
-  return <EncounterIntro key={beat} accent={color} line={line}
-    artwork={guest ? <CharacterEyes character={eyes}/> : g ? <Crown g={g}/> : <CharacterEyes character="enforcer"/>}
+  return <EncounterIntro instant={instant} accelerated={accelerated} key={beat} accent={color} line={(run.rulesRevision ?? 1) >= 26 && g && !guest ? g.flavor : line}
+    artwork={guest ? <CharacterEyes character={eyes} pose={eyes==="pilgrim"?"determined":"idle"}/> : g ? <Crown g={g}/> : <CharacterEyes character="enforcer"/>}
     name={guest ? 'THE ' + guest : g?.king ?? 'THE ENFORCER'}
-    subtitle={subtitle.replace(/^and the /, 'and The ')}
+    subtitle={(run.rulesRevision ?? 1) >= 26 ? subtitle : subtitle.replace(/^and the /, 'and The ')}
     done={() => ally && !guest ? next(1) : done()}/>;
 }
 export function TrialStatus({
@@ -122,7 +122,7 @@ export function TrialStatus({
         ' to return Die ' +
         (b.missingDieId! + 1);
   else if (b?.type === 'warden' && b.startingDieId !== null)
-    hint = b.activeDieIds.length + ' / ' + b.encounterDieIds.length + ' Dice released';
+    hint = b.activeDieIds.length + '/' + b.encounterDieIds.length + ' unlocked';
   const pick = !board.bossSilenced && b?.type === 'warden' && b.startingDieId === null;
   return (
     <div className="king-pendulum" role="status">
@@ -131,9 +131,9 @@ export function TrialStatus({
         <div className="dungeon-choice">
           {board.dice
             .filter((d) => d.owner === 'player')
-            .map((d) => (
+            .map((d, slot) => (
               <button key={d.id} disabled={!enabled} onClick={() => choose(d.id)}>
-                Die {d.id + 1} · {activeFace(d).rank}
+                Die {slot + 1} · {activeFace(d).rank}
               </button>
             ))}
         </div>

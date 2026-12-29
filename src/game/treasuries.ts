@@ -48,17 +48,38 @@ export const TREASURIES = {
     rule: 'Earn 1 bonus Temper for each distinct Hand you play manually. The clearing Hand counts.' },
 } as const satisfies Record<string, TreasuryDefinition>;
 export type TreasuryId = keyof typeof TREASURIES;
+export const POT_RULES = {
+  mint: 'Score the highlighted Die to earn 5 Gold.',
+  mine: 'Earn 1 Gold for every Die you score.',
+  archive: 'Earn 5 Gold for each highlighted Hand you play.',
+  vault: 'Each Manual Reroll removes 5 Gold from the Vault.',
+  tax: 'Each Right Hand removes 5 Gold from your reward.',
+  bank: "Earn up to 25 Gold based on your first Right Hand's Score.",
+} as const;
+export type PotId = keyof typeof POT_RULES;
+export const POT_IDS = Object.keys(POT_RULES) as PotId[];
+export const POT_DETAILS: Record<PotId,string> = {
+  mint:'Free Plays count. The highlight moves after each hit.',
+  mine:'Each physical Die counts once per Hand. Free Plays count.',
+  archive:'The Archive highlights four of your least-played Hands this Chapter. Play each one manually to earn 5 Gold once.',
+  vault:'Start with 25 Gold in the Vault. Each Manual Reroll reduces your reward by 5 Gold.',
+  tax:'Start with 25 Gold. Each Right Hand you play manually reduces your reward by 5 Gold.',
+  bank:'Score 100% of the Goal with your first manual Right Hand to earn 25 Gold. Smaller Scores earn a proportional reward.',
+};
 export function treasuryRule(id: TreasuryId, revision: number) {
+  if (revision>=24 && id!=='foundry') return POT_RULES[id];
   if (id === 'mint' && revision < 16) return mintRule(LEGACY_MINT_FACE_GOLD);
   return TREASURIES[id].rule;
 }
 export const TREASURY_IDS = Object.keys(TREASURIES) as TreasuryId[];
-export const treasuryForChapter = (seed: string, chapter: number) => chapterBagChoice(chapter,
-  n => TREASURY_IDS.filter(id => TREASURIES[id].chapter <= n), n => addressedRng(seed, 'treasury.selection', n));
+export const treasuryForChapter = (seed: string, chapter: number, revision=23) => chapterBagChoice(chapter,
+  n => revision>=24 ? POT_IDS : TREASURY_IDS.filter(id => TREASURIES[id].chapter <= n), n => addressedRng(seed, 'treasury.selection', n));
 export function treasuryAt(board: Pick<Board, 'chapterPlans'>, round: number) {
   return round % 6 === 3 ? board.chapterPlans[Math.ceil(round / 6)]?.treasury : undefined;
 }
 export interface TreasuryState {
+  pot?: true;
+  targetId?: number;
   id: TreasuryId;
   bonus: number;
   credited?: number;

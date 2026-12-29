@@ -76,7 +76,8 @@ for (const build of ['standard', 'developed']) {
           expect(m.resources).toBe(prior.resources);
           expect(m.faces).toEqual(prior.faces);
           expect(m.header[3]).toBeGreaterThanOrEqual(prior.header[3] - 5);
-          expect(Math.abs(m.play[1] - prior.play[1])).toBeLessThanOrEqual(12);
+          // The two docks have different button heights. Compare the anchored bottom edges.
+          expect(Math.abs(m.play[1] + m.play[3] - prior.play[1] - prior.play[3])).toBeLessThanOrEqual(12);
           expect(Math.abs(m.die[2] - prior.die[2])).toBeLessThanOrEqual(6);
           await expect(p.locator('.duel-board:visible')).toHaveCount(1);
         }
@@ -188,8 +189,8 @@ test('signed extremes and tightly overlapping diamonds retain exact values', asy
   for (const [q, sign] of [
     ['lead=25&rivalScore=25', '0'],
     ['lead=25', '+25'],
-    ['rivalScore=' + n, '−1.000e400'],
-    ['lead=' + n, '+1.000e400'],
+    ['rivalScore=' + n, '−1 × 10⁴⁰⁰'],
+    ['lead=' + n, '+1 × 10⁴⁰⁰'],
   ]) {
     await p.goto('/battle-preview?character=Wanderer&select=chance&zone=1000000&' + q);
     await expect(p.locator('.battle-difference')).toHaveText(sign);
@@ -197,7 +198,7 @@ test('signed extremes and tightly overlapping diamonds retain exact values', asy
     await expect(p.locator('.pressure [role=meter] i')).toBeVisible();
     expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     if (sign === '+25') await snap(p, 'positive');
-    if (sign.includes('400')) {
+    if (sign.includes('⁴⁰⁰')) {
       await p.locator('.pressure').click();
       await expect(p.getByRole('dialog')).toContainText(BigInt(n).toLocaleString('en-US'));
     }

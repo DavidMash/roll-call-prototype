@@ -1,3 +1,4 @@
+import {readDiagnostics} from './runExplorer.ts';
 import { createHash } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import type { PortableRunSnapshot } from '../src/game/runRepository.ts';
@@ -17,11 +18,12 @@ interface SummaryRow {
   negative_count: number; confused_count: number; frustrated_count: number;
 }
 interface NoteRow {
+  diagnostics: string | null;
   id: string; run_id: string; scope: 'mid_run' | 'overall'; round: number | null; screen: string | null;
   latest_action_id: number | null; body: string; reaction: PlaytestReaction | null; created_at: number;
 }
 const note = (row: NoteRow): PlaytestNoteRecord => ({ id: row.id, runId: row.run_id, scope: row.scope,
-  round: row.round, screen: row.screen, latestActionId: row.latest_action_id, body: row.body,
+  round: row.round, screen: row.screen, diagnostics: readDiagnostics(row.diagnostics), latestActionId: row.latest_action_id, body: row.body,
   reaction: row.reaction, createdAt: row.created_at });
 
 export class SqliteRunArchiveStore implements RunArchiveStore {
@@ -58,16 +60,17 @@ export class SqliteRunArchiveStore implements RunArchiveStore {
 
   saveNote(userId: string, input: SavePlaytestNoteInput): PlaytestNoteRecord {
     return this.database.transaction(() => {
-      const owner = this.database.prepare('select user_id from run_summary where run_id = ?')
-        .get(input.runId) as { user_id: string } | undefined;
+      const owner = this.database.prepare('select user_id, latest_action_id from run_summary where run_id = ?')
+        .get(input.runId) as { user_id: string; latest_action_id:number } | undefined;
       if (owner?.user_id !== userId) throw new RunOwnershipError();
       const createdAt = Date.now();
       this.database.prepare(`insert into playtest_note
-        (id, run_id, user_id, scope, round, screen, latest_action_id, body, reaction, created_at)
-        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict(id) do nothing`).run(input.id, input.runId,
-          userId, input.scope, input.round, input.screen, input.latestActionId, input.body, input.reaction, createdAt);
+        (id, run_id, user_id, scope, round, screen, latest_action_id, body, reaction, diagnostics, created_at)
+        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict(id) do nothing`).run(input.id, input.runId,
+          userId, input.scope, input.round, input.screen, input.latestActionId, input.body, input.reaction,
+          input.diagnostics ? JSON.stringify({...input.diagnostics, archived:owner.latest_action_id}) : null, createdAt);
       const saved = this.database.prepare(`select id, run_id, scope, round, screen, latest_action_id,
-        body, reaction, created_at from playtest_note where id = ?`).get(input.id) as NoteRow | undefined;
+        body, reaction, diagnostics, created_at from playtest_note where id = ?`).get(input.id) as NoteRow | undefined;
       const current = saved ? note(saved) : null;
       if (!current || current.runId !== input.runId || current.scope !== input.scope || current.round !== input.round
         || current.screen !== input.screen || current.latestActionId !== input.latestActionId
@@ -123,7 +126,7 @@ export class SqliteRunArchiveStore implements RunArchiveStore {
 
   private notes(runId: string): PlaytestNoteRecord[] {
     return (this.database.prepare(`select id, run_id, scope, round, screen, latest_action_id,
-      body, reaction, created_at from playtest_note where run_id=? order by created_at, id`)
+      body, reaction, diagnostics, created_at from playtest_note where run_id=? order by created_at, id`)
       .all(runId) as NoteRow[]).map(note);
   }
 

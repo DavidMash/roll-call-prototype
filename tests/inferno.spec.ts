@@ -26,7 +26,7 @@ for (const speed of ['sequenced', 'instant'] as const) {
     await expect(deal.getByRole('heading', { name: 'TAKE THE DEAL?', exact: true })).toBeVisible();
     await expect(deal).toContainText('Vineyard');
     await expect(deal).toContainText('Inferno ×1 → ×20');
-    await expect(deal).toContainText('CHOOSE 1 INFERNO REWARDS');
+    await expect(deal).toContainText('CHOOSE 1 INFERNO REWARD');
     await expect(deal.getByRole('button', { name: 'TAKE THE DEAL', exact: true })).toBeVisible();
     await expect(deal.getByRole('button', { name: 'NOT YET', exact: true })).toBeVisible();
     await expect(deal).not.toContainText('Interest');
@@ -57,7 +57,7 @@ test('TAKE THE DEAL resolves the exact frozen Flame and die request', async ({ p
   await deal.getByRole('button', { name: 'TAKE THE DEAL', exact: true }).click();
   const resolved = page.getByTestId('engulfment-success');
   await expect(resolved).toBeVisible();
-  await expect(resolved).toContainText('Vineyard · GIVEN');
+  await expect(resolved).toContainText('Given · Vineyard · Ember');
   const stored = await storedState(page);
   expect(stored.flameSlots[0]).toBeNull();
   expect(stored.diceInventory.instances[requestedDieId]).toBeUndefined();

@@ -30,7 +30,7 @@ function forceBust(state: GameState): void {
 
 describe('Consumables Phase 4 presentation and diagnostics', () => {
   it('consolidates stacked Hot Iron into the authoritative Round Summary without double settlement', () => {
-    let state = newRun('phase-4-hot-iron', constant()).state;
+    let state = newRun('phase-4-hot-iron', constant(), { rulesRevision: 23 }).state;
     state.target = 1n;
     state.stats.rounds.at(-1)!.target = 1n;
     state.dice[0].value = 1;
@@ -47,7 +47,7 @@ describe('Consumables Phase 4 presentation and diagnostics', () => {
   });
 
   it('settles Life Insurance after restoration exactly once and exposes the Bust breakdown', () => {
-    let state = newRun('phase-4-life-insurance', constant()).state;
+    let state = newRun('phase-4-life-insurance', constant(), { rulesRevision: 23 }).state;
     state = use(state, 'lifeInsurance');
     state.roundPlayCount = 9;
     forceBust(state);
@@ -74,7 +74,7 @@ describe('Consumables Phase 4 presentation and diagnostics', () => {
   });
 
   it('records a zero-payout policy trigger explicitly instead of hiding its conditional result', () => {
-    let state = newRun('phase-4-life-insurance-zero', constant()).state;
+    let state = newRun('phase-4-life-insurance-zero', constant(), { rulesRevision: 23 }).state;
     state = use(state, 'lifeInsurance');
     forceBust(state);
     expect(state.bust).toMatchObject({ lifeInsuranceTriggered: true, lifeInsuranceGold: 0,
@@ -84,7 +84,7 @@ describe('Consumables Phase 4 presentation and diagnostics', () => {
   });
 
   it('keeps settled Hot Iron authoritative across a summary refresh and continuation', () => {
-    let state = newRun('phase-4-hot-iron-refresh', constant()).state;
+    let state = newRun('phase-4-hot-iron-refresh', constant(), { rulesRevision: 23 }).state;
     state.target = 1n; state.stats.rounds.at(-1)!.target = 1n; state.dice[0].value = 1;
     state = use(state, 'hotIron');
     state = dispatch(state, { type: 'PLAY', hand: 'ones', dieIds: [0] }, constant()).state;
@@ -100,7 +100,7 @@ describe('Consumables Phase 4 presentation and diagnostics', () => {
   });
 
   it('records only Discount Card-caused savings, never a separate wallet earning', () => {
-    let state = newRun('phase-4-discount-audit', constant()).state;
+    let state = newRun('phase-4-discount-audit', constant(), { rulesRevision: 23 }).state;
     new Resolver(state, constant()).openShop();
     state.gold = 100;
     const offer = state.shop!.offers[0];
@@ -115,7 +115,7 @@ describe('Consumables Phase 4 presentation and diagnostics', () => {
   });
 
   it('exports authoritative item aggregates while separating resources from avoided costs', () => {
-    const state = newRun('phase-4-item-audit', constant()).state;
+    const state = newRun('phase-4-item-audit', constant(), { rulesRevision: 23 }).state;
     const resolver = new Resolver(state, constant());
     resolver.emitV2({ kind: 'shop_offers_presented', pool: 'special_offer', reason: 'reward', offers: [
       { id: 10, contentId: 'cherryBomb', rarity: 'rare' },

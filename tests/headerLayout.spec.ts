@@ -4,7 +4,7 @@ import { enterRun, installRunState } from './uiHelpers';
 
 test('mobile gameplay header uses four ordered sections with paired rows aligned', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  const state = newRun('mobile-header-layout').state;
+  const state = newRun('mobile-header-layout', undefined, {rulesRevision:23}).state;
   state.gold = 12;
   state.temper = 34;
   await installRunState(page, state);

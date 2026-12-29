@@ -33,7 +33,7 @@ function choices(game: GameState) {
 export function winningSettleRun() {
   for (let index = 0; index < 1000; index++) {
     const seed = `winning-settle-${index}`;
-    let game = newRun(seed).state;
+    let game = newRun(seed, undefined, {rulesRevision:23}).state;
     const actions: Action[] = [];
     for (let step = 0; step < 80 && game.round <= 4; step++) {
       if (game.phase === 'lost' || game.phase === 'error') break;

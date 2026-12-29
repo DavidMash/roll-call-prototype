@@ -19,7 +19,7 @@ for (const character of ['Caravan','Collector','Hunter'] as const) test('plays a
   const button=(name:string)=>page.getByRole('button',{name,exact:true});
   await button('NEXT CHAPTER').click();
   await expect(page.getByTestId('chapter-splash')).toBeVisible();
-  await button('Skip dialogue').click(); await button('Accept Quest').click();
+  await button('Continue · Skip dialogue').click(); await button('Accept Quest').click();
   await expect(page.getByTestId('run-map-transition')).toBeVisible();
   await expect(page.getByTestId('map-merchant')).toBeVisible();
   if(character==='Caravan') await page.screenshot({path:info.outputPath('merchant-map.png')});
@@ -141,7 +141,7 @@ for (const character of ['Caravan','Collector','Hunter'] as const) test('plays a
       if(await next.isVisible())await next.click();
     }else if(state.phase==='quest' && q.stage==='settlement'){
       expect(state.shop).toBeNull();nextCampId=state.nextShopVisitId;
-      if(await button('Skip dialogue').isVisible())await button('Skip dialogue').click();
+      if(await button('Continue · Skip dialogue').isVisible())await button('Continue · Skip dialogue').click();
       if(hunter && await button('Settle Quest').isVisible()) await button('Settle Quest').click();
       if(collector && await button('Hand Over Selected').isVisible()) {
         const choices=page.getByRole('button',{name:/^Select (roster|storage) /});

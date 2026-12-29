@@ -29,7 +29,7 @@ export function CollectionManifest({state,q}: {state:GameState; q:Quest}) {
     <CollectibleDieVisual die={sample} animated presentationId="collector-request"/>
     <span><b>{SPECIAL_DICE[type].name} Die</b><br/>Currently owned: {held}/{required}</span>
   </button>
-    {q.stage === 'active' && <><p>{held >= required ? 'Ready to deliver at Chapter’s end.' : 'Still collecting.'} Current collection value: {collectorPayment(type,held)} Gold.</p>
+    {q.stage === 'active' && <><p>{held >= required ? (q.arrival?'Ready for the final Camp.':'Ready to deliver at Chapter’s end.') : 'Still collecting.'} Current collection value: {q.arrival?(held>=required?q.terms.expectedGold:held*q.collection!.unitPrice!):collectorPayment(type,held)} Gold.</p>
       <Group gap={4}>{specimens(state,type).map(d => <Button key={d.id} variant="subtle" size="compact-sm"
         onClick={() => setInspected(state.diceInventory.instances[d.id])}>Inspect {d.slot} {d.index+1}</Button>)}</Group></>}
     {inspected && <CollectibleDetails board={state} die={inspected} displayedFace={inspected.value} animatedDice liveRuntime={false} onClose={() => setInspected(undefined)}/>}
@@ -72,7 +72,7 @@ export function CollectionSelection({state,q,busy,submit,act}: {state:GameState;
       <><p aria-live="polite">Selected: <b>{quote.levels}/{required}</b> · Payment: <b>{quote.gold} Gold</b></p>
         <p>{quote.complete ? 'Complete collection · Choose '+q.allowance+' of 3 Items' :
           quote.levels ? 'Partial collection · Gold only' : 'No specimens selected'}</p>
-        {selected.some(d => d.effects.length > 1) && <p role="alert" className="quest-risk">You give up these Dice and their other effects.</p>}</>}
+        {selected.some(d => d.effects.length > 1) && <p role="alert" className="quest-risk">{q.arrival?'The entire Forged Die goes to the Collector. Extra effects earn no Gold.':'You give up these Dice and their other effects.'}</p>}</>}
     <Group justify="center" mt="xs">
       {review.decision ? <><Button variant="default" disabled={busy} onClick={() => act('CANCEL_QUEST_DECISION')}>Cancel</Button>
         <Button disabled={busy} color="yellow" c="dark.9" onClick={() => act(keeping ? 'REFUSE_QUEST':'SETTLE_QUEST')}>{keeping ? 'Confirm keeping Dice':'Confirm handover'}</Button></> :

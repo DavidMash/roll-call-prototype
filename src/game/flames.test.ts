@@ -13,7 +13,7 @@ import { createDieEffect } from './specialDice';
 
 const constant = (value = .99): RandomSource => ({ next: () => value });
 function game(values: Rank[] = [4, 4, 4, 2, 6]): GameState {
-  const state = newRun('global-flames', constant()).state;
+  const state = newRun('global-flames', constant(), { rulesRevision: 23 }).state;
   state.dice.forEach((die, index) => { die.value = values[index]; });
   state.target = 100000n; state.stats.rounds[0].target = state.target;
   return state;

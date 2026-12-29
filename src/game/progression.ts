@@ -23,7 +23,7 @@ export function routeThrough(seed: string, throughRound: number, revision = 1): 
   const route: RunNode[] = [];
   for (let round = 1; round <= throughRound; round++) {
     const boss = bossTypeForRound(seed, round, revision);
-    const treasury = revision >= 13 && isMiniBossRound(round) ? treasuryForChapter(seed, chapterNumberForRound(round)) : undefined;
+    const treasury = revision >= 13 && isMiniBossRound(round) ? treasuryForChapter(seed, chapterNumberForRound(round),revision) : undefined;
     route.push(encounterNode(round, boss, treasury));
     const reward = boss && postBossRewardForRound(round, revision);
     if (reward === 'flame') route.push(flameNodeAfter(round));

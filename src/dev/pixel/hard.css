@@ -1,0 +1,154 @@
+.px-field[data-backdrop='white'] {
+  --back: white;
+}
+.px-field[data-backdrop='magenta'] {
+  --back: #ff00ad;
+}
+.px-field[data-backdrop='transparent'] {
+  --back: transparent;
+}
+.px-field,
+.px-field .px-stage {
+  background: var(--back, black);
+}
+body:has(.px-field[data-backdrop='transparent']),
+html:has(.px-field[data-backdrop='transparent']),
+.px-lab:has(.px-field[data-backdrop='transparent']) {
+  background: transparent !important;
+}
+.px-reference {
+  flex: none;
+}
+.px-reference > * {
+  filter: var(--px-face);
+}
+.px-home {
+  top: 48%;
+}
+.px-home h1 {
+  font-size: min(18cqw, 13cqh, 6rem);
+}
+.px-field[data-glow='off'] {
+  & :is(.landing-title-word, .landing-inferno > span) {
+    text-shadow: none !important;
+  }
+  & :is(.landing-title-word, .landing-inferno > span):not(:has(svg)) {
+    filter: var(--px-title) !important;
+  }
+  & :is(.landing-title-word, .landing-inferno > span):has(svg) {
+    filter: none !important;
+  }
+  & :is(.px-watcher, .royal-crown, .merchant-eyes, .inferno-eyes) {
+    filter: var(--px-face) !important;
+  }
+  & .character-art:has(.eye-arrival) {
+    filter: none;
+  }
+  & .landing-inferno > span::before,
+  & .landing-inferno > span::after {
+    display: none;
+  }
+}
+.px-field[data-illumination='off']
+  :is(
+    [data-light],
+    [data-reflection],
+    [data-layer='night'] circle,
+    ellipse[fill^='url'],
+    circle[fill^='url']
+  ) {
+  visibility: hidden;
+}
+.px-field:not([data-isolate='scene']) {
+  & :is([data-camp], .px-title) {
+    visibility: hidden;
+  }
+  &[data-isolate='book'] [data-object='book'],
+  &[data-isolate='hammer'] [data-object='hammer'],
+  &[data-isolate='sack'] [data-object='sack'],
+  &[data-isolate='logs'] [data-object='logs'],
+  &[data-isolate='moon'] [data-layer='night'] > g > path,
+  &[data-isolate='watchers'] [data-eye],
+  &[data-isolate='title'] .px-title {
+    visibility: visible;
+  }
+}
+.px-panels article:has([data-zoom]:not([data-zoom='1'])) {
+  overflow: auto;
+}
+.px-field[data-lines='on']:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, #98eaff52 0.17px, transparent 0.17px),
+    linear-gradient(#98eaff52 0.17px, transparent 0.17px);
+  background-size: 2px 2px;
+}
+/* Use physical pixel centers for the very thin hardware and cropped watcher pupils.
+   Resampling these strokes a second time drops their narrowest sections. */
+.px-field[data-coverage='true'] {
+  & [data-object],
+  & [data-eye],
+  & .px-reference > *,
+  & [data-site] > g:has(path[fill='#867972']) {
+    filter: none;
+  }
+  & [data-site],
+  & .px-reference,
+  & [data-layer='hearth'] path {
+    shape-rendering: crispEdges;
+  }
+  & [data-object='hammer'] path[stroke='#ffbc69'] {
+    stroke-width: 2.4;
+  }
+  & [data-object='sack'] path[stroke='#ffbd68'] {
+    stroke-width: 2.6;
+  }
+}
+.px-field[data-lines='on']:after {
+  background-size: inherit;
+}
+.px-field[data-glow='off'] .landing-title-main {
+  filter: none;
+}
+.px-field[data-glow='off'][data-method='A'] .landing-title-main {
+  filter: var(--px-title);
+}
+.px-field[data-glow='off'][data-method='A'] .landing-title-word {
+  filter: none !important;
+}
+.px-field[data-hard='true'] [data-layer='hearth'] > g:has([data-object='sack']) {
+  filter: drop-shadow(0 0 3px #c379374f) !important;
+}
+.px-field[data-glow='off'] [data-layer='hearth'] > g:has([data-object='sack']) {
+  filter: none !important;
+}
+.px-loupe {
+  background: #0a1017;
+  color: #bbe0e6;
+  border: 1px solid #588;
+  max-width: 96vw;
+}
+.px-loupe section {
+  width: 88vw;
+  height: 70vh;
+  overflow: auto;
+  background: #20262e;
+}
+.px-field:not([data-isolate='scene']) .px-map {
+  visibility: hidden;
+  background: none;
+  & .atlas {
+    background: none;
+  }
+}
+.px-field[data-isolate='houses'] [data-feature='houses'],
+.px-field[data-isolate='pine'] [data-feature='pine'],
+.px-field[data-isolate='pines'] [data-feature='pines'],
+.px-field[data-isolate='peaks'] [data-feature='peaks'],
+.px-field[data-isolate='castle'] [data-location='6'] > path,
+.px-field[data-isolate='pennant'] [data-pennant] {
+  visibility: visible;
+}

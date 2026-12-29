@@ -35,7 +35,7 @@ function makeSignedValue(state: GameState, dieId: number, target: number): void 
 
 /** Curated non-production states for Phase 2 UI and transaction verification. */
 export function cursesPhase2Fixture(kind: CursesPhase2Fixture, seed = `phase-2-${kind}`): GameState {
-  const state = newRun(seed, fixed).state;
+  const state = newRun(seed, fixed, { rulesRevision: 23 }).state;
   state.gold = 100;
   state.temper = 100;
   new Resolver(state, fixed).openShop();

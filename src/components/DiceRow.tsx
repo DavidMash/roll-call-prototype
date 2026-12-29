@@ -18,6 +18,7 @@ interface OpeningSequence {
 
 interface Props {
   participant?: ParticipantScope;
+  mintId?: number;
   dice: PhysicalDie[];
   animated?: boolean;
   rosterSlotById?: Record<number, number>;
@@ -50,7 +51,7 @@ interface Props {
   completeOpeningThrow?: (key: string) => void;
   cancelOpeningThrow?: (key: string) => void;
 }
-export function DiceRow({ dice, animated = false, rosterSlotById = {}, display, selected = [], participant, event: offeredEvent, disabled, eligibleIds, restrictToEligible = false,
+export function DiceRow({ mintId, dice, animated = false, rosterSlotById = {}, display, selected = [], participant, event: offeredEvent, disabled, eligibleIds, restrictToEligible = false,
   ineligibleReasons = {}, unavailableReasons = {}, actionableIneligibleIds = [], lockedIds = [], lockedReasons = {}, detailsDisabled = false,
   wardenLockedIds = [], wardenSelectableIds = [], wardenChoiceMode = false,
   onClick, onDetails, onDropOffer, fetchTarget, hotPotatoDieId, directActionRows = 0, renderDirectActions, roundState,
@@ -172,7 +173,7 @@ export function DiceRow({ dice, animated = false, rosterSlotById = {}, display, 
     const openingPhase = openingThrow?.dieIds.includes(die.id) && openingResult
       ? flightPhases[die.id] ?? 'queued' : undefined;
     const hiddenUntilOpening = openingThrowPending && (!openingPhase || openingPhase === 'queued');
-    return <Die key={die.id} participant={participant} die={die} animated={animated} rosterSlot={rosterSlotById[die.id]} display={display}
+    return <Die mint={die.id === mintId} key={die.id} participant={participant} die={die} animated={animated} rosterSlot={rosterSlotById[die.id]} display={display}
       event={event}
       roundRuntime={roundState?.[die.id]}
       fetchTarget={fetchTarget}

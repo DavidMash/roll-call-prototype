@@ -1,9 +1,9 @@
 import {handRequirement} from '../game/hands';
-import { Badge, Button, Group, Text } from '@mantine/core';
+import { Button, Group, Popover, Text } from '@mantine/core';
 import { availableRightHandIds, availableLeftHandIds, handStats, HANDS, relativeHandStrengthTiers } from '../game/hands';
 import { createTrainingSession, quoteTraining } from '../game/training';
 import type { HandId, HandLevels, Shop } from '../game/types';
-import { formatPlayerNumber } from '../game/copy';
+import { formatPlayerNumber, formatOpponentStat } from '../game/copy';
 import { CurrencyAmount } from './CurrencyAmount';
 
 const COMPACT_HAND_NAMES: Partial<Record<HandId, string>> = {
@@ -34,19 +34,32 @@ function TrainingSection({ title, hands, levels, shop, gold, busy, onTrain }: {
           : quote.waivedByOnTheHouse ? `free, ${formatPlayerNumber(quote.normalPrice!)} Gold value`
           : `${formatPlayerNumber(quote.actualPrice)} Gold`;
         const compactPrice = quote.actualPrice === null ? 'TRAIN —' : quote.waivedByOnTheHouse
-          ? 'TRAIN FREE' : <span className="button-currency-label">TRAIN <CurrencyAmount currency="gold" value={quote.actualPrice} accessible={false} /></span>;
+          ? 'TRAIN FREE' : <span className="button-currency-label" style={{flexWrap:'wrap',justifyContent:'center',lineHeight:1.15}}>
+            {unaffordable?'LOW GOLD':'TRAIN'} {quote.actualPrice>=1_000_000
+              ? <span>≈{formatOpponentStat(quote.actualPrice)}G</span>
+              : <CurrencyAmount currency="gold" value={quote.actualPrice} accessible={false} />}
+          </span>;
         return <div key={hand} className="training-scorecard-row" data-testid={`training-offer-${hand}`}
           data-tutorial={`training-${hand}`} data-strength-tier={strength}>
-          <div className={`training-hand-summary strength-${strength}`}>
+          <Popover width={240} position="bottom" withArrow>
+          <Popover.Target><button type="button" className={`training-hand-summary strength-${strength}`}
+            aria-label={'Inspect '+HANDS[hand].name+' Training'}>
             <span className="scorecard-hand-name" title={handRequirement(hand)}><span className="hand-name-full">{HANDS[hand].name}</span>
               <span className="hand-name-compact">{COMPACT_HAND_NAMES[hand] ?? HANDS[hand].name}</span>
               <span className="hand-level" data-testid={`training-stats-${hand}`}>
                 <span className="hand-level-value">Lv. {formatPlayerNumber(stats.level)}</span>
-                <span className="hand-stat hand-mult-stat"><strong>×{formatPlayerNumber(stats.handMultiplier)}</strong><small>MULT</small></span>
-                <span className="training-next-mult" aria-label={`Next level ×${formatPlayerNumber(nextStats.handMultiplier)} MULT`}>→ ×{formatPlayerNumber(nextStats.handMultiplier)}</span>
+                <span className="hand-stat hand-mult-stat"><strong key={stats.level}>×{formatOpponentStat(stats.handMultiplier)}</strong><small>MULT</small></span>
               </span></span>
-            {quote.purchaseCount > 0 && <Badge size="xs" color="teal" variant="light">TRAINED ×{quote.purchaseCount}</Badge>}
-          </div>
+            <span aria-hidden="true">ⓘ</span>
+          </button></Popover.Target>
+          <Popover.Dropdown>
+            <strong>{HANDS[hand].name}</strong>
+            <Text size="sm">{handRequirement(hand)}</Text>
+            <Text size="sm">Current ×{formatPlayerNumber(stats.handMultiplier)} MULT</Text>
+            <Text size="sm">Next level ×{formatPlayerNumber(nextStats.handMultiplier)} MULT</Text>
+            {quote.actualPrice!==null && quote.actualPrice>=1_000_000 && <Text size="sm">Cost · {priceLabel}</Text>}
+            {unaffordable && <Text size="sm">{quote.actualPrice===null?'Training unavailable':'Need '+formatPlayerNumber(quote.actualPrice-gold)+' more Gold'}</Text>}
+          </Popover.Dropdown></Popover>
           <Button className="training-action" size="compact-xs" color="violet" variant="light"
             disabled={busy || unaffordable} onClick={() => onTrain(hand)} data-testid={`train-${hand}`}
             aria-label={`Train ${HANDS[hand].name} for ${priceLabel}`}>

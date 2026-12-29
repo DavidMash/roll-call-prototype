@@ -19,7 +19,10 @@ const localOutputs: Plugin = {
 
 export default defineConfig(({ mode }) => {
   const environment = { ...process.env, ...loadEnv(mode, process.cwd(), '') };
+  const sha = environment.WORKERS_CI_COMMIT_SHA || environment.CF_PAGES_COMMIT_SHA || environment.ROLL_CALL_BUILD_SHA;
+  const build = sha && /^[a-f0-9]{40}$/i.test(sha) ? sha.slice(0,12) : '7g1';
   return {
+    define: { 'import.meta.env.VITE_RELEASE_ID': JSON.stringify(build) },
     plugins: [localOutputs, ...(mode === 'test' ? [] : [rollCallAccountPlugin(environment)]), react()],
     test: { include: ['src/game/**/*.test.ts', 'src/achievements/**/*.test.ts', 'src/tips/**/*.test.ts',
       'src/dev/**/*.test.ts', 'src/components/**/*.test.tsx', 'src/cloud/**/*.test.ts', 'server/**/*.test.ts'], environment: 'node' },

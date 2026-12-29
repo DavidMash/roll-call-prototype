@@ -94,6 +94,8 @@ function ScorecardSection({ signature, title, hands, board, selection, availabil
         const state = hand === resolvingHand ? 'resolving' : impossible ? 'impossible' : used ? 'consumed' : selected ? 'selected' : playable ? 'playable' : 'unavailable';
         const strengthTier = strengthTiers[hand] ?? 'normal';
         const opponent = board.participant?.participantId === 'opponent';
+        const lesson = !board.participant && 'quests' in board ? (board as import('../game/types').GameState).quests?.contracts.at(-1) : undefined;
+        const reminder = lesson?.arrival && lesson.stage==='active' && lesson.lesson?.hand===hand && !lesson.lesson.assistance ? lesson.progress[hand]+'/'+lesson.terms.requirements[0].required : '';
         const crown = opponent && signature?.hand === hand ? signature : undefined;
         const scoreLabel = score === undefined ? EMPTY_TEXT.score : `${formatExactScore(score)} points`;
         const showQuickPlay = selected && canSubmit;
@@ -101,13 +103,14 @@ function ScorecardSection({ signature, title, hands, board, selection, availabil
           ? board.scoreWagers.pendingDoubleOrNothing : null;
         return <div key={hand} className={`scorecard-row-shell ${showQuickPlay ? 'has-quick-play' : ''}${wagerOffer ? ' has-double-wager' : ''}`} data-tutorial={`hand-${hand}`} data-prey={board.prey?.hand === hand ? board.prey.captured ? 'captured' : 'available' : undefined}>
         <Button variant={selected ? 'light' : 'subtle'} color={selected ? 'teal' : 'gray'}
-          className={`scorecard-row ${state} ${resolvingHand ? '' : `strength-${strengthTier}`} ${targeted ? 'targeted' : ''} ${!board.bossSilenced && board.boss?.type === 'caller' && board.boss.calledHand === hand ? 'caller-called' : ''} ${!board.bossSilenced && board.boss?.type === 'fly' && board.boss.flyHand === hand ? 'fly-row' : ''}`} data-testid={`scorecard-row-${hand}`} data-state={state} data-strength-tier={strengthTier}
+          className={`scorecard-row ${state} ${resolvingHand ? '' : `strength-${strengthTier}`} ${targeted ? 'targeted' : ''} ${!board.bossSilenced && board.boss?.type === 'caller' && board.boss.calledHand === hand ? 'caller-called' : ''} ${!board.bossSilenced && board.boss?.type === 'fly' && board.boss.flyHand === hand ? 'fly-row' : ''}`} data-testid={`scorecard-row-${hand}`} data-archive={t?.pot && !!marker || undefined} data-state={state} data-strength-tier={strengthTier}
           disabled={busy || (!inspectOnly && (impossible || !playable))} onClick={() => onSelect(hand)} aria-pressed={selected}
           aria-keyshortcuts={selected && canSubmit ? 'Enter' : undefined}
-          aria-label={`${definition.name}${crown ? ' · ' + crown.label : ''}${marker ? ' · Treasury ' + marker : ''}${board.prey?.hand === hand ? board.prey.captured ? ' · PREY captured' : ' · PREY' : ''} · Lv. ${formatPlayerNumber(stats.level)} · ×${formatPlayerNumber(stats.handMultiplier)} Mult${handAnnotations.map(annotation => ` · ${annotation.source} ${annotation.label}`).join('')}${magicianCalled ? ` · Magician call ${magicianCompleted ? 'completed' : 'pending'}` : ''} · ${scoreLabel}${impossible ? ' · Impossible' : ''}${used ? ' · Used' : ''}${neglected ? ' · Neglected' : ''}`}>
+          aria-label={`${definition.name}${reminder?" · Lesson "+reminder:""}${crown ? ' · ' + crown.label : ''}${marker ? ' · Treasury ' + marker : ''}${board.prey?.hand === hand ? board.prey.captured ? ' · PREY captured' : ' · PREY' : ''} · Lv. ${formatPlayerNumber(stats.level)} · ×${formatPlayerNumber(stats.handMultiplier)} Mult${handAnnotations.map(annotation => ` · ${annotation.source} ${annotation.label}`).join('')}${magicianCalled ? ` · Magician call ${magicianCompleted ? 'completed' : 'pending'}` : ''} · ${scoreLabel}${impossible ? ' · Impossible' : ''}${used ? ' · Used' : ''}${neglected ? ' · Neglected' : ''}`}>
           <span className="scorecard-row-copy">
             <span className="scorecard-hand-name" title={definition.name}>
               <span className="scorecard-name-line">
+                {reminder && <small title="Wanderer lesson" style={{color:"#ffd582",marginRight:"0.35em",fontSize:"0.72em"}}> {reminder}</small>}
                 {crown && <IconCrown className="signature-crown" aria-hidden="true" color={crown.color} size="1em" />}
                 {board.prey?.hand === hand && <span className="prey-paw" title={board.prey.captured ? 'PREY captured' : 'PREY'}>
                   <IconPaw size={12}/><span className="wide-label">{board.prey.captured ? 'CAUGHT' : 'PREY'}</span></span>}
@@ -120,7 +123,7 @@ function ScorecardSection({ signature, title, hands, board, selection, availabil
               </span>
               <span className="hand-level" data-testid={`scorecard-stats-${hand}`}>
                 <span className="hand-level-value">Lv. {formatPlayerNumber(stats.level)}</span>
-                <span className="hand-stat hand-mult-stat"><strong title={opponent ? formatPlayerNumber(stats.handMultiplier) : undefined}>×{opponent ? formatOpponentStat(stats.handMultiplier) : formatPlayerNumber(stats.handMultiplier)}</strong><small>MULT</small></span>
+                <span className="hand-stat hand-mult-stat"><strong title={opponent ? formatPlayerNumber(stats.handMultiplier) : undefined}>×{formatOpponentStat(stats.handMultiplier)}</strong><small>MULT</small></span>
                 {marker && <span className="treasury-hand-mark" title={'Treasury bonus ' + marker}>{marker}</span>}
               </span>
             </span>
@@ -144,9 +147,9 @@ function ScorecardSection({ signature, title, hands, board, selection, availabil
             </span>}
           </span>
           <span className="scorecard-row-result">
-            <span data-testid={`scorecard-score-${hand}`}>{score === undefined ? '—' : opponent ? formatOpponentStat(score) : formatExactScore(score)}</span>
+            <span data-testid={`scorecard-score-${hand}`}>{score === undefined ? '—' : formatOpponentStat(score)}</span>
             {cooldown > 0 ? <Badge className="scorecard-state-badge" size="xs" color="orange" variant="light" title={`Cooldown ${cooldown}`}><span className="wide-label">COOLDOWN </span><span className="compact-label">CD </span>{cooldown}</Badge>
-              : impossible ? <Badge size="xs" color="gray" variant="outline">IMPOSSIBLE</Badge>
+              : impossible ? <span className="hand-impossible">Needs {definition.size} Dice</span>
               : neglected ? <Badge size="xs" color="gray" variant="light">NEGLECTED</Badge>
               : used && <Badge size="xs" color="gray" variant="light">USED</Badge>}
           </span>

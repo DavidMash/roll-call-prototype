@@ -1,4 +1,4 @@
-import { CARTEL_RULESET, LEGACY_RULESET, REWIND_RULESET, rulesRevision, supportedRuleset } from '../src/game/rulesRevision.ts';
+import { SUSTAINED_RULESET, CARTEL_RULESET, LEGACY_RULESET, REWIND_RULESET, rulesRevision, supportedRuleset } from '../src/game/rulesRevision.ts';
 import type {
   DailyAttemptRecord, DailyHistoryDay, DailyStanding, DailyLeaderboardEntry, DailyResultWrite, DailyRunStatus, DailyRunStore,
   DailySaveRecord, DailySaveWrite,
@@ -320,6 +320,8 @@ export class D1DailyRunStore implements DailyRunStore {
       challenge = dailyChallengeAt(challenge.startsAt, REWIND_RULESET);
     else if (challenge.startsAt < Date.parse('2026-12-24T07:00:00Z'))
       challenge = dailyChallengeAt(challenge.startsAt, CARTEL_RULESET);
+    else if (challenge.startsAt < Date.parse('2026-12-30T07:00:00Z'))
+      challenge = dailyChallengeAt(challenge.startsAt, SUSTAINED_RULESET);
     await this.database.prepare(`insert into daily_challenge
       (id, seed, ruleset, game_version, starting_setup, starts_at, cutoff_at, created_at)
       values (?, ?, ?, ?, ?, ?, ?, ?) on conflict(id) do nothing`).bind(challenge.id, challenge.seed,

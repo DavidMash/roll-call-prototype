@@ -10,7 +10,7 @@ for (const width of [320, 390, 430, 768, 1280]) {
     if (shop) initial.gold = 0;
     await page.setViewportSize({ width, height: 880 });
     await page.addInitScript(key => localStorage.setItem(key, 'false'), TIPS_ENABLED_STORAGE_KEY);
-    await installRunState(page, initial);
+    await installRunState(page, initial, 'sequenced');
     await enterRun(page);
     // Camp unlocks its exit with a separate engine transaction after arrival.
     // Exercise an ordinary inventory sale once that transition has committed.

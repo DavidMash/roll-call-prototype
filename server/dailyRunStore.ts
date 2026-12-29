@@ -48,6 +48,7 @@ export interface DailyHistoryDay {
 }
 
 export interface DailyRunStatus {
+  serverNow?: number;
   unchangedSave?: string;
   challenge: DailyChallenge;
   attempt: DailyAttemptRecord | null;

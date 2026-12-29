@@ -1,0 +1,15 @@
+.gold-pot {
+  display:grid; grid-template-columns:clamp(38px,11vw,54px) 1fr auto; align-items:center;
+  width:100%; gap:6px; padding:2px 5px; border:0; background:linear-gradient(95deg,#ffbf0018,transparent);
+  text-align:left; color:#f0e7d5; font:inherit; font-size:clamp(11px,2.9vw,14px); line-height:1.15;
+  cursor:pointer; min-height:48px; font-variant-numeric:tabular-nums;
+}
+.gold-pot strong,.gold-pot b {display:block; font-weight:850; margin-bottom:2px}
+.gold-pot span:last-child {color:#ffdc76; text-align:right; width:7.3em}
+.pot-art {color:#ffc846; filter:drop-shadow(0 0 2px #ffa90066); width:100%}
+.gold-pot[data-full=true] .pot-art {filter:drop-shadow(0 0 4px #ffbe00b0)}
+.pot-flight {pointer-events:none; position:fixed; z-index:10000; width:8px; height:8px; border-radius:50%; background:#ffd548; border:1px solid #fff6b9; box-shadow:0 0 7px #ffae00}
+.die-slot[data-mint=true] {outline:2px solid #ffd24b; outline-offset:1px; border-radius:18%; box-shadow:0 0 9px #ffbb00b0}
+.scorecard-row[data-archive=true] {box-shadow:inset 3px 0 #ffdb56}
+.scorecard-row[data-archive=true] .treasury-hand-mark {color:#ffda4d}
+@media(max-height:500px){.gold-pot {grid-template-columns:32px 1fr auto; min-height:42px; font-size:11px}}

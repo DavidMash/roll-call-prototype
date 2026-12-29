@@ -73,7 +73,7 @@ test('Treasury and kingdom can be inspected independently on the same map', asyn
 for (const id of ['archive','foundry'] as const) test('PREY and ' + id + ' markers survive a refresh and an Item sale', async ({page},info)=>{
   await page.setViewportSize({width:390,height:844});
   const {state}=kingdomFixture('clockwork','treasury-hunt',false,id);
-  await installRunState(page,state); await enterRun(page);
+  await installRunState(page,state,'sequenced'); await enterRun(page);
   const prey=page.locator('.prey-paw').first();
   await expect(prey).toBeVisible();
   await expect(page.locator('.treasury-hand-mark').first()).toBeVisible();

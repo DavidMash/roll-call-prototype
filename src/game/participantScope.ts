@@ -14,7 +14,22 @@ export interface ParticipantScope {
   readonly attempt?: string;
   readonly participantId: MemberId;
 }
+export interface HexerAccount {
+  available: number;
+  stolen: number;
+  refund: number;
+  charges: {sequence:number; dieId:number; fromHuman:number; reserve:number}[];
+}
+export function greedyFunding(request:number, available:number, reserve:number, stolen:number) {
+  const fromHuman=Math.max(0, Math.min(request, available, 5-stolen));
+  return {fromHuman, reserve:Math.min(request-fromHuman,reserve)};
+}
+
+// Exact permanent factor captured with its participant.
+export interface NpcPower { numerator: bigint; denominator: bigint; exact: string; color: string }
 export interface ParticipantBoardScope extends ParticipantScope {
+  npcPower?: NpcPower;
+  hexer?: HexerAccount;
   readonly referenceGoal?: bigint;
   readonly additional?: boolean;
   readonly quicken?: number;

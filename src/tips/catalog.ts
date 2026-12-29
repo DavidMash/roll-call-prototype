@@ -1,7 +1,9 @@
+import { interestStart } from '../game/config';
+import {collectionOnly,showTemper,progressive} from '../game/campProgress';
 import { currentlyPlayableManualHands } from '../game/bosses';
 import { validateAction } from '../game/engine';
 import { flameInstances, FLAMES, isChargeFlame } from '../game/flames';
-import { activeItems } from '../game/items';
+import { activeItems, inventoryVisible } from '../game/items';
 import { availableHandIds } from '../game/hands';
 import { SPECIAL_DICE } from '../game/specialDice';
 import type { CollectibleDie, GameState } from '../game/types';
@@ -12,7 +14,7 @@ import { linkTerms } from '../game/linkedCopy';
 import { effect, text, type GlossaryTermId, type RichText } from '../game/richText';
 
 const tipTerms: Record<TipTopicId, GlossaryTermId[]> = {
-  'item-offers': [], welcome: ['hand'], 'round-goal': ['roundTarget', 'round'], 'play-hand': ['hand', 'scorecard', 'play'],
+  'item-storage': [], 'item-offers': [], welcome: ['hand'], 'round-goal': ['roundTarget', 'round'], 'play-hand': ['hand', 'scorecard', 'play'],
   'read-score': ['pips', 'mult', 'scorecard', 'manualReroll'], 'used-hands': ['scorecard', 'hand', 'round', 'manualReroll'],
   'reroll-dice': ['manualReroll'], 'round-payout': ['gold', 'shop', 'training', 'interest'],
   'first-temper': ['temper', 'overkill', 'forge', 'scorecard'], 'first-shop': ['roster', 'gold', 'training', 'diceEffect', 'shop', 'hand'],
@@ -24,7 +26,7 @@ const tipTerms: Record<TipTopicId, GlossaryTermId[]> = {
 };
 
 const firstManualPlay = (state: GameState) => state.stats.handScores.find(score => score.playSource === 'manual');
-const firstShop = (state: GameState) => state.phase === 'shop' && state.shop?.visitId === 1 && !state.bust;
+const firstShop = (state: GameState) => state.phase === 'shop' && (progressive(state) ? state.round === 3 : state.shop?.visitId === 1) && !state.bust;
 
 function canBuyAnyDie(state: GameState): boolean {
   if (!firstShop(state) || state.shop?.stage !== 'shop') return false;
@@ -140,14 +142,18 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
   {
     id: 'round-payout', revision: 1, title: 'ROUND PAYOUT', priority: 820, lifetime: 'screen',
     eligibility: facts => facts.state.phase === 'roundSummary' && !!facts.state.roundSummary,
-    anchor: '[data-testid="round-summary"]',
-    variants: [{ id: 'default', message: ({ state }) => activeItems(state, 'taxEvasion').length
+    anchor: '[data-tutorial="payout"]',
+    variants: [{ id: 'default', message: ({ state }) => (state.rulesRevision??1)>=32
+      ? `Earn 10G per clear and 1G per unused reroll. Interest starts at ${interestStart(state)}G held, then every doubling. Select a row for details.`
+      : (state.rulesRevision??1)>=30
+      ? 'Each unused reroll pays 1 Gold. Held Gold earns Interest. Beat the Goal by 20% per Temper. Select a row for details.'
+      : activeItems(state, 'taxEvasion').length
       ? 'Tax Evasion doubles Interest and its cap. Even a payout with zero Interest counts toward its duration.'
-      : 'Spend Gold at Camp on Dice or Training, or save it for later.' }],
+      : collectionOnly(state)?'Save Gold or spend it on Hand Training at Camp.':'Spend Gold at Camp on Dice or Training, or save it for later.' }],
   },
   {
     id: 'first-temper', revision: 1, title: 'TEMPER', priority: 835, lifetime: 'screen',
-    eligibility: ({ state }) => temperAward(state) !== null,
+    eligibility: ({ state }) => showTemper(state)&&temperAward(state) !== null,
     anchor: ({ state }) => state.phase === 'roundSummary' ? '[data-testid="summary-temper"]' : '[data-testid="stat-temper"]',
     variants: [{ id: 'default', message: ({ state }) => {
       const { amount, source } = temperAward(state)!;
@@ -155,8 +161,17 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     } }],
   },
   {
+    id: 'item-storage', revision: 1, title: 'ITEMS', priority: 805, lifetime: 'screen',
+    eligibility: ({ state }) => (state.rulesRevision ?? 1) >= 29 && inventoryVisible(state)
+      && ['round', 'merchant', 'shop'].includes(state.phase)
+      && !state.shop?.arrival && !(state.phase === 'shop' && state.shop?.road) && !state.quests?.contracts.at(-1)?.hunt?.pendingRound
+      && !state.routing?.gate && !(state.phase === 'shop' && state.shop?.encounterIntro && !state.shop.encounterIntro.acknowledged),
+    anchor: '[data-testid="header-item-inventory"]',
+    variants: [{ id: 'default', message: 'Items are stored here until you use or sell them. Select an Item to inspect its effect.' }],
+  },
+  {
     id: 'item-offers', revision: 1, title: 'ITEM REWARDS', priority: 801, lifetime: 'screen',
-    eligibility: ({ state }) => state.phase === 'specialOffer' && !!state.specialOffer?.offers.length
+    eligibility: ({ state }) => inventoryVisible(state) && state.phase === 'specialOffer' && !!state.specialOffer?.offers.length
       && state.specialOffer.offers.every(offer => offer.type === 'item'),
     anchor: '[data-tutorial="special-offers"]',
     variants: [{ id: 'default', message: 'Take adds the Item to your inventory. Select Use when you want its effect.' }],
@@ -207,7 +222,9 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     eligibility: facts => facts.state.phase === 'infernoMeter' && !!facts.state.infernoMeter.current
       && (!facts.state.infernoVisit || facts.state.infernoMeter.current.actualFlamePower > 1),
     anchor: '[data-testid="inferno-meter-shell"]',
-    variants: [{ id: 'default', message: 'Using your Flames well can earn an offer from the Inferno.' }],
+    variants: [{ id: 'default', message: ({state}) => (state.rulesRevision ?? 1) >= 32
+      ? 'The Inferno considers your five strongest Rounds this Chapter. A valuable Die may help you earn a Deal.'
+      : 'Using your Flames well can earn an offer from the Inferno.' }],
   },
   {
     id: 'forging', revision: 1, title: 'FORGING', priority: 750, lifetime: 'screen',
@@ -218,7 +235,8 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
   {
     id: 'bust', revision: 1, title: 'BUST', priority: 740, lifetime: 'context',
     eligibility: facts => !!facts.state.bust && (facts.state.phase === 'shop' || facts.state.phase === 'lost'),
-    anchor: facts => facts.state.phase === 'shop' ? '[data-testid="bust-shop-banner"]' : undefined,
+    anchor: facts => facts.event?.type==='ROUND_BUST' && (facts.state.rulesRevision??1)>=30
+      ? '[data-testid="bust-resolution"]' : facts.state.phase === 'shop' ? '[data-testid="bust-shop-banner"]' : undefined,
     variants: [{ id: 'actual-result', message: bustVariant }],
   },
   {

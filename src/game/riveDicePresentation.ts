@@ -104,18 +104,18 @@ export function projectRiveDicePlayback<T extends Pick<Resolution, 'events'>>(re
 
 export function rivePlaybackDelay(event: GameEvent | null | undefined,
   speed: PlaybackSpeed, reducedMotion: boolean): number {
-  if (event?.type === 'HAND_SCORE_BREAKDOWN') return SCORE_BREAKDOWN_HOLD_MS;
+  if (event?.type === 'HAND_SCORE_BREAKDOWN') return speed === 'accelerated' ? 420 : SCORE_BREAKDOWN_HOLD_MS;
   if (speed === 'instant') return 0;
   if (event?.type === 'BRITTLE_REPAIRED') {
     return reducedMotion ? 80 : BRITTLE_REPAIR_HOLD_MS[speed];
   }
   const tick = event?.type === 'DIE_PIPS_RESOLVED' ? 400 : 600;
-  if (!reducedMotion) return tick;
+  if (!reducedMotion) return speed === 'accelerated' ? Math.round(tick * .42) : tick;
   return Math.min(160, tick);
 }
 
 /** Authored simultaneous repair needs one visible board beat before Round results. */
-export const BRITTLE_REPAIR_HOLD_MS = { sequenced: 900, instant: 0 } as const;
+export const BRITTLE_REPAIR_HOLD_MS = { sequenced: 900, accelerated: 378, instant: 0 } as const;
 
 const RIVE_EVENT_TYPES = new Set<GameEvent['type']>([
   'DICE_REROLL_STARTED', 'SPECIAL_DIE_EFFECT', 'DIE_FLIPPED', 'DIE_PIPS_RESOLVED',

@@ -1,7 +1,7 @@
 import { CONFIG } from './config';
 import { activeFace, scoringPips } from './dice';
 import { handStats } from './hands';
-import { exactInferno, exactWeightedFactorAverage, finalizeExactScore, type ExactScore } from './scoreMath';
+import { exactInferno, exactWeightedFactorAverage, exactDecimalRatio, finalizeExactScore, type ExactScore } from './scoreMath';
 import type { CollectibleDie, Die, DieRoundRuntime, Face, HandId, HandScoreAccumulator, SpecialDieType } from './types';
 import { effectOf, effectRuntime } from './specialDice';
 
@@ -119,7 +119,16 @@ export function decimalPips(halves: string): string {
   const value = BigInt(halves);
   return (value / 2n).toString() + (value % 2n ? '.5' : '');
 }
-export function finalizeScore(pips: number | string, multiplier: number, xMult = 1, inferno: ExactScore = 1n) {
+export function finalizeScore(pips: number | string, multiplier: number, xMult = 1, inferno: ExactScore = 1n,
+  power?: import('./participantScope').NpcPower) {
+  if (power) {
+    // Divide the unrounded exact product. Repeating ratios never round before settlement.
+    const raw = finalizeExactScore(inferno * power.numerator, pips, multiplier, xMult).rawScore;
+    const [whole, fraction = ''] = raw.split('.');
+    const n = BigInt(whole + fraction);
+    const d = power.denominator * 10n ** BigInt(fraction.length);
+    return { rawScore: exactDecimalRatio(n, d, raw.length + 32), finalScore: (2n * n + d) / (2n * d) };
+  }
   return finalizeExactScore(inferno, pips, multiplier, xMult);
 }
 
@@ -166,7 +175,7 @@ export function finalizeHandScore(accumulator: HandScoreAccumulator, bossFactor 
   if (accumulator.finalScore !== null) throw new Error('Hand score already finalized.');
   accumulator.bossFactor = bossFactor;
   const { rawScore, finalScore } = finalizeScore(accumulator.exactHalfPips ? decimalPips(accumulator.exactHalfPips) : accumulator.currentPips, accumulator.currentMultiplier,
-    accumulator.currentXMult * bossFactor, accumulator.infernoMultiplier);
+    accumulator.currentXMult * bossFactor, accumulator.infernoMultiplier, accumulator.npcPower);
   accumulator.rawScore = rawScore;
   accumulator.finalScore = finalScore;
   return { pips: accumulator.currentPips, multiplier: accumulator.currentMultiplier, xMult: accumulator.currentXMult, rawScore, score: finalScore };

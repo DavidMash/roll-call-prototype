@@ -265,13 +265,14 @@ export class CompetitiveBattle {
     hand: HandId,
     ids: number[],
     claims?: Extract<ParticipantAction, { type: 'PLAY' }>['qualificationClaims'],
+    decisionMs?: number,
   ) {
     const scope = this.scope(id);
     const preview = this.participants.preview(
       scope,
       hand,
       ids.map((dieId) => ({ ...scope, dieId })),
-      claims,
+      claims, decisionMs,
     );
     const score = this.score(id),
       peer = this.score(other(id));
@@ -294,7 +295,7 @@ export class CompetitiveBattle {
     if (this.settled) return;
     const human = this.inspect('human').board,
       opponent = this.inspect('opponent').board;
-    this.participants.close(outcome === 'defeat' ? (this.config.defeatLifeCost ?? 1) : 0);
+    this.participants.close(outcome === 'defeat' ? (this.config.defeatLifeCost ?? 1) : 0, outcome !== 'defeat');
     const lives = this.inspect('human').board.lives;
     this.settled = {
       id: this.config.id + '/settlement',

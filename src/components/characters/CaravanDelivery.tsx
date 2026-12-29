@@ -1,3 +1,5 @@
+import {contractGold} from '../../game/assignment';
+import {questComplete} from '../../game/quests';
 import { caravanPayment } from '../../game/cargoEconomy';
 import { useState } from 'react';
 import { Button, Group, Modal, Stack, Text } from '@mantine/core';
@@ -16,14 +18,14 @@ import { CargoManifest } from './CargoManifest';
 export function ShipmentManifest({ q, state }: { q: Quest; state: GameState }) {
   const active = q.stage === 'active' || q.stage === 'failed';
   const cargo = cargoInventory(state.diceInventory, undefined, state.rulesRevision ?? 1);
-  const estimate = caravanPayment(cargo.totalLevels, !q.failure && q.terms.requirements.every(r => (q.progress[r.id] ?? 0) >= r.required), state.rulesRevision ?? 1);
+  const estimate = q.arrival?contractGold(q,cargo.levels,questComplete(q)):caravanPayment(cargo.totalLevels, !q.failure && q.terms.requirements.every(r => (q.progress[r.id] ?? 0) >= r.required), state.rulesRevision ?? 1);
   const rows = (['live', 'heavy', 'fragile'] as const).map(id => ({
     kind: ({live:'Live',heavy:'Heavy',fragile:'Fragile'} as const)[id],
     count: q.terms.requirements.find(r => r.id === id)?.required ?? 0,
     current: q.stage === 'offer' ? undefined : cargo.levels[id],
   })).filter(row => row.count || row.current);
   return <><CargoManifest shipment={rows}/>
-    {active && <p>{q.failure ? 'Return remaining Cargo for partial payment.' : 'Extra Cargo earns more Gold.'} Current handover value: <b>{estimate} Gold</b>.</p>}</>;
+    {active && <p>{q.failure ? 'Return remaining Cargo for partial payment.' : q.arrival?'Extra Cargo earns no additional Gold.':'Extra Cargo earns more Gold.'} Current handover value: <b>{estimate} Gold</b>.</p>}</>;
 }
 
 function cargoSlot(s: GameState, id: number) {
@@ -66,7 +68,7 @@ export function CargoDecision({ state, q, submit, busy, act }: {
         </dl>
         {q.failure && <p role="alert" className="quest-risk">{q.failure} Incomplete delivery costs trust.</p>}
         {quote && quote.totalLevels > q.terms.requirements.reduce((n,r) => n+r.required,0) &&
-          <p role="alert">Extra Cargo is included in the payment and will also leave your inventory.</p>}
+          <p role="alert">{q.arrival?'Extra Cargo leaves your inventory without extra payment.':'Extra Cargo is included in the payment and will also leave your inventory.'}</p>}
         {quote?.dice.some(die => die.cursed) && <p role="alert">A crate carries a Curse. Returning it removes the entire Die.</p>}
         {quote?.dice.some(die => die.effects.some(e => !['liveCargo','heavyCargo','fragileCargo'].includes(e.type))) &&
           <p role="alert" className="quest-risk">You give up entire Cargo Dice, including their other effects.</p>}
@@ -88,7 +90,7 @@ export function CargoDecision({ state, q, submit, busy, act }: {
       : button('Finish delivery','SETTLE_QUEST',true)}</Group>
     {inspect && <CollectibleDetails board={state} die={inspect} displayedFace={inspect.value} animatedDice liveRuntime={false} onClose={() => setInspect(undefined)}/>}
     {selling && <Modal opened centered onClose={() => setSelling(undefined)} title="Confirm Die removal"><Stack>
-      {selling.effects.length ? <DieEffectsLabel effects={selling.effects}/> : "Normal Die"}<DieValuationBreakdown revision={state.rulesRevision ?? 1} die={selling}/><Text>This sale remains final if you decline the shipment.</Text>
+      {selling.effects.length ? <DieEffectsLabel effects={selling.effects}/> : "Normal Die"}<DieValuationBreakdown revision={state.rulesRevision ?? 1} die={selling}/><Text>This sale is permanent.</Text>
       <Group justify="end"><Button variant="default" onClick={() => setSelling(undefined)}>Cancel</Button><Button color="yellow" c="dark.9" disabled={busy}
         onClick={() => { submit(sellAction(selling.id)); setSelling(undefined); }}><DisposalLabel quote={quoteDieDisposal(selling,state.gold,state.rulesRevision ?? 1)}/></Button></Group>
     </Stack></Modal>}

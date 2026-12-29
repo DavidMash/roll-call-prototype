@@ -254,6 +254,17 @@ describe('Item Stockpile and Bigger Backpack', () => {
     expect(state.itemInventory.slots.some(item => item?.type === 'infernoLure' || item?.type === 'hexerLure')).toBe(false);
   });
 
+  it('reveals revision 29 storage only after a successful Stockpile installation', () => {
+    const state = infernoOffer(newRun('first-stockpile', constant(), { rulesRevision: 29 }).state, 'itemStockpile');
+    const action = { type: 'CHOOSE_INFERNO_REWARD', offerId: 'itemStockpile' } as const;
+    expect(state.itemInventory.discovered).toBeUndefined();
+    expect(dispatch(state, action, sequence(0, 0, 2)).state.itemInventory.discovered).toBeUndefined();
+    const result = dispatch(state, action, constant(0));
+    expect(result.error).toBeFalsy();
+    expect(result.state.itemInventory.slots.every(Boolean)).toBe(true);
+    expect(result.state.itemInventory.discovered).toBe(true);
+  });
+
   it('allows duplicate Stockpile items and excludes Stockpile when full', () => {
     let state = newRun('stockpile-duplicates', constant()).state;
     state = dispatch(infernoOffer(state, 'itemStockpile'),

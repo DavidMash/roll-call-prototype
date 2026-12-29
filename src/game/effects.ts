@@ -1,8 +1,12 @@
+import { overkillTemper } from './overkill';
+import { greedyFunding } from './participantScope';
+import { retaliation } from './retaliation';
+import {firstGift,prepareServices,progressive,services} from './campProgress';
 import { adjustedFavor, favorValue } from './relationships';
 import {openingStop} from './encounterRoutes';
 import { battleHandScore } from './battleUpgrades';
 import { advanceProgression } from './npcProgression';
-import {demonstrate,learn,lessonChange} from './teaching';
+import {assistance,demonstrate,learn,lessonChange} from './teaching';
 import { livesAfterLoss } from './config';
 import { reachedRoundGoal } from './participantScope';
 import { appreciateBlackMarket, exceedsContrabandScoreBudget, beginBootlegCopies, clearBootlegCopy, clearBootlegCopies } from './contraband';
@@ -11,9 +15,10 @@ import {captureChapter, rewindChapter} from './chapterRewind';
 import { chapterGreeting } from './infernoDialogue';
 import { emptyQuestJournal } from './quests';
 import { stockMerchant, rememberShelf, merchantPrice, merchantRefreshPrice, type MerchantDecision } from './merchant';
+import { archiveTargets, bankGold, mintTarget, potHand } from './treasuryPot';
 import { beginTreasury, recordMintRoll, recordTreasuryHand, STEP, TREASURY_GOLD, TREASURY_TEMPER, treasuryAt, TREASURIES, treasuryStatus } from './treasuries';
 import { KINGDOMS, trialAt } from './kingdoms';
-import { bossRewardForEncounter, bossTemperForEncounter, doubleTimeScores, CONFIG, HEXER_CONFIG, interestForGoldAtCap, roundReward } from './config';
+import { bossRewardForEncounter, bossTemperForEncounter, doubleTimeScores, CONFIG, HEXER_CONFIG, interestForGoldAtCap, interestStart, roundReward } from './config';
 import { activeFace, availableRanks, createCollectibleDie, faceOutcomeIdentity, lowestAvailableRank,
   reconcileDieRankPool, rollPhysicalDie, sameOutcomeIdentity, scoringPips, wholeDieEffectSuppressed } from './dice';
 import {
@@ -47,7 +52,7 @@ import { chapterRoundForRound } from './chapters';
 import { RUN_HISTORY_V2_RULESET, RUN_HISTORY_V2_SCHEMA_VERSION } from './runHistoryV2';
 import { ROLL_CALL_GAME_VERSION } from './gameVersion';
 import {
-  createInfernoEvaluation,
+  qualifiesForEngulfment, createInfernoEvaluation,
   evaluateEngulfmentOffering,
   engulfmentAssetKey,
   infernoEvidenceRoundId,
@@ -89,7 +94,7 @@ import { createDieEffect, effectMaximumLevel, effectOf, effectRuntime, hasEffect
   requireEffect, resetDieRoundState, runtimeFor, SPECIAL_DICE } from './specialDice';
 import {
   applyStructuralInfernoReward, createCuratedRewardDie, CURATED_DIE_BUILDS, generateInfernoRewardSelection,
-  INFERNO_HAND_BY_OFFER, INFERNO_REWARD_OFFERS, placeCuratedRewardDie, isBattlePower, infernoRewardEligible,
+  INFERNO_HAND_BY_OFFER, INFERNO_REWARD_OFFERS, infernoOffer, placeCuratedRewardDie, isBattlePower, infernoRewardEligible,
 } from './infernoRewards';
 import { availableCargoSlots } from './caravan';
 import { breakFragileCargo, cargoInventory, heavyRestraints } from './cargo';
@@ -102,7 +107,7 @@ import { changeFavor, policy } from './cartel';
 import { patrolStop, debtStop } from './patrol';
 import { assistCollectorShop, collectedLevels, collectionQuote } from './collector';
 import { activeHunt, heldPelts, placePrey, trackPrey } from './hunter';
-import { commitQuestSettlement, currentQuest, failQuestObjective, liveQuestRegistry, observeQuest, selectChapterCharacter, createChapterQuest, questActionError, questComplete,
+import { reservePresenters, commitQuestSettlement, currentQuest, failQuestObjective, liveQuestRegistry, observeQuest, selectChapterCharacter, createChapterQuest, questActionError, questComplete,
   type Quest, type QuestAction, type QuestEvent, type QuestRegistry } from './quests';
 
 type RollTrigger = { dieId: number; face: Face; kind: 'jumpingBean'; rerollEventId: string; selectedNumber: Rank };
@@ -443,7 +448,7 @@ export class Resolver {
           chapter: record.chapterNumber, ...(this.state.chapterPlans[record.chapterNumber]?.merchantRound && {merchantRound:this.state.chapterPlans[record.chapterNumber]!.merchantRound}), ...(record.treasury && { treasury: record.treasury }), miniBoss: record.chapterMiniBoss, boss: record.chapterBoss, ...(record.kingdom && { kingdom: record.kingdom, finalTrial: KINGDOMS[record.kingdom].trial }) });
         break;
       case 'GOLD_ADDED':
-        if (!record.treasuryCredit && record.goldSource && ['roundBase', 'unusedRerolls', 'interest', 'bossReward', 'treasury'].includes(record.goldSource)) break;
+        if ((!record.treasuryCredit || this.state.treasury?.pot) && record.goldSource && ['roundBase', 'unusedRerolls', 'interest', 'bossReward', 'treasury'].includes(record.goldSource)) break;
         if (record.goldSource && typeof record.amount === 'number') this.emitV2({ kind: 'shop_transaction',
           transaction: { type: 'gold_earned', source: record.goldSource, amount: record.amount,
             ...(record.itemSale && { itemSale: record.itemSale }) } });
@@ -683,7 +688,7 @@ export class Resolver {
   addTemper(amount: number, source: TemperSource, message: string, treasuryCredit = false): void {
     if (!Number.isSafeInteger(amount) || amount <= 0) return;
     this.state.temper += amount;
-    this.state.forgeUnlocked ||= forgeRevealEligible(this.state.diceInventory, this.state.temper);
+    if(!progressive(this.state))this.state.forgeUnlocked ||= forgeRevealEligible(this.state.diceInventory, this.state.temper);
     if (this.state.phase === 'round' && (source === 'overkill' || source === 'boardRefresh' || source === 'miniBoss' || source === 'boss')) {
       this.state.roundTemper[source] += amount;
       this.emitV2({ kind: 'temper_changed', operation: 'earned', source, amount, balance: this.state.temper,
@@ -935,7 +940,7 @@ export class Resolver {
         break;
       }
       case 'timeMachine': {
-        const chapter = chapterNumberForRound(this.state.round);
+        const chapter = (this.state.rulesRevision ?? 1) >= 26 ? this.state.chapterOpening!.chapter : chapterNumberForRound(this.state.round);
         const destination = firstRoundOfChapter(chapter);
         const through=this.state.nextHistorySeq-1;
         this.commitImmediateItem(item, undefined, 'Time Machine returned to the start of the Chapter', { destination });
@@ -950,7 +955,8 @@ export class Resolver {
           this.emitV2({kind:'checkpoint_restored',reason:'time_travel',fromTimelineId,toTimelineId:++s.historyV2TimelineId,
             abandonedFromSeq,abandonedThroughSeq:through,canonicalRound:destination,canonicalAttempt:1,
             retainedSeqs:[],relocation:'chapter_start',itemSource:'timeMachine',preservedState:'chapter_opening'});
-          this.startChapterRound(false,false,true);
+          if ((s.rulesRevision ?? 1) >= 26 && s.infernoVisit) s.infernoVisit.timeTravelled = true;
+          else this.startChapterRound(false,false,true);
           break;
         }
         this.nextTimeline('time_travel', destination, 1, 'chapter_start', 'timeMachine');
@@ -1234,6 +1240,16 @@ export class Resolver {
       const die = this.collectible(participant.id);
       const greedy = die ? effectOf(die, 'greedy') : undefined;
       if (!die || !greedy) continue;
+      const account=this.state.participant?.hexer;
+      if (account) {
+        const funding=greedyFunding(greedy.level,account.available,this.state.gold,account.stolen);
+        account.stolen+=funding.fromHuman;
+        account.available-=funding.fromHuman;
+        // Route both shares through the ordinary expenditure and Furnace resolver once.
+        this.state.gold+=funding.fromHuman;
+        if(funding.fromHuman || funding.reserve)
+          account.charges.push({sequence:this.state.nextActionId,dieId:die.id,...funding});
+      }
       const amount = Math.min(greedy.level, this.state.gold);
       if (amount <= 0) continue;
       const goldBefore = this.state.gold;
@@ -2382,6 +2398,12 @@ export class Resolver {
     }
   }
   unlockWardenDie(dieId: number): void {
+    this.activateStartingDie(dieId);
+    this.evaluate();
+    if (this.state.phase === 'round') this.state.decisionId++;
+  }
+
+  private activateStartingDie(dieId: number): void {
     const boss = this.state.boss;
     if (boss?.type !== 'warden' || boss.startingDieId !== null)
       throw new Error('Warden initial die selection attempted after the encounter had already started.');
@@ -2392,17 +2414,17 @@ export class Resolver {
     const encounter = this.state.stats.bossEncounters.at(-1);
     if (encounter?.boss === 'warden') encounter.wardenStartingDieId = dieId;
     this.emit({ type: 'WARDEN_DIE_RELEASED', boss: 'warden', dieIds: [dieId], amount: 1,
-      bossState: 'initial', message: `${this.dieLabel(dieId)} chosen as ${this.challengeName('The Warden')}'s initial active die` });
+      bossState: 'initial', message: (this.state.rulesRevision ?? 1) >= 31 ? 'Your leftmost Die is unlocked.' : `${this.dieLabel(dieId)} chosen as ${this.challengeName('The Warden')}'s initial active die` });
     this.ensureHotPotatoTarget();
-    this.evaluate();
-    if (this.state.phase === 'round') this.state.decisionId++;
   }
 
   private releaseWardenDieAfterManualPlay(scorePackage: ScorePackage): void {
     if (scorePackage.initiatingSource !== 'manual' || this.state.bossSilenced) return;
     const boss = this.state.boss;
     if (boss?.type !== 'warden' || boss.startingDieId === null) return;
-    const dieId = boss.encounterDieIds.find(id => !boss.activeDieIds.includes(id));
+    const order = (this.state.rulesRevision ?? 1) >= 31
+      ? rosterDice(this.state).map(d => d.id) : boss.encounterDieIds;
+    const dieId = order.find(id => !boss.activeDieIds.includes(id));
     if (dieId === undefined) return;
     boss.activeDieIds.push(dieId);
     this.state.stats.wardenEvents.push({ round: this.state.round, attempt: this.state.roundAttemptNumber,
@@ -2633,6 +2655,8 @@ export class Resolver {
       face: shapeParticipants[0].face.rank, playSource, handConsumed: false,
       message: `Jumping Bean free-play: ${HANDS[hand].name}; scoring dice: ${this.dieLabel(ids[0])}; normal hand availability unchanged` });
     this.handAccumulator = createHandAccumulator(hand, ids, handLevel, currentInfernoMultiplier);
+    const npcPower = this.state.participant?.npcPower;
+    if (npcPower) this.handAccumulator.npcPower = npcPower;
     const round = this.state.stats.rounds.at(-1)!;
     round.lastHand = hand; round.lastAction = freeBean ? 'JUMPING_BEAN' : 'PLAY';
     const hitchhikers: { id: number; face: Face; role: 'hitchhiker' }[] = [];
@@ -2723,8 +2747,8 @@ export class Resolver {
       this.resolveHandScore(resolution, handStart, handLevel, chargeEventsAtHandStart);
     const score = battleHandScore(this.state.participant, hand, ordinaryScore);
     this.handAccumulator.finalScore = score;
-    if (currentInfernoMultiplier > 1n) this.emit({ type: 'HAND_INFERNO_APPLIED', hand, dieIds: scoringIds,
-      amount: currentInfernoMultiplier, message: `Inferno applies ×${this.format(currentInfernoMultiplier)}` });
+    if (currentInfernoMultiplier > 1n || npcPower) this.emit({ type: 'HAND_INFERNO_APPLIED', hand, dieIds: scoringIds,
+      amount: currentInfernoMultiplier, message: npcPower ? `POWER ×${npcPower.exact}` : `Inferno applies ×${this.format(currentInfernoMultiplier)}` });
     this.state.stats.handScores.push({ round: this.state.round, hand, handLevel, dieIds: scoringIds,
       handMultiplier: this.handAccumulator.handMultiplier,
       infernoMultiplier: currentInfernoMultiplier,
@@ -2748,9 +2772,16 @@ export class Resolver {
     }
     this.addScore(score-tribute, scoreSource, `${freePlay ? 'Free play: ' : ''}${HANDS[hand].name}: round score +${this.format(score-tribute)}${tribute?' · King’s Share +'+this.format(tribute):''}`,
       scoringIds, intent.virtualRankHand ? undefined : hand,tribute);
-    if (this.state.attemptHands && !intent.virtualRankHand && !this.state.attemptHands.includes(hand))
+    if (this.state.attemptHands && !intent.virtualRankHand &&
+        ((this.state.rulesRevision ?? 1) >= 24 ? playSource === 'manual' : !this.state.attemptHands.includes(hand)))
       this.state.attemptHands.push(hand);
-    if (this.state.treasury) {
+    if (this.state.treasury?.pot) {
+      const t = this.state.treasury;
+      const before = t.bonus;
+      const contributors = potHand(t, hand, playSource === 'manual', rightHand(hand), scoringIds, score, intent.scorePackageId);
+      this.refreshMint(before !== t.bonus);
+      this.potChange(before, hand, contributors);
+    } else if (this.state.treasury) {
       const t = this.state.treasury;
       const before = t.bonus;
       recordTreasuryHand(t, hand, playSource, rightHand(hand), scoringIds, score, this.state.target, intent.scorePackageId, this.state.bossSilenced);
@@ -2957,7 +2988,7 @@ export class Resolver {
     const fraction = reference > 0n ? sacrificed >= reference ? 1 : Math.max(0, exactRatioNumber(sacrificed, reference)) : 0;
     const requested = burnItDownChargeGain(flame.investment, fraction);
     const chargeBefore = this.state.chargeXMult;
-    if (this.state.treasury?.id === 'bank' && this.state.treasury.bankPackage) {
+    if (this.state.treasury?.id === 'bank' && !this.state.treasury.pot && this.state.treasury.bankPackage) {
       this.state.treasury.bonus = 0;
       this.state.treasury.bankScore = 0n;
     }
@@ -3125,6 +3156,12 @@ export class Resolver {
     const normalSpent = Math.min(this.state.manualRerollsRemaining, reroll.resourceCost);
     const carePackageSpent = reroll.resourceCost - normalSpent;
     this.state.manualRerollsRemaining -= normalSpent;
+    const vault = this.state.treasury;
+    if (vault?.pot && vault.id === 'vault') {
+      const before = vault.bonus;
+      vault.bonus = Math.max(0, before - STEP);
+      this.potChange(before);
+    }
     this.state.specialOfferEffects.carePackageRerolls -= carePackageSpent;
     const round = this.state.stats.rounds.at(-1)!;
     round.lastAction = 'MANUAL_REROLL'; round.manualRerollChargesSpent += reroll.resourceCost; round.manualRerollActions++;
@@ -3185,6 +3222,9 @@ export class Resolver {
     // Once the next Chapter has started, a Bust restores this as that Round's
     // retry Shop even when its contents originated in the prior post-Boss Shop.
     if (base.shop.kind) base.shop.kind = 'between_rounds';
+    // The stop was consumed en route. A bust restores Camp, not a second
+    // pending departure (which would reject RETRY_ROUND and lock the player).
+    if ((base.rulesRevision ?? 1) >= 29) delete base.shop.road;
     if (base.bossSilenced) base.specialOfferEffects.silence = true;
     base.bossSilenced = false;
     base.flameSelection = null;
@@ -3222,7 +3262,7 @@ export class Resolver {
     const failure = {
       round: this.state.round, attempt: this.state.roundAttemptNumber, score: this.state.score, target: this.state.target,
       shortfall: this.state.target > this.state.score ? this.state.target - this.state.score : 0n, livesBefore: this.state.lives,
-      livesAfter: livesAfterLoss(this.state.lives,reason === 'retreat' ? 0 : chapterRoundForRound(this.state.round)===6&&currentQuest(this.state)?.lesson?.assistance==='guaranteed'?2:1),
+      livesAfter: livesAfterLoss(this.state.lives,reason === 'retreat' ? 0 : chapterRoundForRound(this.state.round)===6&&assistance(this.state).kind==='quest'?2:1),
       lifeInsuranceGold: 0, lifeInsuranceHandPlays: 0, lifeInsuranceTriggered: false,
       reason, manualRerollsRemaining: this.state.manualRerollsRemaining,
       playableHandsRemaining: currentlyPlayableManualHands(this.state).length,
@@ -3283,6 +3323,12 @@ export class Resolver {
       boss: this.state.boss?.type ?? null, livesBefore: failure.livesBefore, livesAfter: failure.livesAfter });
     const failedRoundBoard = reason === 'bust' ? boardSnapshot(this.state) : undefined;
     delete this.state.silencerUsed;
+    // The Archive remembers accepted manual Plays on this timeline, even after a Bust.
+    if ((this.state.rulesRevision ?? 1) >= 24 && this.state.attemptHands?.length) {
+      const chapter = chapterNumberForRound(this.state.round);
+      const lifecycle = checkpoint.board.chapterLifecycle[chapter] ??= { specialOfferConsumed: false };
+      (lifecycle.precedingHands ??= {})[this.state.round] = [...this.state.attemptHands];
+    }
     restoreRollbackState(this.state, checkpoint);
     clearBootlegCopies(this.state.diceInventory);
     this.state.specialOfferEffects = restoreSpecialOfferEffectsAfterBust(
@@ -3317,12 +3363,13 @@ export class Resolver {
       this.state.bustPresentationDice = null;
       this.state.phase = 'shop';
       const priorStage = this.state.shop!.stage ?? 'shop';
-      this.state.shop!.stage = 'shop';
-      this.state.shop!.navigationHistory = ['shop'];
+      const retryStage=progressive(this.state)?services(this.state)[0]??'train':'shop';
+      this.state.shop!.stage = retryStage;
+      this.state.shop!.navigationHistory = [retryStage];
       this.state.currentNodeId = failedNodeId;
       this.mapTransition(shopNodeBefore(failure.round), 'backward');
-      if (priorStage !== 'shop') this.emitV2({ kind: 'shop_stage_changed', shopVisitId: this.state.shop!.visitId!,
-        from: priorStage, to: 'shop' });
+      if (priorStage !== retryStage) this.emitV2({ kind: 'shop_stage_changed', shopVisitId: this.state.shop!.visitId!,
+        from: priorStage, to: retryStage });
       this.emit({ type: 'SHOP_REOPENED_AFTER_BUST',
         message: `Round ${this.format(failure.round)} attempt ${this.format(failure.attempt)} checkpoint restored · ${this.format(this.state.manualRerollsRemaining)} Rerolls left · returned to the same Camp · prepare for attempt ${this.format(failure.attempt + 1)}` });
     } else {
@@ -3384,6 +3431,7 @@ export class Resolver {
       rememberShelf(visit);
       visit.complete = true;
       this.recordMerchant('departed');
+      if((this.state.rulesRevision??1)>=27 && this.state.shop?.road==='merchant'){this.state.phase='shop';return;}
       this.openShop();
       return;
     }
@@ -3423,12 +3471,12 @@ export class Resolver {
     this.emitItemAcquisition(result, 'merchant');
   }
 
-  openScheduledMerchant(): boolean {
+  openScheduledMerchant(road=false): boolean {
     const chapter = chapterNumberForRound(this.state.round);
     const last = this.state.merchant;
     if (
       (this.state.rulesRevision ?? 1) >= 14 &&
-      this.state.chapterPlans[chapter]?.merchantRound === this.state.round &&
+      (road || ((this.state.rulesRevision??1)<27 && this.state.chapterPlans[chapter]?.merchantRound === this.state.round)) &&
       last?.chapter !== chapter
     ) {
       const favor = favorValue(this.state.quests?.favor,'merchant');
@@ -3467,6 +3515,10 @@ export class Resolver {
       learn(this.state,teaching);
       this.state.phase='quest';
       this.recordQuest(teaching);
+      return;
+    }
+    if((this.state.rulesRevision??1)>=28&&localRound===5&&teaching&&['active','failed'].includes(teaching.stage)){
+      this.beginQuestSettlement('postRound');
       return;
     }
     if (this.openScheduledMerchant()) return;
@@ -3554,6 +3606,18 @@ export class Resolver {
   openChapterHexer(chapter: number) {
     const encounter = commitChapterHexer(this.state, chapter, this.fixedRng('hexer.bag', chapter),
       this.fixedRng('hexer.target', chapter), event => this.emitV2({ kind: 'hexer_lifecycle', event }));
+    if(encounter&&(this.state.rulesRevision??1)>=28){
+      const cost=Math.max(0,-encounter.valuation);
+      const q:Quest={chapter,id:encounter.id,character:'hexer',stage:'active',allowance:1,
+        ...(this.state.chapterOpening?.rewinds&&{rewind:this.state.chapterOpening.rewinds}),
+        arrival:chapterRoundForRound(this.state.round),
+        curse:{dieId:encounter.dieId,type:encounter.curse,level:encounter.resultingLevel,cost},
+        terms:{objective:'Keep the Cursed Die until the final Camp.',expectedGold:2*cost,highRisk:false,
+          requirements:[{id:'curse',label:'Assigned curse',required:1}],failureConditions:['Removing the curse forfeits the reward.'],settlementMode:'confirm'},
+        progress:{curse:1}};
+      this.state.quests!.contracts.push(q);
+      this.recordQuest(q,true);
+    }
     if (encounter) this.state.phase = 'hexer';
     else this.startRound();
   }
@@ -3573,7 +3637,7 @@ export class Resolver {
     }
     const chapter = chapterNumberForRound(this.state.round);
     const registry = this.questRegistry;
-    const character = selectChapterCharacter(this.state, chapter, registry,resuming);
+    const character = selectChapterCharacter(this.state, chapter, registry,resuming || (this.state.rulesRevision ?? 1) >= 26);
     if (!character) { this.startRound(false,rewound?'backward':'forward'); return; }
     if (!isQuestIssuer(character)) {
       this.enterChapterIfNeeded(this.state.round);
@@ -3611,7 +3675,17 @@ export class Resolver {
   refreshQuestProgress() {
     const q = currentQuest(this.state);
     if (!q || (q.stage !== 'active' && q.stage !== 'failed')) return;
+    if(q.curse&&q.stage==='active'){
+      const die=this.state.diceInventory.instances[q.curse.dieId];
+      if(!die||(permanentEffectOf(die,q.curse.type)?.level??0)<q.curse.level){
+        q.progress.curse=0;
+        failQuestObjective(q,'The assigned curse was removed.');
+        this.recordQuest(q);
+      }
+      return;
+    }
     const progress: Quest['progress'] | undefined = this.questRegistry[q.character]?.measure?.(this.state, q)
+      ?? (q.arrival&&q.hunt?{pelts:heldPelts(this.state)}:undefined)
       ?? (q.character === 'caravan' ? cargoInventory(this.state.diceInventory).levels : undefined);
     if (progress && Object.keys(progress).some(key => (progress[key] ?? 0) !== (q.progress[key] ?? 0))) {
       q.progress = { ...progress };
@@ -3630,7 +3704,7 @@ export class Resolver {
     else this.refreshQuestProgress();
     this.updateQuestObjective('settlementDue');
     const success = questComplete(q);
-    if (!success && !q.collection) q.failure ??= 'The objective was incomplete at Chapter’s end.';
+    if (!success && !q.collection) q.failure ??= q.arrival?'The objective was incomplete at the final Camp.':'The objective was incomplete at Chapter’s end.';
     q.settlementGold = this.questRegistry[q.character]?.compensation?.(this.state, q, success) ?? (success ? q.terms.expectedGold : 0);
     if (!Number.isSafeInteger(q.settlementGold) || q.settlementGold < 0) throw new Error('Invalid Quest settlement quote.');
     q.stage = 'settlement';
@@ -3706,7 +3780,23 @@ export class Resolver {
       if (q.stage === 'rewards') this.openItemReward({ source: 'quest', heading: 'QUEST REWARDS',
         allowance: q.allowance, continuation, settlementId: receipt.id });
       else {
-        if(q.cartel && continuation==='postRound' && (this.state.quests!.favor.cartel??0)<=policy.retaliation) debtStop(this.state);
+        // One assignment per Chapter. An already reserved collection owns this leg.
+        if ((this.state.rulesRevision ?? 1) >= 30 && this.state.runMode === 'normal' && q.curse) {
+          const s = this.state;
+          const ticket = retaliation(s.seed, q, s.quests!.favor.hexer ?? 0);
+          const stops = s.routing?.stops ?? [];
+          if (ticket && ticket.round === s.round + 1 && !stops.some(o => o.round === ticket.round)) {
+            s.routing = { stops: [...stops, { at: 'map', kind: 'additional', source: 'hexer-revenge',
+              round: ticket.round, initiative: 'generic' }] };
+          }
+        }
+        if(q.cartel && !q.cartel.surrendered && continuation==='postRound' && (this.state.quests!.favor.cartel??0)<=policy.retaliation) {
+          if(!q.arrival)debtStop(this.state);
+          else {
+            this.state.routing={stops:[...(this.state.routing?.stops??[]),{at:'map',kind:'additional',source:'cartel-debt',initiative:'debt',round:this.state.round+1}]};
+            this.continueItemReward(continuation);
+          }
+        }
         else this.continueItemReward(continuation);
       }
     }
@@ -3778,7 +3868,7 @@ export class Resolver {
     delete this.state.treasury;
     delete this.state.attemptHands;
     delete this.state.prey;
-    if (!retry && patrolStop(this)) return;
+    if (!retry && (this.state.rulesRevision??1)<27 && patrolStop(this)) return;
     this.state.randomState = { ruleset: RUN_RANDOM_RULESET, roundOrdinals: {} };
     const previousChapter = this.state.chapterLifecycle[chapterNumberForRound(this.state.round) - 1];
     const pendingPurchase = chapterRoundForRound(this.state.round) === 1 && previousChapter?.pendingDiePurchaseForNextRound;
@@ -3827,19 +3917,31 @@ export class Resolver {
     const { chapterNumber: scenarioChapter, chapterRound: scenarioChapterRound } = chapterPosition(this.state.round);
     this.state.target = targetBreakdown.finalGoal;
     if (!additional && (this.state.rulesRevision ?? 1) >= 13) {
-      if (scenarioChapterRound < 3) this.state.attemptHands = [];
+      if (scenarioChapterRound < 3) this.state.attemptHands = (this.state.rulesRevision ?? 1) >= 24
+        ? [...(this.state.chapterLifecycle[scenarioChapter]?.precedingHands?.[this.state.round] ?? [])] : [];
       const id = treasuryAt(this.state, this.state.round);
       if (id && TREASURIES[id].mechanic === bossType) {
         const lifecycle = this.state.chapterLifecycle[scenarioChapter];
         const used = new Set(Object.values(lifecycle?.precedingHands ?? {}).flat());
         const eligible = availableHandIds(this.state).filter(hand =>
-          !handIsStructurallyImpossible(hand, rosterDice(this.state).length) && !used.has(hand));
+          !handIsStructurallyImpossible(hand, rosterDice(this.state).length) && ((this.state.rulesRevision ?? 1) >= 24 || !used.has(hand)));
         const attemptKey = [this.state.historyV2TimelineId, this.state.round, this.state.roundAttemptNumber, this.state.nextActionId].join('.');
         this.state.treasury = beginTreasury(id, eligible, !!lifecycle?.treasuryPaid, attemptKey);
+        if ((this.state.rulesRevision ?? 1) >= 24 && id !== 'foundry') {
+          const t = this.state.treasury;
+          t.pot = true;
+          t.eligible = [];
+          if (id === 'archive') {
+            const chapter = this.state.chapterLifecycle[scenarioChapter] ??= { specialOfferConsumed: false };
+            chapter.archiveTargets ??= archiveTargets(this.state.seed, scenarioChapter, eligible, Object.values(chapter.precedingHands ?? {}).flatMap(ids => ids ?? []));
+            t.eligible = [...chapter.archiveTargets];
+          }
+          if (t.settledPreviously) t.bonus = 0;
+        }
       }
     }
-    const ownsTrial = !this.state.participant || (this.state.participant.participantId === 'human'
-      && trial !== undefined && bossType === trial);
+    const ownsTrial = !this.state.treasury?.pot && (!this.state.participant || (this.state.participant.participantId === 'human'
+      && trial !== undefined && bossType === trial));
     this.state.boss = ownsTrial && bossType ? createBossRuntime(this.state.seed, this.state.round, bossType, {
       handPlayCounts: this.state.handPlayCounts,
       playerDieIds: rosterDice(this.state).map(die => die.id),
@@ -3861,6 +3963,7 @@ export class Resolver {
         if (!missingDie) throw new Error('The Magician requires an equipped player die to disappear.');
       }
     }
+    this.refreshMint();
     this.initializeBoardFlames();
     if (additional) {
       this.state.shop = null;
@@ -3916,6 +4019,7 @@ export class Resolver {
       const playerDice = rosterDice(this.state);
       if (!playerDice.length) throw new Error('The Warden requires at least one player die.');
       this.rollBatch(playerDice.map(die => die.id), 'Warden opening roll', 'wardenSetup', false, 'warden_opening');
+      if ((this.state.rulesRevision ?? 1) >= 31) this.activateStartingDie(playerDice[0].id);
     } else this.rollOpeningRoster();
     this.drain();
     this.ensureNeglectedOpeningPlay();
@@ -4059,11 +4163,17 @@ export class Resolver {
   advanceChapterInferno(): void {
     const visit = this.state.infernoVisit!;
     if (visit.stage === 'intro') {
+      if(firstGift(this.state))this.state.campLevel=3;
       visit.stage = 'performance';
       this.performInfernoEvaluation();
       this.emitV2({kind:'chapter_inferno',chapter:visit.chapter,step:'evaluated',power:this.state.infernoMeter.current?.actualFlamePower,tier:this.state.infernoEvaluation?.tier});
       if (this.state.infernoMeter.current) this.state.phase = 'infernoMeter';
       else this.openChapterGift();
+    } else if (firstGift(this.state) && (visit.stage==='invest'||visit.stage==='closing')) {
+      this.state.chapterLifecycle[visit.chapter]!.infernoCompleted=true;
+      this.emitV2({kind:'chapter_inferno',chapter:visit.chapter,step:'completed'});
+      delete this.state.infernoVisit;
+      this.openShop();
     } else if (visit.stage === 'invest') {
       visit.stage = 'closing';
     } else if (visit.stage === 'closing') {
@@ -4071,6 +4181,7 @@ export class Resolver {
       this.emitV2({kind:'chapter_inferno',chapter:visit.chapter,step:'completed'});
       delete this.state.infernoVisit;
       this.state.infernoMeter.current = null;
+      if ((this.state.rulesRevision ?? 1) >= 26) { this.openShop(); return; }
       this.state.round++;
       this.state.roundAttemptNumber = 1;
       this.startChapterRound();
@@ -4089,7 +4200,7 @@ export class Resolver {
     this.state.flameSelection = null;
     visit.flameInstanceId = instanceId;
     this.emitV2({kind:'chapter_inferno',chapter:visit.chapter,step:'gift',flameInstanceId:instanceId});
-    visit.stage = instanceId !== undefined && this.state.gold > 0 ? 'invest' : 'closing';
+    visit.stage = instanceId !== undefined && (firstGift(this.state)||this.state.gold > 0) ? 'invest' : 'closing';
     this.state.phase = 'infernoVisit';
     this.state.chapterLifecycle[visit.chapter]!.flameRewardConsumed = true;
   }
@@ -4135,7 +4246,7 @@ export class Resolver {
   engulfNow(): void {
     const evaluation = this.state.infernoEvaluation;
     if (!evaluation?.success || evaluation.engulfed
-      || evaluation.selectedEffectiveValue < evaluation.threshold)
+      || !qualifiesForEngulfment(evaluation, this.state.rulesRevision))
       throw new Error('Select Flames with enough joint effective power.');
     this.state.itemDiscovery.infernoEncountered = true;
     const ownedKeys = new Set(ownedEngulfmentAssets(this.state).map(engulfmentAssetKey));
@@ -4216,7 +4327,7 @@ export class Resolver {
         this.state.infernoEvaluation.rewardClaimCount);
       this.state.infernoRewards.pending = selection;
       this.state.infernoRewards.screenCount = selection.screenNumber;
-      const offers = selection.offers.map(id => ({ ...INFERNO_REWARD_OFFERS[id],
+      const offers = selection.offers.map(id => ({ ...infernoOffer(id, this.state.rulesRevision),
         recycled: selection.recycledOfferIds.includes(id) }));
       this.emitV2({ kind: 'inferno_reward_offered', screenNumber: selection.screenNumber, offers });
       this.emit({ type: 'INFERNO_REWARD_OFFERED',
@@ -4243,12 +4354,15 @@ export class Resolver {
       case 'maxHeart': case 'maxHeart2':
         upgrades.maxLives++; this.state.lives = Math.min(upgrades.maxLives, this.state.lives + 1);
         return `Maximum Hearts increased to ${upgrades.maxLives}; current Hearts increased to ${this.state.lives}.`;
-      case 'higherInterest': upgrades.interestCap += 5; return `Maximum Interest payout increased to ${upgrades.interestCap} Gold.`;
-      case 'higherInterest2': upgrades.interestCap += 10; return `Maximum Interest payout increased to ${upgrades.interestCap} Gold.`;
+      case 'higherInterest':
+      case 'higherInterest2':
+        if ((this.state.rulesRevision ?? 1) >= 33) return infernoOffer(offerId, this.state.rulesRevision).description;
+        upgrades.interestCap += offerId === 'higherInterest' ? 5 : 10;
+        return `Maximum Interest payout increased to ${upgrades.interestCap} Gold.`;
       case 'freeShopReroll': upgrades.freeShopRerolls = 1; return 'The first Dice offer refresh at each Camp is free.';
       case 'freeShopReroll2': upgrades.freeShopRerolls = 2; return 'The first 2 Dice offer refreshes at each Camp are free.';
       case 'temperCapacity': upgrades.overkillTemperCap += 5; return `Maximum Overkill Temper increased to ${upgrades.overkillTemperCap}.`;
-      case 'temperCapacity2': upgrades.overkillTemperCap += 10; return `Maximum Overkill Temper increased to ${upgrades.overkillTemperCap}.`;
+      case 'temperCapacity2': upgrades.overkillTemperCap += (this.state.rulesRevision ?? 1) >= 32 ? 5 : 10; return `Maximum Overkill Temper increased to ${upgrades.overkillTemperCap}.`;
       case 'goldWindfall': this.addGold(100, 'Inferno Reward · Gold Windfall: +100 Gold', 'infernoReward'); return 'Immediately gained 100 Gold.';
       case 'temperWindfall': this.addTemper(100, 'infernoReward', 'Inferno Reward · Temper Windfall'); return 'Immediately gained 100 Temper.';
       case 'itemStockpile': {
@@ -4320,7 +4434,7 @@ export class Resolver {
   }
   private finalizeInfernoReward(offerId: InfernoRewardOfferId, effect: string): void {
     const selection = this.state.infernoRewards.pending!;
-    const definition = INFERNO_REWARD_OFFERS[offerId];
+    const definition = infernoOffer(offerId, this.state.rulesRevision);
     selection.claimedOnScreen.push(offerId);
     const targetClaims = Math.min(selection.claimCount, selection.offers.length);
     const complete = selection.claimedOnScreen.length >= targetClaims;
@@ -4388,6 +4502,18 @@ export class Resolver {
     delete this.state.silencerUsed;
     this.state.phase = 'shop'; this.state.flameSelection = null; this.state.specialOffer = null; this.state.roundSummary = null;
     const postBoss = isBigBossRound(this.state.round);
+    // The outgoing Round owns the reward. The incoming Chapter owns all choices from here.
+    if ((this.state.rulesRevision ?? 1) >= 26 && postBoss && !detour && direction === 'forward'
+        && !this.state.chapterLifecycle[chapterNumberForRound(this.state.round)]?.infernoCompleted) {
+      this.enterChapterIfNeeded(this.state.round + 1);
+      reservePresenters(this.state,chapterNumberForRound(this.state.round+1));
+      this.startChapterInferno();
+      captureChapter(this.state, chapterNumberForRound(this.state.round + 1));
+      return;
+    }
+    if(progressive(this.state)&&postBoss&&!detour&&direction==='forward'&&this.state.round===6&&!this.state.chapterLifecycle[1]?.infernoCompleted){
+      this.startChapterInferno();return;
+    }
     const visitId = this.state.nextShopVisitId++;
     const onTheHouse = !detour && this.state.specialOfferEffects.onTheHouse;
     this.state.shop = { visitId, stage: 'shop', navigationHistory: ['shop'],
@@ -4397,6 +4523,7 @@ export class Resolver {
       diePurchased: false,
       trainingSession: createTrainingSession(this.state.handLevels, onTheHouse, this.state.infernoRewards.unlockedHands),
       forgeSelection: { dieAId: null, dieBId: null } };
+    prepareServices(this.state,direction==='forward'&&!detour);
     const upcomingRound = this.state.round + Number(!detour);
     const upcomingBoss = this.state.bossSchedule[upcomingRound];
     this.state.shop.encounterIntro = !postBoss && upcomingBoss
@@ -4404,14 +4531,14 @@ export class Resolver {
       : null;
     this.mapTransition(postBoss ? postBossShopNodeAfter(this.state.round) : shopNodeBefore(upcomingRound), direction);
     this.emitV2({ kind: 'shop_visit_started', shopVisitId: visitId,
-      reason: direction === 'backward' ? 'bad_dream' : 'normal', initialStage: 'shop' });
+      reason: direction === 'backward' ? 'bad_dream' : 'normal', initialStage: this.state.shop.stage! });
     const trainingSession = this.state.shop.trainingSession!;
     this.emitV2({ kind: 'training_session_started', shopVisitId: visitId,
       leftLevelsAtEntry: structuredClone(trainingSession.leftLevelsAtEntry),
       rightLevelsAtEntry: structuredClone(trainingSession.rightLevelsAtEntry),
       leftBaseline: trainingSession.leftBaseline,
       rightBaseline: trainingSession.rightBaseline });
-    this.freshOffers();
+    if(services(this.state).includes('shop'))this.freshOffers();
     if (onTheHouse) {
       this.state.specialOfferEffects.onTheHouse = false;
       this.emit({ type: 'SPECIAL_EFFECT_TRIGGERED', message: 'On The House made the first Dice and individual Training purchases free' });
@@ -4711,9 +4838,22 @@ export class Resolver {
 
   evaluate(): void { this.evaluateClear(false); }
 
+  private refreshMint(hit = false) {
+    const t = this.state.treasury;
+    if (t?.pot && t.id === 'mint' && !t.settledPreviously)
+      mintTarget(t, this.state.seed, this.state.round, activeEncounterDice(this.state).map(d => d.id), hit);
+  }
+
+  private potChange(before: number, hand?: HandId, dieIds?: number[]) {
+    const t = this.state.treasury!;
+    const potDelta = t.bonus - before;
+    if (potDelta) this.emit({ type: 'BOSS_HAND_CHANGED', boss: TREASURIES[t.id].mechanic,
+      hand, dieIds, amount: t.bonus, potDelta, message: 'Treasury pot · ' + t.bonus + ' Gold' });
+  }
+
   private creditTreasury(dieId?: number) {
     const t = this.state.treasury;
-    if (!t || (this.state.rulesRevision ?? 1) < 22 || t.settledPreviously || t.id === 'tax' || t.id === 'vault') return;
+    if (!t || t.pot || (this.state.rulesRevision ?? 1) < 22 || t.settledPreviously || t.id === 'tax' || t.id === 'vault') return;
     // The Bank can still lose its first package to a wager or score sacrifice.
     if (t.id === 'bank' && (this.state.scoreWagers.pendingDoubleOrNothing?.packageId === t.bankPackage
       || this.chargeFlameSource('burnItDown'))) return;
@@ -4727,7 +4867,13 @@ export class Resolver {
 
   private evaluateClear(competitive: boolean): void {
     if (this.state.participant || this.state.phase !== 'round') return;
-    if (this.state.treasury?.id === 'bank') this.creditTreasury();
+    this.refreshMint();
+    const bank = this.state.treasury;
+    if (bank?.pot && bank.bankPackage && this.state.scoreWagers.pendingDoubleOrNothing?.packageId !== bank.bankPackage) {
+      const before = bank.bonus;
+      bank.bonus = bankGold(bank.bankScore ?? 0n, this.state.target);
+      this.potChange(before);
+    } else if (bank?.id === 'bank') this.creditTreasury();
     const current = this.state.stats.rounds.at(-1)!;
     current.finalScore = this.state.score;
     const mandatoryBossSatisfied = this.state.bossSilenced || this.state.boss?.type !== 'warden'
@@ -4760,7 +4906,7 @@ export class Resolver {
       }
       this.repairBrokenBrittleDice();
       this.emit({ type: 'ROUND_CLEARED', ...(competitive && {boss:this.state.bossSchedule[this.state.round]}), message: `Round ${this.format(this.state.round)} cleared with ${this.format(this.state.score)} / ${this.format(this.state.target)}` });
-      const bossType = this.state.boss?.type ?? (competitive ? this.state.bossSchedule[this.state.round] : null) ?? null;
+      const bossType = this.state.boss?.type ?? (competitive || this.state.treasury?.pot ? this.state.bossSchedule[this.state.round] : null) ?? null;
       if (bossType && chapterNumberForRound(this.state.round) === 1 && chapterRoundForRound(this.state.round) === 6)
         this.state.itemDiscovery.chapterOneCompleted = true;
       const mini = !!bossType && miniBossAt(this.state.round, bossType, this.state.rulesRevision);
@@ -4775,8 +4921,8 @@ export class Resolver {
         if (trialState) {
           const pays = !lifecycle.treasuryPaid;
           const outstanding = trialState.bonus - (trialState.credited ?? 0);
-          treasury = { trial: structuredClone(trialState), guaranteedGold: pays ? TREASURY_GOLD : 0,
-            guaranteedTemper: pays ? TREASURY_TEMPER : 0, bonusGold: pays && trialState.id !== 'foundry' ? outstanding : 0,
+          treasury = { trial: structuredClone(trialState), guaranteedGold: pays && !trialState.pot ? TREASURY_GOLD : 0,
+            guaranteedTemper: pays && !trialState.pot ? TREASURY_TEMPER : 0, bonusGold: pays && trialState.id !== 'foundry' ? outstanding : 0,
             bonusTemper: pays && trialState.id === 'foundry' ? outstanding : 0 };
           lifecycle.treasuryPaid = true;
         }
@@ -4785,9 +4931,9 @@ export class Resolver {
       const treasuryTemper = treasury ? treasury.guaranteedTemper + treasury.bonusTemper : 0;
       const taxPolicy = activeItems(this.state, 'taxEvasion')[0];
       const heldGoldSnapshot = this.state.gold;
-      const payout = { ...(treasury && { treasuryGold }), baseGold: roundReward(), unusedRerollGold: this.state.manualRerollsRemaining,
+      const payout = { ...(treasury && { treasuryGold }), baseGold: roundReward(this.state.round, this.state.rulesRevision), unusedRerollGold: this.state.manualRerollsRemaining,
         interestGold: interestForGoldAtCap(heldGoldSnapshot, this.state.infernoRewards.upgrades.interestCap,
-          this.state.specialOfferEffects.taxEvasionRounds > 0 || taxPolicy ? 2 : 1),
+          this.state.specialOfferEffects.taxEvasionRounds > 0 || taxPolicy ? 2 : 1, this.state.rulesRevision, interestStart(this.state)),
         bossRewardGold: bossType && !treasury ? bossRewardForEncounter(mini) : 0,
         heldGoldSnapshot, totalRoundRewardGold: 0 };
       payout.totalRoundRewardGold = payout.baseGold + payout.unusedRerollGold + payout.interestGold + payout.bossRewardGold + treasuryGold;
@@ -4796,10 +4942,8 @@ export class Resolver {
       if (payout.unusedRerollGold) this.addGold(payout.unusedRerollGold, `Unused rerolls: +${this.format(payout.unusedRerollGold)} gold`, 'unusedRerolls');
       if (payout.interestGold) this.addGold(payout.interestGold, `Interest on ${this.format(heldGoldSnapshot)} held Gold: +${this.format(payout.interestGold)}`, 'interest');
       if (payout.bossRewardGold) this.addGold(payout.bossRewardGold, `${bossRewardLabel}: +${this.format(payout.bossRewardGold)} gold`, 'bossReward');
-      const overkill = this.state.target > 0n
-        ? Number(((this.state.score - this.state.target) * 5n) / this.state.target) : 0;
-      this.addTemper(Math.max(0, Math.min(this.state.infernoRewards.upgrades.overkillTemperCap, overkill)), 'overkill', 'Overkill');
-      if (treasuryGold) this.addGold(treasuryGold, 'Treasury payout: +' + treasuryGold + ' Gold', 'treasury');
+      this.addTemper(overkillTemper(this.state.score, this.state.target, this.state.infernoRewards.upgrades.overkillTemperCap), 'overkill', 'Overkill');
+      if (treasuryGold) this.addGold(treasuryGold, 'Treasury payout: +' + treasuryGold + ' Gold', 'treasury', undefined, undefined, !!trialState?.pot);
       if (treasuryTemper) this.addTemper(treasuryTemper, 'treasury', 'Treasury payout');
       if (bossType && !treasury) this.addTemper(bossTemperForEncounter(mini),
         mini ? 'miniBoss' : 'boss', mini ? 'Mini-Boss defeated' : trial ? 'Final Trial cleared' : 'Boss defeated');
@@ -4859,7 +5003,7 @@ export class Resolver {
         requiredEncounterDieIds(this.state), this.state.dieRoundState)) return;
       const rerolls = usableManualRerolls(this.state);
       const canReroll = hasLegalManualReroll(this.state);
-      if (!canReroll && this.state.treasury?.id === 'vault' && this.state.treasury.bonus >= STEP && activeEncounterDice(this.state).length) {
+      if (!canReroll && this.state.treasury?.id === 'vault' && !this.state.treasury.pot && this.state.treasury.bonus >= STEP && activeEncounterDice(this.state).length) {
         this.emit({ type: 'DEAD_BOARD', message: 'Buy an emergency Manual Reroll from the Treasury to continue.' });
         return;
       }

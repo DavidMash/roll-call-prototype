@@ -9,7 +9,7 @@ import type { TipsRuntimeFacts } from './types';
 const constant = (value = .2): RandomSource => ({ next: () => value });
 
 function game(seed = 'tips'): GameState {
-  return newRun(seed, constant()).state;
+  return newRun(seed, constant(), { rulesRevision: 23 }).state;
 }
 
 function facts(state: GameState, overrides: Partial<TipsRuntimeFacts> = {}): TipsRuntimeFacts {

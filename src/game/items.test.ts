@@ -26,7 +26,7 @@ class MemoryStorage {
 }
 
 function game(seed = 'items-phase-one'): GameState {
-  const state = newRun(seed, constant()).state;
+  const state = newRun(seed, constant(), { rulesRevision: 23 }).state;
   state.target = 1_000_000n;
   state.stats.rounds.at(-1)!.target = state.target;
   return state;

@@ -15,7 +15,7 @@ for (const [scenario, width] of [
     await page.getByRole('button', { name: /Chapter 1\./ }).click();
     await button('Enter next Chapter').click();
     await page.getByRole('button', { name: /Chapter (2|70)\./ }).click();
-    await button('Skip dialogue').click();
+    await button('Continue · Skip dialogue').click();
     await expect(page.getByText(/Losing together costs two Hearts/)).toBeVisible();
     await shot('offer');
     await button('Accept Quest').tap();

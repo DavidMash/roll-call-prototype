@@ -1,3 +1,4 @@
+import {firstGift} from '../game/campProgress';
 import { Button, Card, Group, Modal, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
 import { flameBenefit, triggerFor } from './flameCopy';
 import { useState } from 'react';
@@ -60,7 +61,7 @@ export function FlameSelectionScreen({ board, event, busy, selectedOffer, setSel
       <SimpleGrid cols={{ base: 1, sm: 5 }} mt="xs">{board.flameSlots.map((flame, index) => flame && <Button key={flame.instanceId}
         variant="light" color="orange" onClick={() => setReplacement(index as FlameSlotIndex)}>{FLAMES[flame.type].name}<br /><CurrencyAmount currency="gold" value={flame.investedGold} /></Button>)}</SimpleGrid>
     </Paper>}
-    {!reward.acquired && <RunActionPortal><div className="run-action-primary shop-action-dock">
+    {!firstGift(board)&&!reward.acquired && <RunActionPortal><div className="run-action-primary shop-action-dock">
       <RewardSkipConfirmation disabled={busy} onConfirm={() => submit({ type: 'SKIP_FLAME_SELECTION' })} />
     </div></RunActionPortal>}
     <Modal opened={replacement !== null} onClose={() => setReplacement(null)} title="REPLACE A FLAME?" centered>

@@ -60,8 +60,8 @@ export class SqlitePlayerProfileStore implements PlayerProfileStore {
     const row = this.row(userId)!;
     const facts = this.database.prepare('select * from player_achievement_facts where user_id = ?')
       .get(userId) as FactRow;
-    const earnedRows = this.database.prepare(`select badge_key, earned_at from earned_badge
-      where user_id = ? order by earned_at, badge_key`).all(userId) as Array<{ badge_key: string; earned_at: number }>;
+    const earnedRows = this.database.prepare(`select badge_key, earned_at, case when source_kind='gameplay' then source_id end as origin from earned_badge
+      where user_id = ? order by earned_at, badge_key`).all(userId) as Array<{ badge_key: string; earned_at: number; origin:string|null }>;
     const earned = new Map(earnedRows.map(item => [item.badge_key, item.earned_at]));
     const record = this.database.prepare('select highest_score from player_record where user_id = ?')
       .get(userId) as { highest_score: string | null } | undefined;
@@ -75,7 +75,10 @@ export class SqlitePlayerProfileStore implements PlayerProfileStore {
       where user_id = ? and seen_at is null order by created_at, badge_key`).all(userId) as
       Array<{ badge_key: string; created_at: number }>;
     const identity = this.identity(userId);
-    return { ...this.public(row), achievements: achievementRows(progress, earned),
+    return { ...this.public(row), achievements: achievementRows(progress, earned).map(b => {
+      const origin = earnedRows.find(r=>r.badge_key===b.key)?.origin;
+      return origin ? {...b,origin} : b;
+    }),
       avatarOptions: { googleAvailable: isGoogleProfileImageUrl(identity?.image),
         googlePreviewUrl: isGoogleProfileImageUrl(identity?.image)
           ? `/api/players/me/google-avatar?v=${identity?.updatedAt ?? row.updated_at}` : null },
@@ -114,7 +117,7 @@ export class SqlitePlayerProfileStore implements PlayerProfileStore {
       where user_id = ? and badge_key = ?`).run(now, userId, badgeKey);
   }
   async recordProgress(userId: string, input: { score?: string; facts?: Partial<PlayerAchievementFacts>;
-    scenarioIds?: readonly string[]; forgedEffectCount?: number; cursedBossClear?: boolean }, now: number,
+    sourceFor?: (key:string)=>string|null; scenarioIds?: readonly string[]; forgedEffectCount?: number; cursedBossClear?: boolean }, now: number,
     notify = true): Promise<string[]> {
     await this.ensure(userId, now);
     const old = this.database.prepare('select * from player_achievement_facts where user_id = ?').get(userId) as FactRow;
@@ -142,8 +145,8 @@ export class SqlitePlayerProfileStore implements PlayerProfileStore {
       .all(userId) as Array<{ badge_key: string }>).map(item => item.badge_key));
     const added = eligible.filter(key => !existing.has(key));
     const transaction = this.database.transaction(() => { for (const key of added) {
-      this.database.prepare(`insert into earned_badge (user_id, badge_key, earned_at, source_kind)
-        values (?, ?, ?, 'gameplay') on conflict(user_id, badge_key) do nothing`).run(userId, key, now);
+      this.database.prepare(`insert into earned_badge (user_id, badge_key, earned_at, source_kind, source_id)
+        values (?, ?, ?, 'gameplay', ?) on conflict(user_id, badge_key) do nothing`).run(userId, key, now, input.sourceFor?.(key)??null);
       if (notify) this.database.prepare(`insert into badge_notification (user_id, badge_key, created_at)
         values (?, ?, ?) on conflict(user_id, badge_key) do nothing`).run(userId, key, now);
     } });

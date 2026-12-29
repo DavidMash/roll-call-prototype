@@ -85,14 +85,14 @@ for (const scene of ['quest','hexer','quiet'] as const) {
   });
 }
 
-test('instant playback keeps the new kingdom introduction available to read', async ({page}) => {
+test('Instant fresh campaign goes directly to the first playable board', async ({page}) => {
   await page.goto('/?seed=kingdom-instant&speed=instant');
   await enterRun(page);
   const splash = page.getByTestId('chapter-splash');
-  await expect(splash.getByRole('heading')).toContainText('KINGDOM');
-  await splash.focus();
-  await page.keyboard.press('Space');
-  await expect(page.getByTestId('run-map-transition')).toHaveAttribute('data-destination','round:1');
+  await expect(page.getByTestId('play-action')).toBeVisible();
+  await expect(splash).toHaveCount(0);
+  await expect(page.getByTestId('run-map-transition')).toHaveCount(0);
+  expect((await readRunState(page))?.round).toBe(1);
 });
 
 test('a complete Chapter through the ordinary game shell', async ({page}, info) => {
@@ -143,6 +143,7 @@ test('a complete Chapter through the ordinary game shell', async ({page}, info) 
       if(local===3) await expect(page.getByRole('button',{name:'TAKE',exact:true})).toHaveCount(0);
       const visitRound=(await readRunState(page))!.chapterPlans[2]!.merchantRound;
       if (global===visitRound) {
+        await page.getByRole('button',{name:/Skip dialogue/}).click();
         await expect(page.getByRole('heading',{name:'THE MERCHANT',exact:true})).toBeVisible();
         await page.getByRole('button',{name:/CONTINUE TO CAMP/}).click();
       }

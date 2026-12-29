@@ -19,7 +19,7 @@ export function BustScreen({ board, onContinue, restartSame, newRun, scenarioFai
   const displayLabels = board.runMode === 'scenario' ? { chapter: 'SCENARIO', round: `ROUND ${board.round}` } : labels;
   return <Stack gap="sm">
     <Paper p="xl" ta="center" className="end-state bust-state">
-      <Text fw={900} className="summary-chapter">{displayLabels.chapter}</Text>
+      {(board.runMode === 'scenario' || board.round > 6) && <Text fw={900} className="summary-chapter">{displayLabels.chapter}</Text>}
       <Title order={2}>{displayLabels.round} {recoveryCopy(bust).title}</Title>
       <Text fw={800} mt="sm">{formatScoreProgress(bust.score, bust.target)}</Text>
       <Text c="red" fw={800}>{formatExactScore(bust.shortfall)} SHORT</Text>

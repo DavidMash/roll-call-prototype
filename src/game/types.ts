@@ -14,6 +14,8 @@ export type BossType = BigBossType | MiniBossType | LegacyBossType | 'archive' |
 export type MidpointMechanic = MiniBossType | 'juggler' | 'archive' | 'foundry';
 export interface ChapterPlan {
   merchantRound?: number;
+  presenterOrder?: import('./characters').ChapterCharacter[];
+  displacedOpening?: boolean;
   chapterNumber: number;
   miniBoss: MidpointMechanic;
   treasury?: import('./treasuries').TreasuryId;
@@ -92,6 +94,8 @@ export interface ItemInstance {
   active: ItemActiveState | null;
 }
 export interface ItemInventory {
+  /** First installed Item on this timeline. Absent on historical boards. */
+  discovered?: true;
   capacity: number;
   slots: Array<ItemInstance | null>;
   nextItemId: number;
@@ -332,6 +336,7 @@ export interface ScoreWagerRuntime {
   allInUsedThisRound: boolean;
 }
 export interface HandScoreAccumulator {
+  npcPower?: import('./participantScope').NpcPower;
   hand: HandId;
   handLevel: number;
   infernoMultiplier: ExactScore;
@@ -523,6 +528,8 @@ export interface ShopEncounterIntro {
   acknowledged: boolean;
 }
 export interface Shop {
+  road?: 'merchant' | 'police' | 'enforcer' | 'hexer';
+  arrival?: import('./campProgress').Arrival;
   /** Monotonic identity for one semantic Shop visit, including Bust/Bad Dream returns. */
   visitId?: number;
   /** The authoritative section of this persistent Shop visit currently being viewed. */
@@ -601,6 +608,7 @@ export interface ChapterLifecycleState {
   infernoCompleted?: boolean;
   /** Carry the Camp purchase through the Inferno and any Chapter-opening character until the first opening roll. */
   pendingDiePurchaseForNextRound?: boolean;
+  archiveTargets?: HandId[];
   precedingHands?: Partial<Record<number, HandId[]>>;
   treasuryPaid?: boolean;
 }
@@ -855,6 +863,7 @@ export interface Board {
   gold: number;
   temper: number;
   /** Permanently enabled after the first positive Temper award in this run. */
+  campLevel?: number;
   forgeUnlocked: boolean;
   /** Attempt-local Temper; restored with the Round checkpoint and committed to telemetry only on clear. */
   roundTemper: RoundTemperState;
@@ -1255,6 +1264,7 @@ export interface EventRecord {
   rawScore?: ExactDecimal;
   amount?: number | ExactScore;
   source?: ScoreSource;
+  potDelta?: number;
   treasuryCredit?: 'gold' | 'temper';
   goldSource?: GoldSource;
   goldSpendSource?: GoldSpendSource;
@@ -1455,6 +1465,7 @@ type RunAction =
   | { type: 'SET_SHOP_STAGE'; stage: ShopStage }
   | { type: 'SHOP_BACK' }
   | { type: 'CONTINUE_BOSS_INTRO' }
+  | { type: 'ACK_CAMP'; visitId: number }
   | { type: 'UNLOCK_SHOP_EXIT' }
   | { type: 'ADVANCE_INFERNO_VISIT'; chapter: number; stage: 'intro' | 'invest' | 'closing' }
   | { type: 'NEXT_CHAPTER' }

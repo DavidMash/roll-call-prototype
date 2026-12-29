@@ -1,0 +1,105 @@
+.prologue {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  background: #000;
+  color: #f8f9fa;
+  padding: 8px 8px 52px;
+  text-align: center;
+}
+.prologue h1.chapter-name {
+  margin: 0;
+  font: 950 min(14vw, 22dvh, 110px) / 1.12 var(--mantine-font-family, system-ui);
+  letter-spacing: 0.025em;
+}
+.prologue .chapter-name > span:first-child {
+  display: block;
+  animation: prologue-light calc(var(--length) * 0.15) calc(var(--length) * 0.055) both;
+}
+.chapter-name strong {
+  animation: prologue-light calc(var(--length) * 0.18) calc(var(--length) * 0.32) both;
+}
+.prologue .chapter-name {
+  font:
+    800 min(6.3vw, 12dvh, 56px) / 1.4 ui-monospace,
+    monospace;
+  max-width: 96vw;
+  overflow-wrap: anywhere;
+}
+.chapter-name strong {
+  display: block;
+  margin-top: 0.45em;
+  color: var(--primary);
+  text-shadow: 0 0 16px color-mix(in srgb, currentColor 38%, transparent);
+  font-size: 1.03em;
+  text-wrap: balance;
+}
+.prologue > button {
+  position: absolute;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  background: #080b0c;
+  color: #ccc;
+  border: 1px solid #444;
+  min-height: 44px;
+  min-width: 92px;
+  cursor: pointer;
+}
+@keyframes prologue-light {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.first-title,
+.first-title :is(.opening-away, .id-layer, .id-mark) {
+  position: absolute;
+  inset: 0;
+}
+.first-title .opening-away {
+  background: #080b0e;
+  overflow: hidden;
+  pointer-events: none;
+}
+.first-title .id-mark {
+  display: grid;
+  place-items: center;
+}
+.first-title .id-mark h1 {
+  font-size: min(23vw, 26dvh, 11rem);
+}
+.first-title .id-mark .landing-inferno {
+  filter: drop-shadow(0 0 calc(var(--heat) * 0.32em) var(--id-core));
+}
+.first-title .id-ash {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  background: var(--id-spark);
+  box-shadow: 0 0 7px var(--id-body);
+}
+.prologue .chapter-name {
+  color: #fff3d6;
+  animation: chapter-out var(--length) both;
+}
+@keyframes chapter-out {
+  0%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.prologue > button {
+  z-index: 1;
+}
+
+/* Leave room for a wrapped Kingdom and the fixed Skip target on short screens. */
+@media (orientation: landscape) and (max-height: 730px) {
+  .prologue h1.chapter-name { font-size: min(8vw, 12dvh); }
+}

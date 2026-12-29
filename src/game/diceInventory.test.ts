@@ -44,7 +44,7 @@ function remapIds(state: GameState, ids: number[]): void {
 }
 
 function startBoss(type: BossType, count: number): { state: GameState; resolver: Resolver } {
-  const state = equipCount(newRun(`inventory-${type}-${count}`, constant()).state, count);
+  const state = equipCount(newRun(`inventory-${type}-${count}`, constant(), { rulesRevision: 23 }).state, count);
   state.round = ['juggler', 'capitalReturn', 'neglected', 'tightrope', 'crawler', 'magician', 'mugger'].includes(type) ? 3 : 6;
   state.bossSchedule[state.round] = type;
   const resolver = new Resolver(state, constant());
@@ -54,7 +54,7 @@ function startBoss(type: BossType, count: number): { state: GameState; resolver:
 
 describe('collectible dice inventory', () => {
   it('starts with five stable Normal dice in fixed Roster slots and five empty Storage slots', () => {
-    const state = newRun('inventory-start', constant()).state;
+    const state = newRun('inventory-start', constant(), { rulesRevision: 23 }).state;
     expect(state.diceInventory.roster).toEqual([0, 1, 2, 3, 4]);
     expect(state.diceInventory.storage).toEqual([null, null, null, null, null]);
     expect(state.diceInventory.nextDieId).toBe(5);
@@ -65,7 +65,7 @@ describe('collectible dice inventory', () => {
   });
 
   it('detects duplicate, unknown, unlocated, malformed, and colliding identities', () => {
-    const state = newRun('inventory-invariants', constant()).state;
+    const state = newRun('inventory-invariants', constant(), { rulesRevision: 23 }).state;
     const duplicate = structuredClone(state.diceInventory);
     duplicate.storage[0] = duplicate.roster[0];
     expect(() => assertDiceInventory(duplicate)).toThrow(/more than one slot/);
@@ -86,7 +86,7 @@ describe('collectible dice inventory', () => {
   });
 
   it('resolves non-contiguous IDs by identity while retaining independent Roster order', () => {
-    const state = newRun('inventory-non-contiguous', constant()).state;
+    const state = newRun('inventory-non-contiguous', constant(), { rulesRevision: 23 }).state;
     const ids = [105, 12, 999, 41, 240];
     remapIds(state, ids);
     expect(rosterDice(state).map(die => die.id)).toEqual(ids);
@@ -108,7 +108,7 @@ describe('collectible dice inventory', () => {
   });
 
   it('rebuilds the active reference projection from authoritative Roster membership and order', () => {
-    const state = newRun('inventory-projection', constant()).state;
+    const state = newRun('inventory-projection', constant(), { rulesRevision: 23 }).state;
     remapIds(state, [105, 12, 999, 41, 240]);
     state.diceInventory.roster = rosterTuple([999, null, 105, 240, 12]);
     state.diceInventory.storage = [41, null, null, null, null];
@@ -124,7 +124,7 @@ describe('collectible dice inventory', () => {
   });
 
   it('keeps IDs stable through Rolls and Plays and resolves batches in Roster order', () => {
-    const state = newRun('inventory-stable', constant()).state;
+    const state = newRun('inventory-stable', constant(), { rulesRevision: 23 }).state;
     const ids = [105, 12, 999, 41, 240];
     remapIds(state, ids);
     rosterDice(state).forEach(die => { die.value = 1; });
@@ -141,7 +141,7 @@ describe('collectible dice inventory', () => {
   });
 
   it.each([1, 2, 3, 4, 5])('supports %i equipped dice through start, Play, reroll, clear, and Bust', count => {
-    const state = equipCount(newRun(`reduced-${count}`, constant()).state, count);
+    const state = equipCount(newRun(`reduced-${count}`, constant(), { rulesRevision: 23 }).state, count);
     const resolver = new Resolver(state, constant());
     resolver.startRound();
     const activeIds = rosterDice(state).map(die => die.id);
@@ -159,13 +159,13 @@ describe('collectible dice inventory', () => {
     expect(handOptions(rosterDice(rerolled), []).some(option => option.id === 'fiveKind')).toBe(count === 5);
     expect(hasPlayableHand(rosterDice(rerolled), [])).toBe(true);
 
-    const clear = equipCount(newRun(`reduced-clear-${count}`, constant()).state, count);
+    const clear = equipCount(newRun(`reduced-clear-${count}`, constant(), { rulesRevision: 23 }).state, count);
     rosterDice(clear).forEach(die => { die.value = 1; });
     clear.target = 1n; clear.stats.rounds.at(-1)!.target = 1n;
     expect(dispatch(clear, { type: 'PLAY', hand: 'ones', dieIds: [rosterDice(clear)[0].id] }, constant()).state.phase)
       .toBe('roundSummary');
 
-    const bust = equipCount(newRun(`reduced-bust-${count}`, constant()).state, count);
+    const bust = equipCount(newRun(`reduced-bust-${count}`, constant(), { rulesRevision: 23 }).state, count);
     bust.target = 1_000_000n; bust.stats.rounds.at(-1)!.target = bust.target;
     bust.consumed = [...HAND_IDS]; bust.scorecardCycleConsumed = [...HAND_IDS]; bust.manualRerollsRemaining = 0;
     new Resolver(bust, constant()).evaluate();
@@ -175,7 +175,7 @@ describe('collectible dice inventory', () => {
 
 describe('Storage isolation and encounter-managed dice', () => {
   it('does not consume RNG or change active results when an otherwise-empty Storage slot is occupied', () => {
-    const empty = newRun('storage-rng-empty', constant()).state;
+    const empty = newRun('storage-rng-empty', constant(), { rulesRevision: 23 }).state;
     const occupied = structuredClone(empty);
     const stored = createCollectibleDie(50);
     stored.value = 6;
@@ -286,7 +286,7 @@ describe('fixed Storage, persistence, and rollback', () => {
   });
 
   it('round-trips exact slot layout, IDs, allocator state, and rollback state', () => {
-    const state = newRun('inventory-persistence', constant()).state;
+    const state = newRun('inventory-persistence', constant(), { rulesRevision: 23 }).state;
     remapIds(state, [12, 41, 105, 240, 999]);
     state.diceInventory.roster = rosterTuple([12, null, 105, 240, 999]);
     state.diceInventory.storage = [null, 41, null, null, null];

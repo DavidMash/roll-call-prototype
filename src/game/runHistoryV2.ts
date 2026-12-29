@@ -621,7 +621,7 @@ export interface CheckpointRestoredEvent extends RunHistoryV2Envelope {
 export interface QuestLifecycleEvent extends RunHistoryV2Envelope {
   kind: 'quest_lifecycle';
   questId: string;
-  character: import('./characters').OrdinaryCharacter;
+  character: import('./characters').ChapterCharacter;
   stage: import('./quests').QuestStage;
   hunt?: {type:'capture'; hand: HandId; round:number} | {type:'decision'; decision:'replace'|'sell'|'leave'; round:number} | {type:'delivery'; itemIds:number[]};
   issuedDice?: number[];

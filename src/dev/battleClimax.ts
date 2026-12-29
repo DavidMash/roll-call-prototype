@@ -1,7 +1,7 @@
 import { actionCost, type BattleResult, type CompetitiveBattle } from '../game/battle';
 import { observationDue } from '../game/encounterDialogue';
 import type { GameEvent } from '../game/types';
-import { formatExactScore } from '../game/copy';
+import { compactScore, formatExactScore } from '../game/copy';
 
 export const impactMs = 320;
 export const reactionLines = {
@@ -26,12 +26,7 @@ export function zoneImpact(event: GameEvent | undefined, peer: bigint, zone: big
   const a = event?.scoreAward;
   return !!a && a.before - peer < zone && a.after - peer >= zone;
 }
-export function compact(n: bigint) {
-  const digits = String(n);
-  return digits.length > 9
-    ? digits[0] + '.' + digits.slice(1, 4) + 'e' + (digits.length - 1)
-    : formatExactScore(n);
-}
+export { compactScore as compact } from '../game/copy';
 export function resultCopy(r: BattleResult) {
   if (r.stalemate) return r.stalemate.explanation;
   if (r.outcome === 'escape') return 'Escape Rope used';
@@ -41,7 +36,7 @@ export function resultCopy(r: BattleResult) {
   return (
     (r.outcome === 'victory' ? 'Won' : 'Lost') +
     ' by ' +
-    compact(margin) +
+    compactScore(margin) +
     (margin === 1n ? ' point' : ' points')
   );
 }

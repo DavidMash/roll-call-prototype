@@ -1,0 +1,91 @@
+.road-review {
+  background: #030608;
+  color: #eef5ff;
+  height: 100dvh;
+  overflow: auto;
+}
+.road-stage,
+.road-review aside {
+  font:
+    700 14px/1.4 ui-monospace,
+    Consolas,
+    monospace;
+  text-align: center;
+}
+.road-stage {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: 6px;
+  gap: 4px;
+}
+.road-review:has(aside) .road-stage {
+  height: 72%;
+  min-height: 310px;
+}
+.road-stage footer {
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+.road-stage button,
+.road-review aside :is(button, input, select) {
+  background: #10181e;
+  color: white;
+  border: 1px solid #4a606f;
+  padding: 6px;
+  cursor: pointer;
+}
+.road-stage button {
+  min-height: 44px;
+  min-width: 86px;
+}
+.road-review form {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px;
+}
+.road-review a {
+  color: #96e2ff;
+}
+.road-stop {
+  max-width: 850px;
+  margin: auto;
+  padding: 10px;
+  min-height: 80%;
+}
+.road-maps {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+  min-height: 0;
+}
+.road-maps .atlas {
+  width: min(100cqw, 100cqh, 850px);
+}
+.road-maps:has(.atlas + .atlas) .atlas {
+  width: min(49cqw, 100cqh);
+}
+.road-maps .atlas > svg {
+  color: #e9f3ff;
+}
+@media (orientation: portrait) {
+  .road-maps:has(.atlas + .atlas) {
+    flex-direction: column;
+  }
+  .road-maps:has(.atlas + .atlas) .atlas {
+    width: min(100cqw, 49cqh);
+  }
+}
+
+.road-maps:has(.atlas:nth-child(3)) .atlas {
+  width: min(32cqw, 100cqh);
+}
+@media (orientation: portrait) {
+  .road-maps:has(.atlas:nth-child(3)) .atlas {
+    width: min(100cqw, 32cqh);
+  }
+}

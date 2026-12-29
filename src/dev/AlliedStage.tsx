@@ -1,3 +1,6 @@
+import {pilot} from './powerLab/pilot';
+import { battlePlays } from '../game/battleAvailability';
+import { directActions } from '../components/DieDirectActions';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BattlePreview, type PreviewProps } from './BattlePreview';
 import { anticipation, usePresentation, reduced } from './battlePresentation';
@@ -17,6 +20,8 @@ import './battleLab.css';
 
 type Props = Pick<PreviewProps, 'receipt' | 'continueRun' | 'restart'> & {
   battle: TeamBattle | CompetitiveBattle;
+  reviewPilot?: () => BattleAction;
+  onDecision?: (reason: string) => void;
   fresh: boolean;
   legacyKing?:boolean;
   introduced?:boolean;
@@ -53,9 +58,11 @@ export function AlliedStage(p: Props) {
               ? 'They’re not alone.'
               : 'I’m coming with you.'
         : 'We stand together.';
-  const [speed, changeSpeed] = useState<PreviewProps['speed']>(() =>
+  const [localSpeed, changeSpeed] = useState<PreviewProps['speed']>(() =>
     p.instant || options.has('instant') ? 'Instant' : options.has('fast') ? 'Accelerated' : 'Standard',
   );
+  const speed = campaign ? campaign.speed === 'instant' ? 'Instant' :
+    campaign.speed === 'accelerated' ? 'Accelerated' : 'Standard' : localSpeed;
   const [numbers, setNumbers] = useState<PreviewProps['numbers']>('pips');
   const [viewLock, setViewLock] = useState(false);
   const [notice, report] = useState('');
@@ -99,7 +106,7 @@ export function AlliedStage(p: Props) {
   );
   const frame = launching ? undefined : frames[0];
   const advance = () =>
-    play((old) => (old.launching ? { ...old, launching: false } : { ...old, frames: old.frames.slice(1) }));
+    play((old) => old !== playback ? old : (old.launching ? { ...old, launching: false } : { ...old, frames: old.frames.slice(1) }));
   useEffect(() => {
     if ((!frames.length && !launching) || scene.hidden || scene.paused) return;
     const side = frame?.participant?.participantId;
@@ -150,6 +157,7 @@ export function AlliedStage(p: Props) {
         before: boards,
         flurry: refund,
       });
+      if (response) p.onDecision?.(response.decision.reason);
       p.commit(b);
     } catch (e) {
       report(String(e));
@@ -192,6 +200,22 @@ export function AlliedStage(p: Props) {
     return () => clearTimeout(timer);
   }, [intent, !!waiting, viewLock, speed]);
   const human = boards.human.board;
+  // Isolated recording driver. Submit ordinary human commands through the same commit barrier.
+  useEffect(()=>{
+    if (!import.meta.env.DEV || (!p.reviewPilot && (location.pathname!=='/camp-review' || !new URLSearchParams(location.search).has('pilot'))) ||
+        waiting || viewLock || actor!=='human') return;
+    const timer=setTimeout(()=>{
+      if (p.reviewPilot) return accept(p.reviewPilot());
+      if (new URLSearchParams(location.search).has('powerBattle')) return accept(pilot(b));
+      if (human.boss?.type === 'warden' && human.boss.startingDieId === null) {
+        accept({ type: 'UNLOCK_WARDEN_DIE', dieId: human.boss.encounterDieIds[0] });
+        return;
+      }
+      const play=battlePlays(human).sort((a,c)=>Number(c.hand==='chance')-Number(a.hand==='chance'))[0];
+      accept(b.status('human').stage==='recovery'?{type:'DECLINE_RECOVERY'}:play??{type:'MANUAL_REROLL',dieIds:[human.dice[0].id]});
+    },instant?80:550);
+    return ()=>clearTimeout(timer);
+  },[seq,!!waiting,viewLock,actor,instant]);
   const abilities: BattleAction[] = [...b.status('human').recoveries];
   if (b.status('human').stage === 'recovery') abilities.push({ type: 'DECLINE_RECOVERY' });
   else {
@@ -211,8 +235,8 @@ export function AlliedStage(p: Props) {
               });
         } else abilities.push({ type: 'ACTIVATE_ITEM', itemId: item.id });
       }
-    for (const d of human.dice)
-      abilities.push({ type: 'DEPLOY_TANK', dieId: d.id }, { type: 'INVOKE_CHAMELEON', dieId: d.id });
+    for (const d of human.dice) if (d.owner === 'player')
+      for (const action of Object.values(directActions(d))) if (action) abilities.push(action);
     const q = boards.human.quests?.contracts.at(-1);
     if (q?.hunt?.pendingRound !== undefined)
       for (const decision of ['sell', 'leave'] as const)
@@ -238,7 +262,7 @@ export function AlliedStage(p: Props) {
                   : '')
             : a.type === 'RESOLVE_PELT'
               ? a.decision + ' Pelt'
-              : a.type.replaceAll('_', ' ') + ('dieId' in a ? ' · ' + (a.dieId + 1) : '')}
+              : a.type.replaceAll('_', ' ') + ('dieId' in a ? ' · D' + (human.dice.findIndex(d => d.id === a.dieId) + 1) : '')}
         </button>
       );
     });
@@ -294,7 +318,7 @@ export function AlliedStage(p: Props) {
       restart={p.restart}
       receipt={p.receipt}
       continueRun={p.continueRun}
-      skip={() => play({ frames: [], launching: false })}
+      skip={() => play(old => old === playback ? { frames: [], launching: false } : old)}
       stepFrame={advance}
       select={() => {}}
     />

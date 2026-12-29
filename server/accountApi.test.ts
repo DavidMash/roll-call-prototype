@@ -62,6 +62,22 @@ describe('Roll Call active-save API', () => {
   });
   afterEach(() => database.close());
 
+  it('preserves private conquest origins independently of notification and subsequent runs', async () => {
+    const profiles = new SqlitePlayerProfileStore(database);
+    const facts = { highestChapterCleared: 5 };
+    const now = Date.now();
+    await profiles.recordProgress('alice', { facts, sourceFor: key => 'first/' + key }, now);
+    await profiles.markNotificationSeen('alice', 'chapter-1', now + 1);
+    await profiles.recordProgress('alice', { facts, sourceFor: () => 'later' }, now + 2);
+    const profile = await profiles.owner('alice', now + 3);
+    expect(profile.achievements.find(x => x.key === 'chapter-1')?.origin).toBe('first/chapter-1');
+    const pending = profile.pendingNotifications.map(x => x.badgeKey);
+    expect(pending).not.toContain('chapter-1');
+    expect(pending).toContain('chapter-5');
+    expect(JSON.stringify(await profiles.publicById(profile.playerId))).not.toContain('first/');
+    expect(JSON.stringify(await profiles.owner('bob', now + 3))).not.toContain('first/');
+  });
+
   it('acknowledges the welcome privately, once per authenticated account', async () => {
     const visit = async (user: string) => (await handler(new Request('http://roll-call.test/api/account/session',
       { headers: { 'x-test-user': user } }))).json();
@@ -91,7 +107,8 @@ describe('Roll Call active-save API', () => {
     expect(await (await prefs('PUT', first)).json()).toEqual({ preferences: first });
     expect(await (await prefs('PUT', other)).json()).toEqual({ preferences: first });
     database.prepare("update player_game_preferences set speed = 'fast' where user_id = 'alice'").run();
-    expect(await (await prefs('GET')).json()).toEqual({ preferences: first });
+    expect(await (await prefs('GET')).json()).toEqual({ preferences: {...first, speed:'accelerated'} });
+    expect(await (await prefs('PATCH', {speed:'accelerated'})).json()).toEqual({preferences:{...first,speed:'accelerated'}});
     expect(await (await prefs('PATCH', { speed: 'normal' })).json()).toEqual({ preferences: first });
     for (const invalid of [{}, { speed: 'slow' }, { country: 'GB' }, { diceRenderer: null }, { diceDisplay: 0 }])
       expect((await prefs('PATCH', invalid)).status).toBe(422);

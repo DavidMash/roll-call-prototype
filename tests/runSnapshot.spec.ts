@@ -133,7 +133,7 @@ test('reports JSON transport sizes for an early and long ledger-heavy committed 
     // @ts-expect-error Vite serves these browser-only module paths.
     const { sessionForState, chunkForResolution } = await import('/src/game/ledger.ts');
     const repository = new IndexedDbRunRepository();
-    const initial = newRun('snapshot-size-measurement', { next: () => .25 });
+    const initial = newRun('snapshot-size-measurement', { next: () => .25 }, {rulesRevision:23});
     await repository.commit('normal', initial.session, [initial.ledgerChunk]);
     let started = performance.now();
     const earlySnapshot = await repository.exportSnapshot('normal');

@@ -9,7 +9,7 @@ import type { Flame, GameState, HandId, RandomSource, Rank } from './types';
 const constant = (value = .8): RandomSource => ({ next: () => value });
 
 function game(values: Rank[] = [1, 2, 3, 4, 5]): GameState {
-  const state = newRun('hand-family-flames', constant()).state;
+  const state = newRun('hand-family-flames', constant(), { rulesRevision: 23 }).state;
   state.infernoRewards.unlockedHands.push('twoPair');
   state.target = 1_000_000n;
   state.stats.rounds[0].target = state.target;

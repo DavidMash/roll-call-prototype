@@ -1,3 +1,4 @@
+import {lessonTarget} from './assignment';
 import { chapterNumberForRound, chapterRoundForRound } from './chapters';
 import { availableRightHandIds, HANDS, handIsStructurallyImpossible, rightHand } from './hands';
 import { availableRanks } from './dice';
@@ -46,7 +47,7 @@ export function assistance(w: World) {
   if (
     q?.lesson &&
     q.chapter === w.npcProgression.chapter &&
-    !['declined', 'completed', 'unsuccessful', 'refused'].includes(q.stage)
+    ((q.arrival&&q.stage==='completed')||!['declined', 'completed', 'unsuccessful', 'refused'].includes(q.stage))
   ) {
     if (q.lesson.assistance === 'guaranteed') return { kind: 'quest', percent: 100, hearts: 2 } as const;
     return { kind: 'unavailable', percent: 0, hearts: 1 } as const;
@@ -126,9 +127,9 @@ export const teacher: QuestBehavior = {
     };
   },
   prepareSettlement(_s, q) {
-    if (q.lesson?.assistance !== 'victory') q.failure ??= 'The lesson was unfinished before the Final Trial.';
+    if (q.lesson?.assistance !== (q.arrival?'guaranteed':'victory')) q.failure ??= 'The lesson was unfinished before the Final Trial.';
     q.terms.settlementDialogue = [
-      q.failure ? "Maybe I'll get it next time." : 'We did it! Thanks for showing me how.',
+      q.failure ? "Maybe I'll get it next time." : q.arrival?'I’ll help you in the Final Trial.':'We did it! Thanks for showing me how.',
     ];
   },
 };
@@ -172,7 +173,7 @@ export function learn(s: GameState, q: Quest) {
     l.assistance ||
     p.education?.[l.hand] ||
     !rightHand(l.hand) ||
-    l.banked !== demonstrations[l.hand]
+    l.banked !== lessonTarget(demonstrations[l.hand]!,q.arrival)
   )
     throw Error('Invalid demonstration');
   const baseline = Math.max(1, Math.ceil((s.handLevels[l.hand] ?? 1) / 2));
@@ -199,7 +200,7 @@ export function validateLesson(q: Quest) {
     q.terms.requirements.length !== 1 ||
     !rightHand(l.hand) ||
     r?.id !== l.hand ||
-    r.required !== demonstrations[l.hand] ||
+    r.required !== lessonTarget(demonstrations[l.hand]!,q.arrival) ||
     !Number.isSafeInteger(l.banked) ||
     l.banked < 0 ||
     !Number.isSafeInteger(q.progress[l.hand]) ||

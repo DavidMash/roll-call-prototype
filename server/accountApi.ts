@@ -23,7 +23,7 @@ import {
 import { InvalidDisplayNameError } from './displayNameModeration.ts';
 import { PLAYER_AVATAR_THEME_KEYS, type PlayerAvatarSource, type PlayerAvatarThemeKey,
   type PlayerProfileStore } from './playerProfileStore.ts';
-import { gameplayAchievementEvidence } from './gameplayAchievementEvidence.ts';
+import { awardSource, gameplayAchievementEvidence } from './gameplayAchievementEvidence.ts';
 import { MAX_TIP_SEEN_KEYS, parseTipSeen, type TipProgressStore } from './tipProgressStore.ts';
 import type { GamePreferenceStore } from './gamePreferenceStore.ts';
 import { isCompletePreferences, parsePreferencePatch } from '../src/uiSettings.ts';
@@ -448,14 +448,14 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
         const status = await options.dailyRunStore.status(session.user.id, challenge,
           modern ? request.headers.get('x-roll-call-known-save') ?? undefined : undefined);
         if (modern && status.attempt?.save) status.attempt.save.incremental = true;
-        return json(status);
+        return json({ ...status, serverNow: now });
       }
       if (path === '/api/daily/attempt') {
         if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405, { Allow: 'POST' });
         try {
           const status = await options.dailyRunStore.start(session.user.id, challenge, now);
           if (modern && status.attempt?.save) status.attempt.save.incremental = true;
-          return json(status, 201);
+          return json({ ...status, serverNow: now }, 201);
         }
         catch (error) {
           if (error instanceof DailyCutoffError) return json({ error: 'daily_cutoff' }, 409);
@@ -622,7 +622,7 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
       await options.playerRecordStore?.merge(session.user.id, progress);
       await options.playerProfileStore?.recordProgress?.(session.user.id,
         { ...(progress.highestScore === null ? {} : { score: progress.highestScore }),
-          ...gameplayAchievementEvidence(snapshot) }, nowForRequest);
+          ...gameplayAchievementEvidence(snapshot), sourceFor:key=>awardSource(snapshot,key) }, nowForRequest);
       await options.archiveStore?.syncRun(session.user.id, snapshot, snapshotJson, save.updatedAt);
       return writeResponse(save, modern);
     } catch (error) {

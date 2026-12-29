@@ -1,3 +1,4 @@
+import {collectionOnly,progressive} from '../game/campProgress';
 import { scheduledStake } from '../game/battleTerms';
 import {SpecialDetails} from './EncounterDetails';
 import { openingCopies } from '../game/contraband';
@@ -101,7 +102,7 @@ function EffectDetails({ die, inventory }: { die: CollectibleDie; inventory: Dic
     : 'No eligible effects to the right.'}</Text>}{die.effects.map(effect => <Paper key={effect.id} withBorder p="sm" className="forge-effect-summary">
     <Group justify="space-between"><Text fw={900}><DieTypeLabel type={effect.type} level={effect.level} /></Text>
       <RarityBadge rarity={SPECIAL_DICE[effect.type].rarity} compact /></Group>
-    <Text size="sm">{dieSummary(effect.type,effect.level,revision)}</Text>
+    <Text size="sm">{dieSummary(effect.type,effect.level,revision,die.effects.some(e=>e.type==='pandora'))}</Text>
     <details><summary>How it works</summary><RichDescription copy={SPECIAL_DICE[effect.type].verboseDescription(effect.level, revision)} /></details>
     {effect.type === 'chameleon' && <RichDescription copy={chameleonTieDetail} size="xs" />}
     {effect.type === 'vintage' && <><Text size="xs">Appreciation: <CurrencyAmount currency="gold" value={effect.persistent.vintageAppreciation + (die.copiedVintageAppreciation ?? 0)} sign="+" /></Text>
@@ -109,10 +110,10 @@ function EffectDetails({ die, inventory }: { die: CollectibleDie; inventory: Dic
   </Paper>)}{isCollectibleCursed(die) && <Text fw={700}>{CURSED_ROSTER_RESTRICTION_SENTENCE}</Text>}</Stack>;
 }
 
-export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: resolvedInventory, event: resolvedEvent, busy, submit, openFlameDetails,
+export function ShopScreen({ risk, quest, guidance, board: resolvedBoard, inventory: resolvedInventory, event: resolvedEvent, busy, submit, openFlameDetails,
   animatedDice = false }: {
   quest?: Quest; board: Board; inventory: DiceInventory; event: GameEvent | null; busy: boolean; submit: (action: Action) => void;
-  guidance?: React.ReactNode; animatedDice?: boolean; openFlameDetails: (target: FlameDetailsTarget) => void;
+  risk?: React.ReactNode; guidance?: React.ReactNode; animatedDice?: boolean; openFlameDetails: (target: FlameDetailsTarget) => void;
 }) {
   const pendingSpend = usePendingSpendPresentation();
   const frozen = pendingSpend?.before.phase === 'shop' ? pendingSpend.before : null;
@@ -124,11 +125,12 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
   const stage = shop.stage ?? 'shop';
   const returnedFromBust = board.bust;
   const nextChapter = !returnedFromBust && shop.kind === 'post_boss';
-  const departure = awaitsChapterInferno(board) ? 'VISIT CAMPFIRE' : 'NEXT CHAPTER';
+  const departure = (board.rulesRevision ?? 1) >= 26 ? 'NEXT ROUND' : awaitsChapterInferno(board) ? 'VISIT CAMPFIRE' : 'NEXT CHAPTER';
   const preparationRound = returnedFromBust ? board.round : board.round + 1;
   const upcomingBoss = board.bossSchedule[preparationRound];
   const upcoming = upcomingBoss && encounterInfo(board, preparationRound, upcomingBoss);
-  const preparationName = upcoming?.name ?? chapterLabel(preparationRound);
+  const roundHeading = (round:number) => board.runMode!=='scenario' && round<=6 ? `Round ${round}` : chapterLabel(round);
+  const preparationName = upcoming?.name ?? roundHeading(preparationRound);
   const retryRound = chapterRoundForRound(board.round);
   const [selectedSlot, setSelectedSlot] = useState<DiceSlotRef | null>(null);
   const [draggingSlot, setDraggingSlot] = useState<DiceSlotRef | null>(null);
@@ -153,6 +155,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
 
   const collectionFull = firstPurchaseSlot(inventory) === null;
   const stages = availableShopStages(board);
+  const early=collectionOnly(board);
   const storedNavigationHistory = shop.navigationHistory?.length ? shop.navigationHistory : ['shop'];
   const navigationHistory = storedNavigationHistory.at(-1) === stage
     ? storedNavigationHistory : [...storedNavigationHistory, stage];
@@ -242,7 +245,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
     return <CollectionDieCard key={slotKey(slot)} die={die} slot={slot} busy={actionBusy} arriving={die?.id === arrivalId}
       animatedDice={animatedDice}
       rolling={!!dieAt(slot) && event?.type === 'DICE_REROLL_STARTED' && !!event.dieIds?.includes(dieAt(slot)!.id)}
-      staged={die ? stagedIds.has(die.id) : false} allowDispose={stage === 'shop'} spendableGold={board.gold} revision={board.rulesRevision ?? 1}
+      staged={die ? stagedIds.has(die.id) : false} allowDispose={stage === 'shop'||early} spendableGold={board.gold} revision={board.rulesRevision ?? 1}
       finalRosterDie={slot.area === 'roster' && rosterCount <= 1} placementActive={resultPlacementArmed}
       selected={selectedSlot !== null && slotKey(selectedSlot) === slotKey(slot)} onSelect={() => chooseSlot(slot)}
       dragging={draggingSlot !== null && slotKey(draggingSlot) === slotKey(slot)}
@@ -297,20 +300,20 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
     finishDrag();
   }
 
-  const forwardStage = stage === 'shop' ? (stages.includes('forge') ? 'forge' : 'train') : stage === 'forge' ? 'train'
+  const forwardStage = progressive(board)?null:stage === 'shop' ? (stages.includes('forge') ? 'forge' : 'train') : stage === 'forge' ? 'train'
     : stage === 'train' && stages.includes('flames') ? 'flames' : null;
   const forwardLabel = forwardStage === 'forge' ? 'CONTINUE TO FORGE →' : forwardStage === 'train' ? 'CONTINUE TO TRAINING →'
     : forwardStage === 'flames' ? 'CONTINUE TO FLAMES →' : null;
 
   return <Stack gap="xs" className="shop-screen">
     {returnedFromBust && <div className="shop-summary phase-sticky-header"><Paper px="sm" py={6} className="bust-shop-banner" data-testid="bust-shop-banner">
-      <Group justify="space-between" gap="xs" wrap="wrap"><div><Text size="sm" fw={850} c="red">{chapterLabel(returnedFromBust.round)} {recoveryCopy(returnedFromBust).title}</Text><Text size="xs" c="dimmed">{recoveryCopy(returnedFromBust).result}</Text></div>
+      <Group justify="space-between" gap="xs" wrap="wrap"><div><Text size="sm" fw={850} c="red">{roundHeading(returnedFromBust.round)} {recoveryCopy(returnedFromBust).title}</Text><Text size="xs" c="dimmed">{recoveryCopy(returnedFromBust).result}</Text></div>
         <Text fw={800} c="red" aria-label={`${board.lives} of ${maxLives} Hearts`}>{hearts(board.lives, maxLives)}</Text></Group></Paper>
     </div>}
     <Paper p="xs" className="shop-stage-shell" data-testid="shop-stage-indicator"><Group className="shop-stage-row" justify="space-between" gap="xs" wrap="nowrap">
-      <Tabs className="shop-stage-tabs" value={stage} onChange={value => { if (value && value !== stage) submit({ type: 'SET_SHOP_STAGE', stage: value as typeof stage }); }}>
-        <Tabs.List>{stages.map(value => <Tabs.Tab key={value} value={value} disabled={busy} data-testid={`shop-stage-${value}`}>{value === 'shop' ? 'CAMP' : value.toUpperCase()}</Tabs.Tab>)}</Tabs.List>
-      </Tabs>
+      {stages.length>1&&<Tabs data-progressive={progressive(board)||undefined} className="shop-stage-tabs" value={stage} onChange={value => { if (value && value !== stage) submit({ type: 'SET_SHOP_STAGE', stage: value as typeof stage }); }}>
+        <Tabs.List>{stages.map(value => <Tabs.Tab key={value} value={value} disabled={busy} data-testid={`shop-stage-${value}`}>{progressive(board)?({shop:'DICE',train:'TRAINING',forge:'FORGE',flames:'FLAMES'})[value]:value === 'shop' ? 'CAMP' : value.toUpperCase()}</Tabs.Tab>)}</Tabs.List>
+      </Tabs>}
       {upcomingBoss ? <UnstyledButton className="shop-encounter-button" data-testid="shop-encounter-badge"
         aria-label={`View ${preparationName} encounter details`} onClick={() => setBossDetailsOpen(true)}>
         <Badge className="shop-encounter-badge" variant="light">
@@ -323,9 +326,17 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
           <span className="shop-encounter-compact">NEXT: {preparationName}</span>
         </Badge>}
     </Group></Paper>
-    {guidance}
+    {stage !== 'flames' && guidance}
+    {stage==='shop' && risk}
 
-    {stage === 'shop' && <Paper p="xs" className="shop-section dice-shop-section" data-testid="dice-shop">
+    {stage === 'train' && stages.includes('train') && <Paper p="xs" className="shop-section training-shop-section" data-testid="training-shop" data-tutorial="hand-training">
+      <Group justify="space-between" className="section-heading"><div><Text fw={700} size="sm" tt="uppercase" lts=".08em">Train</Text><Text size="xs" c="dimmed">Training costs more as a hand rises above the rest of its section.</Text></div></Group>
+      <TrainingScorecard handLevels={board.handLevels} unlockedHands={board.infernoRewards.unlockedHands}
+        shop={shop} gold={board.gold} busy={actionBusy} onTrain={hand => submit({ type: 'TRAIN_HAND', hand })} />
+    </Paper>}
+
+    {(stage === 'shop'||early) && <Paper p="xs" className="shop-section dice-shop-section" data-testid={early?"camp-collection":"dice-shop"}>
+      {!early&&<>
       <Group justify="space-between" className="section-heading"><Text fw={700} size="sm" tt="uppercase" lts=".08em">Dice</Text>
         <Button size="compact-xs" variant="default" disabled={actionBusy || board.gold < rerollCost}
           aria-label={freeOfferReroll ? 'Refresh Dice offers for free' : `Refresh Dice offers for ${rerollCost} Gold`}
@@ -344,7 +355,6 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
             aria-label={`View ${SPECIAL_DICE[offer.dieType].name} details`} onClick={() => setDetailDie(offerDie)}>ⓘ</ActionIcon></div>
           <div className="dice-offer-die-stage"><CollectibleDieVisual die={offerDie} animated={animatedDice} preview variant="card"
             presentationId={`shop-offer-${offer.id}`} riveSize={ATTACHMENT_SAFE_PREVIEW_RIVE_SIZE} /></div>
-          <Text size="xs">{dieSummary(offer.dieType,1,board.rulesRevision??1)}</Text>
           <CurrencySpendButton targetId={currencySpendTarget.buyDie(offer.id)} data-testid={`buy-die-${offer.id}`}
             className="dice-offer-buy" data-unaffordable={available && !affordable || undefined} size="compact-xs" fullWidth disabled={actionBusy || !available || !affordable || collectionFull}
             aria-label={offer.purchased ? 'Purchased' : collectionFull ? 'Collection full' : free ? 'Buy die for free'
@@ -352,6 +362,7 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
             onClick={() => submit({ type: 'BUY_DIE', offerId: offer.id })}>{offer.purchased ? 'PURCHASED' : collectionFull ? 'COLLECTION FULL' : free ? 'FREE' : <span className="button-currency-label">BUY <CurrencyAmount currency="gold" value={offer.price} accessible={false} /></span>}</CurrencySpendButton>
         </Card>;
       })}</div>
+      </>}
       <Stack gap={5} mt="xs" className="dice-collection"><Group justify="space-between"><Text size="xs" fw={850} tt="uppercase">Storage</Text><Text size="xs" c="dimmed">{inventory.storage.filter(Boolean).length} / {inventory.storage.length}</Text></Group>
         {collectionNotice && <Text className="collection-move-notice" size="xs" c="orange" role="status">{collectionNotice}</Text>}
         <div className="collection-grid storage-grid" data-testid="storage-strip">{slots('storage', inventory.storage)}</div>
@@ -442,13 +453,9 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
           <div className="collection-grid roster-grid">{slots('roster', inventory.roster)}</div></div></Stack>
     </Paper>}
 
-    {stage === 'train' && <Paper p="xs" className="shop-section training-shop-section" data-testid="training-shop" data-tutorial="hand-training">
-      <Group justify="space-between" className="section-heading"><div><Text fw={700} size="sm" tt="uppercase" lts=".08em">Train</Text><Text size="xs" c="dimmed">Training costs more as a hand rises above the rest of its section.</Text></div></Group>
-      <TrainingScorecard handLevels={board.handLevels} unlockedHands={board.infernoRewards.unlockedHands}
-        shop={shop} gold={board.gold} busy={actionBusy} onTrain={hand => submit({ type: 'TRAIN_HAND', hand })} />
-    </Paper>}
-
     {stage === 'flames' && <FlameInvestment board={board} busy={actionBusy} submit={submit} openFlameDetails={openFlameDetails}/>}
+    {/* A completed tip must not move the next investment target. */}
+    {stage === 'flames' && guidance}
     {nextChapter && departure === 'VISIT CAMPFIRE' && stage === availableShopStages(board).at(-1) &&
       <Text ta="center" size="xs" c="dimmed">The next Kingdom begins after this visit.</Text>}
     <RunActionPortal><RunActionLayout className="shop-action-dock"
@@ -464,17 +471,17 @@ export function ShopScreen({ quest, guidance, board: resolvedBoard, inventory: r
         {returnedFromBust ? `RETRY ROUND ${formatPlayerNumber(retryRound)}` : nextChapter ? departure : 'NEXT ROUND'} →</Button>} /></RunActionPortal>
 
     <Modal opened={bossDetailsOpen && !!upcomingBoss} onClose={() => setBossDetailsOpen(false)} centered
-      title={upcoming?.treasury || (upcoming?.kingdom && (board.rulesRevision??1)>=19) ? chapterLabel(preparationRound) : upcoming ? `${upcoming.tier} · ${upcoming.name}` : 'ENCOUNTER DETAILS'}
+      title={upcoming?.treasury || (upcoming?.kingdom && (board.rulesRevision??1)>=19) ? roundHeading(preparationRound) : upcoming ? `${upcoming.tier} · ${upcoming.name}` : 'ENCOUNTER DETAILS'}
       data-testid="shop-encounter-modal">
       {upcomingBoss && upcoming && (upcoming.treasury || (upcoming.kingdom && (board.rulesRevision??1)>=19)) ?
         <SpecialDetails preview info={upcoming} revision={board.rulesRevision??1} silenced={board.specialOfferEffects.silence}
           goal={scheduledStake(board,preparationRound,getEncounterGoalBreakdown(preparationRound,upcomingBoss,board.specialOfferEffects.silence,r=>board.bossSchedule[r],startingTargetForScenario(board.scenario),board.rulesRevision).finalGoal)}
           proceed={()=>setBossDetailsOpen(false)}/> : upcomingBoss && <Stack gap="sm">
-        <Text size="xs" fw={900} tt="uppercase" c="dimmed">Incoming · {chapterLabel(preparationRound)}</Text>
+        <Text size="xs" fw={900} tt="uppercase" c="dimmed">Incoming · {roundHeading(preparationRound)}</Text>
         <Text>{upcoming && <EncounterRule encounter={upcoming}/>}</Text>
         {upcoming && <Text size="sm">{upcoming.kingdom && (board.rulesRevision ?? 1) >= 19 ? "End Zone" : "Goal"} · {formatExactScore(targetForRound(preparationRound, upcomingBoss,
           r => board.bossSchedule[r], startingTargetForScenario(board.scenario), board.rulesRevision))}</Text>}
-        <Text size="sm" fw={850} c="orange"><EncounterBonus treasuryPaid={upcoming?.treasuryPaid} treasury={!!upcoming?.treasury} miniBoss={!!upcoming?.mini} /></Text>
+        <Text size="sm" fw={850} c="orange"><EncounterBonus revision={board.rulesRevision} treasuryPaid={upcoming?.treasuryPaid} treasury={!!upcoming?.treasury} miniBoss={!!upcoming?.mini} /></Text>
         <Button variant="default" onClick={() => setBossDetailsOpen(false)}>CLOSE</Button>
       </Stack>}
     </Modal>

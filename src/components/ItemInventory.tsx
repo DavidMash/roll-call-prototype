@@ -44,10 +44,26 @@ export const HeaderInventory = memo(function HeaderInventory({ board, open }: { 
   const held = board.itemInventory.slots.filter(item => item?.state === 'held').length;
   const active = board.itemInventory.slots.filter(item => item?.state === 'active').length;
   const occupiedItems = board.itemInventory.slots.filter((item): item is ItemInstance => item !== null);
-  const hasMobileOverflow = occupiedItems.length > 3;
-  const mobileSlots: Array<ItemInstance | null> = occupiedItems.slice(0, hasMobileOverflow ? 2 : 3);
-  while (mobileSlots.length < (hasMobileOverflow ? 2 : 3)) mobileSlots.push(null);
-  return <div className="header-item-inventory" data-testid="header-item-inventory"
+  const inventory=useRef<HTMLDivElement>(null);
+  const [room,setRoom]=useState(3);
+  useEffect(()=>{
+    const area=inventory.current?.parentElement;
+    if(!area || typeof ResizeObserver==='undefined')return;
+    // The grid allocates the wallet and menu first. Measure the remaining track,
+    // never the intrinsic width of the indicators we are changing.
+    const observer=new ResizeObserver(([entry])=>{
+      const width=entry.contentRect.width;
+      if(width>0)setRoom(Math.max(1,Math.min(5,Math.floor((width-6)/22))));
+    });
+    observer.observe(area);
+    return ()=>observer.disconnect();
+  },[]);
+  const visible=Math.min(room,board.itemInventory.capacity);
+  const hasMobileOverflow = occupiedItems.length > visible;
+  const count=visible-Number(hasMobileOverflow);
+  const mobileSlots: Array<ItemInstance | null> = occupiedItems.slice(0,count);
+  while (mobileSlots.length<count) mobileSlots.push(null);
+  return <div ref={inventory} className="header-item-inventory" data-testid="header-item-inventory"
     aria-label={`${held + active} of ${board.itemInventory.capacity} Item slots occupied · ${active} active`}>
     <div className="header-item-slots">
       {board.itemInventory.slots.map((item, index) => {
@@ -57,7 +73,7 @@ export const HeaderInventory = memo(function HeaderInventory({ board, open }: { 
           ? `Item slot ${index + 1}: ${definition!.name}, ${diceRarityLabel(definition!.rarity)}, ${state}`
           : `Item slot ${index + 1}: empty`;
         return <UnstyledButton key={index} className={`header-item-slot state-${state}${definition ? ` ${diceRarityClassName(definition.rarity)}` : ''}`}
-          data-testid={`item-slot-${index + 1}`} data-item-state={state}
+          data-testid={`item-slot-${index + 1}`} data-item-state={state} data-pocket={item?.id}
           data-active-little-inferno={item?.active?.kind === 'littleInferno' ? item.active.hand : undefined}
           aria-label={`${label}. Open item inventory`}
           onClick={() => open(item?.id ?? null)}>
@@ -73,7 +89,7 @@ export const HeaderInventory = memo(function HeaderInventory({ board, open }: { 
       {mobileSlots.map((item, index) => {
         const definition = item ? ITEMS[item.type] : null;
         const state = item?.state ?? 'empty';
-        return <span key={index} className={`mobile-item-indicator state-${state}${definition ? ` ${diceRarityClassName(definition.rarity)}` : ''}`}
+        return <span key={index} data-pocket={item?.id} className={`mobile-item-indicator state-${state}${definition ? ` ${diceRarityClassName(definition.rarity)}` : ''}`}
           aria-hidden="true">
           {item && <ItemIcon type={item.type} size={14} />}
         </span>;
@@ -153,7 +169,7 @@ function TargetSelection({ state, board, item, busy, committing, selected, setSe
   return <Stack gap="md" data-testid={`item-target-selection-${item.type}`}>
     <Group gap="sm" wrap="nowrap"><span className={`item-modal-icon ${diceRarityClassName(definition.rarity)}`}><ItemIcon type={item.type} size={28} /></span>
       <div><Text fw={900}>{definition.name}</Text><ItemDescription type={item.type} board={board} /></div></Group>
-    <div><Text fw={850}>{targetHeading}</Text><Text size="sm" c="dimmed">Review the result, then confirm. Nothing is consumed until confirmation succeeds.</Text></div>
+    <div><Text fw={850}>{targetHeading}</Text><Text size="sm" c="dimmed">Preview the effect before using this Item.</Text></div>
     {candidates.length === 0 && <Text role="status" c="orange">{itemActivationAvailability(state, item.id).error}</Text>}
     <SimpleGrid cols={{ base: 1, sm: definition.target === 'hand' ? 2 : 3 }} spacing="sm" className="item-target-grid">
       {candidates.map(target => {
@@ -192,7 +208,7 @@ function TargetSelection({ state, board, item, busy, committing, selected, setSe
       })}
     </SimpleGrid>
     {selected && <TargetPreview state={state} item={item} target={selected} />}
-    <Group justify="space-between"><Button variant="default" disabled={committing} onClick={onBack}>BACK TO ITEMS</Button>
+    <Group className="item-target-actions" justify="space-between"><Button variant="default" disabled={committing} onClick={onBack}>BACK TO ITEMS</Button>
       <Button disabled={!selected || busy || committing} loading={committing} onClick={onConfirm}
         aria-label={`Confirm ${definition.name} target`}>CONFIRM USE</Button></Group>
   </Stack>;
@@ -206,6 +222,7 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange, battle
   submit: (action: Action) => boolean;
   onOpenChange?: (opened: boolean) => void;
 }) {
+  const submitted = useRef(false);
   const [opened, setOpened] = useState(false);
   const [focusedItemId, setFocusedItemId] = useState<number | null>(null);
   const [targetItemId, setTargetItemId] = useState<number | null>(null);
@@ -219,6 +236,7 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange, battle
   const targetItem = targetItemId === null ? null : displayItems.find(item => item.id === targetItemId) ?? null;
 
   function setModal(open: boolean, itemId: number | null = null) {
+    if (open) submitted.current = false;
     setOpened(open);
     setFocusedItemId(open ? itemId : null);
     if (!open) {
@@ -249,14 +267,16 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange, battle
   const inventoryKey = useMemo(() => board.itemInventory.slots.map(item => `${item?.id ?? 0}:${item?.state ?? 'empty'}`).join('|'), [board.itemInventory.slots]);
 
   function activate(item: ItemInstance, target?: ItemTarget) {
-    if (busy || committing) return;
+    if (busy || committing || submitted.current) return;
+    submitted.current = true;
     setCommitting(true);
     setActivationFailure(null);
     const succeeded = submit({ type: 'ACTIVATE_ITEM', itemId: item.id, ...(target ? { target } : {}) });
     if (succeeded) setModal(false);
     else {
+      submitted.current = false;
       setCommitting(false);
-      setActivationFailure('The item could not be activated because the game state changed. Review its availability and try again.');
+      setActivationFailure('Couldn’t use this Item. Check its availability.');
     }
   }
 
@@ -277,11 +297,10 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange, battle
         </Group>
       </Stack> : targetItem ? <TargetSelection battleError={battleError} state={state} board={board} item={targetItem} busy={busy} committing={committing}
         selected={selectedTarget} setSelected={target => { setSelectedTarget(target); setActivationFailure(null); }}
-        onBack={() => { setTargetItemId(null); setSelectedTarget(null); setActivationFailure(null); }}
+        onBack={() => { setFocusedItemId(targetItem.id); setTargetItemId(null); setSelectedTarget(null); setActivationFailure(null); }}
         onConfirm={() => selectedTarget && activate(targetItem, selectedTarget)} />
         : <Stack gap="md" key={inventoryKey}>
-          <Group justify="space-between"><Text size="sm" c="dimmed">{occupied} of {board.itemInventory.capacity} slots occupied</Text>
-            <Badge variant="light" color="gray">Capacity {board.itemInventory.capacity}</Badge></Group>
+          <Text size="sm" c="dimmed">{occupied} of {board.itemInventory.capacity} slots occupied</Text>
           {displayItems.length === 0 && <Paper withBorder p="xl" ta="center" className="item-inventory-empty">
             <IconBackpack size={34} aria-hidden="true" /><Text fw={850}>Your item slots are empty.</Text>
             <Text size="sm" c="dimmed">{(board.rulesRevision ?? 1) >= 13 ? 'Items from Quests and other rewards will appear here.' : 'Items from Special Offers and Inferno rewards will appear here.'}</Text>
@@ -292,7 +311,7 @@ export function ItemInventory({ board, state, busy, submit, onOpenChange, battle
               const activeStatus = activeItemStatus(board, item);
               const canonicalItem = state.itemInventory.slots.find(candidate => candidate?.id === item.id);
               const availability = item.state === 'active' ? null : busy
-                ? { error: 'Wait for the current action and animation to finish.', targets: [] }
+                ? { error: 'Wait for the action to finish.', targets: [] }
                 : canonicalItem?.state === 'held' ? itemActivationAvailability(state, item.id)
                   : { error: 'This item changed while gameplay was resolving.', targets: [] };
               if (battleError && availability && !availability.error) {

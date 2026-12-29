@@ -27,6 +27,7 @@ export interface AchievementRow extends Omit<BadgeDefinition, 'target'> {
   target: string;
   progress: string;
   earnedAt: number | null;
+  origin?: string;
 }
 export interface BadgeNotification { badgeKey: string; createdAt: number }
 export interface OwnerPlayerProfile extends PublicPlayerProfile {
@@ -52,6 +53,6 @@ export interface PlayerProfileStore {
   googleImageForOwner(userId: string): Promise<string | null>;
   markNotificationSeen(userId: string, badgeKey: string, now: number): Promise<void>;
   recordProgress?(userId: string, input: { score?: string; facts?: Partial<PlayerAchievementFacts>;
-    scenarioIds?: readonly string[]; forgedEffectCount?: number; cursedBossClear?: boolean },
+    sourceFor?: (key:string)=>string|null; scenarioIds?: readonly string[]; forgedEffectCount?: number; cursedBossClear?: boolean },
     now: number, notify?: boolean): Promise<string[]>;
 }

@@ -64,7 +64,7 @@ export const GLOSSARY: Record<GlossaryTermId, GlossaryDefinition> = {
     text(' currently selected by Target Practice. Playing that Hand activates Target Practice\'s bonus.')] },
   weightedFace: { label: 'Face weight', definition: [text('A face with more weight is more likely to land on a random Roll.')] },
   sellValue: { label: 'Die Value', definition: [text('A positive Die Value is Gold received when sold. A zero-value Die can be removed for free, while a negative value is the Gold cost to remove it.')] },
-  treasury: { label: 'Treasury', definition: [text('The third Round of a Chapter. Clear the Goal for Gold and Temper. Each Treasury has its own bonus rule.')] },
+  treasury: { label: 'Treasury', definition: [text('The third Round of a Chapter. Clear the Goal for ordinary income and the remaining Gold pot. Earlier runs use their original Treasury rewards.')] },
   finalTrial: { label:'Final Trial', definition:[text('The last Round of a Chapter. In a Guardian battle, win by Knockout or finish ahead. Your team wins an exact tie.')] },
   bossEffect: { label: 'Boss Effect', definition: [text('The rule of a Final Trial or a suppressible Treasury restriction. Earlier runs also have Boss and Mini-Boss rules.')] },
   possibleHand: { label: 'Possible Hand', definition: [text('A Possible Hand is any '), term('hand'),

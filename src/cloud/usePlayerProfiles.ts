@@ -12,6 +12,8 @@ export function usePlayerProfiles(accountId: string | null) {
   const [tab, setTab] = useState<string | null>('badges');
   const [focusBadgeKey, setFocusBadgeKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // Keep a displayed recap out of the notification slot while its receipt is in flight.
+  const [reading, setReading] = useState<string[]>([]);
   const generation = useRef(0);
   const refreshController = useRef<AbortController | null>(null);
   const publicController = useRef<AbortController | null>(null);
@@ -29,7 +31,7 @@ export function usePlayerProfiles(accountId: string | null) {
     setProfile(current => ownerModeRef.current ? next : current);
   }, [accountId]);
   useEffect(() => {
-    generation.current += 1; refreshController.current?.abort(); publicController.current?.abort();
+    setReading([]); generation.current += 1; refreshController.current?.abort(); publicController.current?.abort();
     setProfile(null); setOwnerProfile(null); setOpened(false); setFocusBadgeKey(null);
     if (!accountId) return;
     void refresh().catch(() => undefined);
@@ -62,7 +64,11 @@ export function usePlayerProfiles(accountId: string | null) {
   }, []);
   const acknowledge = useCallback(async (badgeKey: string, openAchievement: boolean) => {
     if (!accountId) return;
-    await markBadgeNotificationSeen(accountId, badgeKey);
+    const token = generation.current;
+    setReading(keys => [...keys,badgeKey]);
+    try { await markBadgeNotificationSeen(accountId, badgeKey); }
+    finally { if(token===generation.current)setReading(keys=>keys.filter(key=>key!==badgeKey)); }
+    if(token!==generation.current)return;
     setOwnerProfile(current => current ? { ...current,
       pendingNotifications: current.pendingNotifications.filter(item => item.badgeKey !== badgeKey) } : current);
     if (openAchievement) await openOwner('achievements', badgeKey);
@@ -80,7 +86,9 @@ export function usePlayerProfiles(accountId: string | null) {
     if (token === generation.current) { setOwnerProfile(next); setProfile(next); }
     window.dispatchEvent(new CustomEvent(ACCOUNT_WRITE_EVENT, { detail: accountId }));
   }, [accountId]);
-  return { profile, ownerProfile, opened, ownerMode, tab, focusBadgeKey, loading,
+  const visible = ownerProfile && reading.length ? { ...ownerProfile,
+    pendingNotifications: ownerProfile.pendingNotifications.filter(item=>!reading.includes(item.badgeKey)) } : ownerProfile;
+  return { profile, ownerProfile: visible, opened, ownerMode, tab, focusBadgeKey, loading,
     accountId, setTab, setOpened, openOwner, openPublic, acknowledge, updateName, updateAvatar, refresh };
 }
 export type PlayerProfilesController = ReturnType<typeof usePlayerProfiles>;

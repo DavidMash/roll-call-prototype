@@ -41,8 +41,8 @@ export function rewindChapter(s: GameState, itemId: number) {
     (saved.quests && saved.quests.count > (s.quests?.contracts.length ?? -1)) ||
     (saved.receipts !== undefined && saved.receipts > (s.battleJournal?.receipts.length ?? -1)) ||
     saved.seed !== s.seed ||
-    checkpoint.chapter !== chapterNumberForRound(s.round) ||
-    saved.rollback.board.round !== firstRoundOfChapter(checkpoint.chapter) ||
+    checkpoint.chapter !== chapterNumberForRound(s.round + Number((s.rulesRevision ?? 1) >= 26 && s.shop?.kind === 'post_boss' && !s.bust)) ||
+    saved.rollback.board.round !== firstRoundOfChapter(checkpoint.chapter) - Number((s.rulesRevision ?? 1) >= 26 && checkpoint.chapter > 1) ||
     saved.rollback.board.rulesRevision !== s.rulesRevision
   )
     throw Error('Invalid Chapter checkpoint.');

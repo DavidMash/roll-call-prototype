@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Roll Call • Edge study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080e12;color:#f0f6fa;font:15px/1.45 system-ui}
+main{max-width:1600px;margin:auto;padding:18px}h1{font:700 25px monospace;color:#ffd487}a{color:#7de9dc}
+header{position:sticky;top:0;z-index:1;background:#080e12;padding:10px 0}
+label,button,select{margin:4px;color:#e2f2fa}button,select{background:#122732;border:1px solid #376276;padding:8px;border-radius:5px}
+#pairs{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+section{min-width:0}figure{margin:0;overflow:auto;height:76vh;border:1px solid #2c444f;background:#000}
+figure div{position:relative;width:max-content;margin:auto}img{display:block;image-rendering:pixelated}
+.grid div:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#69dcfa66 1px,transparent 1px),linear-gradient(#69dcfa66 1px,transparent 1px);background-size:var(--pitch) var(--pitch);pointer-events:none}
+p{max-width:850px;color:#b0c3cc}video{width:min(100%,480px);max-height:72vh}
+</style>
+<main>
+<h1>ROLL CALL / INFERNO &nbsp; · &nbsp; EDGE STUDY</h1>
+<p>A uses the campaign renderer. B tests a half-alpha cut. C preserves narrow strokes. D uses a native atlas and block lettering. Hybrid keeps the rounded white title with a native fiery word. All screenshots are lossless.</p>
+<header>
+<label>Scene <select id="subject"></select></label>
+<label>Left <select id="before"></select></label>
+<label>Right <select id="after"></select></label>
+<label>Zoom <select id="zoom"><option>1</option><option>4</option><option>8</option></select>×</label>
+<label><input type="checkbox" id="lines">Grid</label>
+<a href="Pixel.pdf">Brief</a> · <a href="README.md">Notes</a> · <a href="edges.json">Pixels</a>
+</header>
+<div id="pairs">
+<section><a></a><figure><div><img alt="Left comparison"></div></figure></section>
+<section><a></a><figure><div><img alt="Right comparison"></div></figure></section>
+</div>
+<p>Zoom uses display pixels. Scroll either view to pan both. Open the PNG links for an independent viewer. Under pixels/ the unlit masks, colored backgrounds and fractional transforms are separate from the scene captures.</p>
+<h2>Motion</h2><select id="movie"></select><br><video controls loop muted playsinline></video>
+</main>
+<script>
+const scenes=SCENES, films=MOVIES, methods=['A','B','C','D','Hybrid']
+const pick=id=>document.getElementById(id)
+function options(id,items,chosen){const s=pick(id);for(const item of items)s.add(new Option(item,item));s.value=chosen;return s}
+const subject=options('subject',scenes,'title'),left=options('before',methods,'A'),right=options('after',methods,'Hybrid')
+const panels=[...document.querySelectorAll('figure')]
+function scale(){
+ const z=Number(pick('zoom').value)/devicePixelRatio
+ document.documentElement.style.setProperty('--pitch',z+'px')
+ for(const f of panels){
+ const img=f.querySelector('img')
+ img.style.width=img.naturalWidth*z+'px'
+ f.classList.toggle('grid',pick('lines').checked&&z>1)
+ f.scrollLeft=(f.scrollWidth-f.clientWidth)/2
+ f.scrollTop=(f.scrollHeight-f.clientHeight)/2
+ }}
+function draw(){panels.forEach((f,i)=>{
+ const a=f.previousElementSibling,img=f.querySelector('img'),name=subject.value+'-'+(i?right:left).value+'.png'
+ a.textContent=name;a.href='shots/'+name;img.onload=scale;img.src=a.href
+})}
+panels.forEach((f,i)=>f.onscroll=()=>{const other=panels[1-i];other.scrollTo(f.scrollLeft,f.scrollTop)})
+for(const s of [subject,left,right])s.onchange=draw
+pick('zoom').onchange=pick('lines').onchange=scale
+const movie=options('movie',films,'opening')
+movie.onchange=()=>document.querySelector('video').src='clips/'+movie.value+'.webm'
+draw();movie.onchange()
+</script></html>

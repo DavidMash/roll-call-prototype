@@ -83,7 +83,7 @@ for (const width of [320, 390, 1024]) {
     const board = dialog.getByRole(width > 640 ? 'table' : 'list', { name: 'Live standings' });
     const rows = width > 640 ? board.locator('tbody tr') : board.getByRole('listitem');
     await expect(rows).toHaveCount(10);
-    await expect(rows.first()).toContainText('1,000,000,000,000,000,001 · Round 42');
+    await expect(rows.first()).toContainText(width === 1024 ? '1,000,000,000,000,000,001 · Round 42' : '1 × 10¹⁸ · Round 42');
     await expect(rows.first()).toContainText('IN PROGRESS');
     await expect(dialog.getByTestId('daily-player-placement')).toContainText('FINISHED');
     await expect(dialog.getByRole('button', { name: 'REFRESH' })).toBeInViewport({ ratio: 1 });

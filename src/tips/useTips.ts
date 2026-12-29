@@ -124,6 +124,10 @@ export function useTips({ active, enabled, setEnabled, ready, seen, markSeen,
 
   function advance(action: Action) {
     if (!currentTip || action.type === 'UNLOCK_SHOP_EXIT') return;
+    // A required arrival can cover a newly earned Item. Retire only a
+    // decision the player could actually see, never the automatic handoff.
+    if (currentTip.topicId === 'item-storage' &&
+        (suspended || action.type === 'ACK_CAMP' || action.type === 'CONTINUE_BOSS_INTRO')) return;
     retire();
     if (openingStage !== 'done') setOpeningStage('done');
   }

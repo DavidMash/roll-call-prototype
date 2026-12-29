@@ -1,3 +1,4 @@
+import {HeartLoss} from '../components/Resolution';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Button } from '@mantine/core';
 import { CharacterEyes } from '../components/characters/CharacterEyes';
@@ -50,7 +51,7 @@ type Props = {
   result: BattleResult;
   name: Rival;
   king?: boolean | Guardian;
-  portrait: 'hunter' | 'pilgrim' | 'enforcer' | 'police';
+  portrait: 'hexer' | 'hunter' | 'pilgrim' | 'enforcer' | 'police';
   scene: Presentation;
   instant: boolean;
   restored: boolean;
@@ -64,7 +65,7 @@ export function BattleFinish({
   ally,
   teaching,
   result: r,
-  name,
+  name: profile,
   king,
   portrait,
   scene,
@@ -83,12 +84,15 @@ export function BattleFinish({
     restored || instant || reduced ? 'results' : 'impact',
   );
   const [stats] = useState(() => battleDetails(battle, !!ally));
-  const [line] = useState(() => king ? null : remark(battle.configuration.seed, name, r, params.get('line')));
+  const name = portrait==='hexer'?'Hexer':profile;
+  const [line] = useState(() => king ? null : portrait==='hexer' ? (win?'You do learn quickly.':'Perhaps you’ll keep the next one.') : remark(battle.configuration.seed, profile, r, params.get('line')));
   const reactionMs = escape ? 920 : line ? 1440 : 1150;
   const contactMs = ko ? fractureMs : escape ? 260 : 220;
   const ref = useRef<HTMLDialogElement>(null);
   const elapsed = useRef({ stage, ms: 0 });
-  const skip = () => set('results');
+  const skipped=useRef(-Infinity);
+  const committed=useRef(false);
+  const skip = () => { skipped.current=performance.now(); set('results'); };
   const ready = stage === 'results' || stage === 'camp';
   useLayoutEffect(() => {
     const dialog = ref.current!;
@@ -119,7 +123,8 @@ export function BattleFinish({
     };
   }, [stage, scene.hidden, scene.paused, instant, reduced, scene.rate]);
   const outcome = escape ? 'ESCAPED' : win ? 'VICTORY' : 'DEFEAT';
-  const title = stage === 'camp' ? 'CAMP' : outcome;
+  const crossed=receipt && !escape && (battle.inspect('human').board.rulesRevision??1)>=30;
+  const title = crossed ? (typeof king==='object'?king.king:'THE '+name).toUpperCase() : stage === 'camp' ? 'CAMP' : outcome;
   const rate = scene.rate;
   const total = r.humanScore + (r.allyScore ?? 0n);
   const exact = [r.opponentScore, total];
@@ -181,7 +186,8 @@ export function BattleFinish({
                     ? 'ESCAPE ROPE'
                     : 'FINAL SCORE'}
           </div>
-          <h1 aria-live="polite">{title}</h1>
+          <h1 className={crossed?'resolution-title':undefined} aria-live="polite">{title}</h1>
+          {crossed&&!win&&<HeartLoss before={r.livesBefore} after={r.livesAfter}/>}
           {stage === 'camp' ? (
             <p>Camp preview · Your battle has ended.</p>
           ) : (
@@ -199,6 +205,7 @@ export function BattleFinish({
                 ))}
               </div>
               <div className="consequences" hidden={!ready}>
+                {ally === 'Wanderer' && !escape && <div style={{width:112,margin:'auto'}}><CharacterEyes character="pilgrim" pose={win?'pleased':'displeased'}/></div>}
                 {ally && (
                   <p>
                     {escape
@@ -214,6 +221,7 @@ export function BattleFinish({
                           : null}
                   </p>
                 )}
+                {!!receipt?.hexerGold?.stolen && <p>{receipt.hexerGold.stolen} Gold stolen · {receipt.hexerGold.refund} returned</p>}
                 {net && (
                   <p>
                     {net} {receipt ? 'after settlement' : 'during battle'}
@@ -223,7 +231,7 @@ export function BattleFinish({
                   <div className="finish-lives">
                     {loss > 0 ? (
                       <>
-                        <div aria-hidden>
+                        <div aria-hidden hidden={!!crossed}>
                           {hearts(r.livesBefore, maxLives)} <span>→</span> {hearts(r.livesAfter, maxLives)}
                         </div>
                         {loss} {ally ? 'HEART' + (loss === 1 ? '' : 'S') : 'Heart'} lost ·{' '}
@@ -307,7 +315,10 @@ export function BattleFinish({
             fullWidth
             size="md"
             color={win ? 'teal' : 'gray'}
-            onClick={continueRun ?? (escape && stage !== 'camp' ? () => set('camp') : restart)}
+            onKeyDown={e=>{if(e.repeat)e.preventDefault();}}
+            onClick={continueRun ? ()=>{if(!committed.current && performance.now()-skipped.current>=350){
+              committed.current=true;continueRun();
+            }} : (escape && stage !== 'camp' ? () => set('camp') : restart)}
           >
             {continueRun
               ? over

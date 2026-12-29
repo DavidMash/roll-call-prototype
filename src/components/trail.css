@@ -1,0 +1,76 @@
+.atlas .fire-tip {
+  animation: tip 0.78s alternate infinite ease-in-out;
+}
+.atlas .cinder {
+  animation: loft 1.8s linear infinite;
+}
+.atlas .wisp {
+  animation: loft 2.7s linear infinite;
+}
+.hoist {
+  animation: hoist 0.86s ease-out both;
+}
+.pennant {
+  transform-origin: 0 -50px;
+  animation: wave 1.65s ease-in-out infinite alternate;
+  filter: drop-shadow(0 0 4px #feb);
+}
+@keyframes hoist {
+  from {
+    transform: translateY(30px);
+    opacity: 0;
+  }
+}
+@keyframes wave {
+  to {
+    transform: skewY(-7deg) scaleX(0.88);
+  }
+}
+@keyframes tip {
+  from {
+    transform: scaleY(0.84) skewX(-4deg);
+  }
+  to {
+    transform: skewX(5deg);
+  }
+}
+@keyframes loft {
+  to {
+    transform: translate(7px, -20px);
+    opacity: 0;
+  }
+}
+.atlas [data-scar='4'] .terrain {
+  --terrain-ink: #a68475;
+  stroke: var(--terrain-ink);
+  opacity: 0.46;
+}
+.atlas [data-reflected] .terrain {
+  --terrain-ink: color-mix(in srgb, var(--ink), #ff8a51 45%);
+  stroke: var(--terrain-ink);
+}
+.atlas-static :is(.cinder, .wisp, .fire-tip, .hoist, .pennant) {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .atlas :is(.cinder, .wisp, .fire-tip, .hoist, .pennant) {
+    animation: none !important;
+  }
+}
+.atlas.wildfire [data-ash] path:nth-child(2) {
+  stroke: #ceb6a4;
+  stroke-width: 6.8;
+}
+.atlas.wildfire [data-scar='4'] .terrain {
+  --terrain-ink: #b2998c;
+  stroke: var(--terrain-ink);
+  opacity: .56;
+}
+.atlas.wildfire [data-pennant] {
+  transform: scale(1.15);
+}
+.atlas.wildfire .pennant {
+  paint-order: stroke;
+  stroke: #29151b;
+  stroke-width: 3;
+}

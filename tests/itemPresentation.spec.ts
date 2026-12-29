@@ -14,7 +14,7 @@ function activate(state: GameState, type: 'hotIron' | 'lifeInsurance') {
 }
 
 test('stacked Hot Iron appears once in the real Round Summary and remains settled after refresh', async ({ page }) => {
-  let state = newRun('phase-4-hot-iron-browser', constant()).state;
+  let state = newRun('phase-4-hot-iron-browser', constant(), { rulesRevision: 23 }).state;
   state.target = 1n; state.stats.rounds.at(-1)!.target = 1n; state.dice[0].value = 1;
   state = activate(state, 'hotIron');
   state = activate(state, 'hotIron');
@@ -33,7 +33,7 @@ test('stacked Hot Iron appears once in the real Round Summary and remains settle
 });
 
 test('Life Insurance appears in restored Bust presentation at desktop and 320px', async ({ page }) => {
-  let state = newRun('phase-4-insurance-browser', constant()).state;
+  let state = newRun('phase-4-insurance-browser', constant(), { rulesRevision: 23 }).state;
   state = activate(state, 'lifeInsurance');
   state.roundPlayCount = 9;
   state.consumed = [...availableHandIds(state)];
@@ -55,7 +55,7 @@ test('Life Insurance appears in restored Bust presentation at desktop and 320px'
 });
 
 test('Cherry Bomb uses direct Score feedback without a synthetic Hand presentation', async ({ page }) => {
-  const state = newRun('phase-4-cherry-feedback', constant()).state;
+  const state = newRun('phase-4-cherry-feedback', constant(), { rulesRevision: 23 }).state;
   state.target = 1_000_000n;
   state.stats.rounds.at(-1)!.target = state.target;
   grantItem(state, 'cherryBomb');
@@ -64,7 +64,7 @@ test('Cherry Bomb uses direct Score feedback without a synthetic Hand presentati
   await page.getByTestId('item-slot-1').click();
   await page.getByRole('button', { name: 'Use Cherry Bomb' }).click();
   const resolution = page.locator('.resolution');
-  await expect(resolution.getByTestId('round-score-progress')).toHaveText('400,000 / 1,000,000');
+  await expect(resolution.getByTestId('round-score-progress')).toHaveText('400,000 / 1M');
   await expect(resolution.getByTestId('hand-accumulator')).toHaveCount(0);
   await expect.poll(async () => (await readRunState(page))!.score).toBe(400000n);
 });

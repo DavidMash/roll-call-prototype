@@ -348,3 +348,7 @@ body:has(.merchant-page, .merchant-compare),
 
 .app-container .live-merchant { min-height: 0; padding: 8px; }
 .live-merchant h1 { text-align: center; color: var(--brass); letter-spacing: .08em; font-size: 1.35rem; margin: 8px 0 16px; }
+
+.main-content .live-merchant { min-height: 0; padding: 8px 0; }
+.run-action-row .merchant-checkout { width:100%; margin:0; align-items:center; }
+.run-action-row .merchant-checkout button { padding-inline:clamp(5px,2vw,16px); }

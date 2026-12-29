@@ -76,7 +76,8 @@ test('using a Time Machine in Chapter 5 lands every die once and preserves the s
   shop.chapterLifecycle[5] = { specialOfferConsumed: true };
   new Resolver(shop).openShop();
   const machine = grantItem(shop, 'timeMachine');
-  await installRunState(page, shop);
+  // The landing assertion needs the full Standard throw. Instant seeds settled faces.
+  await installRunState(page, shop, 'sequenced');
   await enterRun(page);
   await page.getByTestId('item-slot-1').click();
   await page.getByRole('button', { name: 'Use Time Machine' }).click();
@@ -184,6 +185,7 @@ function faceTrace(page: Page) {
 
 test('reloading the settled Time Travel round displays its faces without another throw', async ({ page }) => {
   await loadDecember6(page);
+  await page.goto('/?speed=sequenced');
   await chooseTimeTravel(page);
   const commands = (await faceTrace(page)).filter(entry => entry.kind === 'opening_command' && entry.initialRollPublished);
   expect(commands.map(entry => entry.dieId)).toEqual(december6Ids);

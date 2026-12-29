@@ -29,7 +29,7 @@ export function lessonCamp(graduate = false) {
 }
 
 export function rewindCamp() {
-  const s = newRun('chapter-rewind').state;
+  const s = newRun('chapter-rewind', undefined, { rulesRevision: 23 }).state;
   s.gold += 100;
   grantItem(s, 'timeMachine');
   new Resolver(s).openShop();
@@ -41,7 +41,7 @@ export function reviewVisit(s: GameState) {
   s.round = 6;
   const r = new Resolver(s);
   r.startRound();
-  if (s.boss?.type === 'warden') r.unlockWardenDie(s.dice.find((d) => d.owner === 'player')!.id);
+  if (s.boss?.type === 'warden' && s.boss.startingDieId === null) r.unlockWardenDie(s.dice.find((d) => d.owner === 'player')!.id);
   s.score = s.target;
   r.evaluate();
   r.continueRoundSummary();

@@ -12,10 +12,11 @@ for (const id of KINGDOM_IDS)
     await page.getByRole('button', { name: 'Continue', exact: true }).click({ timeout: 10000 });
     const beat = page.locator('.royal-intro');
     await expect(beat).toContainText(g.line);
-    await expect(beat).not.toContainText(g.king);
+    await expect(beat.locator('strong')).toBeHidden();
     await expect(beat.locator('q')).toBeVisible();
     await expect(beat).toContainText(g.subtitle.replace(/^and the /,'and The '));
-    await expect(beat).toContainText(g.king);
+    await expect(beat.locator('strong')).toBeVisible();
+    await expect(beat.locator('strong')).toHaveText(g.king);
     const shot = async (name: string) => {
       await page.screenshot({ path: test.info().outputPath(name + '.png') });
     };
@@ -24,6 +25,7 @@ for (const id of KINGDOM_IDS)
       await expect(beat).toContainText('THE WANDERER');
       await expect(beat.locator('q')).toBeVisible();
       await shot('intervention');
+      await page.getByRole('button',{name:/Skip dialogue/}).click();
     }
     await expect(page.getByTestId('trial-arrival')).toContainText(g.trialName);
     await page.getByRole('button',{name:'Begin Battle'}).click();
@@ -31,7 +33,7 @@ for (const id of KINGDOM_IDS)
     await expect(page.locator('.duel-names')).toContainText(g.king);
     if (id === 'draconian') {
       await page.locator('.dungeon-choice button').first().click({ timeout: 10000 });
-      await expect(page.locator('.king-pendulum')).toContainText('released');
+      await expect(page.locator('.king-pendulum')).toContainText('1/5 unlocked');
     }
     await expect(page.locator('.human [data-testid=scorecard-row-chance]')).toBeVisible();
     await page.waitForTimeout(2200);

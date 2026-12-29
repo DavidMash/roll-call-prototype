@@ -1,3 +1,5 @@
+import {collectionOnly,firstGift,progressive,services,showTemper} from './campProgress';
+import {roadside,interrupt} from './roadside';
 import {policeDecision} from './patrol';
 import {validateRoute,mapStop,openingStop,parkInteraction,resumeParent,routeError,type Stop} from './encounterRoutes';
 import { initialProgression, normalizeProgression } from './npcProgression';
@@ -46,7 +48,7 @@ import { initialInfernoRewardState, INFERNO_REWARD_IDS, infernoRewardEligible, i
 import { STEP as TREASURY_STEP } from './treasuries';
 import { canAffordManualReroll } from './manualRerolls';
 import { eligibleFetchTargets, fetchTargetIsEligible } from './fetchTarget';
-import { createInfernoEvaluation, evaluateEngulfmentOffering, infernoDieInterest, infernoEvidenceInsights, ownedEngulfmentAssets } from './engulfment';
+import { qualifiesForEngulfment, createInfernoEvaluation, evaluateEngulfmentOffering, infernoDieInterest, infernoEvidenceInsights, ownedEngulfmentAssets } from './engulfment';
 import { initialInfernoMeterPresentation, normalizeInfernoMeterPresentation } from './infernoMeter';
 import { initialHexerState, normalizeHexerState } from './hexer';
 import { effectiveForgePrice, discountedDicePrice, initialItemDiscovery, initialItemInventory, itemActivationError,
@@ -187,14 +189,15 @@ function normalizeHistoricalScores(state: GameState): void {
   }
 }
 
-function normalizeShop(shop: Shop, state: Pick<Board, 'nextShopVisitId' | 'handLevels' | 'flameSlots' | 'forgeUnlocked'
+function normalizeShop(shop: Shop, state: Pick<Board, 'rulesRevision'|'campLevel'|'nextShopVisitId' | 'handLevels' | 'flameSlots' | 'forgeUnlocked'
   | 'infernoRewards' | 'round' | 'bossSchedule' | 'bust'>): void {
   if (!shop.stage || !['shop', 'forge', 'train', 'flames'].includes(shop.stage)) shop.stage = 'shop';
   if (shop.stage === 'flames' && !state.flameSlots.some(Boolean)) shop.stage = 'train';
   if (shop.stage === 'forge' && !state.forgeUnlocked) shop.stage = 'shop';
   const allowedStages = new Set(availableShopStages(state));
+  if(progressive(state)&&!allowedStages.has(shop.stage))shop.stage=services(state)[0]??'train';
   const history = (shop.navigationHistory ?? []).filter((stage): stage is ShopStage => allowedStages.has(stage));
-  shop.navigationHistory = history.length ? history : shop.stage === 'shop' ? ['shop'] : ['shop', shop.stage];
+  shop.navigationHistory = history.length ? history : progressive(state)?[shop.stage]:shop.stage === 'shop' ? ['shop'] : ['shop', shop.stage];
   if (shop.navigationHistory.at(-1) !== shop.stage) shop.navigationHistory.push(shop.stage);
   shop.navigationHistory = shop.navigationHistory.filter((stage, index, entries) => index === 0 || stage !== entries[index - 1]);
   shop.forgeSelection ??= { dieAId: null, dieBId: null };
@@ -246,7 +249,7 @@ function normalizeSpecialRuntime(state: Board): void {
 }
 
 function normalizeInfernoRewards(state: Board, inventory?: DiceInventory): void {
-  const defaults = initialInfernoRewardState();
+  const defaults = initialInfernoRewardState(state.rulesRevision);
   state.infernoRewards = { ...defaults, ...(state.infernoRewards ?? {}),
     upgrades: { ...defaults.upgrades, ...(state.infernoRewards?.upgrades ?? {}) },
     claimedOfferIds: [...new Set(state.infernoRewards?.claimedOfferIds ?? [])].filter(id => INFERNO_REWARD_IDS.includes(id)),
@@ -258,9 +261,9 @@ function normalizeInfernoRewards(state: Board, inventory?: DiceInventory): void 
   upgrades.rosterCap = Math.max(5, Math.min(7, Math.floor(upgrades.rosterCap ?? 5)));
   upgrades.manualRerolls = Math.max(3, Math.min(5, Math.floor(upgrades.manualRerolls ?? 3)));
   upgrades.maxLives = Math.max(3, Math.min(5, Math.floor(upgrades.maxLives ?? 3)));
-  upgrades.interestCap = Math.max(10, Math.min(25, Math.floor(upgrades.interestCap ?? 10)));
+  upgrades.interestCap = (state.rulesRevision ?? 1) >= 33 ? 10 : Math.max(10, Math.min(25, Math.floor(upgrades.interestCap ?? 10)));
   upgrades.freeShopRerolls = Math.max(0, Math.min(2, Math.floor(upgrades.freeShopRerolls ?? 0)));
-  upgrades.overkillTemperCap = Math.max(5, Math.min(20, Math.floor(upgrades.overkillTemperCap ?? 5)));
+  upgrades.overkillTemperCap = Math.max(defaults.upgrades.overkillTemperCap, Math.min(20, Math.floor(upgrades.overkillTemperCap ?? defaults.upgrades.overkillTemperCap)));
   state.infernoRewards.screenCount = Math.max(0, Math.floor(state.infernoRewards.screenCount ?? 0));
   if (inventory) {
     while (inventory.roster.length < upgrades.rosterCap) inventory.roster.push(null);
@@ -471,6 +474,7 @@ export function normalizeGameState(state: GameState): GameState {
   }
   next.runMode ??= 'normal';
   next.itemInventory = normalizeItemInventory(next.itemInventory);
+  if ((next.rulesRevision ?? 1) >= 29 && next.itemInventory.slots.some(Boolean)) next.itemInventory.discovered = true;
   next.itemDiscovery = { ...initialItemDiscovery(), ...(next.itemDiscovery ?? {}) };
   next.scenario ??= null;
   normalizeScenarioTargetState(next);
@@ -483,7 +487,7 @@ export function normalizeGameState(state: GameState): GameState {
   next.roundTemper.hotIron ??= 0;
   if (!next.diceInventory || !Array.isArray(next.encounterDice))
     throw new Error('Saved run does not match the current collectible-dice schema.');
-  next.forgeUnlocked = next.forgeUnlocked === true || forgeRevealEligible(next.diceInventory, next.temper);
+  next.forgeUnlocked = progressive(next)?showTemper(next):next.forgeUnlocked === true || forgeRevealEligible(next.diceInventory, next.temper);
   for (const die of Object.values(next.diceInventory.instances)) {
     die.lineage = [...new Set((die.lineage?.length ? die.lineage : [die.id]).filter(Number.isSafeInteger))];
     for (const effect of die.effects) {
@@ -756,7 +760,8 @@ export function normalizeGameState(state: GameState): GameState {
   return next;
 }
 
-export function availableShopStages(state: Pick<Board, 'forgeUnlocked' | 'flameSlots'>): ShopStage[] {
+export function availableShopStages(state: Pick<Board, 'forgeUnlocked' | 'flameSlots' | 'rulesRevision' | 'campLevel'>): ShopStage[] {
+  if(progressive(state))return services(state);
   return ['shop', ...(state.forgeUnlocked ? ['forge' as const] : []), 'train',
     ...(state.flameSlots.some(Boolean) ? ['flames' as const] : [])];
 }
@@ -826,6 +831,18 @@ export function validateAction(state: Board | GameState, action: Action): string
     if (!state.routing && state.battleJournal?.retry?.round === state.round + Number(!state.bust) && (action.type === 'RETRY_ROUND' || action.type === 'NEXT_ROUND'))
       return 'This Final Trial requires another battle.';
   }
+  if(action.type==='ACK_CAMP')return progressive(state)&&state.phase==='shop'&&state.shop?.arrival&&state.shop.visitId===action.visitId?null:'This arrival has ended.';
+  if(progressive(state)){
+    if(state.phase==='shop'&&state.shop?.arrival)return 'Finish arriving at Camp.';
+    const allowed=services(state);
+    if((action.type==='BUY_DIE'||action.type==='REROLL_OFFERS')&&!allowed.includes('shop')||
+       action.type==='TRAIN_HAND'&&!allowed.includes('train')||
+       (action.type==='SET_FORGE_INGREDIENT'||action.type==='CONFIRM_FORGE')&&!allowed.includes('forge')||
+       action.type==='STOKE_FLAME'&&!allowed.includes('flames'))return 'This service is unavailable.';
+    if(firstGift(state)&&action.type==='SKIP_FLAME_SELECTION')return 'Select your first Flame.';
+  }
+  if ((state.rulesRevision??1)>=27 && state.phase==='shop' && state.shop?.road && !state.participant &&
+      !['POLICE','NEXT_ROUND','NEXT_CHAPTER'].includes(action.type)) return 'Finish the journey first.';
   const blocked=routeError(state as GameState,action);
   if(blocked!==undefined)return blocked;
   if (state.phase === 'hexer' && state.hexer.pendingEncounter?.chapter !== undefined
@@ -860,7 +877,7 @@ export function validateAction(state: Board | GameState, action: Action): string
     if (state.phase === 'quest' || action.questId !== undefined) {
       const q = 'quests' in state ? currentQuest(state) : undefined;
       if (state.phase !== 'quest' || q?.stage !== 'offer' || !(q.delivery??q.cartel)?.room || q.id !== action.questId || (q.delivery??q.cartel)?.epoch !== action.epoch) return 'The Cargo inventory decision has expired.';
-    } else if (state.phase !== 'shop' || state.shop?.stage !== 'shop') return 'Dice can only be sold at Camp.';
+    } else if (state.phase !== 'shop' || state.shop?.stage !== 'shop'&&!collectionOnly(state)) return 'Dice can only be sold at Camp.';
     return saleError(state, action);
   }
   if (state.phase === 'quest') return 'Finish the character encounter first.';
@@ -905,7 +922,7 @@ export function validateAction(state: Board | GameState, action: Action): string
     ? null : 'A completed Scenario is required.';
   if (action.type === 'ENGULF_NOW') return state.phase === 'inferno' && !!state.infernoEvaluation?.success
     && !state.infernoEvaluation.engulfed
-    && state.infernoEvaluation.selectedEffectiveValue >= state.infernoEvaluation.threshold
+    && qualifiesForEngulfment(state.infernoEvaluation, state.rulesRevision)
     ? null : 'Select Flames with enough joint effective power.';
   if (action.type === 'NOT_YET') return state.phase === 'inferno' && !!state.infernoEvaluation?.success
     && !state.infernoEvaluation.engulfed ? null : 'A pending ready Inferno evaluation is required.';
@@ -929,7 +946,7 @@ export function validateAction(state: Board | GameState, action: Action): string
     && !!state.infernoRewards.pending?.makeRoomOfferId ? null : 'Make Room is not active.';
   if (action.type === 'BUY_VAULT_REROLL') {
     const t = state.treasury;
-    return state.phase === 'round' && t?.id === 'vault' && t.bonus >= TREASURY_STEP
+    return state.phase === 'round' && t?.id === 'vault' && !t.pot && t.bonus >= TREASURY_STEP
       && t.attemptKey === action.attemptKey && t.progress === action.purchases ? null : 'No matching Vault reroll purchase is available.';
   }
   if (action.type === 'MANUAL_REROLL') {
@@ -1043,6 +1060,7 @@ export function validateAction(state: Board | GameState, action: Action): string
   }
   if (action.type === 'UNLOCK_WARDEN_DIE') {
     if (state.phase !== 'round' || state.bossSilenced || state.boss?.type !== 'warden') return 'Dice can only be unlocked during The Warden encounter.';
+    if ((state.rulesRevision ?? 1) >= 31) return 'The Dungeon unlocks Dice automatically.';
     if (state.boss.startingDieId !== null) return trialAt(state, state.round, 'warden') ? 'The starting Die has already been chosen.' : "The Warden's initial active die has already been chosen.";
     const die = state.dice.find(item => item.id === action.dieId && item.owner === 'player');
     if (!die || !state.boss.encounterDieIds.includes(die.id) || state.boss.activeDieIds.includes(die.id))
@@ -1150,7 +1168,7 @@ export function validateAction(state: Board | GameState, action: Action): string
     && (action.type === 'NEXT_CHAPTER' || action.type === 'NEXT_ROUND' || action.type === 'RETRY_ROUND'))
     return 'Camp progression is available one second after entry.';
   if ((action.type === 'NEXT_CHAPTER' || action.type === 'NEXT_ROUND' || action.type === 'RETRY_ROUND')
-    && state.shop.stage !== availableShopStages(state).at(-1))
+    && !progressive(state) && state.shop.stage !== availableShopStages(state).at(-1))
     return `Visit ${availableShopStages(state).at(-1)?.toUpperCase()} before leaving Camp.`;
   if (action.type === 'RETRY_ROUND' && (!state.bust || state.lives <= 0))
     return 'Retry the Round from Camp after a Bust.';
@@ -1175,7 +1193,7 @@ export function validateAction(state: Board | GameState, action: Action): string
     return null;
   }
   if (action.type === 'MOVE_DIE') {
-    if (state.shop.stage !== 'shop' && state.shop.stage !== 'forge') return 'The collection can only be reorganized during Dice or Forge.';
+    if (state.shop.stage !== 'shop' && state.shop.stage !== 'forge'&&!collectionOnly(state)) return 'The collection can only be reorganized during Dice or Forge.';
     if (!('diceInventory' in state)) return 'The authoritative Dice inventory is required.';
     if (!slotExists(state.diceInventory, action.source) || !slotExists(state.diceInventory, action.destination))
       return 'Choose valid collection slots.';
@@ -1292,7 +1310,7 @@ export function execute(state: GameState, run: (resolver: Resolver) => void, ran
 const IMMEDIATE_MUTATION_ACTIONS = new Set<Action['type']>([
   'MERCHANT', 'BUY_DIE', 'MOVE_DIE', 'SET_FORGE_INGREDIENT', 'CONFIRM_FORGE', 'SELL_DIE', 'SELL_ITEM', 'RESOLVE_PELT',
   'TRAIN_HAND', 'STOKE_FLAME', 'REROLL_OFFERS', 'SET_SHOP_STAGE', 'SHOP_BACK',
-  'RESTORE_LIFE', 'UNLOCK_SHOP_EXIT',
+  'RESTORE_LIFE', 'UNLOCK_SHOP_EXIT', 'ACK_CAMP',
   'CHOOSE_INFERNO_REWARD', 'PLACE_INFERNO_DIE', 'CANCEL_INFERNO_MAKE_ROOM',
   'CHOOSE_SPECIAL_OFFER', 'CONFIRM_ITEM_REPLACEMENT', 'CANCEL_ITEM_REPLACEMENT',
   'CONTINUE_SPECIAL_OFFER', 'SKIP_SPECIAL_OFFER',
@@ -1330,7 +1348,7 @@ export function createInitialState(seed: string, options?: NewRunOptions): GameS
   const revision = options?.rulesRevision ?? options?.scenario?.rulesRevision ?? CURRENT_RULES_REVISION;
   if (revision >= 19) snapshotRuleset(revision);
   const state: GameState = {
-    ...(revision === 1 ? {} : { rulesRevision: revision }),
+    ...(revision === 1 ? {} : { rulesRevision: revision }), ...(revision>=25&&{campLevel:0}),
     phase: 'round', runMode: options?.runMode ?? 'normal', scenario: null,
     seed, rngState: hashSeed(seed), round: 1, target: BigInt(CONFIG.baseTarget),
     npcProgression: initialProgression(),
@@ -1358,7 +1376,7 @@ export function createInitialState(seed: string, options?: NewRunOptions): GameS
     handLevels: initialHandLevels(), handPlayCounts: initialHandPlayCounts(), targetPracticeHand: null,
     scoreByHand: {}, effectScore: 0n, lastRoundPayout: null, roundSummary: null, flameSelection: null, specialOffer: null,
     manualRerollsRemaining: CONFIG.manualRerollsPerRound, manualRerollsUsedThisRound: 0, specialOfferEffects: initialSpecialOfferEffects(),
-    infernoRewards: {...initialInfernoRewardState(), ...(revision>=19 && {competitivePowers:true})},
+    infernoRewards: {...initialInfernoRewardState(revision), ...(revision>=19 && {competitivePowers:true})},
     nextOfferId: 0, nextPlaybackEventId: 0, nextActionId: 0, nextHistorySeq: 0,
     stats: createStats(seed), actionJournal: [], history: [], historyV2: [], historyV2TimelineId: 0,
     historyV2Coverage: { complete: true, firstRound: 1, firstActionId: 0, firstSeq: 0 },
@@ -1448,7 +1466,7 @@ export function finishPlayerAction(resolver: Resolver): void {
 export function dispatch(state: GameState, action: Action, random?: RandomSource, options?: ResolverOptions): Resolution {
   const normalized = normalizeGameState(state);
   const error = (normalized.rulesRevision ?? 1) >= 19 && (action.type==='NEXT_ROUND'||action.type==='RETRY_ROUND')
-    && trialAt(normalized,normalized.round+Number(!normalized.bust))
+    && !roadside(normalized) && trialAt(normalized,normalized.round+Number(!normalized.bust))
     ? 'Enter the scheduled Guardian battle.' : validateAction(normalized, action);
   if (error) {
     const rejected = rejectedActionHasLegacyMigration(state, normalized) ? normalized : state;
@@ -1462,6 +1480,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
     next.nextActionId++;
     if(action.type==='POLICE'){policeDecision(resolver,action);return}
     if(action.type==='RETURN_FROM_BATTLE'){resumeParent(resolver);return}
+    if((action.type==='NEXT_ROUND'||action.type==='NEXT_CHAPTER') && interrupt(resolver))return
     if((action.type==='NEXT_ROUND'||action.type==='RETRY_ROUND')&&mapStop(resolver))return
     if (!applyBoardCommand(resolver, action)) switch (action.type) {
       case 'MERCHANT': resolver.resolveMerchant(action.decision); break;
@@ -1481,7 +1500,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         next.shop!.freeDicePurchaseAvailable = false;
         const { die, slot } = purchaseDie(next.diceInventory, offer.dieType!);
         next.shop!.diePurchased = true;
-        next.forgeUnlocked ||= forgeRevealEligible(next.diceInventory, next.temper);
+        if(!progressive(next))next.forgeUnlocked ||= forgeRevealEligible(next.diceInventory, next.temper);
         offer.purchased = true;
         syncActiveDiceProjection(next);
         resolver.emitV2({ kind: 'shop_transaction', transaction: { type: 'dice_purchased',
@@ -1539,6 +1558,9 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         const destinationSlot = action.destination ?? firstPurchaseSlot(next.diceInventory);
         if (!destinationSlot) throw new Error('Forge result has no collection destination.');
         next.diceInventory.instances[result.id] = result;
+        const assigned=currentQuest(next);
+        if(assigned?.stage==='active'&&assigned.curse&&ingredients.some(d=>d.id===assigned.curse!.dieId))
+          assigned.curse.dieId=result.id;
         setSlotValue(next.diceInventory, destinationSlot, result.id);
         next.stats[preview.kind === 'fusion' ? 'fusions' : 'forges']++;
         next.stats.highestEffectCount = Math.max(next.stats.highestEffectCount, result.effects.length);
@@ -1643,7 +1665,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
             message: `${FLAMES[id].name} became a Bonfire in Flame slot ${slot + 1} · +10 Temper` });
           resolver.addTemper(10, 'bonfire', 'BONFIRE CREATED');
         }
-        if (next.infernoVisit) next.infernoVisit.stage = 'closing';
+        if (next.infernoVisit&&!firstGift(next)) next.infernoVisit.stage = 'closing';
         break;
       }
       case 'ADVANCE_INFERNO_VISIT': resolver.advanceChapterInferno(); break;
@@ -1708,6 +1730,7 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
         break;
       }
       case 'CONTINUE_BOSS_INTRO': next.shop!.encounterIntro!.acknowledged = true; break;
+      case 'ACK_CAMP': delete next.shop!.arrival;break;
       case 'UNLOCK_SHOP_EXIT': next.shop!.exitUnlocked = true; break;
       case 'TRAIN_HAND': {
         const session = next.shop!.trainingSession ??= createTrainingSession(next.handLevels, false,
@@ -1756,12 +1779,21 @@ export function dispatch(state: GameState, action: Action, random?: RandomSource
           stage: next.shop!.stage as Exclude<NonNullable<Shop['stage']>, 'shop'>, progression: 'next_chapter' });
         if (awaitsChapterInferno(next))
           resolver.startChapterInferno();
-        else { next.round++; next.roundAttemptNumber = 1; resolver.startChapterRound(); }
+        else {
+          next.round++;
+          next.roundAttemptNumber = 1;
+          if ((next.rulesRevision??1)>=27 && next.shop?.road) resolver.startRound();
+          else resolver.startChapterRound();
+        }
         break;
       case 'NEXT_ROUND':
         resolver.emitV2({ kind: 'shop_visit_completed', shopVisitId: next.shop!.visitId!,
           stage: next.shop!.stage as Exclude<NonNullable<Shop['stage']>, 'shop'>, progression: 'next_round' });
-        next.round++; next.roundAttemptNumber = 1; resolver.startRound(); break;
+        next.round++; next.roundAttemptNumber = 1;
+        if(((next.rulesRevision??1)>=28 && !next.shop?.road && next.round%6<=3 && next.round%6>1) || (next.rulesRevision===27 && next.round%6===2 && !next.shop?.road && next.chapterPlans[Math.ceil(next.round/6)]?.displacedOpening))
+          resolver.startChapterRound(true);
+        else resolver.startRound();
+        break;
     }
     finishPlayerAction(resolver);
     parkInteraction(next);

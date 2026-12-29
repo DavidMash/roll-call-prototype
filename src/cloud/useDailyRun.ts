@@ -63,6 +63,7 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
   const reloadRef = useRef(reloadStored);
   const viewRef = useRef(view);
   const uploading = useRef<Promise<void> | null>(null);
+  const acknowledgedAt = useRef(0);
   const pending = useRef(false);
   const pendingWrite = useRef<PendingDailyWrite | null>(null);
   const sizeRejected = useRef(false);
@@ -71,24 +72,43 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
   reloadRef.current = reloadStored;
 
   const publish = useCallback((next: DailyRunView) => { viewRef.current = next; setView(next); }, []);
+  // Use the issuing clock even on devices with an incorrect calendar.
+  // A fresh server response resets the estimate. The server still enforces cutoff.
+  const clockOffset = useRef(0);
   const reconcileStatus = useCallback(async (status: DailyRunStatus, currentAccount: string, token: number) => {
     const current = () => generation.current === token;
     if (!current()) return;
     const attempt = status.attempt;
+    const { challenge } = status;
     const binding = readBinding();
-    const bound = binding?.accountId === currentAccount && binding.challengeId === status.challenge.id
-      && binding.attemptId === attempt?.id;
-    if (!attempt || !bound) {
-      await repository.remove('daily');
-      if (!current()) return;
-      writeBinding(attempt ? { accountId: currentAccount, challengeId: status.challenge.id, attemptId: attempt.id } : null);
+    const key = (b: Binding) => JSON.stringify([b.accountId,b.challengeId,b.attemptId]);
+    const next = attempt ? { accountId: currentAccount, challengeId: challenge.id, attemptId: attempt.id } : null;
+    const cloud = attempt?.save?.snapshot;
+    if (attempt && (attempt.challengeId !== challenge.id || attempt.seed !== challenge.seed ||
+        (cloud && (cloud.slot !== 'daily' || cloud.ruleset !== challenge.ruleset ||
+          (cloud.session.state as {seed?:string}).seed !== challenge.seed))))
+      throw new Error('Daily attempt mismatch.');
+    const completed = attempt?.status === 'completed';
+    clockOffset.current = status.serverNow == null ? 0 : status.serverNow - Date.now();
+    const expired = Date.now() + clockOffset.current >= challenge.cutoffAt;
+    let protectedLocal = false;
+    if (repository.bindDaily) {
+      protectedLocal = await repository.bindDaily(next && key(next), binding && key(binding), challenge.seed,
+        challenge.ruleset, current, completed ? cloud ?? null : undefined, expired);
+    } else if ((!binding || !next || key(binding) !== key(next)) && await repository.exportSnapshot('daily')) {
+      throw new Error('Daily progress needs protected storage.');
     }
-    if (attempt?.status === 'completed') {
+    if (!current()) return;
+    writeBinding(next);
+    if (completed || expired) {
       pending.current = false; pendingWrite.current = null;
-      if (attempt.save && (!bound || viewRef.current.phase !== 'completed'
-        || viewRef.current.status?.attempt?.save?.revision !== attempt.save.revision)) {
-        await repository.importSnapshot(attempt.save.snapshot, { replaceExisting: true });
+      if (completed && cloud && !await repository.exportSnapshot('daily') && current()) {
+        await repository.importSnapshot(cloud, { replaceExisting: false, expectedLocal: null });
         if (current()) await reloadRef.current();
+      }
+      if (!completed) {
+        if (current()) publish({phase:'error', status, message:'This Daily Run has ended.', conflict:null});
+        return;
       }
       if (current()) publish({ phase: 'completed', status, message: null, conflict: null });
       return;
@@ -105,7 +125,7 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
       if (result.kind === 'imported') await reloadRef.current();
       if (result.kind === 'upload') pending.current = true;
     }
-    if (current()) publish({ phase: 'ready', status, message: null, conflict: null });
+    if (current()) publish({ phase: 'ready', status, message: protectedLocal ? 'A separate Daily history was preserved on this device.' : null, conflict: null });
   }, [repository, publish]);
 
   useEffect(() => {
@@ -113,6 +133,7 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
     const token = ++generation.current;
     pending.current = false;
     pendingWrite.current = null;
+    acknowledgedAt.current = 0;
     sizeRejected.current = false;
     uploading.current = null;
     finishing.current = null;
@@ -130,21 +151,22 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
       if (generation.current === token && !(error instanceof DOMException && error.name === 'AbortError'))
         setView({ phase: 'error', status: null, message: 'Daily Run is unavailable. Try again.', conflict: null });
     });
-    return () => controller.abort();
+    return () => { generation.current++; controller.abort(); };
   }, [accountId, api, localReady, reconcileStatus, publish]);
 
   const flush = useCallback(async () => {
     if (sizeRejected.current) return;
     if (viewRef.current.conflict && viewRef.current.conflict.resolving !== 'local') { pending.current = true; return; }
-    if (uploading.current) { pending.current = true; return uploading.current; }
+    if (uploading.current) return uploading.current;
     const token = generation.current;
     const work = (async () => {
+      let conflicts = 0;
       do {
         const newerSnapshotQueued = pendingWrite.current !== null && pending.current;
         pending.current = false;
         const current = viewRef.current;
         const attempt = current.status?.attempt;
-        if (!accountId || !attempt || attempt.status === 'completed') return;
+        if (!accountId || !attempt || attempt.status === 'completed' || Date.now() + clockOffset.current >= current.status!.challenge.cutoffAt) return;
         let write = pendingWrite.current;
         if (!write) {
           const snapshot = await repository.exportSnapshot('daily', { reuseHistory: true });
@@ -159,6 +181,7 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
           const save = await api.putSave({ accountId, ...write });
           if (generation.current !== token) return;
           pendingWrite.current = null;
+          acknowledgedAt.current = Date.now();
           if (newerSnapshotQueued) pending.current = true;
           const nextView: DailyRunView = { phase: 'ready', message: null,
             status: { ...current.status!, attempt: { ...attempt, save } }, conflict: null };
@@ -173,6 +196,12 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
             return;
           }
           if (error instanceof CloudApiError && error.status === 409 && error.code === 'revision_conflict') {
+            if (++conflicts >= 3) {
+              pendingWrite.current = null;
+              pending.current = false;
+              publish({ ...current, phase: 'error', message: 'Daily progress changed on another device. Reconnect to compare saves.' });
+              return;
+            }
             const latest = await api.getStatus(accountId);
             if (generation.current !== token) return;
             if (latest.challenge.id !== current.status?.challenge.id || latest.attempt?.id !== attempt.id) {
@@ -278,22 +307,24 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
     if (generation.current !== token) throw new Error('Daily account changed.');
     await reconcileStatus(status, accountId, token);
     if (generation.current !== token || viewRef.current.conflict) throw new Error('Choose which Daily progress to keep.');
-    if (!status.attempt || status.attempt.status === 'completed') throw new Error('Daily attempt is unavailable.');
+    if (!status.attempt || status.attempt.status === 'completed' || Date.now() + clockOffset.current >= status.challenge.cutoffAt) throw new Error('Daily attempt is unavailable.');
     const resumed = !!status.attempt.save || !!await repository.load('daily');
-    if (resumed) await reloadRef.current();
+    if (resumed && !await reloadRef.current()) throw new Error('Unable to restore Daily progress.');
+    if (generation.current !== token) throw new Error('Daily account changed.');
     if (pending.current) void flush();
     return { seed: status.challenge.seed, resumed, rulesRevision: rulesRevision(status.challenge.ruleset) };
   }, [accountId, api, reconcileStatus, repository, flush, publish]);
 
   const finish = useCallback(async () => {
     if (finishing.current) return finishing.current;
+    const token = generation.current;
     const work = (async () => {
       const current = viewRef.current;
       const attempt = current.status?.attempt;
       if (!accountId || !attempt || attempt.status === 'completed') return;
-      pending.current = true;
+      if (!uploading.current && !pendingWrite.current) pending.current = true;
       await flush();
-      if (pendingWrite.current || viewRef.current.conflict || viewRef.current.phase === 'error') return;
+      if (token !== generation.current || Date.now() + clockOffset.current >= current.status!.challenge.cutoffAt || pendingWrite.current || viewRef.current.conflict || viewRef.current.phase === 'error') return;
       const latest = viewRef.current.status?.attempt;
       if (!latest?.save) return;
       const submissionKey = `${BINDING_KEY}.submission.${accountId}.${attempt.id}`;
@@ -306,17 +337,19 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
       try {
         const status = await api.submitResult({ accountId, attemptId: attempt.id, submissionId,
           runId: latest.save.runId });
+        if (token !== generation.current) return;
         const nextView: DailyRunView = { phase: 'completed', status,
           message: 'Daily Run result submitted.', conflict: null };
         viewRef.current = nextView;
         setView(nextView);
       } catch (error) {
+        if (token !== generation.current) return;
         const cutoff = error instanceof CloudApiError && error.code === 'daily_cutoff';
         setView(value => ({ ...value, phase: 'error', message: cutoff
           ? 'The Daily Run ended after the cutoff and is not ranked.'
           : 'Result submission failed. Your run remains saved on this device.' }));
       }
-    })().finally(() => { finishing.current = null; });
+    })().finally(() => { if (token === generation.current) finishing.current = null; });
     finishing.current = work;
     return work;
   }, [accountId, api, flush]);
@@ -351,5 +384,16 @@ export function useDailyRun(repository: RunRepository, localReady: boolean, acco
     return () => window.removeEventListener('online', online);
   }, [refresh]);
 
-  return { ...view, hasConflict: () => !!viewRef.current.conflict, startOrResume, notifyCommitted, finish, refresh, chooseCloud, chooseLocal };
+  function diagnostics(runId:string, durable:number|null) {
+    const saved=view.status?.attempt?.save?.snapshot;
+    const write=pendingWrite.current?.snapshot;
+    const acknowledged=saved?.runId===runId?saved.committedActionId:null;
+    const expired=view.status && Date.now()+clockOffset.current>=view.status.challenge.cutoffAt;
+    return {status:view.phase, acknowledged, pending:pending.current || !!write || !!uploading.current,
+      queued:pending.current?durable:write?.runId===runId?write.committedActionId:null,
+      ackAgeSeconds:acknowledged!==null && acknowledgedAt.current?Math.floor((Date.now()-acknowledgedAt.current)/1000):null,
+      retry:expired?'cutoff':sizeRejected.current?'size':view.conflict?'conflict':view.phase==='error'?
+        (write?'network':'unknown'):'none'};
+  }
+  return { ...view, diagnostics, hasConflict: () => !!viewRef.current.conflict, startOrResume, notifyCommitted, finish, refresh, chooseCloud, chooseLocal };
 }

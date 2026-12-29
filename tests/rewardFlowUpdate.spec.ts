@@ -9,7 +9,7 @@ import { placeFlameInstance } from '../src/game/flames';
 const fixedRandom = { next: () => .25 };
 
 function flameReward(flame: Flame = 'ultimate'): GameState {
-  const state = newRun(`browser-flame-${flame}`, fixedRandom).state;
+  const state = newRun(`browser-flame-${flame}`, fixedRandom, {rulesRevision:23}).state;
   state.phase = 'flameSelection';
   state.shop = null;
   state.roundSummary = null;
@@ -19,7 +19,7 @@ function flameReward(flame: Flame = 'ultimate'): GameState {
 }
 
 function specialReward(type: SpecialOfferType = 'carePackage'): GameState {
-  const state = newRun(`browser-special-${type}`, fixedRandom).state;
+  const state = newRun(`browser-special-${type}`, fixedRandom, {rulesRevision:23}).state;
   state.round = 3;
   state.phase = 'specialOffer';
   state.shop = null;
@@ -30,7 +30,7 @@ function specialReward(type: SpecialOfferType = 'carePackage'): GameState {
 }
 
 function shopState(kind: 'normal' | 'post_boss' = 'normal'): GameState {
-  const state = newRun(`browser-shop-lock-${kind}`, fixedRandom).state;
+  const state = newRun(`browser-shop-lock-${kind}`, fixedRandom, {rulesRevision:23}).state;
   state.gold = 100;
   if (kind === 'post_boss') state.round = 6;
   new Resolver(state, fixedRandom).openShop();
@@ -144,7 +144,7 @@ test('Special Offers apply and advance atomically under repeated input', async (
 test('Shop exit stays disabled for one second and Shop interactions do not restart it', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const clockStart = new Date('2026-10-12T12:00:00Z');
-  await page.clock.install({ time: clockStart });
+  await page.clock.install({ time: new Date(clockStart.getTime()-10000) });
   await page.clock.pauseAt(clockStart);
   const state = shopState();
   await installRunState(page, state);
@@ -171,7 +171,7 @@ test('Shop exit stays disabled for one second and Shop interactions do not resta
 
 test('post-Boss Shop locks NEXT CHAPTER on entry', async ({ page }) => {
   const clockStart = new Date('2026-10-12T12:00:00Z');
-  await page.clock.install({ time: clockStart });
+  await page.clock.install({ time: new Date(clockStart.getTime()-10000) });
   await page.clock.pauseAt(clockStart);
   await installRunState(page, shopState('post_boss'));
   await enterRun(page);

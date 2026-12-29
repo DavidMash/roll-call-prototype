@@ -19,7 +19,7 @@ function contribution(event: GameEvent) {
     else return null;
     return { metric: 'xmult', amount: factor.value, source } as const;
   }
-  if (event.type === 'HAND_INFERNO_APPLIED' && event.handScore) {
+  if (event.type === 'HAND_INFERNO_APPLIED' && event.handScore && !event.handScore.npcPower) {
     return { metric: 'inferno', amount: event.handScore.infernoMultiplier, source: '[data-testid="inferno-badge"]' } as const;
   }
   return null;

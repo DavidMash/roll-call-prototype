@@ -28,11 +28,9 @@ export function ContrabandShipment({state,q}:{state:GameState;q:Quest}) {
   </>;
 }
 
-function label(d: ReturnType<typeof manifest>[number]) {
+function label(d: ReturnType<typeof manifest>[number], includeId=true) {
   return (
-    '#' +
-    d.id +
-    ' · ' +
+    (includeId ? '#' + d.id + ' · ' : '') +
     d.slot +
     ' ' +
     (d.index + 1) +
@@ -43,23 +41,24 @@ function label(d: ReturnType<typeof manifest>[number]) {
 export function Risk({ state: s }: { state: GameState }) {
   if ((s.rulesRevision ?? 1) < 21) return null;
   const { goods, tax, chance } = risk(s);
-  if (!goods && !tax && !manifest(s).length && !currentQuest(s)?.cartel) return null;
+  const dice = manifest(s);
+  if (!goods && !tax && !dice.length && !currentQuest(s)?.cartel) return null;
+  const adjustment = -(s.quests?.favor.police ?? 0) * policy.favor;
+  const stopped = s.npcProgression.patrol?.suppressed;
   return (
-    <details className="quest-contract">
-      <summary>Police detection · {chance}%</summary>
-      <p>
-        Roster +{goods}% · Tax Evasion +{tax}% · Storage +0%
-      </p>
-      <p>
-        {s.npcProgression.patrol?.suppressed
-          ? 'Patrols have stopped for this Chapter.'
-          : 'Each permanent Contraband effect adds 20% at level I and 10% per extra level. Forged effects count separately. Temporary copies don’t count. Permanent effects on cloned Dice do. Police relations adjust the total.'}
-      </p>
-      {manifest(s).map((d) => (
-        <div key={d.id}>
-          {label(d)} {d.slot === 'storage' ? '· protected' : ''}
-        </div>
-      ))}
+    <details className="quest-contract camp-risk">
+      <summary>Police Detection — {chance}%</summary>
+      <p>Chance of being stopped by Police when traveling.</p>
+      {dice.map(d => <div key={d.id}>
+        {contrabandTypes.filter(type=>d.levels[type]).map(type=><div key={type}>
+          {SPECIAL_DICE[type].name} · Lv. {d.levels[type]} · {d.slot==='storage' ? 'Storage +0%' :
+            'D'+(d.index+1)+' +'+(policy.component+policy.perLevel*d.levels[type])+'%'}
+        </div>)}
+      </div>)}
+      {tax>0 && <div>Tax Evasion +{tax}%</div>}
+      {!stopped && !!(goods+tax) && !!adjustment && <div>Police relations {adjustment>0?'+':''}{adjustment}%</div>}
+      {stopped && <p>Police defeated this Chapter. Detection resumes next Chapter.</p>}
+      <strong>Total {chance}%</strong>
     </details>
   );
 }
@@ -80,6 +79,16 @@ export function Handover({
   const review = q.cartel!.review!,
     keep = review.decision === 'keep',
     quote = cartelQuote(q);
+  if(q.cartel!.surrendered)return <Stack><p>Shipment surrendered to Police. No payment or Item.</p>
+    <Button disabled={busy} onClick={()=>act('SETTLE_QUEST')}>Finish delivery</Button></Stack>;
+  if((state.rulesRevision ?? 1) >= 29&&q.arrival&&!review.dice.length&&!keep)return <Stack className="quest-contract">
+    <h2>Missing shipment</h2>
+    <p>No Contraband remains to deliver. No payment or Item.</p>
+    <p className="quest-risk">The Cartel will remember the loss.{(state.quests?.favor.cartel ?? 0)-1<=policy.retaliation && ' Expect the Enforcer.'}</p>
+    <Button disabled={busy} onClick={()=>act(review.decision?'SETTLE_QUEST':'REVIEW_HANDOVER')}>
+      {review.decision?'Continue to Camp':'Report loss'}
+    </Button>
+  </Stack>;
   return (
     <Stack gap="xs" className="quest-contract">
       <h2>Special Delivery</h2>
@@ -112,16 +121,16 @@ export function Handover({
         <ul className="caravan-dice">
           {(review.decision ? quote.dice : review.dice).map((d) => (
             <li key={d.id}>
-              <button type="button" aria-label={'Inspect ' + label(d)} onClick={() => show(d.id)}>
+              <button type="button" aria-label={'Inspect ' + label(d,false)} onClick={() => show(d.id)}>
                 <small>
-                  {d.slot} {d.index + 1} · #{d.id}
+                  {d.slot} {d.index + 1}
                 </small>
                 <DieEffectsLabel effects={state.diceInventory.instances[d.id].effects} />
               </button>
               {!review.decision && (
                 <input
                   type="checkbox"
-                  aria-label={'Deliver ' + label(d)}
+                  aria-label={'Deliver ' + label(d,false)}
                   disabled={busy}
                   checked={review.selected.includes(d.id)}
                   onChange={() => submit({ ...questCommand(q, 'SELECT_SPECIMEN'), dieId: d.id })}
@@ -142,12 +151,12 @@ export function Handover({
         />
       )}
       <b>
-        {keep ? 'Keep everything' : quote.dice.length + ' whole Dice removed, including all Forged effects'} ·{' '}
-        {keep ? 0 : quote.gold} Gold · {!keep && quote.complete ? q.allowance : 0} Item picks
+        {keep ? 'Keep everything' : quote.dice.length + (quote.dice.length === 1 ? ' whole Die' : ' whole Dice') + ' removed, including all Forged effects'} ·{' '}
+        {keep ? 0 : quote.gold} Gold · {!keep && quote.complete ? 'Choose ' + q.allowance + (q.allowance === 1 ? ' Item' : ' Items') : 'No Item'}
       </b>
+      {q.arrival && <small>Full contract · {q.terms.expectedGold} Gold and 1 Item</small>}
       <small>
-        Only permanent Contraband earns payment. No appreciation. Full shipment pays double value, including
-        extras.
+        {q.arrival?'Only requested levels earn Gold. Entire selected Dice and their other effects leave your inventory.':'Only permanent Contraband earns payment. No appreciation. Full shipment pays double value, including extras.'}
       </small>
       {(keep || !quote.complete) && (
         <p className="quest-risk">
@@ -203,7 +212,7 @@ export function Police({ state: s, submit }: { state: GameState; submit: (a: Act
                   Run · {policy.escape * 100}% escape. Evading costs trust. On failure the Police act first.
                 </p>
                 <p>
-                  Attack · Act first. Win to clear this Round and stop patrols this Chapter. Lose and risk 1 Heart and confiscation before the Round.
+                  Attack · Act first. Win to {s.shop?.road?'':'clear this Round and '}stop patrols this Chapter. Lose and risk 1 Heart and confiscation before the Round.
                 </p>
               </>
             )}
@@ -212,7 +221,7 @@ export function Police({ state: s, submit }: { state: GameState; submit: (a: Act
               {currentQuest(s)?.cartel ? ' and abandon Special Delivery without pay' : ''}.{' '}
               {dice.length || currentQuest(s)?.cartel ? 'The Cartel will remember.' : ''}
             </p>
-            <b>Confiscation · {dice.length} whole Dice, all attached effects, no payment. Storage protected.</b>
+            <b>Confiscation · {dice.length} whole {dice.length===1?"Die":"Dice"}, all attached effects, no payment. Storage protected.</b>
             {dice.map((d) => (
               <div key={d.id}>{label(d)}</div>
             ))}

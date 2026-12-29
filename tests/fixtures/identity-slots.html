@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Local identity review</title>
+<p>Preparing three isolated review slots…</p>
+<script type="module">
+  import { IndexedDbRunRepository } from '/src/game/runRepository.ts';
+  import { newRun } from '/src/game/engine.ts';
+  import { scenarioById } from '/src/game/scenarios.ts';
+  import { exactInferno } from '/src/game/scoreMath.ts';
+  import { sessionForState, chunkForResolution } from '/src/game/ledger.ts';
+  import { checkpoint } from '/src/dev/identity/campaign.ts';
+
+  if (import.meta.env.DEV) {
+    const repo = new IndexedDbRunRepository('identity-review-parallel-2');
+    const {run,chunks} = checkpoint('camp',2);
+    await repo.remove('normal');
+    await repo.commit('normal',run.session,chunks);
+    for (const [slot,level] of [['daily',4],['scenario',5]]) {
+      const scenario = slot === 'scenario' ? scenarioById('extra-die') : undefined;
+      const state = newRun('identity-review-'+slot, undefined, scenario ? {scenario} : {rulesRevision:23}).state;
+      state.engulfmentLevel = level;
+      state.infernoMultiplier = exactInferno(level);
+      await repo.remove(slot);
+      await repo.commit(slot, sessionForState(state), [chunkForResolution(state,null,null,0)], scenario);
+    }
+    location.replace('/camp-review?identity=parallel&level=2');
+  }
+</script>
+</html>

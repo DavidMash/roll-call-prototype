@@ -1,3 +1,4 @@
+import { firewoodHistory } from './firewoodHistory';
 import { decimalPips } from './scoring';
 import { TREASURIES } from './treasuries';
 import { kingdomInfo, KINGDOMS } from './kingdoms';
@@ -121,9 +122,13 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
       const {opponentName,kind,attempt,result,destination,goldChange,temperChange} = event.settlement;
       const loop = result.stalemate;
       return ['BATTLE',kind,opponentName,'attempt '+attempt,result.outcome,result.reason,
+        ...(event.settlement.power ? ['POWER ×'+event.settlement.power.opponent,
+          ...(event.settlement.power.ally ? ['Ally POWER ×'+event.settlement.power.ally] : [])] : []),
         ...(loop ? [loop.classification, loop.explanation, 'Turn '+result.turn, loop.actions+' actions',
           'Refreshes '+loop.refreshes.human+' vs '+loop.refreshes.opponent, 'Difference '+loop.differential] : []),
         result.humanScore+' vs '+result.opponentScore,result.livesBefore+' → '+result.livesAfter+' Lives',
+        ...(event.settlement.hexerGold?.stolen ? [event.settlement.hexerGold.stolen+'G stolen',
+          event.settlement.hexerGold.refund+'G returned'] : []),
         goldChange+'G',temperChange+'T',destination].join(' · ');
     }
     case 'chapter_inferno': return `Campfire · Chapter ${event.chapter} · ${event.step}${event.power === undefined ? '' : ' · ×'+event.power.toFixed(2)}`;
@@ -239,7 +244,7 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
     case 'engulfment_attempted': return `ENGULFMENT · Camp ${number(event.shopVisitId)} · ${event.success ? 'SUCCESS' : 'OFFERING REJECTED'}`
       + ` · selected Flames ${event.selectedInstanceIds.join(', ') || 'none'} · joint power ×${number(event.selectedEffectivePower)}`
       + ` · earned factor ×${number(event.earnedInfernoFactor)} · Inferno ×${number(event.infernoMultiplierBefore)} → ×${number(event.infernoMultiplierAfter)}`;
-    case 'inferno_evaluated': return `INFERNO EVALUATION · ${event.evaluation.success ? 'READY' : 'NOT YET'} · effective ×${number(event.evaluation.effectiveValue)} / ×${number(event.evaluation.threshold)} · meter ${number((event.evaluation.previousReadiness ?? 0) * 100)}% → ${number(event.evaluation.readiness * 100)}% · ${event.evaluation.flames.length} Flame${event.evaluation.flames.length === 1 ? '' : 's'}`;
+    case 'inferno_evaluated': return `INFERNO EVALUATION · ${event.evaluation.success ? 'READY' : 'NOT YET'} · effective ×${number(event.evaluation.effectiveValue)}${event.evaluation.flameInterest < 0 ? " + Die · Tier " + event.evaluation.tier : " / ×" + number(event.evaluation.threshold)} · meter ${number((event.evaluation.previousReadiness ?? 0) * 100)}% → ${number(event.evaluation.readiness * 100)}% · ${event.evaluation.flames.length} Flame${event.evaluation.flames.length === 1 ? '' : 's'}`;
     case 'inferno_suspension_changed': return `INFERNO · ${event.suspended ? 'SUSPENDED' : 'REACTIVATED'} · ${event.reason}`;
     case 'boss_state_changed': {
       const name = (legacy: string) => event.treasury ? TREASURIES[event.treasury].name : event.kingdom
@@ -329,7 +334,7 @@ export function renderGroupedRunHistoryV2(events: readonly RunHistoryV2Event[], 
   const classification = classifyRunHistoryV2Timelines(events, coverage);
   const lines: string[] = [];
   let group = '';
-  for (const event of events) {
+  for (const event of firewoodHistory(events).events) {
     const nextGroup = `${event.round}:${event.attempt}`;
     if (nextGroup !== group) {
       group = nextGroup;

@@ -7,6 +7,8 @@ import { installRunState,enterRun,readRunState } from './uiHelpers';
 import { seenKeysForTopic, TIP_CATALOG } from '../src/tips/catalog';
 
 test.beforeEach(async ({page})=>{
+  const next=page.getByRole('button',{name:/Skip dialogue/});
+  await page.addLocatorHandler(next,()=>next.click());
   await page.addInitScript(keys=>localStorage.setItem('roll-call:tips-progress',JSON.stringify({version:2,seen:keys})),TIP_CATALOG.flatMap(t=>seenKeysForTopic(t.id)));
 });
 for(const group of ['Treasury','Final Trial']) test('Instant still waits · '+group,async({page},info)=>{

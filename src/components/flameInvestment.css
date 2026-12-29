@@ -9,8 +9,11 @@
 @media (min-width: 768px) {
   .fire-keeping-section .fire-keeping-card { min-height: 380px; }
 }
-.fire-keeping-card .fire-keeping-stoke { margin-top: auto; }
-.fire-keeping-card input[type=range] { width: 100%; accent-color: #ff9933; min-height: 32px; margin: 2px 0; }
+.fire-keeping-card .fire-keeping-stoke { margin:8px 0 0; }
+.fire-keeping-stoke .stoke-exact { display:grid; grid-template-columns:56px 50px minmax(0,1fr); gap:4px; }
+.fire-keeping-stoke :is(button,input) { height:42px; min-width:0; padding-inline:4px; }
+.stoke-exact input { font:inherit; font-size:16px; background:#161616; color:white; border:1px solid #716655; border-radius:6px; }
+.fire-keeping-section .fire-keeping-card { overflow-anchor:none; }
 .stoke-compare { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
 .stoke-compare > div { padding: 7px; color: #ccc; background: #181818; border-radius: 5px; font-size: .87rem; }
 .stoke-compare strong { display: block; color: white; }

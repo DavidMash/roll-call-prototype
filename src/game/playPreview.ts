@@ -45,7 +45,8 @@ export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds:
   const qualification = planQualification(dice, hand, selectedDieIds, { roundState: board.dieRoundState, claims });
   const previewRuntime = new Map(dice.filter((die): die is CollectibleDie => die.owner === 'player')
     .map(die => [die.id, structuredClone(board.dieRoundState[die.id])]));
-  let spendableGold = board.gold;
+  const account=board.participant?.hexer;
+  let spendableGold = board.gold + (account ? Math.min(account.available,5-account.stolen) : 0);
   let greedyBriberyGold = 0;
   const grease = flameByType(board, 'greaseTheEngine');
   let previewCharge = board.chargeXMult;
@@ -142,7 +143,7 @@ export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds:
       && item.active.hand === hand).length} active Little Inferno item(s)` });
   const xMult = composeXMult(xMultFactors);
   const effectiveXMult = Number((xMult * snapshot.bossFactor).toFixed(12));
-  const score = finalizeScore(exactHalfPips ? decimalPips(exactHalfPips) : pips, stats.handMultiplier, effectiveXMult, snapshot.infernoMultiplier).finalScore;
+  const score = finalizeScore(exactHalfPips ? decimalPips(exactHalfPips) : pips, stats.handMultiplier, effectiveXMult, snapshot.infernoMultiplier, board.participant?.npcPower).finalScore;
   return { hand, pips, ...(exactHalfPips && {exactPips: decimalPips(exactHalfPips)}), multiplier: stats.handMultiplier, xMult, bossFactor: snapshot.bossFactor, effectiveXMult,
     infernoMultiplier: snapshot.infernoMultiplier, score: battleHandScore(board.participant, hand, score),
     ...(board.participant?.quicken && {ordinaryScore: score}),

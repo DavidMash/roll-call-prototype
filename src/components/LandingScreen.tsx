@@ -1,3 +1,6 @@
+import {useHybrid,words} from './pixel/ink';
+import {fireIdentity} from './infernoPalette';
+import './livingMark.css';
 import { Alert, Button, Group, Modal, Paper, Stack, Tabs, Text, Title, UnstyledButton } from '@mantine/core';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { chapterPosition } from '../game/chapters';
@@ -13,8 +16,26 @@ const infernoLetters = [...'INFERNO'];
 
 const lifeDisplay = (lives: number) => '♥'.repeat(Math.max(0, lives));
 
-export function LandingScreen({ unavailable, failedLoads, resumableRun, records, daily, accountId, admin, gate, freePlayChoice, scenarioChoice,
+export function LandingMark() {
+  const native=useHybrid();
+  return <>
+    <span className="landing-title-main" aria-hidden="true" data-testid="landing-roll-call-title">
+      <span className="landing-title-word landing-title-roll">ROLL</span>
+      <span className="landing-title-word landing-title-call">CALL</span>
+    </span>
+    <span className="landing-inferno" aria-hidden="true" data-testid="landing-inferno-title">
+      {infernoLetters.map((letter, index) => <span key={`${letter}-${index}`} style={{
+        '--inferno-delay': `${.88 + index * .06}s`,
+        '--inferno-flicker-duration': `${1.55 + index * .08}s`,
+      } as CSSProperties}>{letter}{native&&<svg aria-hidden="true" viewBox="0 0 7 10" preserveAspectRatio="none"><path d={words[letter]} fill="currentColor"/></svg>}</span>)}
+    </span>
+  </>;
+}
+
+export function LandingScreen({ identityLevel, quiet, unavailable, failedLoads, resumableRun, records, daily, accountId, admin, gate, freePlayChoice, scenarioChoice,
   onDaily, onContinue, onNewRun, onScenarios, onDiceAnimationTester, onOpenPlayer }: {
+  identityLevel?: number;
+  quiet?: boolean;
   unavailable?: { normal: boolean; daily: boolean; scenario: boolean };
   failedLoads?: string[];
   resumableRun: GameState | null;
@@ -32,15 +53,23 @@ export function LandingScreen({ unavailable, failedLoads, resumableRun, records,
   onDiceAnimationTester: () => void;
   onOpenPlayer: (playerId: string) => void;
 }) {
+  const [hidden,setHidden] = useState(()=>typeof document!=='undefined' && document.hidden);
+  useEffect(()=>{
+    const update=()=>setHidden(document.hidden);
+    document.addEventListener('visibilitychange',update);
+    return ()=>document.removeEventListener('visibilitychange',update);
+  },[]);
   const [confirmingNewRun, setConfirmingNewRun] = useState(false);
   const [dailyDetailsOpen, setDailyDetailsOpen] = useState(false);
   const [dailyTab, setDailyTab] = useState<string | null>('today');
   const [dailyRefreshing, setDailyRefreshing] = useState(false);
-  const position = resumableRun ? chapterPosition(resumableRun.round) : null;
+  const position = resumableRun ? chapterPosition(resumableRun.round +
+    ((resumableRun.rulesRevision ?? 1) >= 26 && chapterPosition(resumableRun.round).chapterRound === 6 && (resumableRun.infernoVisit ||
+      (resumableRun.shop?.kind === 'post_boss' && !resumableRun.bust)) ? 1 : 0)) : null;
   const summary = resumableRun && position
-    ? `C${position.chapterNumber} R${position.chapterRound} · ${formatPlayerNumber(resumableRun.gold)}G · ${lifeDisplay(resumableRun.lives)}` : '';
+    ? `${position.chapterNumber>1?`C${position.chapterNumber} `:""}R${position.chapterRound} · ${formatPlayerNumber(resumableRun.gold)}G · ${lifeDisplay(resumableRun.lives)}` : '';
   const continueLabel = resumableRun && position
-    ? `Continue Free Play, Chapter ${position.chapterNumber} Round ${position.chapterRound}, ${formatPlayerNumber(resumableRun.gold)} Gold, ${formatPlayerNumber(resumableRun.lives)} ${resumableRun.lives === 1 ? 'life' : 'lives'}` : '';
+    ? `Continue Free Play, ${position.chapterNumber>1?`Chapter ${position.chapterNumber} `:""}Round ${position.chapterRound}, ${formatPlayerNumber(resumableRun.gold)} Gold, ${formatPlayerNumber(resumableRun.lives)} ${resumableRun.lives === 1 ? 'life' : 'lives'}` : '';
   const showHighestScore = records.highestScore !== null && BigInt(records.highestScore) > 0n;
   const showFurthestRound = records.furthestRoundReached !== null && records.furthestRoundReached > 1;
   const hasSecondaryFreePlay = resumableRun !== null && !freePlayChoice;
@@ -80,19 +109,11 @@ export function LandingScreen({ unavailable, failedLoads, resumableRun, records,
 
   return <>
     <main className="landing-screen" aria-labelledby="landing-title">
-      <header className="landing-title-block">
+      <header className="landing-title-block" data-logo={identityLevel===undefined?undefined:'B'}
+        data-quiet={hidden||quiet} {...(identityLevel===undefined?{}:fireIdentity(identityLevel))}>
         <Text className="landing-kicker" aria-hidden="true">HOW FAR WILL YOU GO?</Text>
         <Title id="landing-title" order={1} aria-label="Roll Call Inferno">
-          <span className="landing-title-main" aria-hidden="true" data-testid="landing-roll-call-title">
-            <span className="landing-title-word landing-title-roll">ROLL</span>
-            <span className="landing-title-word landing-title-call">CALL</span>
-          </span>
-          <span className="landing-inferno" aria-hidden="true" data-testid="landing-inferno-title">
-            {infernoLetters.map((letter, index) => <span key={`${letter}-${index}`} style={{
-              '--inferno-delay': `${.88 + index * .06}s`,
-              '--inferno-flicker-duration': `${1.55 + index * .08}s`,
-            } as CSSProperties}>{letter}</span>)}
-          </span>
+          <LandingMark />
         </Title>
       </header>
       <Stack className="landing-content" gap="sm" align="stretch">

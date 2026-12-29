@@ -126,7 +126,7 @@ test('fresh Chapter one through the Inferno into a restored, playable Hunter Que
   });
 
   for (const action of trace.trace as Action[]) await performAction(page, action);
-  await expect(button('Skip dialogue')).toHaveCount(0);
+  await expect(button('Continue · Skip dialogue')).toHaveCount(0);
   const accept = button('Accept Quest');
   await expect(accept).toBeVisible();
   await page.screenshot({ path: info.outputPath('hunter-offer.png') });
@@ -179,7 +179,7 @@ for (const scenario of [
           expect(q.character).toBe(state.round === 7 ? scenario.opening : scenario.next);
           await button(state.round === 7 ? 'Accept Quest' : 'Decline').click();
         } else {
-          if (await button('Skip dialogue').isVisible()) await button('Skip dialogue').click();
+          if (await button('Continue · Skip dialogue').isVisible()) await button('Continue · Skip dialogue').click();
           if (!q.delivery?.decision) await button('Hand over all Cargo').click();
           else {
             await button('Confirm handover').click();

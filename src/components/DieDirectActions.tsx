@@ -15,17 +15,28 @@ function capacityStyle(type: 'chameleon' | 'furnace' | 'tank', remaining: number
   } as CSSProperties;
 }
 
-export function directActionCount(die: CollectibleDie): number {
-  return Number(!!effectOf(die, 'chameleon')) + Number(!!effectOf(die, 'furnace'))
-    + Number(!!effectOf(die, 'tank'));
+type DirectAction = Extract<Action, {type:'INVOKE_CHAMELEON'|'DEPLOY_TANK'|'FEED_FURNACE'}>;
+
+export function directActions(die: CollectibleDie) {
+  const dieId = die.id;
+  return {
+    chameleon: effectOf(die,'chameleon') && {type:'INVOKE_CHAMELEON', dieId},
+    tank: effectOf(die,'tank') && {type:'DEPLOY_TANK', dieId},
+    furnace: effectOf(die,'furnace') && {type:'FEED_FURNACE', dieId, amount:1},
+  } satisfies Record<string, DirectAction | undefined>;
 }
 
-export function DieDirectActions({ board, die, busy, actionsEnabled, submit }: {
+export function directActionCount(die: CollectibleDie): number {
+  return Object.values(directActions(die)).filter(Boolean).length;
+}
+
+export function DieDirectActions({ board, die, busy, actionsEnabled, submit, check = action => validateAction(board, action) }: {
   board: Board;
   die: CollectibleDie;
   busy: boolean;
   actionsEnabled: boolean;
-  submit: (action: Action) => void;
+  submit: (action: DirectAction) => void;
+  check?: (action: DirectAction) => string | null | undefined;
 }) {
   if (board.phase !== 'round') return null;
   const unavailable = busy || !actionsEnabled ? 'Gameplay controls are temporarily unavailable.' : null;
@@ -33,23 +44,23 @@ export function DieDirectActions({ board, die, busy, actionsEnabled, submit }: {
   const chameleonRuntime = effectRuntime(board.dieRoundState[die.id], chameleon);
   const chameleonCapacity = chameleon ? invocationCapacity(chameleon) : 0;
   const chameleonRemaining = chameleonRuntime?.invocationsRemaining ?? chameleonCapacity;
-  const chameleonAction: Action = { type: 'INVOKE_CHAMELEON', dieId: die.id };
-  const chameleonReason = unavailable ?? (chameleon ? validateAction(board, chameleonAction) : null);
+  const actions = directActions(die);
+  const chameleonReason = unavailable ?? (actions.chameleon ? check(actions.chameleon) ?? null : null);
   const furnace = effectOf(die, 'furnace');
   const furnaceRuntime = effectRuntime(board.dieRoundState[die.id], furnace);
   const furnaceFed = furnaceRuntime?.furnaceGoldFed ?? 0;
   const furnaceRemaining = Math.max(0, CONFIG.furnaceMaxGoldPerRound - furnaceFed);
-  const furnaceAction: Action = { type: 'FEED_FURNACE', dieId: die.id, amount: 1 };
-  const furnaceReason = unavailable ?? (furnace ? validateAction(board, furnaceAction) : null);
+
+  const furnaceReason = unavailable ?? (actions.furnace ? check(actions.furnace) ?? null : null);
   const tank = effectOf(die, 'tank');
   const tankRuntime = effectRuntime(board.dieRoundState[die.id], tank);
   const tankDeployed = tankRuntime?.tankDeployed === true;
-  const tankAction: Action = { type: 'DEPLOY_TANK', dieId: die.id };
-  const tankReason = unavailable ?? (tank ? validateAction(board, tankAction) : null);
+
+  const tankReason = unavailable ?? (actions.tank ? check(actions.tank) ?? null : null);
   const tankBonus = tank ? CONFIG.tankScoringPips * tank.level : 0;
 
   if (!chameleon && !furnace && !tank) return null;
-  return <div className="die-direct-actions" aria-label={`Direct actions for die ${die.id}`}>
+  return <div className="die-direct-actions" aria-label={`Direct actions for die ${board.dice.findIndex(d => d.id === die.id) + 1}`}>
     {chameleon && <Button size="compact-xs" variant="light" color="grape"
       className="die-direct-action chameleon-direct-action" disabled={chameleonReason !== null}
       title={`Change this face to the most common face among your other dice. ${chameleonRemaining} of ${chameleonCapacity} Uses remaining.${chameleonReason ? ` Unavailable: ${chameleonReason}` : ''}`}
@@ -57,7 +68,7 @@ export function DieDirectActions({ board, die, busy, actionsEnabled, submit }: {
       data-action-remaining={chameleonRemaining} data-action-capacity={chameleonCapacity}
       data-testid={`chameleon-action-${die.id}`}
       style={capacityStyle('chameleon', chameleonRemaining, chameleonCapacity)}
-      onClick={event => { event.stopPropagation(); submit(chameleonAction); }}>
+      onClick={event => { event.stopPropagation(); submit(actions.chameleon!); }}>
       <span>USE</span><DieTypeIcon type="chameleon" size={16} />
     </Button>}
     {furnace && <Button size="compact-xs" variant="light" color="yellow"
@@ -67,7 +78,7 @@ export function DieDirectActions({ board, die, busy, actionsEnabled, submit }: {
       data-action-remaining={furnaceRemaining} data-action-capacity={CONFIG.furnaceMaxGoldPerRound}
       data-testid={`furnace-action-${die.id}`}
       style={capacityStyle('furnace', furnaceRemaining, CONFIG.furnaceMaxGoldPerRound)}
-      onClick={event => { event.stopPropagation(); submit(furnaceAction); }}>
+      onClick={event => { event.stopPropagation(); submit(actions.furnace!); }}>
       <span>FEED</span><DieTypeIcon type="furnace" size={16} />
     </Button>}
     {tank && <Button size="compact-xs" variant="light" color="red"
@@ -81,7 +92,7 @@ export function DieDirectActions({ board, die, busy, actionsEnabled, submit }: {
       data-tank-deployed={tankDeployed || undefined}
       data-testid={`tank-action-${die.id}`}
       style={capacityStyle('tank', tankDeployed ? 1 : 0, 1)}
-      onClick={event => { event.stopPropagation(); submit(tankAction); }}>
+      onClick={event => { event.stopPropagation(); submit(actions.tank!); }}>
       <span>{tankDeployed ? 'ACTIVE' : 'DEPLOY'}</span><DieTypeIcon type="tank" size={16} />
     </Button>}
   </div>;

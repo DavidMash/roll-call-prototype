@@ -89,7 +89,7 @@ test('a Flame zap connects the triggering badge to the meter and counts up to th
 });
 
 test('Jump Start zaps once for each die that adds Charge in a Manual Reroll', async ({ page }) => {
-  const state = newRun('jump-start-zaps').state;
+  const state = newRun('jump-start-zaps', undefined, { rulesRevision: 23 }).state;
   placeFlameInstance(state, 'jumpStart', 100);
   recalculateMaxCharge(state);
   await installRunState(page, state, 'sequenced');
@@ -115,7 +115,7 @@ test('Jump Start zaps once for each die that adds Charge in a Manual Reroll', as
 for (const width of [320, 1280]) {
   test(`a full Charge meter and its button stay stable when armed at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    const state = newRun('electric-charge').state;
+    const state = newRun('electric-charge', undefined, { rulesRevision: 23 }).state;
     state.stats.rounds[0].target = state.target = 1_000_000n;
     placeFlameInstance(state, 'burnItDown', 100);
     recalculateMaxCharge(state);

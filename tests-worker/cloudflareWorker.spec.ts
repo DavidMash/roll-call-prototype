@@ -1,3 +1,4 @@
+import { journey } from '../src/dev/camp/journey';
 import { kingdomFixture } from '../src/dev/kingdoms/fixtures';
 import { hexerChapterStart } from '../src/dev/characters/hexerChapterFixtures';
 import { hunterScenario, hunterPlay } from '../src/dev/characters/hunterFixtures';
@@ -185,47 +186,6 @@ function dailyBestAction(game: GameState): Action {
     : { type: 'MANUAL_REROLL', dieIds: [dice[0].id] };
 }
 
-function dailyAutomaticAction(game: GameState): Action | null {
-  if (game.phase === 'round') return dailyBestAction(game);
-  if (game.phase === 'roundSummary') return { type: 'CONTINUE_ROUND_SUMMARY' };
-  if (game.phase === 'infernoMeter') return { type: 'CONTINUE_INFERNO_METER' };
-  if (game.phase === 'inferno') return { type: 'CONTINUE_INFERNO_EVALUATION' };
-  if (game.phase === 'shop') {
-    if (!game.bust && game.shop?.encounterIntro && !game.shop.encounterIntro.acknowledged)
-      return { type: 'CONTINUE_BOSS_INTRO' };
-    if (game.shop?.stage === 'shop') return { type: 'SET_SHOP_STAGE', stage: 'train' };
-    if (game.shop?.stage === 'train' && game.flameSlots.some(Boolean))
-      return { type: 'SET_SHOP_STAGE', stage: 'flames' };
-    if (game.shop?.exitUnlocked === false) return { type: 'UNLOCK_SHOP_EXIT' };
-    if (game.bust) return { type: 'RETRY_ROUND' };
-    return game.shop?.kind === 'post_boss' ? { type: 'NEXT_CHAPTER' } : { type: 'NEXT_ROUND' };
-  }
-  if (game.phase === 'specialOffer') {
-    if (game.specialOffer!.acquired) return { type: 'CONTINUE_SPECIAL_OFFER' };
-    const offer = game.specialOffer!.offers.find(item => item.type !== 'timeTravel') ?? game.specialOffer!.offers[0];
-    return { type: 'CHOOSE_SPECIAL_OFFER', offerId: offer.id, scope: itemRewardScope(game.specialOffer!) };
-  }
-  if (game.phase === 'flameSelection') return game.flameSelection!.acquired
-    ? { type: 'CONTINUE_FLAME_SELECTION' }
-    : { type: 'CHOOSE_FLAME', offerId: game.flameSelection!.offers[0].id,
-        ...(game.flameSlots.every(Boolean) ? { replaceSlot: 0 as const } : {}) };
-  return null;
-}
-
-function dailyActionStream(seed: string, limit: number): Action[] {
-  let state = newRun(seed).state;
-  const actions: Action[] = [];
-  while (actions.length < limit) {
-    const action = dailyAutomaticAction(state);
-    if (!action) break;
-    const next = dispatch(state, action);
-    if (next.error) throw new Error(next.error);
-    actions.push(action);
-    state = next.state;
-  }
-  return actions;
-}
-
 async function snapshot(seed: string, options?: { offer?: boolean; actions?: number; score?: bigint;
   round?: number; slot?: 'normal' | 'daily'; ruleset?: SnapshotRuleset; lost?: boolean }): Promise<PortableRunSnapshot> {
   const repository = new MemoryRunRepository();
@@ -247,10 +207,14 @@ async function snapshot(seed: string, options?: { offer?: boolean; actions?: num
   const chunks = [initial.ledgerChunk];
   let state = initial.state;
   if (options?.actions) {
+    // The repeated tab actions need a settled Camp with both services.
+    state.round = 4;
+    state.campLevel = 2;
     const historyStart = state.nextHistorySeq;
     const ledger = ledgerForState(state);
     const ledgerEventCount = ledger.events.length;
     new Resolver(state, { next: () => .25 }).openShop();
+    delete state.shop!.arrival;
     // Entering the shop is normally part of the preceding committed transition.
     // This fixture starts there directly, so discard only those setup events.
     state.nextHistorySeq = historyStart;
@@ -366,7 +330,8 @@ async function scenarioIds(context: BrowserContext, accountId: string): Promise<
     .map(completion => completion.scenarioId).sort();
 }
 
-test.describe.configure({ mode: 'serial' });
+// Every case resets local data. Keep one worker without skipping independent cases on a failure.
+test.describe.configure({ mode: 'default' });
 
 test('the sign-in gate and two-page welcome preserve runs and remember dismissal across devices', async ({ browser, request }) => {
   await reset(request);
@@ -561,7 +526,7 @@ test('game preferences follow the account to a fresh device and menu shortcuts w
     const openMenu = async (device: BrowserContext) => {
       const page = await device.newPage();
       await page.goto('/');
-      await page.getByRole('button', { name: /Continue Free Play, Chapter 1 Round 1/i }).click();
+      await page.getByRole('button', { name: /Continue Free Play, Round 1/i }).click();
       await page.getByRole('button', { name: 'Open menu' }).click();
       return { page, menu: page.getByRole('dialog', { name: 'Menu' }) };
     };
@@ -641,7 +606,7 @@ test('fresh local account can start Free Play and acknowledge a lesson across ta
     await welcome.getByRole('button', { name: 'Next: Game modes' }).click();
     await welcome.getByRole('button', { name: 'Let’s play' }).click();
     await page.getByRole('button', { name: 'FREE PLAY', exact: true }).click();
-    await page.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(page.getByTestId('play-action')).toBeVisible();
     const card = page.getByTestId('tip-card');
     await expect(card).toContainText('WELCOME TO ROLL CALL');
     const seen = async () => (await (await context.request.get('/api/tips', {
@@ -658,8 +623,7 @@ test('fresh local account can start Free Play and acknowledge a lesson across ta
     const second = await context.newPage();
     await second.goto('/?speed=instant');
     await second.getByRole('button', { name: /Continue Free Play/ }).click();
-    const continueMap = second.getByTestId('run-map-transition');
-    if (await continueMap.isVisible()) await second.getByTestId('run-action-row').getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(second.getByTestId('play-action')).toBeVisible();
     await expect(second.getByTestId('tip-card')).toContainText('WELCOME TO ROLL CALL');
     await card.getByRole('button', { name: 'GOT IT' }).click();
     await expect.poll(seen).toContain('welcome@1');
@@ -1374,13 +1338,13 @@ test('account avatars cover sign-in states, failures, switches, and the mobile H
     await expect(aliceButton.locator('img')).toHaveCount(0);
     await page.keyboard.press('Escape');
     const standaloneBox = await aliceButton.boundingBox();
-    await page.getByRole('button', { name: /Continue Free Play, Chapter 1 Round 1/i }).click();
+    await page.getByRole('button', { name: /Continue Free Play, Round 1/i }).click();
 
     const embeddedAccount = page.locator('.top-hud').getByRole('button', { name: `${aliceProfile.displayName} account` });
     const menu = page.getByRole('button', { name: 'Open menu' });
-    const [accountBox, menuBox, goldBox, temperBox, livesBox] = await Promise.all([
+    const [accountBox, menuBox, goldBox, livesBox] = await Promise.all([
       embeddedAccount.boundingBox(), menu.boundingBox(), page.getByTestId('stat-gold').boundingBox(),
-      page.getByTestId('stat-temper').boundingBox(), page.getByTestId('stat-lives').boundingBox(),
+      page.getByTestId('stat-lives').boundingBox(),
     ]);
     expect(accountBox).not.toBeNull(); expect(menuBox).not.toBeNull();
     expect(accountBox!.width).toBe(menuBox!.width);
@@ -1388,7 +1352,7 @@ test('account avatars cover sign-in states, failures, switches, and the mobile H
     expect(accountBox!.x).toBeLessThan(menuBox!.x);
     expect(Math.abs(accountBox!.y - menuBox!.y)).toBeLessThan(1);
     expect(goldBox!.y).toBeLessThan(livesBox!.y);
-    expect(temperBox!.y).toBeLessThan(livesBox!.y);
+    await expect(page.getByTestId('stat-temper')).toHaveCount(0);
 
     await page.setViewportSize({ width: 320, height: 568 });
     const [narrowAccount, narrowMenu] = await Promise.all([embeddedAccount.boundingBox(), menu.boundingBox()]);
@@ -1679,7 +1643,7 @@ test('playtest notes are retry-safe and archived runs remain explorable after ac
 
     const page = await alice.newPage();
     await page.goto('/');
-    await page.getByRole('button', { name: /Continue Free Play, Chapter 1 Round 1/i }).click();
+    await page.getByRole('button', { name: /Continue Free Play, Round 1/i }).click();
     await page.getByRole('button', { name: 'Open menu' }).click();
     await page.getByRole('button', { name: 'Add a playtest note' }).click();
     await expect(page.getByText('What’s this feedback about?')).toBeVisible();
@@ -1737,6 +1701,8 @@ test('playtest notes are retry-safe and archived runs remain explorable after ac
       screen: string | null; latestActionId: number | null }>; events: Array<{ kind: string }> };
     expect(detail.notes).toHaveLength(4);
     expect(detail.notes.find(note => note.body === 'The opening roll felt great.')).toMatchObject({
+      diagnostics: {mode:'normal', build:expect.stringMatching(/^(?:7g1|[a-f0-9]{12})$/), accepted:first.committedActionId, durable:first.committedActionId,
+        archived:expect.any(Number), width:expect.any(Number), pending:expect.any(Boolean)},
       scope: 'mid_run', round: 1, screen: 'round', latestActionId: first.committedActionId,
     });
     expect(detail.events.some(event => event.kind === 'run_started')).toBe(true);
@@ -1848,7 +1814,7 @@ test('reports an event-heavy full-bundle sync and resumes an open Special Offer 
     await login(destination, 'offer-player');
     const page = await destination.newPage();
     await page.goto('/');
-    await page.getByRole('button', { name: /Continue Free Play, Chapter 1 Round 3/i }).click();
+    await page.getByRole('button', { name: /Continue Free Play, Round 3/i }).click();
     const card = page.getByLabel('Care Package, Common Special Offer');
     await expect(card).toBeVisible();
     await card.getByRole('button', { name: 'CHOOSE' }).click();
@@ -1901,13 +1867,13 @@ test('restores a partially claimed Item reward to a fresh device through D1 and 
     expect(upload.ok(), await upload.text()).toBe(true);
     const first = await source.newPage();
     await first.goto('/');
-    await first.getByRole('button', { name: /Continue Free Play, Chapter/ }).click();
+    await first.getByRole('button', { name: /^Continue Free Play, (?:Chapter [0-9,]+ )?Round / }).click();
     await first.locator('.special-offer-card').nth(1).getByRole('button', { name: 'TAKE', exact: true }).click();
     const offers = initial.state.specialOffer!.offers;
     await expect.poll(async () => (await remoteState()).specialOffer?.reward?.claimedOfferIds).toEqual([offers[1].id]);
     const second = await destination.newPage();
     await second.goto('/');
-    await second.getByRole('button', { name: /Continue Free Play, Chapter/ }).click();
+    await second.getByRole('button', { name: /^Continue Free Play, (?:Chapter [0-9,]+ )?Round / }).click();
     await expect(second.locator('.special-offer-heading')).toContainText('Choose 1 more Item');
     const cards = second.locator('.special-offer-card');
     await expect(cards.nth(1).getByRole('button', { name: 'TAKEN' })).toBeDisabled();
@@ -1967,7 +1933,7 @@ for (const [revision, payment] of [[5, 150], [6, 100]] as const) {
       expect(published.ok(),await published.text()).toBe(true);
       const page=await second.newPage();
       await page.goto('/');
-      await page.getByRole('button',{name:/Continue Free Play, Chapter/}).click();
+      await page.getByRole('button',{name:/^Continue Free Play, (?:Chapter [0-9,]+ )?Round /}).click();
       await page.getByRole('button',{name:'Confirm handover',exact:true}).click();
       await page.getByRole('button',{name:'SKIP REWARD',exact:true}).click();
       await page.getByRole('dialog',{name:'Skip this reward?'}).getByRole('button',{name:'SKIP REWARD',exact:true}).click();
@@ -1997,7 +1963,7 @@ test('confirms only the selected Collector specimens after a cross-device restor
     const uploaded=await put(first.request,account,saveBody((await repo.exportSnapshot('normal'))!,crypto.randomUUID()));
     expect(uploaded.ok(),await uploaded.text()).toBe(true);
     const page=await second.newPage();await page.goto('/');
-    await page.getByRole('button',{name:/Continue Free Play, Chapter/}).click();
+    await page.getByRole('button',{name:/^Continue Free Play, (?:Chapter [0-9,]+ )?Round /}).click();
     await expect(page.getByRole('dialog',{name:/collector quest/i})).toContainText('15 Gold');
     await page.getByRole('button',{name:'Confirm handover',exact:true}).click();
     await expect.poll(async()=>{
@@ -2026,14 +1992,14 @@ test('restores a single committed Chapter Hexer and continues on another device'
     const uploaded=await put(first.request,account,saveBody((await repo.exportSnapshot('normal'))!,crypto.randomUUID()));
     expect(uploaded.ok(),await uploaded.text()).toBe(true);
     const page=await second.newPage();
-    await page.goto('/'); await page.getByRole('button',{name:/Continue Free Play, Chapter/}).click();
+    await page.goto('/'); await page.getByRole('button',{name:/^Continue Free Play, (?:Chapter [0-9,]+ )?Round /}).click();
     await expect(page.getByTestId('hexer-reveal')).toBeVisible();
     await expect(page.getByTestId('hexer-encounter')).toHaveAttribute('data-encounter-id',encounter.id);
     await page.getByTestId('hexer-continue').click();
     await expect(page.getByTestId('run-map-transition')).toBeVisible();
     await page.getByTestId('run-action-row').getByRole('button',{name:'Continue',exact:true}).click();
     await expect(page.getByTestId('manual-reroll')).toBeVisible();
-    await page.reload(); await page.getByRole('button',{name:/Continue Free Play, Chapter/}).click();
+    await page.reload(); await page.getByRole('button',{name:/^Continue Free Play, (?:Chapter [0-9,]+ )?Round /}).click();
     await expect(page.getByTestId('hexer-reveal')).toHaveCount(0);
     await expect(page.getByTestId('manual-reroll')).toBeVisible();
   } finally {await Promise.all([first.close(),second.close()]);}
@@ -2055,13 +2021,13 @@ test('continues a partial Vault reserve on a second device', async ({browser,req
     expect(uploaded.ok(),await uploaded.text()).toBe(true);
     const page = await b.newPage();
     await page.goto('/');
-    await page.getByRole('button',{name:/Continue Free Play, Chapter/}).click();
+    await page.getByRole('button',{name:/^Continue Free Play, (?:Chapter [0-9,]+ )?Round /}).click();
     const status = page.getByTestId('boss-panel');
     await expect(status).toContainText('20 / 25 Gold');
     await page.getByRole('button',{name:'Buy Reroll · 5G from reserve'}).click();
     await expect(status).toContainText('15 / 25 Gold');
     await expect(page.getByTestId('stat-gold')).toContainText(String(state.gold));
-    await page.reload(); await page.getByRole('button',{name:/Continue Free Play, Chapter/}).click();
+    await page.reload(); await page.getByRole('button',{name:/^Continue Free Play, (?:Chapter [0-9,]+ )?Round /}).click();
     await expect(status).toContainText('15 / 25 Gold');
   } finally { await a.close(); await b.close(); }
 });
@@ -2080,11 +2046,11 @@ test('restores an unclaimed Hunter Pelt on a second device and commits one incom
     expect(uploaded.ok(), await uploaded.text()).toBe(true);
     const page = await b.newPage();
     await page.goto('/');
-    await page.getByRole('button',{name:/Continue Free Play, Chapter/}).click();
+    await page.getByRole('button',{name:/^Continue Free Play, (?:Chapter [0-9,]+ )?Round /}).click();
     await page.getByRole('button',{name:'Sell incoming Pelt · 10G'}).click();
     await expect(page.getByTestId('stat-gold')).toContainText(String(state.gold + 10));
     await page.reload();
-    await page.getByRole('button',{name:/Continue Free Play, Chapter/}).click();
+    await page.getByRole('button',{name:/^Continue Free Play, (?:Chapter [0-9,]+ )?Round /}).click();
     await expect(page.locator('[data-prey="captured"]')).toBeVisible();
     await expect(page.getByTestId('pelt-decision')).toHaveCount(0);
     await expect(page.getByTestId('stat-gold')).toContainText(String(state.gold + 10));
@@ -2117,7 +2083,7 @@ test('restores a partial Quest reward and its Item sale on a second device', asy
     expect(uploaded.ok(), await uploaded.text()).toBe(true);
     const page = await second.newPage();
     await page.goto('/');
-    await page.getByRole('button', {name:/Continue Free Play, Chapter/}).click();
+    await page.getByRole('button', {name:/^Continue Free Play, (?:Chapter [0-9,]+ )?Round /}).click();
     await expect(page.getByRole('button', { name: 'TAKEN', exact: true })).toHaveCount(2);
     await expect(page.getByTestId('stat-gold')).toContainText(String(state().gold));
     await page.getByRole('button', {name:'Skip Remaining'}).click();
@@ -2138,7 +2104,7 @@ test('restores a Chapter-end Flame investment on another device', async ({browse
   const source=await browser.newContext(), destination=await browser.newContext();
   try {
     await login(source,account);await login(destination,account);
-    let state=newRun('cloud-inferno-invest').state;
+    let state=newRun('cloud-inferno-invest',undefined,{rulesRevision:23}).state;
     state.round=6;
     const resolver=new Resolver(state);
     resolver.startRound();state.score=state.target;resolver.evaluate();resolver.continueRoundSummary();
@@ -2156,8 +2122,8 @@ test('restores a Chapter-end Flame investment on another device', async ({browse
     const upload=await put(source.request,account,saveBody((await repo.exportSnapshot('normal'))!,crypto.randomUUID()));
     expect(upload.ok(),await upload.text()).toBe(true);
     const page=await destination.newPage();await page.goto('/');
-    await page.getByRole('button',{name:/Continue Free Play, Chapter/}).click();
-    await page.getByRole('slider',{name:'Gold to invest'}).press('End');
+    await page.getByRole('button',{name:/^Continue Free Play, (?:Chapter [0-9,]+ )?Round /}).click();
+    await page.getByRole('spinbutton',{name:'Gold to invest'}).press('End');
     await page.getByRole('button',{name:/Stoke Flame · 100G/}).click();
     await expect(page.getByTestId('chapter-inferno')).toContainText('50G remaining');
     await expect.poll(async()=>{
@@ -2185,7 +2151,7 @@ for (const owner of ['fixture','collector'] as const) test('restores a committed
     expect(response.ok(), await response.text()).toBe(true);
     const page = await destination.newPage();
     await page.goto('/');
-    await page.getByRole('button', {name:/Continue Free Play, Chapter/}).click();
+    await page.getByRole('button', {name:/^Continue Free Play, (?:Chapter [0-9,]+ )?Round /}).click();
     await expect(page.getByRole('button',{name:'TAKEN',exact:true})).toBeDisabled();
     if (owner === 'collector') {
       await page.getByRole('button',{name:'Skip Remaining'}).click();
@@ -2246,7 +2212,7 @@ test('replays Daily Run actions in the Worker, resumes RNG state, and seals prog
     expect(dispatch(restored, next).state.dice.map(die => die.value))
       .toEqual(dispatch(browserAfterFirst, next).state.dice.map(die => die.value));
 
-    const actions = dailyActionStream(challenge.seed, 250);
+    const actions = journey(challenge.seed,34,'balanced','smith').run.state.actionJournal.slice(0,250);
     expect(actions.length).toBeGreaterThan(30);
     const earlyMeasurementResponse = await context.request.post('/__local-test/daily-measure', {
       data: { challengeId: challenge.id, actions: actions.slice(0, 12), checkpointActionCount: 10 },
@@ -2491,9 +2457,15 @@ test('ranked campaign verifies issued actions, rejects forged progression and re
     const active=await (await context.request.get('/api/daily',{headers})).json();
     expect(rulesRevision(active.challenge.ruleset)).toBe(21);
     await clock(active.challenge.cutoffAt+1);
+    const priorRelease=await (await context.request.get('/api/daily',{headers})).json();
+    expect(rulesRevision(priorRelease.challenge.ruleset)).toBe(23);
+    await clock(Date.parse('2026-12-30T06:59:59Z'));
+    const last=await (await context.request.get('/api/daily',{headers})).json();
+    expect(rulesRevision(last.challenge.ruleset)).toBe(23);
+    await clock(last.challenge.cutoffAt);
     const status=await (await context.request.post('/api/daily/attempt',{headers})).json();
     expect(status.challenge.ruleset).toBe(CURRENT_RULESET);
-    expect(rulesRevision(status.challenge.ruleset)).toBe(23);
+    expect(rulesRevision(status.challenge.ruleset)).toBe(34);
     const repo=new MemoryRunRepository();
     const write=(s:PortableRunSnapshot,revision:number)=>context.request.put('/api/daily/save',{
       headers,data:{attemptId:status.attempt.id,...saveBody(s,crypto.randomUUID(),revision,revision?s.runId:null)}

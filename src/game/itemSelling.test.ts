@@ -28,7 +28,7 @@ describe('Item sales', () => {
   });
 
   it.each(['fairyInABottle', 'timeMachine', 'silencer', 'taxEvasion'] as const)('sells a disabled %s once, without activating it', type => {
-    const state = newRun('sale-disabled').state;
+    const state = newRun('sale-disabled', undefined, { rulesRevision: 23 }).state;
     const copy = grantItem(state, type);
     const duplicate = grantItem(state, type);
     expect(itemActivationError(state, copy.id)).toBeTruthy();
@@ -50,7 +50,7 @@ describe('Item sales', () => {
   });
 
   it('records one retained payment through retreat, reload, repository transfer and replay', async () => {
-    const start = newRun('sale-retreat');
+    const start = newRun('sale-retreat', undefined, { rulesRevision: 23 });
     const state = start.state;
     const sold = grantItem(state, 'fairyInABottle');
     const rope = grantItem(state, 'escapeRope');
@@ -81,7 +81,7 @@ describe('Item sales', () => {
   });
 
   it('includes spendable sale Gold in the Interest basis and excludes it from Round earnings', () => {
-    const state = newRun('sale-payout').state;
+    const state = newRun('sale-payout', undefined, { rulesRevision: 23 }).state;
     const bottle = grantItem(state, 'fairyInABottle');
     const after = dispatch(state, sale(state, bottle.id)).state;
     const beforePayout = after.gold;
@@ -133,7 +133,7 @@ describe('Item sales', () => {
   });
 
   it('retains the sale on a Bust and prevents taking when every slot is active', () => {
-    const state = newRun('sale-bust').state;
+    const state = newRun('sale-bust', undefined, { rulesRevision: 23 }).state;
     const item = grantItem(state, 'taxEvasion');
     const sold = dispatch(state, sale(state, item.id)).state;
     new Resolver(sold).retreat();

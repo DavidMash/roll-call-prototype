@@ -11,7 +11,7 @@ function memoryStorage() {
 
 describe('composable-die persistence schema', () => {
   it('round-trips effect instances, Temper, Forge unlock, and current Shop stage', () => {
-    const state = newRun('schema-20').state;
+    const state = newRun('schema-20', undefined, { rulesRevision: 23 }).state;
     state.diceInventory.instances[0].effects = [createDieEffect(0, 'magic', 3), createDieEffect(0, 'bonus', 2)];
     state.temper = 41; state.forgeUnlocked = true;
     const storage = memoryStorage();

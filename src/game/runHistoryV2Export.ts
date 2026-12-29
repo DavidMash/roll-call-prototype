@@ -1,3 +1,5 @@
+import { interestStart } from './config';
+import { firewoodHistory } from './firewoodHistory';
 import { FLAMES } from './flames';
 import { availableHandIds, HANDS } from './hands';
 import { SPECIAL_DICE } from './specialDice';
@@ -9,7 +11,7 @@ import { summarizeRunHistoryV2, type OfferImpressions } from './runHistoryV2Summ
 import { classifyRunHistoryV2Timelines } from './runHistoryV2Timeline';
 import type { DiceRarity, GameState } from './types';
 import { toExactJsonValue } from './scoreMath';
-import { INFERNO_REWARD_OFFERS } from './infernoRewards';
+import { infernoOffer } from './infernoRewards';
 import { ITEMS } from './items';
 
 const number = (value: number | bigint) => typeof value === 'bigint' ? formatExactScore(value) : formatPlayerNumber(value);
@@ -71,7 +73,7 @@ export function renderRunSummaryV2(state: GameState): string {
   const shares = experienced.largestHandShare;
   const infernoRewards = canonical.infernoRewards;
   const claimedInfernoRewards = infernoRewards.claimed
-    .map(id => INFERNO_REWARD_OFFERS[id]?.name ?? id).join(' · ') || 'None';
+    .map(id => infernoOffer(id, state.rulesRevision)?.name ?? id).join(' · ') || 'None';
   const unlockedBonusHands = infernoRewards.unlockedBonusHands
     .map(hand => HANDS[hand].name).join(' · ') || 'None';
   const permanentInfernoUpgrades = infernoRewards.finalPermanentUpgrades;
@@ -113,7 +115,7 @@ export function renderRunSummaryV2(state: GameState): string {
     `Gold reconciliation: ${number(economy.startingGold)} + ${number(economy.canonical.goldEarnedTotal)} canonical + ${number(economy.deferred.goldEarnedTotal)} deferred − ${number(economy.canonical.goldSpentTotal)} canonical − ${number(economy.deferred.goldSpentTotal)} deferred = ${number(economy.expectedFinalGold)}G · actual ${number(economy.finalGold)}G · ${economy.goldReconciles === null ? 'NOT CHECKABLE (partial history)' : economy.goldReconciles ? 'PASS' : `FAIL (delta ${number(economy.goldReconciliationDelta)}G)`}`,
     `Temper reconciliation: ${number(economy.startingTemper)} + ${number(economy.canonical.temperEarnedTotal)} canonical + ${number(economy.deferred.temperEarnedTotal)} deferred − ${number(economy.canonical.temperSpentTotal)} canonical − ${number(economy.deferred.temperSpentTotal)} deferred = ${number(economy.expectedFinalTemper)}T · actual ${number(economy.finalTemper)}T · ${economy.temperReconciles === null ? 'NOT CHECKABLE (partial history)' : economy.temperReconciles ? 'PASS' : `FAIL (delta ${number(economy.temperReconciliationDelta)}T)`}`,
     `Training spend: ${number(canonical.trainingGoldSpent)}G`,
-    `Dice economy: ${number(experienced.diceEconomy.purchases)} purchases / ${number(experienced.diceEconomy.purchaseGold)}G · ${number(experienced.diceEconomy.sales)} sales / ${number(experienced.diceEconomy.saleGold)}G · ${number(experienced.diceEconomy.moves)} moves · ${number(experienced.diceEconomy.fusions)} fusions`,
+    `Dice economy: ${number(experienced.diceEconomy.purchases)} purchases / ${number(experienced.diceEconomy.purchaseGold)}G · ${number(experienced.diceEconomy.sales)} sales / ${number(experienced.diceEconomy.saleGold)}G · ${number(experienced.diceEconomy.moves)} moves · ${number(experienced.diceEconomy.fusions)} matching-effect combinations`,
     `Dice types: ${diceEconomy}`,
     `Training by hand: ${training}`,
     `Dice offer refresh spend experienced: ${number(experienced.shopRerollSpend)}`,
@@ -131,9 +133,9 @@ export function renderRunSummaryV2(state: GameState): string {
     `Flame activations: ${entries(experienced.flameActivations)}`,
     `Flame balance: ${flameBalance}`,
     ...(bribery ? [`Bribery: ${number(bribery.briberyPurchases)} purchased · ${number(bribery.briberyGoldSpent)}G spent · ${number(bribery.briberyPayoffHands)} payoff Hands · max ${number(bribery.briberyMaxStack)} stacked / ×${number(bribery.briberyMaxFactor)}`] : []),
-    `Flame lifecycle: acquired ${number(experienced.flameLifecycle.acquired)} · replaced ${number(experienced.flameLifecycle.replaced)} · invested ${number(experienced.flameLifecycle.stokedGold)}G · Bonfires ${number(experienced.flameLifecycle.bonfires)} · Engulfed ${number(experienced.flameLifecycle.engulfed)}`,
+    `Flame lifecycle: acquired ${number(experienced.flameLifecycle.acquired)} · replaced ${number(experienced.flameLifecycle.replaced)} · investment ${number(experienced.flameLifecycle.stokedGold)} · Gold spent ${number(experienced.goldSpentByCategory.flameInvestment ?? 0)}G · Firewood credit ${number(firewoodHistory(state.historyV2).credit)} · Bonfires ${number(experienced.flameLifecycle.bonfires)} · Engulfed ${number(experienced.flameLifecycle.engulfed)}`,
     `Inferno Rewards: ${number(infernoRewards.screens)} screens · claimed ${claimedInfernoRewards} · categories ${entries(infernoRewards.categoryCounts)} · rarities ${entries(infernoRewards.rarityCounts)} · recycled shown ${number(infernoRewards.recycledOffersShown)} / claimed ${number(infernoRewards.recycledOffersClaimed)}`,
-    `Inferno permanent upgrades: ${permanentInfernoUpgrades ? `roster ${number(permanentInfernoUpgrades.rosterCap)} · rerolls ${number(permanentInfernoUpgrades.manualRerolls)} · Hearts ${number(permanentInfernoUpgrades.maxLives)} · Interest ${number(permanentInfernoUpgrades.interestCap)}G · free Dice offer refreshes ${number(permanentInfernoUpgrades.freeShopRerolls)} · Overkill cap ${number(permanentInfernoUpgrades.overkillTemperCap)}T` : 'None'}`,
+    `Inferno permanent upgrades: ${permanentInfernoUpgrades ? `roster ${number(permanentInfernoUpgrades.rosterCap)} · rerolls ${number(permanentInfernoUpgrades.manualRerolls)} · Hearts ${number(permanentInfernoUpgrades.maxLives)} · Interest ${(state.rulesRevision ?? 1) >= 33 ? `from ${interestStart(state)}G held, maximum ` : ""}${number(permanentInfernoUpgrades.interestCap)}G · free Dice offer refreshes ${number(permanentInfernoUpgrades.freeShopRerolls)} · Overkill cap ${number(permanentInfernoUpgrades.overkillTemperCap)}T` : 'None'}`,
     `Unlocked bonus Hands: ${unlockedBonusHands}`,
     `Special dice: ${specialDice}`,
     `Charge: armed ${number(experienced.charge.arms)} · consumed ${number(experienced.charge.consumes)} · resets ${number(experienced.charge.resets)}`,

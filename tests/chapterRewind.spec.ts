@@ -28,6 +28,7 @@ test('lesson is offered again', async ({ page }) => {
   if (record) await page.waitForTimeout(1000);
   await page.getByText('Use Time Machine', { exact: true }).click();
   await expect(page.getByText(/Pair unknown/)).toBeVisible();
+  await page.getByRole('button',{name:/Skip dialogue/}).click();
   await expect(page.getByRole('region',{name:'Quest · THE WANDERER'})).toContainText('A Helping Hand');
   if (record) await page.waitForTimeout(1500);
 });

@@ -31,7 +31,7 @@ const definition = (type: ItemType, name: string, description: string, rarity: I
 };
 
 export const ITEMS: Record<ItemType, ItemDefinition> = {
-  pelt: { type: 'pelt', name: 'Pelt', description: 'Collected by capturing PREY. The Hunter buys your Pelts at Chapter’s end. Each Pelt occupies one Item slot. Selling early reduces your final reward.',
+  pelt: { type: 'pelt', name: 'Pelt', description: 'Collected by capturing PREY. The Hunter buys your Pelts at settlement. Each Pelt occupies one Item slot. Selling early reduces your final reward.',
     rarity: 'common', sellValue: 10, environments: [], target: null, discovery: 'quest' },
   playbook: definition('playbook', 'Playbook',
     'Arm to permanently raise the next Hand you manually play by 3 levels before it scores. Single use.', 'rare', ['round'], null, 'specialOffer'),
@@ -152,7 +152,7 @@ export function normalizeItemInventory(value: ItemInventory | undefined): ItemIn
     return normalized;
   });
   const largestId = slots.reduce((maximum, item) => Math.max(maximum, item?.id ?? 0), 0);
-  return { capacity, slots, nextItemId: Math.max(largestId + 1, Math.floor(value.nextItemId ?? 1)) };
+  return { ...(value.discovered === true && { discovered: true }), capacity, slots, nextItemId: Math.max(largestId + 1, Math.floor(value.nextItemId ?? 1)) };
 }
 
 export function itemById(state: Pick<GameState, 'itemInventory'>, id: number): ItemInstance | null {
@@ -173,7 +173,19 @@ export function activeItems(state: Pick<GameState, 'itemInventory'>, type?: Item
     && (!type || item.type === type));
 }
 
-type ItemInventoryState = Pick<GameState, 'itemInventory'> & Partial<Pick<GameState, 'roundCheckpoint'>>;
+type ItemInventoryState = Pick<GameState, 'itemInventory'> & Partial<Pick<GameState, 'roundCheckpoint' | 'rulesRevision'>>;
+
+export function inventoryVisible(board: Pick<Board, 'rulesRevision' | 'itemInventory'>) {
+  return (board.rulesRevision ?? 1) < 29 || !!board.itemInventory.discovered || board.itemInventory.slots.some(Boolean);
+}
+
+function discoverInventory(state: ItemInventoryState) {
+  if ((state.rulesRevision ?? 1) < 29) return;
+  state.itemInventory.discovered = true;
+  // Keep the flag with acquisitions preserved across a bust. Chapter openings
+  // are separate snapshots and must never inherit this mutation.
+  if (state.roundCheckpoint) state.roundCheckpoint.board.itemInventory.discovered = true;
+}
 
 function preserveItemInventorySlotsInCheckpoint(state: ItemInventoryState, slots: readonly number[]): void {
   const checkpoint = state.roundCheckpoint?.board.itemInventory;
@@ -224,6 +236,7 @@ export function acquireItem(state: ItemInventoryState, type: ItemType,
   const item: ItemInstance = { id: state.itemInventory.nextItemId, type, state: 'held', active: null };
   state.itemInventory.nextItemId++;
   state.itemInventory.slots[slot] = item;
+  discoverInventory(state);
   preserveItemInventorySlotsInCheckpoint(state, [slot]);
   return { item, slot, replaced };
 }
@@ -241,6 +254,7 @@ export function acquireItemsIntoEmptySlots(state: ItemInventoryState,
   }));
   for (const result of results) state.itemInventory.slots[result.slot] = result.item;
   state.itemInventory.nextItemId += results.length;
+  if (results.length) discoverInventory(state);
   preserveItemInventorySlotsInCheckpoint(state, results.map(result => result.slot));
   return results;
 }
@@ -356,6 +370,7 @@ export function whistleHands(state: Pick<Board, 'infernoRewards' | 'handLevels' 
 
 export function itemDescription(type: ItemType, board: Board): string {
   if (type === 'timeMachine' && (board.rulesRevision ?? 1)<18) return 'Return to Round 1 of this Chapter with your current build and resources. Single use.';
+  if (type === 'silencer' && (board.rulesRevision ?? 1) >= 24) return 'Suppress a detrimental Final Trial rule. Single use.';
   if (type === 'silencer' && (board.rulesRevision ?? 1) >= 13) return 'Suppress the current detrimental Treasury or Final Trial rule. Keep earned bonuses. Single use.';
   if (type === 'silencer' && (board.rulesRevision ?? 1) >= 12) return 'Disable the current Mini-Boss or Final Trial rule for the rest of this Round. Single use.';
   if (type === 'taxEvasion' && (board.rulesRevision ?? 1) < 16) return 'Double Interest for the next two Round payouts. Single use.';
@@ -371,13 +386,13 @@ export function itemDescription(type: ItemType, board: Board): string {
 
 export function itemUseWindow(type: ItemType, revision: number = CURRENT_RULES_REVISION): string {
   if (type === 'pelt') return 'Quest Item';
-  if (type === 'silencer') return revision >= 13 ? 'Treasury or Final Trial' : revision >= 12 ? 'Mini-Boss or Final Trial' : 'Boss Round';
+  if (type === 'silencer') return revision >= 24 ? 'Final Trial' : revision >= 13 ? 'Treasury or Final Trial' : revision >= 12 ? 'Mini-Boss or Final Trial' : 'Boss Round';
   return ITEMS[type].environments.map(window => window === 'round' ? 'a Round' : 'at Camp').join(' or ');
 }
 
 export function itemUseInstruction(type: ItemType, revision: number = CURRENT_RULES_REVISION): string {
   const window = itemUseWindow(type, revision);
-  if (type === 'pelt') return 'Deliver at Chapter’s end';
+  if (type === 'pelt') return revision >= 28 ? 'Deliver at your final Camp before the Guardian' : 'Deliver at Chapter’s end';
   if (type === 'silencer') return 'Use during a ' + window;
   return window === 'at Camp' ? 'Use at Camp' : 'Use during ' + window;
 }
@@ -403,9 +418,9 @@ export const cherryBombScore = (goal: bigint) => (goal * 2n + 4n) / 5n;
 function itemActivationBaseError(state: GameState, itemId: number, target?: ItemTarget): string | null {
   const item = itemById(state, itemId);
   if (!item) return 'Choose a held item.';
-  if (item.type==='timeMachine' && (state.rulesRevision??1)>=18 && state.chapterOpening?.chapter!==chapterNumberForRound(state.round))
+  if (item.type==='timeMachine' && (state.rulesRevision??1)>=18 && state.chapterOpening?.chapter!==chapterNumberForRound(state.round + Number((state.rulesRevision ?? 1) >= 26 && state.shop?.kind === 'post_boss' && !state.bust)))
     return 'Chapter opening unavailable.';
-  if (item.type === 'pelt') return 'Deliver to The Hunter at Chapter’s end or sell for Gold.';
+  if (item.type === 'pelt') return (state.rulesRevision ?? 1) >= 28 ? 'Deliver to the Hunter at your final Camp before the Guardian or sell for Gold.' : 'Deliver to The Hunter at Chapter’s end or sell for Gold.';
   if (item.state !== 'held') return 'That item is already active.';
   const definition = ITEMS[item.type];
   if (state.participant) {
@@ -440,7 +455,7 @@ export function itemActivationError(state: GameState, itemId: number, target?: I
     case 'littleInferno':
       return target?.kind === 'hand' && availableHandIds(state).includes(target.hand) ? null : 'Choose an unlocked Hand.';
     case 'fairyInABottle': return state.lives >= state.infernoRewards.upgrades.maxLives ? 'Lives are full.' : null;
-    case 'silencer': return silencerAvailable(state) ? null : (state.rulesRevision ?? 1) >= 13 ? 'Requires a remaining detrimental Treasury or Final Trial rule.' : (state.rulesRevision ?? 1) >= 12 ? 'Requires an active, suppressible Mini-Boss or Final Trial rule.' : 'Requires an active, suppressible Boss Effect.';
+    case 'silencer': return silencerAvailable(state) ? null : (state.rulesRevision ?? 1) >= 24 ? 'Requires a detrimental Final Trial rule.' : (state.rulesRevision ?? 1) >= 13 ? 'Requires a remaining detrimental Treasury or Final Trial rule.' : (state.rulesRevision ?? 1) >= 12 ? 'Requires an active, suppressible Mini-Boss or Final Trial rule.' : 'Requires an active, suppressible Boss Effect.';
     case 'taxEvasion': return activeItems(state, 'taxEvasion').length || state.specialOfferEffects.taxEvasionRounds > 0
       ? 'Tax Evasion is already active.' : null;
     case 'batteryPack': return batteryPackRestriction(state);
@@ -541,7 +556,7 @@ export function itemEffect(type: ItemType, board: Board): string {
     whistle:'Train your 6 lowest-level Hands once.',
     fairyInABottle:'Restore all Hearts.',
     taxEvasion:revision<16?'Double Interest for 2 payouts.':'Double Interest and its cap for 4 Rounds.'+(revision>=21?' Police detection +25 percentage points.':''),
-    silencer:revision>=13?'Suppress the harmful Treasury or Final Trial rule this Round.':'Disable the Boss effect this Round.',
+    silencer:revision>=24?'Suppress the harmful Final Trial rule this Round.':revision>=13?'Suppress the harmful Treasury or Final Trial rule this Round.':'Disable the Boss effect this Round.',
     timeMachine:revision>=18?'Restart this Chapter. All progress this Chapter will be lost.':'Restart this Chapter with your build and resources.',
     littleInferno:'Give one Hand ×5 XMULT this Round.',
     batteryPack:'Triple stored Charge, up to Max Charge.',

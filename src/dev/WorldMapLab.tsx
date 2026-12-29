@@ -14,7 +14,11 @@ function bounded(value: string | null, min: number, max: number, defaultValue: n
   return Number.isInteger(n) && n >= min && n <= max ? n : defaultValue;
 }
 
+import RoadLab from './RoadLab';
 export default function WorldMapLab() {
+  return new URLSearchParams(location.search).has('road') ? <RoadLab /> : <HistoryLab />;
+}
+function HistoryLab() {
   const [q, set] = useState(() => new URLSearchParams(location.search));
   const [take, replay] = useState(0);
   const root = useRef<HTMLElement>(null);
@@ -123,6 +127,7 @@ export default function WorldMapLab() {
         ))}
       </div>
       <aside hidden={clean}>
+        <a href={'?' + q + '&road=1'}>Departure preview</a>
         <strong>MAP LAB · DEVELOPMENT</strong>
         <label>
           Seed <input value={q.get('seed') ?? seed} onChange={(e) => update({ seed: e.target.value })} />

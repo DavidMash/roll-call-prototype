@@ -94,7 +94,7 @@ export function parkInteraction(s: GameState) {
 }
 export function routeError(s: GameState, a: Action): string | null | undefined {
   const gate = s.routing?.gate;
-  if(a.type==='POLICE')return (s.rulesRevision??1)>=21 && gate?.stop.at==='patrol' && !gate.stop.initiative && gate.token===a.token && ['attack','run','surrender'].includes(a.choice)?null:'Expired Police encounter.';
+  if(a.type==='POLICE')return (s.rulesRevision??1)>=21 && (gate?.stop.at==='patrol'||((s.rulesRevision??1)>=27&&gate?.stop.at==='map'&&gate.stop.source==='police'&&s.shop?.road==='police')) && !gate.stop.initiative && gate.token===a.token && ['attack','run','surrender'].includes(a.choice)?null:'Expired Police encounter.';
   if (a.type === 'RETURN_FROM_BATTLE') {
     if (!gate || gate.stage === 'ready' || gate.token !== a.token) return 'Expired encounter continuation.';
     return null;
@@ -169,6 +169,16 @@ const parents: Record<Stop['at'], GameState['phase']> = {
 };
 export function validateRoute(s: GameState) {
   const g = s.routing?.gate;
+  const road = s.shop?.road;
+  const supported=road==='hexer' ? (s.rulesRevision ?? 1) >= 30 : (s.rulesRevision??1)>=27;
+  if (road && (!supported || !['hexer','enforcer','police','merchant'].includes(road) ||
+      (road === 'merchant' && (!s.merchant || s.merchant.chapter !== Math.ceil((s.round+1)/6))) ||
+      (g && (g.stop.at !== 'map' || g.stop.kind !== 'additional' || g.stage !== 'ready' ||
+        (road === 'police' ? g.stop.source !== 'police' ||
+          (g.stop.initiative && !['policeAttack','failedEscape'].includes(g.stop.initiative))
+          : road==='hexer' ? g.stop.source!=='hexer-revenge'||g.stop.initiative!=='generic'
+          : road !== 'enforcer' || g.stop.source !== 'cartel-debt' || g.stop.initiative !== 'debt')))))
+    throw Error('Invalid roadside continuation.');
   if (!g) return;
   const { stop, parent, stage, token } = g;
   const receipt = s.battleJournal?.receipts.at(-1);

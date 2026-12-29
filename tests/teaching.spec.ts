@@ -12,7 +12,7 @@ for (const [scenario, width] of [
       page.screenshot({ path: test.info().outputPath(scenario + '-' + name + '.png') });
     await page.goto('/quest-lab?technical&lesson=' + scenario);
     await button('Enter next Chapter').click();
-    await button('Skip dialogue').click();
+    await button('Continue · Skip dialogue').click();
     await expect(page.getByText(/Losing together costs two Hearts/)).toBeVisible();
     await shot('offer');
     await button('Accept Quest').tap();

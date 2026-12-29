@@ -43,7 +43,10 @@ test('high equipment and resolved copies are inspectable on narrow and wide boar
     await expectPaintedTray(page);
     const row = board.getByTestId('scorecard-stats-' + hand);
     await expect(row.locator('strong')).toHaveAttribute('title', /\d,\d/);
-    await expect(row.locator('strong')).toHaveText(/×.*[KM]/);
+    const exact = (await row.locator('strong').getAttribute('title'))!;
+    const value = Number(exact.replaceAll(',', ''));
+    expect(value).toBeGreaterThan(1000);
+    await expect(row.locator('strong')).toHaveText(value < 1e6 ? '×' + exact : /×.*[KM]/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.screenshot({ path: root + id + '.png' });
   }

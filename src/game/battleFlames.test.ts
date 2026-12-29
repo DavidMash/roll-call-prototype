@@ -210,3 +210,19 @@ it.each(['fullOfGrace','allIn','doubleOrNothing'] as const)('keeps the alternati
   while(!b.result && b.sequence<12) step(b);
   expect(b.result?.outcome).toBe('victory');
 });
+
+it.each([0,750,1000,3000,4999,5000,7500,undefined])('Speed Demon decision snapshot %s survives replay',decisionMs=>{
+  const f=fixtureSettings('Alternating');
+  f.human.dice=[[],[]]; f.human.ranks=[6,1];
+  f.flames=[{type:'speedDemon',investment:50}];
+  const b=start(f);
+  const forecast=b.preview('human','sixes',[0],undefined,decisionMs);
+  step(b,{...six,dieIds:[0],...(decisionMs===undefined?{}:{decisionMs})});
+  const actual=human(restore(b)).score;
+  if(decisionMs===undefined) expect(actual).toBe(6n);
+  else {
+    expect(actual).toBe(forecast.score);
+    if(decisionMs<=1000)expect(actual).toBe(15n);
+    if(decisionMs>=5000)expect(actual).toBe(6n);
+  }
+});

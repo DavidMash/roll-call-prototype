@@ -1,0 +1,164 @@
+:is(.px-map, body[data-campaign-art] .atlas) [data-feature] {
+  filter: var(--px-map);
+}
+:is(.px-map, body[data-campaign-art] .atlas)
+  :is([data-segment], [data-location='6'] > path, [data-location] > g:first-child:not(.road-glow)) {
+  filter: var(--px-road);
+}
+:is(.px-map[data-density='B'], body[data-campaign-art] .atlas) .terrain {
+  stroke-width: 1.7 !important;
+}
+.px-map[data-density='C'] .terrain {
+  stroke-width: 1.95 !important;
+}
+:is(.px-map:not([data-density='A']), body[data-campaign-art] .atlas)
+  [data-feature='pines']:not([data-scar='3'], [data-scar='4'])
+  .terrain {
+  d: path('M-11 12V6H-19L-14 -2H-17L-11 -15L-5 -2H-8L-3 6H-11M7 13V7H-1L4 -2H1L7 -19L14 -2H11L17 7H7');
+}
+:is(.px-map:not([data-density='A']), body[data-campaign-art] .atlas)
+  [data-feature='houses']:not([data-scar='3'], [data-scar='4'])
+  .terrain {
+  d: path(
+    'M-19 -2L-9 -12L1 -2H-19M-16 -2V10H-2V-2M-10 10V4H-7V10M1 -5L10 -14L19 -5H1M4 -5V7H16V-5M9 0H12V2H9Z'
+  );
+}
+:is(.px-field, body[data-campaign-art]) [data-layer='surroundings'],
+:is(.px-field, body[data-campaign-art]) [data-layer='night'] > g > path {
+  filter: var(--px-land) !important;
+}
+:is(.px-field:not([data-grid='original']), body[data-campaign-art]) [data-layer='surroundings'] path {
+  stroke-width: 2.65;
+}
+:is(.px-field, body[data-campaign-art]) [data-layer='hearth'] > g:not([data-light]) {
+  filter: var(--px-gear) !important;
+}
+:is(.px-field, body[data-campaign-art]) [data-layer='watchers'],
+:is(.px-field, body[data-campaign-art]) [data-rise] {
+  filter: var(--px-watch);
+}
+.px-field[data-light='stepped']
+  :is([data-light], [data-layer='night'], .atlas > svg > g:not([data-feature], [data-travel])) {
+  filter: var(--px-land);
+}
+:is(.px-field, body[data-campaign-art])
+  :is(.character-art, .px-watcher, .inferno-eyes, .merchant-eyes, .royal-crown) {
+  filter: var(--px-face) drop-shadow(0 0 5px #ffd29d1a);
+}
+.px-title {
+  position: absolute;
+  width: 100%;
+  left: 0;
+  translate: 0 -50%;
+  text-align: center;
+}
+.px-title h1 {
+  font-family: monospace;
+  display: inline-flex;
+  flex-direction: column;
+  font-size: min(24cqw, 16cqh, 11rem);
+  margin: 0;
+  line-height: 0.95;
+  font-weight: 950;
+  letter-spacing: 0.045em;
+  color: #fff;
+}
+.px-title .landing-title-main,
+.px-title .landing-inferno > span,
+:is(.px-field, body[data-campaign-art]) .id-mark h1 {
+  filter: var(--px-title);
+}
+.px-title .landing-inferno {
+  position: static !important;
+}
+.px-title h1 {
+  position: static;
+}
+:is(.px-field:not([data-grid='original']), body[data-campaign-art]) [data-object] {
+  stroke-width: 3;
+}
+.px-field[data-grid='coarse'] [data-object] {
+  stroke-width: 3.7;
+}
+:is(.px-field:not([data-grid='original']), body[data-campaign-art]) [data-layer='night'] > g > path {
+  stroke: #e3f2ff;
+  stroke-width: 1;
+}
+.px-field[data-grid='coarse'] [data-layer='surroundings'] path {
+  stroke-width: 3.5;
+}
+:is(.px-map:not([data-density='A']), body[data-campaign-art] .atlas)
+  [data-feature='pine']:not([data-scar='3'], [data-scar='4'])
+  .terrain {
+  d: path('M0 16V9H-13L-7 1H-11L-5 -7H-8L0 -18L8 -7H5L11 1H7L13 9H0');
+}
+:is(.px-map:not([data-density='A']), body[data-campaign-art] .atlas)
+  [data-feature='field']:not([data-scar='3'], [data-scar='4'])
+  .terrain {
+  d: path('M-17-10H17V10H-17ZM-16 8L-4-9M-5 9L7-9M6 9L16-5');
+}
+:is(.px-map:not([data-density='A']), body[data-campaign-art] .atlas)
+  [data-feature='prison']:not([data-scar='3'], [data-scar='4'])
+  .terrain {
+  d: path('M-17 10V-9H17V10ZM-9-9V10M0-9V10M9-9V10M-20-14H20');
+}
+:is(.px-map:not([data-density='A']), body[data-campaign-art] .atlas)
+  [data-feature='mill']:not([data-scar='3'], [data-scar='4'])
+  .terrain {
+  d: path('M-9 16L-5-3H5L9 16ZM-14-15L13 8M-13 9L12-17M-17-12L-12-18M9-19L15-14M11 11L16 5M-16 6L-10 12');
+}
+@container (orientation:landscape) {
+  .px-title h1 {
+    font-size: min(23cqw, 14cqh, 11rem);
+  }
+}
+
+.prologue .fire-title {
+  container-type: size;
+  isolation: isolate;
+  background: black;
+}
+
+body[data-campaign-art] .landing-screen :is(.landing-title-main, .landing-inferno > span) {
+  filter: var(--px-face);
+}
+:is(body[data-campaign-art], .px-field:not([data-grid='original'])) [data-eye='1'] path[stroke-width='3'] {
+  stroke-width: 4.2;
+}
+:is(body[data-campaign-art] .atlas, .px-map[data-refined='true']) {
+  &
+    :is(
+      [data-feature='pine'],
+      [data-feature='pines'],
+      [data-feature='houses'],
+      [data-feature='barn'],
+      [data-feature='watch'],
+      [data-feature='wall'],
+      [data-feature='gate']
+    )
+    .terrain {
+    stroke-width: 1.98 !important;
+    stroke-linejoin: round;
+    stroke-linecap: square;
+  }
+  & [data-feature='peaks']:not([data-scar='3'], [data-scar='4']) .terrain {
+    d: path('M-24 12L-6-17L12 12M5 1L12-10L25 12M-13-6L-7-2L-3-7L2-4');
+    stroke-width: 2.18 !important;
+    stroke-linejoin: round;
+  }
+  & [data-feature='houses']:not([data-scar='3'], [data-scar='4']) .terrain {
+    d: path('M-20-2L-10-12L0-2H-20ZM-17-2V10H-3V-2M-12 10V3H-8V10M0-5L10-14L20-5H0ZM3-5V7H17V-5M8-1H12V2H8Z');
+  }
+  & [data-feature='pine']:not([data-scar='3'], [data-scar='4']) .terrain {
+    d: path('M0 16V9H-13L-7 0H-11L-5-8H-8L0-18L8-8H5L11 0H7L13 9H0');
+  }
+  & [data-ash] path:nth-child(2) {
+    stroke-width: 6.8;
+  }
+  & [data-pennant] .pennant {
+    stroke: #140e16;
+    stroke-width: 4.6;
+    stroke-linejoin: round;
+    paint-order: stroke fill;
+  }
+}

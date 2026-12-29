@@ -1,3 +1,5 @@
+import {palette,resolve} from './infernoPalette';
+import {firstGift} from '../game/campProgress';
 import { Button, Stack, Text } from '@mantine/core';
 import { IconFlame } from '@tabler/icons-react';
 import { useState } from 'react';
@@ -13,7 +15,7 @@ import { useCurrencyController, useCurrencyPlaybackActive, usePendingSpendPresen
 function VisitEntrance({run,instant,done}:{run:GameState;instant?:boolean;done:()=>void}) {
   const [story] = useState(()=>infernoStory(run));
   const [rewound,setRewound] = useState(!!run.infernoVisit?.timeTravelled);
-  const fire = <IconFlame aria-hidden size={68} stroke={1.4}/>;
+  const fire = <IconFlame color={palette(resolve(String(run.engulfmentLevel)),0)[2]} aria-hidden size={68} stroke={1.4}/>;
   if (rewound) return <EncounterIntro key="rewind" narration name="" accent="#ffb15c" artwork={fire}
     line="Messing with time can be a powerful thing..." subtitle="Let's see how powerful those flames of yours are."
     instant={instant} done={()=>setRewound(false)}/>;
@@ -47,14 +49,14 @@ export function ChapterInferno({board,busy,submit,instant,openFlameDetails}:{
       <FlameInvestment board={board} busy={busy} submit={submit} openFlameDetails={openFlameDetails}/>
       {pending?.actionType==='STOKE_FLAME'
         ? <Button variant="default" onClick={()=>transfers?.cancelAndSnapCommitted()}>Skip</Button>
-        : <Button disabled={busy} variant="default" onClick={advance}>Not now</Button>}
+        : <Button disabled={busy} variant="default" onClick={advance}>{firstGift(board)?"FINISH INVESTING":"Not now"}</Button>}
     </>}
     {visit.stage==='closing' && <>
       <IconFlame aria-hidden size={56} color="#ff9944"/>
       {flame && <Text aria-live="polite" data-testid={'fire-keeping-flame-'+flame.instanceId}>
         {FLAMES[flame.type].name} · {flame.investedGold}G invested{flame.stage==='bonfire' && ' · Bonfire · +10 Temper'} · {board.gold}G remaining
       </Text>}
-      <Button autoFocus disabled={busy||transferring} onClick={advance}>Next Chapter</Button>
+      <Button autoFocus disabled={busy||transferring} onClick={advance}>{(board.rulesRevision ?? 1) >= 26?'Continue to Camp':'Next Chapter'}</Button>
     </>}
   </Stack>;
 }

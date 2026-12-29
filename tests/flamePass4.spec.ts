@@ -7,7 +7,7 @@ const constant = { next: () => .8 };
 
 test('Top Down and Count Down show compact, readable progression at mobile width', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
-  const state = newRun('flame-pass-4-ui', constant).state;
+  const state = newRun('flame-pass-4-ui', constant, { rulesRevision: 23 }).state;
   placeFlameInstance(state, 'topDown', 100);
   placeFlameInstance(state, 'countDown', 100);
   state.progressiveFlames.topDown = 3;

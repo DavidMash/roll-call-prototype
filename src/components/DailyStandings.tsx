@@ -1,7 +1,7 @@
 import { Badge, Table, Text, UnstyledButton, VisuallyHidden } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import type { DailyLeaderboardEntry, DailyStanding } from '../../server/dailyRunStore';
-import { formatExactScore, formatPlayerNumber } from '../game/copy';
+import { compactScore, formatExactScore, formatPlayerNumber } from '../game/copy';
 import { ProfileAvatar } from './ProfileAvatar';
 
 export function DailyStandings({ entries, archived = false, onOpenPlayer }: {
@@ -32,7 +32,7 @@ export function DailyStandings({ entries, archived = false, onOpenPlayer }: {
     </UnstyledButton>;
     const status = !archived && <Badge size="xs" variant="light" color={entry.status === 'completed' ? 'green' : 'orange'}
       data-testid={`daily-entry-status-${entry.playerId}`}>{entry.status === 'completed' ? 'FINISHED' : 'IN PROGRESS'}</Badge>;
-    const result = <Text size="sm" className="daily-result">{compact && 'Score '}{formatExactScore(entry.score)} · Round {formatPlayerNumber(entry.furthestRoundReached)}</Text>;
+    const result = <Text size="sm" className="daily-result">{compact && 'Score '}<span title={formatExactScore(entry.score)} aria-label={formatExactScore(entry.score)}>{compact?compactScore(BigInt(entry.score)):formatExactScore(entry.score)}</span> · Round {formatPlayerNumber(entry.furthestRoundReached)}</Text>;
     const testId = entry.isPlayer ? 'daily-player-placement' : undefined;
     rows.push(compact
       ? <li key={entry.playerId} data-testid={testId} className="daily-standing">

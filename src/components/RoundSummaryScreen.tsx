@@ -1,3 +1,4 @@
+import {showTemper} from '../game/campProgress';
 import { Button, Group, Paper, Stack, Text, Title } from '@mantine/core';
 import { encounterInfo } from '../game/bosses';
 import type { Action, Board } from '../game/types';
@@ -25,7 +26,7 @@ export function RoundSummaryScreen({ board, busy, submit, discoveredTemper = fal
     { label: 'Golden', amount: summary.sources.goldenGold },
     { label: 'Jackpot', amount: summary.sources.jackpotGold },
     { label: 'Other Gold', amount: summary.sources.otherGold },
-    ...(summary.treasury ? [
+    ...(summary.treasury?.trial.pot ? [{ label: 'Treasury pot', amount: summary.treasury.bonusGold }] : summary.treasury ? [
       { label: 'Treasury reward', amount: summary.treasury.guaranteedGold },
       { label: 'Treasury bonus Gold', amount: summary.treasury.bonusGold },
     ] : []),
@@ -45,7 +46,7 @@ export function RoundSummaryScreen({ board, busy, submit, discoveredTemper = fal
   return <Paper className="round-summary-screen" p={{ base: 'md', sm: 'xl' }} data-testid="round-summary">
     <Stack gap="md">
       <div className="round-summary-heading">
-        <Text className="summary-chapter" fw={900}>{displayLabels.chapter}</Text>
+      {(board.runMode === 'scenario' || board.round > 6) && <Text className="summary-chapter" fw={900}>{displayLabels.chapter}</Text>}
         <Text className="summary-kicker" fw={900}>{displayLabels.round}</Text>
         <Title order={2}>{summary.treasury ? 'TREASURY CLEARED' : kingdom ? 'KINGDOM CONQUERED' : summary.encounterType === 'boss' ? `${miniBoss ? 'MINI-BOSS' : 'BOSS'} DEFEATED` : `${displayLabels.round} CLEARED`}</Title>
         {summary.encounterType !== 'normal' && <Text fw={850}>{kingdom ? kingdom.name : encounter?.name}</Text>}
@@ -67,7 +68,8 @@ export function RoundSummaryScreen({ board, busy, submit, discoveredTemper = fal
           <Text c="dimmed">Gold</Text><Text fw={900}><CurrencyAmount currency="gold" value={summary.goldBefore} /> → <CurrencyAmount currency="gold" value={summary.goldAfter} /></Text>
         </Group>
       </Paper>
-      {(discoveredTemper || board.temper > 0 || summary.temper.total > 0) && <Paper className="summary-gold-card summary-temper-card" p="md" data-testid="summary-temper">
+      {((showTemper(board)&&(discoveredTemper || board.temper > 0)) || summary.temper.total > 0) && <Paper className="summary-gold-card summary-temper-card" p="md" data-testid="summary-temper">
+        {!showTemper(board)&&<Text size="xs">Saved for later use.</Text>}
         <Group justify="space-between" align="baseline" data-zero={summary.temper.total === 0 || undefined}><Text fw={900}><RichDescription copy={[term('temper', 'TEMPER')]} /> EARNED</Text>
           <Text data-zero={summary.temper.total === 0 || undefined} c={summary.temper.total ? 'orange' : undefined} fw={950} size="xl" data-testid="summary-temper-earned"><CurrencyAmount currency="temper" value={summary.temper.total} sign={summary.temper.total ? '+' : ''} /></Text></Group>
         <div className="summary-gold-rows">{temperRows.filter(row => row.amount > 0).map(row => <div className="summary-gold-row" key={row.label}>

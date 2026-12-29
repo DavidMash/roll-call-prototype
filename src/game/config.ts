@@ -1,3 +1,4 @@
+import type { Board } from './types';
 import type { RulesRevision } from './rulesRevision';
 
 export function doubleTimeScores(level: number, revision: RulesRevision) {
@@ -26,8 +27,8 @@ export const CONFIG = {
   standaloneMultiplier: 1,
   goldenGold: 1,
   jackpotGold: 3,
-  tickMs: { sequenced: 350, instant: 0 },
-  scoringDieTickMs: { sequenced: 200, instant: 0 },
+  tickMs: { sequenced: 350, accelerated: 147, instant: 0 },
+  scoringDieTickMs: { sequenced: 200, accelerated: 84, instant: 0 },
   resolutionEventCap: 1000,
 } as const;
 
@@ -39,16 +40,29 @@ export const HEXER_CONFIG = {
   performanceBonusPerMissingHandBps: 500,
   maximumChanceBps: 10_000,
 } as const;
-export const roundReward = (_round?: number) => CONFIG.roundRewardBase;
+export const roundReward = (_round?: number, revision = 1) => revision >= 32 ? 10 : CONFIG.roundRewardBase;
 export const MINI_BOSS_REWARD_GOLD = 15;
 export const BOSS_REWARD_GOLD = 20;
 export const bossRewardForEncounter = (miniBoss: boolean) =>
   miniBoss ? MINI_BOSS_REWARD_GOLD : BOSS_REWARD_GOLD;
 export const bossTemperForEncounter = (miniBoss: boolean) => miniBoss ? 2 : 3;
-export const interestForGold = (heldGold: number) => Math.min(CONFIG.interestCap,
-  Math.floor(Math.max(0, heldGold) / CONFIG.interestInterval));
-export const interestForGoldAtCap = (heldGold: number, cap: number, multiplier = 1) => Math.min(cap * multiplier,
-  Math.floor(Math.max(0, heldGold) / CONFIG.interestInterval) * multiplier);
+// The surviving reward claims already follow Chapter rewind and portable restoration.
+export function interestStart(board: Pick<Board, 'rulesRevision' | 'infernoRewards'>): number {
+  if ((board.rulesRevision ?? 1) < 33) return CONFIG.interestInterval;
+  const claims = board.infernoRewards.claimedOfferIds;
+  return claims.includes('higherInterest2') ? 2 : claims.includes('higherInterest') ? 3 : CONFIG.interestInterval;
+}
+export const interestThreshold = (level: number, start: number = CONFIG.interestInterval) => start * 2 ** (level - 1);
+export function interestForGoldAtCap(heldGold: number, cap: number, multiplier = 1, revision = 1, start: number = CONFIG.interestInterval) {
+  if (revision < 32) return Math.min(cap * multiplier,
+    Math.floor(Math.max(0, heldGold) / CONFIG.interestInterval) * multiplier);
+  if (revision >= 33) cap = CONFIG.interestCap;
+  let level = 0;
+  while (level < cap && heldGold >= interestThreshold(level + 1, revision >= 33 ? start : CONFIG.interestInterval)) level++;
+  return level * multiplier;
+}
+export const interestForGold = (heldGold: number, revision = 1) =>
+  interestForGoldAtCap(heldGold, CONFIG.interestCap, 1, revision);
 export const offerRerollCost = (count: number) => CONFIG.offerRerollBase * CONFIG.rerollCostGrowth ** count;
 export function lifeRestoreCost(purchases: number): number {
   if (!Number.isInteger(purchases) || purchases < 0) throw new Error('Life restore count must be a non-negative integer.');

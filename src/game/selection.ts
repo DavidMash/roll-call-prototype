@@ -71,6 +71,10 @@ export function hasLegalCombination(board: Board, hand: HandId, exactDieIds?: re
 
 export const boardHandAvailable = (board: Board, hand: HandId) => hasLegalCombination(board, hand);
 
+export function consumesSelection(type: string) {
+  return type === 'PLAY' || type === 'MANUAL_REROLL' || type === 'ACTIVATE_LIGHTNING_STRIKE';
+}
+
 export function normalizeBoardSelection(board: Board, selection: Selection): Selection {
   const dice = activeEncounterDice(board);
   const active = new Set(dice.map(die => die.id));

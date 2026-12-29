@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { loadDialogueAuto } from '../../uiSettings';
+import { useVisibleTime } from '../useVisibleTime';
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { FocusTrap } from '@mantine/core';
 import './encounterIntro.css';
@@ -8,18 +10,7 @@ type Intro = {
   narration?: boolean; instant?: boolean; accelerated?: boolean; done: () => void;
 };
 
-// Presentation only. Callers own the existing visit, command or map barrier.
-export function EncounterIntro({ name, accent, artwork, line, subtitle, narration, done, accelerated, instant }: Intro) {
-  const [stage, setStage] = useState<'fade' | 'line' | 'identity' | 'exit'>('fade');
-
-  const latest = useRef(done);
-  latest.current = done;
-  const finished = useRef(false);
-  const rate = (accelerated ?? (import.meta.env.DEV && new URLSearchParams(location.search).has('fast'))) ? .42 : 1;
-  const hold = narration && subtitle ? 2250 : 1250;
-  function finish(input?: {x:number; y:number} | 'key') {
-    if (finished.current) return;
-    finished.current = true;
+export function guardIntroSkip(input?: {x:number; y:number} | 'key') {
     // Consume the trailing click of a double tap, even if React has replaced the screen.
     if (input) {
       const until = performance.now() + 300;
@@ -37,45 +28,54 @@ export function EncounterIntro({ name, accent, artwork, line, subtitle, narratio
         window.removeEventListener('keydown', guard, true);
       }, 300);
     }
-    latest.current();
+}
+
+// Presentation only. Callers own the existing visit, command or map barrier.
+export function EncounterIntro({ name, accent, artwork, line, subtitle, narration, done, accelerated, instant }: Intro) {
+  const [auto] = useState(loadDialogueAuto);
+  const [stage,setStage] = useState<'fade'|'line'|'identity'>(instant?'identity':'fade');
+  const [seconds,setSeconds] = useState(4);
+  const finished = useRef(false);
+  const rate = (accelerated ?? (import.meta.env.DEV && new URLSearchParams(location.search).has('fast'))) ? .42 : 1;
+  const reveal = instant || stage==='identity';
+  function finish(input?: Parameters<typeof guardIntroSkip>[0]) {
+    if (finished.current) return;
+    finished.current = true;
+    guardIntroSkip(input);
+    done();
   }
-  useLayoutEffect(() => {
-    if (instant) { finish(); return; }
-    const timers = [
-      window.setTimeout(() => setStage('line'), 250 * rate),
-      window.setTimeout(() => setStage('identity'), 2250 * rate),
-      window.setTimeout(() => setStage('exit'), (2250 + hold) * rate),
-      window.setTimeout(() => finish(), (2500 + hold) * rate),
-    ];
-    return () => timers.forEach(window.clearTimeout);
-  }, [instant, rate, hold]);
-  if (instant) return null;
-  const reveal = stage === 'identity' || stage === 'exit';
-  return <FocusTrap active><section role="dialog" aria-modal="true" aria-label="Introduction">
-    <button type="button" autoFocus className="royal-intro encounter-intro" data-beat={stage} data-narration={narration || undefined}
-    style={{ '--royal': accent, '--fade-time': 250 * rate + 'ms' } as CSSProperties}
-    aria-label="Skip dialogue" onClick={event => {
+  useVisibleTime(!reveal, ms=>{
+    if(ms>=2250*rate) setStage('identity');
+    else if(ms>=250*rate && stage==='fade') setStage('line');
+  });
+  // Begin at the painted identity, allowing the entrance to finish before reading.
+  useVisibleTime(!!reveal && auto, ms=>{
+    const left=4000 + (instant?0:500*rate) - ms;
+    if(left<=0) finish();
+    else if(Math.ceil(left/1000)<seconds) setSeconds(Math.ceil(left/1000));
+  });
+  return <FocusTrap active><section role="dialog" aria-modal="true" aria-label="Introduction"
+    className="royal-intro encounter-intro" data-beat={reveal?'identity':stage} data-narration={narration || undefined}
+    data-instant={instant} style={{ '--royal': accent, '--fade-time': 250 * rate + 'ms' } as CSSProperties}>
+    <div aria-hidden="true">
+      {narration && artwork}
+      {narration ? <p>{line}</p> : <q>{line}</q>}
+      {narration ? subtitle && <p className="intro-extra">{subtitle}</p> : <>
+        <div className="intro-art">{reveal && artwork}</div>
+        <strong>{name.toUpperCase()}</strong>
+        {subtitle && <em>{subtitle}</em>}
+      </>}
+    </div>
+    <button type="button" autoFocus aria-label="Continue · Skip dialogue" onClick={event=>{
       event.stopPropagation();
-      finish({x:event.clientX,y:event.clientY});
-    }} onKeyDown={event => {
+      finish(event.detail ? {x:event.clientX,y:event.clientY} : 'key');
+    }} onKeyDown={event=>{
       if (['Escape','Enter',' '].includes(event.key)) {
         event.preventDefault();
         event.stopPropagation();
         if (!event.repeat) finish('key');
       }
-    }}>
-    <div aria-hidden="true">
-      {narration && artwork}
-      {stage !== 'fade' && (narration ? <p>{line}</p> : <q>{line}</q>)}
-      {reveal && narration && subtitle && <p>{subtitle}</p>}
-      {reveal && !narration && <>
-        <div className="intro-art">{artwork}</div>
-        <strong>{name.toUpperCase()}</strong>
-        {subtitle && <em>{subtitle}</em>}
-      </>}
-    </div>
-    <small>SKIP</small>
-  </button>
-  <span className="visually-hidden" role="status" aria-atomic="true">{stage !== 'fade' && line} {reveal && (narration ? subtitle : name)}</span>
+    }}>CONTINUE <span aria-hidden>{auto && reveal ? seconds : '→'}</span></button>
+    <span className="visually-hidden" role="status" aria-atomic="true">{stage !== 'fade' && line} {reveal && (narration ? subtitle : <>{name} {subtitle}</>)}</span>
   </section></FocusTrap>;
 }

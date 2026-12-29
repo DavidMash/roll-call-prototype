@@ -1,3 +1,8 @@
+import {useHybrid} from './pixel/ink';
+import {landmark} from './pixel/sprites';
+import { useId } from 'react';
+import { Blaze, Firelight } from './TrailArt';
+import type { Trail } from './fireTrail';
 import { type CSSProperties } from 'react';
 import { guardian, type KingdomId } from '../game/kingdoms';
 import { distance, type Feature, type Point, type geography } from '../game/worldMap';
@@ -58,7 +63,7 @@ const broken: Partial<Record<Feature, string>> = {
   mill: 'M-12 12L-9-3H-5L-2 12ZM-7-3L-17-12M-7-3L-5-6M-7-3L3 6M-7-3L-17 7M3 12H17V4M7 12L12 7',
   field: 'M-17-10H-6M4-10H17V10H-17V-3M-16 10L-9 3M-6 10L1 3M7-3L13-10M4 10L17-4',
 };
-function Fire({ index = 0 }: { index?: number }) {
+export function Fire({ index = 0 }: { index?: number }) {
   return (
     <g className="ember" style={{ animationDelay: -0.32 * index + 's' }}>
       <path d="M0 0Q-10-2-5-13L-3-9L1-21Q14-3 0 0Z" fill="#ff6726" />
@@ -67,13 +72,17 @@ function Fire({ index = 0 }: { index?: number }) {
   );
 }
 
-const icons = {
+export const icons = {
   castle: 'M-20 15V-13H-14V-7H-8V0H8V-7H14V-13H20V15ZM-6 15V8Q0-2 6 8V15M0 0V-21L11-17L0-13',
   treasury: 'M-17 13H17M-14 8H14M-11 5V-5M0 5V-5M11 5V-5M-18-9L0-18L18-9Z',
 };
+export { art as mapArt, grouped, broken, row };
 const px = (x: number) => 72 + x * 52;
 const loc = ([x, y]: Point) => `translate(${px(x)} ${px(8 - y)})`;
 type Props = {
+  baseline?: boolean;
+  trail?: Trail;
+  roadLayer?: React.ReactNode;
   map: ReturnType<typeof geography>;
   id: KingdomId;
   step: number;
@@ -93,6 +102,9 @@ type Props = {
 };
 export function WorldMap({
   map,
+  roadLayer,
+  baseline,
+  trail,
   id,
   step,
   damage: evidence,
@@ -109,10 +121,12 @@ export function WorldMap({
   treasury,
   chapter,
 }: Props) {
+  const hybrid=useHybrid();
+  const glow = useId();
   const { path, scenery } = map;
   const g = guardian(id);
   const damage = chapter === 1 ? [] : evidence;
-  const hits = scars(map, damage, step, chapter);
+  const hits = trail?.marks ?? scars(map, damage, step, chapter);
   const background = intensity
     ? `radial-gradient(circle at 24% 74%, color-mix(in srgb, ${treasuryColor} ${13 * intensity}%, transparent), transparent 43%), radial-gradient(circle at 78% 22%, color-mix(in srgb, ${g.primary} ${14 * intensity}%, transparent), transparent 42%), #090d10`
     : undefined;
@@ -120,17 +134,28 @@ export function WorldMap({
     to = path[step];
   return (
     <div
-      className={'atlas' + (classic ? '' : ' landscape') + (instant ? ' atlas-static' : '')}
+      className={'atlas' + (trail && !baseline ? ' wildfire' : '') + (classic ? '' : ' landscape') + (instant ? ' atlas-static' : '')}
       role="group"
       data-testid="run-map-track"
       data-chapter={chapter}
-      data-slot-count="6"
+      data-slot-count={path.length}
       aria-label={g.name + ' route'}
       style={{ background, '--ink': g.primary, '--shade': g.secondary } as CSSProperties}
     >
       <svg viewBox="0 0 560 560" aria-hidden="true">
         <path className="atlas-corners" d="M12 44V12H44M516 12H548V44M548 516V548H516M44 548H12V516" />
         {grid && gridLines()}
+        {trail && <Firelight trail={trail} />}
+        {trail && !baseline && trail.affected >= 3 && <g stroke="none" opacity={Math.min(.85,trail.affected/18)}>
+          <defs><radialGradient id={glow}>
+            <stop stopColor="#ff6624" stopOpacity=".34"/>
+            <stop offset=".42" stopColor="#cd1020" stopOpacity=".24"/>
+            <stop offset="1" stopColor="#740017" stopOpacity="0"/>
+          </radialGradient></defs>
+          {scenery.map(({at},i)=>trail.marks[i]>0 &&
+            <ellipse key={i} transform={loc(at)} rx={87+i*37%45} ry={72+i*17%41}
+              opacity={trail.marks[i]===4?.42:.91} fill={'url(#'+glow+')'}/>)}
+        </g>}
         {scenery.map(({ at, kind, district }, i) => {
           const level = hits[i];
           const scale = scales[i];
@@ -139,20 +164,45 @@ export function WorldMap({
             : id === 'hypnotized' && kind === 'houses' && district
               ? row
               : (grouped[kind] ?? art[kind]);
-          const snapped = level === 3 && !(id === 'hypnotized' && kind === 'houses') && broken[kind];
+          const snapped = level >= 3 && !(id === 'hypnotized' && kind === 'houses') && broken[kind];
           return (
-            <g key={i} transform={loc(at)} data-feature={kind} data-scar={level || undefined}>
-              <path
+            <g
+              key={i}
+              transform={loc(at)}
+              data-reflected={trail?.warmth[i] || undefined}
+              data-feature={kind}
+              data-scar={level || undefined}
+            >
+              {hybrid ? <g className={'terrain '+(district?'capital ':'')+(level?'scorched':'')} transform={'scale('+scale+')'}>
+                <path shapeRendering="crispEdges" stroke="none" fill="var(--terrain-ink)" d={landmark(kind,level)} />
+              </g> : <path
                 className={'terrain ' + (district ? 'capital ' : '') + (level ? 'scorched' : '')}
                 transform={'scale(' + scale + ')'}
                 style={{ strokeWidth: 1.7 / scale }}
                 d={snapped || shape}
                 pathLength={100}
                 strokeDasharray={
-                  level === 2 ? '42 4 54' : level === 3 && !snapped ? '22 8 32 6 32' : undefined
+                  level === 2 ? '42 4 54' : level >= 3 && !snapped ? '22 8 32 6 32' : undefined
                 }
-              />
-              {level > 0 && (
+              />}
+              {!hybrid && trail && !baseline && level === 4 && snapped &&
+                <path d={shape} transform={'scale(' + scale + ')'} fill="none" stroke="#b89985"
+                  opacity=".38" strokeWidth={1.45/scale} pathLength="100" strokeDasharray="8 13 6 19 12 17 8 17" />}
+              {trail && level === 4 && <path d="M-12 9h4m7 1h3m7-4h3" stroke="#dc5925" />}
+              {trail && level > 0 && level < 4 && (
+                <g
+                  transform={
+                    'translate(0 ' +
+                    (['wall', 'watch', 'prison', 'gate', 'barn', 'houses', 'barracks', 'mill'].includes(kind)
+                      ? -3
+                      : 10) +
+                    ') scale(.72)'
+                  }
+                >
+                  <Blaze heat={level} index={i} />
+                </g>
+              )}
+              {!trail && level > 0 && (
                 <g transform={'translate(0 8) scale(' + (level === 3 ? 0.85 : 0.58) + ')'}>
                   {level === 3 && <path stroke="#fc9342" d="M-17 4l3-3m17-14 3-4m6 17 5 3" />}
                   <Fire index={i % 4} />
@@ -162,112 +212,119 @@ export function WorldMap({
           );
         })}
 
-        {path.slice(1).map((b, i) => {
-          if (i >= step && !future) return null;
-          const a = path[i],
-            len = distance(a, b) * 52,
-            n = Math.max(3, Math.round((len - 54) / 16));
-          return (
-            <g
-              key={i}
-              data-segment={i}
-              className={i === step - 1 ? 'traveling' : i < step ? 'traveled' : 'forecast'}
-              transform={loc(a) + ' rotate(' + (Math.atan2(a[1] - b[1], b[0] - a[0]) * 180) / Math.PI + ')'}
-            >
-              {Array.from({ length: n }, (_, k) => (
-                <rect
-                  key={k}
-                  x={28 + (k * (len - 54)) / n}
-                  y="-2"
-                  width={((len - 54) / n) * 0.62}
-                  height="4"
-                  style={{ animationDelay: 0.12 + (k / n) * 1.05 + 's' }}
-                />
-              ))}
+        {roadLayer ?? (
+          <>
+            {path.slice(1).map((b, i) => {
+              if (i >= step && !future) return null;
+              const a = path[i],
+                len = distance(a, b) * 52,
+                n = Math.max(3, Math.round((len - 54) / 16));
+              return (
+                <g
+                  key={i}
+                  data-segment={i}
+                  className={i === step - 1 ? 'traveling' : i < step ? 'traveled' : 'forecast'}
+                  transform={
+                    loc(a) + ' rotate(' + (Math.atan2(a[1] - b[1], b[0] - a[0]) * 180) / Math.PI + ')'
+                  }
+                >
+                  {Array.from({ length: n }, (_, k) => (
+                    <rect
+                      key={k}
+                      x={28 + (k * (len - 54)) / n}
+                      y="-2"
+                      width={((len - 54) / n) * 0.62}
+                      height="4"
+                      style={{ animationDelay: 0.12 + (k / n) * 1.05 + 's' }}
+                    />
+                  ))}
+                </g>
+              );
+            })}
+            {path.map((p, i) => (
+              <g key={i} transform={loc(p)}>
+                {i === step - 1 && <circle className="departure" r="27" />}
+                {i === step && (
+                  <g className="arrival">
+                    <circle r="30" />
+                    <path d="M-36 0H-26M26 0H36M0-36V-26M0 26V36" />
+                  </g>
+                )}
+                {i < step && damage[i] > 0 && (
+                  <g data-damage={damage[i]}>
+                    {campfires(map, i, damage[i]).map(([x, y], k) => (
+                      <g key={k} transform={`translate(${x} ${y + 8}) scale(.85)`}>
+                        <Fire index={k} />
+                      </g>
+                    ))}
+                  </g>
+                )}
+              </g>
+            ))}
+            <g transform={loc(to)}>
+              <g
+                className="traveler"
+                style={
+                  {
+                    '--dx': (from[0] - to[0]) * 52 + 'px',
+                    '--dy': (to[1] - from[1]) * 52 + 'px',
+                  } as CSSProperties
+                }
+              >
+                <path d="M0-9L9 0L0 9L-9 0Z" />
+              </g>
             </g>
+          </>
+        )}
+      </svg>
+      {!roadLayer &&
+        path.map(([x, y], i) => {
+          const special = i === 2 ? 'treasury' : i === 5 ? 'trial' : null;
+          const name =
+            i === 2
+              ? treasury + ' Treasury'
+              : i === 5
+                ? g.king + ' · ' + g.trialName + ' · Flame reward'
+                : 'Round ' + (i + 1);
+          const status = i === step ? 'current destination' : i < step ? 'completed' : 'upcoming';
+          const title =
+            name +
+            ', ' +
+            status +
+            (i < step && damage[i]
+              ? ', ' + ['', 'light', 'moderate', 'heavy'][damage[i]] + ' fire damage'
+              : '') +
+            (merchant === i ? (visited ? ', Merchant visited' : ', upcoming Merchant') : '');
+          const Tag = special && inspect ? 'button' : 'div';
+          return (
+            <Tag
+              key={i}
+              style={{ left: px(x) / 5.6 + '%', top: px(8 - y) / 5.6 + '%' }}
+              className={'atlas-stop ' + (special ?? '')}
+              data-state={status}
+              data-testid={'chapter-map-node-' + i}
+              role={Tag === 'div' ? 'img' : undefined}
+              aria-current={step === i ? 'step' : undefined}
+              aria-label={title}
+              title={title}
+              aria-haspopup={special && inspect ? 'dialog' : undefined}
+              onClick={special && inspect ? () => inspect(special) : undefined}
+            >
+              {special ? (
+                <svg viewBox="-25 -25 50 50">
+                  <path d={icons[i === 2 ? 'treasury' : 'castle']} />
+                </svg>
+              ) : (
+                i + 1
+              )}
+              {merchant === i && (
+                <span data-testid="map-merchant" className="atlas-shop">
+                  {visited ? '✓' : 'M'}
+                </span>
+              )}
+            </Tag>
           );
         })}
-        {path.map((p, i) => (
-          <g key={i} transform={loc(p)}>
-            {i === step - 1 && <circle className="departure" r="27" />}
-            {i === step && (
-              <g className="arrival">
-                <circle r="30" />
-                <path d="M-36 0H-26M26 0H36M0-36V-26M0 26V36" />
-              </g>
-            )}
-            {i < step && damage[i] > 0 && (
-              <g data-damage={damage[i]}>
-                {campfires(map, i, damage[i]).map(([x, y], k) => (
-                  <g key={k} transform={`translate(${x} ${y + 8}) scale(.85)`}>
-                    <Fire index={k} />
-                  </g>
-                ))}
-              </g>
-            )}
-          </g>
-        ))}
-        <g transform={loc(to)}>
-          <g
-            className="traveler"
-            style={
-              {
-                '--dx': (from[0] - to[0]) * 52 + 'px',
-                '--dy': (to[1] - from[1]) * 52 + 'px',
-              } as CSSProperties
-            }
-          >
-            <path d="M0-9L9 0L0 9L-9 0Z" />
-          </g>
-        </g>
-      </svg>
-      {path.map(([x, y], i) => {
-        const special = i === 2 ? 'treasury' : i === 5 ? 'trial' : null;
-        const name =
-          i === 2
-            ? treasury + ' Treasury'
-            : i === 5
-              ? g.king + ' · ' + g.trialName + ' · Flame reward'
-              : 'Round ' + (i + 1);
-        const status = i === step ? 'current destination' : i < step ? 'completed' : 'upcoming';
-        const title =
-          name +
-          ', ' +
-          status +
-          (i < step && damage[i]
-            ? ', ' + ['', 'light', 'moderate', 'heavy'][damage[i]] + ' fire damage'
-            : '') +
-          (merchant === i ? (visited ? ', Merchant visited' : ', upcoming Merchant') : '');
-        const Tag = special && inspect ? 'button' : 'div';
-        return (
-          <Tag
-            key={i}
-            style={{ left: px(x) / 5.6 + '%', top: px(8 - y) / 5.6 + '%' }}
-            className={'atlas-stop ' + (special ?? '')}
-            data-state={status}
-            data-testid={'chapter-map-node-' + i}
-            role={Tag === 'div' ? 'img' : undefined}
-            aria-current={step === i ? 'step' : undefined}
-            aria-label={title}
-            title={title}
-            aria-haspopup={special && inspect ? 'dialog' : undefined}
-            onClick={special && inspect ? () => inspect(special) : undefined}
-          >
-            {special ? (
-              <svg viewBox="-25 -25 50 50">
-                <path d={icons[i === 2 ? 'treasury' : 'castle']} />
-              </svg>
-            ) : (
-              i + 1
-            )}
-            {merchant === i && (
-              <span data-testid="map-merchant" className="atlas-shop">
-                {visited ? '✓' : 'M'}
-              </span>
-            )}
-          </Tag>
-        );
-      })}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import {contractGold} from './assignment';
 import { issueShipment } from './caravan';
 import { contrabandLevels, hasPermanentContraband, collectionContraband } from './contraband';
 import { contrabandComponentValue } from './forge';
@@ -50,6 +51,7 @@ export function manifest(s: GameState) {
     });
 }
 export interface Contract {
+  surrendered?: true;
   room?: boolean;
   epoch?: number;
   shipment: ReturnType<typeof shipment>;
@@ -71,7 +73,7 @@ export function cartelQuote(q: Quest) {
     dice,
     levels,
     complete,
-    gold: dice.reduce((n, d) => n + d.value, 0) * (complete ? policy.complete : policy.partial),
+    gold: q.arrival?contractGold(q,levels,complete):dice.reduce((n, d) => n + d.value, 0) * (complete ? policy.complete : policy.partial),
   };
 }
 export function changeFavor(s: GameState, id: 'police' | 'cartel', delta: number) {
@@ -115,7 +117,7 @@ export const cartelBehavior: QuestBehavior = {
   },
   prepareSettlement(s, q) {
     const dice = manifest(s);
-    q.cartel!.review = { dice, selected: dice.map((d) => d.id), epoch: s.nextActionId };
+    q.cartel!.review = { dice, selected: q.cartel!.surrendered?[]:dice.map((d) => d.id), epoch: s.nextActionId };
     q.progress = cartelQuote(q).levels;
   },
   compensation(_, q) {
@@ -150,6 +152,7 @@ export function validateCartel(s: GameState, q: Quest) {
   if (
     (s.rulesRevision ?? 1) < 21 ||
     q.chapter < 5 ||
+    (c.surrendered!==undefined&&(!q.arrival||c.surrendered!==true||!q.failure||r?.selected.length)) ||
     !!c.issued !== !['encounter', 'offer', 'declined'].includes(q.stage) ||
     (c.issued &&
       (new Set(c.issued).size !== c.shipment.length ||
@@ -157,6 +160,7 @@ export function validateCartel(s: GameState, q: Quest) {
         c.issued.some((id) => !Number.isSafeInteger(id) || id < 0))) ||
     (c.room && q.stage !== 'offer') ||
     q.character !== 'cartel' ||
+    ((s.rulesRevision ?? 1) >= 29 && q.terms.expectedGold !== 15 * c.shipment.length) ||
     c.shipment.length < 2 ||
     c.shipment.length > 4 ||
     !c.shipment.every((t) => contrabandTypes.includes(t)) ||
@@ -179,6 +183,7 @@ export function cartelError(s: GameState, q: Quest, a: QuestAction) {
   const r = q.cartel!.review!;
   const error = 'Review the current shipment first.';
   if (r.epoch !== a.epoch || JSON.stringify(r.dice) !== JSON.stringify(manifest(s))) return error;
+  if(q.cartel!.surrendered)return a.type==='SETTLE_QUEST'?null:error;
   if (r.decision)
     return a.type === 'CANCEL_QUEST_DECISION' ||
       a.type === (r.decision === 'keep' ? 'REFUSE_QUEST' : 'SETTLE_QUEST')

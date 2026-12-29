@@ -1,11 +1,12 @@
+import {progressive,showTemper} from '../game/campProgress';
 import { ActionIcon, Badge, Box, Button, Divider, Drawer, Group, SegmentedControl, Stack, Switch, Text, Tooltip, UnstyledButton } from '@mantine/core';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { Action, Board, FlameInstance, GameEvent, GameState } from '../game/types';
 import { flameInstances, FLAMES, FLAME_SLOT_COUNT } from '../game/flames';
 import type { PlaybackSpeed } from '../useGame';
-import { PLAYBACK_SPEED_OPTIONS, type DiceDisplay, type DiceRenderer } from '../uiSettings';
-import { formatExactScore, formatPlayerNumber } from '../game/copy';
+import { loadDialogueAuto, saveDialogueAuto, PLAYBACK_SPEED_OPTIONS, type DiceDisplay, type DiceRenderer } from '../uiSettings';
+import { formatExactScore, formatPlayerNumber, formatOpponentStat } from '../game/copy';
 import { activeItems, itemDescription, ITEMS, PLAYBOOK_LEVELS } from '../game/items';
 import { activeSpecialOfferStatusItems } from '../game/specialOffers';
 import { chapterPosition } from '../game/chapters';
@@ -18,22 +19,22 @@ import type { DecisionTimer } from '../game/decisionTimer';
 import { useCurrencyPresentation, usePendingSpendPresentation } from './CurrencyTransfers';
 import type { Quest } from '../game/quests';
 import { QuestButton } from './characters/QuestEncounter';
+import { inventoryVisible } from '../game/items';
 import { ItemInventory } from './ItemInventory';
 import { IconHelpCircle, IconInfoCircle } from '@tabler/icons-react';
 
 const CONTEXTUAL_FLAME_TYPES = new Set<string>([
   'burnItDown', 'greaseTheEngine', 'lightningStrike', 'dareDevil', 'allIn', 'bribery',
 ]);
-const COMPACT_HUD_NUMBER = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
-const MOBILE_HUD_NUMBER = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 0 });
+
 
 function HudStat({ testId, currency, label, value, accessibleValue = value }: { testId: string; currency: Currency; label: string; value: number; accessibleValue?: number }) {
   const formatted = formatPlayerNumber(accessibleValue);
   return <div className="hud-stat" data-testid={testId} aria-label={`${label} ${formatted}`}>
     <span className="hud-stat-label">{label}</span>
     <strong className={`hud-stat-value currency-${currency}${Math.abs(value) >= 1_000_000 ? ' is-large' : ''}`}
-      data-compact={`${COMPACT_HUD_NUMBER.format(value)}${currency === 'gold' ? 'G' : 'T'}`}
-      data-mobile-compact={`${MOBILE_HUD_NUMBER.format(value)}${currency === 'gold' ? 'G' : 'T'}`}>
+      data-compact={`${formatOpponentStat(value)}${currency === 'gold' ? 'G' : 'T'}`}
+      data-mobile-compact={`${formatOpponentStat(value)}${currency === 'gold' ? 'G' : 'T'}`}>
       <span className="hud-stat-full"><CurrencyAmount currency={currency} value={value} accessible={false} /></span>
     </strong>
   </div>;
@@ -128,7 +129,7 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
     onMenuOpenChange?.(opened);
   }
   return <>
-  <GameplayHeader {...{board, event, flamePresentation, decisionTimer, accountControl, openRestoreLives, openFlameDetails}}
+  <GameplayHeader earnedTemper={state.stats.temperEarned>0} {...{board, event, flamePresentation, decisionTimer, accountControl, openRestoreLives, openFlameDetails}}
     seed={state.seed} openMenu={() => setMenu(true)}
     questTitle={quest ? stageIndicator => <QuestButton state={state} quest={quest} round={board.round} onOpenChange={onQuestOpenChange}
       disabled={busy} stageIndicator={stageIndicator}/> : undefined}
@@ -139,9 +140,9 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
 }
 
 /** The wallet, inventory and Flames always belong to the player. */
-export function GameplayHeader({ board, seed, event, flamePresentation = [], decisionTimer, accountControl,
+export function GameplayHeader({ board, earnedTemper=false, seed, event, flamePresentation = [], decisionTimer, accountControl,
   openRestoreLives, openFlameDetails, questTitle, inventory, progress, openMenu }: {
-  board: Board; seed: string; event?: GameEvent | null; flamePresentation?: FlamePresentation[];
+  board: Board; earnedTemper?:boolean; seed: string; event?: GameEvent | null; flamePresentation?: FlamePresentation[];
   decisionTimer?: DecisionTimer; accountControl?: ReactNode; openRestoreLives?: () => void;
   openFlameDetails: (target: FlameDetailsTarget) => void; questTitle?: (stage: ReactNode) => ReactNode;
   inventory: ReactNode; progress: ReactNode; openMenu: () => void;
@@ -173,9 +174,11 @@ export function GameplayHeader({ board, seed, event, flamePresentation = [], dec
   const books = activeItems(board, 'playbook').length;
   if (books) specialOfferStatuses.push({ type: 'playbook', label: `Playbook · +${PLAYBOOK_LEVELS * books} levels`,
     description: ITEMS.playbook.description });
-  const chapter = chapterPosition(board.round);
+  // The boundary Camp previews Chapter 2 while the ledger still settles Round 6.
+  const opening = (board.rulesRevision ?? 1) >= 26 ? chapterPosition(board.round).chapterRound === 6 && (!!board.infernoVisit || (board.shop?.kind === 'post_boss' && !board.bust)) : progressive(board) && board.round === 6 && (board.infernoVisit?.chapter === 1 || board.shop?.kind === 'post_boss');
+  const chapter = chapterPosition(board.round + Number(opening));
   const stageLabel = board.runMode === 'scenario' ? `Scenario Round ${formatPlayerNumber(board.round)}`
-    : `Chapter ${formatPlayerNumber(chapter.chapterNumber)}, Round ${formatPlayerNumber(chapter.chapterRound)}`;
+    : chapter.chapterNumber===1 ? `Round ${formatPlayerNumber(chapter.chapterRound)}` : `Chapter ${formatPlayerNumber(chapter.chapterNumber)}, Round ${formatPlayerNumber(chapter.chapterRound)}`;
   const presentationByInstance = new Map(flamePresentation.map(item => [item.instanceId, item]));
   function resolvedContribution(instanceId: number, flameType: import('../game/types').Flame): { text: string; eventId: number } | null {
     if (!event) return null;
@@ -190,11 +193,12 @@ export function GameplayHeader({ board, seed, event, flamePresentation = [], dec
     <strong className="hud-stage-value">
       {board.runMode === 'scenario' ? <><span className="hud-stage-segment"><span className="hud-stage-letter">S</span></span>{' '}
         <span className="hud-stage-segment"><span className="hud-stage-letter">R</span>{formatPlayerNumber(board.round)}</span></>
-        : <><span className="hud-stage-segment"><span className="hud-stage-letter">C</span>{formatPlayerNumber(chapter.chapterNumber)}</span>{' '}
+        : <>{chapter.chapterNumber>1 && <span className="hud-stage-segment"><span className="hud-stage-letter">C</span>{formatPlayerNumber(chapter.chapterNumber)}</span>}
           <span className="hud-stage-segment"><span className="hud-stage-letter">R</span>{formatPlayerNumber(chapter.chapterRound)}</span></>}
     </strong>
   </span>;
-  return <Box component="header" className="top-hud">
+  const showItems = inventoryVisible(board);
+  return <Box component="header" className="top-hud" data-pockets={showItems ? undefined : "hidden"}>
     <Group className="top-hud-row" justify="space-between" wrap="nowrap">
       <div className="game-title-block">
         {questTitle?.(stageIndicator) ?? <><Text className="game-title">ROLL CALL</Text>{stageIndicator}</>}
@@ -202,7 +206,7 @@ export function GameplayHeader({ board, seed, event, flamePresentation = [], dec
       <div className="hud-resources">
         <Group className="hud-stats" gap="xs" wrap="nowrap">
           <CurrencyHudStat currency="gold" label="Gold" committed={board.gold} />
-          <CurrencyHudStat currency="temper" label="Temper" committed={board.temper} />
+          {(showTemper(board)||((board.rulesRevision??1)>=30 && (board.temper>board.roundTemper.boardRefresh || earnedTemper)))&&<CurrencyHudStat currency="temper" label="Temper" committed={board.temper} />}
           <span className="sr-only" role="status">{lastHeart ? 'Last Heart remaining' : ''}</span>
           <div className="hud-heart-indicator" data-pulse={pulse || undefined}>
             {board.phase === 'shop' && openRestoreLives
@@ -220,9 +224,7 @@ export function GameplayHeader({ board, seed, event, flamePresentation = [], dec
           </div>
         </Group>
       </div>
-      <div className="hud-items">
-        {inventory}
-      </div>
+      {showItems && <div className="hud-items">{inventory}</div>}
       <div className="hud-controls">
         {accountControl}
         <ActionIcon className="menu-trigger" variant="subtle" color="gray" size="lg" aria-label="Open menu" onClick={() => openMenu()}>
@@ -282,6 +284,7 @@ export function GameMenu({ drawerOpen, setMenu, children, battleSpeed, changeBat
   drawerOpen: boolean; setMenu: (open: boolean) => void; children?: ReactNode;
   battleSpeed?: string; changeBattleSpeed?: (value: string) => void;
 }) {
+  const [automatic, setAutomatic] = useState(loadDialogueAuto);
   function launch(action: () => void) {
     setMenu(false);
     action();
@@ -310,6 +313,8 @@ export function GameMenu({ drawerOpen, setMenu, children, battleSpeed, changeBat
           onChange={value => setDiceDisplay(value as DiceDisplay)}
           data={[{ label: 'NUMERALS', value: 'numerals' }, { label: 'PIPS', value: 'pips' }]} />
       </div>
+      <Switch checked={automatic} label="Auto-advance dialogue" description="Continue four seconds after the reveal. Turn off for unlimited reading."
+        onChange={({currentTarget})=>{setAutomatic(currentTarget.checked);saveDialogueAuto(currentTarget.checked);}}/>
       {setTipsEnabled && <div><Text size="xs" fw={800} tt="uppercase" mb={6}>Tips</Text>
         <Switch checked={tipsEnabled} onChange={event => setTipsEnabled(event.currentTarget.checked)}
           label={tipsEnabled ? 'Tips on' : 'Tips off'} aria-label="Tips" />

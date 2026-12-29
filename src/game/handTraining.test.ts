@@ -20,7 +20,7 @@ const expectedLevelOne: Record<HandId, number> = {
 };
 
 function shopState(gold = 200, levels?: Partial<HandLevels>): GameState {
-  const game = newRun('training-shop', constant()).state;
+  const game = newRun('training-shop', constant(), { rulesRevision: 23 }).state;
   game.phase = 'shop'; game.gold = gold;
   Object.assign(game.handLevels, levels);
   game.shop = { visitId: 7, stage: 'train', offers: [],
@@ -84,7 +84,7 @@ describe('derived hand levels', () => {
   });
 
   it('uses trained stats as the live accumulator base with existing effects layered afterward', () => {
-    const game = newRun('trained-score', constant()).state;
+    const game = newRun('trained-score', constant(), { rulesRevision: 23 }).state;
     const values: Rank[] = [4, 4, 2, 3, 6];
     game.dice.forEach((die, index) => { die.value = values[index]; });
     game.handLevels.pair = 3;
@@ -102,7 +102,7 @@ describe('derived hand levels', () => {
 
 describe('frozen relative-level Training', () => {
   it('captures complete independent family snapshots with rounded arithmetic means', () => {
-    const levels = newRun('baselines').state.handLevels;
+    const levels = newRun('baselines', undefined, { rulesRevision: 23 }).state.handLevels;
     Object.assign(levels, { ones: 8, twos: 9, threes: 10, fours: 11, fives: 12, sixes: 13, chance: 14,
       pair: 6, twoPair: 8, threeKind: 9, smallStraight: 10, fullHouse: 11, fourKind: 12, largeStraight: 13, fiveKind: 15 });
     const session = createTrainingSession(levels);

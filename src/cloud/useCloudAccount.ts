@@ -26,6 +26,7 @@ export function useActiveSave(slot: 'normal' | 'scenario', repository: RunReposi
 
   return {
     sync,
+    diagnostics: (runId:string) => coordinator.diagnostics(runId),
     check: useCallback(async () => { await coordinator.refresh(); return coordinator.snapshot; }, [coordinator]),
     notifyCommitted: useCallback(() => { void coordinator.committed(); }, [coordinator]),
     chooseLocal: useCallback(async () => { await coordinator.chooseLocal(); return !coordinator.snapshot.conflict; }, [coordinator]),
@@ -35,7 +36,7 @@ export function useActiveSave(slot: 'normal' | 'scenario', repository: RunReposi
 }
 
 export function useCloudAccount(repository: RunRepository, localReady: boolean,
-  reloadStored: () => Promise<boolean>) {
+  reloadStored: () => Promise<boolean>, localReview = false) {
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [user, setUser] = useState<AccountUser | null>(null);
   const [admin, setAdmin] = useState(false);
@@ -48,6 +49,7 @@ export function useCloudAccount(repository: RunRepository, localReady: boolean,
   const activeSave = useActiveSave('normal', repository, localReady && configured !== null, user?.id ?? null, reloadStored);
   useEffect(() => {
     const controller = new AbortController();
+    if (import.meta.env.DEV && localReview) { setConfigured(false); return; }
     void lookupAccountSession(controller.signal).then(session => {
       if (controller.signal.aborted) return;
       if (session.user && new URLSearchParams(location.search).get('guest') === '1') {
@@ -66,7 +68,7 @@ export function useCloudAccount(repository: RunRepository, localReady: boolean,
       setSessionFailed(true); setConfigured(false); setUser(null); setAdmin(false);
     });
     return () => controller.abort();
-  }, [sessionAttempt]);
+  }, [sessionAttempt, localReview]);
   const signIn = useCallback(async () => {
     setAccountError(null);
     setSigningIn(true);

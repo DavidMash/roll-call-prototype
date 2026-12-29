@@ -42,7 +42,7 @@ export function clearance(p: Point, a: Point, b: Point) {
   const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
   return distance(p, [a[0] + t * dx, a[1] + t * dy]);
 }
-function canAppend(path: Point[], p: Point) {
+export function canAppend(path: Point[], p: Point) {
   const a = path[path.length - 1];
   if (distance(a, p) > 5 || path.some((b) => distance(b, p) < 2)) return false;
   for (let i = 0; i < path.length - 1; i++) {
@@ -97,7 +97,9 @@ export function terrainFits(path: Point[], p: Point) {
   return path.every((a, i) => distance(a, p) >= 1.2 && (!i || clearance(p, path[i - 1], a) >= 0.78));
 }
 export function geography(seed: string, chapter: number, id: KingdomId, override?: Outskirts) {
-  const path = route(seed, chapter, id);
+  return decorateRoute(route(seed, chapter, id), seed, chapter, id, override);
+}
+export function decorateRoute(path: Point[], seed: string, chapter: number, id: KingdomId, override?: Outskirts) {
   const rng = addressedRng(seed, 'map.scenery', chapter, id);
   // Consecutive Chapters draw from disjoint pairs on a seeded seven-theme cycle.
   const index =
@@ -121,7 +123,7 @@ export function geography(seed: string, chapter: number, id: KingdomId, override
     scenery.push({ at, kind, district });
   }
   // Fill the unused chord of a detour before scattering smaller settlements.
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < path.length - 2; i++) {
     const a = path[i],
       b = path[i + 2];
     if (clearance(path[i + 1], a, b) > 1.35) place([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], true);

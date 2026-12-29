@@ -7,7 +7,7 @@ import type { GameState, RandomSource, ShopStage } from './types';
 
 const constant = (value = .2): RandomSource => ({ next: () => value });
 function openShop(seed = 'shop-tabs'): GameState {
-  const state = newRun(seed, constant()).state;
+  const state = newRun(seed, constant(), { rulesRevision: 23 }).state;
   state.gold = 1_000;
   new Resolver(state, constant(.37)).openShop();
   state.shop!.exitUnlocked = true;

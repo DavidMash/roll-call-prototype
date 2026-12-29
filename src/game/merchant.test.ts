@@ -67,7 +67,7 @@ describe('traveling Merchant', () => {
     }
   });
   it('plans independently at all three stops and preserves historical schedules', () => {
-    const s = newRun('merchant-location').state,
+    const s = newRun('merchant-location', undefined, { rulesRevision: 23 }).state,
       stops = new Set<number>();
     for (let c = 1; c < 60; c++) {
       const p = ensureChapterPlan(s, c);

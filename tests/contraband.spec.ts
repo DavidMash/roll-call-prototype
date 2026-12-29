@@ -95,8 +95,11 @@ test('Camp quotes banked Black Market value and previews a permanent Contraband 
     {editorId: 1, effects:[{type:'kingpin',level:1},{type:'heavyCargo',level:1}]},
   ], 'contraband-forge');
   state.forgeUnlocked = true;
+  state.campLevel = 4;
   state.temper = 500;
   new Resolver(state).openShop();
+  delete state.shop!.arrival;
+  state.shop!.stage = 'shop';
   await installRunState(page,state); await enterRun(page);
   const first = page.getByTestId('collection-slot-roster-0');
   await first.getByRole('button',{name:/^SELL/i}).click();

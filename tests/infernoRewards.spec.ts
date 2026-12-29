@@ -9,11 +9,11 @@ import { enterRun, installRunState, readRunState } from './uiHelpers';
 import { readyInfernoDeal } from './infernoFixtures';
 
 function readyInferno(seed: string): GameState {
-  return readyInfernoDeal(seed);
+  return readyInfernoDeal(seed, 25, 23);
 }
 
 function pendingReward(seed: string, offers: InfernoRewardOfferId[]): GameState {
-  const state = newRun(seed).state;
+  const state = newRun(seed, undefined, { rulesRevision: 23 }).state;
   state.phase = 'infernoReward';
   state.infernoRewards.screenCount = 1;
   state.infernoRewards.pending = { screenNumber: 1, offers, recycledOfferIds: [], makeRoomOfferId: null,
@@ -73,7 +73,7 @@ test('full collection curated die Make Room can cancel or replace without sale G
 });
 
 test('unlocked scorecard order and seven-die roster remain usable on mobile', async ({ page }) => {
-  const state = newRun('inferno-expanded-mobile').state;
+  const state = newRun('inferno-expanded-mobile', undefined, { rulesRevision: 23 }).state;
   const unlocked: HandId[] = ['odds', 'evens', 'twoPair', 'miniStraight', 'oddStraight', 'evenStraight', 'threePair',
     'wideStraight', 'doubleTriple', 'fullerHouse', 'xlStraight', 'sixKind'];
   state.infernoRewards.unlockedHands = unlocked;

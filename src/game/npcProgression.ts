@@ -163,7 +163,7 @@ export function normalizeProgression(world: World, chapter: number) {
     (p.opening.last?.sequence ?? 0) > (p.last?.sequence ?? 0) ||
     recurringIds.some((id) => p.opening.characters[id].quarters !== p.characters[id].quarters) ||
     Object.entries(p.opening.favor).some(
-      ([k, n]) => !Object.values(owners).includes(k as keyof Favor) || !validFavor(n),
+      ([k, n]) => !(k==='hexer'||Object.values<string>(owners).includes(k)) || !validFavor(n),
     )
   )
     throw Error('Inconsistent NPC checkpoint.');

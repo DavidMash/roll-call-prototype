@@ -12,9 +12,9 @@ async function fits(page: Page) {
 }
 
 for (const [seed, name] of [['castle-3','HYPNOTIZED'], ['castle-44','MILITANT'], ['clock-22','CLOCKWORK']]) {
-  test('landing through first ordinary Play · ' + name, async ({ page }) => {
+  test('legacy splash revision 22 landing through first ordinary Play · ' + name, async ({ page }) => {
     const started = Date.now();
-    await page.goto('/?seed=' + seed + '&speed=instant');
+    await page.goto('/?seed=' + seed + '&speed=instant&legacyCampaign=22');
     await enterRun(page);
     const intro = page.getByTestId('chapter-splash');
     await expect(intro).toContainText(name);
@@ -26,7 +26,7 @@ for (const [seed, name] of [['castle-3','HYPNOTIZED'], ['castle-44','MILITANT'],
     await expect(play).toBeVisible();
     const first = Date.now() - started;
     const state = (await readRunState(page))!;
-    expect(state.rulesRevision).toBe(23);
+    expect(state.rulesRevision).toBe(22);
     expect(state.dice).toHaveLength(5);
     if (name === 'CLOCKWORK') for (const [width,height] of sizes) {
       await page.setViewportSize({width,height});
@@ -48,17 +48,18 @@ for (const [seed, name] of [['castle-3','HYPNOTIZED'], ['castle-44','MILITANT'],
 }
 
 // Read the normal slot to choose legal Hands. Only visible controls change the game.
-test('fresh clock-22 through Guardian and first Inferno', async ({page}) => {
+test('fresh clock-22 through Guardian and first Inferno (revision 23)', async ({page}) => {
   test.setTimeout(180000);
   page.setDefaultTimeout(6500);
   await page.emulateMedia({ reducedMotion:'reduce' });
-  await page.goto('/?seed=clock-22&speed=instant');
+  await page.goto('/?seed=clock-22&speed=instant&legacyCampaign=23');
   if (process.env.OPTIMIZED_CAMPAIGN) {
     await page.getByRole('link',{name:'Play as Guest on this device'}).click();
     await page.getByRole('button',{name:'FREE PLAY',exact:true}).waitFor();
   }
   await enterRun(page);
-  await page.getByTestId('chapter-splash').click();
+  await expect(page.getByTestId('play-action')).toBeVisible();
+  expect((await readRunState(page))?.rulesRevision).toBe(23);
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const rounds = new Set<number>();
   const started = Date.now();

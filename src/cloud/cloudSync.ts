@@ -46,6 +46,16 @@ export class CloudSaveCoordinator {
   constructor(private readonly repository: RunRepository, private readonly api: CloudSaveApi,
     private readonly onImported: () => void | Promise<void>, private readonly slot: 'normal' | 'scenario' = 'normal') {}
 
+  private acknowledgedAt = 0;
+  diagnostics(runId:string) {
+    const queued = this.queued ?? this.pending?.snapshot;
+    const saved = this.cloud?.snapshot;
+    const status = this.state.status;
+    return {status, pending:queued?.runId===runId, queued:queued?.runId===runId?queued.committedActionId:null,
+      acknowledged:saved?.runId===runId?saved.committedActionId:null,
+      ackAgeSeconds:saved?.runId===runId && this.acknowledgedAt ? Math.floor((Date.now()-this.acknowledgedAt)/1000):null,
+      retry:status==='too-large'?'size':status==='offline'?'network':status==='conflict'?'conflict':'none'};
+  }
   get snapshot(): CloudSyncState { return this.state; }
   subscribe(listener: (state: CloudSyncState) => void): () => void {
     this.listeners.add(listener);
@@ -59,6 +69,7 @@ export class CloudSaveCoordinator {
     this.abortController.abort();
     this.abortController = new AbortController();
     this.checking = null;
+    this.acknowledgedAt = 0;
     this.cloud = null; this.queued = null; this.pending = null; this.uploading = false;
     this.resolvingLocal = false; this.sizePaused = false;
     if (!accountId) {
@@ -92,6 +103,7 @@ export class CloudSaveCoordinator {
     const current = () => this.current(generation, accountId);
     const compatible = !cloud || compatibleSnapshot(cloud.snapshot);
     if (cloud && compatible && cloud.runId !== cloud.snapshot.runId) throw new Error('Cloud save identity does not match its snapshot.');
+    this.acknowledgedAt = 0;
     this.cloud = cloud;
     const result = await reconcileSave(this.repository, this.slot, compatible ? cloud?.snapshot ?? null : null, current);
     if (!current()) return;
@@ -206,6 +218,7 @@ export class CloudSaveCoordinator {
         runId: pending.snapshot.runId, writeId: pending.writeId, snapshot: pending.snapshot, base: this.cloud,
       }, this.abortController.signal);
       if (!this.current(generation, accountId)) return;
+      this.acknowledgedAt = Date.now();
       this.cloud = saved;
       this.pending = null;
       if (this.resolvingLocal) {

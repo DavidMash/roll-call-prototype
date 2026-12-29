@@ -189,7 +189,7 @@ export function scheduledGoal(run: GameState, round: number) {
   const lookup = (n: number) => run.bossSchedule[n]
     ?? (n > 60 ? bossTypeForRound(run.seed, n, run.rulesRevision) : null);
   const bossType = lookup(round);
-  const bossSilenced = !!bossType && run.specialOfferEffects.silence;
+  const bossSilenced = !!bossType && run.specialOfferEffects.silence && !((run.rulesRevision ?? 1) >= 24 && round % 6 === 3);
   const targetBreakdown = getEncounterGoalBreakdown(round, bossType, bossSilenced, lookup,
     startingTargetForScenario(run.scenario), run.rulesRevision);
   return { bossType, bossSilenced, targetBreakdown };

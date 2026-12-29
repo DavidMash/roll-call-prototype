@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roll Call • Six departures • Controlled proof</title>
+<div id="root"></div>
+<script type="module">
+import {createElement as h} from 'react'
+import {createRoot} from 'react-dom/client'
+import '@mantine/core/styles.css'
+import '/src/styles.css'
+import '/src/components/infernoFire.css'
+import {MantineProvider} from '@mantine/core'
+import {CampaignArt,useArtScope} from '/src/components/pixel/CampaignArt.tsx'
+import {Hybrid} from '/src/components/pixel/ink.tsx'
+import Lab from '/src/dev/pixel/Lab.tsx'
+
+// Drive the existing six-leg timeline. Method A turns off the lab's
+// post-render replacements. Campaign slots own the actual paths.
+const query=new URLSearchParams({
+ clean:'1',method:'A',align:'integer',scene:'map',leg:'all',chapter:'5',seed:'lantern-8',
+ density:'B',grid:'medium',kingdom:'clockwork',edge:'Village',heat:'3',damage:'123333'
+})
+if(location.search.includes('equipment')){
+ for(const key of ['seed','edge','kingdom','chapter','leg','heat','damage'])query.delete(key)
+ for(const [k,v] of Object.entries({scene:'camp',state:'0',lighting:'off',ms:'2380',capture:'1'}))query.set(k,v)
+ query.set('equipment','1')
+}
+history.replaceState(null,'','?'+query)
+function Stage(){
+ const active=useArtScope(true)
+ return h(Hybrid.Provider,{value:active},h(CampaignArt),h(Lab))
+}
+createRoot(document.querySelector('#root')).render(h(MantineProvider,{defaultColorScheme:'dark'},h(Stage)))
+</script></html>

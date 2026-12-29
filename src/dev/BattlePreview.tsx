@@ -1,3 +1,6 @@
+import { radiance } from '../game/overkill';
+import { DecisionTimer } from '../game/decisionTimer';
+import { useDecisionClock } from '../components/useDecisionClock';
 import { PlayControl, playShortcut } from '../components/PlayControl';
 import { GameMenu, useCampaignMenu } from '../components/TopHud';
 import { RulesRevisionContext } from '../components/RulesRevisionContext';
@@ -22,6 +25,8 @@ import {
   type CSSProperties,
 } from 'react';
 import { useReducedMotion } from '@mantine/hooks';
+import { currentQuest } from '../game/quests';
+import { QuestButton } from '../components/characters/QuestEncounter';
 import { GameplayHeader } from '../components/TopHud';
 import { HeaderInventory, ItemInventory } from '../components/ItemInventory';
 import { FlameDetailsModal, type FlameDetailsTarget } from '../components/FlameDetailsModal';
@@ -40,11 +45,16 @@ import {guardian, KINGDOMS} from '../game/kingdoms';
 import { CharacterEyes } from '../components/characters/CharacterEyes';
 import { HandScorecard } from '../components/HandList';
 import { CollectibleDetails } from '../components/FaceDetailsModal';
+import { DieDirectActions, directActionCount } from '../components/DieDirectActions';
 import { DiceRow } from '../components/DiceRow';
 import { RichDescription } from '../components/RichDescription';
 import { ScoreResolution } from '../components/ScoreResolution';
 import { RiveDiceProvider, type useSharedRiveDiceFile } from '../RiveDice';
 import { text, term } from '../game/richText';
+import {useContext} from 'react';
+import {Resolution as BoardResolution} from '../components/Resolution';
+import {collection} from '../components/resolutionLedger';
+import {ConquestReady,AfterScoring} from './KingdomConquest';
 import { BattleFinish, ZoneBurst } from './BattleFinish';
 import { compact, zoneImpact } from './battleClimax';
 import { useEnergy } from './battleEnergy';
@@ -53,7 +63,7 @@ import { battleProjection } from './battleProjection';
 import { battlePlays } from '../game/battleAvailability';
 import { formatExactScore } from '../game/copy';
 import { HANDS, handStats, handRequirement, leftHand } from '../game/hands';
-import { selectBoardHand, toggleBoardDie, emptySelection, type Selection } from '../game/selection';
+import { consumesSelection, normalizeBoardSelection, selectBoardHand, toggleBoardDie, emptySelection, type Selection } from '../game/selection';
 import { isRoundOpeningRoll, createOpeningThrowPresentation } from '../game/openingThrow';
 import type { GameEvent, HandId } from '../game/types';
 import type { MemberId as Side } from '../game/participantScope';
@@ -76,7 +86,7 @@ const portraits = {
   Wanderer: 'pilgrim',
   Manual: 'hunter',
 } as const;
-const colors = { hunter: '#62d1c8', police: '#76beff', enforcer: '#ff776b', pilgrim: '#b1a5ff' };
+const colors = { hexer:'#b4d798', hunter: '#62d1c8', police: '#76beff', enforcer: '#ff776b', pilgrim: '#b1a5ff' };
 const scenes: Record<string, string> = {
   'Projected lead change': 'character=Hunter&rivalScore=5&select=chance',
   'Projected recovery': 'build=stand&zone=103&steps=chance&select=chance',
@@ -253,7 +263,7 @@ function TurnBanner({
   name: string;
   futureTribute?:bigint;
   king?: boolean | Guardian;
-  portrait: (typeof portraits)[Mode];
+  portrait: (typeof portraits)[Mode] | 'hexer';
   mood: ReturnType<typeof expression>;
 }) {
   const enemy = scene.call.side !== 'human';
@@ -262,7 +272,7 @@ function TurnBanner({
   return (
     <div className="turn-shade" role="status">
       <div className="turn-band" data-mood={face} data-side={scene.call.side}>
-        {enemy && typeof king==='object' ? <Crown g={king}/> : enemy && king ? <span>↔</span> : enemy && <CharacterEyes character={portrait} pose={face === 'relieved' ? 'pleased' : 'idle'} />}
+        {enemy && typeof king==='object' ? <Crown g={king}/> : enemy && king ? <span>↔</span> : enemy && <CharacterEyes character={portrait} pose={portrait==='pilgrim' && scene.call.side==='ally' ? 'determined' : face === 'relieved' ? 'pleased' : 'idle'} />}
         <strong>{enemy ? (name.startsWith('KING ')?'':'THE ') + name.toUpperCase() + '’S TURN' : 'YOUR TURN'}</strong>
         {caption && <span data-danger={scene.call.stand}>{caption}</span>}
         {!caption && scene.call.stand && (
@@ -296,7 +306,7 @@ export function BattlePreview(p: PreviewProps) {
   const preview = (a: Extract<BattleAction, { type: 'PLAY' }>) =>
     engine instanceof TeamBattle
       ? engine.preview(active, a)
-      : engine.preview(engine.active, a.hand, a.dieIds, a.qualificationClaims);
+      : engine.preview(engine.active, a.hand, a.dieIds, a.qualificationClaims, a.decisionMs);
   const b = {
     active,
     status,
@@ -334,6 +344,7 @@ export function BattlePreview(p: PreviewProps) {
     | { side: Side; die: number }
   >(null);
   const campaign = useCampaignMenu();
+  const assignment = campaign && (campaign.run.rulesRevision ?? 1) >= 29 ? currentQuest(campaign.run) : undefined;
   const animated = campaign?.diceRenderer !== 'classic';
   const [rollingChoice, setRollingChoice] = useState(false);
   const [inventoryOpen, setInventoryOpen] = useState(false);
@@ -347,7 +358,8 @@ export function BattlePreview(p: PreviewProps) {
         const x = JSON.parse(saved);
         if (
           x.url === location.search &&
-          x.seq === b.sequence &&
+          x.seq === b.sequence && x.turn === b.turn && b.active === 'human' &&
+          x.id === b.scope('human').encounterId && x.attempt === team?.scope('human').attempt &&
           (team
             ? p.restoredSession &&
               x.attempt === team.scope('human').attempt &&
@@ -374,19 +386,22 @@ export function BattlePreview(p: PreviewProps) {
     sessionStorage.setItem(
       team ? 'allied.hand' : 'duel.hand',
       JSON.stringify({
-        attempt: team?.scope('human').attempt,
-        id: team?.scope('human').encounterId,
+        turn: b.turn, attempt: team?.scope('human').attempt,
+        id: b.scope('human').encounterId,
         url: location.search,
         seq: b.sequence,
         selection,
       }),
     );
   }, [selection, b.sequence]);
-  const [claim, setClaim] = useState(0);
-  const portrait = portraits[mode];
+  const [claimKey, setClaimKey] = useState<string>();
+  const ownership = JSON.stringify([b.scope('human'), b.turn, b.active, !!b.result]);
+  const lastOwner = useRef(ownership);
+  const account=boards.opponent.board.participant?.hexer;
+  const portrait = account ? 'hexer' : portraits[mode];
   const rival = mode === 'Manual' ? 'Hunter' : mode;
   const g=typeof p.king==='object'?p.king:undefined;
-  const name = g ? g.king : p.king ? 'Clockwork King' : rival;
+  const name = account ? 'Hexer' : g ? g.king : p.king ? 'Clockwork King' : rival;
   // The coordinator may have moved to the next turn before the visible Hand
   // finishes. Keep the previous budget and threat until its last frame lands.
   const last = useRef({
@@ -414,6 +429,9 @@ export function BattlePreview(p: PreviewProps) {
   const label = (id: Side) =>
     id === 'human' ? 'YOU' : id==='opponent'&&g?g.king:'THE ' + (id === 'ally' ? p.ally! : name).toUpperCase();
   const energy = useEnergy(p, actor, apSources(ap, now.bonus), reduced);
+  const conquest=useContext(ConquestReady);
+  const payout=useMemo(() => campaign && conquest && p.receipt?.payout
+    ? collection(campaign.run) : null, [campaign?.run, !!conquest, p.receipt]);
   const result = locked ? null : b.result;
   const [restored] = useState(() => !!b.result);
   const [recovery, recover] = useState<Side>();
@@ -534,30 +552,51 @@ export function BattlePreview(p: PreviewProps) {
         : [],
     [selection, h],
   );
-  const action = candidates[claim] ?? candidates[0];
+  const claim = Math.max(0, candidates.findIndex(a => JSON.stringify(a.qualificationClaims) === claimKey));
+  const [clock] = useState(() => new DecisionTimer());
+  const timed = h.flameSlots.some(f => f?.type === 'speedDemon');
+  const elapsed = useDecisionClock(clock, h, timed, !interactive || moving || !!flame || !!panel ||
+    tools || rollingChoice || inventoryOpen || paused || scene.hidden || !!decision, b.turn);
+  const action = candidates[claim];
+  useLayoutEffect(() => {
+    const changed = lastOwner.current !== ownership;
+    lastOwner.current = ownership;
+    if (changed || b.active !== 'human' || b.result) {
+      choose(emptySelection());
+      setClaimKey(undefined);
+    } else if (!locked && selection.dieIds.length) {
+      const next = normalizeBoardSelection(h, selection);
+      if (next.hand && !action) next.hand = null;
+      if (next.hand !== selection.hand || String(next.dieIds) !== String(selection.dieIds)) choose(next);
+      if (claimKey && JSON.stringify(action?.qualificationClaims) !== claimKey) setClaimKey(undefined);
+    }
+  }, [ownership, b.sequence, locked]);
   const selectedPreview = useMemo(
-    () => (action && humanReady && !check(action) ? preview(action) : null),
-    [action, humanReady, engine, b.sequence],
+    () => (action && humanReady && !check(action) ? preview(timed ? {...action, decisionMs: elapsed} : action) : null),
+    [action, humanReady, engine, b.sequence, timed, elapsed],
   );
   const forecast = interactive ? selectedPreview : null;
   // Candidate discovery enumerates legal combinations. Never run it on transient
   // opening faces, scoring snapshots or count-up frames. Live cues still use frame.
   const [flameGate] = useState(() => new CandidateFlamePresentationPlaybackGate());
   const flameHints = useMemo(
-    () => flameGate.resolve(!humanReady, () => deriveFlamePresentations(h, selectedPreview)),
-    [flameGate, humanReady, h, selectedPreview],
+    () => flameGate.resolve(!humanReady, () => deriveFlamePresentations(h, selectedPreview, elapsed)),
+    [flameGate, humanReady, h, selectedPreview, elapsed],
   );
   const reroll: BattleAction = { type: 'MANUAL_REROLL', dieIds: selection.dieIds };
   const perform = (a: BattleAction) => {
     if (moving || menuBlocked || flame || !interactive || check(a)) return;
-    p.send(a);
-    choose(emptySelection());
-    setClaim(0);
+    const sequence = engine.sequence;
+    p.send(timed && a.type === 'PLAY' ? {...a, decisionMs: clock.elapsed(performance.now())} : a);
+    if (engine.sequence !== sequence && consumesSelection(a.type)) {
+      choose(emptySelection());
+      setClaimKey(undefined);
+    }
   };
   const change = (s: Selection) => {
     choose(s);
     p.select(s.dieIds);
-    setClaim(0);
+    setClaimKey(undefined);
   };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -608,7 +647,18 @@ export function BattlePreview(p: PreviewProps) {
   const human = personal + friendly,
     opp = (side === 'opponent' ? transfer.score : undefined) ?? (opponentScore-transfer.pendingTribute);
   const [wallet] = useState(() => new CurrencyTransferController(player.gold, player.temper));
+  const previousGold=useRef({gross:account?.stolen??0,refund:account?.refund??0});
   useLayoutEffect(() => {
+    if(!account)return;
+    const {gross,refund}=previousGold.current;
+    const delta=account.refund-refund-(account.stolen-gross);
+    previousGold.current={gross:account.stolen,refund:account.refund};
+    if(delta && !instant && !reduced && !scene.hidden)
+      wallet.presentHexer(boards.human.board.gold,boards.human.board.temper,delta,account.charges.at(-1)!.dieId,scene.rate);
+    else wallet.cancelAndSnap(player.gold,player.temper);
+  },[account?.stolen,account?.refund,player.gold,player.temper,instant,reduced,scene.hidden,scene.rate,wallet]);
+  useLayoutEffect(() => {
+    if(account && (side!=='human'||!frame||account.refund))return;
     if (side === 'human' && frame && !reduced)
       wallet.presentScoringFrame(frame, '.duel-board.human:not(.away) ', scene.rate);
     else wallet.cancelAndSnap(player.gold, player.temper);
@@ -645,6 +695,8 @@ export function BattlePreview(p: PreviewProps) {
   const target = locked && p.playingHand ? prior.current : projected;
   const pending =
     target && ((target.side === 'human') === (target.contribution > 0n) ? target.difference > lead : target.difference < lead) ? target : null;
+  const threat = pending?.threatens && pending.side === 'human' && pending.contribution > 0n
+    && !locked && !timed && !wager?.uncertain ? radiance(pending.difference, b.endZone) : undefined;
   const hint = frame?.wagerRemoval
     ? '−' + compact(frame.wagerRemoval.before - frame.wagerRemoval.after) + ' SCORE'
     : wager
@@ -673,7 +725,9 @@ export function BattlePreview(p: PreviewProps) {
       ' points before extra plays. Projected difference ' +
       String(projected.difference) +
       '. ' +
-      hint
+      hint + (threat === undefined ? '' : ap.remaining > 1 || selected?.projectsFlurry
+        ? '. Further actions may change the lead before turn end.'
+        : '. Last Stand is checked at turn end after all scoring resolves.')
     : undefined;
   const mood =
     (scene.call.preview ? expressions.find((x) => x === query.get('expression')) : undefined) ??
@@ -891,7 +945,7 @@ export function BattlePreview(p: PreviewProps) {
           scene={scene}
           name={speaker}
           king={scene.call.side==='opponent'?p.king:undefined}
-          portrait={portraits[scene.call.side === 'ally' ? p.ally! : rival]}
+          portrait={scene.call.side === 'ally' ? portraits[p.ally!] : portrait}
           mood={mood}
           caption={
             team
@@ -937,13 +991,18 @@ export function BattlePreview(p: PreviewProps) {
           </button>
         </aside>
       )}
-      <GameplayHeader
-        board={visible('human')}
+      <GameplayHeader earnedTemper={!!campaign?.run.stats.temperEarned}
+        board={payout && campaign?{...visible('human'),temper:campaign.run.temper}:visible('human')}
         flamePresentation={flameHints}
         seed={settings.seed}
         event={frame?.participant?.participantId === 'human' ? frame : null}
         openFlameDetails={inspectFlame}
         openMenu={() => toggleMenu(true)}
+        questTitle={campaign && assignment && ['active', 'failed'].includes(assignment.stage)
+          ? stageIndicator => <QuestButton state={campaign.run} quest={assignment} round={player.round}
+              disabled={!interactive || moving || !!panel || !!flame} onOpenChange={setInventoryOpen}
+              stageIndicator={stageIndicator}/>
+          : undefined}
         inventory={campaign ? <ItemInventory board={player}
           state={{...campaign.run, ...h, diceInventory: boards.human.inventory, battleJournal: undefined}}
           busy={!interactive || moving || !!flame || !!panel}
@@ -1028,7 +1087,7 @@ export function BattlePreview(p: PreviewProps) {
         drawerOpen={menu} setMenu={toggleMenu} rendererSwitchDisabled={blocking}
         battleSpeed={p.speed} changeBattleSpeed={value => {
           p.changeSpeed(value as PreviewProps['speed']);
-          campaign?.setSpeed(value === 'Instant' ? 'instant' : 'sequenced');
+          campaign?.setSpeed(value === 'Instant' ? 'instant' : value === 'Accelerated' ? 'accelerated' : 'sequenced');
         }}>
         <Button variant="default" onClick={() => { toggleMenu(false); open('tips'); }}>Battle tips</Button>
         <Button variant="default" onClick={() => { toggleMenu(false); open('actions'); }}>Items and actions</Button>
@@ -1220,6 +1279,9 @@ export function BattlePreview(p: PreviewProps) {
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={pos}
+            data-radiant={threat !== undefined || undefined}
+            data-still={reduced || instant}
+            style={{ '--light': threat } as React.CSSProperties}
             data-threat={pending?.threatens ? actor : undefined}
           >
             <span
@@ -1270,6 +1332,7 @@ export function BattlePreview(p: PreviewProps) {
       </header>
       <div
         className="duel-field"
+        data-review-turn={import.meta.env.DEV ? engine.turn : undefined}
         onTouchStart={(e) => {
           gesture.current =
             !canView ||
@@ -1438,6 +1501,9 @@ export function BattlePreview(p: PreviewProps) {
                 <Paper className="dice-dock gameplay-dock" p="xs">
                   <DiceRow
                     participant={b.scope(id)}
+                    directActionRows={humanSide ? Math.max(0, ...board.dice.map(d => d.owner === 'player' ? directActionCount(d) : 0)) : 0}
+                    renderDirectActions={humanSide ? die => die.owner === 'player' && <DieDirectActions
+                      board={board} die={die} busy={locked} actionsEnabled={allow} check={check} submit={perform} /> : undefined}
                     dice={board.dice.filter(d=>board.bossSilenced||board.boss?.type!=='magician'||board.boss.returned||d.id!==board.boss.missingDieId)}
                     wardenLockedIds={!board.bossSilenced&&board.boss?.type==='warden'&&!scene.busy?board.boss.encounterDieIds.filter(id=>board.boss?.type==='warden'&&!board.boss.activeDieIds.includes(id)):[]}
                     rosterSlotById={Object.fromEntries(board.dice.map((d, i) => [d.id, i]))}
@@ -1530,10 +1596,10 @@ export function BattlePreview(p: PreviewProps) {
                 </div>
               )}
               {allow && candidates.length > 1 && (
-                <select aria-label="Qualification" value={claim} onChange={(e) => setClaim(+e.target.value)}>
+                <select aria-label="Qualification" value={claim} onChange={(e) => setClaimKey(JSON.stringify(candidates[+e.target.value]?.qualificationClaims))}>
                   {candidates.map((a, i) => (
                     <option key={i} value={i}>
-                      {a.qualificationClaims?.map((c) => c.effect + ' D' + (c.dieId + 1)).join(', ')}
+                      {a.qualificationClaims?.map((c) => c.effect + ' D' + (h.dice.findIndex(d => d.id === c.dieId) + 1)).join(', ')}
                     </option>
                   ))}
                 </select>
@@ -1670,6 +1736,13 @@ export function BattlePreview(p: PreviewProps) {
               <p>
                 {label('opponent')} · {formatExactScore(opp)}
               </p>
+              {(['opponent','ally'] as const).map(side => {
+                const power = boards[side]?.board.participant?.npcPower;
+                return power && <p key={side} style={{overflowWrap:'anywhere'}}>
+                  <strong style={{color:power.color}}>{label(side)} POWER ×{power.exact}</strong><br/>
+                  Multiplies every Hand this character scores.
+                </p>;
+              })}
               <p>YOU · {formatExactScore(personal)}</p>
               {team && (
                 <>
@@ -1765,7 +1838,6 @@ export function BattlePreview(p: PreviewProps) {
                   onClick={(e) => {
                     if ((e.target as Element).closest('button')) {
                       open(null);
-                      choose(emptySelection());
                     }
                   }}
                 >
@@ -1816,7 +1888,9 @@ export function BattlePreview(p: PreviewProps) {
           {label(recovery)} · RECOVERED
         </div>
       )}
-      {result && !scene.busy && (
+      {result && !scene.busy && (payout&&campaign&&conquest?
+        <BoardResolution run={campaign.run} title={g?.king??p.receipt?.opponentName} ledger={payout}
+         done={conquest} speed={campaign.speed} still={reduced}/> : conquest ? <AfterScoring ready={conquest}/> :
         <BattleFinish
           key={result.id}
           battle={engine}

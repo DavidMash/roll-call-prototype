@@ -13,7 +13,7 @@ async function installRun(page: import('@playwright/test').Page, state: GameStat
 
 test('active Special Offers render compact responsive status badges with canonical details', async ({ page }) => {
   const seed = 'active-special-offer-status';
-  const state = newRun(seed).state;
+  const state = newRun(seed, undefined, { rulesRevision: 23 }).state;
   Object.assign(state.specialOfferEffects, {
     onTheHouse: true,
     carePackageRerolls: 2,

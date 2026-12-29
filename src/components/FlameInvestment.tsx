@@ -32,8 +32,9 @@ function InvestmentCard({board,busy,submit,openFlameDetails,flame}:Props & {flam
   const {type,instanceId,investedGold:current} = flame;
   const {name} = FLAMES[type];
   const {maximumAmount, remainingCapacity} = flameStokeLimits(board,instanceId);
-  const [selected,setSelected] = useState(1);
-  const amount = Math.min(selected,maximumAmount);
+  const [selected,setSelected] = useState('1');
+  const requested=Number(selected);
+  const amount=Number.isInteger(requested)&&requested>0&&requested<=maximumAmount?requested:0;
   const pending = usePendingSpendPresentation();
   const target = currencySpendTarget.flame(instanceId);
   const preview = pending?.targetId===target ? pending.total : amount;
@@ -51,22 +52,6 @@ function InvestmentCard({board,busy,submit,openFlameDetails,flame}:Props & {flam
         aria-label={'Info about '+name} onClick={()=>openFlameDetails({flameInstanceId:instanceId,kind:'info'})}>INFO</Button>}
       <Badge color={current===100?'red':'orange'}>{flame.stage.toUpperCase()}</Badge>
     </Group>
-    <Text size="sm" my={6}>{triggerFor(type, board.rulesRevision)}</Text>
-    <div aria-live="polite" aria-atomic="true">
-      <div data-currency-spend-target={target} className="stoke-compare" data-testid={'flame-effect-'+instanceId}>
-        <div>Invested · {current}G / 100G<strong>{flameBenefit(type,current, board.rulesRevision)}</strong></div>
-        {amount>0 && <div>After +{preview}G · {after}G<strong>{flameBenefit(type,after, board.rulesRevision)}</strong></div>}
-      {after<100 && <div>Bonfire · 100G<strong>{flameBenefit(type,100, board.rulesRevision)}</strong></div>}
-      </div>
-      {isChargeFlame(type) && <Text size="sm">Max Charge · ×{chargeCap(current)}{amount>0 && ' → ×'+chargeCap(after)} · Arm before Playing.</Text>}
-      <Progress.Root size="sm" my={7}>
-        <Progress.Section color="orange" value={current} aria-label={name+' investment: '+current+' of 100 Gold'}/>
-        <Progress.Section color="yellow" value={preview} aria-label={'Additional Gold: '+preview}/>
-      </Progress.Root>
-      {current===100 ? <Text fw={900} className="bonfire-complete" c="orange">BONFIRE COMPLETE</Text> :
-        <Text size="sm" c="orange">Complete this Bonfire: +10T{after<100 && ' · '+(100-after)+'G to go'}</Text>}
-      {current<100 && <Text fw={700} size="sm">Wallet · {board.gold}G{amount>0 ? ' → '+(board.gold-preview)+'G' : ' · No Gold to invest'}</Text>}
-    </div>
     {current<100 && <div className="fire-keeping-stoke" data-tutorial="stoke">
       <div className="fire-keeping-stoke-buttons">
         {[1,Math.min(5,remainingCapacity)].map((spend,i)=><Button key={i} color="orange" variant="light"
@@ -75,9 +60,32 @@ function InvestmentCard({board,busy,submit,openFlameDetails,flame}:Props & {flam
           Stoke{'\u00a0'}<CurrencyAmount currency="gold" value={spend} accessible={false}/>
         </Button>)}
       </div>
-      {amount>0 && <input type="range" aria-label="Gold to invest" min={1} max={maximumAmount} value={amount}
-        disabled={busy} onChange={e=>setSelected(Number(e.target.value))}/>}
-      <Button color="orange" disabled={busy||!amount} onClick={()=>invest(amount)}>Stoke Flame · {amount}G</Button>
+      <div className="stoke-exact">
+        <input type="number" inputMode="numeric" aria-label="Gold to invest" min={1} max={maximumAmount}
+          value={selected} disabled={busy||!maximumAmount} onChange={e=>setSelected(e.target.value)}
+          onKeyDown={e=>{if(e.key==='End'){e.preventDefault();setSelected(String(maximumAmount))}}}/>
+        <Button variant="subtle" color="orange" disabled={busy||!maximumAmount}
+          onClick={()=>setSelected(String(maximumAmount))}>Max</Button>
+        <Button color="orange" disabled={busy||!amount} onClick={()=>invest(amount)}>
+          {amount?'Stoke Flame · '+amount+'G':maximumAmount?'Enter 1–'+maximumAmount+'G':'No Gold'}
+        </Button>
+      </div>
     </div>}
+    <Text size="sm" my={6}>{triggerFor(type, board.rulesRevision)}</Text>
+    <div aria-live="polite" aria-atomic="true">
+      <div data-currency-spend-target={target} className="stoke-compare" data-testid={'flame-effect-'+instanceId}>
+        <div>Invested · {current}G / 100G<strong>{flameBenefit(type,current, board.rulesRevision)}</strong></div>
+        {amount>0 && <div>After +{preview}G · {after}G<strong>{flameBenefit(type,after, board.rulesRevision)}</strong></div>}
+
+      </div>
+      {isChargeFlame(type) && <Text size="sm">Max Charge · ×{chargeCap(current)}{amount>0 && ' → ×'+chargeCap(after)} · Arm before Playing.</Text>}
+      <Progress.Root size="sm" my={7}>
+        <Progress.Section color="orange" value={current} aria-label={name+' investment: '+current+' of 100 Gold'}/>
+        <Progress.Section color="yellow" value={preview} aria-label={'Additional Gold: '+preview}/>
+      </Progress.Root>
+      {current===100 ? <Text fw={900} className="bonfire-complete" c="orange">BONFIRE COMPLETE</Text> :
+        <Text size="sm" c="orange">Bonfire · +10T at 100G</Text>}
+      {current<100 && <Text fw={700} size="sm">Wallet · {board.gold}G{amount>0 ? ' → '+(board.gold-preview)+'G' : ' · No Gold to invest'}</Text>}
+    </div>
   </Card>;
 }

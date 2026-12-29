@@ -15,7 +15,15 @@ const quantities: Record<DiceRarity, readonly number[]> = {
   common: [3,4,5], uncommon: [2,3], rare: [1], legendary: [1],
 };
 
+function counts(rarity:DiceRarity,leg=1){
+ if(leg===2&&rarity==='common')return [3,4];
+ if(leg===3&&rarity==='common')return [2,3];
+ if(leg===2&&rarity==='uncommon')return [2];
+ if(leg===3&&rarity==='uncommon')return [1,2];
+ return quantities[rarity];
+}
 export interface CollectionRequest {
+  unitPrice?:number;
   type: SpecialDieType;
   review?: {
     dice: ReturnType<typeof specimens>;
@@ -46,7 +54,7 @@ export function eligibleRequests(state: GameState) {
   const candidates = SHOP_SPECIAL_DIE_TYPES.flatMap(type => {
     const rarity = SPECIAL_DICE[type].rarity;
     const held = collectedLevels(state, type);
-    const amounts = quantities[rarity].filter(q => q > held);
+    const amounts = counts(rarity,(state.rulesRevision??1)>=28?(state.round-1)%6+1:1).filter(q => q > held);
     return amounts.length ? [{type, rarity, amounts}] : [];
   });
   const previous = state.quests?.contracts.slice().reverse().find(q => q.collection)?.collection?.type;
@@ -92,6 +100,8 @@ export function selectedSpecimens(q: Quest) {
 }
 export function collectionQuote(q: Quest) {
   const levels = selectedSpecimens(q).reduce((n,d) => Math.min(Number.MAX_SAFE_INTEGER,n+d.level),0);
+  const need=q.terms.requirements[0].required;
+  if(q.arrival)return {levels,gold:levels>=need?q.terms.expectedGold:q.collection!.unitPrice!*levels,complete:levels>=need};
   return {levels, gold:collectorPayment(q.collection!.type, levels), complete:levels >= q.terms.requirements[0].required};
 }
 export function collectionDecisionError(s: GameState, q: Quest, action: QuestAction) {
@@ -176,8 +186,8 @@ export function validateCollection(q: Quest) {
   const requirement = q.terms.requirements[0];
   if (q.character !== 'collector' || q.delivery || !SHOP_SPECIAL_DIE_TYPES.includes(c.type)
     || q.terms.requirements.length !== 1 || requirement.id !== c.type
-    || !quantities[SPECIAL_DICE[c.type].rarity].includes(requirement.required)
-    || q.terms.expectedGold !== collectorPayment(c.type, requirement.required)
+    || !counts(SPECIAL_DICE[c.type].rarity,q.arrival).includes(requirement.required)
+    || (q.arrival?c.unitPrice!==SPECIAL_DICE[c.type].purchasePrice||q.terms.expectedGold!==Math.round(c.unitPrice*requirement.required*1.5):q.terms.expectedGold !== collectorPayment(c.type, requirement.required))
     || !!q.continuation !== !!c.review) throw new Error('Invalid collection request.');
   const r = c.review;
   if (r && (!Number.isSafeInteger(r.epoch) || r.epoch < 0 || !Array.isArray(r.dice) || !Array.isArray(r.selected)

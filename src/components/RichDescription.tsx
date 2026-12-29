@@ -1,4 +1,4 @@
-import { useRulesRevision } from './RulesRevisionContext';
+import { useInterestStart, useRulesRevision } from './RulesRevisionContext';
 import { ActionIcon, Button, Group, Popover, Stack, Text } from '@mantine/core';
 import { IconArrowLeft, IconX } from '@tabler/icons-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -40,6 +40,7 @@ export function RichDescription({ copy, size = 'sm', className, tipOwned = false
   className?: string;
 }) {
   const revision = useRulesRevision();
+  const start = useInterestStart();
   const [stack, setStack] = useState<Reference[]>([]);
   const opener = useRef<HTMLElement | null>(null);
   const dropdown = useRef<HTMLDivElement>(null);
@@ -54,7 +55,9 @@ export function RichDescription({ copy, size = 'sm', className, tipOwned = false
   const current = stack.at(-1);
   const title = current?.kind === 'term' ? GLOSSARY[current.id].label
     : current?.kind === 'effect' ? effectName(current.effect) : '';
-  const detail = current?.kind === 'term' ? GLOSSARY[current.id].definition
+  const detail = current?.kind === 'term' ? revision >= 32 && current.id === 'interest'
+    ? [{kind: 'text' as const, value: `Earn 1G for holding ${start}G. Each additional Gold of Interest requires twice the savings. ${revision >= 33 ? 'The limit is 10G.' : 'The limit starts at 10G.'} Tax Evasion doubles Interest and its limit.`}]
+    : GLOSSARY[current.id].definition
     : current?.kind === 'effect' ? effectCopy(current.effect, revision) : [];
   const open = (reference: Reference, trigger: HTMLElement) => {
     if (!stack.length) opener.current = trigger;

@@ -97,7 +97,7 @@ async function matchBoard(page: Page, game: GameState) {
     } else await expect(page.getByTestId('boss-encounter-screen')).toBeVisible();
     return;
   }
-  await expect(page.getByTestId('stat-round')).toContainText(chapterLabel(game.round));
+  await expect(page.getByTestId('stat-round')).toHaveText(chapterLabel(game.round).replace(/^C1 /,'').replace(' ',''));
   await expect(page.getByTestId('stat-gold').getByText(String(game.gold), { exact: true })).toBeVisible();
   for (const stat of ['goal', 'score', 'rerolls']) await expect(page.getByTestId(`stat-${stat}`)).toHaveCount(0);
   if (game.phase === 'roundSummary') {
@@ -200,7 +200,7 @@ async function playBest(page: Page, game: GameState): Promise<GameState> {
 function findShopSeed(required?: SpecialDieType) {
   for (let i = 0; i < 1000; i++) {
     const seed = `browser-${i}`;
-    let game = newRun(seed).state;
+    let game = newRun(seed, undefined, {rulesRevision:23}).state;
     for (let step = 0; step < 12 && game.phase === 'round'; step++) {
       game = dispatch(game, automaticAction(game)).state;
     }
@@ -212,7 +212,7 @@ function findShopSeed(required?: SpecialDieType) {
 function findTrainingSeed() {
   for (let i = 0; i < 1000; i++) {
     const seed = `training-browser-${i}`;
-    let game = newRun(seed).state;
+    let game = newRun(seed, undefined, {rulesRevision:23}).state;
     for (let step = 0; step < 12 && game.phase === 'round'; step++) {
       game = dispatch(game, automaticAction(game)).state;
     }
@@ -230,7 +230,7 @@ function findTrainingSeed() {
 function highInterestState() {
   for (let index = 0; index < 500; index++) {
     const seed = `interest-browser-${index}`;
-    let game = newRun(seed).state;
+    let game = newRun(seed, undefined, {rulesRevision:23}).state;
     for (let step = 0; step < 250 && game.phase !== 'lost'; step++) {
       if (game.lastRoundPayout && game.lastRoundPayout.interestGold >= 6) return game;
       if (game.phase === 'round') {
@@ -271,7 +271,7 @@ function nearStraightRun() {
   throw new Error('No near-straight seed found');
 }
 async function reachShop(page: Page, seed: string) {
-  let game = newRun(seed).state;
+  let game = newRun(seed, undefined, {rulesRevision:23}).state;
   for (let step = 0; step < 50 && game.phase === 'round'; step++) game = dispatch(game, automaticAction(game)).state;
   if (game.phase === 'roundSummary') game = dispatch(game, { type: 'CONTINUE_ROUND_SUMMARY' }).state;
   expect(game.phase).toBe('shop');
@@ -582,7 +582,7 @@ test('compact HUD, Run Info and Help keep secondary information off the gameplay
 
 test('header omits redundant phase labels and always reserves the menu on narrow screens', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
-  const base = newRun('menu-safe-header').state;
+  const base = newRun('menu-safe-header', undefined, {rulesRevision:23}).state;
   base.round = 599_994;
   base.gold = 987_654_321;
   const fixtures: GameState[] = [
@@ -632,8 +632,8 @@ test('guest speed is saved on the device and a speed link does not replace it', 
   await page.goto('/?seed=guest-settings&speed=sequenced');
   await ready(page);
   const menu = await openGameMenu(page);
-  await expect(menu.getByLabel('Playback speed').getByRole('radio')).toHaveCount(2);
-  await expect(menu.getByRole('radio', { name: 'SEQUENCED', exact: true })).toBeChecked();
+  await expect(menu.getByLabel('Playback speed').getByRole('radio')).toHaveCount(3);
+  await expect(menu.getByRole('radio', { name: 'STANDARD', exact: true })).toBeChecked();
   await menu.getByText('INSTANT', { exact: true }).click();
   await page.keyboard.press('Escape');
   await page.reload();
@@ -644,7 +644,7 @@ test('guest speed is saved on the device and a speed link does not replace it', 
   await expect(page.locator('[data-playback-speed="instant"]')).toBeVisible();
   await page.goto('/?seed=guest-settings&speed=fast');
   await ready(page);
-  await expect(page.locator('[data-playback-speed="sequenced"]')).toBeVisible();
+  await expect(page.locator('[data-playback-speed="accelerated"]')).toBeVisible();
 });
 
 test('physical dice default to Animated and persist the Classic Pips preference across gameplay, Shop, and face details', async ({ page }) => {
@@ -674,7 +674,7 @@ test('physical dice default to Animated and persist the Classic Pips preference 
 
 test('successful normal encounter shows a reconciled Round Summary before the Shop map', async ({ page }) => {
   const seed = findShopSeed();
-  let game = newRun(seed).state;
+  let game = newRun(seed, undefined, {rulesRevision:19}).state;
   await page.goto(`/?seed=${seed}&speed=instant&legacyCampaign=19`);
   await matchBoard(page, game);
   while (game.phase === 'round') game = await playBest(page, game);
@@ -800,7 +800,10 @@ test('Hand Training purchase persists into scorecard and trained scoring playbac
   expect(game.gold).toBe(goldBefore - 2);
   expect(game.handLevels[hand]).toBe(2);
   await expect(page.getByTestId(`train-${hand}`)).toBeEnabled();
-  await expect(page.getByTestId(`training-offer-${hand}`)).toContainText('TRAINED ×1');
+  await expect(page.getByTestId(`training-offer-${hand}`)).not.toContainText('TRAINED');
+  await page.getByRole('button',{name:'Inspect '+HANDS[hand].name+' Training'}).click();
+  await expect(page.getByText('Next level ×'+handStats(hand,3).handMultiplier+' MULT')).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(page.getByTestId(`train-${hand}`)).toHaveText('TRAIN 4G');
   await expect(page.getByTestId(`train-${hand}`)).toHaveAccessibleName(`Train ${HANDS[hand].name} for 4 Gold`);
   await expect(page.getByTestId(`training-stats-${hand}`)).toContainText(`Lv. 2`);
@@ -861,7 +864,7 @@ test('Hand Training purchase persists into scorecard and trained scoring playbac
 test('Training uses a compact fourteen-hand scorecard on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await reachShop(page, findShopSeed());
-  await goToShopStage(page, 'training');
+  await page.getByRole('button',{name:/CONTINUE TO TRAINING/}).click();
   await expect(page.locator('[data-testid^="training-offer-"]')).toHaveCount(14);
   await expect(page.getByTestId('training-scorecard')).toBeVisible();
   await expect(page.getByTestId('training-offer-team')).toHaveCount(0);
@@ -869,8 +872,8 @@ test('Training uses a compact fourteen-hand scorecard on mobile', async ({ page 
   await expect(page.locator('.dice-offer-grid .dice-offer')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(await page.locator('.training-scorecard .scorecard-grid')
-    .evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(2);
-  expect(await page.getByTestId('training-scorecard').evaluate(element => element.getBoundingClientRect().height)).toBeLessThan(460);
+    .evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(1);
+  expect(await page.getByTestId('training-scorecard').evaluate(element => element.getBoundingClientRect().height)).toBeLessThan(14 * 66); // One mobile row per Hand at the existing density.
   await expect(page.locator('.roster-grid .collection-slot')).toHaveCount(0);
   await expect(page.locator('.storage-grid .collection-slot')).toHaveCount(0);
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
@@ -1047,7 +1050,7 @@ test('mobile staged Shop keeps each section, navigation, and the compact Roster 
   await page.getByTestId('shop-encounter-badge').click();
   const encounter = page.getByTestId('shop-encounter-modal').getByRole('dialog');
   await expect(encounter).toContainText('Treasury');
-  await expect(encounter).toContainText('C1 R3');
+  await expect(encounter).toContainText('Round 3');
   await expect(encounter).toContainText('On completion · +15 Gold · +2 Temper');
   await expect(encounter.locator('h1')).toBeFocused();
   const close = encounter.getByRole('button', { name: 'Close', exact:true }).last();
@@ -1062,8 +1065,8 @@ test('mobile staged Shop keeps each section, navigation, and the compact Roster 
   await expect(page.locator('.shop-screen')).toBeVisible();
 
   const stage = page.getByTestId('stat-round');
-  await expect(stage).toHaveText('C1 R2');
-  await expect(stage.locator('.hud-stage-letter')).toHaveText(['C', 'R']);
+  await expect(stage).toHaveText('R2');
+  await expect(stage.locator('.hud-stage-letter')).toHaveText(['R']);
   await expect(stage.locator('.hud-stat-icon')).toHaveCount(0);
   await expect(stage.locator('.hud-stat-label')).toHaveCount(0);
   const stageColors = await stage.evaluate(element => ({
@@ -1093,7 +1096,7 @@ test('mobile staged Shop keeps each section, navigation, and the compact Roster 
   await expect(page.getByTestId('shop-encounter-badge')).toHaveAccessibleName(/View .* encounter details/);
   await expect(page.getByTestId('shop-encounter-badge')).toContainText('NEXT:');
   await page.getByTestId('shop-encounter-badge').click();
-  const bossDetails = page.getByRole('dialog', { name: 'C1 R3' });
+  const bossDetails = page.getByRole('dialog', { name: 'Round 3' });
   await expect(bossDetails).toBeVisible();
   await expect(bossDetails).toContainText('On completion · +15 Gold · +2 Temper');
   await bossDetails.getByTestId('encounter-details').getByRole('button', { name: 'Close' }).click();
@@ -1554,10 +1557,13 @@ test('a seedless first visit generates a random seed and then resumes it', async
 });
 
 test('settled progress resumes across reloads and return visits with seed-aware precedence', async ({ page }) => {
+  await page.addInitScript(()=>localStorage.setItem('roll-call:tips-enabled','false'));
   const seed = 'resume-browser';
-  let game = newRun(seed).state;
+  let game = newRun(seed, undefined, { rulesRevision: 30 }).state;
   await page.goto(`/?seed=${seed}&speed=sequenced`);
-  await ready(page);
+  await page.locator('main').waitFor();
+  await enterRun(page);
+  await page.getByTestId('play-action').waitFor({timeout:18000});
   const choice = bestHand(game);
   await page.getByRole('button', { name: new RegExp(`^${HANDS[choice.hand].name} `) }).click();
   await clickSelectedPlay(page);
@@ -1578,11 +1584,11 @@ test('settled progress resumes across reloads and return visits with seed-aware 
   await page.goto(`/?seed=${seed}&speed=instant`);
   await matchBoard(page, game);
 
-  const different = newRun('different-browser-run').state;
+  const different = newRun('different-browser-run', undefined, { rulesRevision: 30 }).state;
   await page.goto('/?seed=different-browser-run&speed=instant');
   await enterRun(page);
-  await page.getByTestId('chapter-splash').click();
-  await expect(page.getByTestId('stat-round')).toContainText('C1 R1');
+  await expect(page.getByTestId('chapter-splash')).toHaveCount(0);
+  await expect(page.getByTestId('stat-round')).toHaveText('R1');
   await page.reload();
   await page.locator('main').waitFor();
   await expect(page.getByTestId('run-map-transition')).toHaveCount(0);
@@ -1594,12 +1600,12 @@ test('settled progress resumes across reloads and return visits with seed-aware 
   await runInfo.getByRole('button', { name: 'New seed', exact: true }).click();
   const generatedSeed = new URL(page.url()).searchParams.get('seed');
   expect(generatedSeed).toMatch(/^roll-/);
-  await page.getByTestId('chapter-splash').click();
-  await expect(page.getByTestId('stat-round')).toContainText('C1 R1');
+  await expect(page.getByTestId('chapter-splash')).toHaveCount(0);
+  await expect(page.getByTestId('stat-round')).toHaveText('R1');
   await page.reload();
-  await matchBoard(page, newRun(generatedSeed!).state);
+  await matchBoard(page, newRun(generatedSeed!, undefined, { rulesRevision: 30 }).state);
 
-  const generated = newRun(generatedSeed!).state;
+  const generated = newRun(generatedSeed!, undefined, { rulesRevision: 30 }).state;
   const generatedChoice = bestHand(generated);
   await page.getByRole('button', { name: new RegExp(`^${HANDS[generatedChoice.hand].name} `) }).click();
   await clickSelectedPlay(page);

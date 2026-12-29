@@ -46,12 +46,18 @@ export function projectHandEvents(input: readonly GameEvent[], submitted: Action
   if (action === 'PLAY' && speed === 'instant') source = { ...source, events: settledHandTallies(source.events) };
   if (action === 'MANUAL_REROLL' || action === 'ACTIVATE_LIGHTNING_STRIKE')
     source = { ...source, events: manualRollFirst(source.events) };
+  source.events = winningFaces(source.events);
   const resolution = animated ? projectRiveDicePlayback(source) : source;
   const raw = resolution.events;
   const events: GameEvent[] = [];
   for (let i = 0; i < raw.length; i++) {
     let event = raw[i];
     const next = raw[i + 1];
+    // Bank settlement may be delayed past the original score package.
+    if (event.potDelta && event.board.treasury?.id === 'bank' && !event.hand) {
+      const firstRight = event.board.scoreWagers.packages.find(p => p.id === event.board.treasury?.bankPackage);
+      if (firstRight) event = { ...event, hand: firstRight.initiatingHand };
+    }
     // Selection clears on submit. Carry the scoring Hand across the effects and rolls
     // between decisions, switching to each Free Play when its own tally begins.
     if (event.type === 'ROUND_STARTED' || event.type === 'ROUND_RETRY_STARTED' || event.type === 'SCORECARD_REFRESHED') scorecardHand = undefined;
@@ -93,6 +99,56 @@ export function projectHandEvents(input: readonly GameEvent[], submitted: Action
     if (event.board.phase !== 'round') scorecardHand = undefined;
     events.push(scorecardHand ? { ...event, scorecardHand } : event);
   }
+  // Move only the presentation boundary. Use the final package snapshot so later
+  // repairs, credits and rerolls cannot appear early or roll back on the next beat.
+  const clear = events.findIndex(e => e.outcomeCue === 'win');
+  if (clear > 0) {
+    const cue = events[clear];
+    let last = clear - 1;
+    while (last >= 0 && !events[last].scoreAward && events[last].type !== 'SCORE_ADDED') last--;
+    if (last >= 0 && events[last].board.score === cue.board.score && !cue.board.participant) {
+      events.splice(clear, 1);
+      events.splice(last + 1, 0, { ...cue, scorecardHand: undefined, board: {
+        ...events[last].board, roundPlayCount: cue.board.roundPlayCount,
+      } });
+    }
+  }
+  // Let the winning Score land and pulse before the last contribution.
+  // Preserve the cleared board, including any intervening rerolls and Free Plays.
+  const win = events.findIndex(e => e.outcomeCue === 'win' && e.board.treasury?.pot);
+  if (win > 0) {
+    let last = win - 1;
+    while (last >= 0 && (!events[last].potDelta || events[last].board.score < events[last].board.target)) last--;
+    if (last >= 0) {
+      const [contribution] = events.splice(last,1);
+      const cleared = events[win-1].board;
+      for (let i=last; i<win; i++) {
+        const e = events[i];
+        if (e.board.treasury) events[i] = { ...e, board: { ...e.board,
+          treasury: { ...e.board.treasury, bonus: e.board.treasury.bonus - contribution.potDelta! } } };
+      }
+      events.splice(win,0,{ ...contribution, board: cleared });
+    }
+  }
   return events;
 }
 
+
+// Keep the authoritative settle in the journal. Only hide the closing batch,
+// never an intervening roll that a later scoring package or mutation needs.
+function winningFaces(events: GameEvent[]) {
+  if ((events.at(-1)?.board.rulesRevision ?? 1) < 30 ||
+      !events.some(e => e.type === 'ROUND_SUMMARY_SHOWN')) return events;
+  let start = events.length - 1;
+  while (start > 0 && events[start].type !== 'DICE_REROLL_STARTED') start--;
+  if (!start || events[start].rollReason !== 'winning_settle' ||
+      events.slice(start + 1).some(e => e.handScore || e.type === 'DIE_FLIPPED')) return events;
+  const faces = new Map(events[start - 1].board.dice.map(d => [d.id, d.value]));
+  const ids = new Set(events[start].dieIds);
+  return events.flatMap((event, index) => {
+    if (index < start) return [event];
+    if (index === start || event.type === 'DIE_ROLLED') return [];
+    const dice = event.board.dice.map(d => ids.has(d.id) ? { ...d, value: faces.get(d.id) ?? d.value } : d);
+    return [{ ...event, board: { ...event.board, dice } }];
+  });
+}

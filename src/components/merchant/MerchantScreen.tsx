@@ -1,3 +1,4 @@
+import {RunActionPortal} from '../RunActionRow';
 import { EncounterIntro } from '../characters/EncounterIntro';
 import { merchantGreeting } from '../../game/encounterDialogue';
 import { MerchantEyes } from './MerchantEyes';
@@ -22,9 +23,9 @@ import {
 import { hunterSaleWarning } from '../../game/hunter';
 import type { Action, GameState } from '../../game/types';
 import './merchant.css';
-export function MerchantIntro({state,done}:{state:GameState;done:()=>void}) {
+export function MerchantIntro({state,done,instant,accelerated}:{instant?:boolean;accelerated?:boolean;state:GameState;done:()=>void}) {
   const greeting = merchantGreeting(state);
-  return <EncounterIntro accent="#edd08e" name="The Merchant" artwork={<MerchantEyes pose="entrance"/>}
+  return <EncounterIntro instant={instant} accelerated={accelerated} accent="#edd08e" name="The Merchant" artwork={<MerchantEyes pose="entrance"/>}
     line={state.merchant!.benefits ? greeting[1] : greeting[0]} done={done}/>;
 }
 
@@ -182,7 +183,7 @@ export function MerchantScreen({
           {visit.offers.some((o) => o.discount && !o.sold) && (
             <small>Refreshing replaces the Merchant’s Special.</small>
           )}
-          <div className="merchant-checkout">
+          <RunActionPortal><div className="merchant-checkout">
             <Button
               variant="light"
               color="yellow"
@@ -192,9 +193,9 @@ export function MerchantScreen({
               Refresh · {refreshPrice ? gold(refreshPrice) : 'Free'}
             </Button>
             <Button variant="default" disabled={busy || transferring} onClick={() => commit({ type: 'leave' })}>
-              CONTINUE TO CAMP →
+              {state.shop?.road?'RESUME JOURNEY →':'CONTINUE TO CAMP →'}
             </Button>
-          </div>
+          </div></RunActionPortal>
         </>
       </section>
       <Modal
