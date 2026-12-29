@@ -22,7 +22,7 @@ test('Cartel, patrol and debt review', async ({ browser, baseURL }) => {
   };
   try {
     await page.goto('/contraband?size=3');
-    await button('Skip dialogue').click();
+    await button('Continue · Skip dialogue').click();
     await expect(button('Accept Quest')).toBeEnabled();
     await shot('proposal');
     await button('Accept Quest').click();

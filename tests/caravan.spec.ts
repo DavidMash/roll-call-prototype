@@ -26,7 +26,7 @@ test('a seeded Chapter opens, plays, settles, grants Items, and returns to its p
   await select(page,'first meeting');
   await button(page,'Enter next Chapter').click();
   await expect(page.getByTestId('chapter-splash')).toBeVisible();
-  await button(page,'Skip dialogue').click();
+  await button(page,'Continue · Skip dialogue').click();
   await expect(page.getByText('60 Gold', {exact:true})).toBeVisible();
   await capture(page,'standard-offer');
   await page.reload();

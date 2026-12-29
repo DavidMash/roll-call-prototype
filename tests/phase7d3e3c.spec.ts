@@ -169,7 +169,7 @@ test('reload at both committed wallet transitions', async ({ page: p }) => {
   await go();
   await btn(/Settle Quest/i).click();
   await p.getByTestId('shop-progression-action').click();
-  await p.locator('.encounter-intro').click();
+  await p.locator('.encounter-intro button').click();
   await p.keyboard.press('Escape');
   await p.keyboard.press('Escape');
   await p.waitForFunction(() => !!document.querySelector('[data-source=theft]'), undefined, {

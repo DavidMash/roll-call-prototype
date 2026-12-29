@@ -122,7 +122,7 @@ for (const [key, fixture] of cases)
       if (debt) {
         const intro = p.getByRole('dialog', { name: 'Introduction' });
         await expect(intro.locator('q')).toHaveText('We had an agreement.');
-        await expect(intro.locator('strong')).toHaveCount(0);
+        await expect(intro.locator('strong')).toBeHidden();
         await expect(p.locator('.duel-head')).toHaveCount(0);
         await shot(p, key + '-line');
         await expect(intro.locator('strong')).toHaveText('THE ENFORCER');

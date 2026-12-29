@@ -49,14 +49,15 @@ test('Hexer dialogue advances sequentially and refresh resumes the committed Man
   const screen = page.getByTestId('hexer-encounter');
   const intro = page.locator('.encounter-intro');
   await expect(intro.locator('q')).toHaveText('I have been sent to stop you from going further.');
-  await expect(intro.locator('.hexer-eyes,strong')).toHaveCount(0);
+  await expect(intro.locator('strong')).toBeHidden();
+  await expect(intro.locator('.hexer-eyes')).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('first.png') });
   const speaker = intro.locator('strong');
   await expect(speaker).toHaveText('THE HEXER');
   await expect(intro.locator('.hexer-eyes')).toBeVisible();
   await expect(intro.locator('.hexer-eyes svg')).toHaveCSS('animation-name', 'hexer-chuckle');
   await page.screenshot({ path: test.info().outputPath('identity.png') });
-  await intro.click();
+  await intro.locator('button').click();
   await expect(page.getByTestId('hexer-reveal')).toBeVisible();
   await expect(speaker).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Jealous I' })).toBeVisible();

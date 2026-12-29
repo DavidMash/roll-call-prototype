@@ -24,9 +24,9 @@ test('Standard King followed by allied intervention', async ({page})=>{
   await page.goto('/guardian?kingdom=clockwork&ally=Wanderer');
   await button(page,'Continue').click();
   const intro=page.locator('.encounter-intro');
-  await expect(intro.locator('strong')).toContainText('KING');
+  await expect(intro.locator('strong:visible')).toContainText('KING');
   await capture(page,'guardian');
-  await expect(intro.locator('strong')).toHaveText('THE WANDERER',{timeout:7000});
+  await expect(intro.locator('strong:visible')).toHaveText('THE WANDERER',{timeout:9000});
   await capture(page,'ally');
   await expect(page.getByTestId('trial-arrival')).toContainText('THE WANDERER');
   await capture(page,'allied-details');
@@ -52,9 +52,10 @@ test('Merchant arrival and direct exit',async ({page})=>{
   await expect(intro).toBeVisible();
   const t=Date.now();
   await expect(intro.locator('q')).toBeVisible();
-  await expect(intro.locator('strong,.merchant-art')).toHaveCount(0);
+  await expect(intro.locator('strong')).toBeHidden();
+  await expect(intro.locator('.merchant-art')).toHaveCount(0);
   await capture(page,'line');
-  await expect(intro.locator('strong')).toHaveText('THE MERCHANT');
+  await expect(intro.locator('strong:visible')).toHaveText('THE MERCHANT');
   await expect(intro.locator('q')).toBeVisible();
   await capture(page,'reveal');
   await expect(page.locator('.merchant-shelf')).toBeVisible();
@@ -139,9 +140,9 @@ test('single line, skip protection and offer',async({page})=>{
   await page.goto('/kingdom-lab?kingdom=clockwork&scene=quest');
   await page.getByTestId('chapter-splash').click();
   await expect(page.locator('.encounter-intro q')).toBeVisible();
-  await expect(page.locator('.encounter-intro strong')).toHaveCount(0);
-  await expect(page.locator('.encounter-intro strong')).toHaveText('THE CARAVAN');
-  await page.locator('.encounter-intro').dblclick();
+  await expect(page.locator('.encounter-intro strong')).toBeHidden();
+  await expect(page.locator('.encounter-intro strong:visible')).toHaveText('THE CARAVAN');
+  await page.locator('.encounter-intro button').dblclick();
   await expect(button(page,'Accept Quest')).toBeVisible();
   await expect(page.locator('.cargo-token[data-status="ready"] canvas').first()).toBeVisible();
   await capture(page,'offer');

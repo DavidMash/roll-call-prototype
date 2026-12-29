@@ -17,7 +17,7 @@ async function start(page: Page, fixture: string) {
   await expect(page.getByTestId('chapter-splash')).toBeVisible();
   const intro = page.getByTestId('chapter-splash');
   if (await intro.getAttribute('role') === 'button') await intro.click();
-  await expect(button(page, 'Skip dialogue')).toBeVisible();
+  await expect(button(page, 'Continue · Skip dialogue')).toBeVisible();
 }
 async function continueMap(page: Page) {
   await button(page, 'Continue').click();
@@ -29,9 +29,9 @@ test('the delivery survives reload from encounter through partial Item collectio
   await page.emulateMedia({reducedMotion:'reduce'});
   await start(page, 'High Risk delivery');
   await page.reload();
-  await button(page, 'Skip dialogue').focus();
+  await button(page, 'Continue · Skip dialogue').focus();
   await page.keyboard.press('Enter');
-  await expect(button(page,'Skip dialogue')).toHaveCount(0);
+  await expect(button(page,'Continue · Skip dialogue')).toHaveCount(0);
   await expect(button(page, 'Accept Quest')).toBeVisible();
   await page.reload();
   await expect(button(page, 'Accept Quest')).toBeVisible();
@@ -71,7 +71,7 @@ test('the delivery survives reload from encounter through partial Item collectio
 
 test('mandatory encounter allows refusal at settlement', async ({page}) => {
   await start(page,'Mandatory encounter');
-  await button(page,'Skip dialogue').click();
+  await button(page,'Continue · Skip dialogue').click();
   await expect(button(page,'Decline')).toHaveCount(0);
   await button(page,'Accept Quest').click();
   await continueMap(page);
@@ -82,7 +82,7 @@ test('mandatory encounter allows refusal at settlement', async ({page}) => {
 
 test('the encounter fits the five review widths and dialogue skipping preserves the decision', async ({page}) => {
   await start(page, 'Favored High Risk delivery');
-  await button(page, 'Skip dialogue').click();
+  await button(page, 'Continue · Skip dialogue').click();
   await expect(page.getByText('Choose 3 of 3 Items')).toBeVisible();
   for (const width of [320,390,430,768,1280]) {
     await page.setViewportSize({width,height:width < 400 ? 660 : 800});
@@ -106,7 +106,7 @@ test('a restored encounter in the game opens the first Round once after a declin
     {questRegistry:fixtureRegistry(preset)}).state;
   await installRunState(page,pending);
   await enterRun(page);
-  await expect(button(page,'Skip dialogue')).toHaveCount(0);
+  await expect(button(page,'Continue · Skip dialogue')).toHaveCount(0);
   await expect(button(page,'Accept Quest')).toBeVisible();
   await button(page,'Decline').click();
   await expect.poll(async () => (await readRunState(page))?.phase).toBe('round');

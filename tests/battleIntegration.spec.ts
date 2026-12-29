@@ -63,7 +63,7 @@ for (const name of [
       await expect(btn('Leave Camp')).toBeVisible();
       if (name === 'chapter') {
         await btn('Leave Camp').click();
-        await btn('Skip dialogue').click();
+        await btn('Continue · Skip dialogue').click();
         await expect(page.getByTestId('inferno-meter-screen')).toBeVisible();
         await btn('Continue').first().click();
         await btn('SELECT FLAME').first().click();
