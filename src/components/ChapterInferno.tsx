@@ -1,3 +1,4 @@
+import {palette,resolve} from './infernoPalette';
 import {firstGift} from '../game/campProgress';
 import { Button, Stack, Text } from '@mantine/core';
 import { IconFlame } from '@tabler/icons-react';
@@ -14,7 +15,7 @@ import { useCurrencyController, useCurrencyPlaybackActive, usePendingSpendPresen
 function VisitEntrance({run,instant,done}:{run:GameState;instant?:boolean;done:()=>void}) {
   const [story] = useState(()=>infernoStory(run));
   const [rewound,setRewound] = useState(!!run.infernoVisit?.timeTravelled);
-  const fire = <IconFlame aria-hidden size={68} stroke={1.4}/>;
+  const fire = <IconFlame color={palette(resolve(String(run.engulfmentLevel)),0)[2]} aria-hidden size={68} stroke={1.4}/>;
   if (rewound) return <EncounterIntro key="rewind" narration name="" accent="#ffb15c" artwork={fire}
     line="Messing with time can be a powerful thing..." subtitle="Let's see how powerful those flames of yours are."
     instant={instant} done={()=>setRewound(false)}/>;

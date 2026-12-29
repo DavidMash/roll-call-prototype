@@ -1,3 +1,6 @@
+import { DealLight } from './DealLight';
+import type { PlaybackSpeed } from '../game/playback';
+import { fireIdentity } from './infernoPalette';
 import { Badge, Button, Group, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { formatExactScore } from '../game/copy';
 import { formatEffectLevel } from '../game/effectLevel';
@@ -9,7 +12,8 @@ import { InfernoEyes } from './EncounterEyes';
 
 const claimLabel = (count: number): string => count >= 3 ? 'CLAIM ALL 3' : `CHOOSE ${count}`;
 
-export function InfernoEvaluationScreen({ board, inventory, submit }: {
+export function InfernoEvaluationScreen({ board, inventory, submit, live, speed="sequenced", still=false }: {
+  live?:boolean; speed?:PlaybackSpeed; still?:boolean;
   board: Board;
   inventory: DiceInventory;
   submit: (action: Action) => void;
@@ -17,8 +21,13 @@ export function InfernoEvaluationScreen({ board, inventory, submit }: {
   const deal = board.infernoEvaluation!;
   const requestedDie = deal.requestedDieId === null ? null : inventory.instances[deal.requestedDieId];
 
+  const ink=fireIdentity(board.engulfmentLevel);
+  const fire=<DealLight key={String(deal.engulfed)} level={board.engulfmentLevel}
+    from={live && deal.engulfed && board.engulfmentLevel===deal.infernoLevelAfter ? deal.infernoLevelBefore : undefined}
+    speed={speed} still={still}/>;
   if (deal.engulfed) return <Stack gap="md" align="center" justify="center"
-    className="inferno-evaluation-screen engulfment-result-success" data-testid="engulfment-success">
+    className="inferno-evaluation-screen engulfment-result-success" data-testid="engulfment-success" {...ink}>
+    {fire}
     <Text fw={950} tt="uppercase" lts=".18em">DEAL ACCEPTED</Text>
     <Title order={1}>THE INFERNO GROWS</Title>
     <Text className="engulfment-new-multiplier">×{formatExactScore(deal.infernoMultiplierAfter)}</Text>
@@ -31,7 +40,8 @@ export function InfernoEvaluationScreen({ board, inventory, submit }: {
   </Stack>;
 
   return <Stack gap="lg" align="center" justify="center"
-    className="inferno-evaluation-screen inferno-ready" data-testid="inferno-deal">
+    className="inferno-evaluation-screen inferno-ready" data-testid="inferno-deal" {...ink}>
+    {fire}
     {board.infernoVisit && <InfernoEyes pose="offer" tier={deal.tier}/>}
     <div>
       <Text fw={950} tt="uppercase" lts=".18em" c="orange">THE INFERNO HAS AN OFFER</Text>

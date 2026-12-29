@@ -1,3 +1,4 @@
+import {fireIdentity, palette} from './infernoPalette';
 import { Button, Stack, Text, Title } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 'react';
@@ -21,7 +22,10 @@ const heatStops = [
   { r: 255, g: 190, b: 52 }, { r: 255, g: 226, b: 126 }, { r: 255, g: 250, b: 229 },
 ];
 
-export function infernoHeatColor(power: number): string {
+export function infernoHeatColor(power: number, colors?: string[]): string {
+  const stops=colors ? [...colors, '#ffffff'].map(s=>({
+    r:parseInt(s.slice(1,3),16), g:parseInt(s.slice(3,5),16), b:parseInt(s.slice(5),16)
+  })):heatStops;
   const boundaries = [1, ...INFERNO_TIER_POWER_THRESHOLDS];
   let index = boundaries.findIndex(boundary => power < boundary) - 1;
   if (index < 0) index = boundaries.length - 2;
@@ -30,7 +34,7 @@ export function infernoHeatColor(power: number): string {
   const start = boundaries[Math.min(index, boundaries.length - 2)];
   const end = boundaries[Math.min(index + 1, boundaries.length - 1)];
   const ratio = end > start ? Math.max(0, Math.min(1, (power - start) / (end - start))) : 1;
-  const from = heatStops[index]; const to = heatStops[nextIndex];
+  const from = stops[index]; const to = stops[nextIndex];
   const channel = (key: 'r' | 'g' | 'b') => Math.round(from[key] + (to[key] - from[key]) * ratio);
   return `rgb(${channel('r')} ${channel('g')} ${channel('b')})`;
 }
@@ -131,16 +135,19 @@ export function InfernoMeterScreen({ board, run, submit, autoContinue = true }: 
   const message = meter.dormant
     ? `You rejected the last offer. The Inferno will return in ${meter.cooldownRounds} round${meter.cooldownRounds === 1 ? '' : 's'}.`
     : null;
+  const ink=fireIdentity(board.engulfmentLevel);
+  const colors=ink['data-hue']==='orange'?undefined:palette(ink['data-hue'],0).slice(0,5);
   const style = {
+    ...ink.style,
     '--inferno-meter-width': `${width}%`,
     '--inferno-flame-position': `${flamePosition}%`,
     '--inferno-die-width': `${diceExtended ? dieWidth : 0}%`,
-    '--inferno-flame-color': meter.dormant ? '#777b80' : infernoHeatColor(displayPower),
+    '--inferno-flame-color': meter.dormant ? '#777b80' : infernoHeatColor(displayPower,colors),
     '--inferno-die-duration': reducedMotion ? '0ms' : `${INFERNO_DIE_ANIMATION_MS}ms`,
   } as CSSProperties;
 
   return <section className={`inferno-meter-screen ${meter.dormant ? 'is-dormant' : ''}`}
-    data-testid="inferno-meter-screen" data-dormant={meter.dormant ? 'true' : 'false'} data-auto-continue={autoContinue}
+    data-hue={ink['data-hue']} data-testid="inferno-meter-screen" data-dormant={meter.dormant ? 'true' : 'false'} data-auto-continue={autoContinue}
     data-actual-power={meter.actualFlamePower} data-checkpoint-count={meter.checkpointCount}
     aria-labelledby="inferno-meter-title" style={style}>
     <Stack align="center" gap="md" className="inferno-meter-content">

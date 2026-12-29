@@ -61,3 +61,59 @@
     stroke: color-mix(in srgb, var(--ink), var(--id-reflection) 45%);
   }
 }
+
+.inferno-evaluation-screen[data-hue],
+.inferno-meter-screen[data-hue]:not([data-hue='orange']) {
+  position: relative;
+  isolation: isolate;
+  background: radial-gradient(
+    ellipse at 50% 95%,
+    color-mix(in srgb, var(--id-far) 48%, #090a0c),
+    #121014 67%
+  );
+  border-color: color-mix(in srgb, var(--id-body) 34%, transparent);
+}
+.inferno-meter-screen[data-hue]:not([data-hue='orange']) .inferno-meter-heading h1,
+.inferno-evaluation-screen[data-hue] .engulfment-new-multiplier {
+  text-shadow: 0 0 26px var(--id-near);
+}
+.inferno-meter-screen[data-hue]:not([data-hue='orange'], .is-dormant) .inferno-meter-flame-fill {
+  background: linear-gradient(90deg, var(--id-far), var(--inferno-flame-color));
+}
+.inferno-meter-screen:not(.is-dormant) .inferno-meter-flame-fill:before {
+  content: '';
+  position: absolute;
+  right: 5%;
+  top: 40%;
+  width: 3px;
+  height: 3px;
+  background: var(--id-hot);
+  box-shadow:
+    -9px 4px var(--id-spark),
+    -16px -2px var(--id-core),
+    -28px 2px var(--id-spark);
+}
+.deal-fire {
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(100%, 320px, 45vh);
+  opacity: 0.64;
+}
+.deal-skip {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 0.6rem;
+  background: #121014;
+  color: white;
+  border: none;
+  cursor: pointer;
+  min-height: 44px;
+}
+.engulfment-result-success[data-hue] {
+  animation: none;
+}
