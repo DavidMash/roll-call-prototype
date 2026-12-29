@@ -29,8 +29,11 @@ const route = window.location.pathname.replace(/\/+$/, '');
 if (import.meta.env.DEV && route === '/identity-lab') {
   void import('./dev/identity/Identity').then(({ Identity }) => root.render(provider(<Identity/>)));
 } else if (import.meta.env.DEV && route === '/camp-review') {
-  void import('./dev/camp/review').then(m => m.campReview()).then(repository =>
-    root.render(provider(<App reviewRepository={repository}/>)));
+  void import('./dev/camp/review').then(m => m.campReview()).then(async repository => {
+    const Eyes = new URLSearchParams(location.search).has('pixelArt')
+      ? (await import('./dev/pixel/ReviewEyes')).ReviewEyes : null;
+    root.render(provider(<>{Eyes && <Eyes />}<App reviewRepository={repository}/></>));
+  });
 } else if (import.meta.env.DEV && route === '/treasury-review') {
   void import('./dev/treasuryReview').then(m => m.treasuryReview()).then(repository =>
     root.render(provider(<App reviewRepository={repository}/>)));
@@ -43,6 +46,9 @@ if (import.meta.env.DEV && route === '/identity-lab') {
 } else if (import.meta.env.DEV && route === '/favor-review') {
   const Review = React.lazy(() => import('./dev/FavorReview'));
   root.render(provider(<React.Suspense fallback={null}><Review /></React.Suspense>));
+} else if (import.meta.env.DEV && route === '/pixel-lab') {
+  const Lab = React.lazy(() => import('./dev/pixel/Lab'));
+  root.render(provider(<React.Suspense fallback={null}><Lab /></React.Suspense>));
 } else if (import.meta.env.DEV && route === '/power-lab') {
   const Lab = React.lazy(() => import('./dev/powerLab/Lab'));
   root.render(provider(<React.Suspense fallback={null}><Lab /></React.Suspense>));
