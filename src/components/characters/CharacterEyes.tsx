@@ -64,7 +64,7 @@ export function CharacterEyes({ character, pose = 'idle', royal }: { character: 
     update();
     return () => { observer.disconnect(); document.removeEventListener('visibilitychange', update); };
   }, []);
-  return <div ref={root} className="character-art" data-character={character} data-pose={pose} aria-hidden="true">
+  return <div ref={root} className="character-art" data-character={character} data-royal={royal ? true : undefined} data-pose={pose} aria-hidden="true">
     {character === 'hexer'
       ? <div className={'reference-frame eye-arrival ' + (pose === 'speaking' ? 'stage-second' : '')}><HexerEyes /></div>
       : <svg viewBox="0 0 480 174" className="portrait-canvas">

@@ -35,7 +35,7 @@
 .character-art[data-character="pilgrim"] [data-lead="true"] .eye-expression { transform-origin: center; }
 .character-art[data-character="hunter"] { --gaze: eye-track; --idle: eye-watch; --idle-time: 9s; --blink: 16s; }
 .character-art[data-character="hitman"] { --gaze: eye-track; --idle: none; --look-time: 17s; --blink: 28s; --pleasure: 1.06; --displeasure: .81; }
-.character-art[data-character="hitman"] .right-eye { opacity: .65; }
+.character-art[data-character="hitman"]:not([data-royal]) .right-eye { opacity: .65; }
 .character-art[data-character="hitman"][data-pose="speaking"] .eye-speech { animation: eye-breathe 5s infinite; }
 .character-art[data-character="police"] { --idle: eye-watch; --look-time: 8s; --blink: 11s; }
 .character-art[data-character="police"] [data-lead="false"] .eye-speech { animation: eye-patrol 8s ease-in-out var(--phase) infinite alternate; }
