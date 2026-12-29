@@ -94,7 +94,40 @@ export function chapterGold(run: GameState, chapter: number) {
       if (!Number.isSafeInteger(delta) || delta < 0) return;
       total += BigInt(delta);
     }
-    return total;
+    // Attempt rollback restores the board wallet but keeps statistical counters.
+    // A full Chapter rewind already restores the counters, so only reconcile
+    // attempts since the last such restore. Bad Dream keeps the current wallet.
+    const reset = [...run.historyV2]
+      .reverse()
+      .find((e) => e.kind === 'checkpoint_restored' && e.preservedState === 'chapter_opening');
+    const floor = Math.max(opening.firstSeq, (reset?.seq ?? -1) + 1);
+    const events = run.historyV2.filter((e) => e.seq >= floor);
+    const attempts = classifyRunHistoryV2Timelines(
+      events,
+      run.historyV2Coverage,
+      (e) => e.reason === 'bust' || e.reason === 'retreat',
+    );
+    const counted = new Set<number>();
+    for (const e of events) {
+      if (
+        !attempts.abandonedSeqs.has(e.seq) ||
+        counted.has(e.seq) ||
+        (e.participant && e.participant.participantId !== 'human')
+      )
+        continue;
+      counted.add(e.seq);
+      if (e.kind === 'hand_scored') {
+        for (const effect of e.sideEffects)
+          if (effect.type === 'gold' && income[effect.source]) total -= BigInt(effect.amount);
+      } else if (
+        e.kind === 'shop_transaction' &&
+        e.transaction.type === 'gold_earned' &&
+        income[e.transaction.source]
+      ) {
+        total -= BigInt(e.transaction.amount);
+      }
+    }
+    return total >= 0n ? total : undefined;
   } catch {
     return;
   }
