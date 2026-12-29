@@ -9,6 +9,7 @@ import { grantItem } from '../../game/items';
 import { dispatch } from '../../game/engine';
 
 export function checkpoint(id: string, level: number, revision:30|34=30) {
+  if (id==='peace') return victoryReview('peaceful',0,revision);
   if (id === 'win') return victoryReview('infernal', level,revision);
   if (['third', 'later'].includes(id)) return journey('castle-44', 30, 'right', id);
   if (['receipt', 'trainer', 'dealer', 'invest', 'gift', 'fresh', 'lastMove'].includes(id))
@@ -47,7 +48,7 @@ export async function identityReview(url: URL) {
   const q = url.searchParams,
     id = q.get('identity')!,
     level = Math.min(99, Math.max(0, Math.trunc(Number(q.get('level')) || 0)));
-  const revision = ['original','integrated'].includes(q.get('art') ?? '') && ['receipt','trainer','dealer','win','road','severe'].includes(id)?34:30;
+  const revision = ['original','integrated'].includes(q.get('art') ?? '') && ['receipt','trainer','dealer','peace','win','road','severe'].includes(id)?34:30;
   const repo = new IndexedDbRunRepository('identity-review-' + id + '-' + level+(revision===34?'-34':''));
   if (q.has('reset')) {
     await repo.remove('normal');

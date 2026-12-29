@@ -1,6 +1,6 @@
-import { test, expect, type Page } from '@playwright/test';
+import { chromium, test, expect, type Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
-const root = 'artifacts/phase-7f4b/';
+const root = 'artifacts/phase-7f4d/';
 const phone = { width: 390, height: 844 },
   wide = { width: 844, height: 390 };
 const path = (id = 'new', level = 0, speed = 'sequenced') =>
@@ -34,8 +34,18 @@ test('fresh campaign through departure and reload', async ({ page: p }) => {
   await expect(p.locator('.fire-title')).toBeVisible();
   await shot(p, 'flight', 1250);
   await shot(p, 'title', 870);
+  expect(await p.locator('[data-object=book]').evaluate((el) => getComputedStyle(el).filter)).toBe('none');
+  await expect(p.locator('.landing-inferno span svg')).toHaveCount(7);
+  await expect(p.locator('[data-object=sack][style] path')).toHaveCount(3);
   await p.getByTestId('run-map-track').waitFor();
   await shot(p, 'map', 400);
+  expect(
+    await p
+      .locator('g.terrain')
+      .first()
+      .evaluate((el) => getComputedStyle(el).filter),
+  ).toBe('none');
+  await expect(p.locator('g.terrain > path[d]')).toHaveCount(15);
   await expect(p.locator('[data-feature]')).toHaveCount(15);
   await p.getByTestId('play-action').waitFor();
   await shot(p, 'play', 900);
@@ -69,13 +79,15 @@ test('matching geometry', async ({ page: p }) => {
   }
 });
 const checkpoint = (id: string, level = 0) =>
-  ['pilgrim', 'caravan'].includes(id)
-    ? '/camp-review?pockets&reset&results&leg=2&assignment=' +
-      id +
-      '&scene=full&art=integrated&speed=sequenced'
-    : id === 'power'
-      ? '/camp-review?powerBattle=5-draconian-ally&reset&speed=sequenced&pilot'
-      : path(id, level);
+  id === 'smith' || id === 'opening'
+    ? '/camp-review?reset&art=integrated&speed=sequenced&stop=' + (id === 'smith' ? 'smith' : 'inferno')
+    : ['pilgrim', 'caravan'].includes(id)
+      ? '/camp-review?pockets&reset&results&leg=2&assignment=' +
+        id +
+        '&scene=full&art=integrated&speed=sequenced'
+      : id === 'power'
+        ? '/camp-review?powerBattle=5-draconian-ally&reset&speed=sequenced&pilot'
+        : path(id, level, id === 'peace' ? 'accelerated' : 'sequenced');
 const scenes = [
   'new',
   'wide',
@@ -83,6 +95,9 @@ const scenes = [
   'instant',
   'receipt',
   'dealer',
+  'smith',
+  'opening',
+  'peace',
   'camp',
   'caravan',
   'pilgrim',
@@ -138,7 +153,7 @@ for (const id of scenes)
           await shot(p, id + '-results', 500);
           await p.getByText('CONTINUE →', { exact: true }).click();
         }
-        if (['receipt', 'dealer', 'camp', 'severe'].includes(id)) {
+        if (['receipt', 'dealer', 'smith', 'opening', 'camp', 'severe'].includes(id)) {
           await p.locator('.camp-film').waitFor();
           if (id === 'receipt' || id === 'dealer')
             await expect(p.locator('.camp-film [data-rise]').first()).toBeAttached();
@@ -163,14 +178,14 @@ for (const id of scenes)
           await p.getByTestId('shop-progression-action').click();
           await p.getByTestId('run-map-track').waitFor();
           await shot(p, 'road', 650);
-        } else if (id === 'win') {
-          await p.locator('.resolution-film[data-phase=ready] footer button').click({ timeout: 40000 });
+        } else if (id === 'win' || id === 'peace') {
+          await p.locator('.resolution-film[data-phase=ready] footer button').click({ timeout: 56000 });
           const a = p.locator('.cq-action');
           await a.waitFor({ timeout: 45000 });
-          await shot(p, 'fire', 2450);
+          await shot(p, id + '-fire', 2450);
           await expect(a).toHaveText('CONTINUE', { timeout: 11000 });
           await expect(p.locator('[data-pennant]').first()).toBeVisible();
-          await shot(p, 'flag', 600);
+          await shot(p, id + '-flag', 600);
         } else if (id === 'meter') {
           await p.locator('.inferno-meter-continue button').click();
           await p.getByRole('button', { name: 'TAKE THE DEAL', exact: true }).click();
@@ -210,7 +225,7 @@ test('responsive opening, cancellation and fallback', async ({ browser, baseURL 
     const c = await browser.newContext({
       baseURL,
       viewport: { width, height },
-      deviceScaleFactor: [1, 1.25, 2, 3][i % 4],
+      deviceScaleFactor: [1, 1.25, 1.5, 2, 3][i % 5],
     });
     try {
       const p = await c.newPage();
@@ -250,101 +265,127 @@ test('responsive opening, cancellation and fallback', async ({ browser, baseURL 
     await c.close();
   }
 });
-test('campaign frame samples', async ({ page: p }) => {
-  test.setTimeout(210000);
-  await init(p);
-  await p.setViewportSize(phone);
-  const session = await p.context().newCDPSession(p);
+test('campaign frame samples', async ({ baseURL }) => {
+  test.setTimeout(320000);
   const rows: unknown[] = [];
   for (const original of [true, false]) {
-    for (const [id, selector, duration] of [
-      ['cold', '.first-title', 3350],
-      ['warm', '.first-title', 3300],
-      ['road', '[data-travel]', 1800],
-      ['severe', '.camp-film', 1300],
-      ['receipt', '.camp-film', 3050],
-      ['camp', '.camp-film', 1250],
-      ['caravan', '.visitor-film', 4300],
-      ['power', '.duel-field', 3200],
-      ['win', '.cq-scene', 4500],
-      ['meter', '.engulf-film', 3300],
-      ['camp', '.camp-film', 1250],
-    ] as const) {
-      const q = id === 'cold' || id === 'warm' ? path() : checkpoint(id, 4);
-      await p.goto(original ? q.replace('&art=integrated', '') + '&art=original' : q);
-      if (id === 'cold' || id === 'warm') await start(p);
-      else await resume(p);
-      if (id === 'caravan' || id === 'receipt') await p.getByText('CONTINUE →', { exact: true }).click();
-      if (id === 'road') await p.getByTestId('shop-progression-action').click();
-      if (id === 'meter') {
-        await p.locator('.inferno-meter-continue button').click();
-        await p.getByRole('button', { name: 'TAKE THE DEAL', exact: true }).click();
-      }
-      if (id === 'win')
-        await p.locator('.resolution-film[data-phase=ready] footer button').click({ timeout: 40000 });
-      await p.locator(selector).first().waitFor({ timeout: 40000 });
-      const sample = await p.evaluate(async (ms) => {
-        const elements = document.querySelectorAll('*').length;
-        const area = [...document.querySelectorAll('canvas')].map((x) => x.width * x.height);
-        const data: number[] = [];
-        const start = performance.now();
-        let last = start;
-        while (last - start < ms) {
-          const t = await new Promise<number>((r) => requestAnimationFrame(r));
-          if (t >= last) data.push(+(t - last).toFixed(2));
-          last = t;
+    const browser = await chromium.launch();
+    try {
+      const p = await browser.newPage({ baseURL, viewport: phone });
+      await init(p);
+      const session = await p.context().newCDPSession(p);
+      for (const [id, selector, duration] of [
+        ['cold', '.first-title', 3350],
+        ['warm', '.first-title', 3300],
+        ['road', '[data-travel]', 1800],
+        ['severe', '.camp-film', 1300],
+        ['receipt', '.camp-film', 3050],
+        ['camp', '.camp-film', 1250],
+        ['caravan', '.visitor-film', 4300],
+        ['power', '.duel-field', 3200],
+        ['win', '.cq-scene', 4500],
+        ['meter', '.engulf-film', 3300],
+        ['camp', '.camp-film', 1250],
+      ] as const) {
+        const q =
+          id === 'cold' || id === 'warm'
+            ? path()
+            : id === 'win'
+              ? path('win', 4, 'accelerated')
+              : checkpoint(id, 4);
+        const begin = Date.now();
+        await p.goto(original ? q + '&renderer=baseline' : q);
+        await expect(p.locator('body')).toHaveAttribute('data-campaign-art', original ? 'on' : 'hybrid');
+        const initial = (await session.send('Runtime.getHeapUsage')).usedSize;
+        if (id === 'cold' || id === 'warm') await start(p);
+        else await resume(p);
+        if (id === 'caravan' || id === 'receipt') await p.getByText('CONTINUE →', { exact: true }).click();
+        if (id === 'road') await p.getByTestId('shop-progression-action').click();
+        if (id === 'meter') {
+          await p.locator('.inferno-meter-continue button').click();
+          await p.getByRole('button', { name: 'TAKE THE DEAL', exact: true }).click();
         }
-        const sorted = data.slice(5).sort((a, b) => a - b);
-        return {
-          elements,
-          area,
-          count: data.length,
-          startup: Math.max(...data.slice(0, 5)),
-          median: sorted[Math.floor(sorted.length * 0.5)],
-          p95: sorted[Math.floor(sorted.length * 0.95)],
-          max: Math.max(...data),
-          over50: data.filter((t) => t > 50).length,
-        };
-      }, duration);
-      await session.send('HeapProfiler.collectGarbage');
-      rows.push({
-        id,
-        original,
-        ...sample,
-        ...(await session.send('Memory.getDOMCounters')),
-        heap: +((await session.send('Runtime.getHeapUsage')).usedSize / 1048576).toFixed(2),
-      });
-      writeFileSync(root + 'frames.json', JSON.stringify(rows, null, 2));
+        if (id === 'win')
+          await p.locator('.resolution-film[data-phase=ready] footer button').click({ timeout: 40000 });
+        await p.locator(selector).first().waitFor({ timeout: 40000 });
+        const ready = Date.now() - begin;
+        const surfaces = await p.evaluate(() =>
+          ['svg', 'filter', 'canvas', 'g.terrain'].map((tag) => document.querySelectorAll(tag).length),
+        );
+        const sample = await p.evaluate(async (ms) => {
+          const elements = document.querySelectorAll('*').length;
+          const area = [...document.querySelectorAll('canvas')].map((x) => x.width * x.height);
+          const data: number[] = [];
+          const start = performance.now();
+          let last = start;
+          while (last - start < ms) {
+            const t = await new Promise<number>((r) => requestAnimationFrame(r));
+            if (t >= last) data.push(+(t - last).toFixed(2));
+            last = t;
+          }
+          const sorted = data.slice(5).sort((a, b) => a - b);
+          return {
+            elements,
+            area,
+            count: data.length,
+            startup: Math.max(...data.slice(0, 5)),
+            median: sorted[Math.floor(sorted.length * 0.5)],
+            p95: sorted[Math.floor(sorted.length * 0.95)],
+            max: Math.max(...data),
+            over50: data.filter((t) => t > 50).length,
+          };
+        }, duration);
+        await session.send('HeapProfiler.collectGarbage');
+        rows.push({
+          id,
+          original,
+          initial,
+          ready,
+          surfaces,
+          ...sample,
+          ...(await session.send('Memory.getDOMCounters')),
+          heap: +((await session.send('Runtime.getHeapUsage')).usedSize / 1048576).toFixed(2),
+        });
+        if (id === 'win') {
+          await expect(p.locator('.cq-action')).toHaveText('CONTINUE', { timeout: 11000 });
+          await p.setViewportSize({ width: 320, height: 568 });
+          const flag = p.locator('[data-pennant] .pennant').first();
+          await expect(flag).toBeInViewport();
+          await shot(p, original ? 'prior-white' : 'small-white', 420);
+          await p.setViewportSize(phone);
+        }
+        writeFileSync(root + 'frames.json', JSON.stringify(rows, null, 2));
+      }
+      const s = session;
+      const observations = [];
+      await p.goto(path('camp', 3) + (original ? '&renderer=baseline' : ''));
+      for (let i = 0; i < 5; i++) {
+        await resume(p);
+        await p.getByTestId('shop-progression-action').waitFor();
+        await expect(p.locator('.clearing')).toHaveCount(0);
+        await p.locator('.menu-trigger').click();
+        await p.getByRole('button', { name: 'Return to main menu', exact: true }).click();
+        await expect(p.locator('header[data-hue]')).toHaveAttribute('data-hue', 'green');
+        await p.waitForTimeout(620);
+        await s.send('HeapProfiler.collectGarbage');
+        observations.push({
+          ...(await s.send('Memory.getDOMCounters')),
+          elements: await p.locator('*').count(),
+          canvas: await p.locator('canvas').count(),
+          heap: +((await s.send('Runtime.getHeapUsage')).usedSize / 1048576).toFixed(2),
+        });
+      }
+      writeFileSync(
+        root + (original ? 'baseline.json' : 'cleanup.json'),
+        JSON.stringify(observations, null, 2),
+      );
+      await p.getByRole('button', { name: 'NEW FREE PLAY', exact: true }).click();
+      await p.getByRole('button', { name: 'START FREE PLAY', exact: true }).click();
+      await expect(p.locator('.fire-title')).toHaveAttribute('data-hue', 'orange');
+    } finally {
+      await browser.close();
     }
   }
-});
-test('repeat visits, home ownership and new Orange reset', async ({ page: p }) => {
-  test.setTimeout(48000);
-  await init(p);
-  await p.setViewportSize(phone);
-  const s = await p.context().newCDPSession(p);
-  const observations = [];
-  await p.goto(path('camp', 3));
-  for (let i = 0; i < 5; i++) {
-    await resume(p);
-    await p.getByTestId('shop-progression-action').waitFor();
-    await expect(p.locator('.clearing')).toHaveCount(0);
-    await p.locator('.menu-trigger').click();
-    await p.getByRole('button', { name: 'Return to main menu', exact: true }).click();
-    await expect(p.locator('header[data-hue]')).toHaveAttribute('data-hue', 'green');
-    await p.waitForTimeout(620);
-    await s.send('HeapProfiler.collectGarbage');
-    observations.push({
-      ...(await s.send('Memory.getDOMCounters')),
-      elements: await p.locator('*').count(),
-      canvas: await p.locator('canvas').count(),
-      heap: +((await s.send('Runtime.getHeapUsage')).usedSize / 1048576).toFixed(2),
-    });
-  }
-  writeFileSync(root + 'cleanup.json', JSON.stringify(observations, null, 2));
-  await p.getByRole('button', { name: 'NEW FREE PLAY', exact: true }).click();
-  await p.getByRole('button', { name: 'START FREE PLAY', exact: true }).click();
-  await expect(p.locator('.fire-title')).toHaveAttribute('data-hue', 'orange');
 });
 test('Wanderer introduction and quest interruption', async ({ page: p }) => {
   await init(p);
@@ -371,4 +412,77 @@ test('ordinary guest accelerated opening and simulated suspension', async ({ pag
   await s.send('Page.setWebLifecycleState', { state: 'active' });
   await p.getByTestId('play-action').waitFor();
   await expect(p.locator('.fire-title')).toHaveCount(0);
+});
+test('matched previous renderer and proof plates', async ({ browser, baseURL }) => {
+  test.setTimeout(70000);
+  const p = await browser.newPage({ baseURL, viewport: phone });
+  await init(p);
+  await p.goto(path() + '&renderer=baseline');
+  await p.locator('.landing-screen').waitFor();
+  await shot(p, 'prior-home', 850);
+  await start(p);
+  await p.locator('.fire-title').waitFor();
+  await shot(p, 'prior-title', 2350);
+  await p.getByTestId('run-map-track').waitFor();
+  await shot(p, 'prior-map', 400);
+  await p.goto(path('dealer') + '&renderer=baseline');
+  await resume(p);
+  await p.locator('.camp-film').getByRole('button', { name: 'CONTINUE' }).waitFor();
+  await shot(p, 'prior-dealer', 480);
+  await p.goto('/pixel-lab?clean=1&capture=1&method=Hybrid&scene=camp&state=0&lighting=off&ms=2380');
+  await p.locator('.px-field').waitFor();
+  await shot(p, 'prior-gear', 400);
+  await p.close();
+});
+test('material strips', async ({ browser, baseURL }) => {
+  for (const factor of [1, 1.25, 1.5, 2, 3]) {
+    const page = await browser.newPage({ baseURL, viewport: phone, deviceScaleFactor: factor });
+    await page.goto('/pixel-lab?proof');
+    await page.locator('#proof [data-dealer]').waitFor();
+    await expect(page.locator('#proof .landing-inferno svg')).toHaveCount(7);
+    for (const bg of ['transparent', '#ff00ad', '#040b14']) {
+      await page.locator('#proof').evaluate((el, c) => (el.style.background = c), bg);
+      await page.screenshot({
+        path: root + 'plates/' + factor + '-' + bg.replace('#', '') + '.png',
+        omitBackground: true,
+      });
+    }
+    await page.close();
+  }
+});
+test('six controlled departures with campaign sprites', async ({ browser, baseURL }) => {
+  test.setTimeout(40000);
+  const proof = '/docs/playtesting/phase-7f4d/travel.html';
+  const p = await browser.newPage({ baseURL, viewport: phone });
+  await init(p);
+  await p.goto(proof + '?equipment');
+  await p.locator('[data-object=hammer]').waitFor();
+  await expect(p.locator('[data-object=hammer] path')).toHaveCount(5);
+  await shot(p, 'native-gear', 480);
+  await p.close();
+  const ctx = await browser.newContext({ baseURL, viewport: phone, recordVideo: { dir: root + 'raw', size: phone } });
+  const map = await ctx.newPage();
+  await init(map);
+  const video = map.video()!;
+  try {
+    await map.goto(proof);
+    const field = map.locator('.px-map');
+    await field.waitFor();
+    const affected = [];
+    for (let leg = 1; leg <= 6; leg++) {
+      await expect(map.locator('.atlas')).toHaveAttribute('data-slot-count', '7');
+      await expect(map.locator('g.terrain').first()).toBeVisible();
+      await map.waitForTimeout(leg===1?600:1370);
+      affected.push(Number(await field.getAttribute('data-fire')));
+      await shot(map, 'leg-' + leg);
+    }
+    await map.waitForTimeout(1350);
+    console.log('Affected landmarks', affected);
+    expect(affected[5]).toBeGreaterThan(affected[0]);
+    expect(new Set(affected).size).toBeGreaterThan(2);
+  } finally {
+    await ctx.close();
+  }
+  await video.saveAs(root + 'takes/travel.webm');
+  await video.delete();
 });

@@ -1,3 +1,4 @@
+import {Proof} from './Proof';
 import { createContext, useContext, useState, useMemo, useLayoutEffect, useRef, memo } from 'react';
 import { pitch, grids, useGrid, type Grid } from '../../components/pixel/Grid';
 import { layout, projected, type Density } from '../../components/pixel/land';
@@ -460,7 +461,10 @@ const Field = memo(function Field({
     </div>
   );
 });
-export default function Lab() {
+export default function Lab(){
+ return new URLSearchParams(location.search).has('proof') ? <Proof/> : <Inspector/>
+}
+function Inspector() {
   const [p, set] = useState<Settings>(read),
     [take, restart] = useState(0);
   const [time, seek] = useState(() => (p.speed === 'instant' ? 9000 : +(p.ms ?? p.from ?? 0)));
