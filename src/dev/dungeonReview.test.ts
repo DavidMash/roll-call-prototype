@@ -1,6 +1,7 @@
 import { encounterHandIds } from '../game/hands';
 import { legalHandCombinations } from '../game/selection';
 import { attachLedger, ledgerForState } from '../game/ledger';
+import { dailyChallengeAt, replayDailyActions } from '../../server/dailyRunVerifier';
 import { it, expect } from 'vitest';
 import { dungeonReview } from './dungeonReview';
 import { guardianLaunch } from './king';
@@ -63,15 +64,26 @@ it.each([30, 31] as const)('reconstructs revision %i', (rev) => {
   expect(CURRENT_RULES_REVISION).toBe(23);
   expect(rulesRevision(snapshotRuleset(rev))).toBe(rev);
 });
-it('walks without a Dungeon decision', () => {
-  const { run } = journey('clock-22', 31, 'right', 'leg-18');
-  expect(
-    run.state.actionJournal.some(
-      (a) => a.type === 'BATTLE' && a.op === 'move' && a.command.action.type === 'UNLOCK_WARDEN_DIE',
-    ),
-  ).toBe(false);
-  expect(run.state.phase === 'lost' || run.state.round === 17).toBe(true);
-}, 20000);
+it.each([30, 31] as const)(
+  'walks and authoritatively replays the Dungeon v%i',
+  (revision) => {
+    const { run } = journey('clock-22', revision, 'right', 'leg-18');
+    const challenge = { ...dailyChallengeAt(Date.now(), snapshotRuleset(revision)), seed: 'clock-22' };
+    const replay = replayDailyActions(challenge, run.state.actionJournal).state;
+    expect(replay.gold).toBe(run.state.gold);
+    expect(replay.rngState).toEqual(run.state.rngState);
+    expect(replay.battleJournal?.receipts.map((r) => r.result)).toEqual(
+      run.state.battleJournal?.receipts.map((r) => r.result),
+    );
+    expect(
+      run.state.actionJournal.some(
+        (a) => a.type === 'BATTLE' && a.op === 'move' && a.command.action.type === 'UNLOCK_WARDEN_DIE',
+      ),
+    ).toBe(revision === 30);
+    expect(run.state.phase === 'lost' || run.state.round === 17).toBe(true);
+  },
+  20000,
+);
 
 it('keeps unlocked identities through a reorder and ignores Free Plays', () => {
   const s = dungeonReview();
