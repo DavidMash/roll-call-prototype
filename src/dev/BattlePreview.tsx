@@ -52,6 +52,8 @@ import { ScoreResolution } from '../components/ScoreResolution';
 import { RiveDiceProvider, type useSharedRiveDiceFile } from '../RiveDice';
 import { text, term } from '../game/richText';
 import {useContext} from 'react';
+import {Resolution as BoardResolution} from '../components/Resolution';
+import {collection} from '../components/resolutionLedger';
 import {ConquestReady,AfterScoring} from './KingdomConquest';
 import { BattleFinish, ZoneBurst } from './BattleFinish';
 import { compact, zoneImpact } from './battleClimax';
@@ -428,6 +430,8 @@ export function BattlePreview(p: PreviewProps) {
     id === 'human' ? 'YOU' : id==='opponent'&&g?g.king:'THE ' + (id === 'ally' ? p.ally! : name).toUpperCase();
   const energy = useEnergy(p, actor, apSources(ap, now.bonus), reduced);
   const conquest=useContext(ConquestReady);
+  const payout=useMemo(() => campaign && conquest && p.receipt?.payout
+    ? collection(campaign.run) : null, [campaign?.run, !!conquest, p.receipt]);
   const result = locked ? null : b.result;
   const [restored] = useState(() => !!b.result);
   const [recovery, recover] = useState<Side>();
@@ -987,8 +991,8 @@ export function BattlePreview(p: PreviewProps) {
           </button>
         </aside>
       )}
-      <GameplayHeader
-        board={visible('human')}
+      <GameplayHeader earnedTemper={!!campaign?.run.stats.temperEarned}
+        board={payout && campaign?{...visible('human'),temper:campaign.run.temper}:visible('human')}
         flamePresentation={flameHints}
         seed={settings.seed}
         event={frame?.participant?.participantId === 'human' ? frame : null}
@@ -1876,7 +1880,9 @@ export function BattlePreview(p: PreviewProps) {
           {label(recovery)} · RECOVERED
         </div>
       )}
-      {result && !scene.busy && (conquest ? <AfterScoring ready={conquest}/> :
+      {result && !scene.busy && (payout&&campaign&&conquest?
+        <BoardResolution run={campaign.run} title={g?.king??p.receipt?.opponentName} ledger={payout}
+         done={conquest} speed={campaign.speed} still={reduced}/> : conquest ? <AfterScoring ready={conquest}/> :
         <BattleFinish
           key={result.id}
           battle={engine}

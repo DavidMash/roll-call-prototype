@@ -142,7 +142,9 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     id: 'round-payout', revision: 1, title: 'ROUND PAYOUT', priority: 820, lifetime: 'screen',
     eligibility: facts => facts.state.phase === 'roundSummary' && !!facts.state.roundSummary,
     anchor: '[data-testid="round-summary"]',
-    variants: [{ id: 'default', message: ({ state }) => activeItems(state, 'taxEvasion').length
+    variants: [{ id: 'default', message: ({ state }) => (state.rulesRevision??1)>=30
+      ? 'Each unused reroll pays 1 Gold. Held Gold earns Interest. Beat the Goal by 20% per Temper. Select a row for details.'
+      : activeItems(state, 'taxEvasion').length
       ? 'Tax Evasion doubles Interest and its cap. Even a payout with zero Interest counts toward its duration.'
       : collectionOnly(state)?'Save Gold or spend it on Hand Training at Camp.':'Spend Gold at Camp on Dice or Training, or save it for later.' }],
   },
@@ -228,7 +230,8 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
   {
     id: 'bust', revision: 1, title: 'BUST', priority: 740, lifetime: 'context',
     eligibility: facts => !!facts.state.bust && (facts.state.phase === 'shop' || facts.state.phase === 'lost'),
-    anchor: facts => facts.state.phase === 'shop' ? '[data-testid="bust-shop-banner"]' : undefined,
+    anchor: facts => facts.event?.type==='ROUND_BUST' && (facts.state.rulesRevision??1)>=30
+      ? '[data-testid="bust-resolution"]' : facts.state.phase === 'shop' ? '[data-testid="bust-shop-banner"]' : undefined,
     variants: [{ id: 'actual-result', message: bustVariant }],
   },
   {

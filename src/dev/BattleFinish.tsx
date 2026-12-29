@@ -1,3 +1,4 @@
+import {HeartLoss} from '../components/Resolution';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Button } from '@mantine/core';
 import { CharacterEyes } from '../components/characters/CharacterEyes';
@@ -89,7 +90,9 @@ export function BattleFinish({
   const contactMs = ko ? fractureMs : escape ? 260 : 220;
   const ref = useRef<HTMLDialogElement>(null);
   const elapsed = useRef({ stage, ms: 0 });
-  const skip = () => set('results');
+  const skipped=useRef(-Infinity);
+  const committed=useRef(false);
+  const skip = () => { skipped.current=performance.now(); set('results'); };
   const ready = stage === 'results' || stage === 'camp';
   useLayoutEffect(() => {
     const dialog = ref.current!;
@@ -120,7 +123,8 @@ export function BattleFinish({
     };
   }, [stage, scene.hidden, scene.paused, instant, reduced, scene.rate]);
   const outcome = escape ? 'ESCAPED' : win ? 'VICTORY' : 'DEFEAT';
-  const title = stage === 'camp' ? 'CAMP' : outcome;
+  const crossed=receipt && !escape && (battle.inspect('human').board.rulesRevision??1)>=30;
+  const title = crossed ? (typeof king==='object'?king.king:'THE '+name).toUpperCase() : stage === 'camp' ? 'CAMP' : outcome;
   const rate = scene.rate;
   const total = r.humanScore + (r.allyScore ?? 0n);
   const exact = [r.opponentScore, total];
@@ -182,7 +186,8 @@ export function BattleFinish({
                     ? 'ESCAPE ROPE'
                     : 'FINAL SCORE'}
           </div>
-          <h1 aria-live="polite">{title}</h1>
+          <h1 className={crossed?'resolution-title':undefined} aria-live="polite">{title}</h1>
+          {crossed&&!win&&<HeartLoss before={r.livesBefore} after={r.livesAfter}/>}
           {stage === 'camp' ? (
             <p>Camp preview · Your battle has ended.</p>
           ) : (
@@ -226,7 +231,7 @@ export function BattleFinish({
                   <div className="finish-lives">
                     {loss > 0 ? (
                       <>
-                        <div aria-hidden>
+                        <div aria-hidden hidden={!!crossed}>
                           {hearts(r.livesBefore, maxLives)} <span>→</span> {hearts(r.livesAfter, maxLives)}
                         </div>
                         {loss} {ally ? 'HEART' + (loss === 1 ? '' : 'S') : 'Heart'} lost ·{' '}
@@ -310,7 +315,10 @@ export function BattleFinish({
             fullWidth
             size="md"
             color={win ? 'teal' : 'gray'}
-            onClick={continueRun ?? (escape && stage !== 'camp' ? () => set('camp') : restart)}
+            onKeyDown={e=>{if(e.repeat)e.preventDefault();}}
+            onClick={continueRun ? ()=>{if(!committed.current && performance.now()-skipped.current>=350){
+              committed.current=true;continueRun();
+            }} : (escape && stage !== 'camp' ? () => set('camp') : restart)}
           >
             {continueRun
               ? over

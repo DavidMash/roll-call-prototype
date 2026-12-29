@@ -1,3 +1,4 @@
+import {HeartLoss} from '../components/Resolution';
 import { reviewOverlay } from './conquest';
 import { conquered } from '../game/conquest';
 import { ConquestReady, KingdomConquest } from './KingdomConquest';
@@ -122,6 +123,8 @@ export default function KingTrial({
       <Container py="xl">
         {receipt?.intervention?.selected === 'Wanderer' && receipt.result.outcome !== 'escape' &&
           <div style={{width:180,margin:'auto'}}><CharacterEyes character="pilgrim" pose={receipt.result.outcome==='victory'?'pleased':'displeased'}/></div>}
+        {receipt?.result.outcome==='defeat'&&(run.rulesRevision??1)>=30&&
+          <HeartLoss before={receipt.result.livesBefore} after={receipt.result.livesAfter}/>}
         <h2>
           {receipt?.opponentName.toUpperCase()} · {receipt?.result.outcome.toUpperCase()}
         </h2>

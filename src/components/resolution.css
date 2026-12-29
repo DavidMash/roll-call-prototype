@@ -1,0 +1,336 @@
+.resolution-film {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fff6df;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  overflow: hidden;
+  --particle-scale: 1;
+  --pace: 1;
+}
+.resolution-film[open] {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.resolution-film::backdrop {
+  background: linear-gradient(#0002 5%, #020609b8 27%, #020609bd 68%, #0006 95%);
+}
+.resolution-scroll {
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(42px, 10vh, 100px) 10px 6px;
+}
+.resolution-body {
+  margin: auto;
+  text-align: center;
+  width: min(100%, 29rem);
+  background: radial-gradient(ellipse closest-side, #020508fb 45%, #030709e8 86%, transparent 135%);
+  text-shadow: 0 2px 3px #000;
+}
+.resolution-title,
+.battle-finish h1.resolution-title {
+  font-size: clamp(1.55rem, min(9vw, 7vh), 3.6rem);
+  line-height: 1.16;
+  letter-spacing: 0.035em;
+  display: inline-block;
+  position: relative;
+  margin: 0 0 0.25em;
+  font-weight: 950;
+  color: #eefff8;
+  text-shadow:
+    0 2px 6px #000,
+    0 0 12px #000;
+  text-transform: uppercase;
+}
+.resolution-film[data-loss='false'] h1:after,
+.battle-finish[data-result='victory'] h1.resolution-title:after {
+  content: '';
+  position: absolute;
+  left: -3%;
+  right: -3%;
+  height: 0.066em;
+  min-height: 2px;
+  top: 52%;
+  background: #51ffbc;
+  box-shadow:
+    0 0 6px #00e695,
+    0 1px 1px black;
+  transform-origin: left;
+  transform: rotate(-2deg);
+}
+.resolution-film[data-phase='collect']:not([data-static]) h1,
+.battle-finish[data-stage='title'][data-static='false'] h1.resolution-title {
+  animation: confirm-title calc(700ms * var(--pace)) both;
+}
+.resolution-film[data-phase='collect']:not([data-static]) h1:after,
+.battle-finish[data-stage='title'][data-static='false'] h1.resolution-title:after {
+  animation: cross-objective calc(385ms * var(--pace)) calc(235ms * var(--pace)) both;
+}
+@keyframes confirm-title {
+  0% {
+    opacity: 0;
+  }
+  32%,
+  53% {
+    color: var(--result-light, #4fffc3);
+    text-shadow: 0 0 17px currentColor;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes cross-objective {
+  0% {
+    transform: rotate(-2deg) scaleX(0);
+  }
+  85% {
+    transform: rotate(-2deg) scaleX(1.045);
+  }
+}
+.resolution-totals {
+  display: flex;
+  justify-content: center;
+  gap: 1.1em;
+  font-size: clamp(1.45rem, min(7vw, 5vh), 2.5rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.22;
+}
+.resolution-totals strong {
+  min-width: 4ch;
+}
+.resolution-film:not([data-static])[data-phase='collect'] .resolution-totals {
+  animation: take-receipt calc(180ms * var(--pace)) calc(520ms * var(--pace)) both;
+}
+@keyframes take-receipt {
+  from {
+    opacity: 0;
+  }
+}
+.resolution-film .currency-gold {
+  color: #ffda59;
+}
+.resolution-film .currency-temper {
+  color: #ff9248;
+}
+.resolution-rows {
+  margin: 0.55em auto 0;
+  width: min(100%, 21rem);
+  padding: 4px 10px;
+  background: #04090deb;
+  font-variant-numeric: tabular-nums;
+}
+.resolution-rows button {
+  font: inherit;
+  color: #f6f0e4;
+  font-weight: 650;
+  cursor: pointer;
+  min-height: clamp(32px, 4.8vh, 44px);
+  padding: 2px 4px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  text-align: left;
+  background: none;
+  border: none;
+}
+.resolution-rows button:enabled:is(:hover, :focus-visible, [aria-expanded='true']) {
+  background: #163431;
+}
+.resolution-rows small {
+  color: #a6adaf;
+  font-weight: 550;
+}
+.resolution-rows p {
+  font-size: 0.88rem;
+  text-align: left;
+  margin: 2px 4px 9px;
+}
+.resolution-film:not([data-static])[data-phase='collect'] [data-max='true'] {
+  animation: full-receipt 0.4s ease-out;
+}
+@keyframes full-receipt {
+  from {
+    filter: brightness(2);
+    text-shadow: 0 0 10px currentColor;
+  }
+}
+.resolution-film footer {
+  padding: 6px 10px max(9px, env(safe-area-inset-bottom));
+  text-align: center;
+  max-height: 37dvh;
+  overflow: auto;
+}
+.resolution-film footer > .mantine-Button-root {
+  width: min(23rem, 95%);
+  min-height: 44px;
+}
+.resolution-film[data-phase='collect'] footer > .mantine-Button-root {
+  width: 7rem;
+  background: #162422;
+}
+.resolution-film .currency-particle {
+  animation:
+    currency-transfer-flight var(--currency-duration) cubic-bezier(0.333, 0.08, 0.667, 0.41333) forwards,
+    coin-spread var(--currency-duration) linear forwards;
+}
+.reroll-action-resource[data-remaining] {
+  font-size: 0 !important;
+}
+.reroll-action-resource[data-remaining]::after {
+  content: attr(data-remaining);
+  font-size: 0.74rem;
+}
+[data-loss='true'],
+.battle-finish[data-result='defeat'] {
+  --result-light: #ff5757;
+}
+.fracture {
+  color: #ff545a;
+  font-size: clamp(1.7rem, min(10vw, 8vh), 3rem);
+  line-height: 1.35;
+  display: flex;
+  justify-content: center;
+  gap: 0.22em;
+  margin-bottom: 0.35em;
+}
+.fracture span {
+  position: relative;
+}
+.fracture b,
+.fracture i {
+  position: absolute;
+  inset: 0;
+  font-weight: inherit;
+  opacity: 0;
+}
+.fracture b:first-of-type {
+  clip-path: polygon(0 0, 58% 0, 43% 49%, 56% 53%, 40% 100%, 0 100%);
+  --side: -0.32em;
+  --turn: -23deg;
+}
+.fracture b + b {
+  clip-path: polygon(100% 0, 58% 0, 43% 49%, 56% 53%, 40% 100%, 100% 100%);
+  --side: 0.32em;
+  --turn: 23deg;
+}
+.resolution-film[data-phase='collect']:not([data-static]) .fracture b,
+.battle-finish[data-stage='title'][data-static='false'] .fracture b {
+  animation: crack-heart calc(960ms * var(--pace)) both;
+}
+.fracture i {
+  width: 3px;
+  height: 3px;
+  top: 50%;
+  left: 50%;
+  background: currentColor;
+  box-shadow:
+    0.45em 0.2em,
+    -0.25em 0.4em,
+    0.1em -0.2em,
+    -0.48em 0.02em;
+}
+.resolution-film[data-phase='collect']:not([data-static]) .fracture i,
+.battle-finish[data-stage='title'][data-static='false'] .fracture i {
+  animation: heart-dust calc(975ms * var(--pace)) both;
+}
+@keyframes heart-dust {
+  0%,
+  45%,
+  100% {
+    opacity: 0;
+  }
+  55% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0.45em) scale(1.6);
+  }
+}
+@keyframes crack-heart {
+  0%,
+  40% {
+    opacity: 1;
+    transform: none;
+  }
+  61% {
+    opacity: 1;
+    transform: translateX(var(--side)) rotate(var(--turn));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--side), 0.78em) rotate(var(--turn));
+  }
+}
+.loss-copy {
+  background: #08090adb;
+  padding: 0.45rem;
+}
+.loss-copy p {
+  margin: 0.4em;
+}
+@media (max-height: 500px) {
+  .resolution-scroll {
+    padding-top: 12px;
+  }
+  .resolution-body:has(.resolution-rows) {
+    display: grid;
+    grid-template-columns: 43% 57%;
+    align-items: center;
+    width: min(96%, 43rem);
+  }
+  .resolution-body:has(.resolution-rows) h1 {
+    grid-area: 1/1;
+    align-self: end;
+    justify-self: center;
+    max-width: 96%;
+  }
+  .resolution-totals {
+    grid-area: 2/1;
+    align-self: start;
+  }
+  .resolution-rows {
+    grid-column: 2;
+    grid-row: 1/3;
+    margin: 0 auto;
+  }
+  .resolution-body > .tips-layer {
+    grid-column: 1/-1;
+  }
+  .resolution-rows button {
+    min-height: 30px;
+  }
+}
+
+.app-container:has(.resolution-film) .playback-skip {
+  visibility: hidden;
+}
+.reroll-action-resource[data-remaining] > span {
+  display: none;
+}
+.gold-pot[data-emptied],
+.app-container:has(.resolution-film:not([data-phase='collect'])) .gold-pot {
+  opacity: 0.18;
+}
+.battle-finish:has(.resolution-title) {
+  background: #020608a6;
+}
+.battle-finish:has(.resolution-title) .outcome-card {
+  background: #03090bea;
+  border: none;
+  border-radius: 0;
+}
+.resolution-film[data-phase='collect'] footer {
+  text-align: right;
+}
+.resolution-film[data-phase='pay'] footer {
+  visibility: hidden;
+}

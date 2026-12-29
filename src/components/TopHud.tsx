@@ -129,7 +129,7 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
     onMenuOpenChange?.(opened);
   }
   return <>
-  <GameplayHeader {...{board, event, flamePresentation, decisionTimer, accountControl, openRestoreLives, openFlameDetails}}
+  <GameplayHeader earnedTemper={state.stats.temperEarned>0} {...{board, event, flamePresentation, decisionTimer, accountControl, openRestoreLives, openFlameDetails}}
     seed={state.seed} openMenu={() => setMenu(true)}
     questTitle={quest ? stageIndicator => <QuestButton state={state} quest={quest} round={board.round} onOpenChange={onQuestOpenChange}
       disabled={busy} stageIndicator={stageIndicator}/> : undefined}
@@ -140,9 +140,9 @@ export function TopHud({ board: resolvedBoard, state, event, flamePresentation =
 }
 
 /** The wallet, inventory and Flames always belong to the player. */
-export function GameplayHeader({ board, seed, event, flamePresentation = [], decisionTimer, accountControl,
+export function GameplayHeader({ board, earnedTemper=false, seed, event, flamePresentation = [], decisionTimer, accountControl,
   openRestoreLives, openFlameDetails, questTitle, inventory, progress, openMenu }: {
-  board: Board; seed: string; event?: GameEvent | null; flamePresentation?: FlamePresentation[];
+  board: Board; earnedTemper?:boolean; seed: string; event?: GameEvent | null; flamePresentation?: FlamePresentation[];
   decisionTimer?: DecisionTimer; accountControl?: ReactNode; openRestoreLives?: () => void;
   openFlameDetails: (target: FlameDetailsTarget) => void; questTitle?: (stage: ReactNode) => ReactNode;
   inventory: ReactNode; progress: ReactNode; openMenu: () => void;
@@ -206,7 +206,7 @@ export function GameplayHeader({ board, seed, event, flamePresentation = [], dec
       <div className="hud-resources">
         <Group className="hud-stats" gap="xs" wrap="nowrap">
           <CurrencyHudStat currency="gold" label="Gold" committed={board.gold} />
-          {showTemper(board)&&<CurrencyHudStat currency="temper" label="Temper" committed={board.temper} />}
+          {(showTemper(board)||((board.rulesRevision??1)>=30 && (board.temper>board.roundTemper.boardRefresh || earnedTemper)))&&<CurrencyHudStat currency="temper" label="Temper" committed={board.temper} />}
           <span className="sr-only" role="status">{lastHeart ? 'Last Heart remaining' : ''}</span>
           <div className="hud-heart-indicator" data-pulse={pulse || undefined}>
             {board.phase === 'shop' && openRestoreLives

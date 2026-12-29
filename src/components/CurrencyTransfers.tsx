@@ -430,6 +430,11 @@ export class CurrencyTransferController {
     this.syncCommitted(this.committed.gold, this.committed.temper);
   }
 
+  // The summary owns only the displayed balance. Never replace the committed target.
+  displayCollection(gold:number,temper:number) {
+    this.publish({gold,temper});
+  }
+
   playPendingSummary(summary: RoundSummary) {
     const pending = this.pendingSummary;
     if (!pending || pending.summary.round !== summary.round) {

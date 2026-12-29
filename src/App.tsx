@@ -33,6 +33,8 @@ import { roadside } from './game/roadside';
 import { RoadApproach } from './components/RoadApproach';
 import { RunMapTransition } from './components/RunMapTransition';
 import { ChapterSplash } from './components/ChapterSplash';
+import { Resolution as BoardResolution } from './components/Resolution';
+import { collection } from './components/resolutionLedger';
 import { RoundSummaryScreen } from './components/RoundSummaryScreen';
 import { ItemRewardScreen } from './components/ItemRewardScreen';
 import { screenTheme } from './game/screenThemes';
@@ -202,6 +204,17 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
     : runMode === 'daily' ? dailyGame : normalGame;
   const [currencyTransfers] = useState(() => new CurrencyTransferController(game.state.gold, game.state.temper));
   const { board, state, busy, event, events, progress } = game;
+  const [readingPayout,reading]=useState(false);
+  const ledger=useMemo(()=>board.phase==='roundSummary'?collection(state):null,[state,board.phase]);
+  const failure=runMode==="normal" && (board.rulesRevision??1)>=30 && (board.phase==='bust'||board.phase==='lost') && board.bust?.reason!=='retreat' ? board.bust : null;
+  const closing=!!(ledger||failure);
+  const frozen=useMemo(()=>{
+    if(!closing)return board;
+    const shot=failure?events.find(e=>e.failedRoundBoard)?.failedRoundBoard:
+      events.find(e=>e.type==='ROUND_SUMMARY_SHOWN')?.board;
+    return {...(shot??board),phase:'round' as const,score:failure?.score??board.score,
+      target:failure?.target??board.target,dice:shot?.dice??board.bustPresentationDice??board.dice};
+  },[board,closing,failure,events]);
   // A shared local slot alone cannot identify the owner during an account change.
   const signedInRun = useRef<string | null>(null);
   const normalId = normalGame.session.ledger.runId;
@@ -218,7 +231,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
     if (runMode && prepareAtCamp && !busy) submit({ type: 'CONTINUE_BOSS_INTRO' });
   }, [runMode, prepareAtCamp, busy, state]);
   const theme = screenTheme(showingBossIntro ? state : board);
-  const diceBoard = board.bustPresentationDice ? { ...board, dice: board.bustPresentationDice } : board;
+  const diceBoard = closing?frozen:board.bustPresentationDice ? { ...board, dice: board.bustPresentationDice } : board;
   const activeRivePoses = useMemo(() => riveActivePoses(diceBoard, selection), [diceBoard, selection]);
   const quest = currentQuest(state);
   const showingChapterSplash = event?.type === 'CHAPTER_STARTED';
@@ -276,7 +289,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
     state,
     event,
     events,
-    suspended: !!visitor || !!leaving || !!first || reviewing || !!state.shop?.arrival || firstGift(state) || !!arrival || (busy && !game.unlockingShopExit) || showingChapterSplash || showingMap || showingBossIntro || anyDialogOpen,
+    suspended: (closing&&!readingPayout) || !!visitor || !!leaving || !!first || reviewing || !!state.shop?.arrival || firstGift(state) || !!arrival || (busy && !game.unlockingShopExit && !readingPayout) || showingChapterSplash || showingMap || showingBossIntro || anyDialogOpen,
   });
   const guidance = <TipCard tip={tips.tip} enabled={tipsEnabled} onEnabledChange={tips.toggle} onAcknowledge={tips.acknowledge} />;
   const visibleCurrencyScene = `${runMode ?? 'landing'}:${scenarioView}:${board.phase}:${board.shop?.stage ?? ''}`;
@@ -294,7 +307,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
   useLayoutEffect(() => { currencyTransfers.syncCommitted(state.gold, state.temper); }, [currencyTransfers, state.gold, state.temper]);
   useLayoutEffect(() => {
     const awards = event?.dieGoldAward ? [{ ...event.dieGoldAward, dieId: event.dieIds?.[0] }] : event?.breakdownGold;
-    if (event?.treasuryCredit && busy) {
+    if (event?.treasuryCredit && busy && !((state.rulesRevision??1)>=30&&event.board.treasury?.pot)) {
       currencyTransfers.presentTreasury(event, game.reducedMotion ? 0 : game.playbackSpeed === 'accelerated' ? 0.42 : 1);
       return;
     }
@@ -310,7 +323,10 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
   useLayoutEffect(() => {
     if (previousCurrencyScene.current === visibleCurrencyScene) return;
     previousCurrencyScene.current = visibleCurrencyScene;
-    if (board.phase === 'roundSummary' && board.roundSummary) currencyTransfers.playPendingSummary(board.roundSummary);
+    if (board.phase === 'roundSummary' && board.roundSummary) {
+      currencyTransfers.playPendingSummary(board.roundSummary);
+      if(ledger)currencyTransfers.displayCollection(state.gold-ledger.total.gold,state.temper-ledger.total.temper);
+    }
     else currencyTransfers.handleSceneChange(board.gold, board.temper);
   }, [board.gold, board.phase, board.roundSummary, board.shop?.stage, board.temper, currencyTransfers, visibleCurrencyScene]);
   // Measure after the new source and wallet mount, before the first paint.
@@ -733,13 +749,13 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
   return <RulesRevisionContext.Provider value={board.rulesRevision ?? 1}><PlayerProfileModal controller={playerProfiles} account={modeAccount} />
     <AchievementNotification controller={playerProfiles} /><RiveDiceProvider riveFile={riveEnabled ? riveFile.riveFile : null}
     status={riveUnavailable ? 'failed' : riveFile.status} activePoses={activeRivePoses}
-    expandedTray={board.phase === 'round' || (board.phase === 'flameSelection' && !board.infernoVisit)}
+    expandedTray={closing || board.phase === 'round' || (board.phase === 'flameSelection' && !board.infernoVisit)}
     showNumbers={diceDisplay === 'numerals'}>
     <CurrencyTransferProvider controller={currencyTransfers}><RunActionRowContext.Provider value={actionRowTarget}><Container size={1180} px={{ base: 6, sm: 'sm' }} py={8}
-    className={`app-container screen-theme ${board.phase === 'round' ? 'active-gameplay' : ''}${riveEnabled ? ' rive-dice-game' : ''}`}
+    className={`app-container screen-theme ${closing || board.phase === 'round' ? 'active-gameplay' : ''}${riveEnabled ? ' rive-dice-game' : ''}`}
     data-screen-theme={theme.id} data-playback-speed={game.playbackSpeed} data-score-snap={game.skipping || undefined}
     style={{ '--screen-primary': theme.accent, '--screen-secondary': theme.accentStrong } as React.CSSProperties}>
-    <RoundScoreTransfer board={board} event={event} speed={game.playbackSpeed} animatedDice={riveEnabled} reducedMotion={game.reducedMotion}
+    <RoundScoreTransfer board={frozen} event={event} speed={game.playbackSpeed} animatedDice={riveEnabled} reducedMotion={game.reducedMotion}
       skipping={game.skipping} finishOutcome={game.finishOutcome}>
     {!showingChapterSplash && (!showingBossIntro || prepareAtCamp) && <TopHud board={reviewing?{...board,round:state.round+Number(!state.bust)}:board} state={state} event={event} flamePresentation={board.phase === 'round' ? flamePresentation : []} decisionTimer={decisionTimer} speed={speed}
       setSpeed={value => { setSpeedOverride(null); changePreference({ speed: value }); }}
@@ -752,7 +768,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
       openPlaytestNote={cloudAccount.user ? openMidRunNote : undefined}
       openRestoreLives={reviewing?undefined:()=>setRestoreLivesOpen(true)} openFlameDetails={openFlameDetails} onMenuOpenChange={setGameMenuOpen}
       quest={!showingMap && (board.phase === 'round' || board.phase === 'shop' || ((state.rulesRevision ?? 1) >= 29 && board.phase === 'merchant')) && quest && ['active', 'failed'].includes(quest.stage) ? quest : undefined}
-      onQuestOpenChange={setQuestOpen} onItemInventoryOpenChange={setItemInventoryOpen} busy={busy || reviewing || !!leaving} submit={submit} returnToTitle={returnToTitle}
+      onQuestOpenChange={setQuestOpen} onItemInventoryOpenChange={setItemInventoryOpen} busy={closing || busy || reviewing || !!leaving} submit={submit} returnToTitle={returnToTitle}
       tipsEnabled={tipsEnabled} setTipsEnabled={tips.toggle} />}
     {first && !cancelItem && inventoryVisible(board) && <FirstItem busy={busy} receipt={first} still={game.reducedMotion}
       fast={speed === 'accelerated'} finish={finishItem}/>}
@@ -770,7 +786,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
         <Text size="sm">Saving has recovered, but the oldest diagnostic history was discarded while storage was unavailable. Gameplay remains saved and exports identify the missing interval.</Text>
       </Alert>}
     <main className="main-content">
-      {board.phase !== 'shop' && board.phase !== 'round' && guidance}
+      {!closing && board.phase !== 'shop' && board.phase !== 'round' && guidance}
       {busy && !showingMap && event?.type !== 'ROUND_BUST' && event?.type !== 'CHAPTER_STARTED'
         && <span className="visually-hidden">EVENT {progress.current} / {progress.total}</span>}
       {leaving ? <Departure payment={leaving} controller={currencyTransfers} done={paid} fast={speed==='accelerated'}/> :
@@ -783,7 +799,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
         : board.phase==='quest' && (lastLesson || (busy && visitor && identified!==visitKey)) ? null
         : board.phase === 'quest' && quest ? <QuestEncounter line={visitor?.line} state={state} accelerated={(state.rulesRevision??1)>=27?speed==='accelerated':undefined} key={quest.id} quest={quest} round={state.round} submit={submit} busy={busy} instant={speed === 'instant'}/>
         : showingBossIntro && !prepareAtCamp ? <BossEncounterScreen board={state} busy={busy} submit={submit} />
-        : board.phase === 'roundSummary' && board.roundSummary ? <RoundSummaryScreen discoveredTemper={state.stats.temperEarned > 0 || tipProgress.seen.has('first-temper@1')} board={board} busy={busy} submit={submit} />
+        : !closing && board.phase === 'roundSummary' && board.roundSummary ? <RoundSummaryScreen discoveredTemper={state.stats.temperEarned > 0 || tipProgress.seen.has('first-temper@1')} board={board} busy={busy} submit={submit} />
         : board.phase === 'infernoVisit' && state.infernoVisit ? <ChapterInferno key={state.infernoVisit.chapter} board={state} instant={speed==='instant'} openFlameDetails={openFlameDetails} busy={busy} submit={submit}/>
         : board.phase === 'infernoMeter' && board.infernoMeter.current ? <InfernoMeterScreen board={board} run={state}
           submit={submit} autoContinue={!anyDialogOpen && tips.applicableTopic !== 'inferno'} />
@@ -803,7 +819,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
         : board.phase === 'shop' && board.shop ? <ShopScreen risk={!reviewing && <Risk state={state}/>} quest={quest} guidance={guidance} board={board} inventory={state.diceInventory} event={event} busy={busy}
         animatedDice={animatedDiceRequested}
         submit={submit} openFlameDetails={openFlameDetails} />
-      : (board.phase === 'bust' || (board.phase === 'lost' && board.bust)) ? <BustScreen board={board}
+      : !closing && (board.phase === 'bust' || (board.phase === 'lost' && board.bust)) ? <BustScreen board={board}
           onContinue={event?.type === 'ROUND_BUST' && (board.bust?.livesAfter ?? 0) > 0 ? game.continuePlayback : undefined}
           restartSame={runMode === 'daily' ? undefined
             : () => restart(runMode === 'scenario' ? `scenario-${state.scenario?.id}-${freshSeed()}` : state.seed)}
@@ -820,7 +836,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
             : (runMode === 'normal' || runMode === 'scenario') && (board.bust?.livesAfter ?? 1) === 0
                 ? overallFeedback : undefined}
           backToScenarios={runMode === 'scenario' ? () => setScenarioView('browser') : undefined} />
-        : board.phase === 'lost' || board.phase === 'error' ? <Stack gap="sm">
+        : (!closing && board.phase === 'lost') || board.phase === 'error' ? <Stack gap="sm">
           <Paper p="xl" ta="center" className="end-state">
             <Title order={2}>{board.phase === 'lost' ? 'Run Over' : 'Resolution stopped'}</Title>
             <Text mt="sm">{board.phase === 'lost' && board.bust ? `Bust on ${board.runMode!=='scenario'&&board.bust.round<=6?`Round ${board.bust.round}`:chapterLabel(board.bust.round)}: ${formatScoreProgress(board.bust.score, board.bust.target)}. No lives remain.` : state.stats.resolutionError}</Text>
@@ -836,13 +852,19 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
                 {board.phase === 'lost' && overallFeedback}</>}
           </Paper>
         </Stack>
-        : <RoundScreen potMotion={!game.reducedMotion && !game.skipping} guidance={guidance} board={board} event={event} busy={busy} openingRollPending={game.roundOpeningRollPending}
-          inputBlocked={busy || gameMenuOpen || itemInventoryOpen || questOpen || runInfoOpen || helpOpen || restoreLivesOpen || playtestNoteOpen || faceDetails !== null || flameDetails !== null}
+        : <RoundScreen potMotion={!game.reducedMotion && !game.skipping} guidance={closing?undefined:guidance} board={frozen} event={closing?null:event} busy={busy||closing} openingRollPending={game.roundOpeningRollPending}
+          inputBlocked={closing || busy || gameMenuOpen || itemInventoryOpen || questOpen || runInfoOpen || helpOpen || restoreLivesOpen || playtestNoteOpen || faceDetails !== null || flameDetails !== null}
           selection={selection} setSelection={setSelection} submit={submit} skip={game.skip} diceDisplay={diceDisplay} decisionTimer={decisionTimer}
           animatedDice={animatedDiceRequested}
           onFlamePresentationChange={updateFlamePresentation} />}
     </main>
-    {(board.phase === 'round' || (board.phase === 'flameSelection' && !board.infernoVisit)) && <DiceDock board={diceBoard} event={event?.scoreAward?.roll ?? event} busy={busy} actionsEnabled={dockActionsEnabled} cinematic={showingChapterSplash}
+    {closing && <BoardResolution key={game.session.ledger.runId+'-'+state.nextActionId} run={state} ledger={ledger}
+      failure={failure??undefined} speed={speed} still={game.reducedMotion} guidance={guidance} onReady={reading}
+      disabled={!failure&&busy} done={()=>failure?game.continuePlayback():submit({type:'CONTINUE_ROUND_SUMMARY'})}
+      terminal={failure?.livesAfter===0?<Stack gap="xs">
+        <Group justify="center"><Button onClick={()=>restart(state.seed)}>Restart same seed</Button>
+        <Button onClick={()=>restart(freshSeed())}>Start Free Play</Button></Group>{overallFeedback}</Stack>:undefined}/>}
+    {(closing || board.phase === 'round' || (board.phase === 'flameSelection' && !board.infernoVisit)) && <DiceDock board={diceBoard} event={closing?null:event?.scoreAward?.roll ?? event} busy={busy||closing} actionsEnabled={!closing&&dockActionsEnabled} cinematic={showingChapterSplash}
       animated={riveEnabled} animateCharge={game.playbackSpeed !== 'instant' && !game.reducedMotion && !game.skipping}
       openingThrow={game.openingThrow} beginOpeningThrow={game.beginOpeningThrow}
       completeOpeningThrow={game.completeOpeningThrow} cancelOpeningThrow={game.cancelOpeningThrow}
