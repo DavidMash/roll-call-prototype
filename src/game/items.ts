@@ -392,7 +392,7 @@ export function itemUseWindow(type: ItemType, revision: number = CURRENT_RULES_R
 
 export function itemUseInstruction(type: ItemType, revision: number = CURRENT_RULES_REVISION): string {
   const window = itemUseWindow(type, revision);
-  if (type === 'pelt') return 'Deliver at Chapter’s end';
+  if (type === 'pelt') return revision >= 28 ? 'Deliver at your final Camp before the Guardian' : 'Deliver at Chapter’s end';
   if (type === 'silencer') return 'Use during a ' + window;
   return window === 'at Camp' ? 'Use at Camp' : 'Use during ' + window;
 }
@@ -420,7 +420,7 @@ function itemActivationBaseError(state: GameState, itemId: number, target?: Item
   if (!item) return 'Choose a held item.';
   if (item.type==='timeMachine' && (state.rulesRevision??1)>=18 && state.chapterOpening?.chapter!==chapterNumberForRound(state.round + Number((state.rulesRevision ?? 1) >= 26 && state.shop?.kind === 'post_boss' && !state.bust)))
     return 'Chapter opening unavailable.';
-  if (item.type === 'pelt') return 'Deliver to The Hunter at Chapter’s end or sell for Gold.';
+  if (item.type === 'pelt') return (state.rulesRevision ?? 1) >= 28 ? 'Deliver to the Hunter at your final Camp before the Guardian or sell for Gold.' : 'Deliver to The Hunter at Chapter’s end or sell for Gold.';
   if (item.state !== 'held') return 'That item is already active.';
   const definition = ITEMS[item.type];
   if (state.participant) {

@@ -42,14 +42,17 @@ function ContractDetails({ q, round, content, state }: { state?: GameState; q: Q
     {!q.failure && <p>{q.settlementGold} Gold · Choose 1 Item</p>}
   </div>;
   if (q.hunt) return <HuntDetails q={q} round={round} state={state}/>;
+  const objective = q.arrival && (q.delivery || q.cartel)
+    ? q.terms.objective.replace(' Dice to the final Camp.', ' levels to the final Camp.')
+    : q.terms.objective;
   const offered = q.stage === 'offer';
   const remaining = Math.max(0, q.chapter * ROUNDS_PER_CHAPTER - round);
   const paymentLabel = q.settlementGold !== undefined ? 'Settlement payment' : q.failure ? 'Original payment offer' : 'Expected payment';
   return <div className="quest-contract">
-    {(!offered || q.cartel) && <h2>{q.delivery ? 'Deliver the Cargo' : q.terms.objective}</h2>}
+    {(!offered || q.cartel) && <h2>{q.delivery ? 'Deliver the Cargo' : objective}</h2>}
     {q.cartel && state && <><Risk state={state}/>{offered && <p>Level I · Storage first.{!q.arrival&&' Declining costs trust.'}{availableCargoSlots(state.diceInventory)<q.cartel.shipment.length?' Make room before accepting.':''}</p>}</>}
     <p>{q.stage === 'settlement' || q.stage === 'rewards' ? 'Chapter ' + q.chapter + ' settlement'
-      : q.arrival?(q.delivery?q.terms.objective:'Due at the final Camp'): 'Due at the end of Chapter ' + q.chapter + (offered ? '' : ' · Round ' + chapterRoundForRound(round) + ' of ' + ROUNDS_PER_CHAPTER + ' · ' + remaining + (remaining === 1 ? ' Round left' : ' Rounds left') + ' after this one')}</p>
+      : q.arrival?(q.delivery?objective:'Due at the final Camp'): 'Due at the end of Chapter ' + q.chapter + (offered ? '' : ' · Round ' + chapterRoundForRound(round) + ' of ' + ROUNDS_PER_CHAPTER + ' · ' + remaining + (remaining === 1 ? ' Round left' : ' Rounds left') + ' after this one')}</p>
     {content ?? <dl className="quest-requirements">{q.terms.requirements.map(r => <div key={r.id}>
       <dt>{r.label}</dt><dd>{offered ? r.required : (q.progress[r.id] ?? 0) + ' / ' + r.required}</dd></div>)}</dl>}
     {(q.terms.highRisk || q.terms.failOnBust) && <p className="quest-risk">{q.terms.highRisk && <b>High Risk</b>}

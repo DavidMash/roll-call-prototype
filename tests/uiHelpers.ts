@@ -103,7 +103,7 @@ export async function installRunState(page: Page, state: GameState, speed: 'sequ
 }
 
 export async function enterRun(page: Page) {
-  const title = page.getByRole('heading', { name: 'Roll Call Inferno', exact: true });
+  const title = page.locator('#landing-title');
   if (!await title.count()) return;
   const continueButton = page.getByRole('button', { name: /^Continue Free Play, (?:Chapter [0-9,]+ )?Round / });
   await continueButton.or(page.getByRole('button', { name: 'FREE PLAY', exact: true })).click();

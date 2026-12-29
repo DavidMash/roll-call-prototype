@@ -97,7 +97,7 @@ async function matchBoard(page: Page, game: GameState) {
     } else await expect(page.getByTestId('boss-encounter-screen')).toBeVisible();
     return;
   }
-  await expect(page.getByTestId('stat-round')).toContainText(chapterLabel(game.round));
+  await expect(page.getByTestId('stat-round')).toHaveText(chapterLabel(game.round).replace(/^C1 /,'').replace(' ',''));
   await expect(page.getByTestId('stat-gold').getByText(String(game.gold), { exact: true })).toBeVisible();
   for (const stat of ['goal', 'score', 'rerolls']) await expect(page.getByTestId(`stat-${stat}`)).toHaveCount(0);
   if (game.phase === 'roundSummary') {
@@ -1557,10 +1557,13 @@ test('a seedless first visit generates a random seed and then resumes it', async
 });
 
 test('settled progress resumes across reloads and return visits with seed-aware precedence', async ({ page }) => {
+  await page.addInitScript(()=>localStorage.setItem('roll-call:tips-enabled','false'));
   const seed = 'resume-browser';
-  let game = newRun(seed).state;
+  let game = newRun(seed, undefined, { rulesRevision: 30 }).state;
   await page.goto(`/?seed=${seed}&speed=sequenced`);
-  await ready(page);
+  await page.locator('main').waitFor();
+  await enterRun(page);
+  await page.getByTestId('play-action').waitFor({timeout:18000});
   const choice = bestHand(game);
   await page.getByRole('button', { name: new RegExp(`^${HANDS[choice.hand].name} `) }).click();
   await clickSelectedPlay(page);
@@ -1581,11 +1584,11 @@ test('settled progress resumes across reloads and return visits with seed-aware 
   await page.goto(`/?seed=${seed}&speed=instant`);
   await matchBoard(page, game);
 
-  const different = newRun('different-browser-run').state;
+  const different = newRun('different-browser-run', undefined, { rulesRevision: 30 }).state;
   await page.goto('/?seed=different-browser-run&speed=instant');
   await enterRun(page);
-  await page.getByTestId('chapter-splash').click();
-  await expect(page.getByTestId('stat-round')).toContainText('C1 R1');
+  await expect(page.getByTestId('chapter-splash')).toHaveCount(0);
+  await expect(page.getByTestId('stat-round')).toHaveText('R1');
   await page.reload();
   await page.locator('main').waitFor();
   await expect(page.getByTestId('run-map-transition')).toHaveCount(0);
@@ -1597,12 +1600,12 @@ test('settled progress resumes across reloads and return visits with seed-aware 
   await runInfo.getByRole('button', { name: 'New seed', exact: true }).click();
   const generatedSeed = new URL(page.url()).searchParams.get('seed');
   expect(generatedSeed).toMatch(/^roll-/);
-  await page.getByTestId('chapter-splash').click();
-  await expect(page.getByTestId('stat-round')).toContainText('C1 R1');
+  await expect(page.getByTestId('chapter-splash')).toHaveCount(0);
+  await expect(page.getByTestId('stat-round')).toHaveText('R1');
   await page.reload();
-  await matchBoard(page, newRun(generatedSeed!).state);
+  await matchBoard(page, newRun(generatedSeed!, undefined, { rulesRevision: 30 }).state);
 
-  const generated = newRun(generatedSeed!).state;
+  const generated = newRun(generatedSeed!, undefined, { rulesRevision: 30 }).state;
   const generatedChoice = bestHand(generated);
   await page.getByRole('button', { name: new RegExp(`^${HANDS[generatedChoice.hand].name} `) }).click();
   await clickSelectedPlay(page);
