@@ -5,6 +5,11 @@ const url = (key: string, speed = 'sequenced') =>
   '/camp-review?victory=' + key + '&reset&pilot&speed=' + speed;
 async function enter(p: Page) {
   await p.getByRole('button', { name: /^Continue Free Play/ }).click({ timeout: 12000 });
+  // A live Guardian clear now pays before conquest. Restored conquests enter directly.
+  if (new URL(p.url()).searchParams.get('victory') === 'old') return;
+  const earnings = p.locator('.resolution-film[data-phase=ready] footer button');
+  await earnings.or(p.locator('.cq-stage')).first().waitFor({ timeout: 30000 });
+  if (await earnings.isVisible()) await earnings.click();
 }
 test('seeded victory', async ({ page: p }) => {
   p.on('pageerror', (e) => console.log(e.message));

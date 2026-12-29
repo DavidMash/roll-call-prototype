@@ -15,7 +15,8 @@ export async function treasuryReview() {
   const id=POT_IDS.find(x=>x===url.searchParams.get('id')) ?? 'mint';
   const mode=(['low','maximum','retry','win','camp','charge','golden','dense','zero'] as const)
     .find(x=>x===url.searchParams.get('mode')) ?? 'fresh';
-  const repo=new IndexedDbRunRepository('review-pot-24-'+id+'-'+mode);
+  const resolution=mode==='win' && url.searchParams.has('resolution');
+  const repo=new IndexedDbRunRepository((resolution?'resolution-pot-30-':'review-pot-24-')+id+'-'+mode);
   if(url.searchParams.has('reset')){
     await repo.remove('normal');
     url.searchParams.delete('reset');
@@ -23,7 +24,7 @@ export async function treasuryReview() {
   }
   if(await repo.load('normal'))return repo;
   const s=kingdomFixture('clockwork',mode==='camp'?'treasury-preparation':mode==='win'?'treasury-payout':'treasury',
-    false,id,mode==='low'||mode==='maximum'||mode==='retry'?mode:'fresh',true,true).state;
+    false,id,mode==='low'||mode==='maximum'||mode==='retry'?mode:'fresh',true,true,resolution).state;
   if (id==='archive' && mode==='fresh') {
     // Preserve genuine preceding Plays and journal entries for this comparison.
     let run=newRun(s.seed,undefined,{rulesRevision:24});

@@ -16,7 +16,8 @@ export async function campReview() {
     if(url.searchParams.has('reset')) await repo.remove('normal');
     if(!await repo.load('normal')){
       const s=(await import('../overkillReview')).overkillReview(score);
-      await repo.commit('normal',sessionForState(s),[chunkForResolution(s,null,null,0)]);
+      if(s.battleJournal?.pending)await commitBattleReview(repo,sessionForState(s));
+      else await repo.commit('normal',sessionForState(s),[chunkForResolution(s,null,null,0)]);
     }
     url.searchParams.delete('reset');
     history.replaceState(null,'',url);
@@ -98,14 +99,7 @@ export async function campReview() {
     if(scene==='wealth'&&preview){s.gold=123456789;s.temper=1234567;}
     const session = sessionForState(s);
     if (scene === 'lostLesson' && s.battleJournal?.awaiting) {
-      // An unacknowledged receipt requires its actual battle commands on reload.
-      const { actions, events, runId } = session.ledger;
-      const first = s.nextActionId - actions.length + 1;
-      const ids = new Set([0, ...events.map(e => e.actionId), ...actions.map((_, i) => first + i)]);
-      await repo.commit('normal', session, [...ids].map(ordinal => ({
-        runId, ordinal, actionId: ordinal || null, action: actions[ordinal-first] ?? null,
-        events: events.filter(e => e.actionId === ordinal),
-      })));
+      await commitBattleReview(repo,session);
     } else await repo.commit('normal', session, [chunkForResolution(s,null,null,0)]);
     return repo;
   }
@@ -135,4 +129,16 @@ export async function campReview() {
     await repo.commit('normal', sessionForState(s), [chunkForResolution(s, null, null, 0)]);
   else await repo.commit('normal', run.session, chunks);
   return repo;
+}
+
+async function commitBattleReview(repo:IndexedDbRunRepository,session:ReturnType<typeof sessionForState>){
+ const s=session.state;
+      // An unacknowledged receipt requires its actual battle commands on reload.
+      const { actions, events, runId } = session.ledger;
+      const first = s.nextActionId - actions.length + 1;
+      const ids = new Set([0, ...events.map(e => e.actionId), ...actions.map((_, i) => first + i)]);
+      await repo.commit('normal', session, [...ids].map(ordinal => ({
+        runId, ordinal, actionId: ordinal || null, action: actions[ordinal-first] ?? null,
+        events: events.filter(e => e.actionId === ordinal),
+      })));
 }
