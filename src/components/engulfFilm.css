@@ -21,6 +21,8 @@
 .consume-label{position:absolute;inset:16px 0 auto;opacity:calc(var(--appearance)*(1 - var(--consume)));font-size:clamp(1rem,4vw,1.6rem);font-weight:800}
 .consume-result h1{margin:0 0 12px;letter-spacing:.08em;font-size:clamp(1.05rem,4.6vw,2rem);opacity:var(--words)}
 .consume-values{opacity:var(--power);color:#d0bfa9;font-weight:700}
+.consume-before{font-size:clamp(1.18rem,4.8vw,1.95rem);line-height:1.2;font-weight:850;color:#ffe7bf}
+@media(max-height:470px){.consume-before{font-size:1.2rem}}
 .consume-values strong{display:block;color:var(--id-hot);font-size:clamp(1.6rem,7vw,3rem);line-height:1.25}
 .consume-values p{font-size:.94rem;color:#fff3db;margin:.8rem auto 0}
 .consume-values button{color:inherit;background:none;border:none;text-decoration:underline;min-height:44px}

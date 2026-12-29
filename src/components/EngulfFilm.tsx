@@ -80,7 +80,7 @@ export function EngulfFilm({deal,dieName,busy,live,speed,still,advance}:{
           <h1>THE INFERNO GROWS</h1>
           <div className="consume-values">
             <div>Permanent multiplier</div>
-            <div>×{exact(before)} →</div>
+            <div className="consume-before">×{exact(before)} →</div>
             <strong className="engulfment-new-multiplier">×{exact(after)}</strong>
             {settled&&after>=1000000000n&&<button onClick={()=>toggle(!inspect)}>{inspect?'Compact values':'Exact values'}</button>}
             <p>Given · {names.join('  /  ')}</p>
