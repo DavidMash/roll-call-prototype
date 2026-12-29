@@ -229,3 +229,45 @@ it('preserves meter checkpoint boundaries and signed interest', () => {
       expect(Number.isFinite(infernoMeterPosition(p.final, 6, infernoMeterScaleMax(6, p.final)))).toBe(true);
     }
 });
+
+it('explains the next threshold and correct ceiling at every savings boundary', () => {
+  for (const multiplier of [1, 2]) {
+    const start = progressionReview('held');
+    // Carry the final active charge into the Round checkpoint, as on real entry.
+    start.specialOfferEffects.taxEvasionRounds = multiplier - 1;
+    start.roundCheckpoint!.board.specialOfferEffects.taxEvasionRounds = multiplier - 1;
+    const dieIds = legalHandCombinations(start, 'chance')[0];
+    for (const cap of [10, 15, 25]) {
+      start.infernoRewards.upgrades.interestCap = cap;
+      for (let n = 1; n <= cap + 1; n++) {
+        for (const delta of [-1, 0, 1]) {
+          const held = 5 * 2 ** (n - 1) + delta;
+          start.gold = held;
+          const s = dispatch(start, { type: 'PLAY', hand: 'chance', dieIds }).state;
+          const row = collection(s)!.rows.find((r) => r.label === 'Interest')!;
+          expect(row.cap).toBe(cap * multiplier);
+          expect(row.detail).toContain('Gold held ' + held + 'G.');
+          const level = n - Number(delta < 0);
+          if (level >= cap) expect(row.detail).not.toContain('Next Interest');
+          else {
+            const next = 5 * 2 ** level;
+            expect(row.detail).toContain('Next Interest at ' + next + 'G (' + (next - held) + 'G more).');
+          }
+        }
+      }
+    }
+  }
+});
+
+it('restores a cancelled Forging selection without spending or combining', () => {
+  let s = progressionReview('match');
+  const original = rosterDice(s);
+  for (const [i, socket] of (['A', 'B'] as const).entries())
+    s = dispatch(s, { type: 'SET_FORGE_INGREDIENT', socket, dieId: original[i].id }).state;
+  const cancel = dispatch(s, { type: 'SET_FORGE_INGREDIENT', socket: 'B', dieId: null });
+  expect(cancel.error).toBeFalsy();
+  const restored = restore(cancel.state);
+  expect(dispatch(restored, { type: 'CONFIRM_FORGE' }).error).toBeTruthy();
+  expect(restored.temper).toBe(50);
+  expect(rosterDice(restored)).toEqual(original);
+});
