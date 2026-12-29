@@ -13,7 +13,7 @@ const pool = Array.from({ length: 260 }, (_, i) => ({
   size: 0.6 + 0.77 * noise(i + 1700),
   heat: noise(i + 2000),
 }));
-export function drawFire(ctx: CanvasRenderingContext2D, t: number, f: Fire, ceiling = 0) {
+export function drawFire(ctx: CanvasRenderingContext2D, t: number, f: Fire & { sparkInk?: string; smokeInk?: string }, ceiling = 0) {
   ctx.clearRect(0, 0, 320, 480);
   const n = Math.min(230, f.particles);
   for (let i = 0; i < Math.min(pool.length, n + Math.round(7 * f.sparks) + 6); i++) {
@@ -30,9 +30,9 @@ export function drawFire(ctx: CanvasRenderingContext2D, t: number, f: Fire, ceil
     const side = spark ? 2 + p.size : smoke ? 6 + 7 * u : f.size * p.size * (1 - 0.57 * u);
     ctx.globalAlpha = Math.min(1, Math.sin(Math.PI * u) * (smoke ? 0.23 * f.smoke : 2.7));
     ctx.fillStyle = smoke
-      ? '#ada4a1'
+      ? f.smokeInk ?? '#ada4a1'
       : spark
-        ? '#ffd761'
+        ? f.sparkInk ?? '#ffd761'
         : f.colors[Math.min(f.colors.length - 1, Math.floor((u * 0.72 + p.heat * 0.28) * f.colors.length))];
     ctx.fillRect(160 + 2 * x - side, 442 - 2 * y - side, side * 2, side * 2);
   }

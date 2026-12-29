@@ -13,6 +13,21 @@ const infernoLetters = [...'INFERNO'];
 
 const lifeDisplay = (lives: number) => '♥'.repeat(Math.max(0, lives));
 
+export function LandingMark() {
+  return <>
+    <span className="landing-title-main" aria-hidden="true" data-testid="landing-roll-call-title">
+      <span className="landing-title-word landing-title-roll">ROLL</span>
+      <span className="landing-title-word landing-title-call">CALL</span>
+    </span>
+    <span className="landing-inferno" aria-hidden="true" data-testid="landing-inferno-title">
+      {infernoLetters.map((letter, index) => <span key={`${letter}-${index}`} style={{
+        '--inferno-delay': `${.88 + index * .06}s`,
+        '--inferno-flicker-duration': `${1.55 + index * .08}s`,
+      } as CSSProperties}>{letter}</span>)}
+    </span>
+  </>;
+}
+
 export function LandingScreen({ unavailable, failedLoads, resumableRun, records, daily, accountId, admin, gate, freePlayChoice, scenarioChoice,
   onDaily, onContinue, onNewRun, onScenarios, onDiceAnimationTester, onOpenPlayer }: {
   unavailable?: { normal: boolean; daily: boolean; scenario: boolean };
@@ -85,16 +100,7 @@ export function LandingScreen({ unavailable, failedLoads, resumableRun, records,
       <header className="landing-title-block">
         <Text className="landing-kicker" aria-hidden="true">HOW FAR WILL YOU GO?</Text>
         <Title id="landing-title" order={1} aria-label="Roll Call Inferno">
-          <span className="landing-title-main" aria-hidden="true" data-testid="landing-roll-call-title">
-            <span className="landing-title-word landing-title-roll">ROLL</span>
-            <span className="landing-title-word landing-title-call">CALL</span>
-          </span>
-          <span className="landing-inferno" aria-hidden="true" data-testid="landing-inferno-title">
-            {infernoLetters.map((letter, index) => <span key={`${letter}-${index}`} style={{
-              '--inferno-delay': `${.88 + index * .06}s`,
-              '--inferno-flicker-duration': `${1.55 + index * .08}s`,
-            } as CSSProperties}>{letter}</span>)}
-          </span>
+          <LandingMark />
         </Title>
       </header>
       <Stack className="landing-content" gap="sm" align="stretch">
