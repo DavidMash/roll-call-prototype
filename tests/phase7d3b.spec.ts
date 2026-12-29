@@ -343,7 +343,7 @@ test('opening readiness, rapid Skip and suspended travel restoration', async ({ 
   try {
     await second.goto(p.url().split('?')[0] + url.slice(1));
     await second.getByRole('button', { name: 'FREE PLAY', exact: true }).click();
-    await second.locator('.prologue button').dblclick();
+    await second.locator('.prologue > button').dblclick();
     await second.locator('[data-travel]').waitFor();
     const c = await second.context().newCDPSession(second);
     await c.send('Page.setWebLifecycleState', { state: 'frozen' });

@@ -54,7 +54,7 @@ test('an unread opening resumes on reload and acknowledgment persists across rep
   await enterFreshRound(page);
   await expect(page.getByTestId('tip-card')).toContainText('WELCOME TO ROLL CALL');
   await page.reload();
-  await page.getByRole('button', { name: /^Continue Free Play, Chapter / }).click();
+  await page.getByRole('button', { name: /^Continue Free Play, (?:Chapter [0-9,]+ )?Round / }).click();
   await expect(page.getByTestId('chapter-splash')).toHaveCount(0, { timeout: 5_000 });
   const map = page.getByTestId('run-map-transition');
   if (await map.isVisible().catch(() => false))
@@ -111,7 +111,7 @@ test('Tips preference persists and can be changed in Settings without starting a
   await expect(toggle).toBeChecked();
   await toggle.click();
   await page.reload();
-  await page.getByRole('button', { name: /^Continue Free Play, Chapter / }).click();
+  await page.getByRole('button', { name: /^Continue Free Play, (?:Chapter [0-9,]+ )?Round / }).click();
   const reopened = await openGameMenu(page);
   await expect(reopened.getByRole('switch', { name: 'Tips', exact: true })).not.toBeChecked();
 });

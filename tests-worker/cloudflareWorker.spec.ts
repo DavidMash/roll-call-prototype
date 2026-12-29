@@ -561,7 +561,7 @@ test('game preferences follow the account to a fresh device and menu shortcuts w
     const openMenu = async (device: BrowserContext) => {
       const page = await device.newPage();
       await page.goto('/');
-      await page.getByRole('button', { name: /Continue Free Play, Chapter 1 Round 1/i }).click();
+      await page.getByRole('button', { name: /Continue Free Play, Round 1/i }).click();
       await page.getByRole('button', { name: 'Open menu' }).click();
       return { page, menu: page.getByRole('dialog', { name: 'Menu' }) };
     };
@@ -1374,7 +1374,7 @@ test('account avatars cover sign-in states, failures, switches, and the mobile H
     await expect(aliceButton.locator('img')).toHaveCount(0);
     await page.keyboard.press('Escape');
     const standaloneBox = await aliceButton.boundingBox();
-    await page.getByRole('button', { name: /Continue Free Play, Chapter 1 Round 1/i }).click();
+    await page.getByRole('button', { name: /Continue Free Play, Round 1/i }).click();
 
     const embeddedAccount = page.locator('.top-hud').getByRole('button', { name: `${aliceProfile.displayName} account` });
     const menu = page.getByRole('button', { name: 'Open menu' });
@@ -1679,7 +1679,7 @@ test('playtest notes are retry-safe and archived runs remain explorable after ac
 
     const page = await alice.newPage();
     await page.goto('/');
-    await page.getByRole('button', { name: /Continue Free Play, Chapter 1 Round 1/i }).click();
+    await page.getByRole('button', { name: /Continue Free Play, Round 1/i }).click();
     await page.getByRole('button', { name: 'Open menu' }).click();
     await page.getByRole('button', { name: 'Add a playtest note' }).click();
     await expect(page.getByText('What’s this feedback about?')).toBeVisible();
@@ -1850,7 +1850,7 @@ test('reports an event-heavy full-bundle sync and resumes an open Special Offer 
     await login(destination, 'offer-player');
     const page = await destination.newPage();
     await page.goto('/');
-    await page.getByRole('button', { name: /Continue Free Play, Chapter 1 Round 3/i }).click();
+    await page.getByRole('button', { name: /Continue Free Play, Round 3/i }).click();
     const card = page.getByLabel('Care Package, Common Special Offer');
     await expect(card).toBeVisible();
     await card.getByRole('button', { name: 'CHOOSE' }).click();
