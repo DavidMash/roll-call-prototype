@@ -9,6 +9,7 @@ import { roadReview, stops } from '../roadReview';
 import { journey } from './journey';
 export async function campReview() {
   const url = new URL(location.href);
+  if(url.searchParams.has('identity')) return (await import('../identity/campaign')).identityReview(url);
   const victory=url.searchParams.get('victory');
   if(victory){
     const repo=new IndexedDbRunRepository('conquest-30-'+victory);

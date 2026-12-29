@@ -69,7 +69,7 @@ function controlled(key: string) {
   return s;
 }
 
-export function victoryReview(key: string) {
+export function victoryReview(key: string, level = 1) {
   if (
     ['first', 'old', 'restored', 'inferno', 'guardian', 'acknowledged'].includes(key) ||
     key.startsWith('badges')
@@ -90,8 +90,8 @@ export function victoryReview(key: string) {
       );
   }
   if (['infernal', 'ignition', 'extreme'].includes(key)) {
-    s.engulfmentLevel = 1;
-    s.infernoMultiplier = exactInferno(1);
+    s.engulfmentLevel = level;
+    s.infernoMultiplier = exactInferno(level);
   }
   if (['free', 'failed'].includes(key)) {
     appendEvidenceRound(s, 25, [], [{ dieIds: [0], awarded: 10n ** 39n + 123n }]);
@@ -100,6 +100,17 @@ export function victoryReview(key: string) {
     if (h.kind === 'hand_scored' && key === 'free') h.playSource = 'freePlay';
     if (end.kind === 'round_attempt_finished' && key === 'failed') end.outcome = 'bust';
   }
+  return launch(s);
+}
+export function identityDeparture(level: number) {
+  const s = controlled('infernal');
+  s.engulfmentLevel = level;
+  s.infernoMultiplier = exactInferno(level);
+  const flame = placeFlameInstance(s, 'ultimate', 100);
+  for (let r = 25; r <= 29; r++) appendEvidenceRound(s,r,[{instanceId:flame.instanceId,factor:100}]);
+  return s;
+}
+function launch(s: ReturnType<typeof controlled>) {
   const chunk = chunkForResolution(s, null, null, 0);
   const run = openEncounter(s, guardianLaunch(s)).resolution;
   return { run, chunks: [chunk, run.ledgerChunk] };
