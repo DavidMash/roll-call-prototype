@@ -145,7 +145,7 @@ import {
   evaluateEngulfmentOffering,
   ownedEngulfmentAssets,
 } from './engulfment';
-it.each([31, 32, 33] as const)('replays a real first clear at revision %i', (rev) => {
+it.each([31, 32, 33, 34] as const)('replays a real first clear at revision %i', (rev) => {
   const { chunks, run } = journey('clock-22', rev, 'train', 'receipt');
   let s = newRun('clock-22', undefined, { rulesRevision: rev }).state;
   for (const chunk of chunks.slice(1)) {

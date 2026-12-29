@@ -16,7 +16,7 @@ function restore(s: GameState) {
   );
 }
 
-it.each([31, 32, 33] as const)('claims and replays both rewards at revision %i', (revision) => {
+it.each([31, 32, 33, 34] as const)('claims and replays both rewards at revision %i', (revision) => {
   expect(CURRENT_RULES_REVISION).toBe(23);
   expect(rulesRevision(snapshotRuleset(revision))).toBe(revision);
   let s = newRun('interest', undefined, { rulesRevision: revision }).state;
@@ -39,9 +39,9 @@ it.each([31, 32, 33] as const)('claims and replays both rewards at revision %i',
     s = restore(out.state);
     expect(infernoRewardEligible(s, offerId)).toBe(false);
     const first = offerId === 'higherInterest';
-    expect(interestStart(s)).toBe(revision === 33 ? (first ? 3 : 2) : 5);
+    expect(interestStart(s)).toBe(revision >= 33 ? (first ? 3 : 2) : 5);
     const cap = s.infernoRewards.upgrades.interestCap;
-    expect(cap).toBe(revision === 33 ? 10 : first ? 15 : 25);
+    expect(cap).toBe(revision >= 33 ? 10 : first ? 15 : 25);
     expect(interestForGoldAtCap(Number.MAX_SAFE_INTEGER, cap, 2, revision, interestStart(s))).toBe(cap * 2);
   }
 });
@@ -77,8 +77,8 @@ it.each([5, 3, 2])('reconciles actual receipts for every threshold from %iG', (i
   }
 });
 
-it('rewinds a claim made after the chapter checkpoint', () => {
-  const s = newRun('chapter-rewind', undefined, { rulesRevision: 33 }).state;
+it.each([33, 34] as const)('rewinds a claim made after the chapter checkpoint at revision %i', (rulesRevision) => {
+  const s = newRun('chapter-rewind', undefined, { rulesRevision }).state;
   s.infernoRewards.claimedOfferIds.push('higherInterest');
   grantItem(s, 'timeMachine');
   new Resolver(s).openShop();

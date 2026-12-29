@@ -8,9 +8,12 @@ from statistics import mean
 from math import ceil
 import json, csv
 
-root=Path('artifacts/phase-7f3a')
+import os
+compare=os.environ.get('POWER_COMPARE')
+models=['B','Final'] if compare else ['Current','A','B','C']
+root=Path('artifacts/phase-7f3b' if compare else 'artifacts/phase-7f3a')
 rows=sum([json.loads((root/f'{i}.json').read_text()) for i in range(6)],[])
-assert len(rows)==272
+assert len(rows)==68*len(models)
 def dump(name,values):
     with (root/name).open('w',newline='',encoding='utf-8') as f:
         out=csv.DictWriter(f,fieldnames=list(values[0]))
@@ -24,8 +27,8 @@ def actor(e):
 series=[]
 for j,r in enumerate(rows):
     o=r['o']
-    match=j//4
-    ref=rows[4*match]
+    match=j//len(models)
+    ref=rows[len(models)*match]
     assert all(r[k]==ref[k] for k in ['human','goal','zone','first','ap'])
     if o['chapter']==1: assert r['events']==ref['events']
     z=int(r['zone'])
@@ -88,7 +91,7 @@ def summarize(key,indices):
         hands=len(h),full=sum(x>=1 for x in h),double=sum(x>=2 for x in h),
         handP10=pct(h,.1),handP50=pct(h,.5),handP90=pct(h,.9),turnP50=pct(t,.5),turnP90=pct(t,.9))
 groups=[]
-for m in ['Current','A','B','C']:
+for m in models:
     ss=[i for i,x in enumerate(series)if x['model']==m]
     main=[i for i in ss if series[i]['role']=='Guardian' and not series[i]['ally'] and 'first' not in rows[i]['o'] and series[i]['build']!='exceptional']
     for key,ids in [('all',ss),('solo',main),('early',[i for i in main if series[i]['chapter']<=5]),('middle',[i for i in main if 5<series[i]['chapter']<16]),('late',[i for i in main if series[i]['chapter']>=16])]:

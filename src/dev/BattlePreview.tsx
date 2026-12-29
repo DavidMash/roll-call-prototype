@@ -1332,6 +1332,7 @@ export function BattlePreview(p: PreviewProps) {
       </header>
       <div
         className="duel-field"
+        data-review-turn={import.meta.env.DEV ? engine.turn : undefined}
         onTouchStart={(e) => {
           gesture.current =
             !canView ||
@@ -1735,8 +1736,8 @@ export function BattlePreview(p: PreviewProps) {
               <p>
                 {label('opponent')} · {formatExactScore(opp)}
               </p>
-              {import.meta.env.DEV && (['opponent','ally'] as const).map(side => {
-                const power = boards[side]?.board.participant?.reviewPower;
+              {(['opponent','ally'] as const).map(side => {
+                const power = boards[side]?.board.participant?.npcPower;
                 return power && <p key={side} style={{overflowWrap:'anywhere'}}>
                   <strong style={{color:power.color}}>{label(side)} POWER ×{power.exact}</strong><br/>
                   Multiplies every Hand this character scores.

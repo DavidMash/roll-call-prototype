@@ -143,7 +143,7 @@ export function canonicalPlayPreview(board: Board, hand: HandId, selectedDieIds:
       && item.active.hand === hand).length} active Little Inferno item(s)` });
   const xMult = composeXMult(xMultFactors);
   const effectiveXMult = Number((xMult * snapshot.bossFactor).toFixed(12));
-  const score = finalizeScore(exactHalfPips ? decimalPips(exactHalfPips) : pips, stats.handMultiplier, effectiveXMult, snapshot.infernoMultiplier, board.participant?.reviewPower).finalScore;
+  const score = finalizeScore(exactHalfPips ? decimalPips(exactHalfPips) : pips, stats.handMultiplier, effectiveXMult, snapshot.infernoMultiplier, board.participant?.npcPower).finalScore;
   return { hand, pips, ...(exactHalfPips && {exactPips: decimalPips(exactHalfPips)}), multiplier: stats.handMultiplier, xMult, bossFactor: snapshot.bossFactor, effectiveXMult,
     infernoMultiplier: snapshot.infernoMultiplier, score: battleHandScore(board.participant, hand, score),
     ...(board.participant?.quicken && {ordinaryScore: score}),

@@ -52,6 +52,7 @@ interface Attempt {
   origin?: Stop['at'];
 }
 export interface BattleReceipt extends Attempt {
+  power?: { opponent: string; ally?: string };
   hexerGold?: Omit<import('./participantScope').HexerAccount,'available'>;
   intervention?: import('./intervention').Intervention;
   result: BattleResult;
@@ -369,7 +370,10 @@ export function settleRunBattle(run: GameState, battle: CompetitiveBattle|TeamBa
     }
   }
   const account = battle.inspect('opponent').board.participant?.hexer;
+  const powered = config.opponent.npcPower;
+  const allyPower = journal.flight?.team?.ally.npcPower;
   const receipt: BattleReceipt = {
+    ...(powered && {power:{opponent:powered.exact,...(allyPower && {ally:allyPower.exact})}}),
     ...(revenge && account && {hexerGold:{stolen:account.stolen,refund:account.refund,charges:structuredClone(account.charges)}}),
     ...pending,
     ...(journal.flight?.offer.intervention && { intervention: structuredClone(journal.flight.offer.intervention) }),

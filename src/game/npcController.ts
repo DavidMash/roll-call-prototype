@@ -609,7 +609,7 @@ export function planNpc(o: NpcObservation, c: ControllerConfig) {
             : 0n;
         // The new face cannot fund a later manual Hand if recovery ends here.
         const future = o.required && o.ap.remaining === 1 ? 0n : projection(d, p.rank);
-        const power = import.meta.env?.DEV && b.participant?.reviewPower;
+        const power = b.participant?.npcPower;
         const automatic = (curtain + bean) * b.infernoMultiplier;
         const v = future + (power ? (automatic * power.numerator + power.denominator / 2n) / power.denominator : automatic);
         total += v * BigInt(p.weight);

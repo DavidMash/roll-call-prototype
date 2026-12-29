@@ -122,6 +122,8 @@ export function renderRunHistoryV2Event(event: RunHistoryV2Event): string {
       const {opponentName,kind,attempt,result,destination,goldChange,temperChange} = event.settlement;
       const loop = result.stalemate;
       return ['BATTLE',kind,opponentName,'attempt '+attempt,result.outcome,result.reason,
+        ...(event.settlement.power ? ['POWER ×'+event.settlement.power.opponent,
+          ...(event.settlement.power.ally ? ['Ally POWER ×'+event.settlement.power.ally] : [])] : []),
         ...(loop ? [loop.classification, loop.explanation, 'Turn '+result.turn, loop.actions+' actions',
           'Refreshes '+loop.refreshes.human+' vs '+loop.refreshes.opponent, 'Difference '+loop.differential] : []),
         result.humanScore+' vs '+result.opponentScore,result.livesBefore+' → '+result.livesAfter+' Lives',

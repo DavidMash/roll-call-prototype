@@ -120,8 +120,8 @@ export function decimalPips(halves: string): string {
   return (value / 2n).toString() + (value % 2n ? '.5' : '');
 }
 export function finalizeScore(pips: number | string, multiplier: number, xMult = 1, inferno: ExactScore = 1n,
-  power?: import('./participantScope').ReviewPower) {
-  if (import.meta.env?.DEV && power) {
+  power?: import('./participantScope').NpcPower) {
+  if (power) {
     // Divide the unrounded exact product. Repeating ratios never round before settlement.
     const raw = finalizeExactScore(inferno * power.numerator, pips, multiplier, xMult).rawScore;
     const [whole, fraction = ''] = raw.split('.');
@@ -175,7 +175,7 @@ export function finalizeHandScore(accumulator: HandScoreAccumulator, bossFactor 
   if (accumulator.finalScore !== null) throw new Error('Hand score already finalized.');
   accumulator.bossFactor = bossFactor;
   const { rawScore, finalScore } = finalizeScore(accumulator.exactHalfPips ? decimalPips(accumulator.exactHalfPips) : accumulator.currentPips, accumulator.currentMultiplier,
-    accumulator.currentXMult * bossFactor, accumulator.infernoMultiplier, accumulator.reviewPower);
+    accumulator.currentXMult * bossFactor, accumulator.infernoMultiplier, accumulator.npcPower);
   accumulator.rawScore = rawScore;
   accumulator.finalScore = finalScore;
   return { pips: accumulator.currentPips, multiplier: accumulator.currentMultiplier, xMult: accumulator.currentXMult, rawScore, score: finalScore };

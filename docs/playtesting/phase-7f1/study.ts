@@ -105,6 +105,7 @@ export function archive(path: string, id: string, feedback?: string,
       battles.push({
         i,
         ...pick(receipt, 'round kind opponentName attempt'),
+        ...(receipt.power && {power:receipt.power}),
         ...pick(receipt.terms, 'referenceGoal endZone'),
         ...pick(t, 'reason outcome humanScore allyScore opponentScore turn'),
         margin: t.humanScore + (t.allyScore ?? 0n) - t.opponentScore,

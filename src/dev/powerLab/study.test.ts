@@ -74,7 +74,7 @@ function run(o: Options) {
     ),
     training: gear.levels,
     ap: c.baseAP,
-    power: gear.reviewPower?.exact ?? '1',
+    power: gear.npcPower?.exact ?? '1',
     human: start.infernoMultiplier,
   };
   for (let step = 0; step < 72 && !b.result; step++) {
@@ -178,12 +178,12 @@ test('single rounding, conditional factor, precise extreme and fractional values
 });
 test('scoped opponents, solo and allied automation, Last Stand, Trial and settlement', () => {
   const m = setup(cases[12]);
-  expect(m.battle.inspect('human').board.participant?.reviewPower).toBeUndefined();
+  expect(m.battle.inspect('human').board.participant?.npcPower).toBeUndefined();
   expect(m.battle.inspect('human').board.boss?.type).toBe('warden');
   expect(
-    m.battle instanceof TeamBattle && m.battle.inspect('ally').board.participant?.reviewPower?.exact,
+    m.battle instanceof TeamBattle && m.battle.inspect('ally').board.participant?.npcPower?.exact,
   ).toBe('150');
-  expect(m.battle.inspect('opponent').board.participant?.reviewPower?.exact).toBe('250');
+  expect(m.battle.inspect('opponent').board.participant?.npcPower?.exact).toBe('250');
   const opening = run(cases[0]);
   expect(opening).toEqual({ ...run({ ...cases[0], model: 'Current' }), o: cases[0] });
   expect(opening.result?.reason).toBe('exhaustion');
@@ -199,7 +199,8 @@ test('scoped opponents, solo and allied automation, Last Stand, Trial and settle
     for (const e of battle.events) if (e.expected !== undefined) expect(e.hands[0].score).toBe(e.expected);
   }
 }, 30000);
-const path = 'artifacts/phase-7f3a/';
+const comparison = process.env.POWER_COMPARE;
+const path = comparison ? 'artifacts/phase-7f3b/' : 'artifacts/phase-7f3a/';
 const json = (v: unknown) => JSON.stringify(v, (_, v) => (typeof v === 'bigint' ? String(v) : v));
 test.skipIf(!process.env.POWER_BATCH)(
   'bounded matched encounters',
@@ -210,7 +211,7 @@ test.skipIf(!process.env.POWER_BATCH)(
     for (const o of batch === 'pilot'
       ? [cases[0], cases[5], cases[6], cases.at(-4)!]
       : cases.slice(start, start + 12)) {
-      for (const model of ['Current', 'A', 'B', 'C'] as Model[]) {
+      for (const model of (comparison ? ['B','Final'] : ['Current', 'A', 'B', 'C']) as Model[]) {
         try {
           rows.push(run({ ...o, model }));
         } catch (e) {

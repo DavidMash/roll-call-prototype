@@ -2655,8 +2655,8 @@ export class Resolver {
       face: shapeParticipants[0].face.rank, playSource, handConsumed: false,
       message: `Jumping Bean free-play: ${HANDS[hand].name}; scoring dice: ${this.dieLabel(ids[0])}; normal hand availability unchanged` });
     this.handAccumulator = createHandAccumulator(hand, ids, handLevel, currentInfernoMultiplier);
-    const reviewPower = import.meta.env?.DEV && this.state.participant?.reviewPower;
-    if (reviewPower) this.handAccumulator.reviewPower = reviewPower;
+    const npcPower = this.state.participant?.npcPower;
+    if (npcPower) this.handAccumulator.npcPower = npcPower;
     const round = this.state.stats.rounds.at(-1)!;
     round.lastHand = hand; round.lastAction = freeBean ? 'JUMPING_BEAN' : 'PLAY';
     const hitchhikers: { id: number; face: Face; role: 'hitchhiker' }[] = [];
@@ -2747,8 +2747,8 @@ export class Resolver {
       this.resolveHandScore(resolution, handStart, handLevel, chargeEventsAtHandStart);
     const score = battleHandScore(this.state.participant, hand, ordinaryScore);
     this.handAccumulator.finalScore = score;
-    if (currentInfernoMultiplier > 1n || reviewPower) this.emit({ type: 'HAND_INFERNO_APPLIED', hand, dieIds: scoringIds,
-      amount: currentInfernoMultiplier, message: reviewPower ? `POWER ×${reviewPower.exact}` : `Inferno applies ×${this.format(currentInfernoMultiplier)}` });
+    if (currentInfernoMultiplier > 1n || npcPower) this.emit({ type: 'HAND_INFERNO_APPLIED', hand, dieIds: scoringIds,
+      amount: currentInfernoMultiplier, message: npcPower ? `POWER ×${npcPower.exact}` : `Inferno applies ×${this.format(currentInfernoMultiplier)}` });
     this.state.stats.handScores.push({ round: this.state.round, hand, handLevel, dieIds: scoringIds,
       handMultiplier: this.handAccumulator.handMultiplier,
       infernoMultiplier: currentInfernoMultiplier,

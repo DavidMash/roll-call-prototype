@@ -35,7 +35,7 @@ export function ScoreResolution({ event, busy, onSkip, idleText, scoreText }: {
   scoreText?: ReactNode;
 }) {
   const score = scorePresentation(event);
-  const power = import.meta.env.DEV ? event?.handScore?.reviewPower : undefined;
+  const power = event?.handScore?.npcPower;
   const fourth = score?.showInferno && (power || score.inferno > 1n);
   const display = power && (power.numerator < 1_000_000n * power.denominator ? power.exact :
     compactScore(power.numerator / power.denominator));

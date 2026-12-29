@@ -6,7 +6,7 @@ import { exactRatioNumber } from '../../game/scoreMath';
 import { builds, coefficients, pilot, setup, type Options, type Match } from './model';
 
 const q = new URLSearchParams(location.search);
-const models = ['Current', 'A', 'B', 'C'];
+const models = ['Current', 'A', 'B', 'C', 'Final'];
 function options() {
   const o = Object.fromEntries([...q].filter(([, v]) => v)) as unknown as Options;
   for (const k of ['stage', 'level', 'rate', 'leg'] as const) if (o[k]) o[k] = Number(o[k]);
@@ -147,7 +147,7 @@ function Review({ m, o }: { m: Match; o: Options }) {
             <p>
               {o.model} · {o.pair || o.manual || o.rate || o.stage || o.level ? 'Overrides requested' : 'Defaults'} ·{' '}
               {c.first} first · AP {JSON.stringify(c.baseAP)} · End Zone {String(zone)} · POWER ×
-              {gear.reviewPower?.exact ?? '1'} · Your Inferno ×
+              {gear.npcPower?.exact ?? '1'} · Your Inferno ×
               {String(b.inspect('human').board.infernoMultiplier)}
             </p>
             {gear.inventory.roster.map(
@@ -175,7 +175,7 @@ function Review({ m, o }: { m: Match; o: Options }) {
                   );
                 return (
                   <div key={i}>
-                    {e.participant?.participantId} {h.hand} · {pre.rawScore} × {h.reviewPower?.exact ?? '1'} → {String(h.finalScore)} ·{' '}
+                    {e.participant?.participantId} {h.hand} · {pre.rawScore} × {h.npcPower?.exact ?? '1'} → {String(h.finalScore)} ·{' '}
                     {(exactRatioNumber(h.finalScore!, zone) * 100).toFixed(1)}% of zone
                   </div>
                 );

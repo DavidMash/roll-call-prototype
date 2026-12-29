@@ -16,7 +16,7 @@ import type { RunHistoryV2Event } from './runHistoryV2';
 
 export interface ParticipantLoadout {
   reviewPair?: boolean;
-  reviewPower?: import('./participantScope').ReviewPower;
+  npcPower?: import('./participantScope').NpcPower;
   /** Presentation metadata captured with the opponent. Scoring uses levels alone. */
   signature?: { kingdom: import('./kingdoms').KingdomId; hand: HandId };
   inventory: DiceInventory;
@@ -97,7 +97,7 @@ function openBoard(seed: string, round: number, sequence: number, scope: Partici
   if (human?.precedingShopDiePurchase === true) state.precedingShopDiePurchase = true;
   if (human?.quests) state.quests = structuredClone(human.quests);
   if (human?.prey) state.prey = structuredClone(human.prey);
-  if (import.meta.env?.DEV && scope.reviewPower && loadout.reviewPair) placeFlameInstance(state, 'missingPair', 100);
+  if (import.meta.env?.DEV && scope.encounterId.startsWith('power-lab/') && scope.npcPower && loadout.reviewPair) placeFlameInstance(state, 'missingPair', 100);
   if (human?.flames) {
     state.flameSlots = structuredClone(human.flames);
     if(scope.referenceGoal) recalculateMaxCharge(state);
@@ -135,7 +135,7 @@ export class ParticipantEncounter {
     if (!id) throw Error('An encounter needs an identity.');
     const open = (participantId: MemberId, loadout: ParticipantLoadout) => {
       const scope = {encounterId: id, participantId,
-        ...(import.meta.env?.DEV && participantId !== 'human' && loadout.reviewPower && id.startsWith('power-lab/') && {reviewPower:loadout.reviewPower}), ...(attempt && {attempt}),
+        ...(participantId !== 'human' && loadout.npcPower && (((human.origin?.state.rulesRevision ?? 1) >= 34 && round > 6) || (import.meta.env?.DEV && id.startsWith('power-lab/'))) && {npcPower:loadout.npcPower}), ...(attempt && {attempt}),
         ...(referenceGoal && participantId === 'human' && human.upgrades?.quicken && {quicken: human.upgrades.quicken}),
         ...(referenceGoal !== undefined && {referenceGoal}), availableHands: [...loadout.hands]};
       const {state, events} = openBoard(seed, round, this.sequence, scope, loadout, participantId === 'human' ? human : undefined);

@@ -336,7 +336,7 @@ export interface ScoreWagerRuntime {
   allInUsedThisRound: boolean;
 }
 export interface HandScoreAccumulator {
-  reviewPower?: import('./participantScope').ReviewPower;
+  npcPower?: import('./participantScope').NpcPower;
   hand: HandId;
   handLevel: number;
   infernoMultiplier: ExactScore;

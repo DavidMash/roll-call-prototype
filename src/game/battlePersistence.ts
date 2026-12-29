@@ -1,7 +1,8 @@
 import { TeamBattle, type TeamConfig, type Entry } from './teamBattle';
 import { selectIntervention, type Volunteer, type InterventionPolicy } from './intervention';
 import { constructBattle, encounterIdentity } from './runBattle';
-import { legacyTerms, type BattleTerms } from './battleTerms';
+import { develop } from './npcPower';
+import { battleTerms, legacyTerms, type BattleTerms } from './battleTerms';
 import { parkInteraction } from './encounterRoutes';
 import type { GameState, Resolution } from './types';
 import type { BattleCommand, CompetitiveBattle } from './battle';
@@ -169,6 +170,21 @@ export function interventionLaunch(
   };
 }
 
+function preparePower(run:GameState,launch:Launch):Launch {
+  const {offer,team}=launch;
+  if ((run.rulesRevision??1)<34 || (offer.kind==='finalTrial' && run.battleJournal?.retry)) return launch;
+  const {round,chapter}=encounterIdentity(run,offer);
+  const leg=battleTerms(run,round,offer,run.routing?.gate?.stop).goalRound;
+  if(leg<=6)return launch;
+  const kingdom=run.chapterPlans[chapter]?.kingdom;
+  const role=kingdom && offer.kind==='finalTrial' && offer.source==='king:'+kingdom ? 'Guardian'
+    : offer.source==='hexer-revenge' ? 'Hexer' : launch.controller.profile;
+  const gear=(loadout:Launch['offer']['opponent'],id:typeof role)=>
+    develop(loadout,id,run.seed,leg,kingdom??undefined,run.npcProgression.education);
+  return {...launch,offer:{...offer,opponent:gear(offer.opponent,role)},
+    ...(team && {team:{...team,ally:gear(team.ally,team.controllers.ally.profile)}})};
+}
+
 export function openEncounter(run: GameState, launch: Launch) {
   return launch.team ? openTeam(run, launch, launch.team) : openBattle(run, launch);
 }
@@ -182,6 +198,8 @@ export function openTeam(run: GameState, launch: Launch, team: TeamSetup) {
   }
   if (launch.offer.intervention && launch.offer.intervention.selected !== team.controllers.ally.profile)
     throw Error('Wrong intervention participant');
+  launch = preparePower(run, {...launch,team});
+  team = launch.team!;
   const battle = createTeam(run, launch.offer, team);
   const j = run.battleJournal!;
   j.flight = {
@@ -214,6 +232,7 @@ export function openBattle(run: GameState, launch: Launch) {
   )
     launch = { ...launch, offer: retry.offer, controller: retry.controller };
   if (!validController(launch)) throw Error('Unsupported controller configuration.');
+  launch = preparePower(run,launch);
   const battle = enterRunBattle(run, launch.offer);
   const id = run.battleJournal!.pending!.id;
   run.battleJournal!.flight = {

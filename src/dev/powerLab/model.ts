@@ -1,34 +1,33 @@
-import { CompetitiveBattle, type BattleConfig, type BattleAction } from '../../game/battle';
+import { CompetitiveBattle, type BattleConfig } from '../../game/battle';
 import { TeamBattle } from '../../game/teamBattle';
 import { battleTerms } from '../../game/battleTerms';
 import { targetForRound } from '../../game/goals';
 import { guardian, KINGDOMS, kingdomForChapter, type KingdomId } from '../../game/kingdoms';
 import { availableHandIds } from '../../game/hands';
-import { battlePlays, recoveryRoll } from '../../game/battleAvailability';
-import { canonicalPlayPreview } from '../../game/playPreview';
-import { addressedRng } from '../../game/rng';
+
+
 import type { ParticipantLoadout } from '../../game/participants';
-import type { SpecialDieType, HandId } from '../../game/types';
-import type { ReviewPower } from '../../game/participantScope';
+import type { HandId } from '../../game/types';
+import type { NpcPower } from '../../game/participantScope';
 import { guardCamp } from '../guardianFixture';
 import { signatureKing, signatureFloors } from '../king';
-import { participantLoadout } from '../participantFixture';
+
 import { equipReview } from '../pressureReview';
 import { worldGear } from '../teamFixtures';
 import { hexerGear } from '../alliedTrial';
 
-export const coefficients = { Guardian: 100, Police: 70, Enforcer: 120, Hexer: 85, Wanderer: 60, Hunter: 70 };
-export type Role = keyof typeof coefficients;
-export type Model = 'Current' | 'A' | 'B' | 'C';
-export const themes: Record<KingdomId, SpecialDieType[]> = {
-  draconian: ['bonus', 'furnace', 'brittle'],
-  clockwork: ['weighted', 'clockwork', 'magic'],
-  hypnotized: ['mirror', 'chameleon', 'bootleg'],
-  corrupted: ['brittle', 'pandora', 'diminished'],
-  vassalized: ['teamPlayer', 'hitchhiker', 'conjoined'],
-  feudal: ['golden', 'greedy', 'furnace'],
-  militant: ['workout', 'tank', 'doubleTime'],
-};
+import {
+  coefficients,
+  develop,
+  npcColor,
+  phase,
+  progressionPower,
+  ratio,
+  themedInventory,
+  type Role,
+} from '../../game/npcPower';
+export { coefficients };
+export type Model = 'Current' | 'A' | 'B' | 'C' | 'Final';
 export const builds = ['basic', 'developing', 'established', 'strong', 'exceptional'] as const;
 export type Options = {
   chapter: number;
@@ -48,7 +47,6 @@ export type Options = {
   pair?: boolean;
   failed?: boolean;
 };
-const gcd = (a: bigint, b: bigint): bigint => (b ? gcd(b, a % b) : a);
 export function power(
   round: number,
   role: Role,
@@ -56,43 +54,29 @@ export function power(
   color: string,
   rate = coefficients[role],
   manual = '',
-): ReviewPower | undefined {
+): NpcPower | undefined {
   if (round <= 6 || model === 'Current') return;
-  const goal = (r: number) => targetForRound(r, null, undefined, undefined, 33);
-  let n = goal(round) * BigInt(rate) * BigInt(model === 'C' ? 75 : 100),
-    d = goal(((round - 1) % 6) + 1) * 10000n;
   if (manual) {
     if (!/^\d{1,180}(\.\d{1,6})?$/.test(manual)) throw Error('Use a positive decimal POWER.');
     const [a, b = ''] = manual.split('.');
-    n = BigInt(a + b);
-    d = 10n ** BigInt(b.length);
+    const n = BigInt(a + b);
+    return ratio(n, 10n ** BigInt(b.length), color);
   }
-  if (n <= 0n) throw Error('POWER must be positive.');
-  const k = gcd(n, d);
-  n /= k;
-  d /= k;
-  let rem = n % d,
-    exact = String(n / d);
-  if (rem) exact += '.';
-  for (let i = 0; rem && i < 20; i++) {
-    rem *= 10n;
-    exact += String(rem / d);
-    rem %= d;
-  }
-  return { numerator: n, denominator: d, exact: rem ? n + '/' + d : exact, color };
-}
-export function phase(ch: number) {
-  return ch < 4 ? 1 : ch < 7 ? 2 : ch < 11 ? 3 : ch < 16 ? 4 : 5;
+  return progressionPower(round, role, color, rate, model === 'C' ? 75 : 100);
 }
 export function specialize(gear: ParticipantLoadout, o: Options, role: Role, round: number) {
   const king = role === 'Guardian',
     ch = o.chapter;
-  const color = king
-    ? KINGDOMS[o.kingdom].primary
-    : { Police: '#76beff', Hexer: '#b4d798', Enforcer: '#ff776b', Hunter: '#62d1c8', Wanderer: '#b1a5ff' }[
-        role
-      ];
+  const color = npcColor(role, o.kingdom);
   if (o.model === 'Current' || ch === 1) return gear;
+  if (o.model === 'Final') {
+    const final = develop(gear, role, o.seed, round, o.kingdom);
+    if (role === o.role) {
+      final.npcPower = power(round, role, o.model, color, o.rate, o.manual);
+      if (o.level) final.levels = Object.fromEntries(gear.hands.map((h) => [h, o.level!]));
+    }
+    return final;
+  }
   const stage = o.stage ?? phase(ch),
     extra = o.model === 'C' ? 1 : 0;
   const t = o.model === 'A' ? 0 : stage;
@@ -102,7 +86,7 @@ export function specialize(gear: ParticipantLoadout, o: Options, role: Role, rou
   const primary = role === o.role;
   if (![stage, o.level ?? 1, o.rate ?? 100].every(Number.isSafeInteger) || stage < 1 || stage > 5)
     throw Error('Use whole values and equipment tiers 1–5.');
-  gear.reviewPower = power(
+  gear.npcPower = power(
     round,
     role,
     o.model,
@@ -114,29 +98,7 @@ export function specialize(gear: ParticipantLoadout, o: Options, role: Role, rou
     gear.hands.map((h) => [h, primary && o.level ? o.level : h === preferred ? focus : base]),
   );
   if (role === 'Hexer') return gear;
-  const pool = king
-    ? themes[o.kingdom]
-    : (
-        {
-          Police: ['weighted', 'bonus', 'clockwork'],
-          Wanderer: ['bonus', 'weighted', 'hitchhiker'],
-          Hunter: ['weighted', 'workout', 'bonus'],
-          Enforcer: ['bonus', 'tank', 'workout'],
-        } as const
-      )[role];
-  const flip = addressedRng(o.seed, 'power-lab/' + role, ch).next() < 0.5;
-  const slots: [SpecialDieType, number][][] = Array.from({ length: 5 }, () => []);
-  if (t) {
-    const count = Math.min(3, t + extra);
-    for (let i = 0; i < count; i++) {
-      const type = pool[flip && i < 2 ? 1 - i : i];
-      slots[i] = [[type, i === 0 && t >= 4 ? 2 + extra : 1]];
-    }
-    if (t + extra >= 3) slots[0].push([slots[0][0][0] === 'bonus' ? 'basic' : 'bonus', t >= 5 ? 2 : 1]);
-    if (t + extra >= 4) slots[1].push(['basic', 1 + extra]);
-    if (t === 5) slots[3] = [[flip ? 'basic' : 'weighted', 2]];
-  }
-  gear.inventory = participantLoadout(slots).inventory;
+  gear.inventory = themedInventory(role, o.kingdom, o.seed, ch, t, extra);
   gear.rerolls = Math.min(gear.rerolls, 3 + (t >= 3 ? 1 : 0));
   return gear;
 }
@@ -177,7 +139,7 @@ export function setup(o: Options) {
         ? hexerGear(ch, seed, o.curse ?? 'greedy')
         : worldGear(s, role, seed);
   const opponent = specialize('opponent' in gear ? gear.opponent : gear.loadout, o, role, round);
-  if (opponent.reviewPower && o.pair) opponent.reviewPair = true;
+  if (opponent.npcPower && o.pair) opponent.reviewPair = true;
   const ap = 'ap' in gear ? gear.ap : gear.settings.baseAP.opponent;
   const terms = battleTerms(
     s,
@@ -238,21 +200,4 @@ export function setup(o: Options) {
   return { battle, controller, config, guardian: king ? g : undefined, terms, worldSeed };
 }
 export type Match = ReturnType<typeof setup>;
-export function pilot(b: Match['battle']): BattleAction {
-  const board = b.inspect('human').board;
-  if (board.boss?.type === 'warden' && board.boss.startingDieId === null)
-    return { type: 'UNLOCK_WARDEN_DIE', dieId: board.boss.encounterDieIds[0] };
-  if (b.status('human').stage === 'recovery') return { type: 'DECLINE_RECOVERY' };
-  let best: BattleAction | undefined,
-    value = -1n;
-  for (const p of battlePlays(board)) {
-    const v = canonicalPlayPreview(board, p.hand, p.dieIds, 0, p.qualificationClaims).score;
-    if (v > value) {
-      value = v;
-      best = p;
-    }
-  }
-  const ids: number[] = [];
-  if (!best) recoveryRoll(board, (i) => ids.push(i));
-  return best ?? { type: 'MANUAL_REROLL', dieIds: ids };
-}
+export {pilot} from './pilot';
