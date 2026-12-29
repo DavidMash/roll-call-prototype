@@ -19,7 +19,7 @@ import type { Action, Resolution, ShopStage } from '../../game/types';
 export const policies = ['train', 'save', 'dice', 'balanced', 'beginner'] as const;
 export function journey(
   seed: string,
-  revision: 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33,
+  revision: 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34,
   policy: (typeof policies)[number] | 'right',
   stop = 'study',
   shopping?: 'buy' | 'pass',
@@ -85,6 +85,7 @@ export function journey(
     const { resolution, battle: b } = openEncounter(s, launch);
     save(resolution);
     metrics.guardian++;
+    if(stop==='power' && s.battleJournal?.pending?.round===12){held=true;return}
     const won=()=>b.result?.outcome==='victory';
     for (let i = 0; i < 96 && !b.result; i++) {
       const board = b.inspect('human').board;
@@ -133,7 +134,7 @@ export function journey(
       (stop === 'ordinary' && s.round === 10 && s.phase === 'shop') ||
       stop === 'fresh' ||
       s.phase === 'lost' ||
-      s.round > (destination||(['third','later'].includes(stop) ? 12 : stop === 'ordinary' ? 10 : 9))
+      s.round > (destination||(['third','later','power'].includes(stop) ? 12 : stop === 'ordinary' ? 10 : 9))
     )
       break;
     if (s.phase === 'roundSummary') {
@@ -162,7 +163,7 @@ export function journey(
           for (const b of dice.slice(i + 1))
             if (!forgeCompatibilityError(a, b) && previewForge(a, b, revision).cost <= BigInt(s.temper))
               metrics.pairs.push(classifyForge(a, b));
-        if (!destination && stop !== 'third' && stop !== 'later' && stop !== 'full' && stop !== 'ordinary') break;
+        if (!destination && stop !== 'power' && stop !== 'third' && stop !== 'later' && stop !== 'full' && stop !== 'ordinary') break;
       }
       if (
         !s.bust &&

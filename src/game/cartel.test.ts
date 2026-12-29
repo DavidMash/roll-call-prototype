@@ -11,6 +11,7 @@ import { sessionForState, cloneGameState } from './ledger';
 import { MemoryRunRepository } from './runRepository';
 import { fixtureChunks } from '../dev/battleRecovery';
 import { Resolver } from './effects';
+import { targetForRound } from './goals';
 import { expect, test } from 'vitest';
 import { cartelFixture, openingSeed } from '../dev/cartelFixture';
 import { streetLaunch, resumeLesson } from '../dev/alliedTrial';
@@ -407,3 +408,18 @@ test.each(['fail','sold','seized','partial','surrendered','forged'])('final Camp
  openEncounter(next,guardianLaunch(next))
  expect(next.battleJournal?.pending?.kind).toBe('finalTrial')
 },20000)
+
+// The current campaign uses additional roadside battles. Exercise the historical
+// interception shape separately so its reference cannot inherit Police escalation.
+test.each(['police', 'failed'])('controlled powered interception %s', (scene) => {
+  const s = police(cartelFixture(scene), scene === 'failed' ? 'run' : 'attack');
+  s.rulesRevision = 34;
+  const launch = streetLaunch(s);
+  expect(launch.offer.kind).toBe('interception');
+  const { battle } = openEncounter(s, launch);
+  expect(s.battleJournal!.pending!.terms?.goalRound).toBe(25);
+  const neutral = (r: number) => targetForRound(r, null, undefined, undefined, 34);
+  expect([neutral(25), neutral(1)]).toEqual([26000n, 100n]);
+  expect(battle.inspect('opponent').board.participant?.npcPower?.exact).toBe('182');
+  expect(resumeLesson(s).configuration.opponent).toEqual(battle.configuration.opponent);
+});

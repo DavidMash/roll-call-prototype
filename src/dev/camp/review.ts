@@ -10,6 +10,19 @@ import { journey } from './journey';
 export async function campReview() {
   const url = new URL(location.href);
   if(url.searchParams.has('identity')) return (await import('../identity/campaign')).identityReview(url);
+  const key=url.searchParams.get('powerBattle');
+  if(key){
+    const repo=new IndexedDbRunRepository('power-34-'+key);
+    if(url.searchParams.has('reset')){
+      await repo.remove('normal');url.searchParams.delete('reset');history.replaceState(null,'',url)
+    }
+    if(!await repo.load('normal')){
+      const {checkpoint}=await import('../powerLab/checkpoint');
+      const {run,chunks}=checkpoint(key);
+      await repo.commit('normal',run.session,chunks)
+    }
+    return repo
+  }
   const score=url.searchParams.get('impact');
   if(score){
     const repo=new IndexedDbRunRepository('impact-30-'+score);

@@ -15,7 +15,7 @@ export function assignmentReview(
   id: Issuer,
   leg: number,
   stage: string,
-  revision: 28 | 29 | 30 = 28,
+  revision: 28 | 29 | 30 | 34 = 28,
   results = false,
   disposition = 0,
   start = 0,

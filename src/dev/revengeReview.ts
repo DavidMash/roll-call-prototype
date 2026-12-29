@@ -2,14 +2,14 @@ import { assignmentReview } from './assignmentReview';
 import { revengeRoll } from '../game/retaliation';
 import { currentQuest } from '../game/quests';
 export const curses = ['greedy', 'hollow', 'jealous', 'brittle', 'pandora', 'diminished'] as const;
-export function revengeReview(curse: string, scenario = '', results = false, gold = 80, build = '') {
+export function revengeReview(curse: string, scenario = '', results = false, gold = 80, build = '', revision:30|34=30) {
   if (!curses.some((c) => c === curse)) throw Error('Unknown curse');
   for (let i = /^seed[0-9]{1,3}$/.test(scenario) ? Number(scenario.slice(4)) : 0; i < 300; i++) {
     const s = assignmentReview(
       'hexer',
       2,
       'fail',
-      scenario === 'old' ? 29 : 30,
+      scenario === 'old' ? 29 : revision,
       results,
       scenario === 'first' ? 0 : scenario === 'friendly' ? 2 : ['safe', 'risk'].includes(scenario) ? -1 : -2,
       i,

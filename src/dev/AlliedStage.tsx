@@ -1,3 +1,4 @@
+import {pilot} from './powerLab/pilot';
 import { battlePlays } from '../game/battleAvailability';
 import { directActions } from '../components/DieDirectActions';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -205,6 +206,7 @@ export function AlliedStage(p: Props) {
         waiting || viewLock || actor!=='human') return;
     const timer=setTimeout(()=>{
       if (p.reviewPilot) return accept(p.reviewPilot());
+      if (new URLSearchParams(location.search).has('powerBattle')) return accept(pilot(b));
       if (human.boss?.type === 'warden' && human.boss.startingDieId === null) {
         accept({ type: 'UNLOCK_WARDEN_DIE', dieId: human.boss.encounterDieIds[0] });
         return;

@@ -3,7 +3,7 @@ import { createDieEffect } from './specialDice';
 import { participantFixture, participantLoadout } from '../dev/participantFixture';
 import { cards } from '../dev/hexLab/catalog';
 import { dailyChallengeAt, replayDailyActions, type DailySetupFactory } from '../../server/dailyRunVerifier';
-import { REVENGE_RULESET } from './rulesRevision';
+import { POWER_RULESET, REVENGE_RULESET } from './rulesRevision';
 import { attachLedger, ledgerForState } from './ledger';
 import { grantItem } from './items';
 import { captureChapter, rewindChapter } from './chapterRewind';
@@ -92,8 +92,8 @@ test.each(['first', 'friendly', 'safe', 'risk', 'old', 'collision', 'guaranteed'
     );
   },
 );
-function departure(curse: string, gold = 80, build = '', scenario = '') {
-  let s = portable(decide(revengeReview(curse, scenario, false, gold, build), 'SETTLE_QUEST'));
+function departure(curse: string, gold = 80, build = '', scenario = '', revision: 30 | 34 = 30) {
+  let s = portable(decide(revengeReview(curse, scenario, false, gold, build, revision), 'SETTLE_QUEST'));
   if (s.shop!.arrival) s = move(s, { type: 'ACK_CAMP', visitId: s.shop!.visitId! });
   if (s.shop!.encounterIntro && !s.shop!.encounterIntro.acknowledged)
     s = move(s, { type: 'CONTINUE_BOSS_INTRO' });
@@ -223,20 +223,21 @@ test('four simultaneous Greedy charges spend 5 player and 3 reserve without dupl
   f.encounter.close(0, true);
   expect(f.inspect('human').board.gold).toBe(80);
 });
-test('trusted command reconstruction preserves the additional settlement', () => {
-  const start = departure('greedy', 80, 'strong', 'seed52');
+test.each([30, 34] as const)('trusted command reconstruction preserves the additional settlement at revision %i', (rulesRevision) => {
+  const start = departure('greedy', 80, 'strong', 'seed52', rulesRevision);
   const setup: DailySetupFactory = () => ({
-    ...newRun(start.seed, undefined, { rulesRevision: 30 }),
+    ...newRun(start.seed, undefined, { rulesRevision }),
     state: portable(start),
   });
   setup.encounter = (_, s) => (s.routing?.gate?.stop.initiative ? streetLaunch(s) : undefined);
   const live = encounter(portable(start));
   const replay = replayDailyActions(
-    { ...dailyChallengeAt(Date.now(), REVENGE_RULESET), seed: start.seed },
+    { ...dailyChallengeAt(Date.now(), rulesRevision === 34 ? POWER_RULESET : REVENGE_RULESET), seed: start.seed },
     JSON.parse(JSON.stringify(live.actionJournal.slice(start.actionJournal.length))),
     setup,
   ).state;
   expect(replay.battleJournal).toEqual(live.battleJournal);
+  expect(replay.battleJournal?.receipts[0].power?.opponent).toBe(rulesRevision === 34 ? '212.5' : undefined);
   expect(replay.gold).toBe(live.gold);
   expect(replay.quests).toEqual(live.quests);
 });

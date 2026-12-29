@@ -20,12 +20,12 @@ import { HANDS } from '../game/hands';
 import type { Action } from '../game/types';
 import { appendEvidenceRound } from './evidenceRound';
 
-function controlled(key: string, parkRoad = false) {
+export function controlled(key: string, parkRoad = false, revision:30|34=30) {
   if (key === 'ally' || key === 'extreme') return pocketReview('ally', 30);
   if (key === 'retry') return visitorRetry(30);
   let s = revengeReview(
     'greedy',
-    key === 'hexer' ? 'guaranteed' : key === 'enforcer' ? 'collision' : 'first',
+    key === 'hexer' ? 'guaranteed' : key === 'enforcer' ? 'collision' : 'first',false,80,'',revision,
   );
   function act(a: Action) {
     const r = dispatch(s, a);
