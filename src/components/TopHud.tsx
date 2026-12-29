@@ -5,7 +5,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import type { Action, Board, FlameInstance, GameEvent, GameState } from '../game/types';
 import { flameInstances, FLAMES, FLAME_SLOT_COUNT } from '../game/flames';
 import type { PlaybackSpeed } from '../useGame';
-import { PLAYBACK_SPEED_OPTIONS, type DiceDisplay, type DiceRenderer } from '../uiSettings';
+import { loadDialogueAuto, saveDialogueAuto, PLAYBACK_SPEED_OPTIONS, type DiceDisplay, type DiceRenderer } from '../uiSettings';
 import { formatExactScore, formatPlayerNumber, formatOpponentStat } from '../game/copy';
 import { activeItems, itemDescription, ITEMS, PLAYBOOK_LEVELS } from '../game/items';
 import { activeSpecialOfferStatusItems } from '../game/specialOffers';
@@ -284,6 +284,7 @@ export function GameMenu({ drawerOpen, setMenu, children, battleSpeed, changeBat
   drawerOpen: boolean; setMenu: (open: boolean) => void; children?: ReactNode;
   battleSpeed?: string; changeBattleSpeed?: (value: string) => void;
 }) {
+  const [automatic, setAutomatic] = useState(loadDialogueAuto);
   function launch(action: () => void) {
     setMenu(false);
     action();
@@ -312,6 +313,8 @@ export function GameMenu({ drawerOpen, setMenu, children, battleSpeed, changeBat
           onChange={value => setDiceDisplay(value as DiceDisplay)}
           data={[{ label: 'NUMERALS', value: 'numerals' }, { label: 'PIPS', value: 'pips' }]} />
       </div>
+      <Switch checked={automatic} label="Auto-advance dialogue" description="Continue four seconds after the reveal. Turn off for unlimited reading."
+        onChange={({currentTarget})=>{setAutomatic(currentTarget.checked);saveDialogueAuto(currentTarget.checked);}}/>
       {setTipsEnabled && <div><Text size="xs" fw={800} tt="uppercase" mb={6}>Tips</Text>
         <Switch checked={tipsEnabled} onChange={event => setTipsEnabled(event.currentTarget.checked)}
           label={tipsEnabled ? 'Tips on' : 'Tips off'} aria-label="Tips" />

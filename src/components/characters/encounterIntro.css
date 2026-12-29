@@ -9,13 +9,24 @@
 .royal-intro.encounter-intro em { font-size: clamp(1rem,3.2vw,1.45rem); color: var(--royal); }
 .encounter-intro .intro-art { width: min(100%, 375px, 49vh); display: grid; justify-items: center; }
 .encounter-intro .intro-art > * { max-width: 100%; }
-.encounter-intro small { position: absolute; bottom: 12px; right: 18px; color: #bbb; }
-@media (prefers-reduced-motion: no-preference) {
-  .encounter-intro[data-beat=fade] { animation: encounter-black var(--fade-time) both; }
-  .royal-intro.encounter-intro[data-beat=exit] > div { animation: encounter-black var(--fade-time) reverse both; }
-  .encounter-intro .intro-art { animation: encounter-black var(--fade-time) both; }
-  .royal-intro.encounter-intro strong { animation: encounter-black var(--fade-time) .1s both; }
+
+.royal-intro.encounter-intro {grid-template-rows:minmax(0,1fr) auto;gap:10px;padding:10px 14px max(12px,env(safe-area-inset-bottom));cursor:default}
+.royal-intro.encounter-intro > div {max-height:100%;overflow:auto;align-content:safe center;grid-template-rows:auto min(24dvh,205px) auto auto;text-align:center}
+.royal-intro.encounter-intro[data-narration] > div {grid-template-rows:auto auto auto}
+.encounter-intro[data-beat=fade] > div, .encounter-intro:not([data-beat=identity]) :is(strong,em,.intro-extra) {visibility:hidden}
+.royal-intro.encounter-intro :is(strong,em,.intro-art,.intro-extra) {animation:none}
+.encounter-intro button {background:#121316;border:1px solid #74684e;color:#fff3db;font:inherit;font-weight:800;letter-spacing:.09em;width:min(100%,310px);min-height:48px;cursor:pointer;border-radius:6px}
+.encounter-intro button span {display:inline-block;width:2em;color:#e9c584;font-variant-numeric:tabular-nums}
+.encounter-intro[data-instant=true] * {animation:none!important}
+@media(prefers-reduced-motion:no-preference){
+  .royal-intro.encounter-intro[data-beat=identity] :is(.intro-art,strong,em,.intro-extra){animation:encounter-black var(--fade-time) both}
+  .encounter-intro .character-art .eye-arrival {animation-duration:var(--fade-time)!important;animation-delay:0s!important}
 }
 @keyframes encounter-black { from { opacity: 0; } to { opacity: 1; } }
-
 @media (prefers-reduced-motion: reduce) { .encounter-intro * { animation: none !important; transition: none !important; } }
+@media(max-height:500px){
+ .royal-intro.encounter-intro > div {gap:4px}
+ .royal-intro.encounter-intro strong {font-size:1.38rem}
+ .royal-intro.encounter-intro q,.royal-intro.encounter-intro em {font-size:1.1rem;margin:0}
+ .encounter-intro .intro-art {width:42dvh}
+}

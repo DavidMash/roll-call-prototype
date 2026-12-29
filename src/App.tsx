@@ -375,11 +375,13 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
         }
         setReturnLeg((before.phase==='quest'||before.phase==='hexer'||before.shop?.road)&&next.phase==='round'?next.nextActionId:undefined);
       }
-      if (speed !== 'instant') {
+      {
         if (next.phase === 'merchant' && before.phase !== 'merchant') setArrival('merchant');
         const gate = next.routing?.gate;
         if ((gate?.stop.at==='patrol'||(next.shop?.road==='police' && gate?.stop.source==='police')) && !gate.stop.initiative && gate.token !== before.routing?.gate?.token)
           setArrival('police');
+      }
+      if(speed !== 'instant'){
         const last = next.quests?.contracts.at(-1);
         if(visitor && last?.settlement && (action.type==='SETTLE_QUEST'||action.type==='REFUSE_QUEST'))
           pay({...visitor,run:currentRun,gold:last.settlement.gold,
@@ -387,7 +389,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
             debt: !!last.cartel && !last.cartel.surrendered && last.settlement.outcome!=='completed' &&
               next.routing?.stops.some(stop=>stop.at==='map'&&stop.source==='cartel-debt'&&stop.round===next.round+1)});
         else if (last?.settlement && last.stage !== 'rewards' && (action.type === 'SETTLE_QUEST' || action.type === 'REFUSE_QUEST')
-          && gate?.stop.source !== 'cartel-debt') setArrival('receipt');
+          && next.routing?.gate?.stop.source !== 'cartel-debt') setArrival('receipt');
       }
       if (speed !== 'instant' && !inventoryVisible(before) && next.itemInventory.discovered) {
         // Immediate purchases omit cosmetic events. Only the installed slot is authoritative.
@@ -670,10 +672,10 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
      !state.battleJournal?.pending && !state.battleJournal?.awaiting && !enterKing && !reviewing)
     return <ResumeRoad key={reviewKey} resume={()=>submit({type:state.shop?.kind==='post_boss'?'NEXT_CHAPTER':'NEXT_ROUND'})}/>;
   if ((!busy || (state.rulesRevision??1)<27) && arrival === 'merchant' && state.phase === 'merchant' && state.merchant) {
-    return <MerchantIntro accelerated={(state.rulesRevision??1)>=27?speed==='accelerated':undefined} state={state} done={dismiss}/>;
+    return <MerchantIntro instant={speed==='instant'} accelerated={(state.rulesRevision??1)>=27?speed==='accelerated':undefined} state={state} done={dismiss}/>;
   }
   if (!busy && street && arrival === 'police' && !stop?.initiative)
-    return <EncounterIntro accelerated={(state.rulesRevision??1)>=27?speed==='accelerated':undefined} accent={characters.police[2]} name="The Police" artwork={<CharacterEyes character="police"/>}
+    return <EncounterIntro instant={speed==='instant'} accelerated={(state.rulesRevision??1)>=27?speed==='accelerated':undefined} accent={characters.police[2]} name="The Police" artwork={<CharacterEyes character="police"/>}
       line="Mind showing us what you’re carrying?" done={dismiss}/>;
   const lastQuest = state.quests?.contracts.at(-1);
   if (!busy && arrival === 'receipt' && lastQuest?.settlement) {
@@ -779,7 +781,7 @@ export default function App({reviewRepository}: {reviewRepository?:import('./gam
           speed={speed} still={game.reducedMotion} board={board} inventory={state.diceInventory} submit={submit} />
         : board.phase === 'infernoReward' && board.infernoRewards.pending ? <InfernoRewardScreen board={board}
           inventory={state.diceInventory} busy={busy} animatedDice={animatedDiceRequested} submit={submit} />
-        : board.phase === 'hexer' && state.hexer.pendingEncounter ? <HexerEncounterScreen instant={speed === 'instant'} state={state}
+        : board.phase === 'hexer' && state.hexer.pendingEncounter ? <HexerEncounterScreen accelerated={speed==='accelerated'} instant={speed === 'instant'} state={state}
           animatedDice={animatedDiceRequested} submit={submit} />
         : board.phase === 'scenarioComplete' && board.scenario ? <ScenarioCompleteScreen board={board}
           onScenarios={() => continueScenarioCompletion('scenarios')}

@@ -74,13 +74,13 @@ export function GuardianIntro({
   g,
   run,
   ally,
-  allyOnly, accelerated,
+  allyOnly, instant, accelerated,
   done,
 }: {
   g?: Guardian;
   run: GameState;
   ally?: Volunteer;
-  allyOnly?: boolean; accelerated?: boolean;
+  allyOnly?: boolean; instant?:boolean; accelerated?: boolean;
   done: () => void;
 }) {
   const [beat, next] = useState(allyOnly ? 1 : 0);
@@ -88,7 +88,7 @@ export function GuardianIntro({
   const eyes = guest === 'Hunter' ? 'hunter' : 'pilgrim';
   const [line, subtitle] = guest ? interjection(run, guest) : g ? [g.line, g.subtitle] : ['We had an agreement.', 'comes to collect.'];
   const color = guest ? characters[eyes][2] : g?.primary ?? characters.enforcer[2];
-  return <EncounterIntro accelerated={accelerated} key={beat} accent={color} line={(run.rulesRevision ?? 1) >= 26 && g && !guest ? g.flavor : line}
+  return <EncounterIntro instant={instant} accelerated={accelerated} key={beat} accent={color} line={(run.rulesRevision ?? 1) >= 26 && g && !guest ? g.flavor : line}
     artwork={guest ? <CharacterEyes character={eyes} pose={eyes==="pilgrim"?"determined":"idle"}/> : g ? <Crown g={g}/> : <CharacterEyes character="enforcer"/>}
     name={guest ? 'THE ' + guest : g?.king ?? 'THE ENFORCER'}
     subtitle={(run.rulesRevision ?? 1) >= 26 ? subtitle : subtitle.replace(/^and the /, 'and The ')}

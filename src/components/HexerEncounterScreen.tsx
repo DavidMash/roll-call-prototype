@@ -13,8 +13,8 @@ import { HexerEyes } from './EncounterEyes';
 
 import { EncounterIntro } from './characters/EncounterIntro';
 
-export function HexerEncounterScreen({ state, animatedDice, submit, instant }: {
-  instant?: boolean;
+export function HexerEncounterScreen({ state, animatedDice, submit, instant, accelerated }: {
+  accelerated?:boolean; instant?: boolean;
   state: GameState;
   animatedDice: boolean;
   submit: (action: Action) => void;
@@ -43,7 +43,7 @@ export function HexerEncounterScreen({ state, animatedDice, submit, instant }: {
   const signedValue = `${encounter.valuation >= 0 ? '+' : '−'}${Math.abs(encounter.valuation)} Gold`;
 
   const assignment=state.quests?.contracts.at(-1);
-  if (introduce) return <EncounterIntro name="THE HEXER" accent="#b4d798" line={(assignment?.curse && assignment.id===encounter.id ? presenterLine(state,assignment,true) : undefined) ?? encounter.firstLine}
+  if (introduce) return <EncounterIntro accelerated={accelerated} name="THE HEXER" accent="#b4d798" line={(assignment?.curse && assignment.id===encounter.id ? presenterLine(state,assignment,true) : undefined) ?? encounter.firstLine}
     artwork={<div className="stage-second"><HexerEyes/></div>} done={() => setIntroduce(false)} instant={instant}/>;
   if((state.rulesRevision??1)>=28&&assignment?.curse)return <EncounterDetails category="Quest · THE HEXER" color="#b4d798"
     title="A Cursed Bargain" actions={<Button data-testid="hexer-continue" onClick={()=>submit({type:'CONTINUE_HEXER_ENCOUNTER',encounterId:encounter.id})}>CONTINUE</Button>}>

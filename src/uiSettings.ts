@@ -100,3 +100,11 @@ export function saveTipsEnabled(value: boolean): void {
     // The preference is nonessential when browser storage is unavailable.
   }
 }
+
+const dialogueKey = 'roll-call.dialogue.auto';
+export function loadDialogueAuto() {
+  try { return localStorage.getItem(dialogueKey) !== 'false'; } catch { return true; }
+}
+export function saveDialogueAuto(value: boolean) {
+  try { localStorage.setItem(dialogueKey, String(value)); } catch { /* Optional preference. */ }
+}

@@ -21,14 +21,14 @@ export function EncounterArrival({run,speed,still,instant,resumed,begin,prepared
   const treasury=treasuryAt(run,round);
   const [launch]=useState(()=>treasury?undefined:prepared??guardianLaunch(run));
   const [map,travel]=useState(!instant&&!resumed&&!run.bust&&!run.battleJournal?.retry);
-  const [intro,reveal]=useState(!instant&&!resumed&&!!launch);
+  const [intro,reveal]=useState(!resumed&&!!launch);
   const boss=run.bossSchedule[round]!;
   const node=encounterNode(round,boss,treasury);
   if(map) return <RunMapTransition split={run.shop?.road?'resume':undefined} speed={speed} still={still} run={run} seed={run.seed} event={{
     type:'MAP_TRANSITION',board:run,round,id:run.nextActionId,message:'',fromNode:run.currentNodeId,toNode:node.id,
     boss,nodeType:node.type,direction:'forward',
   }} onContinue={()=>travel(false)}/>;
-  if(intro && launch) return <GuardianIntro run={run} g={guardian(run.chapterPlans[Math.ceil(round/6)]!.kingdom!)}
+  if(intro && launch) return <GuardianIntro instant={instant} accelerated={speed==='accelerated'} run={run} g={guardian(run.chapterPlans[Math.ceil(round/6)]!.kingdom!)}
     ally={launch.offer.intervention?.selected} done={()=>reveal(false)}/>;
   const goal=launch?(run.battleJournal?.retry?.terms??battleTerms(run,round,launch.offer)).endZone:
     scheduledGoal(run,round).targetBreakdown.finalGoal;

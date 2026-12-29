@@ -74,7 +74,7 @@ export default function KingTrial({
 }) {
   const [initial] = useState(() => session(run, prepared));
   const [map, setMap] = useState(prepared ? undefined : initial?.map);
-  const [intro, setIntro] = useState(!prepared && !!initial?.entry && !instant);
+  const [intro, setIntro] = useState(!prepared && !!initial?.entry);
   useEffect(() => {
     if (initial?.entry) commit(initial.entry);
   }, [initial]);
@@ -135,7 +135,7 @@ export default function KingTrial({
   if (intro && flight.offer.source === 'hexer-revenge')
     return (
       <EncounterIntro
-        identityMs={2450}
+        instant={instant}
         name="THE HEXER"
         accent="#b4d798"
         artwork={<CharacterEyes character="hexer" pose="idle" />}
@@ -149,7 +149,7 @@ export default function KingTrial({
   if (intro && (g || debt || flight.offer.intervention?.selected))
     return (
       <GuardianIntro
-        accelerated={initial.street ? accelerated : undefined}
+        instant={instant} accelerated={accelerated}
         run={run}
         allyOnly={!!initial.street && !debt}
         g={g}

@@ -66,7 +66,7 @@ export function EngulfFilm({deal,live,speed,still,advance}:{
       <div className="consume-scene" aria-hidden>
         <div className="consume-eyes"><InfernoEyes pose="watching"/></div>
         {!settled && <div className="consume-offering">
-          {names.map((name,i)=><span key={i}>{i===deal.flamesSnuffed.length?<IconDice5/>:<IconFlame/>}
+          {names.map((_,i)=><span key={i}>{i===deal.flamesSnuffed.length?<IconDice5/>:<IconFlame/>}
             {!still&&Array.from({length:16},(_,j)=><i key={j} style={{
               '--x':((j*43)%81-40)+'%', '--y':(j*29%68-34)+'%', '--lag':(j%5)*.08
             } as CSSProperties}/>)}</span>)}
