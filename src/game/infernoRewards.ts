@@ -86,18 +86,18 @@ export const CURATED_DIE_BUILDS: Partial<Record<InfernoRewardOfferId, readonly [
   diePopcornMachine: [['jumpingBean', 5], ['flywheel', 2], ['chameleon', 3]],
 };
 
-export const initialInfernoPermanentUpgrades = (): InfernoPermanentUpgrades => ({
+export const initialInfernoPermanentUpgrades = (revision = 1): InfernoPermanentUpgrades => ({
   rosterCap: CONFIG.diceCount,
   manualRerolls: CONFIG.manualRerollsPerRound,
   maxLives: CONFIG.maxLives,
   interestCap: CONFIG.interestCap,
   freeShopRerolls: 0,
-  overkillTemperCap: 5,
+  overkillTemperCap: revision >= 32 ? 10 : 5,
 });
 
-export const initialInfernoRewardState = (): InfernoRewardState => ({
+export const initialInfernoRewardState = (revision = 1): InfernoRewardState => ({
   claimedOfferIds: [], deferredOffers: {}, screenCount: 0, pending: null,
-  upgrades: initialInfernoPermanentUpgrades(), unlockedHands: [],
+  upgrades: initialInfernoPermanentUpgrades(revision), unlockedHands: [],
 });
 
 const claimed = (state: Pick<GameState, 'infernoRewards'>, id: InfernoRewardOfferId) =>

@@ -76,7 +76,10 @@ function normalizeSnapshot(value: InfernoMeterSnapshot | null | undefined): Infe
 export function infernoDiePowerRange(evaluation: InfernoEvaluationState | null): { base: number; final: number } | null {
   if (!evaluation || evaluation.requestedDieId === null || evaluation.requestedDieInterest <= 0
     || evaluation.finalInterest <= evaluation.flameInterest) return null;
-  return { base: infernoPowerForInterest(evaluation.flameInterest), final: infernoPowerForInterest(evaluation.finalInterest) };
+  // Beyond the last checkpoint only the shape of the display matters. Reserve
+  // finite headroom for interpolation and scale expansion without touching the quote.
+  const display = (interest: number) => infernoPowerForInterest(Math.min(interest, 20000));
+  return { base: display(evaluation.flameInterest), final: display(evaluation.finalInterest) };
 }
 
 export function revealedInfernoCheckpointCount(previous: number, maximumPotential: number, reachedPower: number): number {

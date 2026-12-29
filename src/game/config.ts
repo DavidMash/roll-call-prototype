@@ -39,16 +39,22 @@ export const HEXER_CONFIG = {
   performanceBonusPerMissingHandBps: 500,
   maximumChanceBps: 10_000,
 } as const;
-export const roundReward = (_round?: number) => CONFIG.roundRewardBase;
+export const roundReward = (_round?: number, revision = 1) => revision >= 32 ? 10 : CONFIG.roundRewardBase;
 export const MINI_BOSS_REWARD_GOLD = 15;
 export const BOSS_REWARD_GOLD = 20;
 export const bossRewardForEncounter = (miniBoss: boolean) =>
   miniBoss ? MINI_BOSS_REWARD_GOLD : BOSS_REWARD_GOLD;
 export const bossTemperForEncounter = (miniBoss: boolean) => miniBoss ? 2 : 3;
-export const interestForGold = (heldGold: number) => Math.min(CONFIG.interestCap,
-  Math.floor(Math.max(0, heldGold) / CONFIG.interestInterval));
-export const interestForGoldAtCap = (heldGold: number, cap: number, multiplier = 1) => Math.min(cap * multiplier,
-  Math.floor(Math.max(0, heldGold) / CONFIG.interestInterval) * multiplier);
+export const interestThreshold = (level: number) => CONFIG.interestInterval * 2 ** (level - 1);
+export function interestForGoldAtCap(heldGold: number, cap: number, multiplier = 1, revision = 1) {
+  if (revision < 32) return Math.min(cap * multiplier,
+    Math.floor(Math.max(0, heldGold) / CONFIG.interestInterval) * multiplier);
+  let level = 0;
+  while (level < cap && heldGold >= interestThreshold(level + 1)) level++;
+  return level * multiplier;
+}
+export const interestForGold = (heldGold: number, revision = 1) =>
+  interestForGoldAtCap(heldGold, CONFIG.interestCap, 1, revision);
 export const offerRerollCost = (count: number) => CONFIG.offerRerollBase * CONFIG.rerollCostGrowth ** count;
 export function lifeRestoreCost(purchases: number): number {
   if (!Number.isInteger(purchases) || purchases < 0) throw new Error('Life restore count must be a non-negative integer.');

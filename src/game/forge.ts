@@ -79,8 +79,8 @@ export function mergedEffects(a: CollectibleDie, b: CollectibleDie): DieEffectIn
   return result;
 }
 
-export function fusionCost(effects: readonly DieEffectInstance[]): bigint {
-  return effects.reduce((sum, effect) => sum + BigInt(effect.level), 0n);
+export function fusionCost(effects: readonly DieEffectInstance[], revision: RulesRevision = CURRENT_RULES_REVISION): bigint {
+  return (revision >= 32 ? 2n : 1n) * effects.reduce((sum, effect) => sum + BigInt(effect.level), 0n);
 }
 
 export function trueForgeCost(a: CollectibleDie, b: CollectibleDie): bigint {
@@ -95,8 +95,8 @@ export function hollowDiscountedCost(normalCost: bigint, combinedHollowLevel: nu
   return (normalCost + divisor - 1n) / divisor;
 }
 
-export function forgeCost(a: CollectibleDie, b: CollectibleDie, kind = classifyForge(a, b)): bigint {
-  const normalCost = kind === 'fusion' ? fusionCost(mergedEffects(a, b)) : trueForgeCost(a, b);
+export function forgeCost(a: CollectibleDie, b: CollectibleDie, kind = classifyForge(a, b), revision: RulesRevision = CURRENT_RULES_REVISION): bigint {
+  const normalCost = kind === 'fusion' ? fusionCost(mergedEffects(a, b), revision) : trueForgeCost(a, b);
   const hollowLevel = (permanentEffectOf(a, 'hollow')?.level ?? 0) + (permanentEffectOf(b, 'hollow')?.level ?? 0);
   return hollowDiscountedCost(normalCost, hollowLevel);
 }
@@ -175,7 +175,7 @@ export const cursedValueLiability = (die: Pick<CollectibleDie, 'effects'>): numb
 export function previewForge(a: CollectibleDie, b: CollectibleDie, revision: RulesRevision = CURRENT_RULES_REVISION): ForgePreview {
   const effects = mergedEffects(a, b);
   const kind = classifyForge(a, b);
-  const normalCost = kind === 'fusion' ? fusionCost(effects) : trueForgeCost(a, b);
+  const normalCost = kind === 'fusion' ? fusionCost(effects, revision) : trueForgeCost(a, b);
   const hollowLevel = (permanentEffectOf(a, 'hollow')?.level ?? 0) + (permanentEffectOf(b, 'hollow')?.level ?? 0);
   const cost = hollowDiscountedCost(normalCost, hollowLevel);
   const result = { ...structuredClone(a.id <= b.id ? a : b), effects };

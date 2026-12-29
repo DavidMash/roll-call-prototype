@@ -52,7 +52,7 @@ import { chapterRoundForRound } from './chapters';
 import { RUN_HISTORY_V2_RULESET, RUN_HISTORY_V2_SCHEMA_VERSION } from './runHistoryV2';
 import { ROLL_CALL_GAME_VERSION } from './gameVersion';
 import {
-  createInfernoEvaluation,
+  qualifiesForEngulfment, createInfernoEvaluation,
   evaluateEngulfmentOffering,
   engulfmentAssetKey,
   infernoEvidenceRoundId,
@@ -4244,7 +4244,7 @@ export class Resolver {
   engulfNow(): void {
     const evaluation = this.state.infernoEvaluation;
     if (!evaluation?.success || evaluation.engulfed
-      || evaluation.selectedEffectiveValue < evaluation.threshold)
+      || !qualifiesForEngulfment(evaluation, this.state.rulesRevision))
       throw new Error('Select Flames with enough joint effective power.');
     this.state.itemDiscovery.infernoEncountered = true;
     const ownedKeys = new Set(ownedEngulfmentAssets(this.state).map(engulfmentAssetKey));
@@ -4357,7 +4357,7 @@ export class Resolver {
       case 'freeShopReroll': upgrades.freeShopRerolls = 1; return 'The first Dice offer refresh at each Camp is free.';
       case 'freeShopReroll2': upgrades.freeShopRerolls = 2; return 'The first 2 Dice offer refreshes at each Camp are free.';
       case 'temperCapacity': upgrades.overkillTemperCap += 5; return `Maximum Overkill Temper increased to ${upgrades.overkillTemperCap}.`;
-      case 'temperCapacity2': upgrades.overkillTemperCap += 10; return `Maximum Overkill Temper increased to ${upgrades.overkillTemperCap}.`;
+      case 'temperCapacity2': upgrades.overkillTemperCap += (this.state.rulesRevision ?? 1) >= 32 ? 5 : 10; return `Maximum Overkill Temper increased to ${upgrades.overkillTemperCap}.`;
       case 'goldWindfall': this.addGold(100, 'Inferno Reward · Gold Windfall: +100 Gold', 'infernoReward'); return 'Immediately gained 100 Gold.';
       case 'temperWindfall': this.addTemper(100, 'infernoReward', 'Inferno Reward · Temper Windfall'); return 'Immediately gained 100 Temper.';
       case 'itemStockpile': {
@@ -4926,9 +4926,9 @@ export class Resolver {
       const treasuryTemper = treasury ? treasury.guaranteedTemper + treasury.bonusTemper : 0;
       const taxPolicy = activeItems(this.state, 'taxEvasion')[0];
       const heldGoldSnapshot = this.state.gold;
-      const payout = { ...(treasury && { treasuryGold }), baseGold: roundReward(), unusedRerollGold: this.state.manualRerollsRemaining,
+      const payout = { ...(treasury && { treasuryGold }), baseGold: roundReward(this.state.round, this.state.rulesRevision), unusedRerollGold: this.state.manualRerollsRemaining,
         interestGold: interestForGoldAtCap(heldGoldSnapshot, this.state.infernoRewards.upgrades.interestCap,
-          this.state.specialOfferEffects.taxEvasionRounds > 0 || taxPolicy ? 2 : 1),
+          this.state.specialOfferEffects.taxEvasionRounds > 0 || taxPolicy ? 2 : 1, this.state.rulesRevision),
         bossRewardGold: bossType && !treasury ? bossRewardForEncounter(mini) : 0,
         heldGoldSnapshot, totalRoundRewardGold: 0 };
       payout.totalRoundRewardGold = payout.baseGold + payout.unusedRerollGold + payout.interestGold + payout.bossRewardGold + treasuryGold;

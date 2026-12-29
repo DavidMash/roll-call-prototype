@@ -108,14 +108,21 @@ export const infernoEvidenceRoundId = (round: Pick<EngulfmentEvidenceRoundTeleme
   'timelineId' | 'round' | 'attempt'>): string => `${round.timelineId}:${round.round}:${round.attempt}`;
 
 /** Equal-weighted geometric mean of factual per-Round joint Flame power. */
+// Keep the complete chronological window for Die relevance and refusal identity.
+export function countedPowers(powers: readonly number[], revision = 1) {
+  if (revision < 32 || powers.length !== ENGULFMENT_EVIDENCE_ROUNDS) return powers;
+  const weakest = powers.indexOf(Math.min(...powers));
+  return powers.filter((_, index) => index !== weakest);
+}
+
 export function perceivedFlamePower(roundPowers: readonly number[]): number {
   if (!roundPowers.length) return 1;
   const meanLog = roundPowers.reduce((sum, power) => sum + Math.log(Math.max(1, power)), 0) / roundPowers.length;
   return Math.exp(meanLog);
 }
 
-export function flameInterest(power: number): number {
-  if (power < ENGULFMENT_REQUIRED_MULTIPLIER) throw new Error('Flame Interest is only defined at perceived power 15 or higher.');
+export function flameInterest(power: number, revision = 1): number {
+  if (revision < 32 && power < ENGULFMENT_REQUIRED_MULTIPLIER) throw new Error('Flame Interest is only defined at perceived power 15 or higher.');
   return 30 * Math.log(power / ENGULFMENT_REQUIRED_MULTIPLIER);
 }
 
@@ -147,7 +154,7 @@ function flameWindowMetrics(
   handsByAttempt: Map<string, HandScoredEvent[]>,
   removedPackagesByAttempt: Map<string, Set<string>>,
   lastBurnByAttempt: Map<string, number>,
-  asset: EngulfmentAssetRef,
+  asset: EngulfmentAssetRef, revision = 1,
 ): FlameWindowMetrics {
   const selected = new Set([asset.instanceId]);
   let utilized = 0;
@@ -159,7 +166,7 @@ function flameWindowMetrics(
     if (hands.some(hand => selectedOfferingFactor(hand, selected) > 1 + 1e-9)) utilized++;
     return scoreWeightedMultiplier(hands.map(hand => offeringHandObservation(hand, selected)));
   });
-  const power = powers.length ? powers.reduce((sum, value) => sum + value, 0) / powers.length : 1;
+  const power = revision >= 32 ? perceivedFlamePower(countedPowers(powers, revision)) : powers.length ? powers.reduce((sum, value) => sum + value, 0) / powers.length : 1;
   return { asset, clears: clearEvents.length, utilized, power: Number(power.toFixed(12)) };
 }
 
@@ -211,9 +218,9 @@ export function infernoEvidenceInsights(
     lastBurnByAttempt.set(attemptKey(event), event.seq);
   }
   const recent = assets.map(asset => flameWindowMetrics(latestClears, handsByAttempt,
-    removedPackagesByAttempt, lastBurnByAttempt, asset));
+    removedPackagesByAttempt, lastBurnByAttempt, asset, state.rulesRevision));
   const previous = new Map(previousClears.length ? assets.map(asset => {
-    const metrics = flameWindowMetrics(previousClears, handsByAttempt, removedPackagesByAttempt, lastBurnByAttempt, asset);
+    const metrics = flameWindowMetrics(previousClears, handsByAttempt, removedPackagesByAttempt, lastBurnByAttempt, asset, state.rulesRevision);
     return [asset.instanceId, metrics] as const;
   }) : []);
   const insights: { priority: number; magnitude: number; instanceId: number; text: string }[] = [];
@@ -331,7 +338,7 @@ export function evaluateEngulfmentOffering(
     return { round: clear.round, attempt: clear.attempt, timelineId: clear.timelineId,
       handCount: hands.length, multiplier: Number(multiplier.toFixed(12)) };
   });
-  const offeringMultiplier = perceivedFlamePower(evidenceRounds.map(round => round.multiplier));
+  const offeringMultiplier = perceivedFlamePower(countedPowers(evidenceRounds.map(round => round.multiplier), state.rulesRevision));
   return {
     offerings: assets.map(asset => ({ asset: structuredClone(asset) })),
     evidenceRounds,
@@ -565,21 +572,41 @@ interface FlameSubsetDeal {
   interest: number;
 }
 
-/** Exhaustively chooses the smallest stable Flame bundle that preserves the all-Flame tier. */
+/** Both the command validator and the resolver must honor the frozen combined offer. */
+export function qualifiesForEngulfment(e: InfernoEvaluationState, revision = 1) {
+  if (revision < 32) return e.selectedEffectiveValue >= e.threshold;
+  return e.flamesSnuffed.length > 0 && e.selectedEffectiveValue > 1 &&
+    (e.selectedEffectiveValue >= e.threshold || (e.requestedDieId !== null && e.finalInterest >= 0));
+}
+
+// Tier zero is local to qualification. Existing tier mapping clamps to at least one.
+function qualifyingTier(interest: number) {
+  return interest < 0 ? 0 : infernoTier(interest);
+}
+
+/** Preserve the best Flame tier, or the bridged tier when Flames alone fall short. */
 export function selectRequestedFlameSubset(state: GameState, assets: readonly EngulfmentAssetRef[], perceivedPowerFactor = 1): FlameSubsetDeal | null {
   const ordered = [...assets].sort((left, right) => left.slot - right.slot || left.instanceId - right.instanceId);
   const all = evaluateEngulfmentOffering(state, ordered);
   const allPerceivedPower = Number((all.offeringMultiplier * perceivedPowerFactor).toFixed(12));
-  if (all.evidenceRounds.length < ENGULFMENT_MIN_EVIDENCE_ROUNDS || allPerceivedPower < ENGULFMENT_REQUIRED_MULTIPLIER)
-    return null;
-  const maxTier = infernoTier(flameInterest(allPerceivedPower));
+  if (all.evidenceRounds.length < ENGULFMENT_MIN_EVIDENCE_ROUNDS) return null;
+  const modern = (state.rulesRevision ?? 1) >= 32;
+  const assisted = modern && allPerceivedPower < ENGULFMENT_REQUIRED_MULTIPLIER;
+  if (modern && all.offeringMultiplier <= 1) return null;
+  if (!assisted && allPerceivedPower < ENGULFMENT_REQUIRED_MULTIPLIER) return null;
+  const bridge = assisted ? rankInfernoDice(state, all.evidenceRounds)[0]?.interest ?? 0 : 0;
+  const interestFor = (power: number) => flameInterest(power, state.rulesRevision);
+  const maxTier = qualifyingTier(interestFor(allPerceivedPower) + bridge);
+  if (!maxTier) return null;
   const candidates: FlameSubsetDeal[] = [];
   for (let mask = 1; mask < 1 << ordered.length; mask++) {
     const subset = ordered.filter((_, index) => (mask & (1 << index)) !== 0);
-    const perceivedPower = Number((evaluateEngulfmentOffering(state, subset).offeringMultiplier * perceivedPowerFactor).toFixed(12));
-    if (perceivedPower < ENGULFMENT_REQUIRED_MULTIPLIER) continue;
-    const interest = flameInterest(perceivedPower);
-    if (infernoTier(interest) === maxTier) candidates.push({ assets: subset, perceivedPower, interest });
+    const realized = evaluateEngulfmentOffering(state, subset).offeringMultiplier;
+    if (modern && realized <= 1) continue;
+    const perceivedPower = Number((realized * perceivedPowerFactor).toFixed(12));
+    if (!assisted && perceivedPower < ENGULFMENT_REQUIRED_MULTIPLIER) continue;
+    const interest = interestFor(perceivedPower);
+    if (qualifyingTier(interest + bridge) === maxTier) candidates.push({ assets: subset, perceivedPower, interest });
   }
   return candidates.sort((left, right) => left.assets.length - right.assets.length
     || right.interest - left.interest || compareAssetBundles(left.assets, right.assets))[0] ?? null;
@@ -594,7 +621,7 @@ export function createInfernoEvaluation(state: GameState, perceivedPowerFactor =
   const latestEvidenceId = infernoEvidenceRoundId(full.evidenceRounds.at(-1)!);
   if (state.infernoProgress.declinedAtEvidenceRoundId === latestEvidenceId) return null;
   const perceivedFullPower = Number((full.offeringMultiplier * perceivedPowerFactor).toFixed(12));
-  if (perceivedFullPower < ENGULFMENT_REQUIRED_MULTIPLIER) return null;
+
   const requested = selectRequestedFlameSubset(state, assets, perceivedPowerFactor);
   if (!requested) return null;
   const evaluationIndex = state.infernoProgress.evaluationIndex + 1;
@@ -612,14 +639,14 @@ export function createInfernoEvaluation(state: GameState, perceivedPowerFactor =
     right.hiddenStrength - left.hiddenStrength || left.asset.instanceId - right.asset.instanceId).map(item => item.asset);
   const success = true;
   const maximumPossibleReadiness = maximumPossibleEngulfmentReadiness(state, assets) * perceivedPowerFactor;
-  const currentCollectionTheoreticallySufficient = engulfmentSucceeds(maximumPossibleReadiness);
+  const currentCollectionTheoreticallySufficient = (state.rulesRevision ?? 1) >= 32 || engulfmentSucceeds(maximumPossibleReadiness);
   const suspendAfterContinue = false;
   const feedbackMessages = infernoEvidenceInsights(state, assets);
   const normalization = engulfmentTrainingNormalization(state.handLevels, state.infernoRewards.unlockedHands);
   const infernoLevelBefore = state.engulfmentLevel;
-  const baseTier = infernoTier(requested.interest);
+  const baseTier = qualifyingTier(requested.interest);
   const bestDie = baseTier < 6 ? rankInfernoDice(state, full.evidenceRounds)[0] : undefined;
-  const withDieTier = bestDie ? infernoTier(requested.interest + bestDie.interest) : baseTier;
+  const withDieTier = bestDie ? qualifyingTier(requested.interest + bestDie.interest) : baseTier;
   const requestedDie = bestDie && withDieTier > baseTier ? bestDie : null;
   const finalInterest = requested.interest + (requestedDie?.interest ?? 0);
   const tier = infernoTier(finalInterest);

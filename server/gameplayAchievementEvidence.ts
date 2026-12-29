@@ -82,7 +82,7 @@ import type {RunHistoryV2Event} from '../src/game/runHistoryV2.ts'
 // Called only for newly inserted badges. Legacy awards and incomplete evidence remain unattributed.
 export function awardSource(snapshot:PortableRunSnapshot,key:string){
  try{
- if(snapshot.slot!=='normal'||![30,31].includes(object(decodePortableJson(snapshot.session.state))?.rulesRevision as number)||
+ if(snapshot.slot!=='normal'||![30,31,32].includes(object(decodePortableJson(snapshot.session.state))?.rulesRevision as number)||
  !object(decodePortableJson(snapshot.session.coverage))?.complete)return null
  for(const chunk of snapshot.chunks)for(const raw of chunk.events){
  const event=object(raw)

@@ -48,7 +48,7 @@ import { initialInfernoRewardState, INFERNO_REWARD_IDS, infernoRewardEligible, i
 import { STEP as TREASURY_STEP } from './treasuries';
 import { canAffordManualReroll } from './manualRerolls';
 import { eligibleFetchTargets, fetchTargetIsEligible } from './fetchTarget';
-import { createInfernoEvaluation, evaluateEngulfmentOffering, infernoDieInterest, infernoEvidenceInsights, ownedEngulfmentAssets } from './engulfment';
+import { qualifiesForEngulfment, createInfernoEvaluation, evaluateEngulfmentOffering, infernoDieInterest, infernoEvidenceInsights, ownedEngulfmentAssets } from './engulfment';
 import { initialInfernoMeterPresentation, normalizeInfernoMeterPresentation } from './infernoMeter';
 import { initialHexerState, normalizeHexerState } from './hexer';
 import { effectiveForgePrice, discountedDicePrice, initialItemDiscovery, initialItemInventory, itemActivationError,
@@ -249,7 +249,7 @@ function normalizeSpecialRuntime(state: Board): void {
 }
 
 function normalizeInfernoRewards(state: Board, inventory?: DiceInventory): void {
-  const defaults = initialInfernoRewardState();
+  const defaults = initialInfernoRewardState(state.rulesRevision);
   state.infernoRewards = { ...defaults, ...(state.infernoRewards ?? {}),
     upgrades: { ...defaults.upgrades, ...(state.infernoRewards?.upgrades ?? {}) },
     claimedOfferIds: [...new Set(state.infernoRewards?.claimedOfferIds ?? [])].filter(id => INFERNO_REWARD_IDS.includes(id)),
@@ -263,7 +263,7 @@ function normalizeInfernoRewards(state: Board, inventory?: DiceInventory): void 
   upgrades.maxLives = Math.max(3, Math.min(5, Math.floor(upgrades.maxLives ?? 3)));
   upgrades.interestCap = Math.max(10, Math.min(25, Math.floor(upgrades.interestCap ?? 10)));
   upgrades.freeShopRerolls = Math.max(0, Math.min(2, Math.floor(upgrades.freeShopRerolls ?? 0)));
-  upgrades.overkillTemperCap = Math.max(5, Math.min(20, Math.floor(upgrades.overkillTemperCap ?? 5)));
+  upgrades.overkillTemperCap = Math.max(defaults.upgrades.overkillTemperCap, Math.min(20, Math.floor(upgrades.overkillTemperCap ?? defaults.upgrades.overkillTemperCap)));
   state.infernoRewards.screenCount = Math.max(0, Math.floor(state.infernoRewards.screenCount ?? 0));
   if (inventory) {
     while (inventory.roster.length < upgrades.rosterCap) inventory.roster.push(null);
@@ -922,7 +922,7 @@ export function validateAction(state: Board | GameState, action: Action): string
     ? null : 'A completed Scenario is required.';
   if (action.type === 'ENGULF_NOW') return state.phase === 'inferno' && !!state.infernoEvaluation?.success
     && !state.infernoEvaluation.engulfed
-    && state.infernoEvaluation.selectedEffectiveValue >= state.infernoEvaluation.threshold
+    && qualifiesForEngulfment(state.infernoEvaluation, state.rulesRevision)
     ? null : 'Select Flames with enough joint effective power.';
   if (action.type === 'NOT_YET') return state.phase === 'inferno' && !!state.infernoEvaluation?.success
     && !state.infernoEvaluation.engulfed ? null : 'A pending ready Inferno evaluation is required.';
@@ -1376,7 +1376,7 @@ export function createInitialState(seed: string, options?: NewRunOptions): GameS
     handLevels: initialHandLevels(), handPlayCounts: initialHandPlayCounts(), targetPracticeHand: null,
     scoreByHand: {}, effectScore: 0n, lastRoundPayout: null, roundSummary: null, flameSelection: null, specialOffer: null,
     manualRerollsRemaining: CONFIG.manualRerollsPerRound, manualRerollsUsedThisRound: 0, specialOfferEffects: initialSpecialOfferEffects(),
-    infernoRewards: {...initialInfernoRewardState(), ...(revision>=19 && {competitivePowers:true})},
+    infernoRewards: {...initialInfernoRewardState(revision), ...(revision>=19 && {competitivePowers:true})},
     nextOfferId: 0, nextPlaybackEventId: 0, nextActionId: 0, nextHistorySeq: 0,
     stats: createStats(seed), actionJournal: [], history: [], historyV2: [], historyV2TimelineId: 0,
     historyV2Coverage: { complete: true, firstRound: 1, firstActionId: 0, firstSeq: 0 },
