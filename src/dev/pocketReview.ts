@@ -15,7 +15,7 @@ function step(s: GameState, a: Action) {
   return r.state;
 }
 
-export function pocketReview(mode: string) {
+export function pocketReview(mode: string, revision:29|30=29) {
   if (mode === 'early') {
     const s = newRun('early-storage', undefined, { rulesRevision: 29 }).state;
     grantItem(s, 'whistle');
@@ -32,7 +32,7 @@ export function pocketReview(mode: string) {
     return s;
   }
   const ally = mode === 'ally';
-  let s = ally ? assignmentReview('pilgrim', 3, 'full', 29) : assignmentReview('hunter', 1, 'active', 29);
+  let s = ally ? assignmentReview('pilgrim', 3, 'full', revision) : assignmentReview('hunter', 1, 'active', 29);
   if (!ally && mode === 'pelt') {
     s.prey!.hand = 'chance';
     return s;

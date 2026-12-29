@@ -9,6 +9,19 @@ import { roadReview, stops } from '../roadReview';
 import { journey } from './journey';
 export async function campReview() {
   const url = new URL(location.href);
+  const victory=url.searchParams.get('victory');
+  if(victory){
+    const repo=new IndexedDbRunRepository('conquest-30-'+victory);
+    if(url.searchParams.has('reset')){
+      await repo.remove('normal');url.searchParams.delete('reset');history.replaceState(null,'',url);
+    }
+    if(!await repo.load('normal')){
+      const {victoryReview}=await import('../victoryReview');
+      const {run,chunks}=victoryReview(victory);
+      await repo.commit('normal',run.session,chunks);
+    }
+    return repo;
+  }
   const stop =
     [
       'fresh','third','later','treasury',

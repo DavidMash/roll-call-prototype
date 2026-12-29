@@ -201,6 +201,10 @@ export function AlliedStage(p: Props) {
     if (!import.meta.env.DEV || location.pathname!=='/camp-review' || !new URLSearchParams(location.search).has('pilot') ||
         waiting || viewLock || actor!=='human') return;
     const timer=setTimeout(()=>{
+      if (human.boss?.type === 'warden' && human.boss.startingDieId === null) {
+        accept({ type: 'UNLOCK_WARDEN_DIE', dieId: human.boss.encounterDieIds[0] });
+        return;
+      }
       const play=battlePlays(human).sort((a,c)=>Number(c.hand==='chance')-Number(a.hand==='chance'))[0];
       accept(b.status('human').stage==='recovery'?{type:'DECLINE_RECOVERY'}:play??{type:'MANUAL_REROLL',dieIds:[human.dice[0].id]});
     },instant?80:550);

@@ -19,7 +19,7 @@ import type { Action, Resolution, ShopStage } from '../../game/types';
 export const policies = ['train', 'save', 'dice', 'balanced', 'beginner'] as const;
 export function journey(
   seed: string,
-  revision: 24 | 25 | 26 | 27 | 28 | 29,
+  revision: 24 | 25 | 26 | 27 | 28 | 29 | 30,
   policy: (typeof policies)[number] | 'right',
   stop = 'study',
   shopping?: 'buy' | 'pass',
@@ -75,6 +75,7 @@ export function journey(
   function stage(stage: ShopStage) {
     if (s.shop!.stage !== stage) act({ type: 'SET_SHOP_STAGE', stage });
   }
+  let held = false;
   function trial() {
     const gold = s.gold,
       temp = s.temper;
@@ -82,6 +83,7 @@ export function journey(
     const { resolution, battle: b } = openEncounter(s, launch);
     save(resolution);
     metrics.guardian++;
+    const won=()=>b.result?.outcome==='victory';
     for (let i = 0; i < 96 && !b.result; i++) {
       const board = b.inspect('human').board;
       const value = (p: ReturnType<typeof battlePlays>[number]) =>
@@ -98,6 +100,7 @@ export function journey(
       if (b instanceof TeamBattle) {
         if (b.active === 'human') b.human(b.ticket(), humanMove());
         else b.step();
+        if(stop==='lastMove' && won()){held=true;return}
         save(acceptedBattleCommand(s,b,b.lastCommand!));
         continue;
       }
@@ -105,16 +108,19 @@ export function journey(
       const cmd = b.command(move);
       const reply = b.submit(cmd);
       if (reply.error) throw Error(reply.error + ' ' + i + ' ' + JSON.stringify(move));
+      if(stop==='lastMove' && won()){held=true;return}
       save(acceptedBattleCommand(s, b, cmd));
     }
     if (!b.result) throw Error('battle bound');
     if (b.result.outcome === 'victory') metrics.won++;
+    if(stop==='won'&&b.result.outcome==='victory'){held=true;return}
     save(acknowledgeBattle(s, b.result.id));
     metrics.earned += Math.max(0, s.gold - gold);
     metrics.temper += Math.max(0, s.temper - temp);
   }
   const destination = stop.startsWith('leg-') ? Number(stop.slice(4)) : 0;
   for (let step = 0; step < (destination?320:190); step++) {
+    if(held)break;
     if ((until==='settlement' && s.round===17 && s.phase==='roundSummary') ||
         (until === 'merchant' && s.phase === 'merchant') ||
         (until === 'reward' && s.phase === 'specialOffer' && s.specialOffer?.reward) ||

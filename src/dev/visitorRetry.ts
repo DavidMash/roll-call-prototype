@@ -30,8 +30,8 @@ export function playTeachingLoss(s: GameState, launch: ReturnType<typeof guardia
   return { s, b };
 }
 
-export function visitorRetry() {
-  let s = assignmentReview('pilgrim', 3, 'full', 29);
+export function visitorRetry(revision:29|30=29) {
+  let s = assignmentReview('pilgrim', 3, 'full', revision);
   function act(a: Action) {
     const result = dispatch(s, a);
     if (result.error) throw Error(result.error);
