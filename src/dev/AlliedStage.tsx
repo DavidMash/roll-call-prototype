@@ -19,6 +19,8 @@ import './battleLab.css';
 
 type Props = Pick<PreviewProps, 'receipt' | 'continueRun' | 'restart'> & {
   battle: TeamBattle | CompetitiveBattle;
+  reviewPilot?: () => BattleAction;
+  onDecision?: (reason: string) => void;
   fresh: boolean;
   legacyKing?:boolean;
   introduced?:boolean;
@@ -154,6 +156,7 @@ export function AlliedStage(p: Props) {
         before: boards,
         flurry: refund,
       });
+      if (response) p.onDecision?.(response.decision.reason);
       p.commit(b);
     } catch (e) {
       report(String(e));
@@ -198,9 +201,10 @@ export function AlliedStage(p: Props) {
   const human = boards.human.board;
   // Isolated recording driver. Submit ordinary human commands through the same commit barrier.
   useEffect(()=>{
-    if (!import.meta.env.DEV || location.pathname!=='/camp-review' || !new URLSearchParams(location.search).has('pilot') ||
+    if (!import.meta.env.DEV || (!p.reviewPilot && (location.pathname!=='/camp-review' || !new URLSearchParams(location.search).has('pilot'))) ||
         waiting || viewLock || actor!=='human') return;
     const timer=setTimeout(()=>{
+      if (p.reviewPilot) return accept(p.reviewPilot());
       if (human.boss?.type === 'warden' && human.boss.startingDieId === null) {
         accept({ type: 'UNLOCK_WARDEN_DIE', dieId: human.boss.encounterDieIds[0] });
         return;

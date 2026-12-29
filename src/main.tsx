@@ -43,6 +43,9 @@ if (import.meta.env.DEV && route === '/identity-lab') {
 } else if (import.meta.env.DEV && route === '/favor-review') {
   const Review = React.lazy(() => import('./dev/FavorReview'));
   root.render(provider(<React.Suspense fallback={null}><Review /></React.Suspense>));
+} else if (import.meta.env.DEV && route === '/power-lab') {
+  const Lab = React.lazy(() => import('./dev/powerLab/Lab'));
+  root.render(provider(<React.Suspense fallback={null}><Lab /></React.Suspense>));
 } else if (import.meta.env.DEV && route === '/hex-lab') {
   const Lab = React.lazy(() => import('./dev/hexLab/HexLab'));
   root.render(provider(<React.Suspense fallback={null}><Lab /></React.Suspense>));

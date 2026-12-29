@@ -1735,6 +1735,13 @@ export function BattlePreview(p: PreviewProps) {
               <p>
                 {label('opponent')} · {formatExactScore(opp)}
               </p>
+              {import.meta.env.DEV && (['opponent','ally'] as const).map(side => {
+                const power = boards[side]?.board.participant?.reviewPower;
+                return power && <p key={side} style={{overflowWrap:'anywhere'}}>
+                  <strong style={{color:power.color}}>{label(side)} POWER ×{power.exact}</strong><br/>
+                  Multiplies every Hand this character scores.
+                </p>;
+              })}
               <p>YOU · {formatExactScore(personal)}</p>
               {team && (
                 <>
