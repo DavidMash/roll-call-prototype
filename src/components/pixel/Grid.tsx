@@ -21,14 +21,26 @@ function offsets(step: number) {
   g.putImageData(data, 0, 0);
   return c.toDataURL();
 }
-export function useGrid(width: number, height: number, dpr: number, env: Grid, front: Grid, eyes: Grid) {
+export function useGrid(
+  width: number,
+  height: number,
+  dpr: number,
+  env: Grid,
+  front: Grid,
+  eyes: Grid,
+  options?: { integer: boolean; finish: (layer: string) => React.ReactNode },
+) {
   const uid = useId().replace(/[^a-z0-9]/gi, '');
   // A wide, short panel still has phone-sized lettering and equipment.
   const span = Math.min(width, height);
+  const spacing = (grid: Grid) => {
+    const value = pitch(grid, span, dpr);
+    return options?.integer ? Math.round(value * dpr) / dpr : value;
+  };
   const texture = useMemo(() => {
     const cache = new Map<number, string>();
     for (const layer of [env, front, eyes]) {
-      const size = Math.round(pitch(layer, span, dpr) * dpr * 2) / 2;
+      const size = Math.round(spacing(layer) * dpr * 2) / 2;
       if (size && !cache.has(size)) {
         try {
           cache.set(size, offsets(size));
@@ -38,17 +50,17 @@ export function useGrid(width: number, height: number, dpr: number, env: Grid, f
       }
     }
     return cache;
-  }, [span, dpr, env, front, eyes]);
+  }, [span, dpr, env, front, eyes, options?.integer]);
   const unit = Math.min(960, Math.max(560, (width / height) * 525)) / width;
   const css: Record<string, string> = {};
   const defs = Object.entries({
-    land: pitch(env, span, dpr) * unit,
-    gear: pitch(front, span, dpr) * unit,
-    watch: pitch(eyes, span, dpr) * unit,
-    face: pitch(eyes, span, dpr),
-    title: pitch(front, span, dpr),
-    map: (pitch(env, Math.min(width, height), dpr) * 560) / Math.min(width, height),
-    road: (pitch(front, Math.min(width, height), dpr) * 560) / Math.min(width, height),
+    land: spacing(env) * unit,
+    gear: spacing(front) * unit,
+    watch: spacing(eyes) * unit,
+    face: spacing(eyes),
+    title: spacing(front),
+    map: (spacing(env) * 560) / Math.min(width, height),
+    road: (spacing(front) * 560) / Math.min(width, height),
   }).map(([k, p]) => {
     const id = 'grid' + uid + k;
     const scale =
@@ -70,6 +82,7 @@ export function useGrid(width: number, height: number, dpr: number, env: Grid, f
           xChannelSelector="R"
           yChannelSelector="G"
         />
+        {options?.finish(k)}
       </filter>
     );
   });

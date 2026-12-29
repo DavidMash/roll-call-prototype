@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useMemo, useLayoutEffect, useRef, memo } from 'react';
-import { grids, useGrid, type Grid } from '../../components/pixel/Grid';
+import { pitch, grids, useGrid, type Grid } from '../../components/pixel/Grid';
 import { layout, projected, type Density } from '../../components/pixel/land';
 import { departure, roadside } from '../departure';
 import { RoadArt, signs } from '../RoadArt';
@@ -27,6 +27,10 @@ import '../road.css';
 import '../../components/prologue.css';
 import '../../components/livingMark.css';
 import './pixel.css';
+import './hard.css';
+import { Loupe } from './Loupe';
+import { finish, Reference, useSprites } from './Hard';
+import { LandingMark } from '../../components/LandingScreen';
 
 const scales = Object.keys(grids) as Grid[];
 const casts = [...KINGDOM_IDS, ...roster, 'merchant', ...names, 'Gaze'];
@@ -46,10 +50,35 @@ const modes = [
   'visitor',
   'settlement',
   'sheet',
+  'reference',
+  'home',
 ];
 const sets: Record<string, readonly string[]> = {
   scene: modes,
-  compare: ['single', 'grids', 'density', 'opening', 'lighting'],
+  compare: ['single', 'grids', 'density', 'opening', 'lighting', 'methods'],
+  method: ['A', 'B', 'C', 'D', 'Hybrid'],
+  align: ['auto', 'fractional', 'integer'],
+  backdrop: ['black', 'white', 'magenta', 'transparent'],
+  lighting: ['on', 'off'],
+  glow: ['on', 'off'],
+  isolate: [
+    'scene',
+    'book',
+    'sack',
+    'hammer',
+    'logs',
+    'title',
+    'moon',
+    'watchers',
+    'houses',
+    'pine',
+    'pines',
+    'peaks',
+    'castle',
+    'pennant',
+  ],
+  zoom: ['1', '4', '8'],
+  lines: ['off', 'on'],
   grid: scales,
   front: ['match', ...scales],
   eyes: ['match', ...scales],
@@ -208,6 +237,15 @@ const Still = memo(function Still({
   start: number;
 }) {
   const pose = p.pose as Pose;
+  if (p.scene === 'reference') return <Reference />;
+  if (p.scene === 'home')
+    return (
+      <div className="px-title px-home" data-logo="B">
+        <h1>
+          <LandingMark />
+        </h1>
+      </div>
+    );
   if (p.scene === 'sheet')
     return (
       <div className="px-sheet">
@@ -316,7 +354,7 @@ const Field = memo(function Field({
   useLayoutEffect(() => {
     const el = container.current!;
     const size = () => {
-      const r = el.getBoundingClientRect();
+      const r = { width: el.clientWidth, height: el.clientHeight };
       if (r.width && r.height) resize([r.width, r.height, devicePixelRatio]);
     };
     const ro = new ResizeObserver(size);
@@ -336,9 +374,22 @@ const Field = memo(function Field({
     base,
     p.front === 'match' ? base : (p.front as Grid),
     p.eyes === 'match' ? base : (p.eyes as Grid),
+    {
+      integer: p.align === 'integer' || (p.align === 'auto' && p.method !== 'A'),
+      finish: (k) => finish(p.method, k),
+    },
   );
   const opening = p.scene === 'opening',
     map = p.scene === 'map' || (opening && time >= 3500);
+  const nominal = pitch(base, Math.min(width, height), dpr) || 1;
+  const step = p.align === 'fractional' ? nominal : Math.round(nominal * dpr) / dpr;
+  const materials = useSprites(
+    container,
+    p.method,
+    p.scene,
+    map ? (p.leg === 'all' ? Math.floor(time / 1500) : 1) : -1,
+    step,
+  );
   const hue = opening ? 'orange' : hues.find((h) => h === p.hue)!;
   useLayoutEffect(() => {
     if (!paused && p.motion !== 'reduced') return;
@@ -353,14 +404,30 @@ const Field = memo(function Field({
     <div
       ref={container}
       className="px-field"
+      data-method={p.method}
+      data-hard={p.method !== 'A'}
+      data-coverage={p.method !== 'A' && p.method !== 'B'}
+      data-backdrop={p.backdrop}
+      data-glow={p.glow}
+      data-illumination={p.lighting}
+      data-isolate={p.isolate}
+      data-lines={p.lines}
+      data-zoom={p.zoom}
       data-light={p.light}
       data-gear={p.gear}
       data-grid={p.grid}
       data-hue={hue}
       data-stop={paused || p.motion === 'reduced'}
-      style={{ ...style, ...inkStyle(palette(hue, opening ? 0 : +p.heat)) }}
+      style={{
+        ...style,
+        transform: p.zoom === '1' ? undefined : 'scale(' + p.zoom + ')',
+        transformOrigin: 'top left',
+        backgroundSize: step + 'px ' + step + 'px',
+        ...inkStyle(palette(hue, opening ? 0 : +p.heat)),
+      }}
     >
       {defs}
+      {materials}
       {map ? (
         <Route p={p} a={a} time={time - (opening ? 3500 : 0)} />
       ) : (
@@ -402,7 +469,13 @@ export default function Lab() {
   const end = p.scene === 'opening' ? 5100 : p.scene === 'map' && p.leg === 'all' ? 9000 : 6000;
   const variants = useMemo(() => {
     const key = (
-      { grids: 'grid', density: 'density', lighting: 'light', opening: 'opening' } as Record<string, string>
+      {
+        methods: 'method',
+        grids: 'grid',
+        density: 'density',
+        lighting: 'light',
+        opening: 'opening',
+      } as Record<string, string>
     )[p.compare];
     return key ? sets[key].map((v) => ({ ...p, [key]: v, label: v })) : [p];
   }, [p]);
@@ -469,11 +542,7 @@ export default function Lab() {
           {Object.entries(sets).map(([k, opts]) => (
             <label key={k}>
               {k}
-              <select
-                aria-label={k}
-                value={p[k]}
-                onChange={(e) => apply({ [k]: e.target.value, ms: '', from: '' })}
-              >
+              <select aria-label={k} value={p[k]} onChange={(e) => apply({ [k]: e.target.value })}>
                 {opts.map((x) => (
                   <option key={x} value={x}>
                     {k === 'actor' ? label(x) : x}
@@ -497,22 +566,30 @@ export default function Lab() {
               />
             </label>
           ))}
+          <a href="?compare=methods&phone=1&ms=2450">Compare five renderers</a>
+          <a href="?scene=reference&compare=methods&phone=1&ms=0&glow=off">Coverage target</a>
           <a href="?scene=eyes&large=1&compare=grids&eyes=match">Enlarge eyes</a>
           <a
             href={
               '/camp-review?reset&powerBattle=5-draconian-ally&pilot&pixelArt=' +
-              (p.eyes === 'match' ? p.grid : p.eyes)
+              (p.eyes === 'match' ? p.grid : p.eyes) +
+              '&method=' +
+              p.method
             }
           >
             Battle portrait
           </a>
           <a
             href={
-              '/camp-review?reset&identity=meter&level=3&pixelArt=' + (p.eyes === 'match' ? p.grid : p.eyes)
+              '/camp-review?reset&identity=meter&level=3&pixelArt=' +
+              (p.eyes === 'match' ? p.grid : p.eyes) +
+              '&method=' +
+              p.method
             }
           >
             Engulfment
           </a>
+          <Loupe />
           <button onClick={() => document.documentElement.requestFullscreen()}>Fullscreen</button>
         </aside>
       )}
