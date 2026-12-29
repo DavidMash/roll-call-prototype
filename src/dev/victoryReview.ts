@@ -19,7 +19,7 @@ import { HANDS } from '../game/hands';
 import type { Action } from '../game/types';
 import { appendEvidenceRound } from './evidenceRound';
 
-function controlled(key: string) {
+function controlled(key: string, parkRoad = false) {
   if (key === 'ally' || key === 'extreme') return pocketReview('ally', 30);
   if (key === 'retry') return visitorRetry(30);
   let s = revengeReview(
@@ -49,6 +49,7 @@ function controlled(key: string) {
   }
   if (['police', 'hexer', 'enforcer'].includes(key)) {
     if (key !== 'police') act({ type: 'NEXT_ROUND' });
+    if (parkRoad) return s;
     const launch = streetLaunch(s);
     const b = openEncounter(s, launch).battle;
     for (let i = 0; i < 64 && !b.result; i++) {
@@ -70,6 +71,15 @@ function controlled(key: string) {
 }
 
 export function victoryReview(key: string, level = 1) {
+  if (['impact-police','impact-enforcer','impact-hexer','impact-ally','impact-solo'].includes(key)) {
+    const id = key.slice(7);
+    const s = controlled(id,true);
+    for(const h of Object.keys(HANDS)) s.handLevels[h] = 85;
+    s.infernoMultiplier = 10000n;
+    const chunk = chunkForResolution(s,null,null,0);
+    const run = openEncounter(s,id === 'ally' || id === 'solo' ? guardianLaunch(s) : streetLaunch(s)).resolution;
+    return {run,chunks:[chunk,run.ledgerChunk]};
+  }
   if (
     ['first', 'old', 'restored', 'inferno', 'guardian', 'acknowledged'].includes(key) ||
     key.startsWith('badges')

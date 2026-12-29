@@ -10,6 +10,18 @@ import { journey } from './journey';
 export async function campReview() {
   const url = new URL(location.href);
   if(url.searchParams.has('identity')) return (await import('../identity/campaign')).identityReview(url);
+  const score=url.searchParams.get('impact');
+  if(score){
+    const repo=new IndexedDbRunRepository('impact-30-'+score);
+    if(url.searchParams.has('reset')) await repo.remove('normal');
+    if(!await repo.load('normal')){
+      const s=(await import('../overkillReview')).overkillReview(score);
+      await repo.commit('normal',sessionForState(s),[chunkForResolution(s,null,null,0)]);
+    }
+    url.searchParams.delete('reset');
+    history.replaceState(null,'',url);
+    return repo;
+  }
   const victory=url.searchParams.get('victory');
   if(victory){
     const repo=new IndexedDbRunRepository('conquest-30-'+victory);
