@@ -1,4 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
+import { newRun } from '../src/game/engine';
+import { grantItem } from '../src/game/items';
+import { placeFlameInstance, recalculateMaxCharge } from '../src/game/flames';
+import { installRunState, enterRun } from './uiHelpers';
 const root = 'artifacts/phase-7e3/';
 const screens = [
   [320, 568],
@@ -286,4 +290,39 @@ test('compare the original Caravan layout on the same offer', async ({ page: p }
   const action = p.getByRole('button', { name: 'Accept Quest' });
   await expect(action).not.toBeInViewport({ ratio: 1 });
   await snap(p, 'reference-quest');
+});
+
+test('selection survives Charge and a cancelled Item preview', async ({ browser, baseURL }) => {
+  const size = { width: 390, height: 844 };
+  const ctx = await browser.newContext({ baseURL, viewport: size, recordVideo: { dir: root + 'raw', size } });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(6500);
+  try {
+    const state = newRun('charge', undefined, { rulesRevision: 31 }).state;
+    placeFlameInstance(state, 'momentum', 100);
+    recalculateMaxCharge(state);
+    state.chargeXMult = 2;
+    grantItem(state, 'littleInferno');
+    await installRunState(page, state);
+    await enterRun(page);
+    const selected = page.getByTestId('scorecard-row-chance');
+    await selected.click();
+    for (const name of ['Arm Charge', 'Disarm']) {
+      await page.getByRole('button', { name: new RegExp('^' + name, 'i') }).click();
+      await expect(selected).toHaveAttribute('data-state', 'selected');
+      await page.waitForTimeout(620);
+      await snap(page, name === 'Disarm' ? 'disarmed' : 'armed');
+    }
+    await page.getByTestId('item-inventory-mobile').click();
+    await page.getByRole('button', { name: 'Use Little Inferno' }).click();
+    await page.getByTestId('item-target-hand-ones').click();
+    await page.getByRole('button', { name: 'BACK TO ITEMS' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(selected).toHaveAttribute('data-state', 'selected');
+    await page.waitForTimeout(700);
+  } finally {
+    await ctx.close();
+    await page.video()!.saveAs(root + 'charge.webm');
+  }
 });
