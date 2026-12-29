@@ -124,7 +124,7 @@ export function fixture(q: URLSearchParams) {
     historical,
   };
 }
-export type Scene = Omit<ReturnType<typeof fixture>, 'gold' | 'historical' | 'key'> & { gold?: bigint };
+export type Scene = Omit<ReturnType<typeof fixture>, 'gold' | 'historical' | 'key'> & { gold?: bigint; wanderer?: boolean };
 
 export function reviewOverlay(key: string): Partial<Scene> | undefined {
   const count = Number(key.match(/^badges(\d+)$/)?.[1] ?? 0);

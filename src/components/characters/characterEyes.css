@@ -31,8 +31,8 @@
 .character-art[data-character="gambler"] { --idle: eye-cock; --idle-time: 4.7s; --look-time: 3.2s; }
 .character-art[data-character="gambler"] .right-eye .eye-blink { animation: eye-wink 5.3s infinite; }
 .character-art[data-character="broker"] { --idle: eye-breathe; --look-time: 10s; --blink: 13s; --pleasure: 1.09; }
-.character-art[data-character="pilgrim"] { --gaze: eye-lower; --idle-time: 9s; --blink: 9s; --pleasure: .82; }
-.character-art[data-character="pilgrim"] [data-lead="true"] .eye-blink { animation-name: eye-rest; }
+.character-art[data-character="pilgrim"] { --idle: eye-cock; --idle-time: 7s; --blink: 6s; --pleasure: 1.32; }
+.character-art[data-character="pilgrim"] [data-lead="true"] .eye-expression { transform-origin: center; }
 .character-art[data-character="hunter"] { --gaze: eye-track; --idle: eye-watch; --idle-time: 9s; --blink: 16s; }
 .character-art[data-character="hitman"] { --gaze: eye-track; --idle: none; --look-time: 17s; --blink: 28s; --pleasure: 1.06; --displeasure: .81; }
 .character-art[data-character="hitman"] .right-eye { opacity: .65; }

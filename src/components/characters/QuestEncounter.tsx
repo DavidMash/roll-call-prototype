@@ -125,7 +125,7 @@ export function QuestEncounter({ line, quest: q, round, state, submit, content, 
     </section></FocusTrap>
   }
   return <FocusTrap active><section ref={encounter} tabIndex={-1} className={line?"quest-encounter camp-settlement":"quest-encounter"} role="dialog" aria-modal="true" aria-label={name + ' Quest'}>
-    <CharacterStage line={line} id={q.character} pose={q.failure ? 'displeased' : 'idle'}>
+    <CharacterStage line={line} id={q.character} pose={q.lesson && line ? q.lesson.assistance === 'guaranteed' ? 'pleased' : 'displeased' : q.failure ? 'displeased' : 'idle'}>
       {q.cartel && q.stage==='settlement' ? <Handover state={state} q={q} submit={submit} act={act} busy={busy}/> : q.collection && q.stage === 'settlement' ?
         <CollectionSelection state={state} q={q} submit={submit} busy={busy} act={act}/> : shipment && (shipment.room || q.stage === 'settlement') ?
         <CargoDecision state={state} q={q} submit={submit} busy={busy} act={act}/> :

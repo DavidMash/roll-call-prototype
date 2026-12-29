@@ -1,4 +1,4 @@
-export type Pose = 'entrance' | 'idle' | 'speaking' | 'pleased' | 'displeased' | 'exit';
+export type Pose = 'determined' | 'entrance' | 'idle' | 'speaking' | 'pleased' | 'displeased' | 'exit';
 
 import type { Character, NewCharacter } from '../../game/characters';
 import { characters } from '../../game/characters';
@@ -7,6 +7,8 @@ export const roster = Object.keys(characters) as Character[];
 
 // Left eye, centered at the origin. The right lid reflects across the nose.
 export const apertures = {
+  curious: 'M-28 1 Q-21 -22 6 -17 Q23 -15 27 0 Q19 16 -2 16 Q-22 15 -28 1Z',
+  grateful: 'M-30 8 Q-7 -34 29 4 Q10 -5 -3 0 Q-19 3 -30 8Z',
   host: 'M-30 2 C-24 -17 1 -19 21 -10 Q29 -6 30 1 C15 14 -13 17 -30 2Z',
   crescent: 'M-28 5 C-25 -17 9 -22 27 -2 C10 -8 -10 0 -28 5Z',
   round: 'M-22 1 C-22 -19 -4 -22 9 -17 C23 -13 26 3 18 12 C7 24 -18 17 -22 1Z',
@@ -40,8 +42,7 @@ export const ensembles: Record<NewCharacter, Member[]> = {
   collector: [{ x: 239, y: 88, scale: 1.32, shape: 'lens', tilt: -7 }],
   gambler: [{ x: 240, y: 89, scale: 1.38, shape: 'wager', tilt: -6 }],
   broker: [{ x: 240, y: 87, scale: 1.38, shape: 'ledger' }],
-  pilgrim: [{ x: 335, y: 119, scale: .44, shape: 'round', color: '#cfbb8f', delay: .9 },
-    { x: 221, y: 81, scale: 1.28, shape: 'weary', tilt: 6 }],
+  pilgrim: [{ x: 240, y: 87, scale: 1.43, shape: 'curious', tilt: -3 }],
   hunter: [{ x: 240, y: 87, scale: 1.48, shape: 'talon', tilt: -3 }],
   hitman: [{ x: 240, y: 87, scale: 1.43, shape: 'blade', tilt: 2 }],
   police: [{ x: 105, y: 90, scale: .7, shape: 'patrol', color: '#d27c81', delay: .15 },

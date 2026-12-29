@@ -8,6 +8,7 @@ import { density, dialogue, pathAt, reaction, type Direction, type Visitor } fro
 import './visitor.css';
 
 type FilmProps = {
+  expression?: "pleased" | "displeased";
   original?: boolean;
   children: ReactElement<Props>;
   id: Visitor;
@@ -24,6 +25,7 @@ type FilmProps = {
 };
 
 export function VisitorFilm({
+  expression,
   original = false,
   children,
   id,
@@ -189,7 +191,7 @@ export function VisitorFilm({
     >
       {cloneElement(children, { ceiling, paused: paused || still || ready, frame: seek / 1000 })}
       <div className="visitor-stage" aria-hidden={!ready} aria-live="polite">
-        <CharacterStage pose="idle" id={id} line={line}>
+        <CharacterStage pose={expression ?? "idle"} id={id} line={line}>
           {null}
         </CharacterStage>
       </div>

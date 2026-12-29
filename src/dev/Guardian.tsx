@@ -89,7 +89,7 @@ export function GuardianIntro({
   const [line, subtitle] = guest ? interjection(run, guest) : g ? [g.line, g.subtitle] : ['We had an agreement.', 'comes to collect.'];
   const color = guest ? characters[eyes][2] : g?.primary ?? characters.enforcer[2];
   return <EncounterIntro accelerated={accelerated} key={beat} accent={color} line={(run.rulesRevision ?? 1) >= 26 && g && !guest ? g.flavor : line}
-    artwork={guest ? <CharacterEyes character={eyes}/> : g ? <Crown g={g}/> : <CharacterEyes character="enforcer"/>}
+    artwork={guest ? <CharacterEyes character={eyes} pose={eyes==="pilgrim"?"determined":"idle"}/> : g ? <Crown g={g}/> : <CharacterEyes character="enforcer"/>}
     name={guest ? 'THE ' + guest : g?.king ?? 'THE ENFORCER'}
     subtitle={(run.rulesRevision ?? 1) >= 26 ? subtitle : subtitle.replace(/^and the /, 'and The ')}
     done={() => ally && !guest ? next(1) : done()}/>;

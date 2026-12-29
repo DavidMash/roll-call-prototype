@@ -200,6 +200,7 @@ export function BattleFinish({
                 ))}
               </div>
               <div className="consequences" hidden={!ready}>
+                {ally === 'Wanderer' && !escape && <div style={{width:112,margin:'auto'}}><CharacterEyes character="pilgrim" pose={win?'pleased':'displeased'}/></div>}
                 {ally && (
                   <p>
                     {escape

@@ -88,6 +88,8 @@ export function CampArrival({
             paused={false}
             seek={0}
             guides={false}
+            expression={visitor.id !== 'pilgrim' ? undefined :
+              run.quests?.contracts.at(-1)?.lesson?.assistance === 'guaranteed' ? 'pleased' : 'displeased'}
             line={visitor.line}
             onDialogue={visitor.done}
           >

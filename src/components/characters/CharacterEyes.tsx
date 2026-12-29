@@ -23,6 +23,7 @@ function Accessory({ character }: { character: Character }) {
 
 function Pupil({ shape }: { shape: EyeShape }) {
   switch (shape) {
+    case 'grateful': return null;
     case 'wager': return <path d="M0 -10 L7 0 L0 10 L-7 0Z" />;
     case 'talon': case 'brute': return <path d="M0 -12 Q6 0 0 12 Q-6 0 0 -12Z" />;
     case 'rake': return <ellipse rx="4" ry="7" />;
@@ -72,11 +73,15 @@ export function CharacterEyes({ character, pose = 'idle', royal }: { character: 
           const color = royal?.color ?? member.color ?? characters[character][2];
           const style = { color, '--arrival-delay': (member.delay ?? .05) + 's', '--phase': (-index * 2.17) + 's',
             '--drift': member.x > 250 ? '-6px' : '6px', '--period-offset': (index * .63) + 's' } as CSSProperties;
+          const expression = character !== 'pilgrim' ? undefined :
+            pose === 'pleased' ? 'grateful' : pose === 'displeased' ? 'weary' :
+            pose === 'determined' ? 'patrol' : undefined;
+          const shape = royal?.shape ?? expression ?? member.shape;
           const lead = index === members.length - 1;
           return <g key={index} style={style} data-lead={lead}
             transform={'translate(' + member.x + ' ' + member.y + ') rotate(' + (member.tilt ?? 0) + ') scale(' + member.scale + ')'}>
             <g className="eye-arrival"><g className="eye-idle"><g className="eye-speech">
-              <Eye shape={royal?.shape ?? member.shape} right={false} id={id}/><Eye shape={royal?.shape ?? member.shape} right id={id}/>
+              <Eye shape={shape} right={false} id={id}/><Eye shape={shape} right id={id}/>
               {lead && !royal && <Accessory character={character}/>}
             </g></g></g>
           </g>;

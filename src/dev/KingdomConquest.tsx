@@ -28,6 +28,7 @@ export function completedScene(run: GameState): Scene {
   const bands = [0, ...chapterDamage(run, chapter, true)];
   const best = greatestHand(run, chapter);
   return {
+    wanderer: conquered(run)!.intervention?.selected === 'Wanderer',
     chapter,
     seed,
     id,

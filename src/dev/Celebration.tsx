@@ -1,3 +1,4 @@
+import { CharacterEyes } from '../components/characters/CharacterEyes';
 import { useEffect, useState, useMemo, useRef, useLayoutEffect, type CSSProperties } from 'react';
 import { WorldMap } from '../components/WorldMap';
 import { RoadArt } from './RoadArt';
@@ -134,6 +135,7 @@ export function Celebration({
       <div className="cq-shade" />
       <div className="cq-copy" inert={!done}>
         <header>
+          {s.wanderer && <div style={{width:'min(150px, 26vh)',margin:'auto'}}><CharacterEyes character="pilgrim" pose="pleased"/></div>}
           <h1>KINGDOM CONQUERED</h1>
           <h2>{s.g.name}</h2>
           {s.chapter>1 && <div>CHAPTER {s.chapter} COMPLETE</div>}

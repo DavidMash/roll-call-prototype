@@ -269,7 +269,7 @@ function TurnBanner({
   return (
     <div className="turn-shade" role="status">
       <div className="turn-band" data-mood={face} data-side={scene.call.side}>
-        {enemy && typeof king==='object' ? <Crown g={king}/> : enemy && king ? <span>↔</span> : enemy && <CharacterEyes character={portrait} pose={face === 'relieved' ? 'pleased' : 'idle'} />}
+        {enemy && typeof king==='object' ? <Crown g={king}/> : enemy && king ? <span>↔</span> : enemy && <CharacterEyes character={portrait} pose={portrait==='pilgrim' && scene.call.side==='ally' ? 'determined' : face === 'relieved' ? 'pleased' : 'idle'} />}
         <strong>{enemy ? (name.startsWith('KING ')?'':'THE ') + name.toUpperCase() + '’S TURN' : 'YOUR TURN'}</strong>
         {caption && <span data-danger={scene.call.stand}>{caption}</span>}
         {!caption && scene.call.stand && (
