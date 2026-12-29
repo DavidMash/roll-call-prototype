@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useMemo,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { Button } from '@mantine/core';
 import { formatOpponentStat, formatPlayerNumber, formatScoreProgress, recoveryCopy } from '../game/copy';
 import type { GameState, Board } from '../game/types';
@@ -68,6 +76,16 @@ export function Resolution({
   const [plan] = useState(ledger);
   const rows = plan?.rows ?? [],
     total = plan?.total ?? zero;
+  // Keep one flight per currency. Only the two lines from the same boss share a button.
+  const groups = useMemo(() => {
+    const result: { index: number; entries: typeof rows }[] = [];
+    plan?.rows.forEach((entry, index) => {
+      const previous = result.at(-1);
+      if (entry.source === 'boss' && previous?.entries[0].source === 'boss') previous.entries.push(entry);
+      else result.push({ index, entries: [entry] });
+    });
+    return result;
+  }, [plan]);
   const [phase, set] = useState<'collect' | 'ready' | 'pay'>(speed === 'instant' ? 'ready' : 'collect');
   const [shown, reveal] = useState(0),
     [counts, count] = useState(zero),
@@ -289,42 +307,60 @@ export function Resolution({
                 )}
               </div>
               <div className="resolution-rows" data-tutorial="payout">
-                {rows.map((r, i) => (
-                  <div
-                    key={i}
-                    style={{ visibility: phase === 'collect' && i >= shown ? 'hidden' : 'visible' }}
-                  >
-                    <button
-                      type="button"
-                      disabled={!ready}
-                      onClick={() => inspect(open === i ? -1 : i)}
-                      aria-expanded={open === i}
-                      data-tutorial={
-                        r.label === 'Interest'
-                          ? 'payout-interest'
-                          : r.origin === '.reroll-action'
-                            ? 'payout-rerolls'
-                            : undefined
-                      }
+                {groups.map(({ index: i, entries }) => {
+                  const r = entries[0];
+                  return (
+                    <div
+                      key={i}
+                      style={{ visibility: phase === 'collect' && i >= shown ? 'hidden' : 'visible' }}
                     >
-                      <span>{r.label}</span>
-                      <b
-                        className={'currency-' + r.currency}
-                        data-max={i < shown && !!r.cap && r.value === r.cap}
+                      <button
+                        type="button"
+                        disabled={!ready}
+                        onClick={() => inspect(open === i ? -1 : i)}
+                        aria-expanded={open === i}
+                        data-tutorial={
+                          r.label === 'Interest'
+                            ? 'payout-interest'
+                            : r.origin === '.reroll-action'
+                              ? 'payout-rerolls'
+                              : undefined
+                        }
                       >
-                        {amount(r.value, r.currency)}
-                        {r.cap !== undefined && <small> / {formatOpponentStat(r.cap)}</small>}
-                      </b>
-                    </button>
-                    {open === i && (
-                      <p>
-                        {r.detail} Earned {formatPlayerNumber(r.value)}
-                        {unit(r.currency)}
-                        {r.cap !== undefined ? ' of ' + formatPlayerNumber(r.cap) + unit(r.currency) : ''}.
-                      </p>
-                    )}
-                  </div>
-                ))}
+                        <span>{r.label}</span>
+                        <span className="receipt-values">
+                          {entries.map((v, j) => (
+                            <b
+                              key={v.currency}
+                              style={{
+                                visibility: phase === 'collect' && i + j >= shown ? 'hidden' : 'visible',
+                              }}
+                              className={'currency-' + v.currency}
+                              data-max={
+                                (phase !== 'collect' || i + j < shown) &&
+                                !!v.cap &&
+                                v.cap > 0 &&
+                                v.value === v.cap
+                              }
+                            >
+                              {amount(v.value, v.currency)}
+                              {v.cap !== undefined && <small> / {formatOpponentStat(v.cap)}</small>}
+                            </b>
+                          ))}
+                        </span>
+                      </button>
+                      {open === i &&
+                        entries.map((r) => (
+                          <p key={r.currency}>
+                            {r.detail} Earned {formatPlayerNumber(r.value)}
+                            {unit(r.currency)}
+                            {r.cap !== undefined ? ' of ' + formatPlayerNumber(r.cap) + unit(r.currency) : ''}
+                            .
+                          </p>
+                        ))}
+                    </div>
+                  );
+                })}
                 {ready && plan?.delivered && <small>Already paid · {plan.delivered}</small>}
               </div>
             </>

@@ -149,6 +149,9 @@
   color: #a6adaf;
   font-weight: 550;
 }
+.receipt-values { display: flex; flex-wrap: wrap; justify-content: end; gap: .6em; }
+.resolution-rows [data-max='true'] small { color: inherit; }
+.resolution-rows [data-max='true'] { text-shadow: 0 0 8px currentColor; }
 .resolution-rows p {
   font-size: 0.88rem;
   text-align: left;

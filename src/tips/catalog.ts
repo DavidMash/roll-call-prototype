@@ -141,7 +141,7 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
   {
     id: 'round-payout', revision: 1, title: 'ROUND PAYOUT', priority: 820, lifetime: 'screen',
     eligibility: facts => facts.state.phase === 'roundSummary' && !!facts.state.roundSummary,
-    anchor: '[data-testid="round-summary"]',
+    anchor: '[data-tutorial="payout"]',
     variants: [{ id: 'default', message: ({ state }) => (state.rulesRevision??1)>=30
       ? 'Each unused reroll pays 1 Gold. Held Gold earns Interest. Beat the Goal by 20% per Temper. Select a row for details.'
       : activeItems(state, 'taxEvasion').length

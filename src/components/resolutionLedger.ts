@@ -13,6 +13,7 @@ export type Row = {
   value: number;
   origin: string;
   detail: string;
+  source?: 'boss';
   cap?: number;
 };
 export function objective(s: GameState) {
@@ -62,8 +63,9 @@ export function collection(s: GameState) {
     origin: string,
     detail: string,
     cap?: number,
+    source?: Row['source'],
   ) => {
-    if (value > 0 || cap) rows.push({ label, currency, value, origin, detail, cap });
+    if (value > 0 || cap) rows.push({ label, currency, value, origin, detail, cap, source });
   };
   add('Round reward', 'gold', a.baseRewardGold, bar, 'Base Gold for clearing this Round.');
   const granted = attempt?.manualRerollsGranted;
@@ -109,8 +111,8 @@ export function collection(s: GameState) {
     '.scorecard-panel',
     'Temper retained for refreshing the Scorecard during this attempt.',
   );
-  add('Boss reward', 'gold', a.bossRewardGold, badge, 'Additional Gold for this encounter.');
-  add('Boss reward', 'temper', t.boss + t.miniBoss, badge, 'Additional Temper for this encounter.');
+  add('Boss reward', 'gold', a.bossRewardGold, badge, 'Additional Gold for this encounter.', undefined, 'boss');
+  add('Boss reward', 'temper', t.boss + t.miniBoss, badge, 'Additional Temper for this encounter.', undefined, 'boss');
   const paidIron = s.battleJournal?.awaiting ? (t.hotIron ?? 0) : 0;
   if (!paidIron)
     add(
