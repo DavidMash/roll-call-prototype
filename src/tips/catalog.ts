@@ -142,7 +142,9 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     id: 'round-payout', revision: 1, title: 'ROUND PAYOUT', priority: 820, lifetime: 'screen',
     eligibility: facts => facts.state.phase === 'roundSummary' && !!facts.state.roundSummary,
     anchor: '[data-tutorial="payout"]',
-    variants: [{ id: 'default', message: ({ state }) => (state.rulesRevision??1)>=30
+    variants: [{ id: 'default', message: ({ state }) => (state.rulesRevision??1)>=32
+      ? 'Earn 10G per clear and 1G per unused reroll. Interest starts at 5G held, then every doubling. Select a row for details.'
+      : (state.rulesRevision??1)>=30
       ? 'Each unused reroll pays 1 Gold. Held Gold earns Interest. Beat the Goal by 20% per Temper. Select a row for details.'
       : activeItems(state, 'taxEvasion').length
       ? 'Tax Evasion doubles Interest and its cap. Even a payout with zero Interest counts toward its duration.'
@@ -219,7 +221,9 @@ export const TIP_CATALOG: readonly TipCatalogEntry[] = [
     eligibility: facts => facts.state.phase === 'infernoMeter' && !!facts.state.infernoMeter.current
       && (!facts.state.infernoVisit || facts.state.infernoMeter.current.actualFlamePower > 1),
     anchor: '[data-testid="inferno-meter-shell"]',
-    variants: [{ id: 'default', message: 'Using your Flames well can earn an offer from the Inferno.' }],
+    variants: [{ id: 'default', message: ({state}) => (state.rulesRevision ?? 1) >= 32
+      ? 'The Inferno considers your five strongest Rounds this Chapter. A valuable Die may help you earn a Deal.'
+      : 'Using your Flames well can earn an offer from the Inferno.' }],
   },
   {
     id: 'forging', revision: 1, title: 'FORGING', priority: 750, lifetime: 'screen',

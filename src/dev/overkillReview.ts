@@ -1,3 +1,4 @@
+import { progressionReview } from './progressionReview';
 import { dungeonReview } from './dungeonReview';
 import { pocketReview } from './pocketReview';
 import { createBossRuntime } from '../game/bosses';
@@ -14,6 +15,7 @@ import { assignmentReview } from './assignmentReview';
 
 // Controlled checkpoints, never loaded from a player's slot.
 export function overkillReview(key: string) {
+  if (key.startsWith('econ-')) return progressionReview(key.slice(5));
   if (key === 'dungeon-camp') return dungeonReview();
   if (key === 'mature') {
     const s = pocketReview('ally',30);

@@ -54,7 +54,9 @@ export function RichDescription({ copy, size = 'sm', className, tipOwned = false
   const current = stack.at(-1);
   const title = current?.kind === 'term' ? GLOSSARY[current.id].label
     : current?.kind === 'effect' ? effectName(current.effect) : '';
-  const detail = current?.kind === 'term' ? GLOSSARY[current.id].definition
+  const detail = current?.kind === 'term' ? revision >= 32 && current.id === 'interest'
+    ? [{kind: 'text' as const, value: 'Earn 1G for holding 5G. Each additional Gold of Interest requires twice the savings. The limit starts at 10G. Tax Evasion doubles Interest and its limit.'}]
+    : GLOSSARY[current.id].definition
     : current?.kind === 'effect' ? effectCopy(current.effect, revision) : [];
   const open = (reference: Reference, trigger: HTMLElement) => {
     if (!stack.length) opener.current = trigger;

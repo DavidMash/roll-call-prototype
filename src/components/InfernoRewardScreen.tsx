@@ -76,7 +76,7 @@ export function InfernoRewardScreen({ board, inventory, busy, animatedDice = fal
             <Group gap="xs"><RarityBadge rarity={definition.rarity} compact />{recycled && <Badge size="xs" color="gray">RECYCLED</Badge>}</Group>
             <Text style={{ flex: 1 }}>{hand ? <>
               {handRequirement(hand)}<br/>Level {level} · ×{formatPlayerNumber(handStats(hand,level).handMultiplier)} MULT
-            </> : definition.description}</Text>
+            </> : id === 'temperCapacity2' && (board.rulesRevision ?? 1) >= 32 ? 'Raise the Overkill limit by 5 Temper to 20.' : definition.description}</Text>
             {build && <Paper p="xs" className="inferno-die-build"><Text size="xs" fw={850} tt="uppercase">Component build</Text>
               <Text size="sm">{build.map(([type, level]) => `${SPECIAL_DICE[type].name} ${level}`).join(' + ')}</Text></Paper>}
             <Button color="orange" disabled={busy || claimed} onClick={() => submit({ type: 'CHOOSE_INFERNO_REWARD', offerId: id })}>

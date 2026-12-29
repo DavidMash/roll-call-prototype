@@ -38,6 +38,7 @@ export function HelpModal({ opened, onClose, board }: { opened: boolean; onClose
       </div>)}</SimpleGrid></Tabs.Panel>
       <Tabs.Panel value="scoring" pt="md"><Stack gap="xs">
         <Title order={3}>PIPS × MULT × XMULT = Score</Title>
+        {revision >= 32 && <Text size="sm">Clearing a Round earns 10G. Interest pays 1G at 5G held and another 1G each time your savings double, up to your limit. Each full 20% above the Goal earns 1 Temper. The limit starts at 10 Temper.</Text>}
         <Text size="sm">Dice contribute PIPS. Training raises the Hand’s MULT.</Text>
         <Text size="sm">Flames and other effects can add XMULT.</Text>
       </Stack></Tabs.Panel>
@@ -48,13 +49,13 @@ export function HelpModal({ opened, onClose, board }: { opened: boolean; onClose
           <Text size="sm" fw={700}>{HANDS[hand].name}</Text><Text size="xs" c="dimmed">{handRequirement(hand)}</Text>
         </div>)}</SimpleGrid></div>
       </Stack></Tabs.Panel>
-      <Tabs.Panel value="dice" pt="md"><Stack gap="sm"><Text size="sm">Your Roster rolls each Round. Dice in Storage stay inactive. Rewards can expand your Roster.</Text><Text size="sm">With Temper and two special Dice, open the Forge. Shared effects gain levels. Different effects stay together. Normal Dice can then contribute Basic levels.</Text><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">{SPECIAL_DIE_TYPES.map(id => <div key={id} className="help-item" data-testid={`help-die-${id}`}>
+      <Tabs.Panel value="dice" pt="md"><Stack gap="sm"><Text size="sm">Your Roster rolls each Round. Dice in Storage stay inactive. Rewards can expand your Roster.</Text><Text size="sm">With Temper and two special Dice, open the Forge. Matching effects combine their levels. Different effects stay together. Normal Dice can then contribute Basic levels.</Text><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">{SPECIAL_DIE_TYPES.map(id => <div key={id} className="help-item" data-testid={`help-die-${id}`}>
         <Text size="sm" fw={700}><DieTypeLabel type={id} /> <RarityBadge rarity={SPECIAL_DICE[id].rarity!} compact /></Text><RichDescription copy={completeDieEffectDescription([{ type: id, level: 1 }], revision)} size="xs" />
       </div>)}</SimpleGrid></Stack></Tabs.Panel>
       <Tabs.Panel value="flames" pt="md"><Stack gap="sm">
         <Text size="sm">Keep up to 5 Flames. Invest Gold in an Ember under Flames at Camp. At 100 Gold it becomes a Bonfire.</Text>
         <Text size="sm"><strong>Charge:</strong> Charge starts at ×1. Charge Flames multiply it in trigger order up to their shared Max Charge. Multiple developed Charge Flames also raise Max Charge through pair synergy. Arm the stored factor for your next manual Play.</Text>
-        {board?.infernoProgress.evaluationIndex ? <Text size="sm"><strong>Inferno Deal:</strong> After at least three clears, the Inferno evaluates realized Flame power across {revision >= 15 ? 'this Chapter’s qualifying clears' : 'up to your latest ' + ENGULFMENT_EVIDENCE_ROUNDS + ' clears'}. Once impressed at ×{ENGULFMENT_REQUIRED_MULTIPLIER}, it names the smallest Flame bundle that supports its best offer and may also request an important die. Declining keeps your build and ends this offer.</Text> : null}
+        {board?.infernoProgress.evaluationIndex ? <Text size="sm"><strong>Inferno Deal:</strong> {revision >= 32 ? 'The Inferno considers your five strongest Rounds this Chapter. A valuable Die may help you qualify or improve the Deal.' : <>After at least three clears, the Inferno evaluates realized Flame power across {revision >= 15 ? 'this Chapter’s qualifying clears' : 'up to your latest ' + ENGULFMENT_EVIDENCE_ROUNDS + ' clears'}. Once impressed at ×{ENGULFMENT_REQUIRED_MULTIPLIER}, it names the smallest Flame bundle that supports its best offer and may also request an important die.</>} Declining keeps your build and ends this offer.</Text> : null}
         <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">{FLAME_IDS.map(id => <div key={id} className="help-item" data-testid={`help-flame-${id}`}>
           <Text size="sm" fw={700}>🔥 {FLAMES[id].name} <RarityBadge rarity={FLAMES[id].rarity} compact /></Text><RichDescription copy={flameVerboseDescription(id, revision)} size="xs" />
         </div>)}</SimpleGrid>

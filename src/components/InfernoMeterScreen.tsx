@@ -58,6 +58,7 @@ export function InfernoMeterScreen({ board, run, submit, autoContinue = true }: 
   const [diceExtended, setDiceExtended] = useState(dormant || reducedMotion);
   const [displayPower, setDisplayPower] = useState(dormant || reducedMotion ? displayedFlamePower : startFlamePower);
   const [countdown, setCountdown] = useState(Math.ceil(INFERNO_METER_AUTO_CONTINUE_MS / 1000));
+  const assisted = hasDie && meter.actualFlamePower < 15;
   const tier = dormant ? undefined : board.infernoEvaluation?.tier;
   const [eyePose, setEyePose] = useState<InfernoEyePose>('closed');
   const continued = useRef(false);
@@ -159,10 +160,10 @@ export function InfernoMeterScreen({ board, run, submit, autoContinue = true }: 
       <div className="inferno-meter-stage-copy" aria-live="polite">
         {message ? <Text fw={800}>{message}</Text> : <>
           <Text className={`inferno-flame-stage-text ${diceTextVisible ? 'is-fading' : ''}`} aria-hidden={diceTextVisible}>
-            {board.infernoVisit ? (tier ? 'Your Flames earned a Deal.' : known ? 'No Deal this time.' : 'Play Hands that put your Flames to use.') : 'Flame power from scoring'}
+            {board.infernoVisit ? (tier ? assisted ? 'Your Flames and a Die earned a Deal.' : 'Your Flames earned a Deal.' : known ? 'No Deal this time.' : 'Play Hands that put your Flames to use.') : 'Flame power from scoring'}
           </Text>
           {hasDie && <Text className={`inferno-dice-stage-text ${diceTextVisible ? 'is-visible' : ''}`} aria-hidden={!diceTextVisible}>
-            A powerful Die increases the offer.
+            {assisted ? 'This Die brings you to the Deal.' : 'A powerful Die increases the offer.'}
           </Text>}
         </>}
       </div>
