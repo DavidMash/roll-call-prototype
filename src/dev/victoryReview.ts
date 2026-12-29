@@ -71,7 +71,7 @@ export function controlled(key: string, parkRoad = false, revision:30|34=30) {
   return s;
 }
 
-export function victoryReview(key: string, level = 1) {
+export function victoryReview(key: string, level = 1, revision:30|34=30) {
   if (key === 'dungeon' || key === 'dungeon-old' || key === 'dungeon-special')
     return launch(dungeonReview(5,key==='dungeon-old'?30:31,key==='dungeon-special'));
   if (['impact-police','impact-enforcer','impact-hexer','impact-ally','impact-solo'].includes(key)) {
@@ -88,7 +88,7 @@ export function victoryReview(key: string, level = 1) {
     key.startsWith('badges')
   )
     return journey('clock-22', key === 'old' ? 29 : 30, 'balanced', key === 'restored' ? 'won' : 'lastMove');
-  const s = controlled(key);
+  const s = controlled(key,false,revision);
   for (const h of Object.keys(HANDS)) s.handLevels[h] = 85;
   delete s.chapterOpening;
   captureChapter(s, 5);
@@ -115,8 +115,8 @@ export function victoryReview(key: string, level = 1) {
   }
   return launch(s);
 }
-export function identityDeparture(level: number) {
-  const s = controlled('infernal');
+export function identityDeparture(level: number, revision:30|34=30) {
+  const s = controlled('infernal',false,revision);
   s.engulfmentLevel = level;
   s.infernoMultiplier = exactInferno(level);
   const flame = placeFlameInstance(s, 'ultimate', 100);
