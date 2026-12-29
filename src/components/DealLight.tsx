@@ -1,26 +1,23 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { drawFire } from '../dev/camp/hearth';
 import { hearth, inkStyle, resolve, shift } from './infernoPalette';
 import type { PlaybackSpeed } from '../game/playback';
-import { guardIntroSkip } from './characters/EncounterIntro';
+
 
 // Only a live accepted resolution supplies "from". Restoring a snapshot has no live event.
 export function DealLight({
   level,
-  from,
+  from, progress,
   still,
   speed,
 }: {
   level: number;
-  from?: number;
+  from?: number; progress?: RefObject<number>;
   still: boolean;
   speed: PlaybackSpeed;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [skip, settle] = useState(false);
-  const start = useRef<number | null>(null);
-  const [origin] = useState(from);
-  const moving = origin !== undefined && !skip && speed !== 'instant';
+  const origin=from;
   useLayoutEffect(() => {
     const el = canvas.current!,
       ctx = el.getContext('2d')!,
@@ -31,19 +28,15 @@ export function DealLight({
     let id = 0,
       last = -Infinity;
     function frame(now: number) {
-      start.current ??= now;
-      if (now - last >= 31) {
+
+      if (now - last >= 31 || (still && progress?.current === 1)) {
         last = now;
-        const x = moving ? Math.min(1, (now - start.current) / (speed === 'accelerated' ? 840 : 2000)) : 1;
+        const x = progress?.current ?? 1;
         const { colors } = shift(before, after, 0, x, 'C', still);
         for (const [k, v] of Object.entries(inkStyle(colors))) surface.style.setProperty(k, String(v));
         drawFire(ctx, still || speed === 'instant' ? 1 : now / 1000, hearth(0, colors));
-        if (moving && x >= 1) {
-          settle(true);
-          return;
-        }
       }
-      if (moving || (!still && speed !== 'instant')) id = requestAnimationFrame(frame);
+      if ((progress && progress.current<1) || (!still && speed !== 'instant')) id = requestAnimationFrame(frame);
     }
     function sync() {
       cancelAnimationFrame(id);
@@ -55,22 +48,6 @@ export function DealLight({
       cancelAnimationFrame(id);
       document.removeEventListener('visibilitychange', sync);
     };
-  }, [level, origin, moving, speed, still]);
-  return (
-    <>
-      <canvas aria-hidden ref={canvas} width={320} height={480} className="deal-fire" />
-      {moving && (
-        <button
-          type="button"
-          className="deal-skip"
-          onClick={(e) => {
-            guardIntroSkip(e.detail ? { x: e.clientX, y: e.clientY } : 'key');
-            settle(true);
-          }}
-        >
-          Skip
-        </button>
-      )}
-    </>
-  );
+  }, [level, origin, progress, speed, still]);
+  return <canvas aria-hidden ref={canvas} width={320} height={480} className="deal-fire" />;
 }

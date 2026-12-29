@@ -1,7 +1,8 @@
+import { EngulfFilm } from './EngulfFilm';
 import { DealLight } from './DealLight';
 import type { PlaybackSpeed } from '../game/playback';
 import { fireIdentity, palette } from './infernoPalette';
-import { Badge, Button, Group, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core';
+import { Button, Group, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { formatExactScore } from '../game/copy';
 import { formatEffectLevel } from '../game/effectLevel';
 import { FLAMES } from '../game/flames';
@@ -22,22 +23,10 @@ export function InfernoEvaluationScreen({ board, inventory, submit, live, speed=
   const requestedDie = deal.requestedDieId === null ? null : inventory.instances[deal.requestedDieId];
 
   const ink=fireIdentity(board.engulfmentLevel);
-  const fire=<DealLight key={String(deal.engulfed)} level={board.engulfmentLevel}
-    from={live && deal.engulfed && board.engulfmentLevel===deal.infernoLevelAfter ? deal.infernoLevelBefore : undefined}
-    speed={speed} still={still}/>;
-  if (deal.engulfed) return <Stack gap="md" align="center" justify="center"
-    className="inferno-evaluation-screen engulfment-result-success" data-testid="engulfment-success" {...ink}>
-    {fire}
-    <Text fw={950} tt="uppercase" lts=".18em">DEAL ACCEPTED</Text>
-    <Title order={1}>THE INFERNO GROWS</Title>
-    <Text className="engulfment-new-multiplier">×{formatExactScore(deal.infernoMultiplierAfter)}</Text>
-    <div className="snuffed-flames" aria-label="Flames given to the Inferno">{deal.flamesSnuffed.map(asset => <Badge
-      className="snuffed-flame" key={asset.instanceId} color="dark" variant="filled">
-      {FLAMES[asset.flame].name} · GIVEN
-    </Badge>)}</div>
-    {deal.requestedDieId !== null && <Text fw={800}>Requested Die · GIVEN</Text>}
-    <Button color="red" variant="white" onClick={() => submit({ type: 'CONTINUE_INFERNO_EVALUATION' })}>CONTINUE</Button>
-  </Stack>;
+  if (deal.engulfed) return <EngulfFilm deal={deal} speed={speed} still={still}
+    live={!!live && board.engulfmentLevel===deal.infernoLevelAfter}
+    advance={()=>submit({type:'CONTINUE_INFERNO_EVALUATION'})}/>;
+  const fire=<DealLight level={board.engulfmentLevel} speed={speed} still={still}/>;
 
   return <Stack gap="lg" align="center" justify="center"
     className="inferno-evaluation-screen inferno-ready" data-testid="inferno-deal" {...ink}>

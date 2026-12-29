@@ -13,8 +13,8 @@ export function checkpoint(id: string, level: number) {
   if (['receipt', 'trainer', 'dealer', 'invest', 'gift', 'fresh', 'lastMove'].includes(id))
     return journey('clock-22', 30, 'balanced', id);
   let s =
-    id === 'meter'
-      ? atInferno('tier6')
+    ['meter','multiple','die'].includes(id)
+      ? atInferno(id === 'meter' ? 'tier6' : id)
       : id === 'road'
         ? identityDeparture(level)
         : id === 'machine'
@@ -25,7 +25,7 @@ export function checkpoint(id: string, level: number) {
   if (id === 'machine') grantItem(s, 'timeMachine');
   else s.campLevel = 4;
   if (id === 'terminal') s.phase = 'lost';
-  if (id === 'meter') {
+  if (['meter','multiple','die'].includes(id)) {
     const r = dispatch(s, {
       type: 'ADVANCE_INFERNO_VISIT',
       chapter: 2,
