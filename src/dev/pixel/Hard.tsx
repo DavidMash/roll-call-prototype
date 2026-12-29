@@ -89,7 +89,13 @@ export function useSprites(
         line = mat.stroke !== 'none';
       paint(
         n,
-        coverage(n.getAttribute('d')!, line ? parseFloat(mat.strokeWidth) : 0, step, n.getBBox()),
+        // The plate may be expanded by the stage. Step is measured in CSS pixels.
+        coverage(
+          n.getAttribute('d')!,
+          line ? parseFloat(mat.strokeWidth) : 0,
+          step / (n.getScreenCTM()?.a || 1),
+          n.getBBox(),
+        ),
         line ? mat.stroke : mat.fill,
       );
     });
