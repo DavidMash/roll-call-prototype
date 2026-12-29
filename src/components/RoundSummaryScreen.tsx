@@ -46,7 +46,7 @@ export function RoundSummaryScreen({ board, busy, submit, discoveredTemper = fal
   return <Paper className="round-summary-screen" p={{ base: 'md', sm: 'xl' }} data-testid="round-summary">
     <Stack gap="md">
       <div className="round-summary-heading">
-        <Text className="summary-chapter" fw={900}>{displayLabels.chapter}</Text>
+      {(board.runMode === 'scenario' || board.round > 6) && <Text className="summary-chapter" fw={900}>{displayLabels.chapter}</Text>}
         <Text className="summary-kicker" fw={900}>{displayLabels.round}</Text>
         <Title order={2}>{summary.treasury ? 'TREASURY CLEARED' : kingdom ? 'KINGDOM CONQUERED' : summary.encounterType === 'boss' ? `${miniBoss ? 'MINI-BOSS' : 'BOSS'} DEFEATED` : `${displayLabels.round} CLEARED`}</Title>
         {summary.encounterType !== 'normal' && <Text fw={850}>{kingdom ? kingdom.name : encounter?.name}</Text>}

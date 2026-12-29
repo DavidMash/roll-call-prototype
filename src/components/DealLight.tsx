@@ -19,13 +19,14 @@ export function DealLight({
   const canvas = useRef<HTMLCanvasElement>(null);
   const [skip, settle] = useState(false);
   const start = useRef<number | null>(null);
-  const moving = from !== undefined && !skip && speed !== 'instant';
+  const [origin] = useState(from);
+  const moving = origin !== undefined && !skip && speed !== 'instant';
   useLayoutEffect(() => {
     const el = canvas.current!,
       ctx = el.getContext('2d')!,
       surface = el.parentElement!;
     if (!ctx) return;
-    const before = resolve(String(from ?? level)),
+    const before = resolve(String(origin ?? level)),
       after = resolve(String(level));
     let id = 0,
       last = -Infinity;
@@ -54,7 +55,7 @@ export function DealLight({
       cancelAnimationFrame(id);
       document.removeEventListener('visibilitychange', sync);
     };
-  }, [level, from, moving, speed, still]);
+  }, [level, origin, moving, speed, still]);
   return (
     <>
       <canvas aria-hidden ref={canvas} width={320} height={480} className="deal-fire" />
