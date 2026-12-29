@@ -75,3 +75,21 @@ export function gameplayAchievementEvidence(snapshot: PortableRunSnapshot): {
   return { facts: { highestChapterCleared, highestHandLevel, maxSimultaneousBonfires, highestInferno },
     forgedEffectCount, cursedBossClear };
 }
+
+import {originAt} from '../src/achievements/conquestOrigin.ts'
+import type {RunHistoryV2Event} from '../src/game/runHistoryV2.ts'
+
+// Called only for newly inserted badges. Legacy awards and incomplete evidence remain unattributed.
+export function awardSource(snapshot:PortableRunSnapshot,key:string){
+ try{
+ if(snapshot.slot!=='normal'||object(decodePortableJson(snapshot.session.state))?.rulesRevision!==30||
+ !object(decodePortableJson(snapshot.session.coverage))?.complete)return null
+ for(const chunk of snapshot.chunks)for(const raw of chunk.events){
+ const event=object(raw)
+ if(!event||!['battle_settled','shop_transaction','hand_scored','round_attempt_started','engulfment_attempted'].includes(String(event.kind)))continue
+ const source=originAt(snapshot.runId,key,decodePortableJson(raw) as RunHistoryV2Event)
+ if(source)return source
+ }
+ }catch{ /* Missing attribution must never block a save. */ }
+ return null
+}

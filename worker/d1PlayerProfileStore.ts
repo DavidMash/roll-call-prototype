@@ -72,8 +72,8 @@ export class D1PlayerProfileStore implements PlayerProfileStore {
     const row = await this.byUser(userId);
     if (!row) throw new Error('Player profile missing.');
     const [earnedResult, notificationResult, factsResult, recordResult, winsResult] = await Promise.all([
-      this.database.prepare('select badge_key, earned_at from earned_badge where user_id = ? order by earned_at, badge_key')
-        .bind(userId).all<{ badge_key: string; earned_at: number }>(),
+      this.database.prepare(`select badge_key, earned_at, case when source_kind='gameplay' then source_id end as origin from earned_badge where user_id = ? order by earned_at, badge_key`)
+        .bind(userId).all<{ badge_key: string; earned_at: number; origin:string|null }>(),
       this.database.prepare(`select badge_key, created_at from badge_notification
         where user_id = ? and seen_at is null order by created_at, badge_key`).bind(userId)
         .all<{ badge_key: string; created_at: number }>(),
@@ -96,7 +96,10 @@ export class D1PlayerProfileStore implements PlayerProfileStore {
       forgedEffectCount: facts?.forged_effect_count ?? 0, cursedBossClear: Boolean(facts?.cursed_boss_clear),
       dailyWins: winsResult.results[0]?.wins ?? 0 };
     const identity = await this.identity(userId);
-    return { ...(await this.project(row)), achievements: achievementRows(progress, earned),
+    return { ...(await this.project(row)), achievements: achievementRows(progress, earned).map(b => {
+      const origin = earnedResult.results.find(r=>r.badge_key===b.key)?.origin;
+      return origin ? {...b,origin} : b;
+    }),
       avatarOptions: { googleAvailable: isGoogleProfileImageUrl(identity?.image),
         googlePreviewUrl: isGoogleProfileImageUrl(identity?.image)
           ? `/api/players/me/google-avatar?v=${identity?.updatedAt ?? row.updated_at}` : null },
@@ -144,7 +147,7 @@ export class D1PlayerProfileStore implements PlayerProfileStore {
   }
 
   async recordProgress(userId: string, input: { score?: string; facts?: Partial<PlayerAchievementFacts>;
-    scenarioIds?: readonly string[]; forgedEffectCount?: number; cursedBossClear?: boolean }, now: number,
+    sourceFor?: (key:string)=>string|null; scenarioIds?: readonly string[]; forgedEffectCount?: number; cursedBossClear?: boolean }, now: number,
     notify = true): Promise<string[]> {
     await this.ensure(userId, now);
     const factsResult = await this.database.prepare('select * from player_achievement_facts where user_id = ?')
@@ -174,8 +177,8 @@ export class D1PlayerProfileStore implements PlayerProfileStore {
     const prior = new Set(existing.results.map(item => item.badge_key));
     const added = eligible.filter(key => !prior.has(key));
     for (const key of added) {
-      await this.database.prepare(`insert into earned_badge (user_id, badge_key, earned_at, source_kind)
-        values (?, ?, ?, 'gameplay') on conflict(user_id, badge_key) do nothing`).bind(userId, key, now).run();
+      await this.database.prepare(`insert into earned_badge (user_id, badge_key, earned_at, source_kind, source_id)
+        values (?, ?, ?, 'gameplay', ?) on conflict(user_id, badge_key) do nothing`).bind(userId, key, now, input.sourceFor?.(key)??null).run();
       if (notify) await this.database.prepare(`insert into badge_notification (user_id, badge_key, created_at)
         values (?, ?, ?) on conflict(user_id, badge_key) do nothing`).bind(userId, key, now).run();
     }

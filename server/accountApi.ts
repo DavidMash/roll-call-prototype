@@ -23,7 +23,7 @@ import {
 import { InvalidDisplayNameError } from './displayNameModeration.ts';
 import { PLAYER_AVATAR_THEME_KEYS, type PlayerAvatarSource, type PlayerAvatarThemeKey,
   type PlayerProfileStore } from './playerProfileStore.ts';
-import { gameplayAchievementEvidence } from './gameplayAchievementEvidence.ts';
+import { awardSource, gameplayAchievementEvidence } from './gameplayAchievementEvidence.ts';
 import { MAX_TIP_SEEN_KEYS, parseTipSeen, type TipProgressStore } from './tipProgressStore.ts';
 import type { GamePreferenceStore } from './gamePreferenceStore.ts';
 import { isCompletePreferences, parsePreferencePatch } from '../src/uiSettings.ts';
@@ -622,7 +622,7 @@ export function createRollCallAccountApi(options: RollCallAccountApiOptions) {
       await options.playerRecordStore?.merge(session.user.id, progress);
       await options.playerProfileStore?.recordProgress?.(session.user.id,
         { ...(progress.highestScore === null ? {} : { score: progress.highestScore }),
-          ...gameplayAchievementEvidence(snapshot) }, nowForRequest);
+          ...gameplayAchievementEvidence(snapshot), sourceFor:key=>awardSource(snapshot,key) }, nowForRequest);
       await options.archiveStore?.syncRun(session.user.id, snapshot, snapshotJson, save.updatedAt);
       return writeResponse(save, modern);
     } catch (error) {
