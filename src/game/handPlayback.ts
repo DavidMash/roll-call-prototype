@@ -52,6 +52,11 @@ export function projectHandEvents(input: readonly GameEvent[], submitted: Action
   for (let i = 0; i < raw.length; i++) {
     let event = raw[i];
     const next = raw[i + 1];
+    // Bank settlement may be delayed past the original score package.
+    if (event.potDelta && event.board.treasury?.id === 'bank' && !event.hand) {
+      const firstRight = event.board.scoreWagers.packages.find(p => p.id === event.board.treasury?.bankPackage);
+      if (firstRight) event = { ...event, hand: firstRight.initiatingHand };
+    }
     // Selection clears on submit. Carry the scoring Hand across the effects and rolls
     // between decisions, switching to each Free Play when its own tally begins.
     if (event.type === 'ROUND_STARTED' || event.type === 'ROUND_RETRY_STARTED' || event.type === 'SCORECARD_REFRESHED') scorecardHand = undefined;
@@ -92,6 +97,20 @@ export function projectHandEvents(input: readonly GameEvent[], submitted: Action
     }
     if (event.board.phase !== 'round') scorecardHand = undefined;
     events.push(scorecardHand ? { ...event, scorecardHand } : event);
+  }
+  // Move only the presentation boundary. Use the final package snapshot so later
+  // repairs, credits and rerolls cannot appear early or roll back on the next beat.
+  const clear = events.findIndex(e => e.outcomeCue === 'win');
+  if (clear > 0) {
+    const cue = events[clear];
+    let last = clear - 1;
+    while (last >= 0 && !events[last].scoreAward && events[last].type !== 'SCORE_ADDED') last--;
+    if (last >= 0 && events[last].board.score === cue.board.score && !cue.board.participant) {
+      events.splice(clear, 1);
+      events.splice(last + 1, 0, { ...cue, scorecardHand: undefined, board: {
+        ...events[last].board, roundPlayCount: cue.board.roundPlayCount,
+      } });
+    }
   }
   // Let the winning Score land and pulse before the last contribution.
   // Preserve the cleared board, including any intervening rerolls and Free Plays.

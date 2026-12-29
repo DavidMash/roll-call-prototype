@@ -87,7 +87,9 @@ export function RoundScreen({ potMotion=true, guidance, board, event, busy, inpu
     return { ...canonical, hasXMult: canonical.effectiveXMult !== 1,
       danger: lastPlayDanger(board, hand, effectiveSelection.dieIds), guaranteedWin: board.score + canonical.score >= board.target };
   })() : null;
-  const holdProjection = useGoalProjection(board.score, preview?.score, roundBusy);
+  const holdProjection = useGoalProjection(board.score, preview?.score, roundBusy,
+    validationError === null && !speedDemonOwned && !board.scoreWagers.allInArmed &&
+    !(board.boss?.type === 'marathon' && board.boss.share && !board.bossSilenced));
   const ambiguousSelection = !roundBusy && !effectiveSelection.hand && effectiveSelection.dieIds.length > 0
     && encounterHandIds(board).filter(hand => hasLegalCombination(board, hand, effectiveSelection.dieIds)).length > 1;
   const playTitle = preview && effectiveSelection.hand

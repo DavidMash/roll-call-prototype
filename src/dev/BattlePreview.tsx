@@ -1,3 +1,4 @@
+import { radiance } from '../game/overkill';
 import { DecisionTimer } from '../game/decisionTimer';
 import { useDecisionClock } from '../components/useDecisionClock';
 import { PlayControl, playShortcut } from '../components/PlayControl';
@@ -690,6 +691,8 @@ export function BattlePreview(p: PreviewProps) {
   const target = locked && p.playingHand ? prior.current : projected;
   const pending =
     target && ((target.side === 'human') === (target.contribution > 0n) ? target.difference > lead : target.difference < lead) ? target : null;
+  const threat = pending?.threatens && pending.side === 'human' && pending.contribution > 0n
+    && !locked && !timed && !wager?.uncertain ? radiance(pending.difference, b.endZone) : undefined;
   const hint = frame?.wagerRemoval
     ? '−' + compact(frame.wagerRemoval.before - frame.wagerRemoval.after) + ' SCORE'
     : wager
@@ -1270,6 +1273,9 @@ export function BattlePreview(p: PreviewProps) {
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={pos}
+            data-radiant={threat !== undefined || undefined}
+            data-still={reduced || instant}
+            style={{ '--light': threat } as React.CSSProperties}
             data-threat={pending?.threatens ? actor : undefined}
           >
             <span

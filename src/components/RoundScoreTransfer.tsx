@@ -1,3 +1,4 @@
+import { radiance } from '../game/overkill';
 import { traceBeat } from '../scoreTrace';
 import { goalPercent as percent, goalProjection } from '../game/scoreProjection';
 import { Modal, Progress } from '@mantine/core';
@@ -9,13 +10,21 @@ import type { Board, GameEvent } from '../game/types';
 import { ScoreContributionFlight } from './ScoreContributionFlight';
 
 interface OutcomePulse { outcome: 'win' | 'bust'; duration: number; intensity: number; sparks: boolean }
-const DisplayScore = createContext<{ value: bigint; pulse?: OutcomePulse } | null>(null);
+const DisplayScore = createContext<{ value: bigint; light?: number; still: boolean; pulse?: OutcomePulse } | null>(null);
+// The HUD can outlive the scoring queue while points are still travelling.
+export const ScoreInTransit = createContext(false);
+const Reliable = createContext<((value: boolean) => void) | null>(null);
 const Projection = createContext<((value: bigint | null) => void) | null>(null);
 const Endpoint = createContext<bigint | null>(null);
 
 // RoundScreen owns the validated equation. Publish its endpoint to the sibling HUD,
 // holding it only for a PLAY submitted from this selection.
-export function useGoalProjection(score: bigint, amount: bigint | undefined, busy: boolean) {
+export function useGoalProjection(score: bigint, amount: bigint | undefined, busy: boolean, reliable: boolean) {
+  const certify = useContext(Reliable);
+  useLayoutEffect(() => {
+    certify?.(reliable && !busy);
+    return () => certify?.(false);
+  }, [certify, reliable, busy]);
   const publish = useContext(Projection);
   const playing = useRef(false);
   const endpoint = amount && amount > 0n ? score + amount : null;
@@ -51,7 +60,9 @@ export function RoundGoalBar({ score, target }: { score: bigint; target: bigint 
   const pulse = presentation?.pulse;
   const filled = percent(displayed, target);
   const projected = goalProjection(displayed, target, useContext(Endpoint));
-  return <Progress.Root data-testid="round-goal-progress" size={4} radius={0} transitionDuration={0}
+  const light = projected?.reaches ? presentation?.light : undefined;
+  return <Progress.Root data-radiant={light !== undefined || undefined} data-still={presentation?.still}
+    style={{ '--light': light } as CSSProperties} data-testid="round-goal-progress" size={4} radius={0} transitionDuration={0}
     role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={filled}
     title={projected ? 'Projected total · ' + formatExactScore(projected.endpoint) + ' points from the current selection. Extra plays excluded.' : undefined}
     aria-description={projected ? 'Selected Hand projects ' + formatExactScore(projected.endpoint) + ' total points before any extra plays.' : undefined}
@@ -59,8 +70,10 @@ export function RoundGoalBar({ score, target }: { score: bigint; target: bigint 
     <Progress.Section data-score-bar-fill withAria={false} value={filled} />
     {projected && <span aria-hidden="true" className="goal-projection" data-reaches={projected.reaches}
       data-endpoint={String(projected.endpoint)} style={{ left: projected.from + '%', right: (100 - projected.to) + '%' }} />}
+    {light !== undefined && !presentation?.still && Array.from({ length: Math.floor(light * 7) }, (_, i) =>
+      <i aria-hidden="true" className="anticipation-spark" key={i} style={{left: (11 + i * 37) % 98 + '%', animationDelay: -i * .39 + 's'}} />)}
     {pulse && <div aria-hidden="true" className="round-outcome-pulse" data-outcome={pulse.outcome}
-      style={{ '--pulse-ms': `${pulse.duration}ms`, '--glow-size': `${6 + pulse.intensity * 18}px` } as CSSProperties}>
+      style={{ '--light': pulse.intensity, '--pulse-ms': `${pulse.duration}ms`, '--glow-size': `${6 + pulse.intensity * 18}px` } as CSSProperties}>
       {pulse.sparks && Array.from({ length: 4 + Math.round(12 * pulse.intensity) }, (_, i) =>
         <i key={i} style={{ left: `${(i * 37 + 17) % 100}%`, '--rise': `${8 + 18 * pulse.intensity}px` } as CSSProperties} />)}
     </div>}
@@ -79,6 +92,7 @@ export function RoundScoreTransfer({ board, event, speed, animatedDice, reducedM
   board: Board; event: GameEvent | null; speed: PlaybackSpeed; reducedMotion: boolean; skipping: boolean;
   animatedDice: boolean; finishOutcome: (id: number) => void; children: ReactNode;
 }) {
+  const [reliable, certify] = useState(false);
   const [endpoint, publish] = useState<bigint | null>(null);
   const inFlight = useRef<bigint | null>(null);
   const direct = reducedMotion || skipping || speed === 'instant';
@@ -96,8 +110,7 @@ export function RoundScoreTransfer({ board, event, speed, animatedDice, reducedM
   const lastGoal = useRef(goal);
   useLayoutEffect(() => {
     // A quick action can start while the previous hand's points are still in flight.
-    const snap = reducedMotion || skipping || scene !== previousScene.current
-      || (speed === 'instant' && !pending.current && !flying.current);
+    const snap = direct || scene !== previousScene.current;
     previousScene.current = scene;
     const award = pending.current;
     const launching = award !== null && event?.id !== award.id;
@@ -149,13 +162,15 @@ export function RoundScoreTransfer({ board, event, speed, animatedDice, reducedM
     const timer = window.setTimeout(() => { traceBeat('outcome-complete',event); finishOutcome(id); }, pulseMs);
     return () => window.clearTimeout(timer);
   }, [outcome, id, speed, pulseMs, finishOutcome]);
-  const intensity = outcome === 'win' ? percent(board.score - board.target, board.target) / 100 : 0;
-  const pulse = outcome ? { outcome, duration: pulseMs, intensity, sparks: outcome === 'win' && !direct } : undefined;
-  return <DisplayScore.Provider value={{ value: displayed, pulse }}>
+  const intensity = outcome === 'win' ? radiance(board.score, board.target, board.roundPlayCount === 1) : 0;
+  const pulse = outcome ? { outcome, duration: pulseMs, intensity, sparks: outcome === 'win' && !direct && intensity > .15 } : undefined;
+  const light = reliable && endpoint !== null && !event && !pulse && !burst
+    ? radiance(endpoint, board.target, board.roundPlayCount === 0) : undefined;
+  return <ScoreInTransit.Provider value={!direct && (!!burst || displayed !== goal)}><Reliable.Provider value={certify}><DisplayScore.Provider value={{ value: displayed, pulse, light, still: direct }}>
     <Projection.Provider value={publish}><Endpoint.Provider value={endpoint ?? (burst ? inFlight.current : null)}>{children}</Endpoint.Provider></Projection.Provider>
     {!direct && event && <ScoreContributionFlight event={event} animatedDice={animatedDice} />}
     {burst && <ScoreBurst burst={burst} />}
-  </DisplayScore.Provider>;
+  </DisplayScore.Provider></Reliable.Provider></ScoreInTransit.Provider>;
 }
 
 export function ScoreBurst({ burst }: { burst: Burst }) {

@@ -24,17 +24,16 @@ body { margin: 0; min-width: 320px; background: radial-gradient(circle at 50% -2
 button { font: inherit; }
 .currency-transfer-layer { position: fixed; inset: 0; z-index: 10000; pointer-events: none; overflow: hidden; }
 .currency-particle { position: fixed; left: 0; top: 0; display: block; width: calc(9px * var(--particle-scale)); aspect-ratio: 1; translate: -50% -50%;
-  will-change: transform, opacity; animation: currency-transfer-flight var(--currency-duration) cubic-bezier(.2,.72,.25,1) forwards; }
+  will-change: transform, opacity; animation: currency-transfer-flight var(--currency-duration) cubic-bezier(.333,.08,.667,.41333) forwards; }
 .currency-particle-gold { border-radius: 50%; background: #ffd43b; box-shadow: 0 0 7px rgba(255,212,59,.8); }
 .currency-particle-gold[data-source="jackpot"] {
   border: 1px solid #fff2a0; background: radial-gradient(circle at 32% 25%, #fff6a5, #ffce39 48%, #cf850d);
-  animation-name: jackpot-coin-flight;
+  animation: currency-transfer-flight var(--currency-duration) cubic-bezier(.333,.08,.667,.41333) forwards,
+    coin-spread var(--currency-duration) linear forwards;
 }
-@keyframes jackpot-coin-flight {
-  0% { transform: translate(var(--currency-from-x), var(--currency-from-y)) scale(.7); }
-  45% { transform: translate(calc((var(--currency-from-x) + var(--currency-to-x)) / 2 + var(--currency-arc)),
-    calc((var(--currency-from-y) + var(--currency-to-y)) / 2 - 16px)) scale(1.16); }
-  100% { transform: translate(var(--currency-to-x), var(--currency-to-y)) scale(.72); }
+@keyframes coin-spread {
+  from, to { translate: -50% -50%; }
+  50% { translate: calc(-50% + var(--currency-arc)) -50%; }
 }
 .currency-particle-temper { aspect-ratio: 3 / 4; border-radius: 70% 30% 65% 35%;
   background: linear-gradient(135deg, #ff922b, #f03e3e); box-shadow: 0 0 7px rgba(255,107,43,.72); }
@@ -2417,8 +2416,7 @@ button.run-map-node:focus-visible { outline: 2px solid white; outline-offset: 3p
 }
 .goal-projection[data-reaches=true]::after {
   width: 4px;
-  background: #9affa8;
-  box-shadow: 0 0 7px #86ffa7;
+  background: #fff1c1;
 }
 @media (prefers-reduced-motion: reduce) {
   .goal-projection { transition: none; }
@@ -2638,3 +2636,28 @@ button.run-map-node:focus-visible { outline: 2px solid white; outline-offset: 3p
   .shop-stage-row .shop-encounter-compact { display: inline; }
   .shop-stage-row .shop-encounter-full { display: none; }
 }
+
+/* One stationary halo remains readable even for a subpixel projected gain. */
+[data-radiant=true] {
+  --halo: rgb(255 193 48 / calc(.45 + var(--light) * .5));
+  box-shadow: 0 0 0 1px var(--halo), 0 0 calc(5px + 18px * var(--light)) calc(1px + 2px * var(--light)) var(--halo);
+}
+[data-radiant=true] :is(.goal-projection,.pressure-projection) {
+  filter: brightness(calc(1.12 + var(--light) * .68));
+  box-shadow: inset 0 0 2px #fff9d5;
+}
+[data-radiant=true] .goal-projection::after { background:#fffce0; box-shadow:0 0 7px gold; }
+.anticipation-spark, .round-outcome-pulse[data-outcome=win] i {
+  position:absolute; width:3px; height:3px; border-radius:0; pointer-events:none;
+}
+.anticipation-spark { background:#ffed96; opacity:0; }
+.round-outcome-pulse[data-outcome=win] {
+  color: color-mix(in srgb, #42f994, white calc(65% * var(--light) * var(--light)));
+  box-shadow: 0 0 var(--glow-size) calc(3px * var(--light)) #23ff86, 0 0 5px currentColor;
+}
+@media (prefers-reduced-motion:no-preference) {
+  [data-radiant=true][data-still=false] { animation: golden-breath 1.8s ease-in-out infinite alternate; }
+  .anticipation-spark { animation: gold-drift 2.3s ease-out infinite; }
+}
+@keyframes golden-breath { to { box-shadow: 0 0 0 1px #ffe693, 0 0 calc(9px + 22px * var(--light)) calc(1px + 4px * var(--light)) var(--halo); } }
+@keyframes gold-drift { 15% { opacity:.95; } 60%,100% { transform:translate(5px,-13px); opacity:0; } }
