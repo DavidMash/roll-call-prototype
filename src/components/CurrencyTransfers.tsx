@@ -307,7 +307,9 @@ export class CurrencyTransferController {
   }
 
   prepareResolution(before: GameState, next: GameState, action: Action, events: GameEvent[], activation: Point | null, instant = false) {
-    if (instant) return this.cancelAndSnap(next.gold, next.temper);
+    // Existing shop fills own purchase feedback independently of Hand playback.
+    if (instant && (before.phase === 'round' || action.type === 'RESOLVE_PELT' ||
+      (before.infernoVisit && action.type === 'STOKE_FLAME'))) return this.cancelAndSnap(next.gold, next.temper);
     this.treasuryCredits = new Map(events.filter(e => e.treasuryCredit).map(e => [e.board.treasury!.credited ?? 0, { treasuryCredit: e.treasuryCredit, amount: e.amount }]));
     this.committed = { gold: next.gold, temper: next.temper };
     this.pendingDieGold = events.reduce((sum, event) => sum + (event.type === 'GOLD_ADDED' && (event.goldSource === 'golden' || event.goldSource === 'jackpot')

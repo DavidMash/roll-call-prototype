@@ -721,7 +721,9 @@ export function BattlePreview(p: PreviewProps) {
       ' points before extra plays. Projected difference ' +
       String(projected.difference) +
       '. ' +
-      hint
+      hint + (threat === undefined ? '' : ap.remaining > 1 || selected?.projectsFlurry
+        ? '. Further actions may change the lead before turn end.'
+        : '. Last Stand is checked at turn end after all scoring resolves.')
     : undefined;
   const mood =
     (scene.call.preview ? expressions.find((x) => x === query.get('expression')) : undefined) ??

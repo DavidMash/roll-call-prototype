@@ -24,7 +24,8 @@ test('production Round uses the playable equation and keeps its endpoint through
   page,
 }) => {
   const state = newRun('projection-production', { next: () => 0.99 }).state;
-  await installRunState(page, state);
+  // Instant bypasses the accumulator. Exercise the actual animated hold.
+  await installRunState(page, state, 'sequenced');
   await enterRun(page);
   const bar = page.getByTestId('round-goal-progress');
   const segment = bar.locator('.goal-projection');
@@ -41,7 +42,7 @@ test('production Round uses the playable equation and keeps its endpoint through
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('hand-accumulator')).toBeVisible();
   await expect(segment).toBeVisible();
-  await expect(bar).toHaveAttribute('aria-valuenow', '30');
+  await expect(bar).toHaveAttribute('aria-valuenow', '30', { timeout: 12000 });
   await expect(segment).toHaveCount(0);
   await page.reload();
   await enterRun(page);

@@ -39,15 +39,17 @@ function useFlight(event:GameEvent|null, motion:boolean) {
     const sources=event.dieIds?.length ? event.dieIds.map(id=>'[data-testid="dice-dock"] [data-die-id="'+id+'"]')
       : [event.hand?'[data-testid="scorecard-row-'+event.hand+'"]':'.live-score-panel .resolution'];
     const pulse=art.animate([{filter:'none'}, {filter:'drop-shadow(0 0 7px '+(loss?'#ff5533':'#ffe16a')+')',offset:loss ? .15 : .8},{}],duration);
+    const penalty=loss?document.querySelector(event.board.treasury?.id==='vault'
+      ? '[data-testid="manual-reroll"]' : sources[0])?.getBoundingClientRect():null;
+    const origins=sources.map(selector=>document.querySelector(selector)?.getBoundingClientRect())
+      .filter(rect=>rect && rect.width && rect.bottom>0 && rect.top<innerHeight);
     const coins=Array.from({length:Math.min(14,Math.max(6,2*event.potDelta))},(_,i)=>{
-      const from=loss?pot:document.querySelector(sources[i%sources.length])?.getBoundingClientRect() ?? pot;
+      const from=loss?pot:origins[i%origins.length] ?? pot;
       const coin=document.createElement('i');
       coin.className='pot-flight';
       document.body.append(coin);
       const angle=i*2.4;
       const x=from.left+from.width/2, y=from.top+from.height/2;
-      const penalty=loss?document.querySelector(event.board.treasury?.id==='vault'
-        ? '[data-testid="manual-reroll"]' : sources[0])?.getBoundingClientRect():null;
       const dx=loss?(penalty?.width ? penalty.left+penalty.width/2-x : Math.cos(angle)*62):pot.left+pot.width/2-x;
       const dy=loss?(penalty?.width ? penalty.top+penalty.height/2-y : Math.sin(angle)*43):pot.top+pot.height/2-y;
       coin.style.left=x+'px'; coin.style.top=y+'px';
