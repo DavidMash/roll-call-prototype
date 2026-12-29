@@ -122,7 +122,7 @@ export function TrialStatus({
         ' to return Die ' +
         (b.missingDieId! + 1);
   else if (b?.type === 'warden' && b.startingDieId !== null)
-    hint = b.activeDieIds.length + ' / ' + b.encounterDieIds.length + ' Dice released';
+    hint = b.activeDieIds.length + '/' + b.encounterDieIds.length + ' unlocked';
   const pick = !board.bossSilenced && b?.type === 'warden' && b.startingDieId === null;
   return (
     <div className="king-pendulum" role="status">

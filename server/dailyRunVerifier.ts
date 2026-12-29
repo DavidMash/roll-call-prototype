@@ -65,7 +65,7 @@ function campaignLaunch(state: Resolution['state'], action: Action) {
   if ((state.rulesRevision ?? 1) < 19) return;
   const gate = state.routing?.gate;
   if (gate?.stage === 'ready' && gate.stop.initiative &&
-    (gate.stop.at === 'patrol' || ((state.rulesRevision??1)>=27 && state.shop?.road === 'police' && gate.stop.source === 'police') || gate.stop.source === 'cartel-debt' || (state.rulesRevision===30 && gate.stop.source==='hexer-revenge'))) return streetLaunch(state);
+    (gate.stop.at === 'patrol' || ((state.rulesRevision??1)>=27 && state.shop?.road === 'police' && gate.stop.source === 'police') || gate.stop.source === 'cartel-debt' || ((state.rulesRevision ?? 1) >= 30 && gate.stop.source==='hexer-revenge'))) return streetLaunch(state);
   if (action.type !== 'BATTLE' || action.op !== 'enter' || state.phase !== 'shop') return;
   if (!trialAt(state, state.round + Number(!state.bust))) return;
   if (validateAction({...state, battleJournal:undefined}, {type:state.bust?'RETRY_ROUND':'NEXT_ROUND'})) return;

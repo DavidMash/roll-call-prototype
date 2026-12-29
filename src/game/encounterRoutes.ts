@@ -170,7 +170,7 @@ const parents: Record<Stop['at'], GameState['phase']> = {
 export function validateRoute(s: GameState) {
   const g = s.routing?.gate;
   const road = s.shop?.road;
-  const supported=road==='hexer' ? s.rulesRevision===30 : (s.rulesRevision??1)>=27;
+  const supported=road==='hexer' ? (s.rulesRevision ?? 1) >= 30 : (s.rulesRevision??1)>=27;
   if (road && (!supported || !['hexer','enforcer','police','merchant'].includes(road) ||
       (road === 'merchant' && (!s.merchant || s.merchant.chapter !== Math.ceil((s.round+1)/6))) ||
       (g && (g.stop.at !== 'map' || g.stop.kind !== 'additional' || g.stage !== 'ready' ||

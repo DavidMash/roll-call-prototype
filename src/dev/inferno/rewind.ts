@@ -41,7 +41,7 @@ export function reviewVisit(s: GameState) {
   s.round = 6;
   const r = new Resolver(s);
   r.startRound();
-  if (s.boss?.type === 'warden') r.unlockWardenDie(s.dice.find((d) => d.owner === 'player')!.id);
+  if (s.boss?.type === 'warden' && s.boss.startingDieId === null) r.unlockWardenDie(s.dice.find((d) => d.owner === 'player')!.id);
   s.score = s.target;
   r.evaluate();
   r.continueRoundSummary();

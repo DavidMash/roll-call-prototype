@@ -141,7 +141,7 @@ export class ParticipantEncounter {
     this.boards = {human: open('human', human), opponent: open('opponent', opponent),
       ...(ally && { ally: open('ally', ally) })};
     const origin = human.origin;
-    if (origin?.additional && origin.state.rulesRevision === 30 && origin.state.shop?.road === 'hexer')
+    if (origin?.additional && (origin.state.rulesRevision ?? 1) >= 30 && origin.state.shop?.road === 'hexer')
       this.boards.opponent.participant!.hexer = {available:this.boards.human.gold, stolen:0, refund:0, charges:[]};
     // Opening rolls can already contain genuine Free Plays.
     for(const pkg of this.boards.human.scoreWagers.packages)

@@ -40,7 +40,7 @@ export function roadside(s: GameState) {
     (o) => o.at === 'map' && o.round === round && o.source === 'cartel-debt',
   );
   if (scheduled?.source === 'cartel-debt') return 'enforcer';
-  if (s.rulesRevision === 30 && s.routing?.stops.some(o=>o.at==='map' && o.round===round && o.source==='hexer-revenge')) return 'hexer';
+  if ((s.rulesRevision ?? 1) >= 30 && s.routing?.stops.some(o=>o.at==='map' && o.round===round && o.source==='hexer-revenge')) return 'hexer';
   // Authored exceptional routes own their destination. Future debt does not
   // suppress normal stops on earlier legs.
   if (s.routing?.stops.some((o) => o.source !== 'cartel-debt' || o.round === round)) return;

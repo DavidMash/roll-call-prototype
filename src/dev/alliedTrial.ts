@@ -71,7 +71,7 @@ export function streetLaunch(run:GameState){
   const stop=run.routing!.gate!.stop;
   if(stop.source==='hexer-revenge'){
     const q=run.quests?.contracts.at(-1);
-    if(run.rulesRevision!==30 || run.shop?.road!=='hexer' || q?.character!=='hexer' || !q.curse || !q.failure || q.chapter*6!==stop.round || q.stage!=='unsuccessful')
+    if((run.rulesRevision ?? 1) < 30 || run.shop?.road!=='hexer' || q?.character!=='hexer' || !q.curse || !q.failure || q.chapter*6!==stop.round || q.stage!=='unsuccessful')
       throw Error('Missing rejected gift');
     const gear=hexerGear(q.chapter,run.seed,q.curse.type);
     return automaticLaunch(run,{version:controllerVersion,controller:gear.controller,offer:{

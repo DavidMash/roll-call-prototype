@@ -6,7 +6,7 @@ import { decodePortableJson } from './portableJson';
 export function conquered(run: GameState) {
   const receipt = run.battleJournal?.receipts.at(-1);
   if (
-    run.rulesRevision !== 30 ||
+    (run.rulesRevision ?? 1) < 30 ||
     !receipt ||
     receipt.kind !== 'finalTrial' ||
     receipt.result.outcome !== 'victory' ||

@@ -59,12 +59,14 @@ export const guardians = {
  feudal:['REGINALD',"King's Share","Surely you weren't planning on keeping all of that?",'The King claims 10% of every Hand you score.'],
  militant:['MAGNUS','Snake Eyes','There is only one acceptable outcome.','Each face you score becomes a One for the remainder of the battle.'],
 } as const satisfies Record<KingdomId,readonly [string,string,string,string]>;
-export function guardian(id:KingdomId) {
+export function guardian(id:KingdomId, revision=19) {
  const [king,trial,line,rule]=guardians[id];
- return {...KINGDOMS[id],id,king:'KING '+king,trialName:'The '+trial,subtitle:'and the '+trial,line,rule};
+ return {...KINGDOMS[id],id,king:'KING '+king,trialName:'The '+trial,subtitle:'and the '+trial,line,
+   rule: revision >= 31 && id === 'draconian'
+     ? 'Start with only your leftmost Die. Each manual Hand unlocks the next Die.' : rule};
 }
 export function kingdomInfo(id:KingdomId,revision=1):Kingdom {
- return revision>=19?guardian(id):KINGDOMS[id];
+ return revision>=19?guardian(id,revision):KINGDOMS[id];
 }
 export const KINGDOM_IDS = Object.keys(KINGDOMS) as KingdomId[];
 export const HARVEST_GOAL_MULTIPLIER = 1.25;

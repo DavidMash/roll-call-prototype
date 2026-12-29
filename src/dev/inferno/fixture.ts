@@ -61,7 +61,7 @@ export function infernoFixture(scene:string='first', seed = 'inferno-visit-'+sce
   }
   const resolver=new Resolver(state);
   resolver.startRound();
-  if(state.boss?.type==='warden')resolver.unlockWardenDie(state.dice.find(d=>d.owner==='player')!.id);
+  if(state.boss?.type==='warden' && state.boss.startingDieId === null)resolver.unlockWardenDie(state.dice.find(d=>d.owner==='player')!.id);
   state.score=state.target;resolver.evaluate();resolver.continueRoundSummary();
   state.gold=scene==='poor'?0:150;
   if(state.shop){

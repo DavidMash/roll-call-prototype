@@ -2398,6 +2398,12 @@ export class Resolver {
     }
   }
   unlockWardenDie(dieId: number): void {
+    this.activateStartingDie(dieId);
+    this.evaluate();
+    if (this.state.phase === 'round') this.state.decisionId++;
+  }
+
+  private activateStartingDie(dieId: number): void {
     const boss = this.state.boss;
     if (boss?.type !== 'warden' || boss.startingDieId !== null)
       throw new Error('Warden initial die selection attempted after the encounter had already started.');
@@ -2408,17 +2414,17 @@ export class Resolver {
     const encounter = this.state.stats.bossEncounters.at(-1);
     if (encounter?.boss === 'warden') encounter.wardenStartingDieId = dieId;
     this.emit({ type: 'WARDEN_DIE_RELEASED', boss: 'warden', dieIds: [dieId], amount: 1,
-      bossState: 'initial', message: `${this.dieLabel(dieId)} chosen as ${this.challengeName('The Warden')}'s initial active die` });
+      bossState: 'initial', message: (this.state.rulesRevision ?? 1) >= 31 ? 'Your leftmost Die is unlocked.' : `${this.dieLabel(dieId)} chosen as ${this.challengeName('The Warden')}'s initial active die` });
     this.ensureHotPotatoTarget();
-    this.evaluate();
-    if (this.state.phase === 'round') this.state.decisionId++;
   }
 
   private releaseWardenDieAfterManualPlay(scorePackage: ScorePackage): void {
     if (scorePackage.initiatingSource !== 'manual' || this.state.bossSilenced) return;
     const boss = this.state.boss;
     if (boss?.type !== 'warden' || boss.startingDieId === null) return;
-    const dieId = boss.encounterDieIds.find(id => !boss.activeDieIds.includes(id));
+    const order = (this.state.rulesRevision ?? 1) >= 31
+      ? rosterDice(this.state).map(d => d.id) : boss.encounterDieIds;
+    const dieId = order.find(id => !boss.activeDieIds.includes(id));
     if (dieId === undefined) return;
     boss.activeDieIds.push(dieId);
     this.state.stats.wardenEvents.push({ round: this.state.round, attempt: this.state.roundAttemptNumber,
@@ -3773,7 +3779,7 @@ export class Resolver {
         allowance: q.allowance, continuation, settlementId: receipt.id });
       else {
         // One assignment per Chapter. An already reserved collection owns this leg.
-        if (this.state.rulesRevision === 30 && this.state.runMode === 'normal' && q.curse) {
+        if ((this.state.rulesRevision ?? 1) >= 30 && this.state.runMode === 'normal' && q.curse) {
           const s = this.state;
           const ticket = retaliation(s.seed, q, s.quests!.favor.hexer ?? 0);
           const stops = s.routing?.stops ?? [];
@@ -4011,6 +4017,7 @@ export class Resolver {
       const playerDice = rosterDice(this.state);
       if (!playerDice.length) throw new Error('The Warden requires at least one player die.');
       this.rollBatch(playerDice.map(die => die.id), 'Warden opening roll', 'wardenSetup', false, 'warden_opening');
+      if ((this.state.rulesRevision ?? 1) >= 31) this.activateStartingDie(playerDice[0].id);
     } else this.rollOpeningRoster();
     this.drain();
     this.ensureNeglectedOpeningPlay();

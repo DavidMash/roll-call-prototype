@@ -127,7 +127,7 @@ export function guardianLaunch(run: GameState): Launch {
   const id = run.chapterPlans[chapter]?.kingdom;
   if ((run.rulesRevision ?? 1) < 19 || !id || !trialAt(run, round, run.bossSchedule[round]))
     throw Error('Expected a Guardian Trial');
-  const g = guardian(id);
+  const g = guardian(id,run.rulesRevision);
   const { opponent, controller, ap } = (run.rulesRevision ?? 1) >= 23
     ? signatureKing(run.seed, chapter, id) : kingProfile(run.seed, chapter);
   return automaticLaunch(run, {

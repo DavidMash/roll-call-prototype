@@ -1,3 +1,4 @@
+import { dungeonReview } from './dungeonReview';
 import { journey } from './camp/journey';
 import { pocketReview } from './pocketReview';
 import { guardianLaunch } from './king';
@@ -71,6 +72,8 @@ function controlled(key: string, parkRoad = false) {
 }
 
 export function victoryReview(key: string, level = 1) {
+  if (key === 'dungeon' || key === 'dungeon-old' || key === 'dungeon-special')
+    return launch(dungeonReview(5,key==='dungeon-old'?30:31,key==='dungeon-special'));
   if (['impact-police','impact-enforcer','impact-hexer','impact-ally','impact-solo'].includes(key)) {
     const id = key.slice(7);
     const s = controlled(id,true);

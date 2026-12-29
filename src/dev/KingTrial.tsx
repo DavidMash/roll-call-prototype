@@ -40,7 +40,7 @@ function session(run: GameState, prepared?: Launch) {
   const j = (entry?.resolution.state ?? run).battleJournal!;
   const g =
     !street && (run.rulesRevision ?? 1) >= 19
-      ? guardian(run.chapterPlans[j.pending!.chapter]!.kingdom!)
+      ? guardian(run.chapterPlans[j.pending!.chapter]!.kingdom!,run.rulesRevision)
       : undefined;
   return {
     street,

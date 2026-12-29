@@ -19,7 +19,7 @@ import type { Action, Resolution, ShopStage } from '../../game/types';
 export const policies = ['train', 'save', 'dice', 'balanced', 'beginner'] as const;
 export function journey(
   seed: string,
-  revision: 24 | 25 | 26 | 27 | 28 | 29 | 30,
+  revision: 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31,
   policy: (typeof policies)[number] | 'right',
   stop = 'study',
   shopping?: 'buy' | 'pass',

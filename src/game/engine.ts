@@ -1060,6 +1060,7 @@ export function validateAction(state: Board | GameState, action: Action): string
   }
   if (action.type === 'UNLOCK_WARDEN_DIE') {
     if (state.phase !== 'round' || state.bossSilenced || state.boss?.type !== 'warden') return 'Dice can only be unlocked during The Warden encounter.';
+    if ((state.rulesRevision ?? 1) >= 31) return 'The Dungeon unlocks Dice automatically.';
     if (state.boss.startingDieId !== null) return trialAt(state, state.round, 'warden') ? 'The starting Die has already been chosen.' : "The Warden's initial active die has already been chosen.";
     const die = state.dice.find(item => item.id === action.dieId && item.owner === 'player');
     if (!die || !state.boss.encounterDieIds.includes(die.id) || state.boss.activeDieIds.includes(die.id))
