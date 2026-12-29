@@ -2,10 +2,10 @@ import { VisitorFilm } from '../dev/camp/VisitorFilm';
 import { chooseSide, type Visitor } from '../dev/camp/visitor';
 import { names } from '../dev/camp/clearing';
 import { chapterDamage } from '../game/engulfment';
-import { roundFire } from '../dev/camp/hearth';
+import {fireIdentity, hearth, palette} from './infernoPalette';
 import { Cinema } from '../dev/camp/Cinema';
 import { Scene } from '../dev/camp/Scene';
-import { clearing, fireDefaults } from '../dev/camp/clearing';
+import { clearing } from '../dev/camp/clearing';
 import '../dev/camp/camp.css';
 import { departure } from '../dev/departure';
 import { landscape } from './mapLandscape';
@@ -40,6 +40,8 @@ export function CampArrival({
   const id = run.chapterPlans[chapter]?.kingdom ?? kingdomForChapter(run.seed, chapter);
   const { map } = modern ? departure(run.seed, chapter, id) : landscape(geography(run.seed, chapter, id), id);
   const sides = clearing(map, opening ? 1 : local + Number(modern));
+  const ink = fireIdentity(run.engulfmentLevel);
+  const heat = modern && !opening && !run.bust ? chapterDamage(run, chapter, true)[local - 1] : 0;
   const scene = (
     <Scene
       variant="B"
@@ -62,11 +64,7 @@ export function CampArrival({
       eyes={1}
       scale={1}
       density={1}
-      fire={
-        modern && !opening && !run.bust
-          ? roundFire(chapterDamage(run, chapter, true)[local - 1])
-          : fireDefaults
-      }
+      fire={hearth(heat, palette(ink['data-hue'], heat))}
       zoom={1}
       blink={!still}
       paused={still}
@@ -74,7 +72,7 @@ export function CampArrival({
     />
   );
   return (
-    <main className="night-lab clean">
+    <main className="night-lab clean" {...ink}>
       <section className="night-stage">
         {visitor ? (
           <VisitorFilm

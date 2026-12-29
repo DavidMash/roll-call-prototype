@@ -1,3 +1,4 @@
+import {fireIdentity} from '../components/infernoPalette';
 import { createContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PlayerProfilesController } from '../cloud/usePlayerProfiles';
 import { chapterGold, greatestHand, conquered } from '../game/conquest';
@@ -109,7 +110,7 @@ export function KingdomConquest({
     finish();
   }
   return (
-    <div className="cq-lab clean" ref={stage}>
+    <div className="cq-lab clean" {...fireIdentity(run.engulfmentLevel)} ref={stage}>
       <div className="cq-stage" data-ms={Math.round(time)}>
         <Celebration
           s={scene}

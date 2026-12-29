@@ -1,3 +1,4 @@
+import {fireIdentity} from './infernoPalette';
 import {guardIntroSkip} from './characters/EncounterIntro';
 import {fireTrail,type Trail} from './fireTrail'
 import {departure} from '../dev/departure'
@@ -221,10 +222,11 @@ export function RunMapTransition({ seed, event, onContinue, run, instant, speed,
 
   if(arrival && goal && trialNode?.boss) return <SpecialDetails info={encounterInfo(event.board,trialNode.round,trialNode.boss)}
     goal={goal} revision={event.board.rulesRevision??1} proceed={onContinue}/>;
-  return <Paper className={`run-map-transition ${world?'world-travel':''} ${event.boss ? 'boss-reveal' : ''} ${exiting ? 'map-exiting' : ''}`}
+  const ink = fireIdentity(run?.engulfmentLevel ?? event.board.engulfmentLevel);
+  return <Paper data-hue={ink['data-hue']} className={`run-map-transition ${world?'world-travel':''} ${event.boss ? 'boss-reveal' : ''} ${exiting ? 'map-exiting' : ''}`}
     data-kingdom={plan?.kingdom} data-direction={event.direction ?? 'forward'}
     data-testid="run-map-transition" data-destination={destination} role="status" aria-live="polite"
-    style={{ '--map-exit-duration': `${MAP_EXIT_MS}ms`, '--chapter-mini': miniBossColor,
+    style={{ ...ink.style, '--map-exit-duration': `${MAP_EXIT_MS}ms`, '--chapter-mini': miniBossColor,
       '--chapter-boss': bossColor } as React.CSSProperties}>
     <div className="map-toolbar">
       <div className="map-kicker">{modern&&chapterNumber===1?'':<>CHAPTER {chapterNumber}{kingdom && ` · ${kingdom.name}`}</>}</div>

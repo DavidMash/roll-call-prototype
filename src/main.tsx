@@ -1,3 +1,4 @@
+import './components/infernoFire.css';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { createTheme, MantineProvider } from '@mantine/core';
