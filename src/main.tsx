@@ -17,6 +17,7 @@ const theme = createTheme({
   headings: { fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif' },
 });
 
+document.documentElement.dataset.build = import.meta.env.VITE_RELEASE_ID;
 const root = ReactDOM.createRoot(document.getElementById('root')!);
 const provider = (children: React.ReactNode) => <MantineProvider theme={theme} defaultColorScheme="dark">
   <Notifications position="top-center" autoClose={5_000} limit={1} />

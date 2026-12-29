@@ -78,7 +78,7 @@ export function Prologue({
       data-treatment={still ? 'A' : treatment}
       style={{ '--length': duration + 'ms', '--primary': g.primary } as CSSProperties}
     >
-      {import.meta.env.DEV && title && run && campaignArt(run.rulesRevision) ? (
+      {title && run && campaignArt(run.rulesRevision) ? (
         <CampaignTitle seed={run.seed} id={run.chapterPlans[1]?.kingdom??id} still={still} time={progress*3500}/>
       ) : title ? (
         <div className="first-title" data-logo="B" data-quiet={still} {...fireIdentity()}>

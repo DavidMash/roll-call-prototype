@@ -12,7 +12,6 @@ const review =
     ? new URLSearchParams(location.search)
     : null;
 const available =
-  import.meta.env.DEV &&
   typeof SVGFEDisplacementMapElement !== 'undefined' &&
   typeof SVGFETileElement !== 'undefined' &&
   typeof SVGFEImageElement !== 'undefined' &&

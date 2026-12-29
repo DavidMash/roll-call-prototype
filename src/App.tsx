@@ -107,7 +107,7 @@ const initialDebugTraceMode = import.meta.env.DEV && query.get('debugTrace') ===
 const KingTrial = lazy(() => import('./dev/KingTrial'));
 
 export default function App(props:{reviewRepository?:import('./game/runRepository').RunRepository}={}) {
-  return <>{import.meta.env.DEV && <CampaignArt/>}<Session {...props}/></>
+  return <><CampaignArt/><Session {...props}/></>
 }
 function Session({reviewRepository}: {reviewRepository?:import('./game/runRepository').RunRepository} = {}) {
   const isolated = import.meta.env.DEV ? reviewRepository : undefined;
@@ -210,10 +210,11 @@ function Session({reviewRepository}: {reviewRepository?:import('./game/runReposi
     : runMode === 'daily' ? dailyGame : normalGame;
   const [currencyTransfers] = useState(() => new CurrencyTransferController(game.state.gold, game.state.temper));
   const { board, state, busy, event, events, progress } = game;
-  const hybrid = useArtScope(atLanding || (runMode==='normal' && campaignArt(state.rulesRevision)));
+  const campaignPresentation = runMode === 'normal' || (runMode === 'daily' && (state.rulesRevision ?? 1) >= 34);
+  const hybrid = useArtScope(atLanding || (campaignPresentation && campaignArt(state.rulesRevision)));
   const [readingPayout,reading]=useState(false);
   const ledger=useMemo(()=>board.phase==='roundSummary'?collection(state):null,[state,board.phase]);
-  const failure=runMode==="normal" && (board.rulesRevision??1)>=30 && (board.phase==='bust'||board.phase==='lost') && board.bust?.reason!=='retreat' ? board.bust : null;
+  const failure=campaignPresentation && (board.rulesRevision??1)>=30 && (board.phase==='bust'||board.phase==='lost') && board.bust?.reason!=='retreat' ? board.bust : null;
   const closing=!!(ledger||failure);
   const frozen=useMemo(()=>{
     if(!closing)return board;
@@ -259,8 +260,8 @@ function Session({reviewRepository}: {reviewRepository?:import('./game/runReposi
   const [payment,pay]=useState<Farewell>();
   const paid=useCallback(()=>pay(undefined),[]);
   useEffect(()=>{if(!runMode) {identify(''); paid()}},[runMode,paid]);
-  const leaving=runMode==='normal' && payment?.run===currentRun ? payment : undefined;
-  const visitor=runMode==='normal' && state.phase==='quest' && quest?.stage==='settlement' && !quest.lesson?.pending
+  const leaving=campaignPresentation && payment?.run===currentRun ? payment : undefined;
+  const visitor=campaignPresentation && state.phase==='quest' && quest?.stage==='settlement' && !quest.lesson?.pending
     ? business(state,quest) : undefined;
   const visitKey=JSON.stringify([currentRun,quest?.id,state.historyV2TimelineId]);
   // Instant playback can unmount the panel between the two journal commands.
@@ -274,11 +275,11 @@ function Session({reviewRepository}: {reviewRepository?:import('./game/runReposi
     if(visitor && quest && report===visitKey && review?.decision==='handover' && !review.dice.length)
       submit(questCommand(quest,'SETTLE_QUEST'));
   });
-  const lastLesson=runMode==='normal' && (state.rulesRevision ?? 1) >= 29 && state.phase==='quest' &&
+  const lastLesson=campaignPresentation && (state.rulesRevision ?? 1) >= 29 && state.phase==='quest' &&
     quest?.lesson?.pending && quest.arrival && state.round===quest.chapter*ROUNDS_PER_CHAPTER-1;
   const reviewingGoods=quest?.delivery?.decision || quest?.collection?.review?.decision || quest?.cartel?.review?.decision;
   const finished=state.quests?.contracts.at(-1);
-  const seenCamp=runMode==='normal' && finished?.settlement && business(state,finished);
+  const seenCamp=campaignPresentation && finished?.settlement && business(state,finished);
   const cancelItem = !runMode || game.skipping || speed === 'instant' || first?.run !== currentRun
     || (!busy && !state.itemInventory.slots.some(item => item && item.id === first?.item.id));
   useLayoutEffect(() => {
@@ -390,7 +391,7 @@ function Session({reviewRepository}: {reviewRepository?:import('./game/runReposi
       const next = resolution.state;
       if(visitor && action.type==='REVIEW_HANDOVER' && quest?.cartel?.review?.dice.length===0)
         reportedLoss.current=visitKey;
-      if ((next.rulesRevision??1)>=27 && runMode==='normal') {
+      if ((next.rulesRevision??1)>=27 && campaignPresentation) {
         const departure=action.type==='NEXT_ROUND'||action.type==='NEXT_CHAPTER';
         if (departure && speed!=='instant') {
           if(next.phase==='quest'||next.phase==='hexer')setApproach('quest');
@@ -679,7 +680,7 @@ function Session({reviewRepository}: {reviewRepository?:import('./game/runReposi
       onClose={() => setPlaytestNoteContext(null)} />}
   </>;
   if (event?.type==='CHAPTER_STARTED' && (state.rulesRevision??1)>=23 && runMode!=='scenario' && (event.kingdom || event.chapterNumber===1))
-    return <Prologue key={event.id} chapter={event.chapterNumber??1} backdrop={event.chapterNumber===1?landing(true):undefined} id={event.kingdom??'clockwork'} speed={state.chapterOpening?.rewinds || (event.chapterNumber===1&&!freshRunEntry)?'instant':speed} still={game.reducedMotion} done={game.continuePlayback} run={runMode==='normal'&&(state.rulesRevision??1)>=26?state:undefined}/>
+    return <Prologue key={event.id} chapter={event.chapterNumber??1} backdrop={event.chapterNumber===1?landing(true):undefined} id={event.kingdom??'clockwork'} speed={state.chapterOpening?.rewinds || (event.chapterNumber===1&&!freshRunEntry)?'instant':speed} still={game.reducedMotion} done={game.continuePlayback} run={campaignPresentation&&(state.rulesRevision??1)>=26?state:undefined}/>
   // A lesson completed on the last play has a journal acknowledgment but no decision.
   // Its guarantee is presented by the same identified visitor as an earlier lesson.
   if(!busy && lastLesson && quest)
@@ -695,7 +696,7 @@ function Session({reviewRepository}: {reviewRepository?:import('./game/runReposi
   // The existing persisted battle acknowledgment authorizes the ordinary summary continuation.
   // A reload between these commands resumes here, without replaying settlement.
   const lastAction=state.actionJournal.at(-1);
-  if(runMode==='normal' && !state.routing?.gate && lastAction?.type==='BATTLE' && lastAction.op==='ack' &&
+  if(campaignPresentation && !state.routing?.gate && lastAction?.type==='BATTLE' && lastAction.op==='ack' &&
      conquered(state)?.result.id===lastAction.id && !state.battleJournal?.awaiting)
     return busy ? null : <ResumeRoad key={reviewKey} resume={()=>submit({type:'CONTINUE_ROUND_SUMMARY'})}/>;
   const receiptSource=state.battleJournal?.awaiting && state.battleJournal.receipts.at(-1)?.source;

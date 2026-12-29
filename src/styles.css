@@ -92,6 +92,9 @@ button { font: inherit; }
 .game-menu-drawer, .game-menu-header { background: var(--mantine-color-dark-8); }
 .game-menu-drawer, .game-menu-body { display: flex; flex-direction: column; }
 .game-menu-body { flex: 1; }
+@media (max-height: 620px) {
+  .game-menu-body > .mantine-Stack-root { gap: 8px; }
+}
 
 .header-item-inventory { flex: none; min-width: 0; }
 .header-item-slots { display: flex; align-items: center; justify-content: center; gap: 8px; }

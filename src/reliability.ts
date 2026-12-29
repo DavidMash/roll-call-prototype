@@ -13,6 +13,7 @@ export function sanitizeReliability(value:unknown): Reliability | undefined {
     if (!value || typeof value !== 'object') return;
     const input=value as Record<string,unknown>;
     const out:Reliability={};
+    if(typeof input.build==='string' && /^(7g1|[a-f0-9]{12})$/.test(input.build)) out.build=input.build;
     for(const key of counters){
       const n=input[key];
       if(n===null || (typeof n==='number' && Number.isSafeInteger(n) && n>=0 && n<=2147483647)) out[key]=n;
@@ -38,7 +39,7 @@ export function feedbackSnapshot(read:()=>object) {
       .map(e=>e.getBoundingClientRect()).filter(r=>r.width&&r.height);
     const viewport=window.visualViewport;
     const footer=document.querySelector('.duel-board:not(.away) .go, [data-testid="play-action"], [data-testid="run-action-row"] button')?.getBoundingClientRect();
-    return sanitizeReliability({...read(),online:navigator.onLine,hidden:document.hidden,
+    return sanitizeReliability({...read(),build:import.meta.env.VITE_RELEASE_ID,online:navigator.onLine,hidden:document.hidden,
       width:innerWidth,height:innerHeight,visualWidth:Math.round(viewport?.width??innerWidth),
       visualHeight:Math.round(viewport?.height??innerHeight),orientation:innerWidth>innerHeight?'landscape':'portrait',
       dprTenths:Math.round(devicePixelRatio*10),boardWidth:Math.round(bounds?.width??0),boardHeight:Math.round(bounds?.height??0),

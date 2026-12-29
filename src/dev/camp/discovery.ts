@@ -6,7 +6,7 @@ export const roles = [
   ['#54e8ff', 'You can now train your Hands at Camp.', 'Hand Training'],
   ['#ffdb47', 'You can now purchase new Dice at Camp.', 'Dice purchasing'],
   ['#ff344c', 'You can now stoke your Flames at Camp.', 'First Flame'],
-  ['#ff852d', 'You can now Fuse and Forge Dice at Camp.', 'Forging'],
+  ['#ff852d', 'You can now Forge Dice at Camp.', 'Forging'],
 ] as const;
 export function shot(film: Film, step: number) {
   const index = film === 'Sequence' ? (step % 2 ? (step - 1) / 2 : -1) : films.indexOf(film) - 1;

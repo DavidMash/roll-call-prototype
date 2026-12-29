@@ -130,7 +130,8 @@ export function Scene(p: Props) {
     : [
         [w * (0.247 + approach), low(113 + 40 * Math.max(0, Math.min(1, (760 - w) / 160)), 0.151), 0.56],
         [w * (0.769 - approach), low(137, 0.178), 0.55],
-        [w * 0.499, low(226, 0.265), 0.81],
+        // Keep the highest watcher below the moon and stars on short landscape screens.
+        [w * 0.499, Math.max(h * 0.275, low(226, 0.265)), 0.81],
         [w * 0.39, low(174, 0.185), 0.52],
       ];
   const stars = !original
