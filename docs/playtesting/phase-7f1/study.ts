@@ -25,7 +25,8 @@ const gear = (s: any) =>
     .map((i: number) => s.diceInventory.instances[i].effects.map((e: any) => e.type + e.level).join('+'));
 const flames = (s: any) =>
   s.flameSlots.filter(Boolean).map((f: any) => [f.instanceId, f.type, f.investedGold]);
-function archive(path: string, id: string, feedback?: string) {
+export function archive(path: string, id: string, feedback?: string,
+  observe?: (before: ReturnType<typeof newRun>['state'], after: ReturnType<typeof newRun>['state'], action: string, ordinal: number) => void) {
   assert(/^[a-zA-Z0-9_-]{1,32}$/.test(id));
   const raw = read(path),
     a = JSON.parse(raw),
@@ -94,6 +95,7 @@ function archive(path: string, id: string, feedback?: string) {
     assert(!r.error, 'command ' + i);
     assert(sameSaveValue(encodePortableJson(r.ledgerChunk.action), c.action), 'action ' + i);
     assert(sameSaveValue(encodePortableJson(r.ledgerChunk.events), c.events), 'events ' + i);
+    observe?.(s, r.state, x?.type ?? 'START', i);
     s = r.state;
     events.push(...r.ledgerChunk.events);
     const receipt = s.battleJournal?.receipts.at(-1);
@@ -124,6 +126,7 @@ function archive(path: string, id: string, feedback?: string) {
         round: s.round,
         power: evidence.offeringMultiplier,
         window: evidence.evidenceRounds.map((w) => [w.round, w.multiplier]),
+        counted: inferno.countedPowers(evidence.evidenceRounds.map(w => w.multiplier), s.rulesRevision),
         assets: flames(s),
         deal: e
           ? pick(
@@ -260,7 +263,7 @@ function archive(path: string, id: string, feedback?: string) {
       .length,
   };
   console.log(json(summary), meters.length, hands.length);
-  write(id, { summary, rows, attempts, battles, hands, excluded, meters, milestones, notes });
+  if (!observe) write(id, { summary, rows, attempts, battles, hands, excluded, meters, milestones, notes });
 }
 if (process.argv[2] === 'archive') archive(process.argv[3], process.argv[4], process.argv[5]);
 

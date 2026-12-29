@@ -105,7 +105,7 @@ def review():
  for title,fields in [('Resources by Chapter',['gold','temper']),('Survival by Chapter',['lives','clears'])]:
   h.append('<section><h2>'+title+'</h2>'+chart(fields,colors,[[c['chapter']]+[c[k] for k in fields] for c in chapters])+'</section>')
  h.append('<section><h2>Inferno visits · Chapter</h2>'+chart(['Power','Deal gate'],colors,[[ch(m['round']),m['power'],15] for m in a['meters']])+
- table('Action|Power|Tier|Requested Flames|Factor',[(m['i'],m['power'],(m['deal'] or {}).get('tier'),', '.join(f['flame'] for f in (m['deal'] or {}).get('flamesSnuffed',[])),(m['deal'] or {}).get('earnedInfernoFactor')) for m in a['meters']])+'</section>')
+ table('Action|Power|Counted|Requested Die interest|Tier|Requested Flames|Factor',[(m['i'],m['power'],len(m.get('counted',m['window'])),(m['deal'] or {}).get('requestedDieInterest'),(m['deal'] or {}).get('tier'),', '.join(f['flame'] for f in (m['deal'] or {}).get('flamesSnuffed',[])),(m['deal'] or {}).get('earnedInfernoFactor')) for m in a['meters']])+'</section>')
  h.append('<section><h2>Competitive receipts</h2>'+table('R|Opponent|Result|Via|Team margin|Turns|Stand starts observed|Resumes',[(b['round'],b['opponentName'],b['outcome'],b['reason'],b['margin'],b['turn'],b['stands'],b['recoveries']) for b in a['battles']])+'</section>')
  h.append('<section><h2>Restoration and retry evidence</h2>'+table('Action|R|Try|Closed branch|Score|Hearts',[(i,t['round'],t['attempt'],t['outcome'],t['score'],t['livesAfter']) for i,_,_,t in a['excluded'] if t])+table('Action|R|Try|Other terminal attempt|Score|Hearts',[(t['i'],t['round'],t['attempt'],t['outcome'],t['score'],t['livesAfter']) for t in a['attempts'] if t['outcome']!='cleared'])+'</section>')
  for c in chapters:
