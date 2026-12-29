@@ -1,9 +1,20 @@
 import { expect, it } from 'vitest';
 import { journey } from './camp/journey';
-import { conquered, chapterGold, greatestHand } from '../game/conquest';
+import { income, conquered, chapterGold, greatestHand } from '../game/conquest';
 import { acknowledgeBattle } from '../game/battlePersistence';
 import { cloneGameState } from '../game/ledger';
-import { dispatch } from '../game/engine';
+import { dispatch, newRun } from '../game/engine';
+import { victoryReview } from './victoryReview';
+import { resumeLesson } from './alliedTrial';
+import { LocalSaveChanged, MemoryRunRepository, validatePortableRunSnapshot } from '../game/runRepository';
+import { awardSource } from '../../server/gameplayAchievementEvidence';
+import { recapBadges } from '../achievements/recap';
+import type { OwnerPlayerProfile } from '../../server/playerProfileStore';
+import { Resolver } from '../game/effects';
+import { chapterDamage } from '../game/engulfment';
+import { fireTrail } from '../components/fireTrail';
+import { departure } from './departure';
+
 it('settles the first conquest before its existing durable acknowledgment', () => {
   const { run } = journey('clock-22', 30, 'balanced', 'won');
   const s = run.state;
@@ -19,8 +30,6 @@ it('settles the first conquest before its existing durable acknowledgment', () =
   expect(next.error).toBeFalsy();
   expect(next.state.phase).toBe('infernoVisit');
 });
-import { victoryReview } from './victoryReview';
-import { resumeLesson } from './alliedTrial';
 it.each(['first', 'ally', 'old', 'retry', 'police', 'enforcer', 'hexer', 'engulf', 'infernal', 'extreme'])(
   'restores pre-victory %s',
   (key) => {
@@ -30,10 +39,6 @@ it.each(['first', 'ally', 'old', 'retry', 'police', 'enforcer', 'hexer', 'engulf
     expect(b.result).toBeFalsy();
   },
 );
-import { MemoryRunRepository, validatePortableRunSnapshot } from '../game/runRepository';
-import { awardSource } from '../../server/gameplayAchievementEvidence';
-import { recapBadges } from '../achievements/recap';
-import type { OwnerPlayerProfile } from '../../server/playerProfileStore';
 it('links a verified new award across portable restore without consulting pending notifications', async () => {
   const { run, chunks } = journey('clock-22', 30, 'balanced', 'won');
   const repo = new MemoryRunRepository();
@@ -85,12 +90,6 @@ it('ignores other participants, reversals, sales and wallet-only restitution', (
   expect(chapterGold(s, 1)).toBe(71n);
 });
 
-import { Resolver } from '../game/effects';
-import { newRun } from '../game/engine';
-import { income } from '../game/conquest';
-import { chapterDamage } from '../game/engulfment';
-import { fireTrail } from '../components/fireTrail';
-import { departure } from './departure';
 it('uses one delta per income source and reverses provisional Gold on a real retreat', () => {
   const s = newRun('reconcile-bust', undefined, { rulesRevision: 30 }).state;
   const r = new Resolver(s);
@@ -156,4 +155,32 @@ it('resolves the same six severe sites only once', () => {
   const final = () => fireTrail(geography.map, bands, 6, 'B', true);
   expect(final().infernal).toBe(true);
   expect(final()).toEqual(final());
+});
+it('preserves the winning receipt through a failed acknowledgment write and rejects stale imports afterwards', async () => {
+  const { run, chunks } = journey('clock-22', 30, 'balanced', 'won');
+  const local = new MemoryRunRepository();
+  await local.commit('normal', run.session, chunks);
+  const before = (await local.exportSnapshot('normal'))!;
+  const restored = new MemoryRunRepository();
+  await restored.importSnapshot(before, { replaceExisting: false });
+  const s = (await restored.load('normal'))!.session.state;
+  const id = conquered(s)!.result.id;
+  expect(chapterGold(s, 1)).toBe(71n);
+  const ack = acknowledgeBattle(cloneGameState(s), id);
+  const write = () => restored.commit('normal', ack.session, [ack.ledgerChunk]);
+  restored.failCommits = true;
+  await expect(write()).rejects.toThrow(/Persistence failed/);
+  expect((await restored.load('normal'))!.session.state.battleJournal!.awaiting).toBe(id);
+  restored.failCommits = false;
+  await write();
+  await expect(
+    restored.importSnapshot(before, { replaceExisting: true, expectedLocal: before }),
+  ).rejects.toBeInstanceOf(LocalSaveChanged);
+  const other = new MemoryRunRepository();
+  await other.importSnapshot(await restored.exportSnapshot('normal'), { replaceExisting: false });
+  const committed = (await other.load('normal'))!.session.state;
+  expect(committed.battleJournal?.awaiting).toBeFalsy();
+  expect(committed.actionJournal.at(-1)).toMatchObject({ type: 'BATTLE', op: 'ack', id });
+  expect(committed.gold).toBe(s.gold);
+  expect(dispatch(committed, { type: 'CONTINUE_ROUND_SUMMARY' }).state.phase).toBe('infernoVisit');
 });
