@@ -105,10 +105,10 @@ for (const [name, id, flags, turn] of clips)
       if (name === 'intro' || name === 'current')
         await expect(page.getByText('POWER', { exact: true })).toHaveCount(0);
       if (name === 'npc-recovery')
-        await page.locator('[data-power-turn="3"]').waitFor({ state: 'attached', timeout: 15000 });
+        await page.locator('[data-power-turn="4"]').waitFor({ state: 'attached', timeout: 15000 });
       if (name === 'human-recovery-hexer') {
         await page.locator('[data-power-turn="4"]').waitFor({ state: 'attached', timeout: 20000 });
-        await page.waitForTimeout(2800);
+        await page.locator('[data-power-turn="5"]').waitFor({state:'attached',timeout:20000});
         await page.screenshot({ path: shot('survived') });
       }
       if (name === 'exceptional' || name === 'burst')
